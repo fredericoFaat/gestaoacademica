@@ -389,6 +389,16 @@ resposta da enquete:
   `.gs-menu-ativo` (fundo `--sys-dark`, ícone branco) e `aria-current="page"`.
   Não aumentar os botões, não devolver padding e não exibir o rótulo como
   texto.
+  O tooltip precisa ficar em uma camada **acima** do conteúdo do drawer —
+  inclusive do controle de escolher arquivo da seção **Upload em massa**
+  (`input#gs-csv`, handler `escolher`): aplique `z-index` no `::after` (e
+  contexto de empilhamento no item, se necessário) para ele não ser encoberto
+  pelo seletor de arquivo.
+- **Etapas persistentes (Gestão de serviços)**: o seletor de etapas e a barra
+  **Voltar/Próximo** ficam no corpo do drawer, acima do conteúdo da seção, e
+  aparecem em **todas** as seções do menu lateral — **Novo**, **Cadastrados** e
+  **Upload em massa**. A barra fica **à direita** e **logo abaixo dos steps**.
+  Trocar de seção não esconde os steps; trocar de etapa não troca a seção.
 - **Gestão de serviços** usa `.sys-drawer` à esquerda com essa sidebar e
   conteúdo à direita. O drawer de **detalhes** abre à direita
   (`.sys-drawer-direita`, 560px), por cima do esquerdo, e é **não modal**: sem
@@ -434,23 +444,30 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
 - Estrutura: título `h3.gs-passo-titulo` (“Novo: Grupo”, “Editar: Turma”),
   eventual `.sys-alert.sys-alert-error` e um `<form class="gs-campos">`. O
   contêiner externo é `.gs-form` (`display: grid; gap: 1rem`).
-- O seletor de etapas fica **fora** do formulário, no App:
-  `ul.sys-steps.gs-steps.gs-tipos` → `li.sys-step` → `button.gs-step-btn`.
-  Cada botão tem `aria-current="step"` quando é o tipo ativo; os anteriores e o
-  atual recebem `.sys-step-primary` (azul).
+- O seletor de etapas fica **fora** do formulário, no shell do drawer (App),
+  acima do conteúdo e **persistente nas três seções** — Novo, Cadastrados e
+  Upload em massa: `ul.sys-steps.gs-steps.gs-tipos` → `li.sys-step` →
+  `button.gs-step-btn`. Cada botão tem `aria-current="step"` quando é o tipo
+  ativo; os anteriores e o atual recebem `.sys-step-primary` (azul).
+- **Barra Voltar/Próximo**: fica **imediatamente abaixo dos steps**, alinhada à
+  **direita** (`display: flex; justify-content: flex-end; gap: 0.6rem`), fora do
+  `<form>` e antes do conteúdo da seção. Ela aparece em **todas** as seções
+  (Novo, Cadastrados e Upload em massa). **Voltar** aparece a partir da segunda
+  etapa; **Próximo** enquanto houver próxima etapa. Em Cadastrados e Upload em
+  massa, os botões apenas trocam a etapa e atualizam a lista/modelo/prévia
+  daquele tipo: não salvam, não validam e **não** mudam a seção ativa.
 - Rodapé `.gs-rodape` (`flex`, `flex-wrap`, `justify-content: flex-end`,
-  `gap: 0.6rem`). Composição real:
-  - **Grupo**: Salvar; e Próximo quando é cadastro novo. Em edição: Cancelar +
-    Salvar.
-  - **Turma**: Voltar + Salvar; e Próximo quando é cadastro novo. Em edição:
-    Voltar + Salvar + Cancelar.
-  - **Subturma**: Voltar + Salvar; em edição acrescenta Cancelar. **Sem
-    Concluir.**
-- Não existe botão Fechar no rodapé: fechar o assistente é ação do cabeçalho do
-  drawer (ou Esc/backdrop, §12).
-- **Próximo/Voltar não salvam nem validam**: apenas trocam `tipoAtivo` no pai.
-  A validação é a nativa dos campos `required` no submit de Salvar. Não
-  condicione a troca de etapa a preencher a etapa atual.
+  `gap: 0.6rem`) no fim do formulário. Ele contém **somente** Salvar e, em
+  edição, Cancelar:
+  - **Grupo**: Salvar. Em edição: Cancelar + Salvar.
+  - **Turma**: Salvar. Em edição: Cancelar + Salvar.
+  - **Subturma**: Salvar. Em edição: Cancelar + Salvar. **Sem Concluir.**
+- Não existe botão Fechar no rodapé nem na barra de etapas: fechar o assistente
+  é ação do cabeçalho do drawer (ou Esc/backdrop, §12).
+- **Próximo/Voltar não salvam nem validam**: apenas trocam a etapa ativa. Em
+  Novo, trocam o formulário; em Cadastrados, a listagem; em Upload em massa, o
+  arquivo/modelo/prévia. A validação é a nativa dos campos `required` no submit
+  de Salvar. Não condicione a troca de etapa a preencher a etapa atual.
 - As etiquetas ficam em arrays no topo do componente (`abas`, `tipos`, `passos`)
   e vêm de `textos`; não espalhar rótulos no markup.
 - **Etapa é contexto**: o tipo ativo define ao mesmo tempo a etapa do
@@ -548,6 +565,11 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
 - Upload em massa é por tipo: o CSV enviado só pode conter linhas daquele tipo
   (`csv::analisar($csv, $tipo)` e `csv::importar($csv, $userid, $tipo)`); linhas
   de outro tipo viram erro de prévia, nunca importação silenciosa.
+- **Tooltip da sidebar no Upload em massa**: o tooltip da opção **Upload em
+  massa** (`data-dica` → `::after`) deve aparecer em uma camada **acima** do
+  controle de escolher arquivo (`input#gs-csv`, `onchange={escolher}`), nunca
+  atrás dele. Use `z-index` no tooltip e contexto de empilhamento no item da
+  sidebar; garanta que o `overflow` do corpo do drawer não recorte o balão.
 - Privacidade: as tabelas guardam **ids de usuários** (referências), não dados
   pessoais copiados. Ao criar o provider (§16), declarar as três tabelas.
 
@@ -573,7 +595,9 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   depois o drawer esquerdo; na Caixa, fecha o painel de resposta. O backdrop do
   drawer esquerdo também fecha.
 - Todo controle interativo alcançável por teclado, com foco visível; a sidebar
-  só de ícones expõe o rótulo em `aria-label` e tooltip em `data-dica`.
+  só de ícones expõe o rótulo em `aria-label` e tooltip em `data-dica`. O
+  tooltip deve ficar em camada acima do conteúdo (inclusive do `input#gs-csv`
+  do Upload em massa), não apenas visível por `opacity`.
 - Proibido `window.confirm`/`window.alert` (Seção 8).
 
 ## 18. Idioma e estilo de código
@@ -633,6 +657,7 @@ atualização — registrar como pendência visível, não como verificado.
 | Colisão de classes do Moodle | daisyUI sem prefixo | sempre `sys-*` |
 | `init` não exportado | múltiplas entradas no mesmo build | um `--mode` por build |
 | Consulta a `mdl_role_capabilities` falha | nesta instalação a coluna é a string `capability`, não `capabilityid` | ajustar a query |
+| Tooltip da sidebar fica atrás do seletor de arquivo no Upload em massa | `::after` sem `z-index`/contexto de empilhamento e conteúdo posterior pinta por cima | dar `z-index` ao tooltip e contexto ao item; conferir contra `input#gs-csv` |
 
 ## 22. Checklist de alteração
 
