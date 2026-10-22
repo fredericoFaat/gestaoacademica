@@ -258,6 +258,36 @@
     min-width: 0;
 }
 
+/* Etapas persistentes: o seletor e a navegação ficam no shell do drawer,
+   acima do conteúdo de Novo, Cadastrados e Upload em massa (AGENTS.md §12/§13). */
+.gs-passos {
+    display: grid;
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+}
+
+.gs-steps.gs-tipos {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.gs-step-btn {
+    width: 100%;
+    text-align: center;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font: inherit;
+}
+
+.gs-nav-passos {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.6rem;
+}
+
 /* Sidebar só com ícones: botões de 2,25rem, sem rótulo visível. */
 .gs-menu {
     display: flex;
@@ -312,6 +342,8 @@
     font-size: 0.75rem;
     opacity: 0;
     pointer-events: none;
+    /* Fica acima do conteúdo do drawer, inclusive do input de arquivo do Upload. */
+    z-index: 2;
 }
 
 .sys-btn.gs-menu-item:hover::after,

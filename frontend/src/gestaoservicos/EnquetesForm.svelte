@@ -7,23 +7,9 @@
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
 
     // A etapa fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
+    // As etapas e a navegação Voltar/Próximo ficam no shell do drawer.
     type Entidade = 'tipo' | 'modelo' | 'enquete';
     let { config, aoSalvo, entidade = $bindable('tipo') }: { config: ConfigApp; aoSalvo: (mensagem: string) => void; entidade?: Entidade } = $props();
-    const etapas: { valor: Entidade; rotulo: string }[] = [
-        { valor: 'tipo', rotulo: 'Tipo' },
-        { valor: 'modelo', rotulo: 'Modelo' },
-        { valor: 'enquete', rotulo: 'Enquete' },
-    ];
-    let indiceEtapa = $derived(etapas.findIndex((e) => e.valor === entidade));
-
-    /** Próximo e Voltar só trocam a etapa: não validam nem salvam (AGENTS.md §13). */
-    function proximo(): void {
-        if (indiceEtapa < etapas.length - 1) entidade = etapas[indiceEtapa + 1].valor;
-    }
-
-    function voltar(): void {
-        if (indiceEtapa > 0) entidade = etapas[indiceEtapa - 1].valor;
-    }
 
     // Modelo: nome, código TMEQ e perguntas. Perguntas têm tipo e enunciado; alternativas só nos tipos que pedem.
     type TipoPergunta = 'curta' | 'longa' | 'alternativas5' | 'numerica' | 'escala10' | 'likert5';
@@ -223,17 +209,6 @@
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
     {/if}
 
-    <ul class="sys-steps gs-steps gs-tipos" aria-label="Etapas da enquete">
-        {#each etapas as e (e.valor)}
-            <li class="sys-step" class:sys-step-primary={etapas.indexOf(e) <= etapas.findIndex((x) => x.valor === entidade)}>
-                <button type="button" class="gs-step-btn" aria-current={entidade === e.valor ? 'step' : undefined}
-                    onclick={() => (entidade = e.valor)}>
-                    {e.rotulo}
-                </button>
-            </li>
-        {/each}
-    </ul>
-
     {#if entidade === 'enquete'}
         <form class="gs-campos" onsubmit={pedirAssinatura}>
             <label class="sys-label" for="enq-tipo-sel">Tipo</label>
@@ -267,13 +242,8 @@
 
             <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
 
-            <div class="gs-rodape gs-navegacao">
+            <div class="gs-rodape">
                 <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>Encaminhar</button>
-                <div class="gs-rodape-direita">
-                    {#if indiceEtapa > 0}
-                        <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
-                    {/if}
-                </div>
             </div>
         </form>
     {/if}
@@ -319,16 +289,8 @@
                 </div>
             </div>
 
-            <div class="gs-rodape gs-navegacao">
+            <div class="gs-rodape">
                 <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando || perguntas.length === 0} aria-busy={salvando}>Salvar</button>
-                <div class="gs-rodape-direita">
-                    {#if indiceEtapa > 0}
-                        <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
-                    {/if}
-                    {#if indiceEtapa < etapas.length - 1}
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-primary" onclick={proximo}>Próximo</button>
-                    {/if}
-                </div>
             </div>
         </form>
     {/if}
@@ -384,16 +346,8 @@
                 </table>
             </div>
 
-            <div class="gs-rodape gs-navegacao">
+            <div class="gs-rodape">
                 <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>Salvar</button>
-                <div class="gs-rodape-direita">
-                    {#if indiceEtapa > 0}
-                        <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
-                    {/if}
-                    {#if indiceEtapa < etapas.length - 1}
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-primary" onclick={proximo}>Próximo</button>
-                    {/if}
-                </div>
             </div>
         </form>
     {/if}
@@ -420,15 +374,5 @@
     .gs-rodape {
         display: flex;
         justify-content: flex-end;
-    }
-    .gs-navegacao {
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.6rem;
-    }
-    .gs-rodape-direita {
-        display: flex;
-        gap: 0.6rem;
     }
 </style>

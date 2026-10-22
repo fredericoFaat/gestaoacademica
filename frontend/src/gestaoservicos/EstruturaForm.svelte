@@ -57,24 +57,9 @@
 
     // Setor e cargo têm a mesma forma: nome, código e descrição (AGENTS.md §16).
     type Item = 'setor' | 'cargo';
-    // Passo ativo: Setor, Cargo ou Vínculo (três steps, na ordem do fluxo).
+    // Passo ativo: Setor, Cargo ou Vínculo. As etapas e a navegação ficam no App.
     export type Passo = 'setor' | 'cargo' | 'vinculo';
-    const passos: { valor: Passo; rotulo: string }[] = [
-        { valor: 'setor', rotulo: 'Setor' },
-        { valor: 'cargo', rotulo: 'Cargo' },
-        { valor: 'vinculo', rotulo: 'Vínculo' },
-    ];
     let item = $derived<Item>(passo === 'cargo' ? 'cargo' : 'setor');
-    let indicePasso = $derived(passos.findIndex((p) => p.valor === passo));
-
-    /** Próximo e Voltar só trocam o passo: não validam nem salvam (AGENTS.md §13). */
-    function proximo(): void {
-        if (indicePasso < passos.length - 1) passo = passos[indicePasso + 1].valor;
-    }
-
-    function voltar(): void {
-        if (indicePasso > 0) passo = passos[indicePasso - 1].valor;
-    }
     const prefixo: Record<Item, string> = { setor: 'STOR', cargo: 'CRGO' };
     const rotulo: Record<Item, string> = { setor: 'Setor', cargo: 'Cargo' };
 
@@ -137,17 +122,6 @@
 </script>
 
 <div class="gs-form">
-    <ul class="sys-steps gs-steps gs-tipos" aria-label="Etapas da estrutura">
-        {#each passos as p (p.valor)}
-            <li class="sys-step" class:sys-step-primary={passos.indexOf(p) <= passos.findIndex((x) => x.valor === passo)}>
-                <button type="button" class="gs-step-btn" aria-current={passo === p.valor ? 'step' : undefined}
-                    onclick={() => (passo = p.valor)}>
-                    {p.rotulo}
-                </button>
-            </li>
-        {/each}
-    </ul>
-
     {#if passo !== 'vinculo'}
     <h3 class="gs-passo-titulo">Novo: {rotulo[item]}</h3>
 
@@ -166,16 +140,8 @@
         <label class="sys-label" for="est-descricao">Descrição</label>
         <textarea id="est-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
 
-        <div class="gs-rodape gs-navegacao">
+        <div class="gs-rodape">
             <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>Salvar</button>
-            <div class="gs-rodape-direita">
-                {#if indicePasso > 0}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
-                {/if}
-                {#if indicePasso < passos.length - 1}
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary" onclick={proximo}>Próximo</button>
-                {/if}
-            </div>
         </div>
     </form>
     {/if}
@@ -201,13 +167,8 @@
         <MultiSelect rotulo="Cargos" opcoes={cargos} bind:selecionados={cargoids} textoVazio="Nenhum cargo cadastrado." />
         <MultiSelect rotulo="Setores" opcoes={setores} bind:selecionados={setorids} textoVazio="Nenhum setor cadastrado." />
 
-        <div class="gs-rodape gs-navegacao">
+        <div class="gs-rodape">
             <button type="submit" class="sys-btn sys-btn-primary" disabled={salvandoVinculo || usuarioId === 0} aria-busy={salvandoVinculo}>Salvar vínculo</button>
-            <div class="gs-rodape-direita">
-                {#if indicePasso > 0}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
-                {/if}
-            </div>
         </div>
     </form>
     {/if}
@@ -219,19 +180,6 @@
         display: grid;
         gap: 1rem;
     }
-    .gs-steps.gs-tipos {
-        width: 100%;
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-    }
-    .gs-step-btn {
-        width: 100%;
-        text-align: center;
-        background: none;
-        border: none;
-        cursor: pointer;
-        font: inherit;
-    }
     .gs-campos {
         display: grid;
         gap: 0.6rem;
@@ -239,12 +187,5 @@
     .gs-rodape {
         display: flex;
         justify-content: flex-end;
-    }
-    .gs-navegacao {
-        justify-content: space-between;
-    }
-    .gs-rodape-direita {
-        display: flex;
-        gap: 0.6rem;
     }
 </style>

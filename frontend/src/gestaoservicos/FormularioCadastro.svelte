@@ -48,12 +48,12 @@
         turmaids = d.turmaids ?? [];
     }
 
-    // Etapas e rótulos ficam em um único lugar (AGENTS.md §13).
-    const tipos: { valor: TipoCadastro; rotulo: string }[] = [
-        { valor: 'grupo', rotulo: 'Grupo' },
-        { valor: 'turma', rotulo: 'Turma' },
-        { valor: 'subturma', rotulo: 'Subturma' },
-    ];
+    // As etapas ficam no shell do drawer (App); aqui só o rótulo do passo ativo.
+    const rotulosTipo: Record<TipoCadastro, string> = {
+        grupo: 'Grupo',
+        turma: 'Turma',
+        subturma: 'Subturma',
+    };
     const prefixoCodigo: Record<TipoCadastro, string> = {
         grupo: 'GRPO',
         turma: 'TRMA',
@@ -79,6 +79,15 @@
     let salvando = $state(false);
     // Id do registro em edição (0 = cadastro novo), preenchido pelo App via prop.
     let idEditando = $state(0);
+    // A etapa é alterada no shell; aqui só reagimos à troca para atualizar o código.
+    let tipoAnterior = $state(tipoAtivo);
+    $effect(() => {
+        if (tipoAtivo === tipoAnterior) return;
+        tipoAnterior = tipoAtivo;
+        erro = '';
+        codigoEditadoManualmente = false;
+        void atualizarCodigo();
+    });
 
     /** Recarrega o código automático do tipo ativo, a menos que o usuário já o tenha editado. */
     async function atualizarCodigo(): Promise<void> {
@@ -95,27 +104,6 @@
             codigo = '';
             erro = resposta.error;
         }
-    }
-
-    /** Troca a etapa: Próximo/Voltar só mudam o tipo, sem validar nem salvar. */
-    function trocarTipo(novo: TipoCadastro): void {
-        tipoAtivo = novo;
-        erro = '';
-        codigoEditadoManualmente = false;
-        void atualizarCodigo();
-    }
-
-    /** Próximo/Voltar só trocam a etapa: não validam nem salvam (§13). */
-    function proximo(): void {
-        const ordem: TipoCadastro[] = ['grupo', 'turma', 'subturma'];
-        const i = ordem.indexOf(tipoAtivo);
-        if (i >= 0 && i < ordem.length - 1) trocarTipo(ordem[i + 1]);
-    }
-
-    function voltar(): void {
-        const ordem: TipoCadastro[] = ['grupo', 'turma', 'subturma'];
-        const i = ordem.indexOf(tipoAtivo);
-        if (i > 0) trocarTipo(ordem[i - 1]);
     }
 
     onMount(async () => {
@@ -190,22 +178,11 @@
 </script>
 
 <div class="gs-form">
-    <ul class="sys-steps gs-steps gs-tipos" aria-label="Tipo de cadastro">
-        {#each tipos as tipo (tipo.valor)}
-            <li class="sys-step" class:sys-step-primary={tipos.indexOf(tipo) <= tipos.findIndex((t) => t.valor === tipoAtivo)}>
-                <button type="button" class="gs-step-btn" aria-current={tipoAtivo === tipo.valor ? 'step' : undefined}
-                    onclick={() => trocarTipo(tipo.valor)}>
-                    {tipo.rotulo}
-                </button>
-            </li>
-        {/each}
-    </ul>
-
     <h3 class="gs-passo-titulo">
         {#if registro}
             Editando: {registro.name}
         {:else}
-            Novo: {tipos.find((t) => t.valor === tipoAtivo)?.rotulo}
+            Novo: {rotulosTipo[tipoAtivo]}
         {/if}
     </h3>
 
@@ -252,12 +229,6 @@
                 Salvar
             </button>
             <div class="gs-rodape-direita">
-                {#if tipoAtivo !== 'grupo'}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
-                {/if}
-                {#if !registro && tipoAtivo !== 'subturma'}
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary" onclick={proximo}>Próximo</button>
-                {/if}
                 {#if registro}
                     <button type="button" class="sys-btn sys-btn-outline" onclick={() => aoCancelar?.()}>Cancelar</button>
                 {/if}
@@ -270,19 +241,6 @@
     .gs-form {
         display: grid;
         gap: 1rem;
-    }
-    .gs-steps.gs-tipos {
-        width: 100%;
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-    }
-    .gs-step-btn {
-        width: 100%;
-        text-align: center;
-        background: none;
-        border: none;
-        cursor: pointer;
-        font: inherit;
     }
     .gs-campos {
         display: grid;

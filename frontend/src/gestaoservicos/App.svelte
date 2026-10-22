@@ -13,10 +13,13 @@
     import ListaTiposEnquete from './ListaTiposEnquete.svelte';
     import ListaModelosEnquete from './ListaModelosEnquete.svelte';
     import ListaEnquetes from './ListaEnquetes.svelte';
-    // Etapa do drawer de enquete (Tipo, Modelo ou Enquete): define a lista de Cadastrados.
-    let etapaEnquete = $state<'tipo' | 'modelo' | 'enquete'>('tipo');
     import ToastStack from './ToastStack.svelte';
     import type { Registro, TipoCadastro } from './types';
+
+    // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
+    type EntidadeEnquete = 'tipo' | 'modelo' | 'enquete';
+    type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete;
+    type ItemPasso = { valor: PassoFluxo; rotulo: string };
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -38,6 +41,8 @@
     let estruturaAberta = $state(false);
     // Fluxo de enquetes: tipo, modelo e enquete, no mesmo drawer.
     let enqueteAberta = $state(false);
+    // Etapa do drawer de enquete (Tipo, Modelo ou Enquete): define a lista de Cadastrados.
+    let etapaEnquete = $state<EntidadeEnquete>('tipo');
     // Passo da estrutura (Setor, Cargo ou Vínculo): define qual lista aparece em Cadastrados.
     let passoEstrutura = $state<Passo>('setor');
 
@@ -49,6 +54,36 @@
         { valor: 'cadastrados', rotulo: 'Cadastrados' },
         { valor: 'upload', rotulo: 'Upload em massa' },
     ];
+
+    // Etapas de cada fluxo: o shell do drawer é a fonte única, para persistirem
+    // em Novo, Cadastrados e Upload em massa (AGENTS.md §12 e §13).
+    const passosGrupos: ItemPasso[] = [
+        { valor: 'grupo', rotulo: 'Grupo' },
+        { valor: 'turma', rotulo: 'Turma' },
+        { valor: 'subturma', rotulo: 'Subturma' },
+    ];
+    const passosEstrutura: ItemPasso[] = [
+        { valor: 'setor', rotulo: 'Setor' },
+        { valor: 'cargo', rotulo: 'Cargo' },
+        { valor: 'vinculo', rotulo: 'Vínculo' },
+    ];
+    const passosEnquete: ItemPasso[] = [
+        { valor: 'tipo', rotulo: 'Tipo' },
+        { valor: 'modelo', rotulo: 'Modelo' },
+        { valor: 'enquete', rotulo: 'Enquete' },
+    ];
+
+    let fluxo = $derived(enqueteAberta ? 'enquete' : estruturaAberta ? 'estrutura' : 'grupos');
+    let passos = $derived(
+        fluxo === 'enquete' ? passosEnquete : fluxo === 'estrutura' ? passosEstrutura : passosGrupos,
+    );
+    let passoAtual = $derived(
+        fluxo === 'enquete' ? etapaEnquete : fluxo === 'estrutura' ? passoEstrutura : tipoAtivo,
+    );
+    let indicePasso = $derived(passos.findIndex((p) => p.valor === passoAtual));
+    let rotuloEtapas = $derived(
+        fluxo === 'enquete' ? 'Etapas da enquete' : fluxo === 'estrutura' ? 'Etapas da estrutura' : 'Tipo de cadastro',
+    );
 
     /** Abre o drawer e move o foco para o painel depois do render. O modo (grupos ou estrutura) é definido aqui, a cada abertura. */
     async function abrir(evento: MouseEvent, modo: 'grupos' | 'estrutura' | 'enquete' = 'grupos'): Promise<void> {
@@ -104,6 +139,27 @@
     /** Sai da edição sem gravar: limpa o registro e volta ao cadastro novo. */
     function cancelarEdicao(): void {
         registroEditando = null;
+    }
+
+    /** Troca a etapa ativa sem mudar a seção (Novo, Cadastrados ou Upload). */
+    function irParaPasso(valor: PassoFluxo): void {
+        if (fluxo === 'enquete') {
+            etapaEnquete = valor as EntidadeEnquete;
+        } else if (fluxo === 'estrutura') {
+            passoEstrutura = valor as Passo;
+        } else {
+            tipoAtivo = valor as TipoCadastro;
+        }
+    }
+
+    function proximo(): void {
+        const alvo = passos[indicePasso + 1];
+        if (alvo && indicePasso >= 0) irParaPasso(alvo.valor);
+    }
+
+    function voltar(): void {
+        const alvo = passos[indicePasso - 1];
+        if (alvo && indicePasso > 0) irParaPasso(alvo.valor);
     }
 
     function erro(mensagem: string): void {
@@ -174,6 +230,29 @@
             </nav>
 
             <div class="gs-conteudo">
+                <div class="gs-passos">
+                    <ul class="sys-steps gs-steps gs-tipos" aria-label={rotuloEtapas}>
+                        {#each passos as p (p.valor)}
+                            <li class="sys-step" class:sys-step-primary={passos.indexOf(p) <= indicePasso}>
+                                <button type="button" class="gs-step-btn"
+                                    aria-current={passoAtual === p.valor ? 'step' : undefined}
+                                    onclick={() => irParaPasso(p.valor)}>
+                                    {p.rotulo}
+                                </button>
+                            </li>
+                        {/each}
+                    </ul>
+
+                    <div class="gs-nav-passos">
+                        {#if indicePasso > 0}
+                            <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
+                        {/if}
+                        {#if indicePasso >= 0 && indicePasso < passos.length - 1}
+                            <button type="button" class="sys-btn sys-btn-outline sys-btn-primary" onclick={proximo}>Próximo</button>
+                        {/if}
+                    </div>
+                </div>
+
                 {#if enqueteAberta && secaoAtiva === 'novo'}
                     <EnquetesForm {config} aoSalvo={sucesso} bind:entidade={etapaEnquete} />
                 {:else if estruturaAberta && secaoAtiva === 'novo'}

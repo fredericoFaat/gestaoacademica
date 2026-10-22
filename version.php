@@ -34,7 +34,8 @@ $plugin->component = 'local_gestaoacademica';
 // Esc em camadas (diálogo → detalhe → drawer) e detalheAberto sem vazamento.
 // CSV: leitura com , ou ; e exportação/modelo com ; (Excel pt-BR).
 // Privacidade: provider de metadados das tabelas com referências a usuários.
-$plugin->version   = 2026102210;
+// Drawer: etapas e Voltar/Próximo persistentes nas três seções e tooltip acima do seletor de arquivo.
+$plugin->version   = 2026102211;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.2.0';
