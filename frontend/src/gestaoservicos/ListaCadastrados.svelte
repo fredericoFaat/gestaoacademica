@@ -172,9 +172,4 @@
         justify-content: flex-end;
         margin-bottom: 0.5rem;
     }
-    .gs-acoes {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-    }
 </style>

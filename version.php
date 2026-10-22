@@ -36,7 +36,9 @@ $plugin->component = 'local_gestaoacademica';
 // Privacidade: provider de metadados das tabelas com referências a usuários.
 // Drawer: etapas e Voltar/Próximo persistentes nas três seções e tooltip acima do seletor de arquivo.
 // Drawer: botão Fechar no canto direito, dentro/sobre a faixa escura do cabeçalho.
-$plugin->version   = 2026102212;
+// Estrutura organizacional: detalhar, editar e excluir setor, cargo e vínculo.
+// Enquetes: título da etapa (gs-passo-titulo) no formulário do drawer.
+$plugin->version   = 2026102214;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.2.0';

@@ -93,7 +93,9 @@ $operacoes = [
     'enquete_salvar' => capabilities::MANAGE,
     'enquete_proximo_codigo' => capabilities::VIEW,
     'estrutura_listar' => capabilities::VIEW,
+    'estrutura_detalhar' => capabilities::VIEW,
     'estrutura_salvar' => capabilities::MANAGE,
+    'estrutura_excluir' => capabilities::MANAGE,
     'estrutura_proximo_codigo' => capabilities::VIEW,
     'estrutura_vinculo' => capabilities::MANAGE,
     'caixa_listar' => capabilities::VIEW,
@@ -160,6 +162,11 @@ try {
             )]);
         case 'estrutura_listar':
             gestaoacademica_api_responder(['ok' => true, 'setores' => estrutura::listar(estrutura::TABELA_SETOR), 'cargos' => estrutura::listar(estrutura::TABELA_CARGO), 'vinculos' => estrutura::listar_vinculos()]);
+        case 'estrutura_detalhar':
+            gestaoacademica_api_responder(['ok' => true, 'registro' => estrutura::detalhar((string) ($payload['entidade'] ?? ''), (int) ($payload['id'] ?? 0))]);
+        case 'estrutura_excluir':
+            estrutura::excluir((string) ($payload['entidade'] ?? ''), (int) ($payload['id'] ?? 0), (int) $USER->id);
+            gestaoacademica_api_responder(['ok' => true]);
         case 'estrutura_proximo_codigo':
             $cargo = ($payload['entidade'] ?? '') === 'cargo';
             gestaoacademica_api_responder(['ok' => true, 'codigo' => estrutura::proximo_codigo(

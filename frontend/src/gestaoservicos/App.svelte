@@ -14,7 +14,7 @@
     import ListaModelosEnquete from './ListaModelosEnquete.svelte';
     import ListaEnquetes from './ListaEnquetes.svelte';
     import ToastStack from './ToastStack.svelte';
-    import type { Registro, TipoCadastro } from './types';
+    import type { EntidadeEstrutura, ItemEstrutura, Registro, RegistroEstrutura, TipoCadastro, VinculoEstrutura } from './types';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
     type EntidadeEnquete = 'tipo' | 'modelo' | 'enquete';
@@ -39,6 +39,8 @@
     let detalheAberto = $state(false);
     // Fluxo da estrutura organizacional: setor, cargo e vínculo, em painel próprio no drawer.
     let estruturaAberta = $state(false);
+    // Registro da estrutura em edição; o formulário recebe a entidade e os campos completos.
+    let estruturaEditando = $state<RegistroEstrutura | null>(null);
     // Fluxo de enquetes: tipo, modelo e enquete, no mesmo drawer.
     let enqueteAberta = $state(false);
     // Etapa do drawer de enquete (Tipo, Modelo ou Enquete): define a lista de Cadastrados.
@@ -90,6 +92,7 @@
         gatilho = evento.currentTarget as HTMLElement;
         estruturaAberta = modo === 'estrutura';
         enqueteAberta = modo === 'enquete';
+        estruturaEditando = null;
         drawerAberto = true;
         await tick();
         painel?.focus();
@@ -102,6 +105,7 @@
         drawerAberto = false;
         estruturaAberta = false;
         enqueteAberta = false;
+        estruturaEditando = null;
         await tick();
         gatilho?.focus();
     }
@@ -141,11 +145,34 @@
         registroEditando = null;
     }
 
+    /** Abre setor, cargo ou vínculo na etapa correspondente do formulário. */
+    function editarEstrutura(entidade: EntidadeEstrutura, registro: ItemEstrutura | VinculoEstrutura): void {
+        passoEstrutura = entidade;
+        estruturaEditando = entidade === 'vinculo'
+            ? { entidade: 'vinculo', vinculo: registro as VinculoEstrutura }
+            : { entidade, item: registro as ItemEstrutura };
+        secaoAtiva = 'novo';
+    }
+
+    function cancelarEdicaoEstrutura(): void {
+        estruturaEditando = null;
+    }
+
+    /** Salvar a estrutura limpa a edição e recarrega as listas. */
+    function salvoEstrutura(mensagem: string): void {
+        estruturaEditando = null;
+        versaoCadastros++;
+        toasts?.mostrar('success', mensagem);
+    }
+
     /** Troca a etapa ativa sem mudar a seção (Novo, Cadastrados ou Upload). */
     function irParaPasso(valor: PassoFluxo): void {
         if (fluxo === 'enquete') {
             etapaEnquete = valor as EntidadeEnquete;
         } else if (fluxo === 'estrutura') {
+            if (valor !== passoEstrutura) {
+                estruturaEditando = null;
+            }
             passoEstrutura = valor as Passo;
         } else {
             tipoAtivo = valor as TipoCadastro;
@@ -256,7 +283,8 @@
                 {#if enqueteAberta && secaoAtiva === 'novo'}
                     <EnquetesForm {config} aoSalvo={sucesso} bind:entidade={etapaEnquete} />
                 {:else if estruturaAberta && secaoAtiva === 'novo'}
-                    <EstruturaForm {config} aoSalvo={sucesso} bind:passo={passoEstrutura} />
+                    <EstruturaForm {config} aoSalvo={salvoEstrutura} bind:passo={passoEstrutura}
+                        registro={estruturaEditando} aoCancelar={cancelarEdicaoEstrutura} />
                 {:else if secaoAtiva === 'novo'}
                     <FormularioCadastro {config} aoSalvo={salvo} aoCancelar={cancelarEdicao} bind:tipoAtivo registro={registroEditando} />
                 {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'tipo'}
@@ -266,11 +294,14 @@
                 {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'enquete'}
                     <ListaEnquetes {config} versao={versaoCadastros} />
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'cargo'}
-                    <ListaCargos {config} versao={versaoCadastros} />
+                    <ListaCargos {config} versao={versaoCadastros} aoEditar={(item) => editarEstrutura('cargo', item)}
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalheMudar} />
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'setor'}
-                    <ListaSetores {config} versao={versaoCadastros} />
+                    <ListaSetores {config} versao={versaoCadastros} aoEditar={(item) => editarEstrutura('setor', item)}
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalheMudar} />
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'vinculo'}
-                    <ListaVinculos {config} versao={versaoCadastros} />
+                    <ListaVinculos {config} versao={versaoCadastros} aoEditar={(vinculo) => editarEstrutura('vinculo', vinculo)}
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalheMudar} />
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta}
                     <p class="sys-vazio">Nada para listar neste passo.</p>
                 {:else if secaoAtiva === 'cadastrados'}

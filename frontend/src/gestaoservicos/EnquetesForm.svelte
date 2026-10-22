@@ -205,6 +205,16 @@
 </script>
 
 <div class="gs-form">
+    <h3 class="gs-passo-titulo">
+        {#if entidade === 'enquete'}
+            Nova enquete
+        {:else if entidade === 'modelo'}
+            Novo: Modelo
+        {:else}
+            Novo: Tipo
+        {/if}
+    </h3>
+
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
     {/if}

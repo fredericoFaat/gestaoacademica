@@ -108,10 +108,23 @@ class estrutura {
         if ($alvo <= 0 || !$DB->record_exists('user', ['id' => $alvo, 'deleted' => 0])) {
             throw new \moodle_exception('erro_usuario_invalido', 'local_gestaoacademica');
         }
+        $id = (int) ($dados['id'] ?? 0);
+        $existente = null;
+        if ($id > 0) {
+            $existente = $DB->get_record(self::TABELA_VINCULO, ['id' => $id], '*', MUST_EXIST);
+        }
+        // Um usuário só pode ter um vínculo. Na edição, o próprio id não conta como duplicado;
+        // no cadastro novo, o vínculo existente do usuário é atualizado (comportamento anterior).
+        $outro = $DB->get_record(self::TABELA_VINCULO, ['userid' => $alvo], 'id');
+        if ($id > 0 && $outro && (int) $outro->id !== (int) $existente->id) {
+            throw new \moodle_exception('erro_vinculo_duplicado', 'local_gestaoacademica');
+        }
+        if (!$existente) {
+            $existente = $outro;
+        }
+
         $cargoids = self::ids_json($dados['cargoids'] ?? []);
         $setorids = self::ids_json($dados['setorids'] ?? []);
-        $existente = $DB->get_record(self::TABELA_VINCULO, ['userid' => $alvo], 'id');
-
         $registro = (object) [
             'userid' => $alvo,
             'cargoids' => $cargoids,
@@ -150,18 +163,155 @@ class estrutura {
         $setores = $DB->get_records_menu(self::TABELA_SETOR, null, '', 'id, name');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_VINCULO, null, 'id', '*') as $v) {
-            $ids = json_decode((string) $v->cargoids, true) ?: [];
+            $cargoids = self::ids_array($v->cargoids);
+            $setorids = self::ids_array($v->setorids);
             $usuario = $DB->get_record('user', ['id' => $v->userid], 'id, firstname, lastname, email');
             $saida[] = [
                 'id' => (int) $v->id,
                 'userid' => (int) $v->userid,
-                'cargoids' => array_map('intval', $ids),
+                'cargoids' => $cargoids,
+                'setorids' => $setorids,
                 'usuario' => $usuario ? fullname($usuario) : '',
-                'cargos' => array_values(array_filter(array_map(static fn($i) => $cargos[(int) $i] ?? null, $ids))),
-                'setores' => array_values(array_filter(array_map(static fn($i) => $setores[(int) $i] ?? null, json_decode((string) $v->setorids, true) ?: []))),
+                'email' => $usuario ? $usuario->email : '',
+                'cargos' => array_values(array_filter(array_map(static fn($i) => $cargos[(int) $i] ?? null, $cargoids))),
+                'setores' => array_values(array_filter(array_map(static fn($i) => $setores[(int) $i] ?? null, $setorids))),
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Detalhe somente leitura de um setor, cargo ou vínculo (AGENTS.md §12).
+     *
+     * @param string $entidade setor, cargo ou vinculo
+     * @param int $id
+     * @return array
+     */
+    public static function detalhar(string $entidade, int $id): array {
+        global $DB;
+        if ($id <= 0) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        if ($entidade === 'setor' || $entidade === 'cargo') {
+            $registro = $DB->get_record(self::tabela_item($entidade), ['id' => $id], '*', MUST_EXIST);
+            return [
+                'id' => (int) $registro->id,
+                'entidade' => $entidade,
+                'name' => $registro->name,
+                'code' => $registro->code,
+                'description' => (string) $registro->description,
+                'timecreated' => (int) $registro->timecreated,
+                'timemodified' => (int) $registro->timemodified,
+            ];
+        }
+        if ($entidade === 'vinculo') {
+            $v = $DB->get_record(self::TABELA_VINCULO, ['id' => $id], '*', MUST_EXIST);
+            $usuario = $DB->get_record('user', ['id' => $v->userid], 'id, firstname, lastname, email');
+            $cargoids = self::ids_array($v->cargoids);
+            $setorids = self::ids_array($v->setorids);
+            $cargos = $DB->get_records_menu(self::TABELA_CARGO, null, '', 'id, name');
+            $setores = $DB->get_records_menu(self::TABELA_SETOR, null, '', 'id, name');
+            return [
+                'id' => (int) $v->id,
+                'entidade' => 'vinculo',
+                'userid' => (int) $v->userid,
+                'usuario' => $usuario ? fullname($usuario) : '',
+                'email' => $usuario ? $usuario->email : '',
+                'cargoids' => $cargoids,
+                'setorids' => $setorids,
+                'cargos' => array_values(array_filter(array_map(static fn($i) => $cargos[(int) $i] ?? null, $cargoids))),
+                'setores' => array_values(array_filter(array_map(static fn($i) => $setores[(int) $i] ?? null, $setorids))),
+                'timecreated' => (int) $v->timecreated,
+                'timemodified' => (int) $v->timemodified,
+            ];
+        }
+        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+    }
+
+    /**
+     * Exclui um setor, cargo ou vínculo. Setor/cargo saem também dos vínculos ativos.
+     *
+     * @param string $entidade setor, cargo ou vinculo
+     * @param int $id
+     * @param int $userid quem excluiu
+     */
+    public static function excluir(string $entidade, int $id, int $userid): void {
+        global $DB;
+        if ($id <= 0) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        if ($entidade === 'vinculo') {
+            $DB->delete_records(self::TABELA_VINCULO, ['id' => $id]);
+            return;
+        }
+        if ($entidade !== 'setor' && $entidade !== 'cargo') {
+            throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+        }
+        $tabela = self::tabela_item($entidade);
+        if (!$DB->record_exists($tabela, ['id' => $id])) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        // O cargo é a origem do filtro dos tipos de enquete: não deixar um tipo órfão.
+        if ($entidade === 'cargo' && $DB->record_exists('local_gestaoacademica_enquete_tipo', ['cargoid' => $id])) {
+            throw new \moodle_exception('erro_cargo_em_uso', 'local_gestaoacademica');
+        }
+        $campo = $entidade === 'cargo' ? 'cargoids' : 'setorids';
+        $DB->transaction(static function() use ($DB, $tabela, $id, $campo, $userid): void {
+            self::remover_dos_vinculos($campo, $id, $userid);
+            $DB->delete_records($tabela, ['id' => $id]);
+        });
+    }
+
+    /**
+     * Retorna a tabela do item da estrutura.
+     *
+     * @param string $entidade setor ou cargo
+     * @return string
+     */
+    private static function tabela_item(string $entidade): string {
+        if ($entidade === 'setor') {
+            return self::TABELA_SETOR;
+        }
+        if ($entidade === 'cargo') {
+            return self::TABELA_CARGO;
+        }
+        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+    }
+
+    /**
+     * Remove um id de um campo JSON dos vínculos ativos.
+     *
+     * @param string $campo cargoids ou setorids
+     * @param int $id
+     * @param int $userid
+     */
+    private static function remover_dos_vinculos(string $campo, int $id, int $userid): void {
+        global $DB;
+        foreach ($DB->get_records(self::TABELA_VINCULO, null, 'id', '*') as $v) {
+            $ids = self::ids_array($v->{$campo});
+            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $id));
+            if (count($novos) === count($ids)) {
+                continue;
+            }
+            $DB->update_record(self::TABELA_VINCULO, (object) [
+                'id' => (int) $v->id,
+                $campo => json_encode($novos),
+                'timemodified' => time(),
+                'usermodified' => $userid,
+            ]);
+        }
+    }
+
+    /**
+     * Decodifica uma lista de ids vinda de JSON ou array.
+     *
+     * @param mixed $valor
+     * @return int[]
+     */
+    private static function ids_array($valor): array {
+        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
+        $ids = array_map('intval', is_array($ids) ? $ids : []);
+        return array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
     }
 
     /**

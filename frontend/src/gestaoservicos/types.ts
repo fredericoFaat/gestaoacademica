@@ -43,6 +43,54 @@ export interface DetalheCoorte {
     usuarios: { id: number; nome: string; email: string }[];
 }
 
+export type EntidadeEstrutura = 'setor' | 'cargo' | 'vinculo';
+
+/** Setor/cargo da estrutura organizacional. */
+export interface ItemEstrutura {
+    id: number;
+    name: string;
+    code: string;
+    description: string;
+    timecreated?: number;
+    timemodified?: number;
+}
+
+/** Vínculo usuário-cargo-setor, com ids e nomes resolvidos pelo backend. */
+export interface VinculoEstrutura {
+    id: number;
+    userid: number;
+    usuario: string;
+    email?: string;
+    cargoids: number[];
+    setorids: number[];
+    cargos: string[];
+    setores: string[];
+    timecreated?: number;
+    timemodified?: number;
+}
+
+/** Registro em edição na estrutura: o formulário recebe a entidade e o item completo. */
+export type RegistroEstrutura =
+    | { entidade: 'setor' | 'cargo'; item: ItemEstrutura }
+    | { entidade: 'vinculo'; vinculo: VinculoEstrutura };
+
+/** Resposta de estrutura_detalhar para o drawer somente leitura. */
+export interface DetalheEstrutura {
+    id: number;
+    entidade: EntidadeEstrutura;
+    name?: string;
+    code?: string;
+    description?: string;
+    usuario?: string;
+    email?: string;
+    cargoids?: number[];
+    setorids?: number[];
+    cargos?: string[];
+    setores?: string[];
+    timecreated?: number;
+    timemodified?: number;
+}
+
 export interface DadosGrupo {
     name: string;
     code: string;

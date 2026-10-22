@@ -300,6 +300,13 @@
     gap: 0.6rem;
 }
 
+/* Ações compactas das listas de Cadastrados (Detalhes, Editar, Excluir). */
+.gs-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
 /* Sidebar só com ícones: botões de 2,25rem, sem rótulo visível. */
 .gs-menu {
     display: flex;
