@@ -195,7 +195,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Etapas | `.sys-steps` + `.sys-step`; etapa ativa/concluída recebe `.sys-step-primary` (azul) |
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
-| Cabeçalho de drawer | `.sys-drawer-cabecalho .sys-faixa-escura` (layout em linha com o botão Fechar) |
+| Cabeçalho de drawer | `.sys-drawer-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
 | Grade de cartões da tela Principal | `.sys-grade` |
 | Cartão da Principal com atalho | `.sys-card` > `.sys-card-body` (`h2.sys-card-title`, `p.sys-card-texto`, `.sys-card-atalho` com `.sys-btn sys-btn-quadrado` e `aria-label` "Abrir <seção>") |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o botão quadrado centralizado em `.sys-card-atalho`; na Gestão de serviços usa a variante rotulada `.sys-btn-quadrado-rotulo` (7,5rem) que abre o drawer |
@@ -243,14 +243,15 @@ O markup é sempre gerado por `page::heading($section)` (páginas de seção) ou
 - **A faixa visual vem de `.sys-faixa-escura`**: fundo `--sys-dark`, barra
   inferior de 4px em `--sys-acento`, `padding: 1.15rem 1.5rem`, raio
   `--sys-raio-card`, texto branco e `--sys-sombra-card`. `.sys-page-heading`
-  cuida só do layout/margem; `.sys-drawer-cabecalho` só do layout em linha.
+  cuida só do layout/margem; `.sys-drawer-cabecalho` é o contexto de
+  posicionamento do botão Fechar, com a faixa escura ocupando a largura toda.
   Não repetir cor/barra/padding nessas classes nem criar outra faixa escura.
 - **Sem parágrafo de área:** o antigo `p.sys-eyebrow` com o nome do plugin
   ("Gestão acadêmica") foi removido da UI (cabeçalho e cartões). Não recriar
   esse rótulo acima do título; o menu principal já identifica o plugin.
-- Nunca usar `flex` em linha nem `justify-content: space-between` para
-  reposicionar esses elementos; a pílula do usuário, quando houver, fica à
-  direita do bloco (`align-self: flex-end`).
+- No cabeçalho de tela, nunca usar `flex` em linha nem
+  `justify-content: space-between` para reposicionar esses elementos; a pílula
+  do usuário, quando houver, fica à direita do bloco (`align-self: flex-end`).
 - Aparência: faixa azul-marinho (`--sys-dark`), barra amarela de 4px embaixo
   (`--sys-acento`), `padding: 1.15rem 1.5rem`, `margin: 0 0 1rem`, cantos
   `--sys-raio-card` e sombra `--sys-sombra-card`. Sobre a faixa, `h1` e
@@ -364,11 +365,18 @@ resposta da enquete:
 - O app é montado **direto** no drawer, sem iframe. O detalhe
   (`.sys-drawer-direita`, `z-index: 1070`) abre **por cima** do drawer
   esquerdo: os dois podem coexistir; não são mutuamente exclusivos.
-- **Cabeçalho do drawer** (`.sys-drawer-cabecalho .sys-faixa-escura`): usa a
+- **Cabeçalho do drawer** (`.sys-drawer-cabecalho` + `.sys-faixa-escura`): usa a
   mesma faixa visual do `.sys-page-heading` (cor, barra amarela, padding, raio e
-  sombra) e apenas troca o layout para linha (`space-between`) por causa do
-  botão Fechar. Não criar cabeçalho de drawer com outra cor, sem a barra amarela
-  ou com padding menor, nem duplicar o visual fora de `.sys-faixa-escura`.
+  sombra). A faixa ocupa **toda a largura** do cabeçalho. O botão **Fechar**
+  fica no **canto superior direito**, **sobre/dentro** da faixa escura: o
+  cabeçalho é `position: relative` e o botão é `position: absolute` com
+  `top`/`right` (ex.: `0.75rem`/`1rem`) e `z-index` acima da faixa. Não usar
+  `space-between` nem reservar uma coluna à direita para o botão; ele não fica
+  ao lado da faixa. Dê `padding-right` ao título para o botão não cobrir o
+  texto e use contraste claro sobre o azul-marinho. Vale para o drawer esquerdo,
+  o de detalhes e o de resposta. Não criar cabeçalho de drawer com outra cor,
+  sem a barra amarela ou com padding menor, nem duplicar o visual fora de
+  `.sys-faixa-escura`.
 - **Corpo do drawer de detalhes** (`.sys-drawer-corpo`): markup
   `<div class="sys-drawer-corpo gs-detalhe">`, área rolável (`overflow: auto`,
   `min-height: 0`) com `padding: 1.25rem` em **todos os lados**. O
@@ -598,6 +606,9 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   só de ícones expõe o rótulo em `aria-label` e tooltip em `data-dica`. O
   tooltip deve ficar em camada acima do conteúdo (inclusive do `input#gs-csv`
   do Upload em massa), não apenas visível por `opacity`.
+- O **Fechar** do drawer fica no canto superior direito do cabeçalho, dentro da
+  faixa escura, com nome acessível ("Fechar"), foco visível e sem cobrir o
+  título; não usar um "X" sem rótulo.
 - Proibido `window.confirm`/`window.alert` (Seção 8).
 
 ## 18. Idioma e estilo de código
@@ -658,6 +669,7 @@ atualização — registrar como pendência visível, não como verificado.
 | `init` não exportado | múltiplas entradas no mesmo build | um `--mode` por build |
 | Consulta a `mdl_role_capabilities` falha | nesta instalação a coluna é a string `capability`, não `capabilityid` | ajustar a query |
 | Tooltip da sidebar fica atrás do seletor de arquivo no Upload em massa | `::after` sem `z-index`/contexto de empilhamento e conteúdo posterior pinta por cima | dar `z-index` ao tooltip e contexto ao item; conferir contra `input#gs-csv` |
+| Botão Fechar fica ao lado da faixa escura, fora do cabeçalho | cabeçalho em `flex` + `space-between` com o botão como coluna separada | faixa com largura total e Fechar absoluto no canto direito, dentro da faixa, com `z-index` |
 
 ## 22. Checklist de alteração
 
