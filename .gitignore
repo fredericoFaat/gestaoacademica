@@ -1,0 +1,19 @@
+# Dependências e artefatos locais do frontend
+frontend/node_modules/
+frontend/.vite/
+frontend/dist/
+
+# Ambientes e logs
+.env
+.env.*
+*.log
+
+# Sistema operacional / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporários
+*.tmp
+*.bak

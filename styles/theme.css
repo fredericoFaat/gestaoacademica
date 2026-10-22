@@ -1,0 +1,481 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+    prefix: "sys-";
+    themes: false;
+}
+
+/* Tema único do kit (AGENTS.md §6). Cores só por variável, nunca hex solto. */
+@plugin "daisyui/theme" {
+    name: "sys";
+    default: true;
+    color-scheme: light;
+    --color-primary: #003a79;
+    --color-primary-content: #ffffff;
+    --color-accent: #f6c445;
+    --color-accent-content: #22343a;
+    --color-base-100: #ffffff;
+    --color-base-200: #eaf1f8;
+    --color-base-300: #bfd0e1;
+    --color-base-content: #22343a;
+    --color-error: #b42318;
+    --color-success: #1f7a4d;
+    --color-warning: #b26a00;
+    --color-info: #1d5fa8;
+    --radius-selector: 0.5rem;
+    --radius-field: 0.5rem;
+    --radius-box: 0.75rem;
+}
+
+:root {
+    --sys-moodle: #003a79;
+    --sys-brand: #003a79;
+    --sys-brand-darker: #002d5e;
+    --sys-dark: #003a79;
+    --sys-acento: #f6c445;
+    --sys-texto: #22343a;
+    --sys-muted: #647487;
+    --sys-superficie: #ffffff;
+    --sys-fundo-subtil: #f4f7fb;
+    --sys-raio: 0.5rem;
+    --sys-raio-card: 0.75rem;
+    --sys-sombra-card: 0 1px 3px rgb(15 23 42 / 0.12), 0 4px 12px rgb(15 23 42 / 0.06);
+}
+
+/* Cabeçalho de tela: uma única faixa (AGENTS.md §6). */
+.sys-page-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    margin: 0 0 1rem;
+}
+
+.sys-faixa-escura {
+    background: var(--sys-dark);
+    color: #fff;
+    padding: 1.15rem 1.5rem;
+    border-radius: var(--sys-raio-card);
+    box-shadow: var(--sys-sombra-card);
+    border-bottom: 4px solid var(--sys-acento);
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.sys-faixa-escura h1,
+.sys-faixa-escura h2 {
+    color: #fff;
+    margin: 0;
+}
+
+.sys-faixa-escura .sys-muted {
+    color: rgb(255 255 255 / 0.85);
+}
+
+@media (max-width: 600px) {
+    .sys-faixa-escura {
+        padding: 1rem;
+    }
+    .sys-faixa-escura h1 {
+        font-size: 1.45rem;
+    }
+}
+
+/* Grade de cartões da página principal. */
+.sys-grade {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    gap: 1rem;
+}
+
+/* Cartões. */
+.sys-card {
+    background: var(--sys-superficie);
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio-card);
+    box-shadow: var(--sys-sombra-card);
+    transition: border-color 0.15s ease;
+}
+
+.sys-card:hover {
+    border-color: var(--sys-acento);
+}
+
+.sys-card-body {
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.sys-card-title {
+    font-size: 1.1rem;
+    font-weight: 650;
+    color: var(--sys-texto);
+    margin: 0;
+}
+
+.sys-card-texto {
+    color: var(--sys-muted);
+    margin: 0;
+}
+
+.sys-card-atalho {
+    display: flex;
+    justify-content: center;
+    margin-top: 0.5rem;
+}
+
+/* Botão quadrado 3rem × 3rem, só ícone (AGENTS.md §6). */
+.sys-btn-quadrado {
+    width: 3rem;
+    height: 3rem;
+    min-width: 3rem;
+    padding: 0;
+    border-radius: var(--sys-raio);
+    background: var(--sys-dark);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    cursor: pointer;
+}
+
+.sys-btn-quadrado:hover {
+    background: var(--sys-brand-darker);
+}
+
+.sys-btn-quadrado:disabled {
+    opacity: 1;
+    cursor: not-allowed;
+}
+
+.sys-btn-quadrado:focus-visible {
+    outline: 2px solid var(--sys-acento);
+    outline-offset: 2px;
+}
+
+/* Botão quadrado com rótulo (AGENTS.md §6): tile de 7,5rem com ícone acima e
+   rótulo abaixo. Usa seletor composto para vencer o .sys-btn do daisyUI. */
+.sys-btn.sys-btn-quadrado-rotulo {
+    width: 7.5rem;
+    height: 7.5rem;
+    min-width: 7.5rem;
+    min-height: 7.5rem;
+    padding: 0.55rem;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 0.35rem;
+    border: none;
+    border-radius: var(--sys-raio);
+    background: var(--sys-dark);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 650;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+    cursor: pointer;
+}
+
+.sys-btn.sys-btn-quadrado-rotulo svg {
+    width: 2.1rem;
+    height: 2.1rem;
+    flex: none;
+}
+
+.sys-btn.sys-btn-quadrado-rotulo:hover,
+.sys-btn.sys-btn-quadrado-rotulo:focus-visible {
+    background: var(--sys-brand-darker);
+    color: #fff;
+}
+
+.sys-btn.sys-btn-quadrado-rotulo:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--sys-acento);
+}
+
+/* Drawer esquerdo (AGENTS.md §12): painel fixo, z-index 1050, largura
+   min(1080px, 100vw - 2.5rem), animação de 0,18s. */
+.sys-drawer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 1050;
+    width: min(1080px, calc(100vw - 2.5rem));
+    background: var(--sys-superficie);
+    box-shadow: 0 20px 45px rgb(15 23 42 / 0.3);
+    overflow: auto;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    animation: sys-drawer-entrada 0.18s ease-out;
+}
+
+.sys-drawer:focus {
+    outline: none;
+}
+
+.sys-drawer-fundo {
+    position: fixed;
+    inset: 0;
+    z-index: 1040;
+    background: rgb(15 23 42 / 0.35);
+}
+
+/* Cabeçalho do drawer: mesma faixa do kit, em linha com o botão Fechar. */
+.sys-drawer-cabecalho {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.sys-drawer-cabecalho .sys-faixa-escura {
+    flex: 1;
+}
+
+/* Corpo rolável: padding nos quatro lados. */
+.sys-drawer-corpo {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 1.25rem;
+}
+
+/* Corpo do drawer de Gestão de serviços (§12): grade sidebar + conteúdo. */
+.gs-drawer-corpo {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.gs-conteudo {
+    min-width: 0;
+}
+
+/* Sidebar só com ícones: botões de 2,25rem, sem rótulo visível. */
+.gs-menu {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.sys-btn.gs-menu-item {
+    width: 2.25rem;
+    height: 2.25rem;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0;
+    position: relative;
+    background: var(--sys-superficie);
+    color: var(--sys-dark);
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sys-btn.gs-menu-item svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.sys-btn.gs-menu-item.gs-menu-ativo {
+    background: var(--sys-dark);
+    color: #fff;
+}
+
+/* Tooltip vindo de data-dica, só no hover e no foco visível. */
+.sys-btn.gs-menu-item::after {
+    content: attr(data-dica);
+    position: absolute;
+    left: calc(100% + 0.5rem);
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    background: var(--sys-dark);
+    color: #fff;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--sys-raio);
+    box-shadow: var(--sys-sombra-card);
+    font-size: 0.75rem;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.sys-btn.gs-menu-item:hover::after,
+.sys-btn.gs-menu-item:focus-visible::after {
+    opacity: 1;
+}
+
+/* No mobile a sidebar vira linha acima do conteúdo. */
+@media (max-width: 600px) {
+    .gs-drawer-corpo {
+        grid-template-columns: 1fr;
+    }
+    .gs-menu {
+        flex-direction: row;
+        justify-content: center;
+    }
+}
+
+@keyframes sys-drawer-entrada {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sys-drawer {
+        animation: none;
+    }
+}
+
+/* Campos de formulário (AGENTS.md §6): borda visível na cor do kit. O daisyUI
+   gera a borda como sombra de 20%, quase invisível sobre o fundo branco. */
+.sys-input,
+.sys-textarea {
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+    background: var(--sys-superficie);
+    color: var(--sys-texto);
+    padding: 0.5rem 0.75rem;
+    width: 100%;
+    box-shadow: none;
+}
+
+.sys-input:focus,
+.sys-textarea:focus {
+    outline: 2px solid var(--sys-dark);
+    outline-offset: 1px;
+    border-color: var(--sys-dark);
+}
+
+.sys-textarea {
+    min-height: 5rem;
+    resize: vertical;
+}
+
+/* Drawer direito de detalhes (§12): 560px, não modal, sem backdrop. Por cima do
+   drawer esquerdo, que continua disponível. */
+.sys-drawer-direita {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1070;
+    width: min(560px, 100vw);
+    background: var(--sys-superficie);
+    box-shadow: -20px 0 45px rgb(15 23 42 / 0.3);
+    overflow: auto;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.sys-drawer-direita:focus {
+    outline: none;
+}
+
+.gs-detalhe {
+    display: block;
+}
+
+.gs-detalhe dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.5rem 1rem;
+    margin: 0;
+}
+
+.gs-detalhe dt {
+    color: var(--sys-muted);
+    font-weight: 600;
+}
+
+.gs-detalhe-titulo {
+    font-size: 1rem;
+    font-weight: 650;
+    margin: 0.5rem 0 0.25rem;
+}
+
+.gs-detalhe-vazio {
+    color: var(--sys-muted);
+    margin: 0;
+}
+
+.gs-detalhe-membros {
+    list-style: none;
+    padding: 0;
+    margin: 0.25rem 0 0.75rem;
+    display: grid;
+    gap: 0.25rem;
+}
+
+.gs-coorte {
+    margin-bottom: 0.75rem;
+}
+
+.gs-detalhe dd {
+    margin: 0;
+    color: var(--sys-texto);
+}
+
+/* Diálogo de confirmação (AGENTS.md §8): caixa com fundo sólido do kit. Sem fundo
+   definido, o <dialog> aparece transparente sobre a página. */
+/* Centraliza o <dialog> nativo no meio da tela. O daisyUI dá ao .sys-modal um overlay
+   em grade (display: grid; inset: 0); o <dialog> precisa de margin: auto e sem display
+   próprio, senão a caixa fica colada num canto. */
+.sys-modal {
+    display: block;
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    height: fit-content;
+    max-height: calc(100vh - 2rem);
+    background: var(--sys-superficie);
+    color: var(--sys-texto);
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio-card);
+    box-shadow: 0 20px 45px rgb(15 23 42 / 0.3);
+    padding: 0;
+    width: min(440px, calc(100vw - 2rem));
+    max-width: 100%;
+    overflow: auto;
+}
+
+.sys-modal::backdrop {
+    background: rgb(15 23 42 / 0.35);
+}
+
+/* Estado vazio e textos auxiliares. */
+.sys-vazio {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--sys-muted);
+}
+
+.sys-muted {
+    color: var(--sys-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sys-card {
+        transition: none;
+    }
+}

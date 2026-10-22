@@ -1,0 +1,218 @@
+<script lang="ts">
+    import { tick } from 'svelte';
+    import type { ConfigApp } from '../lib/mount';
+    import FormularioCadastro from './FormularioCadastro.svelte';
+    import ListaCadastrados from './ListaCadastrados.svelte';
+    import ListaSetores from './ListaSetores.svelte';
+    import ListaCargos from './ListaCargos.svelte';
+    import ListaVinculos from './ListaVinculos.svelte';
+    import type { Passo } from './EstruturaForm.svelte';
+    import UploadMassa from './UploadMassa.svelte';
+    import EstruturaForm from './EstruturaForm.svelte';
+    import EnquetesForm from './EnquetesForm.svelte';
+    import ListaTiposEnquete from './ListaTiposEnquete.svelte';
+    import ListaModelosEnquete from './ListaModelosEnquete.svelte';
+    import ListaEnquetes from './ListaEnquetes.svelte';
+    // Etapa do drawer de enquete (Tipo, Modelo ou Enquete): define a lista de Cadastrados.
+    let etapaEnquete = $state<'tipo' | 'modelo' | 'enquete'>('tipo');
+    import ToastStack from './ToastStack.svelte';
+    import type { Registro, TipoCadastro } from './types';
+
+    let { config }: { config: ConfigApp } = $props();
+
+    let drawerAberto = $state(false);
+    let painel: HTMLElement | null = $state(null);
+    // Gatilho guardado para devolver o foco ao fechar (AGENTS.md §12).
+    let gatilho: HTMLElement | null = null;
+    let toasts: ReturnType<typeof ToastStack> | undefined = $state();
+    // Tipo ativo do formulário e da lista: a etapa é o contexto de Cadastrados (§13).
+    let tipoAtivo = $state<TipoCadastro>('grupo');
+    let registroEditando = $state<Registro | null>(null);
+    // Contador de mudanças nos cadastros: cada salvar, editar ou excluir incrementa,
+    // e a lista de Cadastrados recarrega ao vê-lo mudar.
+    let versaoCadastros = $state(0);
+    // Detalhe aberto: o drawer esquerdo fica não modal (sem fundo que bloqueie e sem fechar por clique fora),
+    // para a navegação do plugin continuar disponível (§12).
+    let detalheAberto = $state(false);
+    // Fluxo da estrutura organizacional: setor, cargo e vínculo, em painel próprio no drawer.
+    let estruturaAberta = $state(false);
+    // Fluxo de enquetes: tipo, modelo e enquete, no mesmo drawer.
+    let enqueteAberta = $state(false);
+    // Passo da estrutura (Setor, Cargo ou Vínculo): define qual lista aparece em Cadastrados.
+    let passoEstrutura = $state<Passo>('setor');
+
+    // Sidebar de ícones (§12): cada item tem nome em aria-label e tooltip em data-dica.
+    type Secao = 'novo' | 'cadastrados' | 'upload';
+    let secaoAtiva = $state<Secao>('novo');
+    const itensMenu: { valor: Secao; rotulo: string }[] = [
+        { valor: 'novo', rotulo: 'Novo' },
+        { valor: 'cadastrados', rotulo: 'Cadastrados' },
+        { valor: 'upload', rotulo: 'Upload em massa' },
+    ];
+
+    /** Abre o drawer e move o foco para o painel depois do render. O modo (grupos ou estrutura) é definido aqui, a cada abertura. */
+    async function abrir(evento: MouseEvent, modo: 'grupos' | 'estrutura' | 'enquete' = 'grupos'): Promise<void> {
+        gatilho = evento.currentTarget as HTMLElement;
+        estruturaAberta = modo === 'estrutura';
+        enqueteAberta = modo === 'enquete';
+        drawerAberto = true;
+        await tick();
+        painel?.focus();
+    }
+
+    /** Fecha o drawer e devolve o foco ao gatilho. */
+    async function fechar(): Promise<void> {
+        // O detalhe vive dentro do drawer: fecha junto e não deixa o flag preso (AGENTS.md §12).
+        detalheAberto = false;
+        drawerAberto = false;
+        estruturaAberta = false;
+        enqueteAberta = false;
+        await tick();
+        gatilho?.focus();
+    }
+
+    /** O detalhe é a camada de cima do drawer; o App só precisa saber para não bloquear. */
+    function aoDetalheMudar(aberto: boolean): void {
+        detalheAberto = aberto;
+    }
+
+    /**
+     * Esc em camadas (§17): primeiro o <dialog> de confirmação (nativo), depois o
+     * detalhe e por último o drawer. O detalhe trata o próprio Esc; aqui só fechamos
+     * o drawer quando nenhuma camada acima está aberta.
+     */
+    function aoTeclar(evento: KeyboardEvent): void {
+        if (evento.key !== 'Escape' || !drawerAberto) return;
+        if (document.querySelector('dialog[open]')) return;
+        if (detalheAberto) return;
+        void fechar();
+    }
+
+    function salvo(): void {
+        registroEditando = null;
+        versaoCadastros++;
+        toasts?.mostrar('success', 'Cadastro salvo.');
+    }
+
+    /** Abre o registro na aba Novo, no tipo dele, com os vínculos carregados pelo formulário. */
+    function editar(registro: Registro, tipo: TipoCadastro): void {
+        tipoAtivo = tipo;
+        registroEditando = { ...registro };
+        secaoAtiva = 'novo';
+    }
+
+    /** Sai da edição sem gravar: limpa o registro e volta ao cadastro novo. */
+    function cancelarEdicao(): void {
+        registroEditando = null;
+    }
+
+    function erro(mensagem: string): void {
+        toasts?.mostrar('error', mensagem);
+    }
+
+    function sucesso(mensagem: string): void {
+        versaoCadastros++;
+        toasts?.mostrar('success', mensagem);
+    }
+</script>
+
+<svelte:window onkeydown={aoTeclar} />
+
+<div class="gs-app">
+    <div class="sys-card-atalho gs-atalhos">
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'grupos')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+            </svg>
+            <span>Novos grupos e turmas</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'estrutura')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+            </svg>
+            <span>Nova estrutura organizacional</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'enquete')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+            </svg>
+            <span>Nova enquete</span>
+        </button>
+    </div>
+
+    <ToastStack bind:this={toasts} />
+</div>
+
+{#if drawerAberto}
+    {#if !detalheAberto}
+        <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
+    {/if}
+    <div class="sys-drawer" role="dialog" aria-modal={detalheAberto ? 'false' : 'true'} aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
+        <div class="sys-drawer-cabecalho">
+            <div class="sys-faixa-escura">
+                <h2 id="gs-drawer-titulo">{enqueteAberta ? 'Nova enquete' : estruturaAberta ? 'Nova estrutura organizacional' : 'Novos grupos e turmas'}</h2>
+            </div>
+            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
+        </div>
+        <div class="sys-drawer-corpo gs-drawer-corpo">
+            <nav class="gs-menu" aria-label="Seções do cadastro">
+                {#each itensMenu as item (item.valor)}
+                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        class:gs-menu-ativo={secaoAtiva === item.valor}
+                        aria-label={item.rotulo} data-dica={item.rotulo}
+                        aria-current={secaoAtiva === item.valor ? 'page' : undefined}
+                        onclick={() => (secaoAtiva = item.valor)}>
+                        {#if item.valor === 'novo'}
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" /></svg>
+                        {:else if item.valor === 'cadastrados'}
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>
+                        {:else}
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></svg>
+                        {/if}
+                    </button>
+                {/each}
+            </nav>
+
+            <div class="gs-conteudo">
+                {#if enqueteAberta && secaoAtiva === 'novo'}
+                    <EnquetesForm {config} aoSalvo={sucesso} bind:entidade={etapaEnquete} />
+                {:else if estruturaAberta && secaoAtiva === 'novo'}
+                    <EstruturaForm {config} aoSalvo={sucesso} bind:passo={passoEstrutura} />
+                {:else if secaoAtiva === 'novo'}
+                    <FormularioCadastro {config} aoSalvo={salvo} aoCancelar={cancelarEdicao} bind:tipoAtivo registro={registroEditando} />
+                {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'tipo'}
+                    <ListaTiposEnquete {config} versao={versaoCadastros} />
+                {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'modelo'}
+                    <ListaModelosEnquete {config} versao={versaoCadastros} />
+                {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'enquete'}
+                    <ListaEnquetes {config} versao={versaoCadastros} />
+                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'cargo'}
+                    <ListaCargos {config} versao={versaoCadastros} />
+                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'setor'}
+                    <ListaSetores {config} versao={versaoCadastros} />
+                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'vinculo'}
+                    <ListaVinculos {config} versao={versaoCadastros} />
+                {:else if secaoAtiva === 'cadastrados' && estruturaAberta}
+                    <p class="sys-vazio">Nada para listar neste passo.</p>
+                {:else if secaoAtiva === 'cadastrados'}
+                    <ListaCadastrados {config} tipo={tipoAtivo} aoEditar={(r) => editar(r, tipoAtivo)} aoErro={erro} aoSucesso={sucesso} versao={versaoCadastros} {aoDetalheMudar} />
+                {:else}
+                    <UploadMassa {config} tipo={tipoAtivo} aoImportado={sucesso} />
+                {/if}
+            </div>
+        </div>
+    </div>
+{/if}
+
+<style>
+    .gs-app {
+        display: grid;
+        gap: 1rem;
+    }
+    /* Espaço entre os dois botões quadrados, que antes ficavam colados. */
+    .gs-atalhos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.25rem;
+    }
+</style>

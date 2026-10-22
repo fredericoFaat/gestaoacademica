@@ -1,0 +1,86 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace local_gestaoacademica\local;
+
+/**
+ * Fonte única das seções, URLs e rótulos do plugin gestaoacademica.
+ *
+ * Nenhum link de seção deve ser montado fora desta classe.
+ *
+ * @package    local_gestaoacademica
+ * @copyright  2026
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class menu {
+    /** Seção Caixas. */
+    public const SECTION_CAIXAS = 'caixas';
+    /** Seção Arquivo. */
+    public const SECTION_ARQUIVO = 'arquivo';
+    /** Seção Gestão de serviços. */
+    public const SECTION_GESTAOSERVICOS = 'gestaoservicos';
+
+    /**
+     * Lista de seções na ordem do menu.
+     *
+     * @return string[]
+     */
+    public static function sections(): array {
+        return [self::SECTION_CAIXAS, self::SECTION_ARQUIVO, self::SECTION_GESTAOSERVICOS];
+    }
+
+    /**
+     * URL da página principal do plugin.
+     *
+     * @return \moodle_url
+     */
+    public static function home_url(): \moodle_url {
+        return new \moodle_url('/local/gestaoacademica/index.php');
+    }
+
+    /**
+     * URL de uma seção.
+     *
+     * @param string $section
+     * @return \moodle_url
+     */
+    public static function url(string $section): \moodle_url {
+        if (!in_array($section, self::sections(), true)) {
+            throw new \moodle_exception('invalidsection', 'local_gestaoacademica');
+        }
+        return new \moodle_url('/local/gestaoacademica/' . $section . '.php');
+    }
+
+    /**
+     * Rótulo de uma seção.
+     *
+     * @param string $section
+     * @return string
+     */
+    public static function label(string $section): string {
+        return get_string('sec_' . $section, 'local_gestaoacademica');
+    }
+
+    /**
+     * Descrição de uma seção.
+     *
+     * @param string $section
+     * @return string
+     */
+    public static function description(string $section): string {
+        return get_string('sec_' . $section . '_desc', 'local_gestaoacademica');
+    }
+}

@@ -1,0 +1,6 @@
+/* Esconde o título duplicado do Moodle: a faixa do kit é o cabeçalho da tela
+   (AGENTS.md §5 e §6). Escopado ao plugin para não afetar outras páginas. */
+body[id^="page-local-gestaoacademica"] #page-header h1,
+body[id^="page-local-gestaoacademica"] #page-header h2 {
+    display: none;
+}
