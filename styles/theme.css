@@ -226,16 +226,28 @@
     background: rgb(15 23 42 / 0.35);
 }
 
-/* Cabeçalho do drawer: mesma faixa do kit, em linha com o botão Fechar. */
+/* Cabeçalho do drawer: faixa ocupa a largura toda; Fechar no canto direito,
+   sobre/dentro da faixa, sem uma coluna separada (AGENTS.md §12). */
 .sys-drawer-cabecalho {
+    position: relative;
     display: flex;
-    justify-content: space-between;
     align-items: center;
     gap: 0.75rem;
 }
 
 .sys-drawer-cabecalho .sys-faixa-escura {
     flex: 1;
+    /* Reserva o canto do botão para o título não ficar embaixo dele. */
+    padding-right: 4.75rem;
+}
+
+.sys-drawer-cabecalho > .sys-btn {
+    position: absolute;
+    top: 0.75rem;
+    right: 1rem;
+    z-index: 2;
+    color: #fff;
+    border-color: transparent;
 }
 
 /* Corpo rolável: padding nos quatro lados. */
