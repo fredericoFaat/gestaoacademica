@@ -7,7 +7,7 @@ Padrões obrigatórios para qualquer nova implementação ou alteração no plug
 
 ## 1. Estado atual e escopo
 
-O plugin tem **cinco seções implementadas de ponta a ponta**. O que existe hoje:
+O plugin tem **seis seções implementadas de ponta a ponta**. O que existe hoje:
 
 - **Página principal** (`index.php`): grade de cartões das seções, um cartão por
   seção acessível, com título, descrição e o tile quadrado rotulado (7,5rem,
@@ -22,6 +22,19 @@ O plugin tem **cinco seções implementadas de ponta a ponta**. O que existe hoj
   enquete** e o **tipo de informe** definem a fila de tarefas do fluxo (análises
   em ordem e a tarefa de arquivamento, obrigatória, por último), cada uma com um
   responsável — não há mais cargo, analistas ou arquivistas no tipo.
+- **Gestão pedagógica** (`gestaopedagogica`): seis atalhos — **Novas
+  competências e perfis** (tipo de competência TCMP, competência COMP e perfil
+  PEFL), **Novas funções e contextos** (função operacional FOOP e contexto de
+  emprego CXEP), **Nova unidade curricular** (tipo TUCR, unidade UCLR, ementa
+  EMTA e elemento curricular ELCR), **Novo currículo** (tipo de módulo TMOD,
+  tipo de período TPER, currículo CCLO, vínculos da unidade curricular com
+  carga horária/módulo/período/cursos e os pré-requisitos por vínculo, tipo de
+  avaliação TAVA e avaliação AAPR), **Novo projeto pedagógico** (PPCS com
+  currículos e perfis de egresso) e **Novo curso acadêmico** (tipo de curso
+  TCSO e curso CRSO com projeto pedagógico, turma e especialidade). Cada etapa
+  tem formulário, lista de cadastrados, detalhe somente leitura e exclusão
+  confirmada. O CSV por etapa continua restrito às nove entidades da Gestão de
+  serviços.
 - **Caixas** (`caixas`): caixa de entrada/saída por usuário, resposta de
   enquete com validação do modelo, histórico simples de movimentações e **mapa
   do fluxo** no drawer Detalhes (sem pareceres). Depois da resposta a enquete
@@ -1329,9 +1342,10 @@ viram erro de prévia.
 cd frontend
 npm install                 # primeira vez
 npm run typecheck           # svelte-check
-npm run build               # os cinco modos, em sequência
+npm run build               # os seis modos, em sequência
 npm exec -- vite build --mode caixas
 npm exec -- vite build --mode gestaoservicos
+npm exec -- vite build --mode gestaopedagogica
 npm exec -- vite build --mode arquivo
 npm exec -- vite build --mode relatorios
 npm exec -- vite build --mode analises
