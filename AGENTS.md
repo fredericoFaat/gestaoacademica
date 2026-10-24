@@ -282,6 +282,12 @@ Componentes compartilhados (usar as classes, não copiar CSS):
   `*_proximo_codigo` (contador de geração) para não trocar o código do
   registro em edição pelo próximo número.
 
+- **Datas**: toda data de tela sai de `lib/datas.ts` — `dataCurta(ts)`
+  (dd/mm/aaaa) e `dataHora(ts)` (dd/mm/aaaa hh:mm:ss), com `SEM_DATA` (`'—'`)
+  como marcador único de “sem data”. Não escrever `toLocaleDateString`/
+  `toLocaleString` nem fallback próprio (`''`/`'—'`) dentro de componente: é a
+  divergência de marcador que aparecia entre as listas.
+
 - **Botão quadrado** (`.sys-btn-quadrado`): 3rem × 3rem, `min-width: 3rem`,
   `padding: 0`, `border-radius: var(--sys-raio)`; nos cartões fica dentro de
   `.sys-card-atalho` (`display: flex; justify-content: center`) e, na sidebar
@@ -552,9 +558,14 @@ O markup é sempre gerado por `page::heading($section)` (páginas de seção) ou
 - **Um registro por ação do usuário**: importação de CSV gera uma linha (com
   total importado e total de erros), não uma por linha do arquivo. Resposta de
   enquete grava a contagem de respostas, **nunca** o conteúdo respondido.
-- **Transação**: `auditoria::registrar()` abre transação delegada, lê o último
-  hash, grava e confirma; falha faz `rollback` e propaga o erro (a gravação
-  auditada não pode ficar sem trilha).
+- **Transação e lock**: `auditoria::registrar()` abre transação delegada, lê o
+  último hash, grava e confirma; falha faz `rollback` e propaga o erro (a
+  gravação auditada não pode ficar sem trilha). A escrita é serializada por um
+  lock do Moodle (`lock_config::get_lock_factory('local_gestaoacademica')`,
+  recurso `auditoria`) em volta da leitura do elo + gravação: sem ele, duas
+  requisições simultâneas leem o mesmo `hashanterior` e a cadeia se ramifica.
+  A espera é de 10s; sem o lock o registro falha com `erro_auditoria_ocupada`
+  (melhor recusar a gravação do que gravar sem trilha íntegra).
 - **Leitura**: `auditoria::listar($entity, $itemid, $limite = 20)` devolve
   `action`, `description`, `timecreated`, `hash`, `hashanterior` e o nome do
   usuário (`fullname()`; usuário removido vira a string
@@ -968,6 +979,14 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   (§10). As mutações das caixas mantêm, além disso, **histórico simples** em
   `local_gestaoacademica_movimento` (usuário, origem, destino, quem executou e
   quando). Não criar outra tabela `*_log`.
+- **Unicidade no banco**: a validação em PHP não fecha concorrência — duas
+  requisições simultâneas passam pela checagem antes de qualquer gravação. Por
+  isso a regra “a mesma unidade curricular não se repete no currículo” também é
+  um **índice único** (`curriculo_unidade`, `curriculoid` +
+  `unidadecurricularid`, versão `2026102573`), e `curriculos::salvar_vinculos()`
+  traduz o `dml_write_exception` no erro `erro_curriculo_vinculo_duplicado`.
+  Ao criar regra de unicidade composta, indexar no schema e tratar a exceção de
+  gravação no serviço.
 - **`xmldb_field`**: a ordem dos argumentos é `(nome, tipo, precisão, unsigned,
   notnull, sequence, default, previous)`. Passar `XMLDB_NOTNULL` na quarta
   posição cria a coluna **anulável** (vira `unsigned`) e sem default — foi o que
