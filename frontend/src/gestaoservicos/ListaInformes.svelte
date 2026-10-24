@@ -2,6 +2,7 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import { dataHora } from '../lib/datas';
 
     type Etapa = { ordem: number; tipo: 'analise' | 'arquivamento'; usuario: string };
     type Arquivo = { nome: string; tamanho: number; url: string };
@@ -47,9 +48,6 @@
         untrack(carregar);
     });
 
-    function dataHora(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—';
-    }
 </script>
 
 <div aria-busy={carregando}>

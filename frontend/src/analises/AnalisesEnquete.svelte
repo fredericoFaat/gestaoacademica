@@ -10,6 +10,7 @@
     import IconeInforme from '../lib/IconeInforme.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo } from '../lib/fluxo';
+    import { dataHora, dataCurta as data } from '../lib/datas';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -246,14 +247,6 @@
         if (situacao === 'aguardando') return 'Aguarda abertura';
         if (situacao === 'encerrada') return 'Encerrada';
         return 'Aberta';
-    }
-
-    function dataHora(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—';
-    }
-
-    function data(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleDateString('pt-BR') : '—';
     }
 
     onMount(carregar);

@@ -6,6 +6,8 @@
  * divisaodeensino faz com SurveyStep.
  */
 
+import { dataHora } from './datas';
+
 /** Situação de uma etapa no mapa: define o tom do cartão e da legenda. */
 export type TomPasso = 'atual' | 'concluida' | 'aguardando';
 
@@ -70,10 +72,6 @@ const ROTULO_TIPO: Record<string, string> = {
     analise: 'Análise',
     arquivamento: 'Arquivamento',
 };
-
-function dataHora(timestamp: number): string {
-    return timestamp ? new Date(timestamp * 1000).toLocaleString('pt-BR') : '—';
-}
 
 /**
  * Monta os passos do Mapa do fluxo a partir das etapas da enquete.

@@ -1,6 +1,7 @@
 <script lang="ts">
     import { tick } from 'svelte';
     import type { RegistroUnidade } from './types';
+    import { dataHora } from '../lib/datas';
 
     let { registro, aoFechar, aoAbrirElemento }: {
         registro: RegistroUnidade;
@@ -17,9 +18,6 @@
         void tick().then(() => painel?.focus());
     });
 
-    function dataHora(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—';
-    }
 </script>
 
 <div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-uc-detalhe-titulo" tabindex="-1"

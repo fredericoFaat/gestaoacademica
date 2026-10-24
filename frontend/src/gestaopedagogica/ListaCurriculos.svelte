@@ -13,6 +13,7 @@
         TipoPeriodoCurriculo,
         VinculoCurriculo,
     } from './types';
+    import { dataCurta as data } from '../lib/datas';
 
     let {
         config,
@@ -64,11 +65,6 @@
         avaliacao_tipo: 'Tipo de avaliação excluído.',
         avaliacao: 'Avaliação excluída.',
     };
-
-    /** Data (sem hora) da coluna Data de início. */
-    function data(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleDateString('pt-BR') : '—';
-    }
 
     /** Carrega as listas do currículo; a etapa ativa escolhe qual tabela aparece. */
     async function carregar(): Promise<void> {

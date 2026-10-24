@@ -5,6 +5,7 @@
     import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import type { DadosDetalhe } from './types';
+    import { dataCurta as data } from '../lib/datas';
 
     type Linha = { id: number; name: string; code: string; datainicio: number; datafim: number; anonima: number };
 
@@ -28,12 +29,6 @@
     let carregando = $state(true);
     // Exclusão só depois da confirmação; o registro guardado também nomeia o diálogo.
     let paraExcluir = $state<Linha | null>(null);
-
-    /** Formata um timestamp como dd/mm/aaaa para a tabela. */
-    function data(ts: number): string {
-        if (!ts) return '—';
-        return new Date(ts * 1000).toLocaleDateString('pt-BR');
-    }
 
     /** Carrega as enquetes encaminhadas. */
     async function carregar(): Promise<void> {

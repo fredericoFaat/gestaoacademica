@@ -9,6 +9,7 @@
     import IconeInforme from '../lib/IconeInforme.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo } from '../lib/fluxo';
+    import { dataCurta as data, dataHora } from '../lib/datas';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -245,13 +246,6 @@
         }
     }
 
-    function data(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleDateString('pt-BR') : '—';
-    }
-
-    function dataHora(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—';
-    }
 </script>
 
 <svelte:window onkeydown={aoTeclar} />

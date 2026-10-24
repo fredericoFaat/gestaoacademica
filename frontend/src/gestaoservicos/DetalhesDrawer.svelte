@@ -16,6 +16,7 @@
         EntidadeInforme,
         TipoCadastro,
     } from './types';
+    import { dataHora as data } from '../lib/datas';
 
     // Somente leitura (§12): recebe o resumo, busca o detalhe e não repassa ações de edição/exclusão.
     type Resumo = { id: number; name?: string; usuario?: string };
@@ -130,9 +131,6 @@
         aoFechar();
     }
 
-    function data(valor?: number): string {
-        return valor ? new Date(valor * 1000).toLocaleString('pt-BR') : '—';
-    }
 </script>
 
 <svelte:window onkeydown={aoTeclar} />

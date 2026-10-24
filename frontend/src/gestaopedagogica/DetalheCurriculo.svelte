@@ -1,6 +1,7 @@
 <script lang="ts">
     import { tick } from 'svelte';
     import type { RegistroCurriculo } from './types';
+    import { dataHora, dataCurta as data } from '../lib/datas';
 
     let { registro, aoFechar }: {
         registro: RegistroCurriculo;
@@ -24,13 +25,6 @@
         avaliacao: 'Avaliação',
     };
 
-    function dataHora(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—';
-    }
-
-    function data(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleDateString('pt-BR') : '—';
-    }
 </script>
 
 <div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-ccr-detalhe-titulo" tabindex="-1"

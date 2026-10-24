@@ -8,6 +8,7 @@
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo, type EtapaFluxo } from '../lib/fluxo';
+    import { dataHora, dataCurta as data } from '../lib/datas';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -179,10 +180,6 @@
         historicoGatilho = null;
     }
 
-    function dataHora(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—';
-    }
-
     /** Busca a enquete e as perguntas do modelo e abre o painel de resposta. */
     async function abrir(item: Item): Promise<void> {
         // A lista já sabe a janela; o servidor revalida de qualquer forma.
@@ -307,11 +304,6 @@
     function textoVazioCaixa(cx: Caixa, total: number): string {
         if (total > 0) return 'Nenhum registro com os filtros selecionados.';
         return cx === 'entrada' ? 'Nenhuma enquete para responder.' : 'Nenhuma enquete respondida ou concluída.';
-    }
-
-    /** Data curta para o período de resposta. */
-    function data(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleDateString('pt-BR') : '—';
     }
 
     /** Texto do período de resposta da enquete. */

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { dataHora } from './datas';
     /** Uma linha do histórico: pode não ter origem (primeira entrada na caixa). */
     type Movimento = { id: number; origem: string | null; destino: string; timecreated: number };
 
@@ -20,9 +21,6 @@
         return rotulos[caixa] ?? caixa;
     }
 
-    function dataHora(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—';
-    }
 </script>
 
 <section class="gs-historico" aria-labelledby={`${id}-titulo`}>

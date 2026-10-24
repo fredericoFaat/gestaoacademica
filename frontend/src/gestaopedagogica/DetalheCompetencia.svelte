@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
     import type { RegistroCompetencia } from './types';
+    import { dataHora } from '../lib/datas';
 
     let { registro, aoFechar }: {
         registro: RegistroCompetencia;
@@ -14,9 +15,6 @@
         painel?.focus();
     });
 
-    function dataHora(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—';
-    }
 </script>
 
 <div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-ped-detalhe-titulo" tabindex="-1"

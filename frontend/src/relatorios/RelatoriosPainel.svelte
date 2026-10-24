@@ -18,6 +18,7 @@
     import { passosDoFluxo } from '../lib/fluxo';
     import ToastStack from '../gestaoservicos/ToastStack.svelte';
     import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import { dataHora as data, dataCurta } from '../lib/datas';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -236,16 +237,6 @@
             etapaatual: relatorioInforme.etapaatual,
         })
         : []);
-
-    /** Data e hora no padrão brasileiro. */
-    function data(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
-    }
-
-    /** Data sem hora, para o período da enquete. */
-    function dataCurta(ts: number): string {
-        return ts ? new Date(ts * 1000).toLocaleDateString('pt-BR') : '—';
-    }
 
     /** Rótulo legível do tipo de pergunta. */
     function rotuloTipo(tipo: string): string {
