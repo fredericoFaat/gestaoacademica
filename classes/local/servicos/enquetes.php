@@ -69,13 +69,7 @@ class enquetes {
      * @return string
      */
     public static function proximo_codigo(string $tabela, string $prefixo): string {
-        global $DB;
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p'), ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $maior = max($maior, (int) substr((string) $codigo, strlen($prefixo)));
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo($tabela, $prefixo);
     }
 
     /**
@@ -259,7 +253,7 @@ class enquetes {
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
         }
-        self::garantir_codigo_unico(self::TABELA_TIPO, $codigo, $id);
+        comum::garantir_codigo_unico(self::TABELA_TIPO, $codigo, $id);
         $fila = tarefas::normalizar($dados['tarefas'] ?? []);
 
         $transacao = $DB->start_delegated_transaction();
@@ -305,7 +299,7 @@ class enquetes {
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
         }
-        self::garantir_codigo_unico(self::TABELA_MODELO, $codigo, $id);
+        comum::garantir_codigo_unico(self::TABELA_MODELO, $codigo, $id);
 
         $perguntas = self::validar_perguntas($dados['perguntas'] ?? []);
 
@@ -364,21 +358,6 @@ class enquetes {
             throw new \moodle_exception('erro_alternativas_obrigatorias', 'local_gestaoacademica');
         }
         return $lista;
-    }
-
-    /**
-     * Garante que o código não pertence a outro registro da tabela.
-     *
-     * @param string $tabela
-     * @param string $codigo
-     * @param int $id
-     */
-    private static function garantir_codigo_unico(string $tabela, string $codigo, $id): void {
-        global $DB;
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (int) $duplicado->id !== (int) $id) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
     }
 
     /**
@@ -441,7 +420,7 @@ class enquetes {
         }
         self::garantir_existe(self::TABELA_MODELO, (int) ($dados['modeloid'] ?? 0));
 
-        $grupos = self::ids_json($dados['groupids'] ?? []);
+        $grupos = comum::ids_json($dados['groupids'] ?? []);
         if ($grupos === '[]') {
             throw new \moodle_exception('erro_grupo_obrigatorio', 'local_gestaoacademica');
         }
@@ -506,16 +485,5 @@ class enquetes {
         if ($id <= 0 || !$DB->record_exists($tabela, ['id' => $id])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-    }
-
-    /**
-     * Normaliza uma lista de ids para JSON sem duplicatas.
-     *
-     * @param mixed $lista
-     * @return string
-     */
-    private static function ids_json($lista): string {
-        $ids = is_array($lista) ? array_map('intval', $lista) : [];
-        return json_encode(array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0))));
     }
 }

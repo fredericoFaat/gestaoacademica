@@ -44,15 +44,7 @@ class especialidades {
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
-        global $DB;
-        $tabela = self::tabela($campo);
-        $prefixo = self::prefixo($campo);
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p'), ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $maior = max($maior, (int) substr((string) $codigo, strlen($prefixo)));
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo(self::tabela($campo), self::prefixo($campo));
     }
 
     /**
@@ -86,7 +78,7 @@ class especialidades {
         $quadros = $DB->get_records_menu(self::TABELA_QUADRO, null, '', 'id, name');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_ESPECIALIDADE, null, 'name ASC, id ASC') as $especialidade) {
-            $quadroids = self::ids_array($especialidade->quadroids);
+            $quadroids = comum::ids_array($especialidade->quadroids);
             $saida[] = [
                 'id' => (int) $especialidade->id,
                 'name' => (string) $especialidade->name,
@@ -133,17 +125,12 @@ class especialidades {
      * @return int
      */
     public static function salvar_especialidade(array $dados, int $userid): int {
-        global $DB;
-        $quadroids = self::ids_array($dados['quadroids'] ?? []);
+        $quadroids = comum::ids_array($dados['quadroids'] ?? []);
         if (!$quadroids) {
             throw new \moodle_exception('erro_quadro_obrigatorio', 'local_gestaoacademica');
         }
         // Os quadros precisam existir: ids de outro site/registro excluído não entram.
-        [$insql, $params] = $DB->get_in_or_equal($quadroids, SQL_PARAMS_NAMED, 'qdr');
-        $validos = array_map('intval', $DB->get_fieldset_select(self::TABELA_QUADRO, 'id', "id $insql", $params));
-        if (count($validos) !== count($quadroids)) {
-            throw new \moodle_exception('erro_quadro_invalido', 'local_gestaoacademica');
-        }
+        comum::validar_ids($quadroids, self::TABELA_QUADRO, 'erro_quadro_invalido');
         return self::salvar_registro(self::TABELA_ESPECIALIDADE, $dados, $userid, [
             'quadroids' => json_encode($quadroids),
         ]);
@@ -172,7 +159,7 @@ class especialidades {
             'timemodified' => (int) $registro->timemodified,
         ];
         if ($campo === 'especialidade') {
-            $quadroids = self::ids_array($registro->quadroids);
+            $quadroids = comum::ids_array($registro->quadroids);
             $quadros = $DB->get_records_menu(self::TABELA_QUADRO, null, '', 'id, name');
             $saida['quadroids'] = $quadroids;
             $saida['quadros'] = array_values(array_filter(array_map(
@@ -244,10 +231,7 @@ class especialidades {
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
         }
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (int) $duplicado->id !== $id) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
+        comum::garantir_codigo_unico($tabela, $codigo, $id);
 
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
@@ -277,7 +261,7 @@ class especialidades {
     private static function remover_da_especialidade(int $quadroid, int $userid): void {
         global $DB;
         foreach ($DB->get_records(self::TABELA_ESPECIALIDADE, null, 'id', '*') as $especialidade) {
-            $ids = self::ids_array($especialidade->quadroids);
+            $ids = comum::ids_array($especialidade->quadroids);
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $quadroid));
             if (count($novos) === count($ids)) {
                 continue;
@@ -321,18 +305,5 @@ class especialidades {
             return self::PREFIXO_ESPECIALIDADE;
         }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
-    }
-
-    /**
-     * Decodifica uma lista de ids vinda de JSON ou array.
-     *
-     * @param mixed $valor
-     * @return int[]
-     */
-    private static function ids_array($valor): array {
-        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
-        $ids = array_map('intval', is_array($ids) ? $ids : []);
-        $ids = array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
-        return array_values(array_unique($ids));
     }
 }

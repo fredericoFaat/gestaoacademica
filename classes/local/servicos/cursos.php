@@ -53,15 +53,7 @@ class cursos {
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
-        global $DB;
-        $tabela = self::tabela($campo);
-        $prefixo = self::prefixo($campo);
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p'), ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $maior = max($maior, (int) substr((string) $codigo, strlen($prefixo)));
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo(self::tabela($campo), self::prefixo($campo));
     }
 
     /**
@@ -152,15 +144,15 @@ class cursos {
         $extras = [];
         foreach ($referencias as $campo => [$tabela, $erro]) {
             if (array_key_exists($campo, $dados) || $id <= 0) {
-                $ids = self::ids_array($dados[$campo] ?? []);
-                self::validar_ids($ids, $tabela, $erro);
+                $ids = comum::ids_array($dados[$campo] ?? []);
+                comum::validar_ids($ids, $tabela, $erro);
                 $extras[$campo] = json_encode($ids);
             }
         }
         if (array_key_exists('tipoid', $dados) || $id <= 0) {
             $tipoid = (int) ($dados['tipoid'] ?? 0);
             if ($tipoid > 0) {
-                self::validar_ids([$tipoid], self::TABELA_TIPO, 'erro_curso_tipo_invalido');
+                comum::validar_ids([$tipoid], self::TABELA_TIPO, 'erro_curso_tipo_invalido');
             }
             $extras['tipoid'] = $tipoid;
         }
@@ -188,21 +180,21 @@ class cursos {
         if ($cursoid <= 0 || !$DB->record_exists(self::TABELA_CURSO, ['id' => $cursoid])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        $projetoids = self::ids_array($projetoids);
+        $projetoids = comum::ids_array($projetoids);
         if (!$projetoids) {
             throw new \moodle_exception('erro_curso_projeto_obrigatorio', 'local_gestaoacademica');
         }
-        self::validar_ids($projetoids, projetos::TABELA, 'erro_curso_projeto_invalido');
-        $turmaids = self::ids_array($turmaids);
+        comum::validar_ids($projetoids, projetos::TABELA, 'erro_curso_projeto_invalido');
+        $turmaids = comum::ids_array($turmaids);
         if (!$turmaids) {
             throw new \moodle_exception('erro_curso_turma_obrigatoria', 'local_gestaoacademica');
         }
-        self::validar_ids($turmaids, 'local_gestaoacademica_turma', 'erro_curso_turma_invalida');
-        $especialidadeids = self::ids_array($especialidadeids);
+        comum::validar_ids($turmaids, 'local_gestaoacademica_turma', 'erro_curso_turma_invalida');
+        $especialidadeids = comum::ids_array($especialidadeids);
         if (!$especialidadeids) {
             throw new \moodle_exception('erro_curso_especialidade_obrigatoria', 'local_gestaoacademica');
         }
-        self::validar_ids($especialidadeids, especialidades::TABELA_ESPECIALIDADE, 'erro_curso_especialidade_invalida');
+        comum::validar_ids($especialidadeids, especialidades::TABELA_ESPECIALIDADE, 'erro_curso_especialidade_invalida');
 
         $DB->update_record(self::TABELA_CURSO, (object) [
             'id' => $cursoid,
@@ -286,7 +278,7 @@ class cursos {
             return;
         }
         foreach ($DB->get_records(self::TABELA_CURSO, null, 'id', 'id, ' . $campo) as $curso) {
-            $ids = self::ids_array($curso->{$campo});
+            $ids = comum::ids_array($curso->{$campo});
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $id));
             if (count($novos) === count($ids)) {
                 continue;
@@ -326,10 +318,7 @@ class cursos {
         $codigo = $id > 0
             ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
             : self::proximo_codigo($campo);
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (int) $duplicado->id !== $id) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
+        comum::garantir_codigo_unico($tabela, $codigo, $id);
 
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
@@ -389,11 +378,11 @@ class cursos {
         if ($campo === self::CURSO) {
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
             $saida['tiponome'] = '';
-            $saida['projetoids'] = self::ids_array($registro->projetoids);
+            $saida['projetoids'] = comum::ids_array($registro->projetoids);
             $saida['projetos'] = [];
-            $saida['turmaids'] = self::ids_array($registro->turmaids);
+            $saida['turmaids'] = comum::ids_array($registro->turmaids);
             $saida['turmas'] = [];
-            $saida['especialidadeids'] = self::ids_array($registro->especialidadeids);
+            $saida['especialidadeids'] = comum::ids_array($registro->especialidadeids);
             $saida['especialidades'] = [];
         }
         return $saida;
@@ -411,37 +400,6 @@ class cursos {
             static fn(int $id): ?string => $opcoes[$id]['name'] ?? null,
             $ids
         )));
-    }
-
-    /**
-     * Valida uma lista de ids contra uma tabela existente.
-     *
-     * @param int[] $ids
-     * @param string $tabela
-     * @param string $erro
-     */
-    private static function validar_ids(array $ids, string $tabela, string $erro): void {
-        if (!$ids) {
-            return;
-        }
-        global $DB;
-        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ref');
-        $validos = array_map('intval', $DB->get_fieldset_select($tabela, 'id', "id $insql", $params));
-        if (count($validos) !== count(array_unique($ids))) {
-            throw new \moodle_exception($erro, 'local_gestaoacademica');
-        }
-    }
-
-    /**
-     * Decodifica uma lista de ids vinda de JSON ou array.
-     *
-     * @param mixed $valor
-     * @return int[]
-     */
-    private static function ids_array($valor): array {
-        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
-        $ids = array_map('intval', is_array($ids) ? $ids : []);
-        return array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
     }
 
     /**

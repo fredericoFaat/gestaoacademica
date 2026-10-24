@@ -45,18 +45,7 @@ class projetos {
      * @return string
      */
     public static function proximo_codigo(): string {
-        global $DB;
-        $codigos = $DB->get_fieldset_select(
-            self::TABELA,
-            'code',
-            $DB->sql_like('code', ':p'),
-            ['p' => self::PREFIXO . '%']
-        );
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $maior = max($maior, (int) substr((string) $codigo, strlen(self::PREFIXO)));
-        }
-        return self::PREFIXO . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo(self::TABELA, self::PREFIXO);
     }
 
     /**
@@ -132,13 +121,13 @@ class projetos {
             'usermodified' => $userid,
         ];
         if (array_key_exists('curriculoids', $dados) || $id <= 0) {
-            $curriculoids = self::ids_array($dados['curriculoids'] ?? []);
-            self::validar_ids($curriculoids, curriculos::TABELA_CURRICULO, 'erro_projeto_curriculo_invalido');
+            $curriculoids = comum::ids_array($dados['curriculoids'] ?? []);
+            comum::validar_ids($curriculoids, curriculos::TABELA_CURRICULO, 'erro_projeto_curriculo_invalido');
             $registro->curriculoids = json_encode($curriculoids);
         }
         if (array_key_exists('perfilids', $dados) || $id <= 0) {
-            $perfilids = self::ids_array($dados['perfilids'] ?? []);
-            self::validar_ids($perfilids, competencias::TABELA_PERFIL, 'erro_projeto_perfil_invalido');
+            $perfilids = comum::ids_array($dados['perfilids'] ?? []);
+            comum::validar_ids($perfilids, competencias::TABELA_PERFIL, 'erro_projeto_perfil_invalido');
             $registro->perfilids = json_encode($perfilids);
         }
         if ($id > 0) {
@@ -164,16 +153,16 @@ class projetos {
         if ($projetoid <= 0 || !$DB->record_exists(self::TABELA, ['id' => $projetoid])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        $curriculoids = self::ids_array($curriculoids);
+        $curriculoids = comum::ids_array($curriculoids);
         if (!$curriculoids) {
             throw new \moodle_exception('erro_projeto_curriculo_obrigatorio', 'local_gestaoacademica');
         }
-        self::validar_ids($curriculoids, curriculos::TABELA_CURRICULO, 'erro_projeto_curriculo_invalido');
-        $perfilids = self::ids_array($perfilids);
+        comum::validar_ids($curriculoids, curriculos::TABELA_CURRICULO, 'erro_projeto_curriculo_invalido');
+        $perfilids = comum::ids_array($perfilids);
         if (!$perfilids) {
             throw new \moodle_exception('erro_projeto_perfil_obrigatorio', 'local_gestaoacademica');
         }
-        self::validar_ids($perfilids, competencias::TABELA_PERFIL, 'erro_projeto_perfil_invalido');
+        comum::validar_ids($perfilids, competencias::TABELA_PERFIL, 'erro_projeto_perfil_invalido');
 
         $DB->update_record(self::TABELA, (object) [
             'id' => $projetoid,
@@ -245,7 +234,7 @@ class projetos {
             return;
         }
         foreach ($DB->get_records(self::TABELA, null, 'id', 'id, ' . $campo) as $projeto) {
-            $ids = self::ids_array($projeto->{$campo});
+            $ids = comum::ids_array($projeto->{$campo});
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $id));
             if (count($novos) === count($ids)) {
                 continue;
@@ -304,9 +293,9 @@ class projetos {
             'name' => (string) $registro->name,
             'code' => (string) $registro->code,
             'description' => (string) ($registro->description ?? ''),
-            'curriculoids' => self::ids_array($registro->curriculoids),
+            'curriculoids' => comum::ids_array($registro->curriculoids),
             'curriculos' => [],
-            'perfilids' => self::ids_array($registro->perfilids),
+            'perfilids' => comum::ids_array($registro->perfilids),
             'perfis' => [],
             'cursos' => [],
             'timecreated' => (int) $registro->timecreated,
@@ -327,7 +316,7 @@ class projetos {
         global $DB;
         $saida = [];
         foreach ($DB->get_records(cursos::TABELA_CURSO, null, 'name ASC, id ASC', 'id, name, projetoids') as $curso) {
-            foreach (self::ids_array($curso->projetoids) as $id) {
+            foreach (comum::ids_array($curso->projetoids) as $id) {
                 if ($projetoid !== null && $id !== $projetoid) {
                     continue;
                 }
@@ -349,36 +338,5 @@ class projetos {
             static fn(int $id): ?string => $opcoes[$id]['name'] ?? null,
             $ids
         )));
-    }
-
-    /**
-     * Valida uma lista de ids contra uma tabela existente.
-     *
-     * @param int[] $ids
-     * @param string $tabela
-     * @param string $erro
-     */
-    private static function validar_ids(array $ids, string $tabela, string $erro): void {
-        if (!$ids) {
-            return;
-        }
-        global $DB;
-        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ref');
-        $validos = array_map('intval', $DB->get_fieldset_select($tabela, 'id', "id $insql", $params));
-        if (count($validos) !== count(array_unique($ids))) {
-            throw new \moodle_exception($erro, 'local_gestaoacademica');
-        }
-    }
-
-    /**
-     * Decodifica uma lista de ids vinda de JSON ou array.
-     *
-     * @param mixed $valor
-     * @return int[]
-     */
-    private static function ids_array($valor): array {
-        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
-        $ids = array_map('intval', is_array($ids) ? $ids : []);
-        return array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
     }
 }

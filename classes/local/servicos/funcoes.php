@@ -50,15 +50,7 @@ class funcoes {
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
-        global $DB;
-        $tabela = self::tabela($campo);
-        $prefixo = self::prefixo($campo);
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p'), ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $maior = max($maior, (int) substr((string) $codigo, strlen($prefixo)));
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo(self::tabela($campo), self::prefixo($campo));
     }
 
     /**
@@ -128,19 +120,12 @@ class funcoes {
      * @return int
      */
     public static function salvar_funcao(array $dados, int $userid): int {
-        global $DB;
-        $especialidadeids = self::ids_array($dados['especialidadeids'] ?? []);
+        $especialidadeids = comum::ids_array($dados['especialidadeids'] ?? []);
         if (!$especialidadeids) {
             throw new \moodle_exception('erro_funcao_especialidade_obrigatoria', 'local_gestaoacademica');
         }
         // As especialidades precisam existir: ids de outro site/registro excluído não entram.
-        [$insql, $params] = $DB->get_in_or_equal($especialidadeids, SQL_PARAMS_NAMED, 'esp');
-        $validos = array_map('intval', $DB->get_fieldset_select(
-            especialidades::TABELA_ESPECIALIDADE, 'id', "id $insql", $params
-        ));
-        if (count($validos) !== count($especialidadeids)) {
-            throw new \moodle_exception('erro_funcao_especialidade_invalida', 'local_gestaoacademica');
-        }
+        comum::validar_ids($especialidadeids, especialidades::TABELA_ESPECIALIDADE, 'erro_funcao_especialidade_invalida');
         return self::salvar_registro(self::TABELA_FUNCAO, $dados, $userid, [
             'especialidadeids' => json_encode($especialidadeids),
         ]);
@@ -154,17 +139,12 @@ class funcoes {
      * @return int
      */
     public static function salvar_contexto(array $dados, int $userid): int {
-        global $DB;
-        $funcaoids = self::ids_array($dados['funcaoids'] ?? []);
+        $funcaoids = comum::ids_array($dados['funcaoids'] ?? []);
         if (!$funcaoids) {
             throw new \moodle_exception('erro_contexto_funcao_obrigatoria', 'local_gestaoacademica');
         }
         // As funções precisam existir: ids de outro site/registro excluído não entram.
-        [$insql, $params] = $DB->get_in_or_equal($funcaoids, SQL_PARAMS_NAMED, 'fnc');
-        $validos = array_map('intval', $DB->get_fieldset_select(self::TABELA_FUNCAO, 'id', "id $insql", $params));
-        if (count($validos) !== count($funcaoids)) {
-            throw new \moodle_exception('erro_contexto_funcao_invalida', 'local_gestaoacademica');
-        }
+        comum::validar_ids($funcaoids, self::TABELA_FUNCAO, 'erro_contexto_funcao_invalida');
         return self::salvar_registro(self::TABELA_CONTEXTO, $dados, $userid, [
             'funcaoids' => json_encode($funcaoids),
         ]);
@@ -213,7 +193,7 @@ class funcoes {
     public static function remover_especialidade(int $especialidadeid, int $userid): void {
         global $DB;
         foreach ($DB->get_records(self::TABELA_FUNCAO, null, 'id', '*') as $funcao) {
-            $ids = self::ids_array($funcao->especialidadeids);
+            $ids = comum::ids_array($funcao->especialidadeids);
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $especialidadeid));
             if (count($novos) === count($ids)) {
                 continue;
@@ -252,10 +232,7 @@ class funcoes {
         $codigo = $id > 0
             ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
             : self::proximo_codigo(self::campo_da_tabela($tabela));
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (int) $duplicado->id !== $id) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
+        comum::garantir_codigo_unico($tabela, $codigo, $id);
 
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
@@ -285,7 +262,7 @@ class funcoes {
     private static function remover_da_contexto(int $funcaoid, int $userid): void {
         global $DB;
         foreach ($DB->get_records(self::TABELA_CONTEXTO, null, 'id', '*') as $contexto) {
-            $ids = self::ids_array($contexto->funcaoids);
+            $ids = comum::ids_array($contexto->funcaoids);
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $funcaoid));
             if (count($novos) === count($ids)) {
                 continue;
@@ -317,11 +294,11 @@ class funcoes {
             'timemodified' => (int) $registro->timemodified,
         ];
         if ($campo === self::FUNCAO) {
-            $saida['especialidadeids'] = self::ids_array($registro->especialidadeids);
+            $saida['especialidadeids'] = comum::ids_array($registro->especialidadeids);
             $saida['especialidades'] = [];
         }
         if ($campo === self::CONTEXTO) {
-            $saida['funcaoids'] = self::ids_array($registro->funcaoids);
+            $saida['funcaoids'] = comum::ids_array($registro->funcaoids);
             $saida['funcoes'] = [];
         }
         return $saida;
@@ -339,19 +316,6 @@ class funcoes {
             static fn(int $id): ?string => $nomes[$id] ?? null,
             $ids
         )));
-    }
-
-    /**
-     * Decodifica uma lista de ids vinda de JSON ou array.
-     *
-     * @param mixed $valor
-     * @return int[]
-     */
-    private static function ids_array($valor): array {
-        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
-        $ids = array_map('intval', is_array($ids) ? $ids : []);
-        $ids = array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
-        return array_values(array_unique($ids));
     }
 
     /**

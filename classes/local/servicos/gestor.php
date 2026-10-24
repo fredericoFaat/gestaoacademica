@@ -45,17 +45,8 @@ class gestor {
      * @return string
      */
     public static function proximo_codigo(string $tipo): string {
-        global $DB;
         self::validar_tipo($tipo);
-        $prefixo = self::PREFIXO[$tipo];
-        $tabela = 'local_gestaoacademica_' . $tipo;
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p') , ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $numero = (int) substr((string) $codigo, strlen($prefixo));
-            $maior = max($maior, $numero);
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo('local_gestaoacademica_' . $tipo, self::PREFIXO[$tipo]);
     }
 
     /**
@@ -108,19 +99,16 @@ class gestor {
         ];
 
         // Vínculos são snapshots em JSON (AGENTS.md §16). Cada tipo tem só os seus campos.
-        $registro->userids = self::ids_json($dados['userids'] ?? []);
+        $registro->userids = comum::ids_json($dados['userids'] ?? []);
         if ($tipo === self::TIPO_GRUPO) {
-            $registro->cohortids = self::ids_json($dados['cohortids'] ?? []);
+            $registro->cohortids = comum::ids_json($dados['cohortids'] ?? []);
         } elseif ($tipo === self::TIPO_TURMA) {
-            $registro->groupids = self::ids_json($dados['groupids'] ?? []);
+            $registro->groupids = comum::ids_json($dados['groupids'] ?? []);
         } else {
-            $registro->turmaids = self::ids_json($dados['turmaids'] ?? []);
+            $registro->turmaids = comum::ids_json($dados['turmaids'] ?? []);
         }
 
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (int) $duplicado->id !== $id) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
+        comum::garantir_codigo_unico($tabela, $codigo, $id);
 
         if ($id > 0) {
             $registro->id = $id;
@@ -172,7 +160,7 @@ class gestor {
         [$insql, $params] = $db->get_in_or_equal($ids, SQL_PARAMS_NAMED);
         $uniao = [];
         foreach ($db->get_records_select($tabela, "id $insql", $params, '', $campo) as $registro) {
-            foreach (json_decode((string) $registro->{$campo}, true) ?: [] as $uid) {
+            foreach (comum::ids_array($registro->{$campo}) as $uid) {
                 $uniao[(int) $uid] = true;
             }
         }
@@ -238,8 +226,8 @@ class gestor {
     private static function remover_referencia(string $tabela, string $campo, int $id): void {
         global $DB;
         foreach ($DB->get_records($tabela, null, '', 'id, ' . $campo) as $registro) {
-            $ids = json_decode((string) $registro->{$campo}, true) ?: [];
-            $novos = array_values(array_filter($ids, static fn($x): bool => (int) $x !== $id));
+            $ids = comum::ids_array($registro->{$campo});
+            $novos = array_values(array_filter($ids, static fn(int $x): bool => $x !== $id));
             if (count($novos) !== count($ids)) {
                 $DB->set_field($tabela, $campo, json_encode($novos), ['id' => $registro->id]);
             }
@@ -265,7 +253,7 @@ class gestor {
         ];
         foreach (['userids', 'cohortids', 'groupids', 'turmaids'] as $campo) {
             if (property_exists($registro, $campo)) {
-                $detalhe[$campo] = array_map('intval', json_decode((string) $registro->{$campo}, true) ?: []);
+                $detalhe[$campo] = comum::ids_array($registro->{$campo});
             }
         }
         // Nomes dos usuários do registro (§12), resolvidos numa única consulta.
@@ -277,18 +265,6 @@ class gestor {
             $detalhe['coortes'] = self::coortes_detalhadas($detalhe['cohortids']);
         }
         return $detalhe;
-    }
-
-    /**
-     * Normaliza uma lista de ids para JSON sem duplicatas e sem valores inválidos.
-     *
-     * @param mixed $lista
-     * @return string
-     */
-    private static function ids_json($lista): string {
-        $ids = is_array($lista) ? array_map('intval', $lista) : [];
-        $ids = array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
-        return json_encode($ids);
     }
 
     /**

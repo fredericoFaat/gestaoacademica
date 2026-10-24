@@ -38,8 +38,9 @@ class auditoria {
     /**
      * Grava um registro de auditoria e devolve o id criado.
      *
-     * A transação é delegada (não iniciada aqui) para que a gravação da ação e
-     * o registro da trilha sejam atômicos e a cadeia não sofra concorrência.
+     * Abre uma transação delegada própria: o registro da trilha é confirmado
+     * junto com a leitura do último elo, e uma falha no meio dela não deixa a
+     * ação auditada sem registro.
      *
      * @param string $action ação executada (salvar, excluir, importar...)
      * @param string $entity tipo do registro afetado (grupo, setor, enquete...)

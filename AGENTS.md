@@ -101,9 +101,9 @@ gestaoacademica/
 │   │   ├── auditoria.php       # trilha encadeada SHA-256 (§10)
 │   │   ├── shell.php           # mount/require_css/open_panel
 │   │   ├── page.php            # set_up()/set_up_home(), heading()/home_heading(), home_shortcut()
-│   │   └── servicos/           # gestor.php (CRUD), usuarios.php, csv.php,
-│   │                           # enquetes.php, informes.php, estrutura.php,
-│   │                           # especialidades.php, competencias.php,
+│   │   └── servicos/           # comum.php (rotinas compartilhadas), gestor.php (CRUD),
+│   │                           # usuarios.php, csv.php, enquetes.php, informes.php,
+│   │                           # estrutura.php, especialidades.php, competencias.php,
 │   │                           # funcoes.php, unidades.php, curriculos.php,
 │   │                           # projetos.php, cursos.php, tarefas.php,
 │   │                           # caixas.php, relatorios.php (serviço)
@@ -940,6 +940,17 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   entra como um passo incremental no upgrade e eleva `$plugin->version` em
   `version.php` com comentário explicando a mudança.
 - Prefixo de tabelas `local_gestaoacademica_<área>_*`.
+- **Rotinas compartilhadas**: `classes/local/servicos/comum.php` é a
+  implementação única de `proximo_codigo()` (prefixo + 4 dígitos crescentes),
+  `ids_array()`/`ids_json()` (normalização das listas JSON: `int`, sem
+  duplicatas e sem valores `<= 0`), `garantir_codigo_unico()` e
+  `validar_ids()` (referência existente em outra tabela). Os serviços
+  **delegam** para ela; não recopiar o laço de numeração, o `json_decode` com
+  filtro nem o teste de código duplicado dentro de um serviço novo.
+- **Código no cadastro**: os serviços cuja entidade é importável por CSV
+  (grupo/turma/subturma, tipo, modelo, cargo/setor) aceitam o `code` do payload
+  no cadastro novo, porque a importação precisa dele; os demais geram no
+  servidor. Em todos, a edição usa o código já gravado e ignora o do cliente.
 - **Cadeia SHA-256**: as gravações da API entram em `local_gestaoacademica_auditoria`
   (§10). As mutações das caixas mantêm, além disso, **histórico simples** em
   `local_gestaoacademica_movimento` (usuário, origem, destino, quem executou e
@@ -952,20 +963,18 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   (senão Moodle lança `ddldependencyerror`). Corrigir o campo e religar os
   pareceres antigos num bloco de reparo (`2026102516`).
 - Privacidade: `classes/privacy/provider.php` **existe** e cobre metadados,
-  exportação e exclusão (por usuário, por lista e por contexto). Declara as
-  tabelas com referências a usuários (`_grupo`, `_turma`, `_subturma`,
-  `_enquete_tipo`, `_enquete_modelo`, `_enquete`, `_enquete_tarefa`,
-  `_enquete_etapa`, `_setor`, `_cargo`, `_vinculo`, `_caixa`, `_parecer`,
-  `_movimento`, `_resposta`, `_auditoria`, `_competencia_tipo`,
-  `_competencia`, `_perfil`, `_funcao_operacional`, `_contexto_emprego`,
-  `_unidade_curricular_tipo`, `_unidade_curricular`, `_unidade_curricular_ementa`,
-  `_unidade_curricular_elemento`) —
-  os vínculos são ids e as respostas ficam em `_resposta`. Strings em
+  exportação e exclusão (por usuário, por lista e por contexto). Cobre as
+  **36 tabelas** do `install.xml`: `TABELAS_COM_USERID` guarda as que têm
+  `userid`, `TABELAS_COM_USUARIO_MODIFICADOR` as que têm `usermodified` e
+  `CAMPOS_JSON_USUARIOS` as colunas JSON com ids de usuários (`userids` dos
+  grupos/turmas/subturmas); os cargos/setores do vínculo são ids e as respostas
+  ficam em `_resposta`. Strings em
   `privacy:metadata:*` e `privacy:export:*` nos dois idiomas. Ao criar tabela
   nova com `userid`/`usermodified` ou coluna JSON de ids, atualizar o provider —
   e, se a tabela tiver `userid`, incluí-la em `TABELAS_COM_USERID`, que é a
   lista única usada pelas três rotinas de exclusão (foi a divergência dessa
-  lista que deixou o parecer fora da exclusão em massa).
+  lista que deixou o parecer fora da exclusão em massa). Coluna JSON nova com
+  ids de usuários entra em `CAMPOS_JSON_USUARIOS`.
 - **Auditoria e privacidade**: as linhas da trilha (`_auditoria`) entram na
   exportação (ação, registro e data — o `dados` não é exportado porque carrega
   ids de terceiros) e são apagadas nas exclusões por usuário, por lista e por

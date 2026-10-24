@@ -63,15 +63,7 @@ class unidades {
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
-        global $DB;
-        $tabela = self::tabela($campo);
-        $prefixo = self::prefixo($campo);
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p'), ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $maior = max($maior, (int) substr((string) $codigo, strlen($prefixo)));
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo(self::tabela($campo), self::prefixo($campo));
     }
 
     /**
@@ -223,16 +215,11 @@ class unidades {
      * @return int
      */
     public static function salvar_ementa(array $dados, int $userid): int {
-        global $DB;
-        $ids = self::ids_array($dados['unidadecurricularids'] ?? []);
+        $ids = comum::ids_array($dados['unidadecurricularids'] ?? []);
         if (!$ids) {
             throw new \moodle_exception('erro_ementa_unidade_obrigatoria', 'local_gestaoacademica');
         }
-        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ucr');
-        $validos = array_map('intval', $DB->get_fieldset_select(self::TABELA_UNIDADE, 'id', "id $insql", $params));
-        if (count($validos) !== count($ids)) {
-            throw new \moodle_exception('erro_ementa_unidade_invalida', 'local_gestaoacademica');
-        }
+        comum::validar_ids($ids, self::TABELA_UNIDADE, 'erro_ementa_unidade_invalida');
         return self::salvar_registro(self::TABELA_EMENTA, $dados, $userid, [
             'unidadecurricularids' => json_encode($ids),
         ]);
@@ -246,27 +233,16 @@ class unidades {
      * @return int
      */
     public static function salvar_elemento(array $dados, int $userid): int {
-        global $DB;
-        $ementaids = self::ids_array($dados['ementaids'] ?? []);
-        $competenciaids = self::ids_array($dados['competenciaids'] ?? []);
+        $ementaids = comum::ids_array($dados['ementaids'] ?? []);
+        $competenciaids = comum::ids_array($dados['competenciaids'] ?? []);
         if (!$ementaids) {
             throw new \moodle_exception('erro_elemento_ementa_obrigatoria', 'local_gestaoacademica');
         }
         if (!$competenciaids) {
             throw new \moodle_exception('erro_elemento_competencia_obrigatoria', 'local_gestaoacademica');
         }
-        [$insqlEmenta, $paramsEmenta] = $DB->get_in_or_equal($ementaids, SQL_PARAMS_NAMED, 'emt');
-        $ementasValidas = array_map('intval', $DB->get_fieldset_select(self::TABELA_EMENTA, 'id', "id $insqlEmenta", $paramsEmenta));
-        if (count($ementasValidas) !== count($ementaids)) {
-            throw new \moodle_exception('erro_elemento_ementa_invalida', 'local_gestaoacademica');
-        }
-        [$insqlCompetencia, $paramsCompetencia] = $DB->get_in_or_equal($competenciaids, SQL_PARAMS_NAMED, 'cmp');
-        $competenciasValidas = array_map('intval', $DB->get_fieldset_select(
-            competencias::TABELA_COMPETENCIA, 'id', "id $insqlCompetencia", $paramsCompetencia
-        ));
-        if (count($competenciasValidas) !== count($competenciaids)) {
-            throw new \moodle_exception('erro_elemento_competencia_invalida', 'local_gestaoacademica');
-        }
+        comum::validar_ids($ementaids, self::TABELA_EMENTA, 'erro_elemento_ementa_invalida');
+        comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_elemento_competencia_invalida');
         return self::salvar_registro(self::TABELA_ELEMENTO, $dados, $userid, [
             'ementaids' => json_encode($ementaids),
             'competenciaids' => json_encode($competenciaids),
@@ -327,7 +303,7 @@ class unidades {
     public static function remover_competencia(int $competenciaid, int $userid): void {
         global $DB;
         foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'id', '*') as $elemento) {
-            $ids = self::ids_array($elemento->competenciaids);
+            $ids = comum::ids_array($elemento->competenciaids);
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $competenciaid));
             if (count($novos) === count($ids)) {
                 continue;
@@ -366,10 +342,7 @@ class unidades {
         $codigo = $id > 0
             ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
             : self::proximo_codigo(self::campo_da_tabela($tabela));
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (int) $duplicado->id !== $id) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
+        comum::garantir_codigo_unico($tabela, $codigo, $id);
 
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
@@ -399,7 +372,7 @@ class unidades {
         global $DB;
         $mapa = [];
         foreach ($DB->get_records(self::TABELA_EMENTA, null, 'id ASC', 'id, unidadecurricularids') as $ementa) {
-            $mapa[(int) $ementa->id] = self::ids_array($ementa->unidadecurricularids);
+            $mapa[(int) $ementa->id] = comum::ids_array($ementa->unidadecurricularids);
         }
         return $mapa;
     }
@@ -434,7 +407,7 @@ class unidades {
         global $DB;
         $mapa = [];
         foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'name ASC, id ASC') as $elemento) {
-            foreach (self::ids_array($elemento->ementaids) as $ementaid) {
+            foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
                 $mapa[$ementaid][] = ['id' => (int) $elemento->id, 'name' => (string) $elemento->name];
             }
         }
@@ -450,7 +423,7 @@ class unidades {
     private static function remover_da_ementa(int $unidadeid, int $userid): void {
         global $DB;
         foreach ($DB->get_records(self::TABELA_EMENTA, null, 'id', '*') as $ementa) {
-            $ids = self::ids_array($ementa->unidadecurricularids);
+            $ids = comum::ids_array($ementa->unidadecurricularids);
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $unidadeid));
             if (count($novos) === count($ids)) {
                 continue;
@@ -473,7 +446,7 @@ class unidades {
     private static function remover_da_elemento(int $ementaid, int $userid): void {
         global $DB;
         foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'id', '*') as $elemento) {
-            $ids = self::ids_array($elemento->ementaids);
+            $ids = comum::ids_array($elemento->ementaids);
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $ementaid));
             if (count($novos) === count($ids)) {
                 continue;
@@ -509,17 +482,17 @@ class unidades {
             $saida['tiponome'] = '';
         }
         if ($campo === self::EMENTA) {
-            $saida['unidadecurricularids'] = self::ids_array($registro->unidadecurricularids);
+            $saida['unidadecurricularids'] = comum::ids_array($registro->unidadecurricularids);
             $saida['unidades'] = [];
             $saida['elementosids'] = [];
             $saida['elementos'] = [];
         }
         if ($campo === self::ELEMENTO) {
-            $saida['ementaids'] = self::ids_array($registro->ementaids);
+            $saida['ementaids'] = comum::ids_array($registro->ementaids);
             $saida['ementas'] = [];
             $saida['unidadecurricularids'] = [];
             $saida['unidades'] = [];
-            $saida['competenciaids'] = self::ids_array($registro->competenciaids);
+            $saida['competenciaids'] = comum::ids_array($registro->competenciaids);
             $saida['competencias'] = [];
         }
         return $saida;
@@ -537,19 +510,6 @@ class unidades {
             static fn(int $id): ?string => $nomes[$id] ?? null,
             $ids
         )));
-    }
-
-    /**
-     * Decodifica uma lista de ids vinda de JSON ou array.
-     *
-     * @param mixed $valor
-     * @return int[]
-     */
-    private static function ids_array($valor): array {
-        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
-        $ids = array_map('intval', is_array($ids) ? $ids : []);
-        $ids = array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
-        return array_values(array_unique($ids));
     }
 
     /**

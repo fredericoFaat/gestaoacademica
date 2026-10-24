@@ -50,8 +50,8 @@ class informes {
      */
     public static function proximo_codigo(string $campo): string {
         return match ($campo) {
-            'tipo' => enquetes::proximo_codigo(enquetes::TABELA_TIPO, self::PREFIXO_TIPO),
-            'informe' => enquetes::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_INFORME),
+            'tipo' => comum::proximo_codigo(enquetes::TABELA_TIPO, self::PREFIXO_TIPO),
+            'informe' => comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_INFORME),
             default => throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica'),
         };
     }
@@ -181,9 +181,7 @@ class informes {
         if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== self::MODALIDADE) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['code' => $codigo])) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
+        comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
         $descricao = trim((string) ($dados['description'] ?? ''));
         if ($descricao === '') {
             throw new \moodle_exception('erro_descricao_obrigatoria', 'local_gestaoacademica');

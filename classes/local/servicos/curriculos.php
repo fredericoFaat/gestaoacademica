@@ -81,15 +81,7 @@ class curriculos {
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
-        global $DB;
-        $tabela = self::tabela($campo);
-        $prefixo = self::prefixo($campo);
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p'), ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $maior = max($maior, (int) substr((string) $codigo, strlen($prefixo)));
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo(self::tabela($campo), self::prefixo($campo));
     }
 
     /**
@@ -204,7 +196,7 @@ class curriculos {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         $propria = (int) $vinculo->unidadecurricularid;
-        $ids = array_values(array_filter(self::ids_array($ids), static fn(int $id): bool => $id !== $propria));
+        $ids = array_values(array_filter(comum::ids_array($ids), static fn(int $id): bool => $id !== $propria));
         if ($ids) {
             $doCurriculo = array_map('intval', $DB->get_fieldset_select(
                 self::TABELA_VINCULO,
@@ -238,23 +230,23 @@ class curriculos {
      */
     public static function salvar_avaliacao(array $dados, int $userid): int {
         global $DB;
-        $unidadeids = self::ids_array($dados['unidadecurricularids'] ?? []);
+        $unidadeids = comum::ids_array($dados['unidadecurricularids'] ?? []);
         if (!$unidadeids) {
             throw new \moodle_exception('erro_avaliacao_unidade_obrigatoria', 'local_gestaoacademica');
         }
-        self::validar_unidades($unidadeids, 'erro_avaliacao_unidade_invalida');
-        $tipoids = self::ids_array($dados['avaliacaotipoids'] ?? []);
+        comum::validar_ids($unidadeids, unidades::TABELA_UNIDADE, 'erro_avaliacao_unidade_invalida');
+        $tipoids = comum::ids_array($dados['avaliacaotipoids'] ?? []);
         if (!$tipoids) {
             throw new \moodle_exception('erro_avaliacao_tipo_obrigatorio', 'local_gestaoacademica');
         }
-        self::validar_ids($tipoids, self::TABELA_AVALIACAO_TIPO, 'erro_avaliacao_tipo_invalido');
-        $quizids = self::ids_array($dados['quizids'] ?? []);
+        comum::validar_ids($tipoids, self::TABELA_AVALIACAO_TIPO, 'erro_avaliacao_tipo_invalido');
+        $quizids = comum::ids_array($dados['quizids'] ?? []);
         if ($quizids) {
             // Sem a tabela do quiz no site, nenhum quiz escolhido pode existir.
             if (!$DB->get_manager()->table_exists('quiz')) {
                 throw new \moodle_exception('erro_avaliacao_quiz_invalido', 'local_gestaoacademica');
             }
-            self::validar_ids($quizids, 'quiz', 'erro_avaliacao_quiz_invalido');
+            comum::validar_ids($quizids, 'quiz', 'erro_avaliacao_quiz_invalido');
         }
         return self::salvar_registro(self::TABELA_AVALIACAO, $dados, self::AVALIACAO, $userid, [
             'unidadecurricularids' => json_encode($unidadeids),
@@ -316,13 +308,13 @@ class curriculos {
                 'cargahoraria' => (int) $cargahoraria,
                 'modulotipoid' => $moduloid,
                 'periodotipoid' => $periodoid,
-                'courseids' => self::ids_array($linha['courseids'] ?? []),
+                'courseids' => comum::ids_array($linha['courseids'] ?? []),
             ];
         }
 
-        self::validar_unidades(array_keys($unidadesvistas), 'erro_curriculo_unidade_invalida');
-        self::validar_ids(array_column($normalizadas, 'modulotipoid'), self::TABELA_MODULO, 'erro_curriculo_modulo_invalido');
-        self::validar_ids(array_column($normalizadas, 'periodotipoid'), self::TABELA_PERIODO, 'erro_curriculo_periodo_invalido');
+        comum::validar_ids(array_keys($unidadesvistas), unidades::TABELA_UNIDADE, 'erro_curriculo_unidade_invalida');
+        comum::validar_ids(array_column($normalizadas, 'modulotipoid'), self::TABELA_MODULO, 'erro_curriculo_modulo_invalido');
+        comum::validar_ids(array_column($normalizadas, 'periodotipoid'), self::TABELA_PERIODO, 'erro_curriculo_periodo_invalido');
         $cursos = self::nomes_cursos();
         foreach ($normalizadas as $linha) {
             foreach ($linha['courseids'] as $courseid) {
@@ -373,8 +365,8 @@ class curriculos {
                     $unidadesremovidas[] = (int) $vinculoExistente->unidadecurricularid;
                 }
             }
-            // Unidade que saiu do currículo deixa de ser pré-requisito das demais.
-            self::limpar_prerequisitos_removidos($unidadesremovidas, $userid);
+            // Unidade que saiu deste currículo deixa de ser pré-requisito das demais.
+            self::limpar_prerequisitos_removidos($unidadesremovidas, $userid, $curriculoid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);
@@ -397,9 +389,13 @@ class curriculos {
             if ($id <= 0 || !$DB->record_exists(self::TABELA_VINCULO, ['id' => $id])) {
                 throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
             }
-            $unidadeRemovida = (int) $DB->get_field(self::TABELA_VINCULO, 'unidadecurricularid', ['id' => $id]);
+            $vinculoRemovido = $DB->get_record(self::TABELA_VINCULO, ['id' => $id], 'id, unidadecurricularid, curriculoid', MUST_EXIST);
             $DB->delete_records(self::TABELA_VINCULO, ['id' => $id]);
-            self::limpar_prerequisitos_removidos([$unidadeRemovida], $userid);
+            self::limpar_prerequisitos_removidos(
+                [(int) $vinculoRemovido->unidadecurricularid],
+                $userid,
+                (int) $vinculoRemovido->curriculoid
+            );
             return;
         }
         if (!in_array($campo, [self::MODULO, self::PERIODO, self::CURRICULO, self::AVALIACAO_TIPO, self::AVALIACAO], true)) {
@@ -455,7 +451,7 @@ class curriculos {
         self::limpar_prerequisitos_removidos([$unidadeid], $userid);
 
         foreach ($DB->get_records(self::TABELA_AVALIACAO, null, 'id', 'id, unidadecurricularids') as $avaliacao) {
-            $ids = self::ids_array($avaliacao->unidadecurricularids);
+            $ids = comum::ids_array($avaliacao->unidadecurricularids);
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $unidadeid));
             if (count($novos) === count($ids)) {
                 continue;
@@ -480,7 +476,7 @@ class curriculos {
      */
     public static function quizzes_das_unidades(array $unidadeids): array {
         global $DB;
-        $unidadeids = self::ids_array($unidadeids);
+        $unidadeids = comum::ids_array($unidadeids);
         if (!$unidadeids) {
             return [];
         }
@@ -488,7 +484,7 @@ class curriculos {
         [$insql, $params] = $DB->get_in_or_equal($unidadeids, SQL_PARAMS_NAMED, 'ucr');
         $registros = $DB->get_records_select(self::TABELA_VINCULO, "unidadecurricularid $insql", $params, 'id', 'id, courseids');
         foreach ($registros as $registro) {
-            foreach (self::ids_array($registro->courseids) as $courseid) {
+            foreach (comum::ids_array($registro->courseids) as $courseid) {
                 $cursos[$courseid] = $courseid;
             }
         }
@@ -644,17 +640,23 @@ class curriculos {
     /**
      * Tira das listas de pré-requisitos as unidades que deixaram de estar vinculadas.
      *
+     * Com `$curriculoid`, só os vínculos daquele currículo são limpos: a unidade
+     * pode continuar vinculada a outro currículo e seguir como pré-requisito lá.
+     * Sem ele (unidade excluída do plugin), a limpeza vale para todos.
+     *
      * @param int[] $unidadeids
      * @param int $userid
+     * @param int $curriculoid currículo de origem da remoção, 0 para todos
      */
-    private static function limpar_prerequisitos_removidos(array $unidadeids, int $userid): void {
+    private static function limpar_prerequisitos_removidos(array $unidadeids, int $userid, int $curriculoid = 0): void {
         global $DB;
         $unidadeids = array_values(array_unique(array_map('intval', $unidadeids)));
         if (!$unidadeids) {
             return;
         }
-        foreach ($DB->get_records(self::TABELA_VINCULO, null, 'id', 'id, prerequisitoids') as $vinculo) {
-            $ids = self::ids_array($vinculo->prerequisitoids);
+        $condicoes = $curriculoid > 0 ? ['curriculoid' => $curriculoid] : null;
+        foreach ($DB->get_records(self::TABELA_VINCULO, $condicoes, 'id', 'id, prerequisitoids') as $vinculo) {
+            $ids = comum::ids_array($vinculo->prerequisitoids);
             $novos = array_values(array_filter($ids, static fn(int $id): bool => !in_array($id, $unidadeids, true)));
             if (count($novos) === count($ids)) {
                 continue;
@@ -692,8 +694,8 @@ class curriculos {
      * @return array
      */
     private static function formatar_vinculo(\stdClass $registro, array $mapas): array {
-        $courseids = self::ids_array($registro->courseids);
-        $prerequisitoids = self::ids_array($registro->prerequisitoids ?? null);
+        $courseids = comum::ids_array($registro->courseids);
+        $prerequisitoids = comum::ids_array($registro->prerequisitoids ?? null);
         return [
             'id' => (int) $registro->id,
             'entidade' => self::VINCULO,
@@ -736,11 +738,11 @@ class curriculos {
             $saida['datainicio'] = (int) ($registro->datainicio ?? 0);
         }
         if ($campo === self::AVALIACAO) {
-            $saida['unidadecurricularids'] = self::ids_array($registro->unidadecurricularids);
+            $saida['unidadecurricularids'] = comum::ids_array($registro->unidadecurricularids);
             $saida['unidades'] = [];
-            $saida['avaliacaotipoids'] = self::ids_array($registro->avaliacaotipoids);
+            $saida['avaliacaotipoids'] = comum::ids_array($registro->avaliacaotipoids);
             $saida['tipos'] = [];
-            $saida['quizids'] = self::ids_array($registro->quizids);
+            $saida['quizids'] = comum::ids_array($registro->quizids);
             $saida['quizzes'] = [];
         }
         return $saida;
@@ -772,10 +774,7 @@ class curriculos {
         $codigo = $id > 0
             ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
             : self::proximo_codigo($campo);
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (int) $duplicado->id !== $id) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
+        comum::garantir_codigo_unico($tabela, $codigo, $id);
 
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
@@ -805,7 +804,7 @@ class curriculos {
     private static function tipo_avaliacao_em_uso(int $tipoid): bool {
         global $DB;
         foreach ($DB->get_records(self::TABELA_AVALIACAO, null, 'id', 'id, avaliacaotipoids') as $avaliacao) {
-            if (in_array($tipoid, self::ids_array($avaliacao->avaliacaotipoids), true)) {
+            if (in_array($tipoid, comum::ids_array($avaliacao->avaliacaotipoids), true)) {
                 return true;
             }
         }
@@ -831,43 +830,6 @@ class curriculos {
     }
 
     /**
-     * Valida uma lista de unidades curriculares existentes.
-     *
-     * @param int[] $ids
-     * @param string $erro string de erro para id inexistente
-     */
-    private static function validar_unidades(array $ids, string $erro): void {
-        if (!$ids) {
-            return;
-        }
-        global $DB;
-        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ucr');
-        $validos = array_map('intval', $DB->get_fieldset_select(unidades::TABELA_UNIDADE, 'id', "id $insql", $params));
-        if (count($validos) !== count(array_unique($ids))) {
-            throw new \moodle_exception($erro, 'local_gestaoacademica');
-        }
-    }
-
-    /**
-     * Valida uma lista de ids contra uma tabela existente.
-     *
-     * @param int[] $ids
-     * @param string $tabela
-     * @param string $erro string de erro para id inexistente
-     */
-    private static function validar_ids(array $ids, string $tabela, string $erro): void {
-        if (!$ids) {
-            return;
-        }
-        global $DB;
-        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ref');
-        $validos = array_map('intval', $DB->get_fieldset_select($tabela, 'id', "id $insql", $params));
-        if (count($validos) !== count(array_unique($ids))) {
-            throw new \moodle_exception($erro, 'local_gestaoacademica');
-        }
-    }
-
-    /**
      * Nomes na ordem dos ids gravados.
      *
      * @param int[] $ids
@@ -879,18 +841,6 @@ class curriculos {
             static fn(int $id): ?string => $nomes[$id] ?? null,
             $ids
         )));
-    }
-
-    /**
-     * Decodifica uma lista de ids vinda de JSON ou array.
-     *
-     * @param mixed $valor
-     * @return int[]
-     */
-    private static function ids_array($valor): array {
-        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
-        $ids = array_map('intval', is_array($ids) ? $ids : []);
-        return array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
     }
 
     /**

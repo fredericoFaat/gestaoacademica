@@ -57,15 +57,7 @@ class competencias {
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
-        global $DB;
-        $tabela = self::tabela($campo);
-        $prefixo = self::prefixo($campo);
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p'), ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $maior = max($maior, (int) substr((string) $codigo, strlen($prefixo)));
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo(self::tabela($campo), self::prefixo($campo));
     }
 
     /**
@@ -178,17 +170,12 @@ class competencias {
      * @return int
      */
     public static function salvar_perfil(array $dados, int $userid): int {
-        global $DB;
-        $competenciaids = self::ids_array($dados['competenciaids'] ?? []);
+        $competenciaids = comum::ids_array($dados['competenciaids'] ?? []);
         if (!$competenciaids) {
             throw new \moodle_exception('erro_perfil_competencia_obrigatoria', 'local_gestaoacademica');
         }
         // As competências precisam existir: ids de outro site/registro excluído não entram.
-        [$insql, $params] = $DB->get_in_or_equal($competenciaids, SQL_PARAMS_NAMED, 'cmp');
-        $validos = array_map('intval', $DB->get_fieldset_select(self::TABELA_COMPETENCIA, 'id', "id $insql", $params));
-        if (count($validos) !== count($competenciaids)) {
-            throw new \moodle_exception('erro_perfil_competencia_invalida', 'local_gestaoacademica');
-        }
+        comum::validar_ids($competenciaids, self::TABELA_COMPETENCIA, 'erro_perfil_competencia_invalida');
         return self::salvar_registro(self::TABELA_PERFIL, $dados, $userid, [
             'competenciaids' => json_encode($competenciaids),
         ]);
@@ -271,10 +258,7 @@ class competencias {
         $codigo = $id > 0
             ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
             : self::proximo_codigo(self::campo_da_tabela($tabela));
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (int) $duplicado->id !== $id) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
+        comum::garantir_codigo_unico($tabela, $codigo, $id);
 
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
@@ -317,7 +301,7 @@ class competencias {
             $saida['tiponome'] = '';
         }
         if ($campo === self::PERFIL) {
-            $saida['competenciaids'] = self::ids_array($registro->competenciaids);
+            $saida['competenciaids'] = comum::ids_array($registro->competenciaids);
             $saida['competencias'] = [];
         }
         return $saida;
@@ -338,19 +322,6 @@ class competencias {
     }
 
     /**
-     * Decodifica uma lista de ids vinda de JSON ou array.
-     *
-     * @param mixed $valor
-     * @return int[]
-     */
-    private static function ids_array($valor): array {
-        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
-        $ids = array_map('intval', is_array($ids) ? $ids : []);
-        $ids = array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
-        return array_values(array_unique($ids));
-    }
-
-    /**
      * Remove uma competência da lista JSON dos perfis que a usavam.
      *
      * @param int $competenciaid
@@ -359,7 +330,7 @@ class competencias {
     private static function remover_da_perfil(int $competenciaid, int $userid): void {
         global $DB;
         foreach ($DB->get_records(self::TABELA_PERFIL, null, 'id', '*') as $perfil) {
-            $ids = self::ids_array($perfil->competenciaids);
+            $ids = comum::ids_array($perfil->competenciaids);
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $competenciaid));
             if (count($novos) === count($ids)) {
                 continue;

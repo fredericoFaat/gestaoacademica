@@ -46,13 +46,7 @@ class estrutura {
      * @return string
      */
     public static function proximo_codigo(string $tabela, string $prefixo): string {
-        global $DB;
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p'), ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($codigos as $codigo) {
-            $maior = max($maior, (int) substr((string) $codigo, strlen($prefixo)));
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return comum::proximo_codigo($tabela, $prefixo);
     }
 
     /**
@@ -80,10 +74,7 @@ class estrutura {
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
         }
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (int) $duplicado->id !== $id) {
-            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
-        }
+        comum::garantir_codigo_unico($tabela, $codigo, $id);
 
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
@@ -129,8 +120,8 @@ class estrutura {
             $existente = $outro;
         }
 
-        $cargoids = self::ids_json($dados['cargoids'] ?? []);
-        $setorids = self::ids_json($dados['setorids'] ?? []);
+        $cargoids = comum::ids_json($dados['cargoids'] ?? []);
+        $setorids = comum::ids_json($dados['setorids'] ?? []);
         $registro = (object) [
             'userid' => $alvo,
             'cargoids' => $cargoids,
@@ -169,8 +160,8 @@ class estrutura {
         $setores = $DB->get_records_menu(self::TABELA_SETOR, null, '', 'id, name');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_VINCULO, null, 'id', '*') as $v) {
-            $cargoids = self::ids_array($v->cargoids);
-            $setorids = self::ids_array($v->setorids);
+            $cargoids = comum::ids_array($v->cargoids);
+            $setorids = comum::ids_array($v->setorids);
             $usuario = $DB->get_record('user', ['id' => $v->userid], 'id, firstname, lastname, email');
             $saida[] = [
                 'id' => (int) $v->id,
@@ -213,8 +204,8 @@ class estrutura {
         if ($entidade === 'vinculo') {
             $v = $DB->get_record(self::TABELA_VINCULO, ['id' => $id], '*', MUST_EXIST);
             $usuario = $DB->get_record('user', ['id' => $v->userid], 'id, firstname, lastname, email');
-            $cargoids = self::ids_array($v->cargoids);
-            $setorids = self::ids_array($v->setorids);
+            $cargoids = comum::ids_array($v->cargoids);
+            $setorids = comum::ids_array($v->setorids);
             $cargos = $DB->get_records_menu(self::TABELA_CARGO, null, '', 'id, name');
             $setores = $DB->get_records_menu(self::TABELA_SETOR, null, '', 'id, name');
             return [
@@ -297,7 +288,7 @@ class estrutura {
     private static function remover_dos_vinculos(string $campo, int $id, int $userid): void {
         global $DB;
         foreach ($DB->get_records(self::TABELA_VINCULO, null, 'id', '*') as $v) {
-            $ids = self::ids_array($v->{$campo});
+            $ids = comum::ids_array($v->{$campo});
             $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $id));
             if (count($novos) === count($ids)) {
                 continue;
@@ -309,28 +300,5 @@ class estrutura {
                 'usermodified' => $userid,
             ]);
         }
-    }
-
-    /**
-     * Decodifica uma lista de ids vinda de JSON ou array.
-     *
-     * @param mixed $valor
-     * @return int[]
-     */
-    private static function ids_array($valor): array {
-        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
-        $ids = array_map('intval', is_array($ids) ? $ids : []);
-        return array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
-    }
-
-    /**
-     * Normaliza uma lista de ids para JSON sem duplicatas e sem valores inválidos.
-     *
-     * @param mixed $lista
-     * @return string
-     */
-    private static function ids_json($lista): string {
-        $ids = is_array($lista) ? array_map('intval', $lista) : [];
-        return json_encode(array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0))));
     }
 }
