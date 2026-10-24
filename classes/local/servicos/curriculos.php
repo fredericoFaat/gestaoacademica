@@ -324,45 +324,63 @@ class curriculos {
             }
         }
 
+        foreach ($normalizadas as $linha) {
+            if ($linha['id'] > 0) {
+                if (!isset($existentes[$linha['id']])) {
+                    throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+                }
+                $mantidos[$linha['id']] = true;
+            }
+        }
+
         // Moodle não tem $DB->transaction(): abre a transação delegada e fecha no fim.
         $transacao = $DB->start_delegated_transaction();
         try {
+            // Exclusões primeiro: a unidade que sai nesta gravação fica livre para
+            // ser reaproveitada por outra linha, sem esbarrar no índice único
+            // (curriculoid, unidadecurricularid) com uma linha que vai ser apagada.
+            $unidadesremovidas = [];
+            foreach ($existentes as $idExistente => $vinculoExistente) {
+                if (!isset($mantidos[$idExistente])) {
+                    $DB->delete_records(self::TABELA_VINCULO, ['id' => $idExistente]);
+                    $unidadesremovidas[] = (int) $vinculoExistente->unidadecurricularid;
+                }
+            }
             foreach ($normalizadas as $linha) {
                 if ($linha['id'] > 0) {
-                    if (!isset($existentes[$linha['id']])) {
-                        throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+                    // O índice único (curriculoid, unidadecurricularid) fecha a
+                    // corrida entre duas gravações simultâneas (§16).
+                    try {
+                        $DB->update_record(self::TABELA_VINCULO, (object) [
+                            'id' => $linha['id'],
+                            'curriculoid' => $curriculoid,
+                            'unidadecurricularid' => $linha['unidadecurricularid'],
+                            'cargahoraria' => $linha['cargahoraria'],
+                            'modulotipoid' => $linha['modulotipoid'],
+                            'periodotipoid' => $linha['periodotipoid'],
+                            'courseids' => json_encode($linha['courseids']),
+                            'timemodified' => time(),
+                            'usermodified' => $userid,
+                        ]);
+                    } catch (\dml_write_exception $e) {
+                        throw new \moodle_exception('erro_curriculo_vinculo_duplicado', 'local_gestaoacademica');
                     }
-                    $mantidos[$linha['id']] = true;
-                    $DB->update_record(self::TABELA_VINCULO, (object) [
-                        'id' => $linha['id'],
+                    continue;
+                }
+                try {
+                    $DB->insert_record(self::TABELA_VINCULO, (object) [
                         'curriculoid' => $curriculoid,
                         'unidadecurricularid' => $linha['unidadecurricularid'],
                         'cargahoraria' => $linha['cargahoraria'],
                         'modulotipoid' => $linha['modulotipoid'],
                         'periodotipoid' => $linha['periodotipoid'],
                         'courseids' => json_encode($linha['courseids']),
+                        'timecreated' => time(),
                         'timemodified' => time(),
                         'usermodified' => $userid,
                     ]);
-                    continue;
-                }
-                $DB->insert_record(self::TABELA_VINCULO, (object) [
-                    'curriculoid' => $curriculoid,
-                    'unidadecurricularid' => $linha['unidadecurricularid'],
-                    'cargahoraria' => $linha['cargahoraria'],
-                    'modulotipoid' => $linha['modulotipoid'],
-                    'periodotipoid' => $linha['periodotipoid'],
-                    'courseids' => json_encode($linha['courseids']),
-                    'timecreated' => time(),
-                    'timemodified' => time(),
-                    'usermodified' => $userid,
-                ]);
-            }
-            $unidadesremovidas = [];
-            foreach ($existentes as $idExistente => $vinculoExistente) {
-                if (!isset($mantidos[$idExistente])) {
-                    $DB->delete_records(self::TABELA_VINCULO, ['id' => $idExistente]);
-                    $unidadesremovidas[] = (int) $vinculoExistente->unidadecurricularid;
+                } catch (\dml_write_exception $e) {
+                    throw new \moodle_exception('erro_curriculo_vinculo_duplicado', 'local_gestaoacademica');
                 }
             }
             // Unidade que saiu deste currículo deixa de ser pré-requisito das demais.

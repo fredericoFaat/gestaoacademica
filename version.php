@@ -125,7 +125,9 @@ $plugin->component = 'local_gestaoacademica';
 // Currículo: pré-requisitos passam a ser da unidade curricular vinculada
 // (campo prerequisitoids no vínculo) e saem do currículo.
 // Curso acadêmico: escolha do tipo de curso (tipoid) no cadastro do curso.
-$plugin->version   = 2026102572;
+// Currículo: índice único (curriculoid, unidadecurricularid) no vínculo, para o
+// banco recusar unidade repetida no mesmo currículo.
+$plugin->version   = 2026102573;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.2.5';

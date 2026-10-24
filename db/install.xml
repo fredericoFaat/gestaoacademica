@@ -549,7 +549,7 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="curriculoid" UNIQUE="false" FIELDS="curriculoid"/>
+        <INDEX NAME="curriculo_unidade" UNIQUE="true" FIELDS="curriculoid, unidadecurricularid"/>
         <INDEX NAME="unidadecurricularid" UNIQUE="false" FIELDS="unidadecurricularid"/>
       </INDEXES>
     </TABLE>

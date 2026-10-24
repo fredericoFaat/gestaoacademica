@@ -269,5 +269,46 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026102572, 'local', 'gestaoacademica');
     }
 
+    if ($oldversion < 2026102573) {
+        // Currículo: a mesma unidade curricular não pode ser vinculada duas vezes
+        // ao mesmo currículo. A validação do serviço já recusava a duplicata, mas
+        // duas requisições simultâneas podiam gravar as duas; o índice único passa
+        // a garantir a regra no banco. Duplicatas antigas (se existirem) ficam com
+        // o registro de maior id, o último gravado. O índice simples de
+        // `curriculoid` sai porque o índice único composto já atende as consultas
+        // por currículo.
+        $tabelaVinculoUnico = new \xmldb_table('local_gestaoacademica_curriculo_vinculo');
+        if ($dbman->table_exists($tabelaVinculoUnico)) {
+            $duplicatas = $DB->get_records_sql(
+                "SELECT MIN(id) AS id, curriculoid, unidadecurricularid, MAX(id) AS manter
+                   FROM {local_gestaoacademica_curriculo_vinculo}
+               GROUP BY curriculoid, unidadecurricularid
+                 HAVING COUNT(1) > 1"
+            );
+            foreach ($duplicatas as $duplicata) {
+                $DB->delete_records_select(
+                    'local_gestaoacademica_curriculo_vinculo',
+                    'curriculoid = :curriculoid AND unidadecurricularid = :unidade AND id <> :manter',
+                    [
+                        'curriculoid' => (int) $duplicata->curriculoid,
+                        'unidade' => (int) $duplicata->unidadecurricularid,
+                        'manter' => (int) $duplicata->manter,
+                    ]
+                );
+            }
+
+            $indiceAntigo = new \xmldb_index('curriculoid', false, ['curriculoid']);
+            if ($dbman->index_exists($tabelaVinculoUnico, $indiceAntigo)) {
+                $dbman->drop_index($tabelaVinculoUnico, $indiceAntigo);
+            }
+            $indiceUnico = new \xmldb_index('curriculo_unidade', true, ['curriculoid', 'unidadecurricularid']);
+            if (!$dbman->index_exists($tabelaVinculoUnico, $indiceUnico)) {
+                $dbman->add_index($tabelaVinculoUnico, $indiceUnico);
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026102573, 'local', 'gestaoacademica');
+    }
+
     return true;
 }
