@@ -83,6 +83,7 @@ $string['erro_curso_especialidade_obrigatoria'] = 'Selecione ao menos uma especi
 $string['erro_curso_especialidade_invalida'] = 'Uma das especialidades selecionadas não existe mais. Atualize a lista e tente de novo.';
 $string['erro_codigo_obrigatorio'] = 'Informe o código.';
 $string['erro_codigo_duplicado'] = 'Já existe um cadastro com este código.';
+$string['erro_auditoria_ocupada'] = 'Outra gravação está em andamento. Tente novamente em instantes.';
 $string['erro_tipo_invalido'] = 'Tipo inválido.';
 $string['erro_modelo_sem_perguntas'] = 'O modelo precisa de pelo menos uma pergunta.';
 $string['erro_tipo_pergunta'] = 'Tipo de pergunta inválido.';

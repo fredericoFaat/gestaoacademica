@@ -83,6 +83,7 @@ $string['erro_curso_especialidade_obrigatoria'] = 'Choose at least one specialty
 $string['erro_curso_especialidade_invalida'] = 'One of the selected specialties no longer exists. Refresh the list and try again.';
 $string['erro_codigo_obrigatorio'] = 'Enter a code.';
 $string['erro_codigo_duplicado'] = 'A record with this code already exists.';
+$string['erro_auditoria_ocupada'] = 'Another save is in progress. Please try again in a moment.';
 $string['erro_tipo_invalido'] = 'Invalid type.';
 $string['erro_modelo_sem_perguntas'] = 'The template needs at least one question.';
 $string['erro_tipo_pergunta'] = 'Invalid question type.';

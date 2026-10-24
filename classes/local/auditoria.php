@@ -35,12 +35,17 @@ class auditoria {
     /** Hash usado como elo inicial da cadeia (antes do primeiro registro). */
     private const HASH_INICIAL = '0000000000000000000000000000000000000000000000000000000000000000';
 
+    /** Recurso e espera (segundos) do lock que serializa a escrita na cadeia. */
+    private const LOCK_RECURSO = 'auditoria';
+    private const LOCK_ESPERA = 10;
+
     /**
      * Grava um registro de auditoria e devolve o id criado.
      *
-     * Abre uma transação delegada própria: o registro da trilha é confirmado
-     * junto com a leitura do último elo, e uma falha no meio dela não deixa a
-     * ação auditada sem registro.
+     * A escrita é serializada por um lock do Moodle: o elo anterior é lido e o
+     * novo registro gravado dentro do mesmo lock e da mesma transação delegada.
+     * Sem ele, duas gravações simultâneas leriam o mesmo último hash e a cadeia
+     * se ramificaria (dois registros apontando para o mesmo elo).
      *
      * @param string $action ação executada (salvar, excluir, importar...)
      * @param string $entity tipo do registro afetado (grupo, setor, enquete...)
@@ -60,8 +65,15 @@ class auditoria {
     ): int {
         global $DB;
 
-        $transaction = $DB->start_delegated_transaction();
+        $fabrica = \core\lock\lock_config::get_lock_factory('local_gestaoacademica');
+        $lock = $fabrica->get_lock(self::LOCK_RECURSO, self::LOCK_ESPERA);
+        if (!$lock) {
+            throw new \moodle_exception('erro_auditoria_ocupada', 'local_gestaoacademica');
+        }
+
+        $transaction = null;
         try {
+            $transaction = $DB->start_delegated_transaction();
             $anterior = self::hash_anterior();
             $timecreated = time();
             // JSON canônico: chaves ordenadas, para o mesmo payload gerar sempre o mesmo hash.
@@ -91,8 +103,12 @@ class auditoria {
             $transaction->allow_commit();
             return (int) $id;
         } catch (\Throwable $e) {
-            $transaction->rollback($e);
+            if ($transaction !== null && $transaction->is_disposed() === false) {
+                $transaction->rollback($e);
+            }
             throw $e;
+        } finally {
+            $lock->release();
         }
     }
 
