@@ -13,12 +13,21 @@
     import ListaTiposEnquete from './ListaTiposEnquete.svelte';
     import ListaModelosEnquete from './ListaModelosEnquete.svelte';
     import ListaEnquetes from './ListaEnquetes.svelte';
+    import InformeTipoForm from './InformeTipoForm.svelte';
+    import InformeForm from './InformeForm.svelte';
+    import ListaTiposInforme from './ListaTiposInforme.svelte';
+    import ListaInformes from './ListaInformes.svelte';
+    import EspecialidadesForm from './EspecialidadesForm.svelte';
+    import ListaEspecialidades from './ListaEspecialidades.svelte';
     import ToastStack from './ToastStack.svelte';
-    import type { EntidadeEstrutura, ItemEstrutura, Registro, RegistroEstrutura, TipoCadastro, VinculoEstrutura } from './types';
+    import DetalhesDrawer from './DetalhesDrawer.svelte';
+    import { operationApi } from '../lib/api';
+    import { aprisionarFoco } from '../lib/foco';
+    import IconeInforme from '../lib/IconeInforme.svelte';
+    import type { DadosDetalhe, DetalheEnquete, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, ItemEstrutura, Registro, RegistroEspecialidade, RegistroEstrutura, TipoCadastro, VinculoEstrutura } from './types';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
-    type EntidadeEnquete = 'tipo' | 'modelo' | 'enquete';
-    type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete;
+    type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade;
     type ItemPasso = { valor: PassoFluxo; rotulo: string };
 
     let { config }: { config: ConfigApp } = $props();
@@ -34,9 +43,9 @@
     // Contador de mudanças nos cadastros: cada salvar, editar ou excluir incrementa,
     // e a lista de Cadastrados recarrega ao vê-lo mudar.
     let versaoCadastros = $state(0);
-    // Detalhe aberto: o drawer esquerdo fica não modal (sem fundo que bloqueie e sem fechar por clique fora),
-    // para a navegação do plugin continuar disponível (§12).
-    let detalheAberto = $state(false);
+    // Detalhe somente leitura elevado ao App: continua aberto quando o drawer esquerdo fecha,
+    // porque não é mais descendente do bloco {#if drawerAberto} (§12).
+    let alvoDetalhe = $state<(DadosDetalhe & { gatilho: HTMLElement | null }) | null>(null);
     // Fluxo da estrutura organizacional: setor, cargo e vínculo, em painel próprio no drawer.
     let estruturaAberta = $state(false);
     // Registro da estrutura em edição; o formulário recebe a entidade e os campos completos.
@@ -45,8 +54,20 @@
     let enqueteAberta = $state(false);
     // Etapa do drawer de enquete (Tipo, Modelo ou Enquete): define a lista de Cadastrados.
     let etapaEnquete = $state<EntidadeEnquete>('tipo');
+    // Registro de enquete em edição (tipo, modelo ou enquete): o formulário abre já preenchido.
+    let enqueteEditando = $state<DetalheEnquete | null>(null);
     // Passo da estrutura (Setor, Cargo ou Vínculo): define qual lista aparece em Cadastrados.
     let passoEstrutura = $state<Passo>('setor');
+    // Fluxo de informes: tipo e informe, no mesmo drawer.
+    let informeAberto = $state(false);
+    let etapaInforme = $state<EntidadeInforme>('tipo');
+    // Tipo de informe em edição: o formulário abre já preenchido com a fila.
+    let informeTipoEditando = $state<DetalheEnquete | null>(null);
+    // Fluxo de especialidades: quadro e especialidade, no mesmo drawer.
+    let especialidadeAberta = $state(false);
+    let passoEspecialidade = $state<EntidadeEspecialidade>('quadro');
+    // Quadro ou especialidade em edição: o formulário abre já preenchido.
+    let especialidadeEditando = $state<RegistroEspecialidade | null>(null);
 
     // Sidebar de ícones (§12): cada item tem nome em aria-label e tooltip em data-dica.
     type Secao = 'novo' | 'cadastrados' | 'upload';
@@ -74,45 +95,89 @@
         { valor: 'modelo', rotulo: 'Modelo' },
         { valor: 'enquete', rotulo: 'Enquete' },
     ];
+    const passosInforme: ItemPasso[] = [
+        { valor: 'tipo', rotulo: 'Tipo de informe' },
+        { valor: 'informe', rotulo: 'Informe' },
+    ];
+    const passosEspecialidade: ItemPasso[] = [
+        { valor: 'quadro', rotulo: 'Quadro' },
+        { valor: 'especialidade', rotulo: 'Especialidade' },
+    ];
 
-    let fluxo = $derived(enqueteAberta ? 'enquete' : estruturaAberta ? 'estrutura' : 'grupos');
+    let fluxo = $derived(
+        informeAberto ? 'informe'
+            : enqueteAberta ? 'enquete'
+                : estruturaAberta ? 'estrutura'
+                    : especialidadeAberta ? 'especialidade' : 'grupos',
+    );
     let passos = $derived(
-        fluxo === 'enquete' ? passosEnquete : fluxo === 'estrutura' ? passosEstrutura : passosGrupos,
+        fluxo === 'informe' ? passosInforme
+            : fluxo === 'enquete' ? passosEnquete
+                : fluxo === 'estrutura' ? passosEstrutura
+                    : fluxo === 'especialidade' ? passosEspecialidade : passosGrupos,
     );
     let passoAtual = $derived(
-        fluxo === 'enquete' ? etapaEnquete : fluxo === 'estrutura' ? passoEstrutura : tipoAtivo,
+        fluxo === 'informe' ? etapaInforme
+            : fluxo === 'enquete' ? etapaEnquete
+                : fluxo === 'estrutura' ? passoEstrutura
+                    : fluxo === 'especialidade' ? passoEspecialidade : tipoAtivo,
     );
     let indicePasso = $derived(passos.findIndex((p) => p.valor === passoAtual));
     let rotuloEtapas = $derived(
-        fluxo === 'enquete' ? 'Etapas da enquete' : fluxo === 'estrutura' ? 'Etapas da estrutura' : 'Tipo de cadastro',
+        fluxo === 'informe' ? 'Etapas do informe'
+            : fluxo === 'enquete' ? 'Etapas da enquete'
+                : fluxo === 'estrutura' ? 'Etapas da estrutura'
+                    : fluxo === 'especialidade' ? 'Etapas da especialidade' : 'Tipo de cadastro',
     );
+    // Upload em massa existe para os fluxos com CSV; informes e especialidades não têm.
+    let passoUpload = $derived(passoAtual as TipoCadastro | Passo | EntidadeEnquete);
 
     /** Abre o drawer e move o foco para o painel depois do render. O modo (grupos ou estrutura) é definido aqui, a cada abertura. */
-    async function abrir(evento: MouseEvent, modo: 'grupos' | 'estrutura' | 'enquete' = 'grupos'): Promise<void> {
+    async function abrir(evento: MouseEvent, modo: 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'especialidade' = 'grupos'): Promise<void> {
         gatilho = evento.currentTarget as HTMLElement;
         estruturaAberta = modo === 'estrutura';
         enqueteAberta = modo === 'enquete';
+        informeAberto = modo === 'informe';
+        especialidadeAberta = modo === 'especialidade';
         estruturaEditando = null;
+        enqueteEditando = null;
+        informeTipoEditando = null;
+        especialidadeEditando = null;
         drawerAberto = true;
         await tick();
         painel?.focus();
     }
 
-    /** Fecha o drawer e devolve o foco ao gatilho. */
+    /** Fecha só o drawer esquerdo; o detalhe da direita continua aberto (independente, §12). */
     async function fechar(): Promise<void> {
-        // O detalhe vive dentro do drawer: fecha junto e não deixa o flag preso (AGENTS.md §12).
-        detalheAberto = false;
         drawerAberto = false;
         estruturaAberta = false;
         enqueteAberta = false;
+        informeAberto = false;
+        especialidadeAberta = false;
         estruturaEditando = null;
+        enqueteEditando = null;
+        informeTipoEditando = null;
+        especialidadeEditando = null;
         await tick();
         gatilho?.focus();
     }
 
-    /** O detalhe é a camada de cima do drawer; o App só precisa saber para não bloquear. */
-    function aoDetalheMudar(aberto: boolean): void {
-        detalheAberto = aberto;
+    /** Abre o detalhe elevado, guardando o gatilho para devolver o foco ao fechar. */
+    function aoDetalhar(dados: DadosDetalhe, gatilhoDetalhe: HTMLElement): void {
+        alvoDetalhe = { ...dados, gatilho: gatilhoDetalhe };
+    }
+
+    /** Fecha só o detalhe e devolve o foco ao botão que o abriu, se ele ainda existir. */
+    async function fecharDetalhe(): Promise<void> {
+        const alvo = alvoDetalhe?.gatilho ?? null;
+        alvoDetalhe = null;
+        await tick();
+        if (alvo?.isConnected) {
+            alvo.focus();
+        } else {
+            gatilho?.focus();
+        }
     }
 
     /**
@@ -121,9 +186,14 @@
      * o drawer quando nenhuma camada acima está aberta.
      */
     function aoTeclar(evento: KeyboardEvent): void {
-        if (evento.key !== 'Escape' || !drawerAberto) return;
+        // Com um <dialog> de confirmação aberto, o foco pertence a ele: não prender nada.
         if (document.querySelector('dialog[open]')) return;
-        if (detalheAberto) return;
+        if (drawerAberto && evento.key === 'Tab') {
+            aprisionarFoco(evento, [painel, document.querySelector<HTMLElement>('.sys-drawer-direita')], painel);
+            return;
+        }
+        if (evento.key !== 'Escape' || !drawerAberto) return;
+        if (alvoDetalhe !== null) return;
         void fechar();
     }
 
@@ -158,6 +228,49 @@
         estruturaEditando = null;
     }
 
+    /** Abre o tipo, modelo ou enquete na etapa correspondente, com os campos completos vindos do backend. */
+    async function editarEnquete(entidade: EntidadeEnquete, id: number): Promise<void> {
+        const r = await operationApi<{ registro: DetalheEnquete }>(
+            config.apiUrl, config.sesskey, 'enquete_detalhar', { entidade, id },
+        );
+        if (!r.ok) {
+            erro(r.error);
+            return;
+        }
+        etapaEnquete = entidade;
+        enqueteEditando = r.registro;
+        secaoAtiva = 'novo';
+    }
+
+    function cancelarEdicaoEnquete(): void {
+        enqueteEditando = null;
+    }
+
+    /** Abre o tipo de informe na etapa Tipo, com a fila completa vinda do backend. */
+    async function editarTipoInforme(id: number): Promise<void> {
+        const r = await operationApi<{ registro: DetalheEnquete }>(
+            config.apiUrl, config.sesskey, 'enquete_detalhar', { entidade: 'tipo', id },
+        );
+        if (!r.ok) {
+            erro(r.error);
+            return;
+        }
+        etapaInforme = 'tipo';
+        informeTipoEditando = r.registro;
+        secaoAtiva = 'novo';
+    }
+
+    function cancelarEdicaoInformeTipo(): void {
+        informeTipoEditando = null;
+    }
+
+    /** Salvar o tipo de informe limpa a edição e recarrega as listas. */
+    function salvoInforme(mensagem: string): void {
+        informeTipoEditando = null;
+        versaoCadastros++;
+        toasts?.mostrar('success', mensagem);
+    }
+
     /** Salvar a estrutura limpa a edição e recarrega as listas. */
     function salvoEstrutura(mensagem: string): void {
         estruturaEditando = null;
@@ -165,15 +278,46 @@
         toasts?.mostrar('success', mensagem);
     }
 
+    /** Abre o quadro ou a especialidade na etapa correspondente, com os campos da lista. */
+    function editarEspecialidade(registro: RegistroEspecialidade): void {
+        passoEspecialidade = registro.entidade;
+        especialidadeEditando = registro;
+        secaoAtiva = 'novo';
+    }
+
+    function cancelarEdicaoEspecialidade(): void {
+        especialidadeEditando = null;
+    }
+
+    /** Salvar o quadro/especialidade limpa a edição e recarrega as listas. */
+    function salvoEspecialidade(mensagem: string): void {
+        especialidadeEditando = null;
+        versaoCadastros++;
+        toasts?.mostrar('success', mensagem);
+    }
+
     /** Troca a etapa ativa sem mudar a seção (Novo, Cadastrados ou Upload). */
     function irParaPasso(valor: PassoFluxo): void {
         if (fluxo === 'enquete') {
+            if (valor !== etapaEnquete) {
+                enqueteEditando = null;
+            }
             etapaEnquete = valor as EntidadeEnquete;
+        } else if (fluxo === 'informe') {
+            if (valor !== etapaInforme) {
+                informeTipoEditando = null;
+            }
+            etapaInforme = valor as EntidadeInforme;
         } else if (fluxo === 'estrutura') {
             if (valor !== passoEstrutura) {
                 estruturaEditando = null;
             }
             passoEstrutura = valor as Passo;
+        } else if (fluxo === 'especialidade') {
+            if (valor !== passoEspecialidade) {
+                especialidadeEditando = null;
+            }
+            passoEspecialidade = valor as EntidadeEspecialidade;
         } else {
             tipoAtivo = valor as TipoCadastro;
         }
@@ -194,6 +338,7 @@
     }
 
     function sucesso(mensagem: string): void {
+        enqueteEditando = null;
         versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
@@ -205,35 +350,57 @@
     <div class="sys-card-atalho gs-atalhos">
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'grupos')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <circle cx="9" cy="7" r="4" />
             </svg>
             <span>Novos grupos e turmas</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'estrutura')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+                <rect x="16" y="16" width="6" height="6" rx="1" />
+                <rect x="2" y="16" width="6" height="6" rx="1" />
+                <rect x="9" y="2" width="6" height="6" rx="1" />
+                <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
+                <path d="M12 12V8" />
             </svg>
             <span>Nova estrutura organizacional</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'enquete')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                <path d="M12 11h4" /><path d="M12 16h4" />
+                <path d="M8 11h.01" /><path d="M8 16h.01" />
             </svg>
             <span>Nova enquete</span>
         </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'informe')}>
+            <IconeInforme />
+            <span>Novo informe</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'especialidade')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
+                <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+                <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+            </svg>
+            <span>Nova especialidade</span>
+        </button>
     </div>
-
-    <ToastStack bind:this={toasts} />
 </div>
 
+<!-- Fora do .gs-app: o toast é a camada mais alta, acima do drawer (§7). -->
+<ToastStack bind:this={toasts} />
+
 {#if drawerAberto}
-    {#if !detalheAberto}
-        <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
-    {/if}
-    <div class="sys-drawer" role="dialog" aria-modal={detalheAberto ? 'false' : 'true'} aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
+    <!-- O detalhe abre por cima do drawer esquerdo (§12) e não impede o fechamento dele. -->
+    <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
+    <div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-drawer-titulo">{enqueteAberta ? 'Nova enquete' : estruturaAberta ? 'Nova estrutura organizacional' : 'Novos grupos e turmas'}</h2>
+                <h2 id="gs-drawer-titulo">{informeAberto ? 'Novo informe' : enqueteAberta ? 'Nova enquete' : estruturaAberta ? 'Nova estrutura organizacional' : especialidadeAberta ? 'Nova especialidade' : 'Novos grupos e turmas'}</h2>
             </div>
             <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
         </div>
@@ -246,11 +413,19 @@
                         aria-current={secaoAtiva === item.valor ? 'page' : undefined}
                         onclick={() => (secaoAtiva = item.valor)}>
                         {#if item.valor === 'novo'}
-                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" /></svg>
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M5 12h14" /><path d="M12 5v14" />
+                            </svg>
                         {:else if item.valor === 'cadastrados'}
-                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M3 5h.01" /><path d="M3 12h.01" /><path d="M3 19h.01" />
+                                <path d="M8 5h13" /><path d="M8 12h13" /><path d="M8 19h13" />
+                            </svg>
                         {:else}
-                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></svg>
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M12 3v12" /><path d="m17 8-5-5-5 5" />
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            </svg>
                         {/if}
                     </button>
                 {/each}
@@ -280,49 +455,72 @@
                     </div>
                 </div>
 
-                {#if enqueteAberta && secaoAtiva === 'novo'}
-                    <EnquetesForm {config} aoSalvo={sucesso} bind:entidade={etapaEnquete} />
+                {#if informeAberto && secaoAtiva === 'novo' && etapaInforme === 'tipo'}
+                    {#key informeTipoEditando?.id ?? 0}
+                        <InformeTipoForm {config} aoSalvo={salvoInforme} registro={informeTipoEditando}
+                            aoCancelar={cancelarEdicaoInformeTipo} />
+                    {/key}
+                {:else if informeAberto && secaoAtiva === 'novo'}
+                    <InformeForm {config} aoSalvo={salvoInforme} />
+                {:else if enqueteAberta && secaoAtiva === 'novo'}
+                    <EnquetesForm {config} aoSalvo={sucesso} bind:entidade={etapaEnquete}
+                        registro={enqueteEditando} aoCancelar={cancelarEdicaoEnquete} />
                 {:else if estruturaAberta && secaoAtiva === 'novo'}
                     <EstruturaForm {config} aoSalvo={salvoEstrutura} bind:passo={passoEstrutura}
                         registro={estruturaEditando} aoCancelar={cancelarEdicaoEstrutura} />
+                {:else if especialidadeAberta && secaoAtiva === 'novo'}
+                    <EspecialidadesForm {config} aoSalvo={salvoEspecialidade} bind:passo={passoEspecialidade}
+                        registro={especialidadeEditando} aoCancelar={cancelarEdicaoEspecialidade} />
                 {:else if secaoAtiva === 'novo'}
                     <FormularioCadastro {config} aoSalvo={salvo} aoCancelar={cancelarEdicao} bind:tipoAtivo registro={registroEditando} />
+                {:else if secaoAtiva === 'cadastrados' && informeAberto && etapaInforme === 'tipo'}
+                    <ListaTiposInforme {config} versao={versaoCadastros} aoEditar={editarTipoInforme}
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
+                {:else if secaoAtiva === 'cadastrados' && informeAberto && etapaInforme === 'informe'}
+                    <ListaInformes {config} versao={versaoCadastros} aoErro={erro} />
                 {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'tipo'}
-                    <ListaTiposEnquete {config} versao={versaoCadastros} />
+                    <ListaTiposEnquete {config} versao={versaoCadastros} aoEditar={(id) => editarEnquete('tipo', id)}
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
                 {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'modelo'}
-                    <ListaModelosEnquete {config} versao={versaoCadastros} />
+                    <ListaModelosEnquete {config} versao={versaoCadastros} aoEditar={(id) => editarEnquete('modelo', id)}
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
                 {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'enquete'}
-                    <ListaEnquetes {config} versao={versaoCadastros} />
+                    <ListaEnquetes {config} versao={versaoCadastros} aoEditar={(id) => editarEnquete('enquete', id)}
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'cargo'}
                     <ListaCargos {config} versao={versaoCadastros} aoEditar={(item) => editarEstrutura('cargo', item)}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalheMudar} />
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'setor'}
                     <ListaSetores {config} versao={versaoCadastros} aoEditar={(item) => editarEstrutura('setor', item)}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalheMudar} />
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'vinculo'}
                     <ListaVinculos {config} versao={versaoCadastros} aoEditar={(vinculo) => editarEstrutura('vinculo', vinculo)}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalheMudar} />
+                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta}
                     <p class="sys-vazio">Nada para listar neste passo.</p>
+                {:else if secaoAtiva === 'cadastrados' && especialidadeAberta}
+                    <ListaEspecialidades {config} entidade={passoEspecialidade} versao={versaoCadastros}
+                        aoEditar={editarEspecialidade} aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
                 {:else if secaoAtiva === 'cadastrados'}
-                    <ListaCadastrados {config} tipo={tipoAtivo} aoEditar={(r) => editar(r, tipoAtivo)} aoErro={erro} aoSucesso={sucesso} versao={versaoCadastros} {aoDetalheMudar} />
+                    <ListaCadastrados {config} tipo={tipoAtivo} aoEditar={(r) => editar(r, tipoAtivo)} aoErro={erro} aoSucesso={sucesso} versao={versaoCadastros} {aoDetalhar} />
+                {:else if informeAberto}
+                    <p class="sys-vazio">O upload em massa não está disponível para informes.</p>
+                {:else if especialidadeAberta}
+                    <p class="sys-vazio">O upload em massa não está disponível para especialidades.</p>
                 {:else}
-                    <UploadMassa {config} tipo={tipoAtivo} aoImportado={sucesso} />
+                    <UploadMassa {config} entidade={passoUpload} aoImportado={sucesso} />
                 {/if}
             </div>
         </div>
     </div>
 {/if}
 
+{#if alvoDetalhe}
+    <DetalhesDrawer {config} tipo={alvoDetalhe.tipo} entidade={alvoDetalhe.entidade}
+        enquete={alvoDetalhe.enquete} informe={alvoDetalhe.informe}
+        especialidade={alvoDetalhe.especialidade}
+        registro={alvoDetalhe.registro} aoFechar={fecharDetalhe} />
+{/if}
+
 <style>
-    .gs-app {
-        display: grid;
-        gap: 1rem;
-    }
-    /* Espaço entre os dois botões quadrados, que antes ficavam colados. */
-    .gs-atalhos {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 1.25rem;
-    }
 </style>

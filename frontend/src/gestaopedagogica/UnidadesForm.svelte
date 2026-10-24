@@ -1,0 +1,330 @@
+<script lang="ts">
+    import { onMount } from 'svelte';
+    import { operationApi } from '../lib/api';
+    import type { ConfigApp } from '../lib/mount';
+    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import MultiSelect from '../gestaoservicos/MultiSelect.svelte';
+    import type { Opcao } from '../gestaoservicos/types';
+    import type {
+        Competencia,
+        Ementa,
+        EntidadeUnidade,
+        RegistroUnidade,
+        TipoUnidadeCurricular,
+        UnidadeCurricular,
+    } from './types';
+
+    let {
+        config,
+        entidade,
+        registro = null,
+        aoSalvo,
+        aoCancelar,
+    }: {
+        config: ConfigApp;
+        entidade: EntidadeUnidade;
+        /** Registro em edição; nulo cria um novo. */
+        registro?: RegistroUnidade | null;
+        aoSalvo: (mensagem: string) => void;
+        aoCancelar?: () => void;
+    } = $props();
+
+    const PREFIXO: Record<EntidadeUnidade, string> = {
+        tipo_uc: 'TUCR',
+        unidade: 'UCLR',
+        ementa: 'EMTA',
+        elemento: 'ELCR',
+    };
+    const ROTULO: Record<EntidadeUnidade, string> = {
+        tipo_uc: 'Tipo de unidade curricular',
+        unidade: 'Unidade curricular',
+        ementa: 'Ementa',
+        elemento: 'Elemento curricular',
+    };
+
+    let nome = $state('');
+    let codigo = $state('');
+    let descricao = $state('');
+    let tipoid = $state(0);
+    let unidadecurricularids = $state<number[]>([]);
+    let ementaids = $state<number[]>([]);
+    let competenciaids = $state<number[]>([]);
+    let tipos = $state<TipoUnidadeCurricular[]>([]);
+    let unidades = $state<UnidadeCurricular[]>([]);
+    let ementas = $state<Ementa[]>([]);
+    let competencias = $state<Competencia[]>([]);
+    let carregando = $state(true);
+    let erro = $state('');
+    let salvando = $state(false);
+    let confirmar = $state(false);
+
+    let editando = $derived(registro?.entidade === entidade);
+    let ehUnidade = $derived(entidade === 'unidade');
+    let ehEmenta = $derived(entidade === 'ementa');
+    let ehElemento = $derived(entidade === 'elemento');
+    let opcoesUnidades = $derived<Opcao[]>(
+        unidades.map((unidade) => ({ id: unidade.id, nome: `${unidade.name} · ${unidade.code}` })),
+    );
+    let opcoesEmentas = $derived<Opcao[]>(
+        ementas.map((ementa) => ({ id: ementa.id, nome: `${ementa.name} · ${ementa.code}` })),
+    );
+    let opcoesCompetencias = $derived<Opcao[]>(
+        competencias.map((competencia) => ({ id: competencia.id, nome: `${competencia.name} · ${competencia.code}` })),
+    );
+    // Sem a base da etapa não há como cadastrar o próximo nível do currículo.
+    let semBase = $derived(
+        (ehUnidade && tipos.length === 0)
+        || (ehEmenta && unidades.length === 0)
+        || (ehElemento && (ementas.length === 0 || competencias.length === 0)),
+    );
+
+    /** Carrega o currículo e, no elemento, também as competências. */
+    onMount(async () => {
+        const lista = await operationApi<{
+            tipos: TipoUnidadeCurricular[];
+            unidades: UnidadeCurricular[];
+            ementas: Ementa[];
+        }>(config.apiUrl, config.sesskey, 'unidade_listar');
+        if (!lista.ok) {
+            carregando = false;
+            erro = lista.error;
+            return;
+        }
+        tipos = lista.tipos;
+        unidades = lista.unidades;
+        ementas = lista.ementas;
+
+        if (entidade === 'elemento') {
+            const listaCompetencias = await operationApi<{ competencias: Competencia[] }>(
+                config.apiUrl, config.sesskey, 'competencia_listar',
+            );
+            if (!listaCompetencias.ok) {
+                carregando = false;
+                erro = listaCompetencias.error;
+                return;
+            }
+            competencias = listaCompetencias.competencias;
+        }
+        carregando = false;
+
+        if (registro && registro.entidade === entidade) {
+            nome = registro.name;
+            codigo = registro.code;
+            descricao = registro.description;
+            if (registro.entidade === 'unidade') {
+                tipoid = registro.tipoid;
+            }
+            if (registro.entidade === 'ementa') {
+                unidadecurricularids = [...registro.unidadecurricularids];
+            }
+            if (registro.entidade === 'elemento') {
+                ementaids = [...registro.ementaids];
+                competenciaids = [...registro.competenciaids];
+            }
+            return;
+        }
+        await atualizarCodigo();
+    });
+
+    /** Código automático da etapa ativa (TUCR/UCLR/EMTA/ELCR + 4 números). */
+    async function atualizarCodigo(): Promise<void> {
+        const r = await operationApi<{ codigo: string }>(
+            config.apiUrl, config.sesskey, 'unidade_proximo_codigo', { campo: entidade },
+        );
+        if (r.ok) {
+            codigo = r.codigo;
+        } else {
+            codigo = '';
+            erro = r.error;
+        }
+    }
+
+    /** Valida os campos e abre a confirmação de gravação/auditoria. */
+    function pedirConfirmacao(evento: SubmitEvent): void {
+        evento.preventDefault();
+        if (salvando) return;
+        erro = '';
+        if (!nome.trim()) {
+            erro = 'Preencha o nome.';
+            return;
+        }
+        if (!codigo.trim()) {
+            erro = 'Preencha o código.';
+            return;
+        }
+        if (ehUnidade && !tipoid) {
+            erro = 'Selecione o tipo da unidade curricular.';
+            return;
+        }
+        if (ehEmenta && unidadecurricularids.length === 0) {
+            erro = 'Selecione ao menos uma unidade curricular.';
+            return;
+        }
+        if (ehElemento && ementaids.length === 0) {
+            erro = 'Selecione ao menos uma ementa.';
+            return;
+        }
+        if (ehElemento && competenciaids.length === 0) {
+            erro = 'Selecione ao menos uma competência.';
+            return;
+        }
+        confirmar = true;
+    }
+
+    /** Grava a etapa depois do aceite; a API escolhe o nível do currículo. */
+    async function salvar(): Promise<void> {
+        confirmar = false;
+        salvando = true;
+        erro = '';
+        const eraEdicao = editando;
+        const dados: Record<string, unknown> = {
+            name: nome.trim(),
+            code: codigo.trim(),
+            description: descricao,
+        };
+        if (ehUnidade) {
+            dados.tipoid = tipoid;
+        }
+        if (ehEmenta) {
+            dados.unidadecurricularids = unidadecurricularids;
+        }
+        if (ehElemento) {
+            dados.ementaids = ementaids;
+            dados.competenciaids = competenciaids;
+        }
+        if (registro?.entidade === entidade) {
+            dados.id = registro.id;
+        }
+
+        const r = await operationApi(config.apiUrl, config.sesskey, 'unidade_salvar', { ...dados, entidade });
+        salvando = false;
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
+        if (!eraEdicao) {
+            nome = '';
+            descricao = '';
+            tipoid = 0;
+            unidadecurricularids = [];
+            ementaids = [];
+            competenciaids = [];
+            await atualizarCodigo();
+        }
+    }
+
+    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
+    function cancelar(): void {
+        nome = '';
+        codigo = '';
+        descricao = '';
+        tipoid = 0;
+        unidadecurricularids = [];
+        ementaids = [];
+        competenciaids = [];
+        erro = '';
+        void atualizarCodigo();
+        aoCancelar?.();
+    }
+</script>
+
+<div class="gs-form">
+    <h3 class="gs-passo-titulo">
+        {editando ? `Editar: ${ROTULO[entidade]}` : `Novo: ${ROTULO[entidade]}`}
+    </h3>
+
+    {#if erro}
+        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+    {/if}
+
+    {#if carregando}
+        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+    {:else if semBase}
+        <p class="sys-vazio">
+            {#if ehUnidade}
+                Nenhum tipo de unidade curricular cadastrado. Cadastre um tipo na etapa
+                <strong>Tipo de unidade curricular</strong> para poder criar uma unidade.
+            {:else if ehEmenta}
+                Nenhuma unidade curricular cadastrada. Cadastre uma unidade na etapa
+                <strong>Unidade curricular</strong> para poder criar uma ementa.
+            {:else}
+                Cadastre ao menos uma ementa e uma competência para poder criar um
+                elemento curricular.
+            {/if}
+        </p>
+    {:else}
+        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+            {#if ehUnidade}
+                <label class="sys-label" for="ucr-tipo">Tipo de unidade curricular</label>
+                <select id="ucr-tipo" class="sys-select" required bind:value={tipoid}>
+                    <option value={0}>Selecione o tipo…</option>
+                    {#each tipos as tipo (tipo.id)}
+                        <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                    {/each}
+                </select>
+            {/if}
+
+            {#if ehEmenta}
+                <MultiSelect rotulo="Unidades curriculares" opcoes={opcoesUnidades}
+                    bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade curricular cadastrada." />
+            {/if}
+
+            {#if ehElemento}
+                <MultiSelect rotulo="Ementas" opcoes={opcoesEmentas}
+                    bind:selecionados={ementaids} textoVazio="Nenhuma ementa cadastrada." />
+            {/if}
+
+            <label class="sys-label" for="ucr-nome">Nome</label>
+            <input id="ucr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
+
+            <label class="sys-label" for="ucr-codigo">Código</label>
+            <input id="ucr-codigo" class="sys-input" type="text" required maxlength="32" readonly
+                bind:value={codigo} placeholder={`${PREFIXO[entidade]}0001`} />
+            <p class="sys-muted">Gerado automaticamente como {PREFIXO[entidade]} + 4 números.</p>
+
+            <label class="sys-label" for="ucr-descricao">Descrição</label>
+            <textarea id="ucr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+
+            {#if ehElemento}
+                <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
+                    bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
+            {/if}
+
+            <div class="gs-rodape">
+                {#if editando}
+                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                {/if}
+                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                    Salvar
+                </button>
+            </div>
+        </form>
+    {/if}
+</div>
+
+<DialogoConfirmacao
+    aberto={confirmar}
+    titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[entidade].toLowerCase()}`}
+    mensagem={editando
+        ? `Confirmar as alterações em "${nome}"? A gravação será registrada no histórico de auditoria.`
+        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()} "${nome}"? A gravação será registrada no histórico de auditoria.`}
+    textoConfirmar="Salvar"
+    aoConfirmar={salvar}
+    aoCancelar={() => (confirmar = false)}
+/>
+
+<style>
+    .gs-form,
+    .gs-campos {
+        display: grid;
+        gap: 0.6rem;
+    }
+    .gs-rodape {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.6rem;
+        margin-top: 0.5rem;
+    }
+</style>

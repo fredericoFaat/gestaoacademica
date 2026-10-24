@@ -1,0 +1,347 @@
+<script lang="ts">
+    import { onMount } from 'svelte';
+    import { operationApi } from '../lib/api';
+    import type { ConfigApp } from '../lib/mount';
+    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import MultiSelect from '../gestaoservicos/MultiSelect.svelte';
+    import type { Opcao } from '../gestaoservicos/types';
+    import type {
+        CursoAcademico,
+        EntidadeCursoAcademico,
+        OpcaoVinculo,
+        RegistroCursoAcademico,
+        TipoCursoAcademico,
+    } from './types';
+
+    let {
+        config,
+        entidade,
+        registro = null,
+        aoSalvo,
+        aoCancelar,
+    }: {
+        config: ConfigApp;
+        entidade: EntidadeCursoAcademico;
+        /** Registro em edição; nulo cria um novo. */
+        registro?: RegistroCursoAcademico | null;
+        aoSalvo: (mensagem: string) => void;
+        aoCancelar?: () => void;
+    } = $props();
+
+    const PREFIXO: Record<string, string> = {
+        curso_tipo: 'TCSO',
+        curso: 'CRSO',
+    };
+    const ROTULO: Record<EntidadeCursoAcademico, string> = {
+        curso_tipo: 'Tipo de curso acadêmico',
+        curso: 'Curso acadêmico',
+        curso_vinculo: 'Vínculos do curso acadêmico',
+    };
+
+    let nome = $state('');
+    let codigo = $state('');
+    let descricao = $state('');
+    let tipoid = $state(0);
+    let cursoid = $state(0);
+    let projetoids = $state<number[]>([]);
+    let turmaids = $state<number[]>([]);
+    let especialidadeids = $state<number[]>([]);
+
+    let tipos = $state<TipoCursoAcademico[]>([]);
+    let cursos = $state<CursoAcademico[]>([]);
+    let projetos = $state<OpcaoVinculo[]>([]);
+    let turmas = $state<OpcaoVinculo[]>([]);
+    let especialidades = $state<OpcaoVinculo[]>([]);
+
+    let carregando = $state(true);
+    let erro = $state('');
+    let salvando = $state(false);
+    let confirmar = $state(false);
+
+    let ehVinculo = $derived(entidade === 'curso_vinculo');
+    // A etapa de vínculo edita o próprio curso: o registro chega como curso.
+    let editando = $derived(registro !== null && (registro.entidade === entidade || ehVinculo));
+
+    let opcoesProjetos = $derived<Opcao[]>(
+        projetos.map((item) => ({ id: item.id, nome: `${item.name} · ${item.code}` })),
+    );
+    let opcoesTurmas = $derived<Opcao[]>(
+        turmas.map((item) => ({ id: item.id, nome: `${item.name} · ${item.code}` })),
+    );
+    let opcoesEspecialidades = $derived<Opcao[]>(
+        especialidades.map((item) => ({ id: item.id, nome: `${item.name} · ${item.code}` })),
+    );
+
+    // O aviso da etapa de vínculo lista só o que ainda falta cadastrar.
+    let faltantes = $derived([
+        cursos.length === 0 ? 'um curso acadêmico' : '',
+        projetos.length === 0 ? 'um projeto pedagógico' : '',
+        turmas.length === 0 ? 'uma turma' : '',
+        especialidades.length === 0 ? 'uma especialidade' : '',
+    ].filter((item) => item !== ''));
+    let semBase = $derived(ehVinculo && faltantes.length > 0);
+
+    /** Carrega os tipos, os cursos e as opções dos três multiselects de vínculo. */
+    onMount(async () => {
+        const lista = await operationApi<{
+            tipos: TipoCursoAcademico[];
+            cursos: CursoAcademico[];
+            projetos: OpcaoVinculo[];
+            turmas: OpcaoVinculo[];
+            especialidades: OpcaoVinculo[];
+        }>(config.apiUrl, config.sesskey, 'curso_listar');
+        if (!lista.ok) {
+            carregando = false;
+            erro = lista.error;
+            return;
+        }
+        tipos = lista.tipos;
+        cursos = lista.cursos;
+        projetos = lista.projetos;
+        turmas = lista.turmas;
+        especialidades = lista.especialidades;
+        carregando = false;
+
+        if (registro) {
+            if (ehVinculo && registro.entidade === 'curso') {
+                cursoid = registro.id;
+                projetoids = [...registro.projetoids];
+                turmaids = [...registro.turmaids];
+                especialidadeids = [...registro.especialidadeids];
+                return;
+            }
+            nome = registro.name;
+            codigo = registro.code;
+            descricao = registro.description;
+            if (registro.entidade === 'curso') {
+                tipoid = registro.tipoid;
+            }
+            return;
+        }
+        await atualizarCodigo();
+    });
+
+    /** Código automático da etapa ativa (TCSO/CRSO + 4 números crescentes). */
+    async function atualizarCodigo(): Promise<void> {
+        const r = await operationApi<{ codigo: string }>(
+            config.apiUrl, config.sesskey, 'curso_proximo_codigo', { campo: entidade },
+        );
+        if (r.ok) {
+            codigo = r.codigo;
+        } else {
+            codigo = '';
+            erro = r.error;
+        }
+    }
+
+    /** Trocar o curso recarrega os vínculos já gravados nele. */
+    function trocarCurso(): void {
+        erro = '';
+        const curso = cursos.find((item) => item.id === cursoid);
+        projetoids = curso ? [...curso.projetoids] : [];
+        turmaids = curso ? [...curso.turmaids] : [];
+        especialidadeids = curso ? [...curso.especialidadeids] : [];
+    }
+
+    /** Recarrega a lista depois de gravar, para a edição seguinte. */
+    async function recarregar(): Promise<void> {
+        const lista = await operationApi<{ cursos: CursoAcademico[] }>(
+            config.apiUrl, config.sesskey, 'curso_listar',
+        );
+        if (lista.ok) {
+            cursos = lista.cursos;
+        }
+    }
+
+    /** Valida os campos e abre a confirmação de gravação/auditoria. */
+    function pedirConfirmacao(evento: SubmitEvent): void {
+        evento.preventDefault();
+        if (salvando) return;
+        erro = '';
+        if (ehVinculo) {
+            if (!cursoid) {
+                erro = 'Selecione o curso acadêmico.';
+                return;
+            }
+            if (projetoids.length === 0) {
+                erro = 'Selecione ao menos um projeto pedagógico.';
+                return;
+            }
+            if (turmaids.length === 0) {
+                erro = 'Selecione ao menos uma turma.';
+                return;
+            }
+            if (especialidadeids.length === 0) {
+                erro = 'Selecione ao menos uma especialidade.';
+                return;
+            }
+            confirmar = true;
+            return;
+        }
+        if (!nome.trim()) {
+            erro = 'Preencha o nome.';
+            return;
+        }
+        if (!codigo.trim()) {
+            erro = 'Preencha o código.';
+            return;
+        }
+        confirmar = true;
+    }
+
+    /** Grava a etapa depois do aceite; a API escolhe o código e valida as referências. */
+    async function salvar(): Promise<void> {
+        confirmar = false;
+        salvando = true;
+        erro = '';
+        const eraEdicao = editando;
+
+        if (ehVinculo) {
+            const r = await operationApi(config.apiUrl, config.sesskey, 'curso_vinculos_salvar', {
+                cursoid,
+                projetoids,
+                turmaids,
+                especialidadeids,
+            });
+            salvando = false;
+            if (!r.ok) {
+                erro = r.error;
+                return;
+            }
+            await recarregar();
+            aoSalvo('Vínculos do curso acadêmico salvos.');
+            return;
+        }
+
+        const dados: Record<string, unknown> = {
+            name: nome.trim(),
+            code: codigo.trim(),
+            description: descricao,
+            entidade,
+        };
+        if (entidade === 'curso') {
+            dados.tipoid = tipoid;
+        }
+        if (registro?.entidade === entidade) {
+            dados.id = registro.id;
+        }
+        const r = await operationApi(config.apiUrl, config.sesskey, 'curso_salvar', dados);
+        salvando = false;
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
+        if (!eraEdicao) {
+            nome = '';
+            descricao = '';
+            tipoid = 0;
+            await atualizarCodigo();
+        }
+    }
+
+    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
+    function cancelar(): void {
+        nome = '';
+        codigo = '';
+        descricao = '';
+        tipoid = 0;
+        projetoids = [];
+        turmaids = [];
+        especialidadeids = [];
+        erro = '';
+        void atualizarCodigo();
+        aoCancelar?.();
+    }
+</script>
+
+<div class="gs-form">
+    <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO[entidade]}` : `Novo: ${ROTULO[entidade]}`}</h3>
+
+    {#if erro}
+        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+    {/if}
+
+    {#if carregando}
+        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+    {:else if semBase}
+        <p class="sys-vazio">
+            Para criar os vínculos, cadastre antes: {faltantes.join(', ')}.
+        </p>
+    {:else}
+        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+            {#if ehVinculo}
+                <label class="sys-label" for="crs-curso">Curso acadêmico</label>
+                <select id="crs-curso" class="sys-select" required bind:value={cursoid} onchange={trocarCurso}>
+                    <option value={0}>Selecione o curso acadêmico…</option>
+                    {#each cursos as curso (curso.id)}
+                        <option value={curso.id}>{curso.name} · {curso.code}</option>
+                    {/each}
+                </select>
+
+                <MultiSelect rotulo="Projetos pedagógicos" opcoes={opcoesProjetos}
+                    bind:selecionados={projetoids} textoVazio="Nenhum projeto pedagógico cadastrado." />
+                <MultiSelect rotulo="Turmas" opcoes={opcoesTurmas}
+                    bind:selecionados={turmaids} textoVazio="Nenhuma turma cadastrada." />
+                <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
+                    bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
+            {:else}
+                <label class="sys-label" for="crs-nome">Nome</label>
+                <input id="crs-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
+
+                <label class="sys-label" for="crs-codigo">Código</label>
+                <input id="crs-codigo" class="sys-input" type="text" required maxlength="32" readonly
+                    bind:value={codigo} placeholder={`${PREFIXO[entidade]}0001`} />
+                <p class="sys-muted">Gerado automaticamente como {PREFIXO[entidade]} + 4 números.</p>
+
+                {#if entidade === 'curso'}
+                    <label class="sys-label" for="crs-tipo">Tipo de curso acadêmico</label>
+                    <select id="crs-tipo" class="sys-select" bind:value={tipoid}>
+                        <option value={0}>Sem tipo definido</option>
+                        {#each tipos as tipo (tipo.id)}
+                            <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                        {/each}
+                    </select>
+                {/if}
+
+                <label class="sys-label" for="crs-descricao">Descrição</label>
+                <textarea id="crs-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+            {/if}
+
+            <div class="gs-rodape">
+                {#if editando}
+                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                {/if}
+                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                    Salvar
+                </button>
+            </div>
+        </form>
+    {/if}
+</div>
+
+<DialogoConfirmacao
+    aberto={confirmar}
+    titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[entidade].toLowerCase()}`}
+    mensagem={editando
+        ? 'Confirmar as alterações? A gravação será registrada no histórico de auditoria.'
+        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()}? A gravação será registrada no histórico de auditoria.`}
+    textoConfirmar="Salvar"
+    aoConfirmar={salvar}
+    aoCancelar={() => (confirmar = false)}
+/>
+
+<style>
+    .gs-form,
+    .gs-campos {
+        display: grid;
+        gap: 0.6rem;
+    }
+    .gs-rodape {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.6rem;
+        margin-top: 0.5rem;
+    }
+</style>

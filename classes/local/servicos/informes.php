@@ -1,0 +1,308 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace local_gestaoacademica\local\servicos;
+
+use local_gestaoacademica\local\capabilities;
+
+/**
+ * Informe: cadastro com anexo opcional que percorre a mesma fila de tarefas da enquete.
+ *
+ * Tipo e informe usam as tabelas de enquete com `modalidade = informe`; assim
+ * caixas, etapas, pareceres e as telas de Análise/Arquivo são as mesmas.
+ *
+ * @package    local_gestaoacademica
+ * @copyright  2026
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class informes {
+    /** Modalidade gravada no tipo e no registro. */
+    public const MODALIDADE = 'informe';
+    /** Prefixo do código do tipo. */
+    public const PREFIXO_TIPO = 'TIFM';
+    /** Prefixo do código do informe. */
+    public const PREFIXO_INFORME = 'IFME';
+    /** Área de arquivos do anexo. */
+    public const FILEAREA = 'informe';
+    /** Tamanho máximo do anexo (10 MB). */
+    public const MAXBYTES = 10485760;
+    /** Extensões aceitas no anexo. */
+    public const EXTENSOES = ['pdf', 'doc', 'docx', 'odt', 'jpg', 'jpeg', 'png'];
+
+    /**
+     * Próximo código da etapa: TIFM para tipo, IFME para informe.
+     *
+     * @param string $campo tipo|informe
+     * @return string
+     */
+    public static function proximo_codigo(string $campo): string {
+        return match ($campo) {
+            'tipo' => enquetes::proximo_codigo(enquetes::TABELA_TIPO, self::PREFIXO_TIPO),
+            'informe' => enquetes::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_INFORME),
+            default => throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica'),
+        };
+    }
+
+    /**
+     * Tipos de informe, com a fila de tarefas.
+     *
+     * @return array
+     */
+    public static function listar_tipos(): array {
+        return enquetes::listar_tipos(self::MODALIDADE);
+    }
+
+    /**
+     * Tipos de informe para o dropdown, sem exigir a fila decodificada.
+     *
+     * @return array
+     */
+    public static function tipos(): array {
+        global $DB;
+        return array_values($DB->get_records(enquetes::TABELA_TIPO, ['modalidade' => self::MODALIDADE], 'name', 'id, name, code'));
+    }
+
+    /**
+     * Salva um tipo de informe (a fila é validada por tarefas::normalizar).
+     *
+     * @param array $dados name, code, description, tarefas, id
+     * @param int $userid
+     * @return int
+     */
+    public static function salvar_tipo(array $dados, int $userid): int {
+        return enquetes::salvar_tipo($dados, $userid, self::MODALIDADE);
+    }
+
+    /**
+     * Exclui um tipo de informe que ainda não foi usado.
+     *
+     * @param int $id
+     */
+    public static function excluir_tipo(int $id): void {
+        global $DB;
+        if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $id]) !== self::MODALIDADE) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        enquetes::excluir('tipo', $id);
+    }
+
+    /**
+     * Informes encaminhados, com tipo, situação e etapa atual.
+     *
+     * @return array
+     */
+    public static function listar(): array {
+        global $DB;
+        $informes = array_values($DB->get_records(enquetes::TABELA_ENQUETE, ['modalidade' => self::MODALIDADE],
+            'timecreated DESC, id DESC'));
+        if (!$informes) {
+            return [];
+        }
+        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, name');
+        $fluxos = tarefas::fluxo_por_enquetes(array_map(static fn($item): int => (int) $item->id, $informes));
+        $saida = [];
+        foreach ($informes as $informe) {
+            $id = (int) $informe->id;
+            $etapa = $fluxos[$id]['atual'] ?? null;
+            $saida[] = [
+                'id' => $id,
+                'code' => (string) $informe->code,
+                'name' => (string) $informe->name,
+                'description' => (string) ($informe->description ?? ''),
+                'tipoid' => (int) $informe->tipoid,
+                'tipo' => (string) ($tipos[(int) $informe->tipoid] ?? ''),
+                'arquivado' => (int) $informe->arquivadaem > 0,
+                'timecreated' => (int) $informe->timecreated,
+                'etapaatual' => $etapa,
+                'arquivo' => self::arquivo_info($id),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Detalhe do informe: campos, tipo, fluxo, pareceres e anexo.
+     *
+     * @param int $id
+     * @return array
+     */
+    public static function detalhar(int $id): array {
+        global $DB;
+        $informe = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $id, 'modalidade' => self::MODALIDADE]);
+        if (!$informe) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $criador = usuarios::por_ids([(int) $informe->usermodified]);
+        return [
+            'id' => (int) $informe->id,
+            'code' => (string) $informe->code,
+            'name' => (string) $informe->name,
+            'description' => (string) ($informe->description ?? ''),
+            'tipoid' => (int) $informe->tipoid,
+            'tipo' => (string) $DB->get_field(enquetes::TABELA_TIPO, 'name', ['id' => (int) $informe->tipoid]),
+            'arquivado' => (int) $informe->arquivadaem > 0,
+            'timecreated' => (int) $informe->timecreated,
+            'criadopor' => $criador[0]['nome'] ?? '',
+            'etapas' => tarefas::listar_etapas($id),
+            'etapaatual' => tarefas::etapa_atual_detalhada($id),
+            'pareceres' => relatorios::pareceres_da_enquete($id),
+            'arquivo' => self::arquivo_info($id),
+        ];
+    }
+
+    /**
+     * Encaminha um informe: grava, copia o fluxo do tipo, salva o anexo (quando
+     * houver) e entrega a primeira análise ao responsável.
+     *
+     * @param array $dados code, tipoid, description (obrigatória), draftitemid (0 sem anexo)
+     * @param int $userid
+     * @return int id do informe
+     */
+    public static function salvar(array $dados, int $userid): int {
+        global $DB;
+        $codigo = trim((string) ($dados['code'] ?? ''));
+        if ($codigo === '') {
+            throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
+        }
+        $tipoid = (int) ($dados['tipoid'] ?? 0);
+        if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== self::MODALIDADE) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['code' => $codigo])) {
+            throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
+        }
+        $descricao = trim((string) ($dados['description'] ?? ''));
+        if ($descricao === '') {
+            throw new \moodle_exception('erro_descricao_obrigatoria', 'local_gestaoacademica');
+        }
+        $draftitemid = (int) ($dados['draftitemid'] ?? 0);
+        // O anexo é opcional: só valida quando um rascunho foi enviado.
+        if ($draftitemid > 0) {
+            self::validar_arquivo($draftitemid, $userid);
+        }
+
+        $registro = (object) [
+            'name' => \core_text::substr($descricao !== '' ? $descricao : $codigo, 0, 255),
+            'code' => \core_text::substr($codigo, 0, 32),
+            'tipoid' => $tipoid,
+            'modeloid' => 0,
+            'groupids' => '[]',
+            'datainicio' => 0,
+            'datafim' => 0,
+            'anonima' => 0,
+            'modalidade' => self::MODALIDADE,
+            'description' => $descricao,
+            'timecreated' => time(),
+            'timemodified' => time(),
+            'usermodified' => $userid,
+        ];
+
+        $context = \context_system::instance();
+        $transacao = $DB->start_delegated_transaction();
+        $informeid = 0;
+        try {
+            $informeid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, $registro);
+            // A cópia valida a fila: tipo sem análise/arquivamento não encaminha.
+            tarefas::copiar_para_enquete($tipoid, $informeid, $userid);
+            if ($draftitemid > 0) {
+                file_save_draft_area_files($draftitemid, $context->id, 'local_gestaoacademica', self::FILEAREA, $informeid,
+                    ['subdirs' => 0, 'maxbytes' => self::MAXBYTES, 'maxfiles' => 1,
+                     'accepted_types' => ['.pdf', '.doc', '.docx', '.odt', '.jpg', '.jpeg', '.png']]);
+            }
+            caixas::entregar_etapa_inicial($informeid, $userid);
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            if ($informeid > 0) {
+                get_file_storage()->delete_area_files($context->id, 'local_gestaoacademica', self::FILEAREA, $informeid);
+            }
+            $transacao->rollback($e);
+        }
+        return $informeid;
+    }
+
+    /**
+     * Dados do anexo para a tela.
+     *
+     * @param int $informeid
+     * @return array|null
+     */
+    public static function arquivo_info(int $informeid): ?array {
+        $context = \context_system::instance();
+        $files = get_file_storage()->get_area_files($context->id, 'local_gestaoacademica', self::FILEAREA, $informeid,
+            'filename', false);
+        foreach ($files as $file) {
+            if ($file->is_directory()) {
+                continue;
+            }
+            return [
+                'nome' => $file->get_filename(),
+                'tamanho' => (int) $file->get_filesize(),
+                'url' => \moodle_url::make_pluginfile_url($context->id, 'local_gestaoacademica', self::FILEAREA,
+                    $informeid, $file->get_filepath(), $file->get_filename())->out(false),
+            ];
+        }
+        return null;
+    }
+
+    /**
+     * Autorização de leitura do informe e do anexo: gestão, criador ou participante do fluxo.
+     *
+     * @param int $informeid
+     * @param int $userid
+     * @return bool
+     */
+    public static function pode_ver(int $informeid, int $userid): bool {
+        global $DB;
+        if (capabilities::can_view()) {
+            return true;
+        }
+        if ((int) $DB->get_field(enquetes::TABELA_ENQUETE, 'usermodified', ['id' => $informeid]) === $userid) {
+            return true;
+        }
+        return $DB->record_exists(tarefas::TABELA_ETAPA, ['enqueteid' => $informeid, 'userid' => $userid]);
+    }
+
+    /**
+     * Valida o rascunho enviado: exatamente um arquivo, extensão e tamanho permitidos.
+     *
+     * Sem rascunho não há o que validar, pois o anexo é opcional.
+     *
+     * @param int $draftitemid
+     * @param int $userid
+     * @return void
+     */
+    private static function validar_arquivo(int $draftitemid, int $userid): void {
+        if ($draftitemid <= 0) {
+            return;
+        }
+        $context = \context_user::instance($userid);
+        $files = array_values(array_filter(
+            get_file_storage()->get_area_files($context->id, 'user', 'draft', $draftitemid, 'filename', false),
+            static fn($file): bool => !$file->is_directory(),
+        ));
+        if (count($files) !== 1) {
+            throw new \moodle_exception('erro_arquivo_obrigatorio', 'local_gestaoacademica');
+        }
+        $file = $files[0];
+        if ($file->get_filesize() > self::MAXBYTES) {
+            throw new \moodle_exception('erro_arquivo_tamanho', 'local_gestaoacademica', '', self::MAXBYTES / 1048576);
+        }
+        if (!in_array(\core_text::strtolower(pathinfo($file->get_filename(), PATHINFO_EXTENSION)), self::EXTENSOES, true)) {
+            throw new \moodle_exception('erro_arquivo_tipo', 'local_gestaoacademica',
+                '', implode(', ', self::EXTENSOES));
+        }
+    }
+}

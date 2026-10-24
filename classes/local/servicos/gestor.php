@@ -83,10 +83,18 @@ class gestor {
         self::validar_tipo($tipo);
 
         $nome = trim((string) ($dados['name'] ?? ''));
-        $codigo = trim((string) ($dados['code'] ?? ''));
+        $tabela = 'local_gestaoacademica_' . $tipo;
+        $id = (int) ($dados['id'] ?? 0);
         if ($nome === '') {
             throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
         }
+        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        // Edição: o código já gravado é preservado e a numeração não avança (§6).
+        $codigo = $id > 0
+            ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
+            : trim((string) ($dados['code'] ?? ''));
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
         }
@@ -109,16 +117,15 @@ class gestor {
             $registro->turmaids = self::ids_json($dados['turmaids'] ?? []);
         }
 
-        $tabela = 'local_gestaoacademica_' . $tipo;
         $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
-        if ($duplicado && (!isset($dados['id']) || (int) $dados['id'] !== (int) $duplicado->id)) {
+        if ($duplicado && (int) $duplicado->id !== $id) {
             throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
         }
 
-        if (!empty($dados['id'])) {
-            $registro->id = (int) $dados['id'];
+        if ($id > 0) {
+            $registro->id = $id;
             $DB->update_record($tabela, $registro);
-            return (int) $registro->id;
+            return $id;
         }
 
         $registro->timecreated = time();
@@ -188,6 +195,8 @@ class gestor {
             self::remover_referencia('local_gestaoacademica_turma', 'groupids', $id);
         } elseif ($tipo === self::TIPO_TURMA) {
             self::remover_referencia('local_gestaoacademica_subturma', 'turmaids', $id);
+            // O curso acadêmico guarda turmas em JSON: limpa a referência (§16).
+            cursos::remover_turma($id);
         }
         $transacao->allow_commit();
     }

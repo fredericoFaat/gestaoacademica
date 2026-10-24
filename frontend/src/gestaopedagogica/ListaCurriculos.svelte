@@ -1,0 +1,417 @@
+<script lang="ts">
+    import { untrack } from 'svelte';
+    import { operationApi } from '../lib/api';
+    import type { ConfigApp } from '../lib/mount';
+    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import type {
+        AvaliacaoCurriculo,
+        Curriculo,
+        EntidadeCurriculo,
+        RegistroCurriculo,
+        TipoAvaliacaoCurriculo,
+        TipoModuloCurriculo,
+        TipoPeriodoCurriculo,
+        VinculoCurriculo,
+    } from './types';
+
+    let {
+        config,
+        entidade,
+        versao = 0,
+        aoEditar,
+        aoErro,
+        aoSucesso,
+        aoDetalhar,
+    }: {
+        config: ConfigApp;
+        entidade: EntidadeCurriculo;
+        versao?: number;
+        /** A etapa de destino pode diferir da entidade do registro (pré-requisito edita o currículo). */
+        aoEditar: (registro: RegistroCurriculo, etapa?: EntidadeCurriculo) => void;
+        aoErro: (mensagem: string) => void;
+        aoSucesso: (mensagem: string) => void;
+        aoDetalhar: (registro: RegistroCurriculo, gatilho: HTMLElement) => void;
+    } = $props();
+
+    let modulos = $state<TipoModuloCurriculo[]>([]);
+    let periodos = $state<TipoPeriodoCurriculo[]>([]);
+    let curriculos = $state<Curriculo[]>([]);
+    let vinculos = $state<VinculoCurriculo[]>([]);
+    let avaliacoes = $state<AvaliacaoCurriculo[]>([]);
+    let avaliacaotipos = $state<TipoAvaliacaoCurriculo[]>([]);
+    let carregando = $state(true);
+    let paraExcluir = $state<RegistroCurriculo | null>(null);
+    let geracao = 0;
+    // O vínculo não tem nome próprio: a etiqueta vem da unidade curricular.
+    let rotuloExclusao = $derived(
+        paraExcluir === null ? ''
+            : paraExcluir.entidade === 'vinculo' ? paraExcluir.unidadecurricularnome : paraExcluir.name,
+    );
+
+    const TITULO_EXCLUSAO: Record<string, string> = {
+        modulo: 'Excluir tipo de módulo',
+        periodo: 'Excluir tipo de período',
+        curriculo: 'Excluir currículo',
+        vinculo: 'Excluir vínculo',
+        avaliacao_tipo: 'Excluir tipo de avaliação',
+        avaliacao: 'Excluir avaliação',
+    };
+    const MENSAGEM_EXCLUSAO: Record<string, string> = {
+        modulo: 'Tipo de módulo excluído.',
+        periodo: 'Tipo de período excluído.',
+        curriculo: 'Currículo excluído.',
+        vinculo: 'Vínculo excluído.',
+        avaliacao_tipo: 'Tipo de avaliação excluído.',
+        avaliacao: 'Avaliação excluída.',
+    };
+
+    /** Data (sem hora) da coluna Data de início. */
+    function data(ts: number): string {
+        return ts ? new Date(ts * 1000).toLocaleDateString('pt-BR') : '—';
+    }
+
+    /** Carrega as listas do currículo; a etapa ativa escolhe qual tabela aparece. */
+    async function carregar(): Promise<void> {
+        const minha = ++geracao;
+        carregando = true;
+        const r = await operationApi<{
+            modulos: TipoModuloCurriculo[];
+            periodos: TipoPeriodoCurriculo[];
+            curriculos: Curriculo[];
+            vinculos: VinculoCurriculo[];
+            avaliacoes: AvaliacaoCurriculo[];
+            avaliacaotipos: TipoAvaliacaoCurriculo[];
+        }>(config.apiUrl, config.sesskey, 'curriculo_listar');
+        if (minha !== geracao) return;
+        carregando = false;
+        if (r.ok) {
+            modulos = r.modulos;
+            periodos = r.periodos;
+            curriculos = r.curriculos;
+            vinculos = r.vinculos;
+            avaliacoes = r.avaliacoes;
+            avaliacaotipos = r.avaliacaotipos;
+        } else {
+            aoErro(r.error);
+        }
+    }
+
+    /** Exclui o registro depois da confirmação; as referências são limpas no serviço. */
+    async function excluir(): Promise<void> {
+        const alvo = paraExcluir;
+        paraExcluir = null;
+        if (!alvo) return;
+        const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_excluir', {
+            entidade: alvo.entidade,
+            id: alvo.id,
+        });
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        aoSucesso(MENSAGEM_EXCLUSAO[alvo.entidade]);
+        await carregar();
+    }
+
+    $effect(() => {
+        void versao;
+        untrack(carregar);
+    });
+</script>
+
+<div aria-busy={carregando}>
+    {#if carregando}
+        <p class="sys-muted" role="status">Carregando…</p>
+    {:else if entidade === 'modulo'}
+        {#if modulos.length === 0}
+            <p class="sys-vazio">Nenhum tipo de módulo cadastrado.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Tipo de módulo">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nome</th>
+                            <th scope="col">Código</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each modulos as modulo (modulo.id)}
+                            <tr>
+                                <td>{modulo.name}</td>
+                                <td>{modulo.code}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(modulo)}>
+                                        Editar<span class="sr-only"> {modulo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(modulo, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {modulo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => (paraExcluir = modulo)}>
+                                        Excluir<span class="sr-only"> {modulo.name}</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+    {:else if entidade === 'periodo'}
+        {#if periodos.length === 0}
+            <p class="sys-vazio">Nenhum tipo de período cadastrado.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Tipo de período">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nome</th>
+                            <th scope="col">Código</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each periodos as periodo (periodo.id)}
+                            <tr>
+                                <td>{periodo.name}</td>
+                                <td>{periodo.code}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(periodo)}>
+                                        Editar<span class="sr-only"> {periodo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(periodo, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {periodo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => (paraExcluir = periodo)}>
+                                        Excluir<span class="sr-only"> {periodo.name}</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+    {:else if entidade === 'curriculo'}
+        {#if curriculos.length === 0}
+            <p class="sys-vazio">Nenhum currículo cadastrado.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Currículo">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nome</th>
+                            <th scope="col">Código</th>
+                            <th scope="col">Data de início</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each curriculos as curriculo (curriculo.id)}
+                            <tr>
+                                <td>{curriculo.name}</td>
+                                <td>{curriculo.code}</td>
+                                <td>{data(curriculo.datainicio)}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(curriculo)}>
+                                        Editar<span class="sr-only"> {curriculo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(curriculo, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {curriculo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => (paraExcluir = curriculo)}>
+                                        Excluir<span class="sr-only"> {curriculo.name}</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+    {:else if entidade === 'vinculo'}
+        {#if vinculos.length === 0}
+            <p class="sys-vazio">Nenhuma unidade curricular vinculada a um currículo.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Vínculos do currículo">
+                    <thead>
+                        <tr>
+                            <th scope="col">Currículo</th>
+                            <th scope="col">Unidade curricular</th>
+                            <th scope="col">Carga horária</th>
+                            <th scope="col">Módulo</th>
+                            <th scope="col">Período</th>
+                            <th scope="col">Cursos</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each vinculos as vinculo (vinculo.id)}
+                            <tr>
+                                <td>{vinculo.curriculonome || '—'}</td>
+                                <td>{vinculo.unidadecurricularnome || '—'}</td>
+                                <td>{vinculo.cargahoraria}</td>
+                                <td>{vinculo.modulonome || '—'}</td>
+                                <td>{vinculo.periodonome || '—'}</td>
+                                <td>{vinculo.cursos.length > 0 ? vinculo.cursos.join(', ') : '—'}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(vinculo, 'vinculo')}>
+                                        Editar<span class="sr-only"> vínculo de {vinculo.unidadecurricularnome}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(vinculo, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> vínculo de {vinculo.unidadecurricularnome}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => (paraExcluir = vinculo)}>
+                                        Excluir<span class="sr-only"> vínculo de {vinculo.unidadecurricularnome}</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+    {:else if entidade === 'prerequisito'}
+        {#if vinculos.length === 0}
+            <p class="sys-vazio">Nenhuma unidade curricular vinculada a um currículo.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Pré-requisitos da unidade curricular">
+                    <thead>
+                        <tr>
+                            <th scope="col">Currículo</th>
+                            <th scope="col">Unidade curricular</th>
+                            <th scope="col">Pré-requisitos</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each vinculos as vinculo (vinculo.id)}
+                            <tr>
+                                <td>{vinculo.curriculonome || '—'}</td>
+                                <td>{vinculo.unidadecurricularnome || '—'}</td>
+                                <td>{vinculo.prerequisitos.length > 0 ? vinculo.prerequisitos.join(', ') : '—'}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(vinculo, 'prerequisito')}>
+                                        Editar<span class="sr-only"> pré-requisitos de {vinculo.unidadecurricularnome}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(vinculo, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {vinculo.unidadecurricularnome}</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+    {:else if entidade === 'avaliacao_tipo'}
+        {#if avaliacaotipos.length === 0}
+            <p class="sys-vazio">Nenhum tipo de avaliação cadastrado.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Tipo de avaliação">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nome</th>
+                            <th scope="col">Código</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each avaliacaotipos as tipo (tipo.id)}
+                            <tr>
+                                <td>{tipo.name}</td>
+                                <td>{tipo.code}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(tipo)}>
+                                        Editar<span class="sr-only"> {tipo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {tipo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => (paraExcluir = tipo)}>
+                                        Excluir<span class="sr-only"> {tipo.name}</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+    {:else}
+        {#if avaliacoes.length === 0}
+            <p class="sys-vazio">Nenhuma avaliação cadastrada.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Avaliação">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nome</th>
+                            <th scope="col">Código</th>
+                            <th scope="col">Unidades curriculares</th>
+                            <th scope="col">Tipos</th>
+                            <th scope="col">Quizzes</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each avaliacoes as avaliacao (avaliacao.id)}
+                            <tr>
+                                <td>{avaliacao.name}</td>
+                                <td>{avaliacao.code}</td>
+                                <td>{avaliacao.unidades.length > 0 ? avaliacao.unidades.join(', ') : '—'}</td>
+                                <td>{avaliacao.tipos.length > 0 ? avaliacao.tipos.join(', ') : '—'}</td>
+                                <td>{avaliacao.quizzes.length > 0 ? avaliacao.quizzes.join(', ') : '—'}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(avaliacao)}>
+                                        Editar<span class="sr-only"> {avaliacao.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(avaliacao, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {avaliacao.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => (paraExcluir = avaliacao)}>
+                                        Excluir<span class="sr-only"> {avaliacao.name}</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+    {/if}
+</div>
+
+<DialogoConfirmacao
+    aberto={paraExcluir !== null}
+    titulo={paraExcluir ? TITULO_EXCLUSAO[paraExcluir.entidade] ?? 'Excluir' : ''}
+    mensagem={paraExcluir
+        ? `Excluir "${rotuloExclusao}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
+        : ''}
+    textoConfirmar="Excluir"
+    aoConfirmar={excluir}
+    aoCancelar={() => (paraExcluir = null)}
+/>

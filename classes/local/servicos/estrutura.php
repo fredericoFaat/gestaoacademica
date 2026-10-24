@@ -66,14 +66,20 @@ class estrutura {
     public static function salvar_item(string $tabela, array $dados, int $userid): int {
         global $DB;
         $nome = trim((string) ($dados['name'] ?? ''));
-        $codigo = trim((string) ($dados['code'] ?? ''));
+        $id = (int) ($dados['id'] ?? 0);
         if ($nome === '') {
             throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
         }
+        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        // Edição: o código já gravado é preservado e a numeração não avança (§6).
+        $codigo = $id > 0
+            ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
+            : trim((string) ($dados['code'] ?? ''));
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
         }
-        $id = (int) ($dados['id'] ?? 0);
         $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
         if ($duplicado && (int) $duplicado->id !== $id) {
             throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
@@ -251,15 +257,18 @@ class estrutura {
         if (!$DB->record_exists($tabela, ['id' => $id])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        // O cargo é a origem do filtro dos tipos de enquete: não deixar um tipo órfão.
-        if ($entidade === 'cargo' && $DB->record_exists('local_gestaoacademica_enquete_tipo', ['cargoid' => $id])) {
-            throw new \moodle_exception('erro_cargo_em_uso', 'local_gestaoacademica');
-        }
+        // O fluxo não usa mais o cargo do tipo: a exclusão só precisa limpar os vínculos.
         $campo = $entidade === 'cargo' ? 'cargoids' : 'setorids';
-        $DB->transaction(static function() use ($DB, $tabela, $id, $campo, $userid): void {
+        // Moodle não tem $DB->transaction(): abre a transação delegada e fecha no fim.
+        $transacao = $DB->start_delegated_transaction();
+        try {
             self::remover_dos_vinculos($campo, $id, $userid);
             $DB->delete_records($tabela, ['id' => $id]);
-        });
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
     }
 
     /**

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
-    "build": "vite build --mode caixas && vite build --mode gestaoservicos && vite build --mode arquivo"
+    "build": "vite build --mode caixas && vite build --mode gestaoservicos && vite build --mode gestaopedagogica && vite build --mode arquivo && vite build --mode relatorios && vite build --mode analises"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.0.0",

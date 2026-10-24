@@ -2,9 +2,9 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import DetalhesDrawer from './DetalhesDrawer.svelte';
-    import type { ItemEstrutura } from './types';
+    import type { DadosDetalhe, ItemEstrutura } from './types';
 
     let {
         config,
@@ -14,7 +14,7 @@
         aoEditar,
         aoErro,
         aoSucesso,
-        aoDetalheMudar = undefined,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         entidade: 'setor' | 'cargo';
@@ -23,26 +23,13 @@
         aoEditar: (item: ItemEstrutura) => void;
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
-        aoDetalheMudar?: (aberto: boolean) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
     let itens = $state<ItemEstrutura[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<ItemEstrutura | null>(null);
-    let emDetalhe = $state<ItemEstrutura | null>(null);
-    let gatilhoDetalhe: HTMLElement | null = null;
     let geracao = 0;
-
-    // O App precisa saber que o detalhe está aberto para o Esc não fechar o drawer esquerdo antes.
-    $effect(() => {
-        const aberto = emDetalhe !== null;
-        aoDetalheMudar?.(aberto);
-        return () => {
-            if (aberto) {
-                aoDetalheMudar?.(false);
-            }
-        };
-    });
 
     async function carregar(): Promise<void> {
         const minha = ++geracao;
@@ -68,9 +55,6 @@
             id: alvo.id,
         });
         if (r.ok) {
-            if (emDetalhe?.id === alvo.id) {
-                emDetalhe = null;
-            }
             aoSucesso(`${rotulo} excluído.`);
         } else {
             aoErro(r.error);
@@ -84,6 +68,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} {entidade} {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if itens.length === 0}
@@ -109,7 +94,7 @@
                                     Editar<span class="sr-only"> {item.name}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
-                                    onclick={(e) => { gatilhoDetalhe = e.currentTarget as HTMLElement; emDetalhe = item; }}>
+                                    onclick={(e) => aoDetalhar({ entidade, registro: item }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {item.name}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
@@ -124,11 +109,6 @@
         </div>
     {/if}
 </div>
-
-{#if emDetalhe}
-    <DetalhesDrawer {config} {entidade} registro={emDetalhe}
-        aoFechar={() => { emDetalhe = null; gatilhoDetalhe?.focus(); }} />
-{/if}
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}

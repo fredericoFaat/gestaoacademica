@@ -2,30 +2,60 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import BotaoExportar from './BotaoExportar.svelte';
+    import type { DadosDetalhe, PerguntaModelo } from './types';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
 
-    let { config, versao = 0 }: { config: ConfigApp; versao?: number } = $props();
+    let {
+        config,
+        versao = 0,
+        aoEditar,
+        aoErro,
+        aoSucesso,
+        aoDetalhar,
+    }: {
+        config: ConfigApp;
+        versao?: number;
+        aoEditar: (id: number) => void;
+        aoErro: (mensagem: string) => void;
+        aoSucesso: (mensagem: string) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
+    } = $props();
 
-    let modelos = $state<{ id: number; name: string; code: string; perguntas: unknown[] }[]>([]);
+    type Linha = { id: number; name: string; code: string; perguntas: PerguntaModelo[] };
+    let modelos = $state<Linha[]>([]);
     let carregando = $state(true);
+    let paraExcluir = $state<{ id: number; name: string } | null>(null);
 
-    /** Carrega os modelos de enquete cadastrados. */
+    /** Carrega os modelos; o backend já devolve as perguntas decodificadas. */
     async function carregar(): Promise<void> {
         carregando = true;
-        const r = await operationApi<{ modelos: { id: number; name: string; code: string; perguntas: unknown[] }[] }>(
-            config.apiUrl, config.sesskey, 'enquete_listar',
-        );
+        const r = await operationApi<{ modelos: Linha[] }>(config.apiUrl, config.sesskey, 'enquete_listar');
         carregando = false;
         if (r.ok) modelos = r.modelos;
     }
 
-    // Carrega ao montar e de novo quando 'versao' muda. O efeito só lê 'versao'.
     $effect(() => {
         void versao;
         untrack(carregar);
     });
+
+    /** Exclui depois da confirmação; modelo em uso por enquete volta como toast. */
+    async function excluir(): Promise<void> {
+        if (!paraExcluir) return;
+        const alvo = paraExcluir;
+        paraExcluir = null;
+        const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_excluir', { entidade: 'modelo', id: alvo.id });
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        aoSucesso('Modelo de enquete excluído.');
+    }
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade="modelo" {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if modelos.length === 0}
@@ -38,6 +68,7 @@
                         <th scope="col">Nome</th>
                         <th scope="col">Código</th>
                         <th scope="col">Perguntas</th>
+                        <th scope="col">Ações</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -45,7 +76,21 @@
                         <tr>
                             <td>{m.name}</td>
                             <td>{m.code}</td>
-                            <td>{m.perguntas.length}</td>
+                            <td>{(m.perguntas ?? []).length}</td>
+                            <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(m.id)}>
+                                        Editar<span class="sr-only"> {m.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar({ enquete: 'modelo', registro: m }, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {m.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => (paraExcluir = m)}>
+                                        Excluir<span class="sr-only"> {m.name}</span>
+                                    </button>
+                            </td>
                         </tr>
                     {/each}
                 </tbody>
@@ -53,3 +98,12 @@
         </div>
     {/if}
 </div>
+
+<DialogoConfirmacao
+    aberto={paraExcluir !== null}
+    titulo="Excluir modelo de enquete"
+    mensagem={`Excluir o modelo "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    textoConfirmar="Excluir"
+    aoConfirmar={excluir}
+    aoCancelar={() => (paraExcluir = null)}
+/>

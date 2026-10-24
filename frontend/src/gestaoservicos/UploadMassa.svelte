@@ -1,13 +1,27 @@
 <script lang="ts">
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { TipoCadastro } from './types';
+    import type { EntidadeCsv } from './types';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
 
-    let { config, tipo, aoImportado }: {
+    let { config, entidade, aoImportado }: {
         config: ConfigApp;
-        tipo: TipoCadastro;
+        entidade: EntidadeCsv;
         aoImportado: (mensagem: string) => void;
     } = $props();
+
+    // Nome da etapa como aparece no fluxo, para o rótulo do arquivo e da confirmação.
+    const rotulos: Record<EntidadeCsv, string> = {
+        grupo: 'Grupo',
+        turma: 'Turma',
+        subturma: 'Subturma',
+        tipo: 'Tipo de enquete',
+        modelo: 'Modelo de enquete',
+        enquete: 'Enquete',
+        cargo: 'Cargo',
+        setor: 'Setor',
+        vinculo: 'Vínculo',
+    };
 
     type Erro = { linha: number; erro: string };
 
@@ -17,9 +31,30 @@
     let erros = $state<Erro[]>([]);
     // Primeiras linhas de dados do arquivo, para a prévia (até 5).
     let amostra = $state<string[][]>([]);
-    const colunas = ['tipo', 'nome', 'codigo', 'descricao', 'usuarios', 'grupos', 'coortes', 'turmas'];
+    // Cabeçalho do arquivo enviado, devolvido pela prévia: cada etapa tem as suas colunas.
+    let colunas = $state<string[]>([]);
     let erro = $state('');
     let ocupado = $state(false);
+    // A importação é uma gravação em massa: confirma antes, como todo Salvar (§8).
+    let confirmacaoAberta = $state(false);
+
+    // Trocar de etapa invalida a prévia: o arquivo carregado era de outra entidade.
+    $effect(() => {
+        void entidade;
+        conteudo = '';
+        nomeArquivo = '';
+        validas = 0;
+        erros = [];
+        amostra = [];
+        colunas = [];
+        erro = '';
+    });
+
+    /** Abre a confirmação da importação; nada é gravado antes do aceite. */
+    function pedirImportacao(): void {
+        if (ocupado) return;
+        confirmacaoAberta = true;
+    }
 
     /** Lê o arquivo escolhido e faz a prévia no servidor, sem gravar nada. */
     async function escolher(evento: Event): Promise<void> {
@@ -35,22 +70,23 @@
 
     async function previa(): Promise<void> {
         ocupado = true;
-        const r = await operationApi<{ validas: number; erros: Erro[]; amostra: string[][] }>(
-            config.apiUrl, config.sesskey, 'previa', { tipo, csv: conteudo },
+        const r = await operationApi<{ validas: number; erros: Erro[]; colunas: string[]; amostra: string[][] }>(
+            config.apiUrl, config.sesskey, 'previa', { entidade, csv: conteudo },
         );
         ocupado = false;
         if (r.ok) {
             validas = r.validas;
             erros = r.erros;
+            colunas = r.colunas;
             amostra = r.amostra;
         } else {
             erro = r.error;
         }
     }
 
-    /** Baixa o arquivo de exemplo do tipo ativo, no mesmo formato que a importação aceita. */
+    /** Baixa o arquivo de exemplo da etapa ativa, no mesmo formato que a importação aceita. */
     async function baixarModelo(): Promise<void> {
-        const r = await operationApi<{ csv: string }>(config.apiUrl, config.sesskey, 'modelo', { tipo });
+        const r = await operationApi<{ csv: string }>(config.apiUrl, config.sesskey, 'modelo', { entidade });
         if (!r.ok) {
             erro = r.error;
             return;
@@ -58,16 +94,16 @@
         const url = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
         const link = document.createElement('a');
         link.href = url;
-        link.download = `modelo-${tipo}.csv`;
+        link.download = `modelo-${entidade}.csv`;
         link.click();
         URL.revokeObjectURL(url);
     }
 
-    /** Importa só as linhas válidas do tipo ativo. */
+    /** Importa só as linhas válidas da etapa ativa. */
     async function importar(): Promise<void> {
         ocupado = true;
         const r = await operationApi<{ importados: number; erros: Erro[] }>(config.apiUrl, config.sesskey, 'importar', {
-            tipo,
+            entidade,
             csv: conteudo,
         });
         ocupado = false;
@@ -76,6 +112,8 @@
             conteudo = '';
             nomeArquivo = '';
             validas = 0;
+            amostra = [];
+            colunas = [];
             erros = r.erros;
         } else {
             erro = r.error;
@@ -88,8 +126,10 @@
         Baixar arquivo de exemplo
     </button>
 
-    <label class="sys-label" for="gs-csv">Arquivo CSV ({tipo})</label>
-    <input id="gs-csv" class="sys-input" type="file" accept=".csv,text/csv" onchange={escolher} disabled={ocupado} />
+    <label class="sys-label" for="gs-csv">Arquivo CSV ({rotulos[entidade]})</label>
+    {#key entidade}
+        <input id="gs-csv" class="sys-input" type="file" accept=".csv,text/csv" onchange={escolher} disabled={ocupado} />
+    {/key}
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -133,11 +173,23 @@
     {/if}
 
     {#if validas > 0}
-        <button type="button" class="sys-btn sys-btn-primary" onclick={importar} disabled={ocupado} aria-busy={ocupado}>
+        <button type="button" class="sys-btn sys-btn-primary" onclick={pedirImportacao} disabled={ocupado} aria-busy={ocupado}>
             Importar {validas} linha(s)
         </button>
     {/if}
 </div>
+
+<DialogoConfirmacao
+    aberto={confirmacaoAberta}
+    titulo="Importar arquivo"
+    mensagem={`Confirmar a importação de ${validas} linha(s) de ${rotulos[entidade]}? A ação será registrada no histórico de auditoria.`}
+    textoConfirmar="Importar"
+    aoConfirmar={() => {
+        confirmacaoAberta = false;
+        void importar();
+    }}
+    aoCancelar={() => (confirmacaoAberta = false)}
+/>
 
 <style>
     .gs-upload {

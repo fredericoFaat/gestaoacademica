@@ -33,12 +33,25 @@ class capabilities {
     public const MANAGE = 'local/gestaoacademica:manage';
 
     /**
+     * Checa uma capability do plugin no contexto de sistema.
+     *
+     * É o único ponto de checagem usado pela API (§14): nenhuma operação deve
+     * chamar has_capability() direto para capabilities do plugin.
+     *
+     * @param string $capability capability declarada em db/access.php
+     * @return bool
+     */
+    public static function can(string $capability): bool {
+        return has_capability($capability, \context_system::instance());
+    }
+
+    /**
      * Indica se o usuário atual pode ver o plugin.
      *
      * @return bool
      */
     public static function can_view(): bool {
-        return has_capability(self::VIEW, \context_system::instance());
+        return self::can(self::VIEW);
     }
 
     /**
@@ -47,7 +60,55 @@ class capabilities {
      * @return bool
      */
     public static function can_manage(): bool {
-        return has_capability(self::MANAGE, \context_system::instance());
+        return self::can(self::MANAGE);
+    }
+
+    /**
+     * Indica se o usuário é responsável por alguma tarefa de análise.
+     *
+     * A seção Análise abre também para quem é responsável por uma tarefa de
+     * análise em qualquer tipo ou tem uma etapa de análise pendente, mesmo sem
+     * a capability de leitura (§15).
+     *
+     * @param int $userid id do usuário; 0 usa o usuário atual
+     * @return bool
+     */
+    public static function can_analyse(int $userid = 0): bool {
+        global $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return false;
+        }
+
+        if (servicos\tarefas::tipos_com_analise_do_usuario($userid)) {
+            return true;
+        }
+        return (bool) servicos\tarefas::etapas_atuais_do_usuario($userid, servicos\tarefas::ANALISE);
+    }
+
+    /**
+     * Indica se o usuário é responsável por alguma tarefa de arquivamento.
+     *
+     * A seção Arquivo abre também para quem é responsável pela tarefa de
+     * arquivamento em qualquer tipo ou tem uma etapa de arquivamento pendente,
+     * mesmo sem a capability de leitura (§15).
+     *
+     * @param int $userid id do usuário; 0 usa o usuário atual
+     * @return bool
+     */
+    public static function can_archive(int $userid = 0): bool {
+        global $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return false;
+        }
+
+        if (servicos\tarefas::tipos_com_arquivamento_do_usuario($userid)) {
+            return true;
+        }
+        return (bool) servicos\tarefas::etapas_atuais_do_usuario($userid, servicos\tarefas::ARQUIVAMENTO);
     }
 
     /**

@@ -32,6 +32,26 @@ class menu {
     public const SECTION_ARQUIVO = 'arquivo';
     /** Seção Gestão de serviços. */
     public const SECTION_GESTAOSERVICOS = 'gestaoservicos';
+    /** Seção Gestão pedagógica: tipos de competência e competências. */
+    public const SECTION_GESTAOPEDAGOGICA = 'gestaopedagogica';
+    /** Seção Relatório. */
+    public const SECTION_RELATORIOS = 'relatorios';
+    /** Seção Análise: enquetes enviadas para análise (respondidas), em drawer. */
+    public const SECTION_ANALISES = 'analises';
+
+    /**
+     * Nome do arquivo de página quando difere da chave da seção.
+     *
+     * As seções `analises` e `relatorios` mantêm a chave interna (strings,
+     * bundle e configuração) e expõem as páginas `analise.php` e
+     * `relatorio.php` na URL.
+     *
+     * @var array<string, string>
+     */
+    private const PAGE_SLUGS = [
+        self::SECTION_ANALISES => 'analise',
+        self::SECTION_RELATORIOS => 'relatorio',
+    ];
 
     /**
      * Lista de seções na ordem do menu.
@@ -39,7 +59,14 @@ class menu {
      * @return string[]
      */
     public static function sections(): array {
-        return [self::SECTION_CAIXAS, self::SECTION_ARQUIVO, self::SECTION_GESTAOSERVICOS];
+        return [
+            self::SECTION_CAIXAS,
+            self::SECTION_GESTAOSERVICOS,
+            self::SECTION_GESTAOPEDAGOGICA,
+            self::SECTION_ANALISES,
+            self::SECTION_ARQUIVO,
+            self::SECTION_RELATORIOS,
+        ];
     }
 
     /**
@@ -52,6 +79,16 @@ class menu {
     }
 
     /**
+     * Nome do arquivo de página de uma seção.
+     *
+     * @param string $section
+     * @return string
+     */
+    public static function page_slug(string $section): string {
+        return self::PAGE_SLUGS[$section] ?? $section;
+    }
+
+    /**
      * URL de uma seção.
      *
      * @param string $section
@@ -61,7 +98,7 @@ class menu {
         if (!in_array($section, self::sections(), true)) {
             throw new \moodle_exception('invalidsection', 'local_gestaoacademica');
         }
-        return new \moodle_url('/local/gestaoacademica/' . $section . '.php');
+        return new \moodle_url('/local/gestaoacademica/' . self::page_slug($section) . '.php');
     }
 
     /**

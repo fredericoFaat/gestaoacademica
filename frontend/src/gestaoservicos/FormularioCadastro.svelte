@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import MultiSelect from './MultiSelect.svelte';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import type { Coorte, DetalheRegistro, Opcao, Registro, TipoCadastro, Usuario } from './types';
 
     let {
@@ -39,9 +40,10 @@
         const d = resposta.registro;
         idEditando = d.id;
         nome = d.name;
+        // O código do registro em edição não pode ser trocado pelo próximo da etapa.
+        geracaoCodigo++;
         codigo = d.code;
         descricao = d.description;
-        codigoEditadoManualmente = true;
         userids = d.userids ?? [];
         cohortids = d.cohortids ?? [];
         groupids = d.groupids ?? [];
@@ -63,7 +65,6 @@
     let nome = $state('');
     let codigo = $state('');
     let descricao = $state('');
-    let codigoEditadoManualmente = $state(false);
 
     let usuarios = $state<Usuario[]>([]);
     let coortes = $state<Coorte[]>([]);
@@ -77,6 +78,8 @@
 
     let erro = $state('');
     let salvando = $state(false);
+    // Confirmação do Salvar (§8): o formulário não grava antes do aceite.
+    let confirmacaoAberta = $state(false);
     // Id do registro em edição (0 = cadastro novo), preenchido pelo App via prop.
     let idEditando = $state(0);
     // A etapa é alterada no shell; aqui só reagimos à troca para atualizar o código.
@@ -85,22 +88,23 @@
         if (tipoAtivo === tipoAnterior) return;
         tipoAnterior = tipoAtivo;
         erro = '';
-        codigoEditadoManualmente = false;
         void atualizarCodigo();
     });
 
-    /** Recarrega o código automático do tipo ativo, a menos que o usuário já o tenha editado. */
+    /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
+    let geracaoCodigo = 0;
+
+    /** Recarrega o código automático do tipo ativo, somente leitura na tela. */
     async function atualizarCodigo(): Promise<void> {
-        if (codigoEditadoManualmente) {
-            return;
-        }
+        const minha = ++geracaoCodigo;
         const resposta = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'proximo_codigo', {
             tipo: tipoAtivo,
         });
+        if (minha !== geracaoCodigo) return;
         if (resposta.ok) {
             codigo = resposta.codigo;
         } else {
-            // Sem o número sugerido, o campo fica vazio para o usuário preencher, sem código inválido.
+            // Sem o número sugerido, o campo fica vazio e o erro impede salvar com código inválido.
             codigo = '';
             erro = resposta.error;
         }
@@ -110,13 +114,15 @@
         const [u, c, g, t] = await Promise.all([
             operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios'),
             operationApi<{ coortes: Coorte[] }>(config.apiUrl, config.sesskey, 'coortes'),
-            operationApi<{ registros: Opcao[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'grupo' }),
-            operationApi<{ registros: Opcao[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'turma' }),
+            // O gestor devolve as linhas do banco (colunas name/code), então convertemos
+            // para Opcao (id/nome) antes de entregar ao MultiSelect.
+            operationApi<{ registros: { id: number; name: string }[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'grupo' }),
+            operationApi<{ registros: { id: number; name: string }[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'turma' }),
         ]);
         if (u.ok) usuarios = u.usuarios;
         if (c.ok) coortes = c.coortes;
-        if (g.ok) grupos = g.registros;
-        if (t.ok) turmas = t.registros;
+        if (g.ok) grupos = g.registros.map((r) => ({ id: r.id, nome: r.name }));
+        if (t.ok) turmas = t.registros.map((r) => ({ id: r.id, nome: r.name }));
         await atualizarCodigo();
     });
 
@@ -139,8 +145,14 @@
         }
     }
 
-    async function salvar(evento: SubmitEvent): Promise<void> {
+    /** O Salvar abre a confirmação; a gravação só acontece depois do aceite (§8). */
+    function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
+        if (salvando) return;
+        confirmacaoAberta = true;
+    }
+
+    async function salvar(): Promise<void> {
         erro = '';
         salvando = true;
 
@@ -172,7 +184,6 @@
         cohortids = [];
         groupids = [];
         turmaids = [];
-        codigoEditadoManualmente = false;
         void atualizarCodigo();
     }
 </script>
@@ -190,13 +201,13 @@
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
     {/if}
 
-    <form class="gs-campos" onsubmit={salvar}>
+    <form class="gs-campos" onsubmit={pedirConfirmacao}>
         <label class="sys-label" for="gs-nome">Nome</label>
         <input id="gs-nome" class="sys-input" type="text" required bind:value={nome} />
 
         <label class="sys-label" for="gs-codigo">Código</label>
-        <input id="gs-codigo" class="sys-input" type="text" required bind:value={codigo}
-            oninput={() => (codigoEditadoManualmente = true)} placeholder={prefixoCodigo[tipoAtivo] + '0001'} />
+        <input id="gs-codigo" class="sys-input" type="text" required readonly bind:value={codigo}
+            placeholder={prefixoCodigo[tipoAtivo] + '0001'} />
 
         <label class="sys-label" for="gs-descricao">Descrição</label>
         <textarea id="gs-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
@@ -236,6 +247,20 @@
         </div>
     </form>
 </div>
+
+<DialogoConfirmacao
+    aberto={confirmacaoAberta}
+    titulo={registro ? 'Salvar alterações' : 'Salvar cadastro'}
+    mensagem={registro
+        ? `Confirmar as alterações em "${registro.name}"? A gravação será registrada no histórico de auditoria.`
+        : `Confirmar o cadastro de ${rotulosTipo[tipoAtivo].toLowerCase()} "${nome}"? A gravação será registrada no histórico de auditoria.`}
+    textoConfirmar="Salvar"
+    aoConfirmar={() => {
+        confirmacaoAberta = false;
+        void salvar();
+    }}
+    aoCancelar={() => (confirmacaoAberta = false)}
+/>
 
 <style>
     .gs-form {

@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import MultiSelect from './MultiSelect.svelte';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import type { Opcao, RegistroEstrutura, Usuario } from './types';
 
     // O passo fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
@@ -29,6 +30,50 @@
     let setorids = $state<number[]>([]);
     let salvandoVinculo = $state(false);
     let erroVinculo = $state('');
+    // Confirmações do Salvar (§8): o item e o vínculo só gravam depois do aceite.
+    let confirmacaoVinculo = $state(false);
+    let confirmacaoItem = $state(false);
+
+    /**
+     * Nomes dos cargos e setores que já vêm no registro em edição (§16). Eles
+     * preenchem as etiquetas do MultiSelect antes de a API responder, para o
+     * formulário de edição nunca exibir ids crus.
+     */
+    function nomesDoVinculo(ids: number[], nomes: string[]): Record<number, string> {
+        if (ids.length !== nomes.length) return {};
+        return Object.fromEntries(ids.map((id, indice) => [id, nomes[indice]]));
+    }
+    const nomesCargos = $derived(
+        registro?.entidade === 'vinculo'
+            ? nomesDoVinculo(registro.vinculo.cargoids, registro.vinculo.cargos)
+            : {},
+    );
+    const nomesSetores = $derived(
+        registro?.entidade === 'vinculo'
+            ? nomesDoVinculo(registro.vinculo.setorids, registro.vinculo.setores)
+            : {},
+    );
+    // O usuário do vínculo entra na lista com o nome que veio do backend, mesmo
+    // antes de a busca de usuários terminar.
+    const usuariosDoFormulario = $derived(
+        registro?.entidade === 'vinculo' && !usuarios.some((u) => u.id === registro.vinculo.userid)
+            ? [{ id: registro.vinculo.userid, nome: registro.vinculo.usuario }, ...usuarios]
+            : usuarios,
+    );
+
+    /** Abre a confirmação do vínculo antes de gravar. */
+    function pedirConfirmacaoVinculo(evento: SubmitEvent): void {
+        evento.preventDefault();
+        if (salvandoVinculo) return;
+        confirmacaoVinculo = true;
+    }
+
+    /** Abre a confirmação do setor/cargo antes de gravar. */
+    function pedirConfirmacaoItem(evento: SubmitEvent): void {
+        evento.preventDefault();
+        if (salvando) return;
+        confirmacaoItem = true;
+    }
 
     /** Carrega usuários e a estrutura existente, para os dropdowns do vínculo. */
     async function carregarVinculo(): Promise<void> {
@@ -43,8 +88,7 @@
         }
     }
 
-    async function salvarVinculo(evento: SubmitEvent): Promise<void> {
-        evento.preventDefault();
+    async function salvarVinculo(): Promise<void> {
         erroVinculo = '';
         salvandoVinculo = true;
         const dados: Record<string, unknown> = {
@@ -73,7 +117,6 @@
         nome = '';
         codigo = '';
         descricao = '';
-        codigoEditado = false;
         erro = '';
         usuarioId = 0;
         cargoids = [];
@@ -96,7 +139,6 @@
     let nome = $state('');
     let codigo = $state('');
     let descricao = $state('');
-    let codigoEditado = $state(false);
     let erro = $state('');
     let salvando = $state(false);
 
@@ -129,24 +171,28 @@
 
         if (r && r.entidade === atual) {
             nome = r.item.name;
+            // O código do registro em edição não pode ser trocado pelo próximo da etapa.
+            geracaoCodigo++;
             codigo = r.item.code;
             descricao = r.item.description ?? '';
-            codigoEditado = true;
             erro = '';
         } else if (passoAnterior !== atual) {
             nome = '';
             descricao = '';
-            codigoEditado = false;
             erro = '';
             void atualizarCodigo();
         }
         passoAnterior = atual;
     });
 
-    /** Código automático do item ativo, a menos que o usuário já o tenha editado. */
+    /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
+    let geracaoCodigo = 0;
+
+    /** Código automático do item ativo, somente leitura na tela. */
     async function atualizarCodigo(): Promise<void> {
-        if (codigoEditado) return;
+        const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'estrutura_proximo_codigo', { entidade: item });
+        if (minha !== geracaoCodigo) return;
         if (r.ok) {
             codigo = r.codigo;
         } else {
@@ -155,8 +201,7 @@
         }
     }
 
-    async function salvar(evento: SubmitEvent): Promise<void> {
-        evento.preventDefault();
+    async function salvar(): Promise<void> {
         erro = '';
         salvando = true;
         const dados: Record<string, unknown> = {
@@ -178,7 +223,6 @@
         await carregarVinculo();
         nome = '';
         descricao = '';
-        codigoEditado = false;
         void atualizarCodigo();
     }
 </script>
@@ -191,13 +235,13 @@
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
     {/if}
 
-    <form class="gs-campos" onsubmit={salvar}>
+    <form class="gs-campos" onsubmit={pedirConfirmacaoItem}>
         <label class="sys-label" for="est-nome">Nome</label>
         <input id="est-nome" class="sys-input" type="text" required bind:value={nome} />
 
         <label class="sys-label" for="est-codigo">Código</label>
-        <input id="est-codigo" class="sys-input" type="text" required bind:value={codigo}
-            oninput={() => (codigoEditado = true)} placeholder={prefixo[item] + '0001'} />
+        <input id="est-codigo" class="sys-input" type="text" required readonly bind:value={codigo}
+            placeholder={prefixo[item] + '0001'} />
 
         <label class="sys-label" for="est-descricao">Descrição</label>
         <textarea id="est-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
@@ -218,18 +262,18 @@
         <div class="sys-alert sys-alert-error" role="alert">{erroVinculo}</div>
     {/if}
 
-    <form class="gs-campos" onsubmit={salvarVinculo}>
+    <form class="gs-campos" onsubmit={pedirConfirmacaoVinculo}>
         <label class="sys-label" for="est-usuario">Usuário</label>
         <select id="est-usuario" class="sys-select" required bind:value={usuarioId}
             disabled={registro?.entidade === 'vinculo'}>
             <option value={0} disabled>Escolha um usuário</option>
-            {#each usuarios as u (u.id)}
+            {#each usuariosDoFormulario as u (u.id)}
                 <option value={u.id}>{u.nome}</option>
             {/each}
         </select>
 
-        <MultiSelect rotulo="Cargos" opcoes={cargos} bind:selecionados={cargoids} textoVazio="Nenhum cargo cadastrado." />
-        <MultiSelect rotulo="Setores" opcoes={setores} bind:selecionados={setorids} textoVazio="Nenhum setor cadastrado." />
+        <MultiSelect rotulo="Cargos" opcoes={cargos} nomes={nomesCargos} bind:selecionados={cargoids} textoVazio="Nenhum cargo cadastrado." />
+        <MultiSelect rotulo="Setores" opcoes={setores} nomes={nomesSetores} bind:selecionados={setorids} textoVazio="Nenhum setor cadastrado." />
 
         <div class="gs-rodape">
             {#if registro?.entidade === 'vinculo'}
@@ -241,6 +285,32 @@
     {/if}
 
 </div>
+
+<DialogoConfirmacao
+    aberto={confirmacaoItem}
+    titulo={registro?.entidade === item ? 'Salvar alterações' : 'Salvar cadastro'}
+    mensagem={registro?.entidade === item
+        ? `Confirmar as alterações em "${nome}"? A gravação será registrada no histórico de auditoria.`
+        : `Confirmar o cadastro de ${rotulo[item].toLowerCase()} "${nome}"? A gravação será registrada no histórico de auditoria.`}
+    textoConfirmar="Salvar"
+    aoConfirmar={() => {
+        confirmacaoItem = false;
+        void salvar();
+    }}
+    aoCancelar={() => (confirmacaoItem = false)}
+/>
+
+<DialogoConfirmacao
+    aberto={confirmacaoVinculo}
+    titulo={registro?.entidade === 'vinculo' ? 'Salvar alterações' : 'Salvar vínculo'}
+    mensagem="Confirmar a gravação deste vínculo? A ação será registrada no histórico de auditoria."
+    textoConfirmar="Salvar"
+    aoConfirmar={() => {
+        confirmacaoVinculo = false;
+        void salvarVinculo();
+    }}
+    aoCancelar={() => (confirmacaoVinculo = false)}
+/>
 
 <style>
     .gs-form {

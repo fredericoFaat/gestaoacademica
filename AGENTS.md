@@ -7,27 +7,54 @@ Padrões obrigatórios para qualquer nova implementação ou alteração no plug
 
 ## 1. Estado atual e escopo
 
-O plugin tem **duas seções implementadas de ponta a ponta** e uma ainda em
-estado vazio. O que existe hoje:
+O plugin tem **cinco seções implementadas de ponta a ponta**. O que existe hoje:
 
 - **Página principal** (`index.php`): grade de cartões das seções, um cartão por
-  seção acessível, com título, descrição e botão quadrado de 3rem que navega
-  para a seção. O item raiz do menu principal aponta para ela.
+  seção acessível, com título, descrição e o tile quadrado rotulado (7,5rem,
+  ícone e nome de ação) que navega para a seção. O item raiz do menu principal
+  aponta para ela. O cartão de **Análise** monta o drawer ali mesmo, sem trocar
+  de página.
 - **Gestão de serviços** (`gestaoservicos`): implementação real com tabelas
-  próprias, CRUD de grupos/turmas/subturmas, drawer, assistente em etapas,
-  lista de cadastrados, upload/exportação CSV, detalhe somente leitura e APIs
-  assíncronas. O cartão da seção abre o assistente; não é mais placeholder.
+  próprias, CRUD de grupos/turmas/subturmas, estrutura organizacional
+  (setor/cargo/vínculo), enquetes (tipo/modelo/enquete) e informes (tipo/informe
+  com anexo opcional), drawer, assistente em etapas, lista de cadastrados,
+  upload/exportação CSV, detalhe somente leitura e APIs assíncronas. O **tipo de
+  enquete** e o **tipo de informe** definem a fila de tarefas do fluxo (análises
+  em ordem e a tarefa de arquivamento, obrigatória, por último), cada uma com um
+  responsável — não há mais cargo, analistas ou arquivistas no tipo.
 - **Caixas** (`caixas`): caixa de entrada/saída por usuário, resposta de
-  enquete com validação do modelo, histórico simples de movimentações e
-  backfill das enquetes existentes. O fluxo completo está na §11.
-- **Arquivo** (`arquivo`): apenas o cartão/estado vazio compartilhado
-  (`SecaoPainel.svelte`), sem fluxo próprio.
+  enquete com validação do modelo, histórico simples de movimentações e **mapa
+  do fluxo** no drawer Detalhes (sem pareceres). Depois da resposta a enquete
+  caminha pela fila de tarefas do tipo. O fluxo completo está na §11.
+- **Relatório** (`relatorios`): dois atalhos — **Relatório de enquetes** e
+  **Relatório de informe**. O de enquete traz o resumo por enquete (situação,
+  enviados, respondidos, pendentes e taxa) e as respostas obtidas; o de informe
+  lista os informes existentes (tipo, recebido em, etapa atual, situação e
+  pareceres). O resultado consolidado de cada um (enquete: estatísticas e
+  gráficos por questão; informe: descrição, anexo e mapa do fluxo) abre no
+  **drawer da direita**, com pareceres, CSV, impressão e auditoria, como o
+  detalhe do Arquivo (§12). `relatorio_listar` devolve `respostas`, `enquetes`
+  e `informes`; o detalhe do informe usa `informe_detalhar` e a trilha da
+  entidade `informe`.
+- **Análise** (`analises`): dois atalhos no cartão da seção — **Análise de
+  enquete** e **Análise de informe**. Cada um abre o mesmo drawer restrito à
+  sua modalidade, com as enquetes/informes em que o usuário tem **alguma** etapa
+  de análise — a atual, as futuras e as já concluídas por ele —, separadas em
+  “Em análise” e “Analisadas” no menu lateral; resultado consolidado, histórico
+  de etapas e conclusão da etapa com parecer.
+- **Arquivo** (`arquivo`): dois atalhos — **Arquivo de enquete** e **Arquivo de
+  informe** —, cada um com os registros da sua modalidade cuja etapa de
+  arquivamento atual é do usuário, separados em pendentes e arquivadas no menu
+  lateral, com finalização (`arquivadaem`/`arquivadapor`). Arquivar encerra o
+  fluxo daquele registro.
 
-As seções 9 e 10 (assinatura por senha e auditoria/FlowMap com cadeia SHA-256)
-descrevem padrões herdados de outros plugins e **não têm implementação neste
-plugin**. Mantê-las como referência apenas se esses recursos forem criados;
-não presumir que `assinatura.php` ou `FlowMap.svelte` existam aqui. A §11 é
-real, mas usa **histórico simples** de movimentos — não a cadeia da §10.
+As seções 9 e 10 (confirmação sem senha e auditoria com cadeia SHA-256) estão
+**implementadas**. A confirmação de gravação usa o `DialogoConfirmacao.svelte`
+compartilhado e **não pede senha**; a trilha de auditoria fica na tabela
+`local_gestaoacademica_auditoria` (§10). Não existe `assinatura.php` nem
+`FlowMap.svelte`: não recriar esses arquivos nem reintroduzir senha/assinatura.
+O mapa do fluxo daqui é o `lib/MapaFluxo.svelte` (§12), port do FlowMap com
+utilitários Tailwind — arquivo próprio, não o `FlowMap.svelte` do divisaodeensino.
 
 ## 2. Arquitetura geral
 
@@ -45,8 +72,10 @@ real, mas usa **histórico simples** de movimentos — não a cadeia da §10.
   painel com `shell::open_panel('<containerid>', $attrs)`.
 - `styles/theme.css` é a **fonte única do padrão visual**; cada bundle o importa
   pelo respectivo `src/<app>/app.css`. Não duplicar CSS de tema nos componentes.
-- `scopeChunk()` no `vite.config.ts` envolve cada chunk em IIFE; sem isso os
-  helpers do Svelte colidem no requirejs concatenado. **Não remover.**
+- O build usa `lib` com `formats: ['umd']` e nome
+  `local_gestaoacademica_<modo>`: o Moodle carrega o resultado via
+  `js_call_amd()` e chama `init(config)`. Não há `scopeChunk()` nem IIFE manual
+  no `vite.config.ts`.
 
 ## 3. Estrutura de arquivos
 
@@ -54,60 +83,78 @@ real, mas usa **histórico simples** de movimentos — não a cadeia da §10.
 gestaoacademica/
 ├── version.php                 # component, version, requires
 ├── index.php                   # PÁGINA PRINCIPAL (grade de cartões)
-├── caixas.php  gestaoservicos.php  arquivo.php  # uma página por seção
+├── caixas.php  gestaoservicos.php  gestaopedagogica.php
+├── arquivo.php  relatorio.php  analise.php          # uma página por seção
 ├── ajax/api.php                # ações assíncronas de todas as seções
+├── ajax/upload.php             # rascunho do anexo do informe (multipart)
+├── lib.php                     # pluginfile do anexo do informe
 ├── db/
 │   ├── access.php              # capabilities
-│   ├── install.xml             # schema (serviços, enquetes, estrutura, caixas)
-│   ├── upgrade.php             # tabelas incrementais + backfill das caixas
+│   ├── install.xml             # schema (serviços, enquetes, tarefas/etapas, caixas, pareceres, auditoria)
+│   ├── upgrade.php             # passos incrementais novos; sem migrações históricas
 │   └── hooks.php               # primary_extend → navigation_callbacks
 ├── classes/
 │   ├── local/
 │   │   ├── menu.php            # FONTE ÚNICA de seções, URLs e rótulos
 │   │   ├── navigation_callbacks.php  # item no menu principal
-│   │   ├── capabilities.php    # resolução/guard de capabilities
+│   │   ├── capabilities.php    # can()/can_view()/can_manage(), guards
+│   │   ├── auditoria.php       # trilha encadeada SHA-256 (§10)
 │   │   ├── shell.php           # mount/require_css/open_panel
-│   │   ├── page.php            # set_up()/set_up_home(), heading()/home_heading(), home_cards()
+│   │   ├── page.php            # set_up()/set_up_home(), heading()/home_heading(), home_shortcut()
 │   │   └── servicos/           # gestor.php (CRUD), usuarios.php, csv.php,
-│   │                           # enquetes.php, estrutura.php, caixas.php
+│   │                           # enquetes.php, informes.php, estrutura.php,
+│   │                           # especialidades.php, competencias.php,
+│   │                           # funcoes.php, unidades.php, curriculos.php,
+│   │                           # projetos.php, cursos.php, tarefas.php,
+│   │                           # caixas.php, relatorios.php (serviço)
+│   └── privacy/provider.php    # metadados, exportação e exclusão (§16)
 ├── lang/pt_br/  lang/en/       # strings espelhadas
 ├── styles/theme.css            # FONTE do padrão visual (não servir cru)
 ├── styles/page.css             # CSS puro: esconde #page-header h1/h2
 ├── frontend/
 │   ├── vite.config.ts          # uma entrada por --mode
 │   └── src/
-│       ├── lib/                # tipos, mount, componentes compartilhados
+│       ├── lib/                # tipos, mount, foco (focus trap) e componentes compartilhados
 │       ├── caixas/             # main.ts + app.css + CaixasEnquete.svelte
 │       ├── gestaoservicos/     # app do drawer, wizard, lista, detalhes e upload
-│       └── arquivo/            # main.ts + app.css
+│       ├── gestaopedagogica/   # competências, perfis, funções, contextos e currículo
+│       ├── relatorios/         # main.ts + app.css + RelatoriosPainel.svelte
+│       ├── analises/           # main.ts + app.css + AnalisesEnquete + DialogoParecer
+│       └── arquivo/            # main.ts + app.css + ArquivoEnquete.svelte
 └── amd/build/                  # BUNDLES COMPILADOS (versionados)
 ```
 
 ## 4. Menu, seções e menu interno
 
-- `classes/local/menu.php` é a **fonte única das seções, views, URLs e rótulos**.
-  Nunca construir links ou menus fora dela (`menu::url()`, `menu::views()`,
-  `menu::label()`, `menu::title()`).
+- `classes/local/menu.php` é a **fonte única das seções, URLs e rótulos**.
+  Nunca construir links ou menus fora dela (`menu::sections()`, `menu::url()`,
+  `menu::page_slug()`, `menu::label()`, `menu::description()`).
 - **Não existe menu horizontal de abas.** O `div .gestaoacademica-tabs`,
   `menu::render()` e o CSS correspondente foram **removidos**: a navegação entre
   seções é feita apenas pelo menu principal do Moodle (hook `primary_extend`).
   Não recriar abas, `nav-tabs` nem markup equivalente nas páginas.
 - Rótulos e strings vêm de `lang/pt_br/` (+ espelho em `lang/en/`):
-  `sec_<secao>`, `sec_<secao>_desc`, `empty_<secao>`, `home`, `pluginname`.
-  Toda string nova vai nos **dois** pacotes.
+  `sec_<secao>`, `sec_<secao>_desc`, `empty_<secao>`, `atalho_<secao>`, `home`,
+  `pluginname`. Toda string nova vai nos **dois** pacotes.
 - O item do menu principal é criado por
   `navigation_callbacks::add_to_primary_navigation()` via hook
   `\core\hook\navigation\primary_extend` (`db/hooks.php`). O nó raiz aponta
   para a página principal (`menu::home_url()`) e cada subitem para
-  `menu::url($secao)`. Ele só aparece com `local/gestaoacademica:view`, e a
-  página reforça a permissão em `page::set_up()`/`set_up_home()` — menu e
-  guarda de rota nunca devem discordar.
-- Views internas (detalhe, formulário, caixa de saída) **não ganham aba**, mas
-  continuam views válidas de `?view=` — o link precisa sobreviver a um F5.
-- A Caixa é item próprio: `inbox`/`outbox` de qualquer seção redirecionam para
-  `caixas.php` (`menu::url()` trata isso centralizadamente).
-- Menus filtrados por permissão usam o par `[rótulo, capability|null]`, listado
-  **completo antes de filtrar**, para que menu e guarda de rota não divirjam.
+  `menu::url($secao)`. Os subitens aparecem conforme `capabilities::can_view()`,
+  `can_analyse()` e `can_archive()`, e a página reforça as mesmas regras em
+  `page::set_up()`/`set_up_home()` — menu e guarda de rota nunca devem discordar.
+- Detalhes, formulários e a caixa de saída vivem em **drawers** (estado do
+  app), não em URLs próprias: a página da seção é o único endereço e não existe
+  parâmetro `?view=`.
+- A seção **Análise** mantém a chave interna `analises` (strings `sec_analises`,
+  bundle `analises`) e é servida pela página `analise.php`: `menu::url()` resolve
+  o nome do arquivo por `menu::page_slug()`. Não renomear a chave nem recriar
+  `analises.php`.
+- A Caixa é seção própria (`caixas.php`, chave `caixas`), liberada para
+  qualquer usuário logado; não existem redirecionamentos de `inbox`/`outbox`.
+- Menu, cartões da Principal e guardas de rota usam os mesmos helpers
+  (`capabilities::can_view()`, `can_analyse()`, `can_archive()`), para que menu
+  e página não divirjam.
 
 **Receita para adicionar uma seção**
 
@@ -143,12 +190,12 @@ $OUTPUT->footer();
   testes, inclusão por outro script) o `require` reexecuta o arquivo, faz
   `unset($CFG)` e apaga `$CFG->libdir` → erro
   `Failed opening required '/ddllib.php'`. Use `require_once`.
-- Com bundle ausente, a página mostra a string `buildmissing` em vez de um
-  container vazio (`shell::is_built()`).
+- Sem bundle compilado (`shell::is_built()` falso), a página abre normalmente e
+  imprime o painel **vazio** — não existe string `buildmissing`.
 - A **página principal** não tem app Svelte: `index.php` chama
-  `page::set_up_home()`, `page::home_heading()` e `page::home_cards()`; os
-  cartões são navegação renderizada no PHP (nunca montar link de seção fora de
-  `menu::url()`).
+  `page::set_up_home()`, `page::home_heading()` e monta a grade à mão; cada
+  atalho vem de `page::home_shortcut($section)`. Os cartões são navegação
+  renderizada no PHP (nunca montar link de seção fora de `menu::url()`).
 - O cabeçalho do kit (`page::heading()`, e `page::home_heading()` na
   principal) é a única parte de markup fora do app. Ele é impresso **logo
   depois de `$OUTPUT->header()` e antes de `shell::open_panel()`**, nunca dentro
@@ -167,9 +214,16 @@ Tailwind CSS v4**, com o **prefixo `sys-`** e o tema único `sys` (cores do kit 
 também tem `.btn`, `.card`, `.alert` e `.table` — só os tokens de tema
 (`--color-primary`, `--color-accent`...) são globais.
 
-Componentes usados hoje: `sys-btn`, `sys-card`, `sys-badge`, `sys-alert`,
-`sys-table`, `sys-input`, `sys-textarea`, `sys-steps`, `sys-toast`,
-`sys-modal`.
+**Exceção**: `lib/MapaFluxo.svelte` (§12) usa utilitários Tailwind no desenho,
+por ser o mesmo componente do divisaodeensino. Fora dele, componente novo segue
+`sys-*`/CSS local — os utilitários não são a convenção do plugin. Os utilitários
+saem **sem prefixo**; onde o Boost repete o nome com `!important`, o componente
+usa valor explícito (§12).
+
+Componentes usados hoje: `sys-btn` (incluindo `sys-btn-quadrado` e
+`sys-btn-quadrado-rotulo`), `sys-card`, `sys-badge`, `sys-alert`, `sys-table`,
+`sys-input`, `sys-select`, `sys-textarea`, `sys-steps`, `sys-toast`,
+`sys-modal`, `sys-drawer`, `sys-drawer-esquerda` e `sys-drawer-direita`.
 
 Cores **obrigatoriamente** via tema/variáveis CSS — nunca hex solto no componente
 (exceto transparências sobre os tons do kit):
@@ -192,17 +246,33 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Tabela | `overflow-x-auto` + `.sys-table` |
 | Chip/etiqueta | `.sys-badge` + `.sys-badge-ghost` (neutro) / `.sys-badge-warning`, `.sys-badge-success` (estado) |
 | Campo e textarea | `.sys-label`, `.sys-input`, `.sys-textarea`; `.sys-field` existe no tema, mas o app usa `.gs-campo` |
+| Seletor de arquivo | `SeletorAnexo.svelte` (padrão do plugin): `.gs-anexo` > `.gs-anexo-campo` (input nativo oculto) + `.gs-anexo-area` (label com `.gs-anexo-icone`, `.gs-anexo-texto`, `.gs-anexo-nome`, `.gs-anexo-botao`) e `.gs-arquivo-ok` |
 | Etapas | `.sys-steps` + `.sys-step`; etapa ativa/concluída recebe `.sys-step-primary` (azul) |
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-drawer-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
 | Grade de cartões da tela Principal | `.sys-grade` |
-| Cartão da Principal com atalho | `.sys-card` > `.sys-card-body` (`h2.sys-card-title`, `p.sys-card-texto`, `.sys-card-atalho` com `.sys-btn sys-btn-quadrado` e `aria-label` "Abrir <seção>") |
-| Cartão de seção com botão quadrado | mesma estrutura do cartão, com o botão quadrado centralizado em `.sys-card-atalho`; na Gestão de serviços usa a variante rotulada `.sys-btn-quadrado-rotulo` (7,5rem) que abre o drawer |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-card-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente) |
+| Cartão da Principal com atalho | `.sys-card` > `.sys-card-body` (`h2.sys-card-title`, `p.sys-card-texto` e o atalho de `page::home_shortcut()`: `.sys-card-atalho .gs-atalhos` com o tile `.sys-btn sys-btn-quadrado-rotulo` — ícone acima e o nome de ação da seção abaixo, string `atalho_<seção>`, igual às seções) |
+| Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-card-atalho .gs-atalhos`, que abre o drawer |
+
+- **Campo código**: sempre `readonly` (nunca `disabled`, senão o valor não
+  segue no envio). O valor vem de `*_proximo_codigo` no cadastro novo e do
+  próprio registro ao editar; o usuário **não** digita, cola nem altera o
+  código. Não incluir dica de “pode ser editado”. O código só muda por geração
+  do servidor ou por importação CSV (§16), que não passa pelo formulário.
+- **A numeração não avança na edição**: todo serviço que grava com código
+  automático usa o código **já gravado** quando o `id` existe e ignora o
+  `code` enviado pelo cliente (`gestor`, `estrutura`, `especialidades`,
+  `enquetes`, `competencias`, `funcoes`, `unidades`, `cursos`, `projetos`,
+  `curriculos`). Na tela, o formulário invalida a resposta atrasada de
+  `*_proximo_codigo` (contador de geração) para não trocar o código do
+  registro em edição pelo próximo número.
 
 - **Botão quadrado** (`.sys-btn-quadrado`): 3rem × 3rem, `min-width: 3rem`,
-  `padding: 0`, `border-radius: var(--sys-raio)`; sempre dentro de
-  `.sys-card-atalho` (`display: flex; justify-content: center`). É quadrado, não
+  `padding: 0`, `border-radius: var(--sys-raio)`; nos cartões fica dentro de
+  `.sys-card-atalho` (`display: flex; justify-content: center`) e, na sidebar
+  dos drawers, em `.gs-menu` como `.gs-menu-item` (2,25rem). É quadrado, não
   pílula. **Cor:** o mesmo azul-marinho do fundo do cabeçalho (`--sys-dark`,
   `#003a79`), com ícone/fonte em **branco** (`#fff`) — não usar
   `sys-btn-primary` nem outra cor de botão. Use `.sys-btn sys-btn-quadrado`
@@ -222,7 +292,117 @@ Componentes compartilhados (usar as classes, não copiar CSS):
   Use quando o atalho precisa de texto visível (ex.: “Novos grupos e
   turmas”); nesse caso **não** repita a string em `aria-label`/`title`, porque
   o texto já é o nome acessível do botão. O quadrado rígido de 3rem × 3rem
-  fica reservado aos atalhos só de ícone (cartões da Principal).
+  fica reservado aos atalhos só de ícone; os cartões da Principal usam o mesmo
+  tile rotulado das seções. O cartão da Principal mantém o ícone da seção
+  (`page::home_icon()`); nos atalhos por modalidade, **enquete** usa
+  `clipboard-list` e **informe** usa `file-text`. Na **Gestão de serviços**,
+  cada atalho tem o seu próprio ícone (tabela em Ícones); o traço vem da regra
+  `.sys-btn-quadrado-rotulo svg` do tema.
+
+### Ícones (Lucide)
+
+Todo ícone do plugin vem do **[Lucide](https://lucide.dev)** (`lucide.dev`):
+use o SVG oficial de 24×24, copiado inline no componente ou no PHP. Não
+desenhar caminho à mão nem usar emoji/glifo, fonte de ícones ou CDN externo —
+o plugin mantém o SVG inline (§3), e só os ícones usados entram no bundle.
+
+- Markup: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">`
+  com os elementos oficiais (`path`/`rect`/`circle`/`polyline`). O traço vem do
+  CSS do kit (`fill: none`, `stroke: currentColor`, `stroke-width: 2`,
+  pontas/cantos arredondados em `.sys-btn-quadrado-rotulo svg` e
+  `.gs-menu-item svg`); nos SVGs de `page::home_icon()` e fora dessas classes,
+  repita esses atributos no `<svg>`, como no `SeletorAnexo`.
+- Tamanho por classe, nunca por `width`/`height` do SVG: **2,1rem** no tile
+  (`.sys-btn-quadrado-rotulo svg`), **18px** na sidebar (`.gs-menu-item svg`),
+  **1,15rem** nos ícones de área/campo (`.gs-anexo-icone svg`).
+- O mesmo botão mantém o ícone em todas as telas. Nos **atalhos por
+  modalidade**, a enquete usa `clipboard-list` (Nova enquete, Análise de
+  enquete, Arquivo de enquete e Relatório de enquetes) e o informe usa
+  `file-text` (Novo informe, Análise de informe, Arquivo de informe e
+  Relatório de informe); o cartão da Principal continua com o ícone da seção
+  (`page::home_icon()`). O SVG do informe é único em
+  `frontend/src/lib/IconeInforme.svelte`, usado pelos quatro atalhos: não
+  copiar o caminho inline.
+
+| Ação / tela | Ícone Lucide |
+|---|---|
+| Novo (seção da sidebar) | `plus` |
+| Cartão Análise (Principal) | `chart-no-axes-column` |
+| Cartão Arquivo (Principal) | `archive` |
+| Cartão Relatório (Principal) | `file-text` |
+| Upload em massa | `upload` |
+| Cadastrados | `list` |
+| Caixas | `inbox` |
+| Gestão de serviços | `layout-grid` |
+| Gestão pedagógica | `graduation-cap` |
+| Novas competências e perfis | `badge-check` |
+| Novas funções e contextos | `briefcase` |
+| Nova unidade curricular | `book-open` |
+| Novo currículo | `book-marked` |
+| Novo projeto pedagógico | `file-check` |
+| Novo curso acadêmico | `school` |
+| Em análise (menu) | `clock` |
+| Concluída/arquivada (menu) | `check` |
+| Relatório: aba Relatório | `chart-column` |
+
+- Os cinco atalhos da **Gestão de serviços** têm um ícone próprio cada um:
+  `users` (Novos grupos e turmas), `network` (Nova estrutura organizacional),
+  `clipboard-list` (Nova enquete), `file-text` (Novo informe) e `layers`
+  (Nova especialidade).
+- A **Gestão pedagógica** tem seis atalhos com ícone próprio: `badge-check`
+  (Novas competências e perfis), `briefcase` (Novas funções e contextos),
+  `book-open` (Nova unidade curricular), `book-marked` (Novo currículo),
+  `file-check` (Novo projeto pedagógico) e `school` (Novo curso acadêmico).
+  O cartão da Principal mantém `graduation-cap` (`page::home_icon()`).
+- O ícone nunca é o único nome acessível: mantenha `aria-hidden="true"` e o
+  texto visível ou o `aria-label` do botão (§17).
+
+### Seletor de arquivo (`.gs-anexo`) — padrão do plugin
+
+O seletor de anexo é o componente compartilhado
+`frontend/src/gestaoservicos/SeletorAnexo.svelte`, extraído de **Novo informe**:
+qualquer tela que envie arquivo como **anexo/rascunho** importa esse componente
+em vez de usar um `<input type="file">` cru ou o filepicker do Moodle. A única
+exceção é o CSV do **Upload em massa** (`input#gs-csv` com `.sys-input`), que é
+importação em lote e não anexo.
+
+- O `input` nativo continua no DOM, acessível pelo teclado, mas fica
+  visualmente escondido e ainda focável (`.gs-anexo-campo`: 1px, `clip`,
+  `border: 0`), com `aria-labelledby` para o rótulo e `aria-describedby` para a
+  dica de formatos.
+- Quem desenha a área é `<label class="gs-anexo-area" for="...">`, com três
+  partes: `.gs-anexo-icone` (SVG de upload de 18px, traço do kit),
+  `.gs-anexo-texto` (`strong.gs-anexo-nome` com o nome do arquivo e a dica de
+  formatos/tamanho em `.sys-muted`) e o botão visual
+  `.sys-btn sys-btn-outline sys-btn-sm gs-anexo-botao` (“Escolher”, depois
+  “Trocar”).
+- A área usa borda tracejada (`--color-base-400`), fundo `--sys-superficie` e
+  raio `--sys-raio`; o hover escurece a borda e o `:focus-visible` do input
+  nativo desenha o anel no label (irmão adjacente).
+- Estado vazio: nome “Selecionar arquivo” e a dica com os formatos aceitos e o
+  limite de tamanho. Com arquivo enviado: `p.gs-arquivo-ok` com o badge
+  `sys-badge-success` “Anexado”, nome + tamanho e o botão ghost `Remover`;
+  durante o envio, `p.sys-muted` com `role="status"` e `aria-busy="true"`
+  (“Enviando o anexo…”).
+- O submit fica `disabled` enquanto o upload corre; **Remover** limpa o estado
+  e o `value` do input nativo, para o mesmo arquivo poder ser escolhido de novo.
+- A validação de extensão e tamanho acontece no componente, com a mensagem em
+  `.sys-alert sys-alert-error`, e é revalidada pelo servidor.
+- Transporte: `FormData` com `sesskey` + `arquivo` para
+  `<seção>/ajax/upload.php` (`multipart/form-data`), resposta
+  `{ok, draftitemid}`; o `draftitemid` segue na gravação e o rascunho só é
+  movido para a área definitiva quando o registro salva. Sem `draftitemid` o
+  registro grava sem anexo.
+- Uso em nova tela: importar `SeletorAnexo`, passar `config`, `rotulo`,
+  `dica`, `extensoes` e `tamanhoMaximo` conforme o arquivo aceito, e ligar
+  `bind:draftitemid` (vai na gravação) e `bind:enviando` (desabilita o envio
+  enquanto o upload corre). Erros de validação/upload chegam por `aoErro` e
+  devem ir para o `.sys-alert` do formulário; `aoEscolher` limpa o aviso
+  anterior assim que um arquivo é escolhido. Para limpar depois de salvar,
+  guarde o componente com `bind:this` e chame `limpar()`.
+- Não criar outro seletor, outro ícone nem trocar o botão da direita por
+  `sys-btn-primary`; não copiar as regras `.gs-anexo*` para a tela. Ajuste o
+  componente se o novo caso precisar de algo diferente.
 
 ### Cabeçalho de tela (`.sys-page-heading`)
 
@@ -274,20 +454,28 @@ O markup é sempre gerado por `page::heading($section)` (páginas de seção) ou
   duplicar em outra seção). daisyUI `sys-toast sys-toast-end`, cada aviso num
   `sys-alert sys-toast-item` (canto inferior direito, some sozinho, fechável
   com clique).
-- A tela preenche as variáveis `notice` (sucesso) / `error` (erro); cada valor
-  novo não vazio vira um toast. Toda ação começa limpando `notice`/`error`, para
-  que a mesma mensagem possa aparecer de novo em seguida.
+- A tela guarda a referência do `ToastStack` (`bind:this={toasts}`) e chama
+  `toasts?.mostrar('success' | 'error', texto)` a cada ação; não há variáveis
+  `notice`/`error`. A mesma mensagem pode ser emitida de novo sem limpeza
+  prévia.
 - Duração padrão: **8s** (`DURACAO_TOAST_MS`) — não alterar por tela.
 - Toast tem `role="status"`/`aria-live="polite"`; não criar toasts paralelos.
-- **Exceção:** erro de formulário dentro de `<dialog>` não vai para o toast (a
-  camada modal fica acima dele): manter `.sys-alert sys-alert-error` com
-  `role="alert"` dentro do próprio diálogo.
+- **O toast fica na frente de tudo:** `.sys-toast` tem `z-index: 1100`, acima do
+  fundo do drawer (`1040`), do drawer esquerdo (`1050`) e do detalhe/resposta
+  (`1070`). Montar o `ToastStack` no **root do app** (fora de `.gs-app`,
+  drawers, cartões e diálogos) e nunca dentro de um ancestral com `transform`,
+  `filter`, `opacity` ou `z-index`: isso cria um contexto de empilhamento e
+  prende o `position: fixed` atrás das camadas. Não baixar o `z-index` nem
+  deixar o toast dentro da tela que o dispara.
+- **Exceção:** erro de formulário dentro de `<dialog>` **não** vai para o toast.
+  O `<dialog>` modal usa a *top layer* do navegador, que pinta acima de
+  qualquer `z-index`: manter `.sys-alert sys-alert-error` com `role="alert"`
+  dentro do próprio diálogo.
 - Tipos: `sys-alert-success`, `sys-alert-error`, `sys-alert-warning`,
   `sys-alert-info`.
-- **Pendência de convergência:** a seção Caixas usa `.sys-alert` inline
-  (`role="status"`/`role="alert"`) em vez do `ToastStack`, componente que hoje
-  vive em `gestaoservicos/`. Ao levar toast para Caixas, mover/reutilizar o
-  componente único — não criar um segundo.
+- A seção Caixas reutiliza o mesmo `ToastStack` (importado de
+  `gestaoservicos/`) para sucesso e erro de ação; o erro de formulário dentro do
+  painel de resposta continua `.sys-alert` inline com `role="alert"`.
 
 ## 8. Caixa de alerta customizada (proibido `window.confirm`)
 
@@ -303,63 +491,204 @@ O markup é sempre gerado por `page::heading($section)` (páginas de seção) ou
 - Diálogo de confirmação genérica sempre usa o componente compartilhado
   (`<dialog>` nativo + botões `.sys-btn` do daisyUI).
 
-## 9. Assinatura por senha local
+## 9. Confirmação (assinatura) sem senha
 
-> **Não implementado neste plugin.** Não existe `assinatura.php`, etapa de
-> assinatura nem histórico imutável. Este módulo não usa assinatura por senha;
-> não criar arquivos nem exigir esse fluxo sem decisão explícita.
+**Implementado.** Toda ação que grava pede confirmação antes de chamar a API —
+**sem senha**, sem `assinatura.php` e sem segunda autenticação:
 
-## 10. Auditoria de fluxo
+- **Componente único**: `DialogoConfirmacao.svelte` (`<dialog>` nativo, §8).
+  Nunca usar `window.confirm`/`window.alert` nem criar modal próprio.
+- **Onde confirmar**: `FormularioCadastro.svelte` (salvar grupo/turma/subturma),
+  `EstruturaForm.svelte` (setor, cargo e vínculo), `EnquetesForm.svelte` (tipo,
+  modelo e encaminhamento da enquete), `UploadMassa.svelte` (importação),
+  `caixas/CaixasEnquete.svelte` (resposta), `analises/DialogoParecer.svelte` e
+  `analises/AnalisesEnquete.svelte` (parecer e conclusão da análise),
+  `arquivo/ArquivoEnquete.svelte` (arquivamento),
+  `relatorios/RelatoriosPainel.svelte` (parecer) e as listas de Cadastrados
+  (`ListaCadastrados`, `ListaTiposEnquete`, `ListaModelosEnquete`,
+  `ListaEnquetes`, `ListaItensEstrutura`, `ListaVinculos`) na exclusão.
+- **Fluxo**: o `onsubmit` do formulário (ou o clique do botão) abre o diálogo;
+  a chamada assíncrona só acontece em `aoConfirmar`. Cancelar não grava nada.
+- **Quem assina**: o usuário logado (`$USER->id`). A identificação vem da
+  sessão do Moodle, não de senha digitada; a prova da gravação é o registro de
+  auditoria da §10, com usuário, ação, horário e SHA-256.
+- **Não fazer**: voltar a pedir senha, exibir campo de senha, criar tabela de
+  assinaturas ou exigir reautenticação para salvar.
 
-> **Não implementado neste plugin.** Não existe `FlowMap.svelte` nem cadeia
-> SHA-256. O único histórico é o registro simples de movimentos das caixas
-> (§11); a auditoria de verdade é a padrão do Moodle. Não criar `*_log` nem
-> tela de integridade sem decisão explícita.
+## 10. Auditoria (cadeia SHA-256)
+
+**Implementado.** Toda gravação disparada pela API entra em
+`local_gestaoacademica_auditoria` (`classes/local/auditoria.php`):
+
+- **Campos**: `id`, `action` (64), `entity` (32), `itemid`, `description`
+  (texto legível), `dados` (JSON canônico do payload), `userid`,
+  `timecreated`, `hash` (64) e `hashanterior` (64). Índices por
+  `entity,itemid`, `userid` e `timecreated`.
+- **Cadeia**: `hash = sha256(hashanterior|userid|action|entity|itemid|timecreated|dados)`
+  — sem espaços, com `dados` em JSON canônico (chaves ordenadas por `ksort`
+  recursivo, listas numéricas preservadas, `JSON_UNESCAPED_UNICODE`). A
+  primeira linha usa 64 zeros como `hashanterior`; cada linha aponta para o
+  `hash` da anterior (`id DESC`).
+- **Onde registrar**: somente em `ajax/api.php`, através de
+  `gestaoacademica_api_auditar($action, $entity, $itemid, $description, $dados)`,
+  **depois** da mutação e **antes** de responder. Ações cobertas: `salvar`,
+  `excluir`, `importar`, `estrutura_salvar`, `estrutura_excluir`,
+  `estrutura_vinculo`, `enquete_salvar`, `enquete_excluir`, `parecer_salvar`,
+  `etapa_concluir` e `caixa_responder`. Não duplicar o
+  registro dentro dos serviços (`gestor`, `estrutura`, `enquetes`, `caixas`).
+- **Um registro por ação do usuário**: importação de CSV gera uma linha (com
+  total importado e total de erros), não uma por linha do arquivo. Resposta de
+  enquete grava a contagem de respostas, **nunca** o conteúdo respondido.
+- **Transação**: `auditoria::registrar()` abre transação delegada, lê o último
+  hash, grava e confirma; falha faz `rollback` e propaga o erro (a gravação
+  auditada não pode ficar sem trilha).
+- **Leitura**: `auditoria::listar($entity, $itemid, $limite = 20)` devolve
+  `action`, `description`, `timecreated`, `hash`, `hashanterior` e o nome do
+  usuário (`fullname()`; usuário removido vira a string
+  `usuario_removido`). Exposta pela ação `auditoria_listar` (capability
+  `local/gestaoacademica:view`) e mostrada no drawer de detalhes.
+- **Privacidade (§16)**: guardar apenas `userid` e ids; não copiar nome,
+  e-mail ou outros dados pessoais para a trilha.
+- **Proibido**: criar outra tabela `*_log`, registrar leitura, ou gravar a
+  trilha fora de `ajax/api.php` sem decisão explícita.
 
 ## 11. Caixas (`caixas.php`)
 
 **Implementado.** A seção tem caixa de entrada e saída por usuário e o fluxo de
-resposta da enquete:
+resposta e de trabalho por tarefas:
 
-- **Entrega**: ao salvar/encaminhar uma enquete, `enquetes::salvar_enquete()`
-  chama `caixas::entregar_ao_grupo()`, que grava uma linha em
-  `local_gestaoacademica_caixa` por usuário do snapshot `userids` dos grupos,
-  sempre em `entrada`, e registra o movimento. Reencaminhar não duplica caixa.
-- **Backfill**: `caixas::sincronizar_entregas()` percorre as enquetes e
-  reentrega as que ficaram sem caixa (criadas antes das tabelas). É
-  **idempotente** — quem já tem linha não é tocado — e roda no upgrade
-  `2026102207`. Ao mudar a regra de entrega, chamar de novo no upgrade com
-  nova versão.
+- **Fila do tipo**: `local_gestaoacademica_enquete_tarefa` guarda, por tipo, a
+  ordem, o tipo (`analise`/`arquivamento`) e o `userid` responsável de cada
+  tarefa. `tarefas::normalizar()` exige **1+ análises**, **exatamente 1
+  arquivamento** e o arquivamento **sempre por último**
+  (`erro_tarefa_arquivamento_obrigatorio`); a tela bloqueia adicionar tarefas
+  depois do arquivamento e `salvar_tipo()` recusa a fila inválida. Tipo sem fila
+  não encaminha (`erro_tipo_sem_tarefas`).
+- **Snapshot**: `enquetes::salvar_enquete()` copia a fila do tipo para
+  `local_gestaoacademica_enquete_etapa` na mesma transação da entrega. Editar o
+  tipo depois **não** muda as enquetes já encaminhadas. Cada etapa nasce
+  `pendente`, com `ordem`, `tipo`, `userid`, `timeconcluida` e `situacao`.
+- **Entrega**: ao salvar/encaminhar uma enquete, `caixas::entregar_ao_grupo()`
+  grava uma linha em `local_gestaoacademica_caixa` por usuário do snapshot
+  `userids` dos grupos, sempre em `entrada`, e registra o movimento.
+  Reencaminhar não duplica caixa.
+- **Fluxo**: responder move a caixa do respondente para `saida` e entrega a
+  enquete à entrada do responsável pela **etapa atual** (a pendente de menor
+  `ordem`). `etapa_concluir` exige que o usuário seja o responsável pela etapa
+  atual, marca a etapa como `concluida` e entrega a próxima; a última etapa
+  encerra o fluxo gravando `arquivadaem`/`arquivadapor`. Análise exige parecer
+  (`erro_parecer_obrigatorio`); arquivamento não. A caixa de quem concluiu vira
+  `arquivamento` (histórico) e some da entrada.
+- **Parecer por tarefa**: `local_gestaoacademica_parecer.etapaid` entra na
+  chave única (`enqueteid`, `userid`, `etapaid`), então o mesmo responsável
+  pode assinar duas análises da mesma enquete sem sobrescrever a primeira.
 - **Leitura**: `caixa_listar` devolve a entrada ou a saída do usuário da
   sessão; `caixa_obter` devolve a enquete + as perguntas do modelo somente se
   existir a linha de caixa daquele usuário — o id do cliente sozinho não
-  autoriza. Cada item traz `situacao` (`aguardando`/`aberta`/`encerrada`) e
-  `disponivel`, e a UI desabilita o **Responder** fora da janela.
-- **Resposta**: `caixa_responder` exige `entrada`, valida a janela
-  `datainicio`/`datafim` (`erro_enquete_nao_aberta` antes, `erro_enquete_fechada`
-  depois), valida cada resposta contra o modelo (texto não vazio, numérica,
-  alternativa existente), grava a resposta, move a caixa para `saida` e entrega
-  a enquete à entrada dos analistas do tipo. Responder de novo é recusado
-  (`erro_enquete_nao_disponivel`).
+  autoriza. Cada item traz `situacao` (`aguardando`/`aberta`/`encerrada`),
+  `disponivel`, `respondida`, `concluida`, `paraAnalisar` e `arquivamento`, e a
+  UI desabilita o **Responder** fora da janela. Cada cartão tem um filtro de
+  status próprio (todos, para responder, aguardando abertura, encerrada; na
+  saída, em análise/em arquivamento), aplicado sobre os itens daquela caixa. Na
+  **saída** entram tanto o que
+  o usuário respondeu (`saida`) quanto o trabalho que concluiu (`arquivamento`),
+  agrupados em uma linha por enquete.
+- **Resposta**: `caixa_responder` exige `entrada`, recusa quem já respondeu
+  (`erro_enquete_ja_respondida`), valida a janela `datainicio`/`datafim`
+  (`erro_enquete_nao_aberta` antes, `erro_enquete_fechada` depois) e valida cada
+  resposta contra o modelo (texto não vazio, numérica, alternativa existente).
 - **UI** (`frontend/src/caixas/CaixasEnquete.svelte`): dois cartões
   (entrada/saída), lista da caixa ativa, botão **Responder** na entrada e
-  `.sys-drawer-direita` **não modal** com o formulário por tipo de pergunta
+  `.sys-drawer-esquerda` **não modal** (abre pela esquerda) com o formulário por tipo de pergunta
   (`curta`, `longa`, `alternativas5`, `numerica`, `escala10`, `likert5`). O
   painel fecha por **Fechar** e **Esc**, devolve o foco ao gatilho e não fecha
   ao clicar fora; após enviar, muda para a saída e recarrega a lista.
 - **Histórico**: `local_gestaoacademica_movimento` guarda usuário, origem,
   destino, quem executou e quando — registro comum, **sem** a cadeia SHA-256 da
-  §10.
-- **Tabelas**: `_enquete_tipo`, `_enquete_modelo`, `_enquete`, `_caixa`,
-  `_movimento`, `_resposta`. Perguntas e respostas ficam em JSON; as listas de
-  grupos/analistas também são snapshots em JSON.
+  §10. O drawer da direita abre com o **mapa do fluxo** da enquete (etapas,
+  responsável e situação) acima dos movimentos; `caixa_historico` devolve
+  `etapas`, `etapaatual` e `nomesvisiveis`, mas **nunca** pareceres, e remove os
+  nomes de quem só respondeu. O drawer é **não modal** e segue a §12:
+  fecha só por **Fechar** e **Esc** (sem backdrop), e o **foco volta ao botão
+  "Detalhes"** que o abriu (`historicoGatilho`), ou ao atalho da página se a
+  linha saiu da lista. Com o painel de resposta aberto, o foco vai para esse
+  painel (a lista está atrás dele); fechar a resposta com o histórico aberto
+  leva o foco ao histórico. O Tab é preso pelas camadas abertas com
+  `aprisionarFoco` de `frontend/src/lib/foco.ts`, e o `<dialog>` de confirmação
+  do envio mantém o próprio Esc/foco.
+- **Tabelas**: `_enquete_tipo`, `_enquete_modelo`, `_enquete`, `_enquete_tarefa`,
+  `_enquete_etapa`, `_caixa`, `_movimento`, `_resposta`, `_parecer`. Perguntas e
+  respostas ficam em JSON; a lista de grupos é snapshot em JSON. O fluxo das
+  enquetes já encaminhadas fica em `_enquete_etapa`, nunca lido de volta do tipo.
+- **Telas**: `gestaoservicos` edita a fila do tipo (adicionar/remover tarefa e
+  escolher o responsável), mostra a prévia do fluxo na nova enquete e, ao editar
+  um tipo já usado, avisa quantas enquetes existem e que a mudança vale só para
+  as próximas (as atuais mantêm o snapshot). `analises` e `arquivo` mostram o
+  **mapa do fluxo** (com quem está na etapa atual) e concluem a etapa;
+  `arquivo_resultado` alimenta o detalhe do Arquivo (fluxo, pareceres e
+  responsável). Todas chamam `etapa_concluir` — não existe mais conclusão
+  implícita por cargo.
+- **Listagem de Análise**: `caixas::analise_listar()` devolve **todas** as
+  enquetes em que o usuário tem etapa de `tipo = analise`, numa única consulta
+  com `GROUP BY` — a etapa atual, as futuras e as já concluídas por ele. Não
+  voltar a filtrar só pela etapa atual: quem tem responsabilidade futura precisa
+  acompanhar a enquete antes da vez. O selo `enviado` (aba “Analisadas”) só fica
+  verdadeiro quando **não resta** etapa pendente do usuário; as ações de parecer
+  e conclusão continuam restritas à etapa atual (`podeparecer`/`podeconcluir`).
+
+### Informes
+
+O informe usa as tabelas da enquete com `modalidade = informe`
+(`informes::MODALIDADE`): `_enquete_tipo.modalidade` separa os tipos TIFM dos
+TMEQ e `_enquete.modalidade` separa os informes IFME das enquetes. Por isso o
+fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
+— não criar tabelas paralelas de fluxo.
+
+- **Tipo de informe** (`classes/local/servicos/informes.php`): nome, código
+  TIFM + 4 dígitos crescentes (gerado pelo servidor, somente leitura na tela),
+  descrição e fila de tarefas. A fila
+  aceita **uma ou mais análises** e **exatamente um arquivamento, por último**;
+  cada tarefa tem um `userid`. `tarefas::normalizar()` é a validação única e
+  recusa arquivamento duplicado, análise depois do arquivamento, tarefa sem
+  responsável e fila sem análise/arquivamento. `salvar_tipo`, `excluir_tipo` e
+  `proximo_codigo` delegam para `enquetes`/`tarefas`.
+- **Novo informe**: código IFME + 4 dígitos crescentes (gerado pelo servidor,
+  somente leitura na tela), tipo,
+  **descrição obrigatória** e **um anexo opcional** (PDF, DOC, DOCX, ODT, JPG ou
+  PNG; até 10 MB). `informes::salvar()` grava na `_enquete`, copia o fluxo do tipo para
+  `_enquete_etapa` (`tarefas::copiar_para_enquete`), move o rascunho (quando
+  `draftitemid > 0`) para a área `local_gestaoacademica`/`informe`/`itemid` e
+  entrega a primeira análise em `caixas::entregar_etapa_inicial()`.
+- **Anexo**: `ajax/upload.php` recebe o arquivo por `multipart/form-data`
+  (`sesskey` + `arquivo`), valida extensão/tamanho e devolve `{ok, draftitemid}`.
+  O arquivo só sai do rascunho na gravação do informe; sem rascunho o informe é
+  gravado sem anexo e `arquivo_info()` devolve `null`. `lib.php` serve o anexo
+  por `pluginfile.php` com a mesma autorização do registro (`informes::pode_ver`:
+  gestão, criador ou participante do fluxo). A escolha do arquivo na tela segue
+  o seletor padrão do §6 (`.gs-anexo`), com a prévia de envio e o botão Remover.
+- **Telas**: o atalho **Novo informe** da Gestão de serviços abre o drawer com
+  as etapas **Tipo de informe** e **Informe**. `InformeTipoForm.svelte` monta a
+  fila (análises em ordem + arquivamento por último) e, após o arquivamento,
+  bloqueia novas tarefas; `InformeForm.svelte` faz o upload, mostra a prévia do
+  fluxo do tipo escolhido e encaminha por `DialogoConfirmacao`. `ListaTiposInforme`,
+  `ListaInformes`, a Caixa, a Análise e o Arquivo mostram `modalidade`, descrição
+  e o anexo, quando houver; informe não tem perguntas/modelo nem respostas.
+- **Detalhes do tipo de informe**: `ListaTiposInforme` abre o `DetalhesDrawer`
+  (reuso do drawer do tipo de enquete, via `enquete_detalhar` na mesma tabela)
+  com descrição, fila de tarefas e histórico de auditoria da entidade
+  `informe_tipo`. Só leitura; editar e excluir continuam na própria lista.
+- **API**: `informe_tipo_listar`, `informe_tipo_salvar`, `informe_tipo_excluir`,
+  `informe_proximo_codigo`, `informe_listar`, `informe_detalhar` e
+  `informe_salvar` (as leituras com `view`, as gravações com `manage`).
 
 ## 12. Drawer (assistente lateral)
 
 - **Painel fixo à esquerda** (`.sys-drawer`, `z-index: 1050`), largura
-  `min(1080px, calc(100vw - 2.5rem))`, fundo `--sys-superficie`, sombra
+  `min(820px, calc(100vw - 2.5rem))`, fundo `--sys-superficie`, sombra
   `0 20px 45px rgb(15 23 42 / 0.3)`, `role="dialog"`, `aria-modal="true"`,
-  `aria-labelledby="gs-drawer-titulo"`, `tabindex="-1"` e animação de 0,18s
+  `aria-labelledby` apontando para o `h2` do cabeçalho (cada seção tem o seu id,
+  ex.: `gs-drawer-titulo`, `gs-arquivo-titulo`, `gs-relatorio-titulo`),
+  `tabindex="-1"` e animação de 0,18s
   (respeitando `prefers-reduced-motion`). O fundo escurecido é
   `.sys-drawer-fundo` (`z-index: 1040`) e fecha ao clique.
 - O app é montado **direto** no drawer, sem iframe. O detalhe
@@ -409,23 +738,66 @@ resposta da enquete:
   Trocar de seção não esconde os steps; trocar de etapa não troca a seção.
 - **Gestão de serviços** usa `.sys-drawer` à esquerda com essa sidebar e
   conteúdo à direita. O drawer de **detalhes** abre à direita
-  (`.sys-drawer-direita`, 560px), por cima do esquerdo, e é **não modal**: sem
+  (largura `min(760px, 100vw)`), por cima do esquerdo, e é **não modal**: sem
   backdrop e sem `aria-modal`. Fecha **somente** pelo botão Fechar e pela
   tecla Esc — clicar fora não fecha e o foco não fica preso, então a navegação
   do plugin continua disponível com o detalhe aberto. O Esc é em camadas:
   fecha primeiro o detalhe; com ele já fechado, o Esc seguinte fecha o drawer
   esquerdo. Não recriar o backdrop do detalhe (`.gs-fundo-detalhe`) nem um
   handler de clique fora; o backdrop do drawer esquerdo (`.sys-drawer-fundo`)
-  continua valendo. O detalhe é **somente leitura**:
-  `DetalhesDrawer.svelte` recebe apenas `detalhe`, `textos` e `aoFechar` — não
-  repasse `aoEditar`/`aoExcluir` para ele nem recrie o rodapé de ações. Editar
+  não bloqueia o fechamento: o botão Fechar e o clique no fundo do drawer
+  esquerdo funcionam com o detalhe aberto, e o detalhe **continua aberto**
+  (as camadas são independentes; ele sai só pelo próprio Fechar/Esc). O detalhe
+  fecha pelo próprio botão Fechar e pelo Esc. O detalhe é **somente leitura**:
+  `DetalhesDrawer.svelte` recebe `config`, `tipo`, `entidade`, `enquete`,
+  `registro` e `aoFechar` — não repasse `aoEditar`/`aoExcluir` para ele nem
+  recrie o rodapé de ações. Editar
   e Excluir ficam na lista de **Cadastrados**; a exclusão nunca usa
   `window.confirm`, abre `DialogoConfirmacao.svelte` (`<dialog>` nativo).
+- **Mapa do fluxo**: `lib/MapaFluxo.svelte` com os passos de `lib/fluxo.ts`
+  (`passosDoFluxo()`) aparece em quatro lugares:
+  `DetalhesDrawer.svelte` (Gestão de serviços, entre os campos da enquete e a
+  lista de grupos), `CaixasEnquete.svelte` (drawer **Detalhes** da Caixa, acima
+  do histórico de movimentações) e os detalhes de `AnalisesEnquete.svelte` e
+  `ArquivoEnquete.svelte`, no lugar da antiga lista “Fluxo”.
+  - Dados: `enquete_detalhar`, `caixa_historico`, `analise_resultado` e
+    `arquivo_resultado` → `etapas`, `etapaatual`, `criadopor` e `timecreated`.
+    O mapa monta origem (criador) + uma etapa por `_enquete_etapa`, com
+    responsável, situação (Concluída/Etapa atual/Aguardando) e data de
+    conclusão. Tipo e modelo **não** têm mapa na Gestão de serviços: mostram a
+    fila de tarefas do tipo.
+  - **Sem pareceres em nenhuma tela**: nem o payload do mapa nem o componente
+    recebem parecer. A opinião da análise fica nas seções próprias de
+    Análise/Relatório (§9).
+  - **Nomes na Caixa**: o mapa só mostra responsáveis para quem **participa do
+    fluxo** (tem etapa na enquete). Para quem apenas respondeu,
+    `caixa_historico` devolve `nomesvisiveis = false` e **remove** `usuario` e
+    `userid` das etapas (não basta esconder na tela); o mapa escreve “Origem
+    interna” e “Responsável interno”. Nas demais telas os nomes ficam visíveis.
+  - O componente é o **port do `FlowMap` do divisaodeensino** e, por isso, usa
+    **utilitários Tailwind** (`flex`, `w-72`, `bg-indigo-50`…) no desenho; só a
+    casca usa `sys-card`/`sys-card-title`. É a **exceção autorizada** ao “só
+    `sys-*`” do §6 — não espalhar utilitários em componentes novos.
+  - **Colisão com o Boost**: o tema define `.border`, `.mb-3`, `.shadow-sm`… com
+    `!important`, e vence utilitário de mesma classe. Onde o nome coincide, o
+    mapa usa valor explícito (`border-[1px]`, `rounded-[0.5rem]`,
+    `mb-[0.75rem]`, `shadow-[…]`). Não usar `prefix()` do Tailwind: com ele o
+    daisyUI deixa de emitir os componentes `sys-*` no build.
+  - **Sem pareceres no mapa**: o detalhe da Gestão de serviços exige `view` e
+    não é o lugar da opinião interna de cada análise. O mapa mostra etapa,
+    responsável e situação; parecer fica em Análise/Relatório.
+  - A região horizontal é rolável e recebe `tabindex="0"` com
+    `role="region"` para o teclado percorrer as etapas (aviso
+    `a11y_no_noninteractive_tabindex` é esperado e está documentado no arquivo).
+  - Enquete ainda não encaminhada não tem etapas: o mapa mostra só o passo
+    **Criada** (criador + data) com o cartão “Ainda não encaminhada”, nunca em
+    erro. Com etapas, o mesmo passo vira **Enviada**.
 - **Detalhe de grupo — coortes e membros**: a seção **Coortes** só aparece em
   `grupo`. Cada `<li class="gs-coorte">` mostra o nome, o `idnumber` (quando
   houver) e um badge com o total; abaixo, `ul.gs-detalhe-membros` lista nome e
-  e-mail de cada membro, ou `p.gs-detalhe-vazio` com `textos.noUsers`
-  ("Nenhum usuário"). O backend resolve tudo em **uma única consulta** por
+  e-mail de cada membro, ou `p.gs-detalhe-vazio` com o texto literal “Nenhum
+  usuário” (o componente não recebe prop de textos: os rótulos ficam nele).
+  O backend resolve tudo em **uma única consulta** por
   `usuarios::membros_por_coortes(array $ids)` — recordset em
   `{cohort_members}` + `{user}`, `u.deleted = 0`, ordenado por nome — e
   `gestor::detalhar()` anexa `usuarios` a cada coorte no JSON. Não fazer uma
@@ -433,8 +805,9 @@ resposta da enquete:
 - **Gestão de foco real**: `abrir()` guarda `document.activeElement` em
   `gatilho` e foca o próprio drawer depois de `tick()`; `fechar()` devolve o
   foco ao gatilho depois de `tick()`. O detalhe foca seu painel no `$effect` ao
-  abrir. **Não há focus trap** no drawer esquerdo — é uma pendência de
-  acessibilidade a corrigir, não um comportamento a copiar.
+  abrir. O drawer esquerdo tem focus trap (`aprisionarFoco`, de
+  `frontend/src/lib/foco.ts`, chamado em `aoTeclar`), que também cobre o detalhe
+  aberto por cima.
 - **Fechamento**: o drawer esquerdo fecha por clique no backdrop, botão
   **Fechar** e **Esc**; o detalhe fecha **somente** por Fechar e Esc. O
   `aoTeclar` global prioriza o detalhe: primeiro Esc fecha o detalhe; com ele
@@ -476,8 +849,9 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   Novo, trocam o formulário; em Cadastrados, a listagem; em Upload em massa, o
   arquivo/modelo/prévia. A validação é a nativa dos campos `required` no submit
   de Salvar. Não condicione a troca de etapa a preencher a etapa atual.
-- As etiquetas ficam em arrays no topo do componente (`abas`, `tipos`, `passos`)
-  e vêm de `textos`; não espalhar rótulos no markup.
+- As etiquetas ficam em arrays no topo do componente (`itensMenu`,
+  `passosGrupos`, `passosEstrutura`, `passosEnquete`), com os rótulos no próprio
+  shell do drawer; não espalhar rótulos no markup nem criar prop `textos`.
 - **Etapa é contexto**: o tipo ativo define ao mesmo tempo a etapa do
   formulário, a lista de **Cadastrados** e o **Upload em massa**. Cadastrados e
   upload nunca misturam tipos: exportação, modelo, prévia e importação recebem
@@ -491,8 +865,8 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
 
 ## 14. APIs assíncronas (`*/ajax/api.php`)
 
-- Ponto único de ações por seção (ex.: `informes/ajax/api.php` →
-  `manager::handle()`). Estrutura obrigatória:
+- Ponto único de ações: `ajax/api.php`, com o mapa `$operacoes` (ação →
+  capability) e um `switch` por operação. Estrutura obrigatória:
   1. `AJAX_SCRIPT`, `require_once config.php`, `require_login()`,
      `Content-Type: application/json; charset=utf-8`;
   2. checagem de capabilities **por operação** com o helper
@@ -501,53 +875,103 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
      sesskey comparada com `hash_equals(sesskey(), ...)` → 403 “Sessão expirada”;
   4. resposta sempre `{ok: true, ...}` ou `{ok: false, error: "..."}` com o
      status HTTP certo (400/403/500); mensagens de erro **em português e
-     neutras**; exceções de domínio são `erro_requisicao`; erros inesperados vão
-     para `error_log` com mensagem genérica ao cliente.
+     neutras**; exceções de domínio devolvem a mensagem traduzida com status
+     400; erros inesperados vão para `debugging()` e o cliente recebe mensagem
+     genérica com status 500.
 - Frontend: `fetch` com `method: 'POST'`, `credentials: 'same-origin'`, headers
   de JSON e o mesmo envelope `{sesskey, action, payload}` (helpers
   `operationApi`, `post()`). Nunca confiar apenas na checagem do frontend: a API
   reforça permissão e propriedade de cada operação.
-- Gestão de serviços (`gestaoservicos/ajax/api.php`): leitura com
-  `local/gestaoacademica:view` (`listar`, `detalhar`, `usuarios`, `coortes`,
-  `usuarios_grupos`, `usuarios_turmas`, `preview`) e escrita com
-  `local/gestaoacademica:manage` (`salvar`, `excluir`, `importar`). O caminho
-  do `fetch` é relativo (`gestaoservicos/ajax/api.php`), porque a página está na
-  raiz do plugin.
-- Caixas (`ajax/api.php`): `caixa_listar`, `caixa_obter` e `caixa_responder`,
-  todas com `local/gestaoacademica:view`. A autorização fina é a **linha da
-  caixa do próprio usuário**: `caixa_obter` e `caixa_responder` recusam enquete
-  que não esteja na caixa dele, mesmo com id válido.
+- Leitura no `ajax/api.php` com `local/gestaoacademica:view`: `listar`,
+  `detalhar`, `usuarios`, `coortes`, `proximo_codigo`, `usuarios_grupos`,
+  `usuarios_turmas`, `exportar`, `enquete_listar`, `enquete_detalhar`,
+  `enquete_proximo_codigo`, `relatorio_listar`, `relatorio_detalhar`,
+  `estrutura_listar`, `estrutura_detalhar`, `estrutura_proximo_codigo`,
+  `informe_tipo_listar`, `informe_proximo_codigo`, `informe_listar`,
+  `informe_detalhar`, `competencia_proximo_codigo`, `competencia_listar`,
+  `competencia_detalhar`, `perfil_proximo_codigo`, `funcao_listar`,
+  `funcao_proximo_codigo`, `unidade_listar`, `unidade_detalhar`,
+  `unidade_proximo_codigo`, `curriculo_listar`, `curriculo_detalhar`,
+  `curriculo_proximo_codigo`, `curriculo_quizzes`, `projeto_listar`,
+  `projeto_detalhar`, `projeto_proximo_codigo`, `curso_listar`,
+  `curso_detalhar`, `curso_proximo_codigo` e `auditoria_listar`. Escrita com
+  `local/gestaoacademica:manage`: `salvar`, `excluir`, `previa`, `modelo`,
+  `importar`, `enquete_salvar`, `enquete_excluir`, `estrutura_salvar`,
+  `estrutura_excluir`, `estrutura_vinculo`, `informe_tipo_salvar`,
+  `informe_tipo_excluir`, `informe_salvar`, `competencia_salvar`,
+  `competencia_excluir`, `perfil_salvar`, `perfil_excluir`, `funcao_salvar`,
+  `funcao_excluir`, `unidade_salvar`, `unidade_excluir`, `curriculo_salvar`,
+  `curriculo_excluir`, `curriculo_vinculos_salvar`,
+  `curriculo_prerequisitos_salvar`, `projeto_salvar`, `projeto_excluir`,
+  `projeto_vinculos_salvar`, `curso_salvar`, `curso_excluir` e
+  `curso_vinculos_salvar`. O `fetch` usa `config.apiUrl`, a
+  URL que a página passa para o bundle; o upload do informe usa o `ajax/upload.php`
+  ao lado da API, com `FormData` (`sesskey` + `arquivo`).
+- Caixas e fluxo (`ajax/api.php`): `caixa_listar`, `caixa_obter`,
+  `caixa_responder`, `caixa_historico`, `analise_listar`, `analise_resultado`,
+  `arquivo_listar`, `arquivo_resultado`, `arquivo_pendentes`,
+  `parecer_salvar` e `etapa_concluir` dispensam capability. A autorização fina
+  é a **linha da caixa** ou a **etapa atual do próprio usuário**, checada no
+  serviço: `caixa_obter`/`caixa_responder` recusam enquete fora da caixa dele e
+  `arquivo_resultado` recusa quem não tem a tarefa de arquivamento.
 
 ## 15. Capabilities e contexto
 
-- Helper obrigatório: `classes/local/capabilities.php` (resolve capabilities
-  declaradas em contexto de sistema para quem só as tem em papel de curso/módulo).
-  Nunca chamar `has_capability()` direto para capabilities do plugin.
-- Convenção de nomes: `local/gestaoacademica:<área><ação>` (ex.: `infoaccess`,
-  `infosign`, `infoconfigure`, `inforeport`, `infoaudit`, `infomanage`,
-  `procmanage`, `av*`). Acesso geral: `local/gestaoacademica:view`;
-  administração das configurações: `local/gestaoacademica:manage`.
-- Arquétipos: `user` para uso/participação; `manager`/`editingteacher` para
-  gestão, relatório e auditoria. A auditoria de terceiros no relatório exige
-  capability `*audit` (arquétipo `manager`).
+- Helper obrigatório: `classes/local/capabilities.php` (`can()`,
+  `can_view()`, `can_manage()`, `can_analyse()`, `can_archive()`,
+  `require_view()`, `require_manage()`). Nunca chamar `has_capability()`
+  direto para capabilities do plugin.
+- Convenção: `local/gestaoacademica:<ação>`. Hoje existem apenas
+  `local/gestaoacademica:view` (leitura e uso) e
+  `local/gestaoacademica:manage` (escrita). A Caixa dispensa `view`: é de
+  qualquer usuário logado e cada um só vê a própria caixa. Análise e Arquivo
+  também dispensam `view` para quem é responsável por tarefa/etapa daquele
+  fluxo (`can_analyse()`/`can_archive()`), na página, na home e no menu.
+- Arquétipos: `manager`, `editingteacher` e `teacher` recebem `view`; só
+  `manager` recebe `manage`. Operações de análise/arquivo não declaram
+  capability própria: a autorização fina é a etapa atual (responsável pela
+  tarefa do fluxo) e a linha da caixa do próprio usuário, checada no serviço.
 - Declarar em `db/access.php` e reforçar na API, por operação.
 
 ## 16. Banco de dados
 
-- `db/install.xml` (XMLDB) + `db/upgrade.php` incremental; cada mudança eleva
-  `$plugin->version` em `version.php` com comentário explicando a mudança.
-  O upgrade usa `install_from_xmldb_file()` guardado por `table_exists()`,
-  porque o `install.xml` é a fonte única do schema.
+- `db/install.xml` (XMLDB) é a fonte única do schema; `db/upgrade.php` não
+  guarda mais histórico de migrações/backfill. Cada mudança nova de schema
+  entra como um passo incremental no upgrade e eleva `$plugin->version` em
+  `version.php` com comentário explicando a mudança.
 - Prefixo de tabelas `local_gestaoacademica_<área>_*`.
-- Não há cadeia SHA-256 neste plugin (§10). As mutações das caixas registram
-  **histórico simples** em `local_gestaoacademica_movimento` (usuário, origem,
-  destino, quem executou e quando). Se um dia houver log crítico com snapshot +
-  cadeia, seguir a regra da §10.
-- Privacidade: **ainda não existe `classes/privacy/provider.php`** (pendência).
-  Ao criá-lo, declarar as tabelas que guardam referências a usuários
-  (`_grupo`, `_turma`, `_subturma`, `_enquete`, `_caixa`, `_movimento`,
-  `_resposta`, `_vinculo`) como metadados — os vínculos são ids e as respostas
-  ficam em `_resposta`. Strings em `privacy:metadata:*`.
+- **Cadeia SHA-256**: as gravações da API entram em `local_gestaoacademica_auditoria`
+  (§10). As mutações das caixas mantêm, além disso, **histórico simples** em
+  `local_gestaoacademica_movimento` (usuário, origem, destino, quem executou e
+  quando). Não criar outra tabela `*_log`.
+- **`xmldb_field`**: a ordem dos argumentos é `(nome, tipo, precisão, unsigned,
+  notnull, sequence, default, previous)`. Passar `XMLDB_NOTNULL` na quarta
+  posição cria a coluna **anulável** (vira `unsigned`) e sem default — foi o que
+  aconteceu com `arquivadaem`/`arquivadapor` e com `parecer.etapaid`. Alterar
+  campo que participa de índice exige **dropar o índice, alterar e recriar**
+  (senão Moodle lança `ddldependencyerror`). Corrigir o campo e religar os
+  pareceres antigos num bloco de reparo (`2026102516`).
+- Privacidade: `classes/privacy/provider.php` **existe** e cobre metadados,
+  exportação e exclusão (por usuário, por lista e por contexto). Declara as
+  tabelas com referências a usuários (`_grupo`, `_turma`, `_subturma`,
+  `_enquete_tipo`, `_enquete_modelo`, `_enquete`, `_enquete_tarefa`,
+  `_enquete_etapa`, `_setor`, `_cargo`, `_vinculo`, `_caixa`, `_parecer`,
+  `_movimento`, `_resposta`, `_auditoria`, `_competencia_tipo`,
+  `_competencia`, `_perfil`, `_funcao_operacional`, `_contexto_emprego`,
+  `_unidade_curricular_tipo`, `_unidade_curricular`, `_unidade_curricular_ementa`,
+  `_unidade_curricular_elemento`) —
+  os vínculos são ids e as respostas ficam em `_resposta`. Strings em
+  `privacy:metadata:*` e `privacy:export:*` nos dois idiomas. Ao criar tabela
+  nova com `userid`/`usermodified` ou coluna JSON de ids, atualizar o provider —
+  e, se a tabela tiver `userid`, incluí-la em `TABELAS_COM_USERID`, que é a
+  lista única usada pelas três rotinas de exclusão (foi a divergência dessa
+  lista que deixou o parecer fora da exclusão em massa).
+- **Auditoria e privacidade**: as linhas da trilha (`_auditoria`) entram na
+  exportação (ação, registro e data — o `dados` não é exportado porque carrega
+  ids de terceiros) e são apagadas nas exclusões por usuário, por lista e por
+  contexto. Apagar uma linha no meio da cadeia deixa o elo seguinte sem o
+  registro anterior; isso é aceito, porque a exclusão de dado pessoal prevalece
+  sobre a conferência histórica.
 
 ### Gestão de serviços: grupos, turmas e subturmas
 
@@ -563,16 +987,137 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   grupo (remove o id de `groupids` das turmas) ou uma turma (remove de
   `turmaids` das subturmas).
 - `usuarios.php` resolve usuários e coortes do Moodle; `csv.php` lê/gera o CSV
-  (cabeçalho `tipo,nome,codigo,descricao,usuarios,grupos,coortes,turmas`,
-  listas separadas por `|`, BOM para o Excel, detecção de vírgula ou ponto e
-  vírgula).
-- Exportação: `gestaoservicos/exportar.php` (exige `sesskey` na URL e
-  `local/gestaoacademica:view`). Modelo: `gestaoservicos/modelo.php` (exige
-  `:manage`). Ambos aceitam `?tipo=grupo|turma|subturma` e devolvem só aquele
-  tipo; sem o parâmetro, devolvem os três.
-- Upload em massa é por tipo: o CSV enviado só pode conter linhas daquele tipo
-  (`csv::analisar($csv, $tipo)` e `csv::importar($csv, $userid, $tipo)`); linhas
-  de outro tipo viram erro de prévia, nunca importação silenciosa.
+  de **cada etapa** (`csv::ENTIDADES`): `grupo`, `turma`, `subturma`, `tipo`,
+  `modelo`, `enquete`, `cargo`, `setor` e `vinculo`. Cada entidade tem o seu
+  cabeçalho (`csv::CABECALHOS`):
+  - grupo: `tipo,nome,codigo,descricao,usuarios,coortes`
+  - turma: `tipo,nome,codigo,descricao,usuarios,grupos`
+  - subturma: `tipo,nome,codigo,descricao,usuarios,turmas`
+  - tipo: `tipo,nome,codigo,descricao,tarefas`
+    (`analise:usuario|arquivamento:usuario`, na ordem do fluxo)
+  - modelo: `tipo,nome,codigo,descricao,perguntas` (JSON com `tipo`,
+    `enunciado` e, em `alternativas5`, `alternativas`)
+  - enquete: `tipo,nome,codigo,tipocodigo,modelocodigo,grupos,datainicio,datafim,anonima`
+    (o `codigo` é gerado pelo sistema e serve só de referência na exportação)
+  - cargo/setor: `tipo,nome,codigo,descricao`
+  - vínculo: `tipo,usuario,cargos,setores` (usuário por username ou id)
+
+  Listas separadas por `|`; saída com `;` e BOM (Excel pt-BR), leitura aceita
+  `,` ou `;`. O cabeçalho é lido **por nome**, em qualquer ordem, e precisa ter
+  exatamente as colunas da entidade: coluna a mais ou a menos recusa o arquivo.
+- Exportação, modelo, prévia e importação são as ações `exportar` (view),
+  `modelo` (manage), `previa` (manage) e `importar` (manage) do `ajax/api.php`,
+  com o payload `entidade`. O modelo é gerado com o usuário da sessão no
+  exemplo de fluxo e de vínculo.
+  Não existem `gestaoservicos/exportar.php` nem `gestaoservicos/modelo.php`.
+- Upload em massa é por etapa: o CSV enviado só pode conter linhas daquela
+  entidade (`csv::analisar($csv, $entidade)` e
+  `csv::importar($csv, $entidade, $userid)`); linhas de outra entidade viram
+  erro de prévia, nunca importação silenciosa. Enquete importada segue as
+  mesmas regras do formulário (cópia do fluxo e entrega nas caixas).
+- Toda lista de Cadastrados tem **Exportar CSV** (`BotaoExportar.svelte`) com a
+  entidade da própria etapa, no formato que a importação aceita.
+
+#### Exemplos de CSV por etapa
+
+Cada bloco abaixo é um arquivo completo: a primeira linha é o cabeçalho e a
+segunda, um registro válido. Troque nomes, códigos e usuários pelos cadastrados
+do site — `usuario` é o **username** do Moodle, não o nome completo. A
+importação sempre **cria** registros: o código `...9001` precisa estar livre e
+código repetido vira erro de prévia, nunca atualização silenciosa (a exceção é
+vínculo, único por usuário). O botão **Baixar arquivo de exemplo** gera estes
+mesmos formatos com dados reais do site.
+
+**Grupo** (etapa Grupo, em Grupos, turmas e subturmas):
+
+```csv
+tipo;nome;codigo;descricao;usuarios;coortes
+grupo;Grupo exemplo;GRPO9001;Descrição do grupo;docente01;
+```
+
+**Turma** (etapa Turma):
+
+```csv
+tipo;nome;codigo;descricao;usuarios;grupos
+turma;Turma exemplo;TRMA9001;Descrição da turma;docente01;Grupo exemplo
+```
+
+**Subturma** (etapa Subturma):
+
+```csv
+tipo;nome;codigo;descricao;usuarios;turmas
+subturma;Subturma exemplo;STMA9001;Descrição da subturma;docente01;Turma exemplo
+```
+
+**Tipo de enquete** (etapa Tipo, em Enquetes):
+
+```csv
+tipo;nome;codigo;descricao;tarefas
+tipo;Tipo de enquete exemplo;TENQ9001;Fluxo padrão;analise:docente01|arquivamento:docente01
+```
+
+O campo `tarefas` segue a ordem do fluxo: uma ou mais `analise:username` e um
+único `arquivamento:username` no fim. Sem uma análise e um arquivamento, a
+prévia recusa a linha.
+
+**Modelo de enquete** (etapa Modelo):
+
+```csv
+tipo;nome;codigo;descricao;perguntas
+modelo;Modelo de clima;TMEQ9001;Perguntas de exemplo;"[{ ""tipo"": ""escala10"", ""enunciado"": ""Como você avalia o atendimento?"" }]"
+```
+
+`perguntas` é um JSON em uma única célula: `tipo` é `curta`, `longa`,
+`alternativas5`, `numerica`, `escala10` ou `likert5`; `enunciado` é obrigatório;
+`alternativas5` exige `alternativas` com exatamente 5 textos. No Excel/Calc,
+mantenha a célula entre aspas e as aspas internas duplicadas, como no exemplo.
+
+**Enquete** (etapa Enquete):
+
+```csv
+tipo;nome;codigo;tipocodigo;modelocodigo;grupos;datainicio;datafim;anonima
+enquete;Enquete de clima;;TENQ9001;TMEQ9001;Grupo exemplo;01/01/2027;31/12/2027;Não
+```
+
+`tipocodigo` e `modelocodigo` precisam existir (códigos de Tipo e Modelo) e
+`grupos` aceita nome ou `Nome#id`. As datas são `dd/mm/aaaa` (ou
+`aaaa-mm-dd`) e o encerramento é inclusivo até o fim do dia. `codigo` é gerado
+pelo sistema: deixe vazio na importação; na exportação ele aparece só como
+referência. `anonima` aceita `Sim`/`Não`. Importar uma enquete copia o fluxo do
+tipo e entrega nas caixas, como o formulário.
+
+**Cargo** (etapa Cargo, em Estrutura):
+
+```csv
+tipo;nome;codigo;descricao
+cargo;Cargo exemplo;CRGO9001;Analisa as enquetes
+```
+
+**Setor** (etapa Setor):
+
+```csv
+tipo;nome;codigo;descricao
+setor;Setor exemplo;STOR9001;Setor acadêmico
+```
+
+**Vínculo** (etapa Vínculo):
+
+```csv
+tipo;usuario;cargos;setores
+vinculo;docente01;Cargo exemplo;Setor exemplo
+```
+
+Cargos e setores são separados por `|` (`Cargo exemplo|Cargo arquivista`) e
+aceitam nome ou `Nome#id`. O vínculo é único por usuário: importar de novo o
+mesmo username atualiza cargos e setores.
+
+Regras comuns a todos os arquivos: o campo `tipo` repete o nome da etapa; listas
+usam `|`; o separador de saída é `;` (a leitura também aceita `,`); o cabeçalho
+é lido por nome, em qualquer ordem, e precisa ter exatamente as colunas da
+etapa — coluna a mais ou a menos recusa o arquivo; `Nome#id` desambigua nomes
+repetidos. Cada arquivo contém **uma única entidade** — linhas de outra etapa
+viram erro de prévia.
+
 - **Tooltip da sidebar no Upload em massa**: o tooltip da opção **Upload em
   massa** (`data-dica` → `::after`) deve aparecer em uma camada **acima** do
   controle de escolher arquivo (`input#gs-csv`, `onchange={escolher}`), nunca
@@ -581,17 +1126,163 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
 - Privacidade: as tabelas guardam **ids de usuários** (referências), não dados
   pessoais copiados. Ao criar o provider (§16), declarar as três tabelas.
 
+### Gestão pedagógica: competências, perfis, funções, contextos e currículo
+
+- Tabelas: `local_gestaoacademica_competencia_tipo` (name, code, description),
+  `local_gestaoacademica_competencia` (name, code, description, tipoid),
+  `local_gestaoacademica_perfil` (name, code, description, competenciaids),
+  `local_gestaoacademica_funcao_operacional` (name, code, description,
+  especialidadeids), `local_gestaoacademica_contexto_emprego` (name, code,
+  description, funcaoids),
+  `local_gestaoacademica_unidade_curricular_tipo` (name, code, description),
+  `local_gestaoacademica_unidade_curricular` (name, code, description, tipoid),
+  `local_gestaoacademica_unidade_curricular_ementa` (name, code, description,
+  unidadecurricularids) e `local_gestaoacademica_unidade_curricular_elemento`
+  (name, code, description, ementaids, competenciaids). `competenciaids`,
+  `especialidadeids`, `funcaoids`, `unidadecurricularids` e `ementaids` são
+  **JSON em coluna de texto**, snapshots das escolhas do multiselect, como
+  quadros da especialidade.
+- `classes/local/servicos/competencias.php` e
+  `classes/local/servicos/funcoes.php` e
+  `classes/local/servicos/unidades.php` são as portas de escrita: validam nome
+  e código obrigatórios, recusam código duplicado na tabela e gravam
+  `timecreated`/`timemodified`/`usermodified`.
+- **Código automático, não editável na tela**: `competencia_proximo_codigo`
+  devolve `TCMP`/`COMP` e `perfil_proximo_codigo` devolve `PEFL` + 4 dígitos;
+  `funcao_proximo_codigo` devolve `FOOP`/`CXEP` e `unidade_proximo_codigo`
+  devolve `TUCR`/`UCLR`/`EMTA`/`ELCR` + 4 dígitos crescentes, sempre calculado
+  pelo maior sufixo já gravado. A tela mostra o campo como somente
+  leitura e o serviço **ignora** o código do cliente: na criação usa o próximo
+  gerado e, na edição, preserva o código já gravado.
+- A competência exige `tipoid` existente (`erro_competencia_tipo_obrigatorio`,
+  `erro_competencia_tipo_invalido`) e guarda só o nome do tipo na listagem
+  (`tiponome`). Excluir um tipo em uso é recusado
+  (`erro_competencia_tipo_em_uso`), para não deixar competência órfã.
+- O perfil exige ao menos uma competência (`erro_perfil_competencia_obrigatoria`)
+  e recusa id inexistente (`erro_perfil_competencia_invalida`). A função
+  operacional exige ao menos uma especialidade
+  (`erro_funcao_especialidade_obrigatoria`) e o contexto exige ao menos uma
+  função (`erro_contexto_funcao_obrigatoria`), com os mesmos erros de id
+  inválido (`..._invalida`).
+- **Exclusões em cascata**: excluir uma competência a remove do JSON dos perfis
+  e dos elementos curriculares; excluir uma função operacional a remove do JSON
+  dos contextos; excluir uma especialidade a remove do JSON das funções
+  operacionais; excluir uma unidade curricular a remove do JSON das ementas; e
+  excluir uma ementa a remove do JSON dos elementos curriculares. Tudo em
+  transação delegada, sem deixar referência órfã. O tipo de unidade em uso é
+  recusado, como o tipo de competência.
+- A seção é `gestaopedagogica` (`gestaopedagogica.php`), liberada por
+  `local/gestaoacademica:view`/`:manage`; o cartão da Principal usa
+  `atalho_gestaopedagogica` ("Novas competências e perfis"). A página tem quatro
+  atalhos, cada um com o seu fluxo no mesmo drawer (§12): **Novas competências e
+  perfis** (Tipo de competência, Competência com tipo em dropdown de seleção
+  única, Perfil com competências em multiselect), **Novas funções e contextos**
+  (Função operacional com especialidades em multiselect, Contexto de emprego com
+  funções em multiselect), **Nova unidade curricular** (Tipo de unidade, Unidade
+  com tipo em dropdown único, Ementa com unidades em multiselect e Elemento
+  curricular com ementas e competências em multiselect) e **Novo currículo**
+  (Tipo de módulo, Tipo de período, Currículo, Vínculos, Pré-requisitos, Tipo de
+  avaliação e Avaliação), **Novo projeto pedagógico** (Projeto pedagógico e
+  Vínculos) e **Novo curso acadêmico** (Tipo de curso, Curso acadêmico e
+  Vínculos). **Cadastrados** e os detalhes são somente leitura; o detalhe da
+  ementa lista os elementos curriculares que a utilizam e abre cada um no mesmo
+  detalhe.
+
+**Currículo (Novo currículo)**
+
+- Tabelas: `local_gestaoacademica_curriculo_modulo_tipo` (TMOD),
+  `local_gestaoacademica_curriculo_periodo_tipo` (TPER),
+  `local_gestaoacademica_curriculo` (CCLO, com `datainicio` obrigatória),
+  `local_gestaoacademica_curriculo_vinculo` (currículo + unidade curricular +
+  carga horária + módulo + período + `courseids` e `prerequisitoids` em JSON),
+  `local_gestaoacademica_curriculo_avaliacao_tipo` (TAVA) e
+  `local_gestaoacademica_curriculo_avaliacao` (AAPR, com
+  `unidadecurricularids`, `avaliacaotipoids` e `quizids` em JSON).
+- `classes/local/servicos/curriculos.php` é a porta de escrita: gera os códigos
+  TMOD/TPER/CCLO/TAVA/AAPR + 4 dígitos, recusa código duplicado, valida as
+  referências e grava `timecreated`/`timemodified`/`usermodified`. O código
+  **nunca** vem do cliente e **não avança na edição**: o gravado é preservado (§6).
+- O currículo exige **data de início** (`datainicio`, obrigatória na etapa
+  Currículo) e a listagem de Cadastrados mostra essa coluna, ordenada da data
+  mais recente para a mais antiga (registros antigos sem data ficam no fim).
+- **Vínculos**: a tela envia a lista completa do currículo e o serviço
+  reconcilia por id (atualiza as mantidas, cria as novas e exclui as removidas) — é
+  o que permite editar e **acrescentar mais unidades curriculares**. Cada linha
+  exige unidade curricular, carga horária somente com números, tipo de módulo e
+  tipo de período; os cursos do Moodle são opcionais e a mesma unidade não pode
+  aparecer duas vezes no currículo.
+- **Pré-requisitos**: são da **unidade curricular vinculada**, não do currículo.
+  A etapa escolhe o currículo, abre as unidades vinculadas a ele (os vínculos),
+  seleciona a unidade que vai **receber** os pré-requisitos e então oferece as
+  outras unidades do mesmo currículo como multiselect opcional (a própria
+  unidade não entra). A gravação é `curriculo_prerequisitos_salvar` com
+  `vinculoid` + `prerequisitoids`, no JSON do vínculo; unidade que sai do
+  currículo é retirada dos pré-requisitos das demais.
+- A lista de Cadastrados do passo Pré-requisitos mostra os vínculos (currículo,
+  unidade curricular e pré-requisitos) e o Editar abre a etapa já com a unidade
+  escolhida.
+- **Avaliação**: multiselect de unidades curriculares e de tipos de avaliação,
+  com vínculo opcional a quizzes. `curriculo_quizzes` só devolve quizzes dos
+  cursos vinculados às unidades escolhidas (vínculos do currículo), então a tela
+  nunca oferece quiz de curso sem vínculo; ao mudar as unidades a seleção é
+  podada.
+- **Exclusões em cascata**: excluir o currículo apaga os vínculos; excluir um
+  tipo de módulo/período em uso ou um tipo de avaliação usado por avaliação é
+  recusado; e `unidades::excluir()` chama `curriculos::remover_unidade()`, que
+  apaga os vínculos e retira o id dos JSON de pré-requisitos e avaliações.
+- A edição de vínculos e pré-requisitos é feita na própria etapa do drawer
+  (seleciona o currículo e, no caso dos pré-requisitos, a unidade curricular,
+  recarregando o que já está gravado), não em URL própria.
+
+**Projeto pedagógico (Novo projeto pedagógico)**
+
+- Tabela: `local_gestaoacademica_projeto_pedagogico` (name, code PPCS +
+  4 dígitos, description, `curriculoids` e `perfilids` em JSON).
+- `classes/local/servicos/projetos.php` é a porta de escrita: gera o PPCS,
+  preserva o código na edição e mantém os vínculos já gravados quando a etapa do
+  projeto não envia as listas (§6).
+- Etapa **Vínculos**: seleciona o projeto e faz dois multiselects obrigatórios —
+  **Currículos** (`local_gestaoacademica_curriculo`) e **Perfis de egresso**
+  (`local_gestaoacademica_perfil`, o PEFL de "Novas competências e perfis").
+- O detalhe do projeto mostra também os **Cursos acadêmicos** que o apontam: o
+  vínculo mora no curso (`projetoids`), então `projetos::listar()` e
+  `detalhar()` leem os cursos e agrupam pelo id do projeto.
+- **Cascatas**: excluir o projeto limpa a referência nos cursos acadêmicos;
+  excluir um currículo (`curriculos::excluir()`) ou um perfil
+  (`competencias::excluir()`) retira o id do JSON dos projetos.
+
+**Curso acadêmico (Novo curso acadêmico)**
+
+- Tabelas: `local_gestaoacademica_curso_tipo` (TCSO) e
+  `local_gestaoacademica_curso` (CRSO, com `tipoid` e `projetoids`, `turmaids`
+  e `especialidadeids` em JSON).
+- `classes/local/servicos/cursos.php` é a porta de escrita: gera TCSO/CRSO + 4
+  dígitos, preserva o código na edição e mantém os vínculos quando a etapa do
+  curso não envia as listas. A etapa **Curso acadêmico** permite escolher o
+  **tipo de curso** (`tipoid`, opcional: 0 = sem tipo); a lista e o detalhe
+  mostram o nome do tipo e excluir um tipo em uso é recusado
+  (`erro_curso_tipo_em_uso`).
+- Etapa **Vínculos**: seleciona o curso e faz três multiselects obrigatórios —
+  **Projetos pedagógicos** (PPCS), **Turmas** (`local_gestaoacademica_turma`, da
+  Gestão de serviços) e **Especialidades**
+  (`local_gestaoacademica_especialidade`).
+- **Cascatas**: excluir o projeto pedagógico (`projetos::excluir()`), a turma
+  (`gestor::excluir()`) ou a especialidade (`especialidades::excluir()`) retira o
+  id do JSON dos cursos.
+
 ## 17. Acessibilidade
 
 - **Drawer esquerdo (modal)**: `role="dialog"`, `aria-modal="true"`,
   `aria-labelledby` apontando para o `h2` do cabeçalho, `tabindex="-1"`, foco
-  inicial no painel e retorno ao gatilho ao fechar. **Pendência real:** não há
-  focus trap; quem navega por teclado consegue sair do drawer. Não descrever
-  como completo até implementar o ciclo de foco.
+  inicial no painel e retorno ao gatilho ao fechar. **Focus trap:**
+  `lib/foco.ts` (`aprisionarFoco`, usado por todas as telas com drawer) faz
+  Tab/Shift+Tab circularem pelos controles do painel e do detalhe, sem sair para
+  a página. Não há trap quando um `<dialog>` de confirmação está aberto (ele tem
+  o próprio foco).
 - **Detalhe (não modal)**: `role="dialog"` + `aria-labelledby`, **sem**
   `aria-modal` e sem backdrop; foco no painel ao abrir, sem prender. Fecha
   somente por Fechar/Esc para não bloquear a navegação do plugin.
-- **Resposta de enquete (Caixas, não modal)**: `.sys-drawer-direita` com
+- **Resposta de enquete (Caixas, não modal)**: `.sys-drawer-esquerda` com
   `role="dialog"` e `aria-labelledby`, sem `aria-modal`; foco no painel ao
   abrir, retorno ao gatilho ao fechar, Esc fecha só o painel e clique fora não
   fecha.
@@ -614,7 +1305,8 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
 ## 18. Idioma e estilo de código
 
 - **Português do Brasil** nas strings de usuário (`lang/pt_br/`) com espelho em
-  `lang/en/`; prefixos por área (`neuro_`, `pres_`, `proc_`, `info_` etc.).
+  `lang/en/`; prefixos por assunto (`sec_`, `atalho_`, `empty_`, `erro_`,
+  `privacy:`).
 - Comentários em português explicando **o porquê**, especialmente nos pontos que
   já causaram bugs (foco do drawer, cache do requirejs, colisão de chunks,
   `require_once` do config).
@@ -628,9 +1320,12 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
 cd frontend
 npm install                 # primeira vez
 npm run typecheck           # svelte-check
+npm run build               # os cinco modos, em sequência
 npm exec -- vite build --mode caixas
 npm exec -- vite build --mode gestaoservicos
 npm exec -- vite build --mode arquivo
+npm exec -- vite build --mode relatorios
+npm exec -- vite build --mode analises
 ```
 
 - Um `--mode` por execução. O resultado (`amd/build/<secao>.min.js` + `.min.css`)
@@ -670,6 +1365,10 @@ atualização — registrar como pendência visível, não como verificado.
 | Consulta a `mdl_role_capabilities` falha | nesta instalação a coluna é a string `capability`, não `capabilityid` | ajustar a query |
 | Tooltip da sidebar fica atrás do seletor de arquivo no Upload em massa | `::after` sem `z-index`/contexto de empilhamento e conteúdo posterior pinta por cima | dar `z-index` ao tooltip e contexto ao item; conferir contra `input#gs-csv` |
 | Botão Fechar fica ao lado da faixa escura, fora do cabeçalho | cabeçalho em `flex` + `space-between` com o botão como coluna separada | faixa com largura total e Fechar absoluto no canto direito, dentro da faixa, com `z-index` |
+| Coluna criada pelo upgrade nasce anulável e sem default | `XMLDB_NOTNULL` passado como 4º argumento de `xmldb_field` (posição de `unsigned`) | usar `(nome, tipo, precisão, null, XMLDB_NOTNULL, null, default, previous)`; conferir com `get_columns()` |
+| `ddldependencyerror` ao alterar campo | campo participa de índice único | dropar o índice, alterar o campo e recriar o índice |
+| Mesma pessoa em duas tarefas da mesma enquete quebra ao concluir a segunda | a caixa tem uma linha por (enquete, usuário, caixa) e a entrada seria convertida em `arquivamento` duplicado | se já existe a linha `arquivamento`, apagar a `entrada` em vez de atualizar |
+| Enquete concluída some da Caixa de saída do responsável | `concluir_etapa` move a entrada para `arquivamento` e `listar(saida)` filtrava só `caixa = saida` | a saída consulta `caixa IN (saida, arquivamento)` e agrupa uma linha por enquete |
 
 ## 22. Checklist de alteração
 
@@ -678,6 +1377,17 @@ atualização — registrar como pendência visível, não como verificado.
 - [ ] `version.php` elevado com comentário
 - [ ] `php -l` + `npm run typecheck` + bundle rebuildado (§19)
 - [ ] `upgrade.php` + `purge_caches.php` + requirejs (§20)
-- [ ] `caixas::sincronizar_entregas()` reexecutado quando a regra de entrega mudar
+- [ ] Fila de tarefas do tipo validada (análises em ordem, arquivamento único e por último)
+- [ ] Fluxo ponta a ponta exercitado (resposta → etapas → arquivamento) quando a regra mudar
+- [ ] Mapa do fluxo conferido nos quatro lugares (Detalhes da Gestão de serviços,
+  Detalhes da Caixa, Análise e Arquivo): origem + etapas na ordem, responsável,
+  selo (Concluída/Etapa atual/Aguardando), estado vazio, rolagem horizontal —
+  **sem pareceres** e **sem nomes para respondentes na Caixa** (§12)
+- [ ] Lista de Análise mostra a enquete para **todo** responsável por etapa de
+  análise (atual, futura ou já concluída por ele), com “Em análise”/“Analisada” corretos
 - [ ] Páginas e hook de navegação verificados
+- [ ] Drawers conferidos na tela: fechamento por backdrop/Fechar/Esc, camadas
+  independentes (esquerda e direita), Tab preso por `aprisionarFoco` e **retorno
+  de foco ao gatilho** (§12/§17) — inclusive o histórico da Caixa, que volta ao
+  botão "Detalhes" (ou ao painel aberto)
 - [ ] Nenhum CSS-fonte servido cru, nenhum hex solto, nenhum `window.confirm`

@@ -6,11 +6,20 @@
         opcoes,
         selecionados = $bindable([]),
         textoVazio = 'Nenhuma opção disponível.',
+        desabilitado = false,
+        nomes = {},
     }: {
         rotulo: string;
         opcoes: Opcao[];
         selecionados: number[];
         textoVazio?: string;
+        /** Trava a seleção (usado ao editar uma enquete já encaminhada). */
+        desabilitado?: boolean;
+        /**
+         * Nomes já conhecidos por id, usados quando a opção ainda não chegou da API.
+         * Evita mostrar ids crus nas etiquetas ao abrir a edição de um vínculo.
+         */
+        nomes?: Record<number, string>;
     } = $props();
 
     let aberto = $state(false);
@@ -32,14 +41,14 @@
     }
 
     function nomeDe(id: number): string {
-        return opcoes.find((o) => o.id === id)?.nome ?? String(id);
+        return opcoes.find((o) => o.id === id)?.nome ?? nomes[id] ?? String(id);
     }
 </script>
 
 <div class="gs-multi">
     <span class="sys-label">{rotulo}</span>
     <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" aria-haspopup="listbox" aria-expanded={aberto}
-        onclick={() => (aberto = !aberto)}>
+        disabled={desabilitado} onclick={() => (aberto = !aberto)}>
         {selecionados.length} selecionado(s)
     </button>
 
@@ -70,7 +79,7 @@
                 <li class="sys-badge sys-badge-ghost">
                     {nomeDe(id)}
                     <button type="button" class="gs-tag-remover" aria-label={`Remover ${nomeDe(id)}`}
-                        onclick={() => alternar(id)}>×</button>
+                        disabled={desabilitado} onclick={() => alternar(id)}>×</button>
                 </li>
             {/each}
         </ul>

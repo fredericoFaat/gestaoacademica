@@ -1,9 +1,9 @@
 <script lang="ts">
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import DetalhesDrawer from './DetalhesDrawer.svelte';
-    import type { Registro, TipoCadastro } from './types';
+    import type { DadosDetalhe, Registro, TipoCadastro } from './types';
 
     let {
         config,
@@ -13,7 +13,7 @@
         aoSucesso,
         somenteLeitura = false,
         versao = 0,
-        aoDetalheMudar = undefined,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         tipo: TipoCadastro;
@@ -22,7 +22,7 @@
         aoSucesso: (mensagem: string) => void;
         somenteLeitura?: boolean;
         versao?: number;
-        aoDetalheMudar?: (aberto: boolean) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
     const rotulos: Record<TipoCadastro, string> = { grupo: 'Grupo', turma: 'Turma', subturma: 'Subturma' };
@@ -30,22 +30,6 @@
     let registros = $state<Registro[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<Registro | null>(null);
-    // Detalhe somente leitura (§12): o registro aberto e o gatilho para devolver o foco.
-    let emDetalhe = $state<Registro | null>(null);
-    let gatilhoDetalhe: HTMLElement | null = null;
-
-    // Avisa o App quando o detalhe abre ou fecha: enquanto abre, o drawer esquerdo não bloqueia.
-    // O cleanup cobre a saída de tela com o detalhe aberto (troca de aba, editar, fechar o
-    // drawer): sem ele o flag detalheAberto ficaria preso em true (§12).
-    $effect(() => {
-        const aberto = emDetalhe !== null;
-        aoDetalheMudar?.(aberto);
-        return () => {
-            if (aberto) {
-                aoDetalheMudar?.(false);
-            }
-        };
-    });
 
     // Geração da última busca: resposta de uma busca antiga não sobrescreve a mais recente.
     let geracao = 0;
@@ -78,23 +62,6 @@
         }
     }
 
-    /** Baixa os cadastros do tipo ativo como CSV, no mesmo formato da importação. */
-    async function exportarCsv(): Promise<void> {
-        const resposta = await operationApi<{ csv: string }>(config.apiUrl, config.sesskey, 'exportar', { tipo });
-        if (!resposta.ok) {
-            aoErro(resposta.error);
-            return;
-        }
-        const blob = new Blob([resposta.csv], { type: 'text/csv;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `${tipo}s.csv`;
-        link.click();
-        URL.revokeObjectURL(url);
-    }
-
-
     // Recarrega ao montar, ao trocar de tipo e sempre que 'versao' muda (salvar, editar ou excluir).
     $effect(() => {
         void tipo;
@@ -104,11 +71,7 @@
 </script>
 
 <div aria-busy={carregando}>
-    <div class="gs-barra">
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarCsv} disabled={carregando}>
-            Exportar CSV
-        </button>
-    </div>
+    <BotaoExportar {config} entidade={tipo} {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if registros.length === 0}
@@ -136,7 +99,7 @@
                                     Editar<span class="sr-only"> {registro.name}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
-                                    onclick={(e) => { gatilhoDetalhe = e.currentTarget as HTMLElement; emDetalhe = registro; }}>
+                                    onclick={(e) => aoDetalhar({ tipo, registro }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {registro.name}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
@@ -152,11 +115,6 @@
     {/if}
 </div>
 
-{#if emDetalhe}
-    <DetalhesDrawer {config} {tipo} registro={emDetalhe}
-        aoFechar={() => { emDetalhe = null; gatilhoDetalhe?.focus(); }} />
-{/if}
-
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
     titulo="Excluir cadastro"
@@ -166,10 +124,3 @@
     aoCancelar={() => (paraExcluir = null)}
 />
 
-<style>
-    .gs-barra {
-        display: flex;
-        justify-content: flex-end;
-        margin-bottom: 0.5rem;
-    }
-</style>

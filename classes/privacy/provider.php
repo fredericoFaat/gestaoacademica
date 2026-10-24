@@ -53,7 +53,47 @@ class provider implements
         'local_gestaoacademica_setor',
         'local_gestaoacademica_cargo',
         'local_gestaoacademica_vinculo',
+        'local_gestaoacademica_quadro',
+        'local_gestaoacademica_especialidade',
+        'local_gestaoacademica_competencia_tipo',
+        'local_gestaoacademica_competencia',
+        'local_gestaoacademica_perfil',
+        'local_gestaoacademica_funcao_operacional',
+        'local_gestaoacademica_contexto_emprego',
+        'local_gestaoacademica_unidade_curricular_tipo',
+        'local_gestaoacademica_unidade_curricular',
+        'local_gestaoacademica_unidade_curricular_ementa',
+        'local_gestaoacademica_unidade_curricular_elemento',
+        'local_gestaoacademica_curriculo_modulo_tipo',
+        'local_gestaoacademica_curriculo_periodo_tipo',
+        'local_gestaoacademica_curriculo',
+        'local_gestaoacademica_curriculo_vinculo',
+        'local_gestaoacademica_curriculo_avaliacao_tipo',
+        'local_gestaoacademica_curriculo_avaliacao',
+        'local_gestaoacademica_projeto_pedagogico',
+        'local_gestaoacademica_curso_tipo',
+        'local_gestaoacademica_curso',
         'local_gestaoacademica_movimento',
+        'local_gestaoacademica_enquete_tarefa',
+        'local_gestaoacademica_enquete_etapa',
+    ];
+
+    /**
+     * Tabelas com a coluna userid (o usuário dono do registro).
+     *
+     * A trilha de auditoria entra aqui porque guarda quem executou cada gravação.
+     * Manter a lista em um só lugar evita que uma rotina de exclusão esqueça uma
+     * tabela — foi assim que o parecer ficou de fora da exclusão em massa.
+     */
+    private const TABELAS_COM_USERID = [
+        'local_gestaoacademica_caixa',
+        'local_gestaoacademica_movimento',
+        'local_gestaoacademica_resposta',
+        'local_gestaoacademica_vinculo',
+        'local_gestaoacademica_parecer',
+        'local_gestaoacademica_auditoria',
+        'local_gestaoacademica_enquete_tarefa',
+        'local_gestaoacademica_enquete_etapa',
     ];
 
     /** Tabelas com listas JSON de ids de usuários. */
@@ -61,7 +101,6 @@ class provider implements
         'local_gestaoacademica_grupo' => ['userids'],
         'local_gestaoacademica_turma' => ['userids'],
         'local_gestaoacademica_subturma' => ['userids'],
-        'local_gestaoacademica_enquete_tipo' => ['analistaids', 'arquivistaids'],
     ];
 
     /**
@@ -104,11 +143,33 @@ class provider implements
         $collection->add_database_table(
             'local_gestaoacademica_enquete_tipo',
             [
-                'analistaids' => 'privacy:metadata:local_gestaoacademica:analistaids',
-                'arquivistaids' => 'privacy:metadata:local_gestaoacademica:arquivistaids',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_enquete_tipo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_enquete_tarefa',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'tipo' => 'privacy:metadata:local_gestaoacademica:tipotarefa',
+                'ordem' => 'privacy:metadata:local_gestaoacademica:ordem',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_enquete_tarefa'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_enquete_etapa',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'tipo' => 'privacy:metadata:local_gestaoacademica:tipotarefa',
+                'ordem' => 'privacy:metadata:local_gestaoacademica:ordem',
+                'situacao' => 'privacy:metadata:local_gestaoacademica:situacao',
+                'timeconcluida' => 'privacy:metadata:local_gestaoacademica:timeconcluida',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_enquete_etapa'
         );
 
         $collection->add_database_table(
@@ -156,12 +217,198 @@ class provider implements
         );
 
         $collection->add_database_table(
+            'local_gestaoacademica_quadro',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_quadro'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_especialidade',
+            [
+                'quadroids' => 'privacy:metadata:local_gestaoacademica:quadroids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_especialidade'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_competencia_tipo',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_competencia_tipo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_competencia',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_competencia'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_perfil',
+            [
+                'competenciaids' => 'privacy:metadata:local_gestaoacademica:competenciaids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_perfil'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_funcao_operacional',
+            [
+                'especialidadeids' => 'privacy:metadata:local_gestaoacademica:especialidadeids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_funcao_operacional'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_contexto_emprego',
+            [
+                'funcaoids' => 'privacy:metadata:local_gestaoacademica:funcaoids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_contexto_emprego'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_unidade_curricular_tipo',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_unidade_curricular_tipo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_unidade_curricular',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_unidade_curricular'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_unidade_curricular_ementa',
+            [
+                'unidadecurricularids' => 'privacy:metadata:local_gestaoacademica:unidadecurricularids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_unidade_curricular_ementa'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_unidade_curricular_elemento',
+            [
+                'ementaids' => 'privacy:metadata:local_gestaoacademica:ementaids',
+                'competenciaids' => 'privacy:metadata:local_gestaoacademica:competenciaids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_unidade_curricular_elemento'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_curriculo_modulo_tipo',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_curriculo_modulo_tipo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_curriculo_periodo_tipo',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_curriculo_periodo_tipo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_curriculo',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_curriculo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_curriculo_vinculo',
+            [
+                'courseids' => 'privacy:metadata:local_gestaoacademica:courseids',
+                'prerequisitoids' => 'privacy:metadata:local_gestaoacademica:prerequisitoids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_curriculo_vinculo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_curriculo_avaliacao_tipo',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_curriculo_avaliacao_tipo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_curriculo_avaliacao',
+            [
+                'unidadecurricularids' => 'privacy:metadata:local_gestaoacademica:unidadecurricularids',
+                'avaliacaotipoids' => 'privacy:metadata:local_gestaoacademica:avaliacaotipoids',
+                'quizids' => 'privacy:metadata:local_gestaoacademica:quizids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_curriculo_avaliacao'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_projeto_pedagogico',
+            [
+                'curriculoids' => 'privacy:metadata:local_gestaoacademica:curriculoids',
+                'perfilids' => 'privacy:metadata:local_gestaoacademica:perfilids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_projeto_pedagogico'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_curso_tipo',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_curso_tipo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_curso',
+            [
+                'projetoids' => 'privacy:metadata:local_gestaoacademica:projetoids',
+                'turmaids' => 'privacy:metadata:local_gestaoacademica:turmaids',
+                'especialidadeids' => 'privacy:metadata:local_gestaoacademica:especialidadeids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_curso'
+        );
+
+        $collection->add_database_table(
             'local_gestaoacademica_caixa',
             [
                 'userid' => 'privacy:metadata:local_gestaoacademica:userid',
                 'caixa' => 'privacy:metadata:local_gestaoacademica:caixa',
             ],
             'privacy:metadata:local_gestaoacademica_caixa'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_parecer',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'parecer' => 'privacy:metadata:local_gestaoacademica:parecer',
+            ],
+            'privacy:metadata:local_gestaoacademica_parecer'
         );
 
         $collection->add_database_table(
@@ -182,6 +429,19 @@ class provider implements
                 'respostas' => 'privacy:metadata:local_gestaoacademica:respostas',
             ],
             'privacy:metadata:local_gestaoacademica_resposta'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_auditoria',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'action' => 'privacy:metadata:local_gestaoacademica:action',
+                'entity' => 'privacy:metadata:local_gestaoacademica:entity',
+                'itemid' => 'privacy:metadata:local_gestaoacademica:itemid',
+                'description' => 'privacy:metadata:local_gestaoacademica:description',
+                'timecreated' => 'privacy:metadata:local_gestaoacademica:timecreated',
+            ],
+            'privacy:metadata:local_gestaoacademica_auditoria'
         );
 
         return $collection;
@@ -213,8 +473,7 @@ class provider implements
             return;
         }
 
-        foreach (['local_gestaoacademica_caixa', 'local_gestaoacademica_movimento',
-                'local_gestaoacademica_resposta', 'local_gestaoacademica_vinculo'] as $tabela) {
+        foreach (self::TABELAS_COM_USERID as $tabela) {
             $userlist->add_from_sql('userid', "SELECT userid FROM {{$tabela}}", []);
         }
 
@@ -365,25 +624,6 @@ class provider implements
             );
         }
 
-        // Tipos de enquete em que o usuário é analista ou arquivista.
-        $analista = self::registros_com_usuario_em_json('local_gestaoacademica_enquete_tipo', 'analistaids', $userid);
-        $arquivista = self::registros_com_usuario_em_json('local_gestaoacademica_enquete_tipo', 'arquivistaids', $userid);
-        if ($analista || $arquivista) {
-            $escritor->export_data(
-                [$plugin, get_string('privacy:export:tipos_enquete', 'local_gestaoacademica')],
-                (object) [
-                    'analista' => array_map(static fn($registro): object => (object) [
-                        'nome' => $registro->name,
-                        'codigo' => $registro->code,
-                    ], $analista),
-                    'arquivista' => array_map(static fn($registro): object => (object) [
-                        'nome' => $registro->name,
-                        'codigo' => $registro->code,
-                    ], $arquivista),
-                ]
-            );
-        }
-
         // Registros criados ou alterados pelo usuário (apenas tabela e id).
         $alterados = [];
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
@@ -395,6 +635,66 @@ class provider implements
             $escritor->export_data(
                 [$plugin, get_string('privacy:export:registros_alterados', 'local_gestaoacademica')],
                 (object) ['registros' => $alterados]
+            );
+        }
+
+        // Tarefas do fluxo em que o usuário é responsável: no tipo (modelo) e na
+        // etapa da enquete (snapshot), com o andamento.
+        $tarefas = $DB->get_records('local_gestaoacademica_enquete_tarefa', ['userid' => $userid], 'ordem ASC, id ASC');
+        if ($tarefas) {
+            $dados = [];
+            foreach ($tarefas as $tarefa) {
+                $dados[] = (object) [
+                    'tipo' => $tarefa->tipo,
+                    'ordem' => (int) $tarefa->ordem,
+                    'local' => 'tipo de enquete #' . (int) $tarefa->tipoid,
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:tarefas', 'local_gestaoacademica')],
+                (object) ['tarefas' => $dados]
+            );
+        }
+        $etapas = $DB->get_records('local_gestaoacademica_enquete_etapa', ['userid' => $userid], 'enqueteid, ordem');
+        if ($etapas) {
+            $dados = [];
+            foreach ($etapas as $etapa) {
+                $dados[] = (object) [
+                    'enquete' => '#' . (int) $etapa->enqueteid,
+                    'tipo' => $etapa->tipo,
+                    'ordem' => (int) $etapa->ordem,
+                    'situacao' => $etapa->situacao,
+                    'concluida_em' => (int) $etapa->timeconcluida
+                        ? transform::datetime($etapa->timeconcluida)
+                        : null,
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:etapas', 'local_gestaoacademica')],
+                (object) ['etapas' => $dados]
+            );
+        }
+
+        // Trilha de auditoria do próprio usuário. O payload gravado (dados) não é
+        // exportado porque guarda ids de terceiros; a ação em si é o dado do usuário.
+        $auditorias = $DB->get_records(
+            'local_gestaoacademica_auditoria',
+            ['userid' => $userid],
+            'timecreated DESC, id DESC'
+        );
+        if ($auditorias) {
+            $dados = [];
+            foreach ($auditorias as $auditoria) {
+                $dados[] = (object) [
+                    'acao' => $auditoria->action,
+                    'registro' => $auditoria->entity . ' #' . (int) $auditoria->itemid,
+                    'descricao' => $auditoria->description,
+                    'criado_em' => transform::datetime($auditoria->timecreated),
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:auditoria', 'local_gestaoacademica')],
+                (object) ['auditoria' => $dados]
             );
         }
     }
@@ -415,10 +715,11 @@ class provider implements
             return;
         }
 
-        $DB->delete_records('local_gestaoacademica_caixa');
-        $DB->delete_records('local_gestaoacademica_movimento');
-        $DB->delete_records('local_gestaoacademica_resposta');
-        $DB->delete_records('local_gestaoacademica_vinculo');
+        // Inclui parecer e auditoria: as duas guardam userid e já eram apagadas
+        // na exclusão por usuário — a exclusão em massa precisa fazer o mesmo.
+        foreach (self::TABELAS_COM_USERID as $tabela) {
+            $DB->delete_records($tabela);
+        }
 
         foreach (self::CAMPOS_JSON_USUARIOS as $tabela => $campos) {
             foreach ($campos as $campo) {
@@ -465,10 +766,9 @@ class provider implements
     private static function apagar_usuario(int $userid): void {
         global $DB;
 
-        $DB->delete_records('local_gestaoacademica_caixa', ['userid' => $userid]);
-        $DB->delete_records('local_gestaoacademica_movimento', ['userid' => $userid]);
-        $DB->delete_records('local_gestaoacademica_resposta', ['userid' => $userid]);
-        $DB->delete_records('local_gestaoacademica_vinculo', ['userid' => $userid]);
+        foreach (self::TABELAS_COM_USERID as $tabela) {
+            $DB->delete_records($tabela, ['userid' => $userid]);
+        }
 
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
             $DB->set_field($tabela, 'usermodified', 0, ['usermodified' => $userid]);
@@ -490,8 +790,7 @@ class provider implements
     private static function usuario_tem_dados(int $userid): bool {
         global $DB;
 
-        foreach (['local_gestaoacademica_caixa', 'local_gestaoacademica_movimento',
-                'local_gestaoacademica_resposta', 'local_gestaoacademica_vinculo'] as $tabela) {
+        foreach (self::TABELAS_COM_USERID as $tabela) {
             if ($DB->record_exists($tabela, ['userid' => $userid])) {
                 return true;
             }

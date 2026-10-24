@@ -4,3 +4,12 @@ body[id^="page-local-gestaoacademica"] #page-header h1,
 body[id^="page-local-gestaoacademica"] #page-header h2 {
     display: none;
 }
+
+/* O Boost limita o conteúdo do layout standard a $course-content-maxwidth
+   (830px). As telas do plugin usam grades, tabelas e painéis largos, então
+   liberamos toda a largura útil apenas nas páginas do plugin. */
+@media (min-width: 768px) {
+    body[id^="page-local-gestaoacademica"] #page.drawers .main-inner {
+        max-width: 100%;
+    }
+}

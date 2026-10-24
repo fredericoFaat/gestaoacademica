@@ -17,6 +17,9 @@
 /**
  * Upgrade steps do plugin gestaoacademica.
  *
+ * O db/install.xml é a fonte única do schema. O histórico de migrações e
+ * backfills foi removido; cada mudança nova de schema começa em um passo aqui.
+ *
  * @package    local_gestaoacademica
  * @copyright  2026
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -34,118 +37,236 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     global $DB;
     $dbman = $DB->get_manager();
 
-    if ($oldversion < 2026102202) {
-        // O install.xml é a fonte única do schema: cria só o que ainda não existe.
-        $xmlfile = __DIR__ . '/install.xml';
-        $tabelas = ['local_gestaoacademica_grupo', 'local_gestaoacademica_turma', 'local_gestaoacademica_subturma'];
-        foreach ($tabelas as $nome) {
-            $tabela = new \xmldb_table($nome);
-            if ($dbman->table_exists($tabela)) {
-                continue;
+    if ($oldversion < 2026102560) {
+        // Informe: mesma fila de tarefas e mesmas caixas da enquete, com modalidade
+        // própria e descrição. Os registros existentes continuam como enquete.
+        $tabelaTipo = new \xmldb_table('local_gestaoacademica_enquete_tipo');
+        $campoTipo = new \xmldb_field('modalidade', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'enquete');
+        if (!$dbman->field_exists($tabelaTipo, $campoTipo)) {
+            $dbman->add_field($tabelaTipo, $campoTipo);
+        }
+
+        $tabelaEnquete = new \xmldb_table('local_gestaoacademica_enquete');
+        $campoModalidade = new \xmldb_field('modalidade', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'enquete');
+        if (!$dbman->field_exists($tabelaEnquete, $campoModalidade)) {
+            $dbman->add_field($tabelaEnquete, $campoModalidade);
+        }
+        $campoDescricao = new \xmldb_field('description', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        if (!$dbman->field_exists($tabelaEnquete, $campoDescricao)) {
+            $dbman->add_field($tabelaEnquete, $campoDescricao);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102560, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102562) {
+        // Especialidades: quadro (nome/código/descrição) e especialidade ligada a
+        // um ou mais quadros. O install.xml continua sendo a fonte do schema; o
+        // passo cria só as duas tabelas novas, sem tocar nas existentes.
+        $tabelaQuadro = new \xmldb_table('local_gestaoacademica_quadro');
+        if (!$dbman->table_exists($tabelaQuadro)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_quadro');
+        }
+        $tabelaEspecialidade = new \xmldb_table('local_gestaoacademica_especialidade');
+        if (!$dbman->table_exists($tabelaEspecialidade)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_especialidade');
+        }
+
+        upgrade_plugin_savepoint(true, 2026102562, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102563) {
+        // Gestão pedagógica: tipo de competência (TCMP) e competência (COMP)
+        // ligada a um tipo. Só cria as tabelas novas; o install.xml segue como
+        // fonte do schema.
+        $tabelaTipoCompetencia = new \xmldb_table('local_gestaoacademica_competencia_tipo');
+        if (!$dbman->table_exists($tabelaTipoCompetencia)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_competencia_tipo');
+        }
+        $tabelaCompetencia = new \xmldb_table('local_gestaoacademica_competencia');
+        if (!$dbman->table_exists($tabelaCompetencia)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_competencia');
+        }
+
+        upgrade_plugin_savepoint(true, 2026102563, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102564) {
+        // Gestão pedagógica: perfil (PEFL) com a lista JSON das competências
+        // escolhidas no multiselect. Só cria a tabela nova; o install.xml
+        // continua sendo a fonte do schema.
+        $tabelaPerfil = new \xmldb_table('local_gestaoacademica_perfil');
+        if (!$dbman->table_exists($tabelaPerfil)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_perfil');
+        }
+
+        upgrade_plugin_savepoint(true, 2026102564, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102565) {
+        // Gestão pedagógica: função operacional (FOOP) com especialidades em JSON
+        // e contexto de emprego (CXEP) com funções em JSON. Só cria as tabelas
+        // novas; o install.xml continua sendo a fonte do schema.
+        $tabelaFuncao = new \xmldb_table('local_gestaoacademica_funcao_operacional');
+        if (!$dbman->table_exists($tabelaFuncao)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_funcao_operacional');
+        }
+        $tabelaContexto = new \xmldb_table('local_gestaoacademica_contexto_emprego');
+        if (!$dbman->table_exists($tabelaContexto)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_contexto_emprego');
+        }
+
+        upgrade_plugin_savepoint(true, 2026102565, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102566) {
+        // Gestão pedagógica: tipo de unidade curricular (TUCR), unidade
+        // curricular (UCLR), ementa (EMTA) e elemento curricular (ELCR), com
+        // as listas JSON de vínculos. O install.xml segue como fonte do schema.
+        foreach ([
+            'local_gestaoacademica_unidade_curricular_tipo',
+            'local_gestaoacademica_unidade_curricular',
+            'local_gestaoacademica_unidade_curricular_ementa',
+            'local_gestaoacademica_unidade_curricular_elemento',
+        ] as $tabelaCurriculo) {
+            $tabela = new \xmldb_table($tabelaCurriculo);
+            if (!$dbman->table_exists($tabela)) {
+                $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', $tabelaCurriculo);
             }
-            // Cria a tabela a partir do install.xml via create_table do XMLDB.
-            $xmldb = new \xmldb_file($xmlfile);
-            $xmldb->loadXMLStructure();
-            $structure = $xmldb->getStructure();
-            $definicao = $structure->getTable($nome);
-            $dbman->create_table($definicao);
         }
 
-        upgrade_plugin_savepoint(true, 2026102202, 'local', 'gestaoacademica');
+        upgrade_plugin_savepoint(true, 2026102566, 'local', 'gestaoacademica');
     }
 
-    if ($oldversion < 2026102203) {
-        // Tabelas de enquete: mesmo padrão incremental, criadas só se ainda não existirem.
-        $xmlfile = __DIR__ . '/install.xml';
-        $tabelas = [
-            'local_gestaoacademica_enquete_tipo',
-            'local_gestaoacademica_enquete_modelo',
-            'local_gestaoacademica_enquete',
-        ];
-        foreach ($tabelas as $nome) {
-            if ($dbman->table_exists(new \xmldb_table($nome))) {
-                continue;
+    if ($oldversion < 2026102567) {
+        // Gestão pedagógica: currículo (CCLO) com tipo de módulo (TMOD), tipo de
+        // período (TPER), vínculos por unidade curricular, pré-requisitos e
+        // avaliações (TAVA/AAPR). Só cria as tabelas novas; o install.xml
+        // continua sendo a fonte do schema.
+        foreach ([
+            'local_gestaoacademica_curriculo_modulo_tipo',
+            'local_gestaoacademica_curriculo_periodo_tipo',
+            'local_gestaoacademica_curriculo',
+            'local_gestaoacademica_curriculo_vinculo',
+            'local_gestaoacademica_curriculo_avaliacao_tipo',
+            'local_gestaoacademica_curriculo_avaliacao',
+        ] as $tabelaCurriculoNovo) {
+            $tabela = new \xmldb_table($tabelaCurriculoNovo);
+            if (!$dbman->table_exists($tabela)) {
+                $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', $tabelaCurriculoNovo);
             }
-            $xmldb = new \xmldb_file($xmlfile);
-            $xmldb->loadXMLStructure();
-            $dbman->create_table($xmldb->getStructure()->getTable($nome));
         }
 
-        upgrade_plugin_savepoint(true, 2026102203, 'local', 'gestaoacademica');
+        upgrade_plugin_savepoint(true, 2026102567, 'local', 'gestaoacademica');
     }
 
-    if ($oldversion < 2026102204) {
-        // Estrutura organizacional: cria só as tabelas que ainda não existem.
-        $xmlfile = __DIR__ . '/install.xml';
-        $tabelas = [
-            'local_gestaoacademica_setor',
-            'local_gestaoacademica_cargo',
-            'local_gestaoacademica_vinculo',
-        ];
-        foreach ($tabelas as $nome) {
-            if ($dbman->table_exists(new \xmldb_table($nome))) {
-                continue;
+    if ($oldversion < 2026102568) {
+        // Gestão pedagógica: atalho "Novo projeto pedagógico" com o projeto
+        // (PPCS), os currículos e os perfis de egresso em JSON. Só cria a tabela
+        // nova; o install.xml continua sendo a fonte do schema.
+        $tabelaProjeto = new \xmldb_table('local_gestaoacademica_projeto_pedagogico');
+        if (!$dbman->table_exists($tabelaProjeto)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_projeto_pedagogico');
+        }
+
+        upgrade_plugin_savepoint(true, 2026102568, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102569) {
+        // Gestão pedagógica: atalho "Novo curso acadêmico" com o tipo de curso
+        // (TCSO) e o curso (CRSO) que vincula projeto pedagógico, turma e
+        // especialidade em JSON. O install.xml segue como fonte do schema.
+        foreach ([
+            'local_gestaoacademica_curso_tipo',
+            'local_gestaoacademica_curso',
+        ] as $tabelaCurso) {
+            $tabela = new \xmldb_table($tabelaCurso);
+            if (!$dbman->table_exists($tabela)) {
+                $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', $tabelaCurso);
             }
-            $xmldb = new \xmldb_file($xmlfile);
-            $xmldb->loadXMLStructure();
-            $dbman->create_table($xmldb->getStructure()->getTable($nome));
         }
 
-        upgrade_plugin_savepoint(true, 2026102204, 'local', 'gestaoacademica');
+        upgrade_plugin_savepoint(true, 2026102569, 'local', 'gestaoacademica');
     }
 
-    if ($oldversion < 2026102205) {
-        // O cargo do tipo de enquete passou de texto (cargo) para o id da estrutura (cargoid).
-        // A tabela só é recriada se estiver vazia: tipos já salvos não são apagados.
-        $tabela = new \xmldb_table('local_gestaoacademica_enquete_tipo');
-        if ($dbman->table_exists($tabela) && !$DB->count_records('local_gestaoacademica_enquete_tipo')) {
-            $dbman->drop_table($tabela);
-            $xmldb = new \xmldb_file(__DIR__ . '/install.xml');
-            $xmldb->loadXMLStructure();
-            $dbman->create_table($xmldb->getStructure()->getTable('local_gestaoacademica_enquete_tipo'));
-        }
-
-        upgrade_plugin_savepoint(true, 2026102205, 'local', 'gestaoacademica');
-    }
-
-    if ($oldversion < 2026102206) {
-        // Caixas de enquete: cria só as tabelas que ainda não existem.
-        $xmlfile = __DIR__ . '/install.xml';
-        foreach (['local_gestaoacademica_caixa', 'local_gestaoacademica_movimento', 'local_gestaoacademica_resposta'] as $nome) {
-            if ($dbman->table_exists(new \xmldb_table($nome))) {
-                continue;
+    if ($oldversion < 2026102570) {
+        // Gestão pedagógica: data de início obrigatória no currículo (CCLO).
+        // Campos novos seguem (nome, tipo, precisão, unsigned, notnull,
+        // sequence, default, previous); o install.xml continua sendo a fonte
+        // do schema.
+        $tabelaCurriculoData = new \xmldb_table('local_gestaoacademica_curriculo');
+        if ($dbman->table_exists($tabelaCurriculoData)) {
+            $campoDataInicio = new \xmldb_field(
+                'datainicio',
+                XMLDB_TYPE_INTEGER,
+                '10',
+                null,
+                XMLDB_NOTNULL,
+                null,
+                '0',
+                'description'
+            );
+            if (!$dbman->field_exists($tabelaCurriculoData, $campoDataInicio)) {
+                $dbman->add_field($tabelaCurriculoData, $campoDataInicio);
             }
-            $xmldb = new \xmldb_file($xmlfile);
-            $xmldb->loadXMLStructure();
-            $dbman->create_table($xmldb->getStructure()->getTable($nome));
         }
 
-        upgrade_plugin_savepoint(true, 2026102206, 'local', 'gestaoacademica');
+        upgrade_plugin_savepoint(true, 2026102570, 'local', 'gestaoacademica');
     }
 
-    if ($oldversion < 2026102207) {
-        // Enquetes criadas antes das tabelas de caixa não tinham entrega. Reentrega
-        // de forma idempotente: quem já tem caixa não é tocado (AGENTS.md §11).
-        \local_gestaoacademica\local\servicos\caixas::sincronizar_entregas();
+    if ($oldversion < 2026102571) {
+        // Gestão pedagógica: o pré-requisito é da unidade curricular vinculada ao
+        // currículo, não do currículo. O campo passa para o vínculo e sai do
+        // currículo; o install.xml continua sendo a fonte do schema.
+        $tabelaVinculoPrereq = new \xmldb_table('local_gestaoacademica_curriculo_vinculo');
+        if ($dbman->table_exists($tabelaVinculoPrereq)) {
+            $campoPrereq = new \xmldb_field(
+                'prerequisitoids',
+                XMLDB_TYPE_TEXT,
+                null,
+                null,
+                null,
+                null,
+                null,
+                'courseids'
+            );
+            if (!$dbman->field_exists($tabelaVinculoPrereq, $campoPrereq)) {
+                $dbman->add_field($tabelaVinculoPrereq, $campoPrereq);
+            }
+        }
 
-        upgrade_plugin_savepoint(true, 2026102207, 'local', 'gestaoacademica');
+        $tabelaCurriculoPrereq = new \xmldb_table('local_gestaoacademica_curriculo');
+        if ($dbman->table_exists($tabelaCurriculoPrereq)) {
+            $campoPrereqAntigo = new \xmldb_field('prerequisitoids', XMLDB_TYPE_TEXT);
+            if ($dbman->field_exists($tabelaCurriculoPrereq, $campoPrereqAntigo)) {
+                $dbman->drop_field($tabelaCurriculoPrereq, $campoPrereqAntigo);
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026102571, 'local', 'gestaoacademica');
     }
 
-    if ($oldversion < 2026102208) {
-        // Janela de resposta validada na listagem (situacao/disponivel) e recusa
-        // específica antes da abertura. Sem mudança de schema.
-        upgrade_plugin_savepoint(true, 2026102208, 'local', 'gestaoacademica');
-    }
+    if ($oldversion < 2026102572) {
+        // Gestão pedagógica: o curso acadêmico passa a escolher o tipo de curso
+        // (TCSO). O install.xml continua sendo a fonte do schema.
+        $tabelaCursoTipo = new \xmldb_table('local_gestaoacademica_curso');
+        if ($dbman->table_exists($tabelaCursoTipo)) {
+            $campoTipoCurso = new \xmldb_field(
+                'tipoid',
+                XMLDB_TYPE_INTEGER,
+                '10',
+                null,
+                XMLDB_NOTNULL,
+                null,
+                '0',
+                'description'
+            );
+            if (!$dbman->field_exists($tabelaCursoTipo, $campoTipoCurso)) {
+                $dbman->add_field($tabelaCursoTipo, $campoTipoCurso);
+            }
+        }
 
-    if ($oldversion < 2026102209) {
-        // Esc em camadas e reset de detalheAberto ao fechar o drawer. Só frontend.
-        upgrade_plugin_savepoint(true, 2026102209, 'local', 'gestaoacademica');
-    }
-
-    if ($oldversion < 2026102210) {
-        // CSV com ; na leitura e na exportação; provider de privacidade (metadados).
-        // Sem mudança de schema.
-        upgrade_plugin_savepoint(true, 2026102210, 'local', 'gestaoacademica');
+        upgrade_plugin_savepoint(true, 2026102572, 'local', 'gestaoacademica');
     }
 
     return true;

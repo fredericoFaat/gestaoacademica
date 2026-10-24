@@ -1,0 +1,687 @@
+<script lang="ts">
+    import { onMount, untrack } from 'svelte';
+    import { operationApi } from '../lib/api';
+    import type { ConfigApp } from '../lib/mount';
+    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import MultiSelect from '../gestaoservicos/MultiSelect.svelte';
+    import type { Opcao } from '../gestaoservicos/types';
+    import type {
+        Curriculo,
+        CursoMoodle,
+        EntidadeCurriculo,
+        QuizMoodle,
+        RegistroCurriculo,
+        TipoAvaliacaoCurriculo,
+        TipoModuloCurriculo,
+        TipoPeriodoCurriculo,
+        UnidadeCurricular,
+        VinculoCurriculo,
+    } from './types';
+
+    let {
+        config,
+        entidade,
+        registro = null,
+        aoSalvo,
+        aoCancelar,
+    }: {
+        config: ConfigApp;
+        entidade: EntidadeCurriculo;
+        /** Registro em edição; nulo cria um novo. */
+        registro?: RegistroCurriculo | Curriculo | null;
+        aoSalvo: (mensagem: string) => void;
+        aoCancelar?: () => void;
+    } = $props();
+
+    const PREFIXO: Record<string, string> = {
+        modulo: 'TMOD',
+        periodo: 'TPER',
+        curriculo: 'CCLO',
+        avaliacao_tipo: 'TAVA',
+        avaliacao: 'AAPR',
+    };
+    const ROTULO: Record<EntidadeCurriculo, string> = {
+        modulo: 'Tipo de módulo',
+        periodo: 'Tipo de período',
+        curriculo: 'Currículo',
+        vinculo: 'Vínculos do currículo',
+        prerequisito: 'Pré-requisitos do currículo',
+        avaliacao_tipo: 'Tipo de avaliação',
+        avaliacao: 'Avaliação',
+    };
+    const ARTIGO: Record<EntidadeCurriculo, string> = {
+        modulo: 'o tipo de módulo',
+        periodo: 'o tipo de período',
+        curriculo: 'o currículo',
+        vinculo: 'os vínculos do currículo',
+        prerequisito: 'os pré-requisitos do currículo',
+        avaliacao_tipo: 'o tipo de avaliação',
+        avaliacao: 'a avaliação',
+    };
+
+    /** Linha do editor de vínculos; `chave` só identifica a linha na tela. */
+    type LinhaVinculo = {
+        chave: number;
+        id?: number;
+        unidadecurricularid: number;
+        cargahoraria: string;
+        modulotipoid: number;
+        periodotipoid: number;
+        courseids: number[];
+    };
+
+    let nome = $state('');
+    let codigo = $state('');
+    let descricao = $state('');
+    let datainicio = $state('');
+    let curriculoid = $state(0);
+    let vinculoid = $state(0);
+    let prerequisitoids = $state<number[]>([]);
+    let unidadecurricularids = $state<number[]>([]);
+    let avaliacaotipoids = $state<number[]>([]);
+    let quizids = $state<number[]>([]);
+
+    let modulos = $state<TipoModuloCurriculo[]>([]);
+    let periodos = $state<TipoPeriodoCurriculo[]>([]);
+    let curriculos = $state<Curriculo[]>([]);
+    let vinculos = $state<VinculoCurriculo[]>([]);
+    let avaliacaotipos = $state<TipoAvaliacaoCurriculo[]>([]);
+    let unidades = $state<UnidadeCurricular[]>([]);
+    let cursos = $state<CursoMoodle[]>([]);
+    let quizzes = $state<QuizMoodle[]>([]);
+
+    let carregando = $state(true);
+    let erro = $state('');
+    let salvando = $state(false);
+    let confirmar = $state(false);
+    let linhas = $state<LinhaVinculo[]>([]);
+    let proximaChave = 1;
+    let geracaoQuizzes = 0;
+
+    let ehSimples = $derived(
+        entidade === 'modulo' || entidade === 'periodo' || entidade === 'curriculo' || entidade === 'avaliacao_tipo',
+    );
+    let ehCurriculo = $derived(entidade === 'curriculo');
+    let ehVinculo = $derived(entidade === 'vinculo');
+    let ehPrerequisito = $derived(entidade === 'prerequisito');
+    let ehAvaliacao = $derived(entidade === 'avaliacao');
+    // O pré-requisito é da unidade curricular vinculada: o registro chega como vínculo.
+    let editando = $derived(
+        registro !== null && (registro.entidade === entidade || (ehPrerequisito && registro.entidade === 'vinculo')),
+    );
+
+    let opcoesUnidades = $derived<Opcao[]>(
+        unidades.map((unidade) => ({ id: unidade.id, nome: `${unidade.name} · ${unidade.code}` })),
+    );
+    let opcoesCursos = $derived<Opcao[]>(
+        cursos.map((curso) => ({ id: curso.id, nome: `${curso.name} · ${curso.code}` })),
+    );
+    let opcoesAvaliacaoTipos = $derived<Opcao[]>(
+        avaliacaotipos.map((tipo) => ({ id: tipo.id, nome: `${tipo.name} · ${tipo.code}` })),
+    );
+    let opcoesQuizzes = $derived<Opcao[]>(
+        quizzes.map((quiz) => ({ id: quiz.id, nome: `${quiz.cursonome} · ${quiz.name}` })),
+    );
+    // No passo dos pré-requisitos, as unidades vêm dos vínculos do currículo escolhido.
+    let vinculosDoCurriculo = $derived(vinculos.filter((vinculo) => vinculo.curriculoid === curriculoid));
+    let opcoesPrerequisitos = $derived<Opcao[]>(
+        vinculosDoCurriculo
+            .filter((vinculo) => vinculo.id !== vinculoid)
+            .map((vinculo) => ({ id: vinculo.unidadecurricularid, nome: vinculo.unidadecurricularnome })),
+    );
+
+    // Sem a base da etapa não há como cadastrar o próximo nível do currículo.
+    let semBase = $derived(
+        (ehVinculo && (curriculos.length === 0 || unidades.length === 0 || modulos.length === 0 || periodos.length === 0))
+        || (ehPrerequisito && (curriculos.length === 0 || vinculos.length === 0))
+        || (ehAvaliacao && (unidades.length === 0 || avaliacaotipos.length === 0)),
+    );
+
+    /** Converte o timestamp do registro para o valor de <input type="date">. */
+    function paraInputData(ts?: number): string {
+        if (!ts) return '';
+        const d = new Date(ts * 1000);
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const dia = String(d.getDate()).padStart(2, '0');
+        return `${d.getFullYear()}-${mes}-${dia}`;
+    }
+
+    /** Carrega tudo o que o fluxo do currículo usa de uma vez. */
+    onMount(async () => {
+        const lista = await operationApi<{
+            modulos: TipoModuloCurriculo[];
+            periodos: TipoPeriodoCurriculo[];
+            curriculos: Curriculo[];
+            vinculos: VinculoCurriculo[];
+            avaliacaotipos: TipoAvaliacaoCurriculo[];
+            unidades: UnidadeCurricular[];
+            cursos: CursoMoodle[];
+        }>(config.apiUrl, config.sesskey, 'curriculo_listar');
+        if (!lista.ok) {
+            carregando = false;
+            erro = lista.error;
+            return;
+        }
+        modulos = lista.modulos;
+        periodos = lista.periodos;
+        curriculos = lista.curriculos;
+        vinculos = lista.vinculos;
+        avaliacaotipos = lista.avaliacaotipos;
+        unidades = lista.unidades;
+        cursos = lista.cursos;
+        carregando = false;
+
+        if (registro) {
+            if (registro.entidade !== 'vinculo' && registro.entidade === entidade) {
+                nome = registro.name;
+                codigo = registro.code;
+                descricao = registro.description;
+                if (registro.entidade === 'curriculo') {
+                    datainicio = paraInputData(registro.datainicio);
+                }
+            }
+            if (ehVinculo && registro.entidade === 'vinculo') {
+                curriculoid = registro.curriculoid;
+                carregarLinhas(registro.curriculoid);
+            }
+            if (ehPrerequisito && registro.entidade === 'vinculo') {
+                curriculoid = registro.curriculoid;
+                vinculoid = registro.id;
+                prerequisitoids = [...registro.prerequisitoids];
+            }
+            if (ehAvaliacao && registro.entidade === 'avaliacao') {
+                unidadecurricularids = [...registro.unidadecurricularids];
+                avaliacaotipoids = [...registro.avaliacaotipoids];
+                quizids = [...registro.quizids];
+            }
+            return;
+        }
+        if (PREFIXO[entidade]) {
+            await atualizarCodigo();
+        }
+        if (ehVinculo) {
+            carregarLinhas(curriculoid);
+        }
+    });
+
+    /** Quizzes dos cursos vinculados às unidades escolhidas (etapa da avaliação). */
+    $effect(() => {
+        const escolhidas = unidadecurricularids;
+        if (entidade !== 'avaliacao') return;
+        void carregarQuizzes(escolhidas);
+    });
+
+    async function carregarQuizzes(ids: number[]): Promise<void> {
+        const minha = ++geracaoQuizzes;
+        if (ids.length === 0) {
+            quizzes = [];
+            quizids = [];
+            return;
+        }
+        const r = await operationApi<{ quizzes: QuizMoodle[] }>(
+            config.apiUrl, config.sesskey, 'curriculo_quizzes', { unidadecurricularids: ids },
+        );
+        if (minha !== geracaoQuizzes) return;
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        quizzes = r.quizzes;
+        // Um quiz fora dos cursos vinculados deixa de ser uma opção válida.
+        const disponiveis = new Set(quizzes.map((quiz) => quiz.id));
+        untrack(() => {
+            quizids = quizids.filter((id) => disponiveis.has(id));
+        });
+    }
+
+    /** Código automático da etapa ativa (TMOD/TPER/CCLO/TAVA/AAPR + 4 números). */
+    async function atualizarCodigo(): Promise<void> {
+        const r = await operationApi<{ codigo: string }>(
+            config.apiUrl, config.sesskey, 'curriculo_proximo_codigo', { campo: entidade },
+        );
+        if (r.ok) {
+            codigo = r.codigo;
+        } else {
+            codigo = '';
+            erro = r.error;
+        }
+    }
+
+    /** Carrega as linhas do currículo escolhido, preservando o que já está gravado. */
+    function carregarLinhas(curriculoidEscolhido: number): void {
+        linhas = vinculos
+            .filter((vinculo) => vinculo.curriculoid === curriculoidEscolhido)
+            .map((vinculo) => ({
+                chave: proximaChave++,
+                id: vinculo.id,
+                unidadecurricularid: vinculo.unidadecurricularid,
+                cargahoraria: String(vinculo.cargahoraria),
+                modulotipoid: vinculo.modulotipoid,
+                periodotipoid: vinculo.periodotipoid,
+                courseids: [...vinculo.courseids],
+            }));
+    }
+
+    function adicionarLinha(): void {
+        linhas = [...linhas, {
+            chave: proximaChave++,
+            unidadecurricularid: 0,
+            cargahoraria: '',
+            modulotipoid: 0,
+            periodotipoid: 0,
+            courseids: [],
+        }];
+    }
+
+    function removerLinha(chave: number): void {
+        linhas = linhas.filter((linha) => linha.chave !== chave);
+    }
+
+    /** Trocar o currículo recarrega os vínculos dele ou limpa a unidade escolhida. */
+    function trocarCurriculo(): void {
+        erro = '';
+        if (ehVinculo) {
+            carregarLinhas(curriculoid);
+        }
+        if (ehPrerequisito) {
+            vinculoid = 0;
+            prerequisitoids = [];
+        }
+    }
+
+    /** Trocar a unidade curricular carrega os pré-requisitos já gravados nela. */
+    function trocarVinculo(): void {
+        erro = '';
+        const vinculo = vinculosDoCurriculo.find((item) => item.id === vinculoid);
+        prerequisitoids = vinculo ? [...vinculo.prerequisitoids] : [];
+    }
+
+    /** Carga horária aceita somente números (§16). */
+    function somenteNumeros(valor: string): string {
+        return valor.replace(/\D/g, '');
+    }
+
+    /** Recarrega a base de vínculos depois de gravar, para a edição seguinte. */
+    async function recarregar(): Promise<void> {
+        const lista = await operationApi<{ curriculos: Curriculo[]; vinculos: VinculoCurriculo[] }>(
+            config.apiUrl, config.sesskey, 'curriculo_listar',
+        );
+        if (!lista.ok) return;
+        curriculos = lista.curriculos;
+        vinculos = lista.vinculos;
+    }
+
+    /** Valida os campos e abre a confirmação de gravação/auditoria. */
+    function pedirConfirmacao(evento: SubmitEvent): void {
+        evento.preventDefault();
+        if (salvando) return;
+        erro = '';
+        if (ehSimples || ehAvaliacao) {
+            if (!nome.trim()) {
+                erro = 'Preencha o nome.';
+                return;
+            }
+            if (!codigo.trim()) {
+                erro = 'Preencha o código.';
+                return;
+            }
+        }
+        if (ehCurriculo && !datainicio) {
+            erro = 'Selecione a data de início.';
+            return;
+        }
+        if (ehVinculo || ehPrerequisito) {
+            if (!curriculoid) {
+                erro = 'Selecione o currículo.';
+                return;
+            }
+        }
+        if (ehPrerequisito && !vinculoid) {
+            erro = 'Selecione a unidade curricular que vai receber os pré-requisitos.';
+            return;
+        }
+        if (ehVinculo) {
+            if (linhas.length === 0) {
+                erro = 'Adicione ao menos uma unidade curricular ao currículo.';
+                return;
+            }
+            const vistas = new Set<number>();
+            for (const linha of linhas) {
+                if (!linha.unidadecurricularid) {
+                    erro = 'Selecione a unidade curricular de cada vínculo.';
+                    return;
+                }
+                if (vistas.has(linha.unidadecurricularid)) {
+                    erro = 'A mesma unidade curricular não pode ser vinculada duas vezes.';
+                    return;
+                }
+                vistas.add(linha.unidadecurricularid);
+                if (!/^\d+$/.test(linha.cargahoraria)) {
+                    erro = 'Informe a carga horária de cada vínculo, somente com números.';
+                    return;
+                }
+                if (!linha.modulotipoid) {
+                    erro = 'Selecione o tipo de módulo de cada vínculo.';
+                    return;
+                }
+                if (!linha.periodotipoid) {
+                    erro = 'Selecione o tipo de período de cada vínculo.';
+                    return;
+                }
+            }
+        }
+        if (ehAvaliacao) {
+            if (unidadecurricularids.length === 0) {
+                erro = 'Selecione ao menos uma unidade curricular.';
+                return;
+            }
+            if (avaliacaotipoids.length === 0) {
+                erro = 'Selecione ao menos um tipo de avaliação.';
+                return;
+            }
+        }
+        confirmar = true;
+    }
+
+    /** Grava a etapa depois do aceite; a API escolhe o código e valida as referências. */
+    async function salvar(): Promise<void> {
+        confirmar = false;
+        salvando = true;
+        erro = '';
+        const eraEdicao = editando;
+
+        if (ehVinculo) {
+            const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_vinculos_salvar', {
+                curriculoid,
+                vinculos: linhas.map((linha) => ({
+                    id: linha.id ?? 0,
+                    unidadecurricularid: linha.unidadecurricularid,
+                    cargahoraria: linha.cargahoraria,
+                    modulotipoid: linha.modulotipoid,
+                    periodotipoid: linha.periodotipoid,
+                    courseids: linha.courseids,
+                })),
+            });
+            salvando = false;
+            if (!r.ok) {
+                erro = r.error;
+                return;
+            }
+            await recarregar();
+            carregarLinhas(curriculoid);
+            aoSalvo(eraEdicao ? 'Vínculos do currículo atualizados.' : 'Vínculos do currículo salvos.');
+            return;
+        }
+
+        if (ehPrerequisito) {
+            const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_prerequisitos_salvar', {
+                vinculoid,
+                prerequisitoids,
+            });
+            salvando = false;
+            if (!r.ok) {
+                erro = r.error;
+                return;
+            }
+            await recarregar();
+            // Mantém a unidade escolhida com o que ficou gravado.
+            trocarVinculo();
+            aoSalvo('Pré-requisitos da unidade curricular salvos.');
+            return;
+        }
+
+        const dados: Record<string, unknown> = {
+            name: nome.trim(),
+            code: codigo.trim(),
+            description: descricao,
+            entidade,
+        };
+        if (ehCurriculo) {
+            dados.datainicio = datainicio;
+        }
+        if (ehAvaliacao) {
+            dados.unidadecurricularids = unidadecurricularids;
+            dados.avaliacaotipoids = avaliacaotipoids;
+            dados.quizids = quizids;
+        }
+        if (registro?.entidade === entidade) {
+            dados.id = registro.id;
+        }
+
+        const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_salvar', dados);
+        salvando = false;
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
+        if (!eraEdicao) {
+            nome = '';
+            descricao = '';
+            datainicio = '';
+            unidadecurricularids = [];
+            avaliacaotipoids = [];
+            quizids = [];
+            quizzes = [];
+            await atualizarCodigo();
+        }
+    }
+
+    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
+    function cancelar(): void {
+        nome = '';
+        codigo = '';
+        descricao = '';
+        datainicio = '';
+        vinculoid = 0;
+        prerequisitoids = [];
+        unidadecurricularids = [];
+        avaliacaotipoids = [];
+        quizids = [];
+        erro = '';
+        if (PREFIXO[entidade]) {
+            void atualizarCodigo();
+        }
+        aoCancelar?.();
+    }
+</script>
+
+<div class="gs-form">
+    <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO[entidade]}` : `Novo: ${ROTULO[entidade]}`}</h3>
+
+    {#if erro}
+        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+    {/if}
+
+    {#if carregando}
+        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+    {:else if semBase}
+        <p class="sys-vazio">
+            {#if ehVinculo}
+                Cadastre um tipo de módulo, um tipo de período, um currículo e uma unidade curricular
+                para poder criar vínculos.
+            {:else if ehPrerequisito}
+                Cadastre um currículo com unidades curriculares vinculadas para poder escolher os pré-requisitos.
+            {:else}
+                Cadastre uma unidade curricular e um tipo de avaliação para poder criar uma avaliação.
+            {/if}
+        </p>
+    {:else}
+        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+            {#if ehVinculo || ehPrerequisito}
+                <label class="sys-label" for="ccr-curriculo">Currículo</label>
+                <select id="ccr-curriculo" class="sys-select" required bind:value={curriculoid}
+                    onchange={trocarCurriculo}>
+                    <option value={0}>Selecione o currículo…</option>
+                    {#each curriculos as curriculo (curriculo.id)}
+                        <option value={curriculo.id}>{curriculo.name} · {curriculo.code}</option>
+                    {/each}
+                </select>
+            {/if}
+
+            {#if ehSimples || ehAvaliacao}
+                <label class="sys-label" for="ccr-nome">Nome</label>
+                <input id="ccr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
+
+                <label class="sys-label" for="ccr-codigo">Código</label>
+                <input id="ccr-codigo" class="sys-input" type="text" required maxlength="32" readonly
+                    bind:value={codigo} placeholder={`${PREFIXO[entidade]}0001`} />
+                <p class="sys-muted">Gerado automaticamente como {PREFIXO[entidade]} + 4 números.</p>
+
+                <label class="sys-label" for="ccr-descricao">Descrição</label>
+                <textarea id="ccr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+            {/if}
+
+            {#if ehCurriculo}
+                <label class="sys-label" for="ccr-data-inicio">Data de início</label>
+                <input id="ccr-data-inicio" class="sys-input" type="date" required bind:value={datainicio} />
+            {/if}
+
+            {#if ehAvaliacao}
+                <MultiSelect rotulo="Unidades curriculares" opcoes={opcoesUnidades}
+                    bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade curricular cadastrada." />
+                <MultiSelect rotulo="Tipos de avaliação" opcoes={opcoesAvaliacaoTipos}
+                    bind:selecionados={avaliacaotipoids} textoVazio="Nenhum tipo de avaliação cadastrado." />
+                <MultiSelect rotulo="Quizzes dos cursos vinculados (opcional)" opcoes={opcoesQuizzes}
+                    bind:selecionados={quizids}
+                    textoVazio="Nenhum quiz nos cursos vinculados às unidades escolhidas." />
+            {/if}
+
+            {#if ehPrerequisito}
+                <label class="sys-label" for="ccr-prerequisito-unidade">Unidade curricular</label>
+                <select id="ccr-prerequisito-unidade" class="sys-select" required
+                    bind:value={vinculoid} onchange={trocarVinculo}>
+                    <option value={0}>Selecione a unidade curricular…</option>
+                    {#each vinculosDoCurriculo as vinculo (vinculo.id)}
+                        <option value={vinculo.id}>{vinculo.unidadecurricularnome}</option>
+                    {/each}
+                </select>
+
+                {#if curriculoid && vinculosDoCurriculo.length === 0}
+                    <p class="sys-vazio">Este currículo ainda não tem unidades curriculares vinculadas.</p>
+                {:else if vinculoid}
+                    <MultiSelect rotulo="Pré-requisitos (opcional)" opcoes={opcoesPrerequisitos}
+                        bind:selecionados={prerequisitoids}
+                        textoVazio="Nenhuma outra unidade curricular vinculada a este currículo." />
+                {:else}
+                    <p class="sys-muted">Selecione a unidade curricular que vai receber os pré-requisitos.</p>
+                {/if}
+            {/if}
+
+            {#if ehVinculo}
+                <div class="gs-vinculos-cabecalho">
+                    <span class="sys-label">Unidades curriculares vinculadas</span>
+                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionarLinha}>
+                        Adicionar unidade curricular
+                    </button>
+                </div>
+
+                {#if linhas.length === 0}
+                    <p class="sys-vazio">Nenhuma unidade curricular vinculada. Use o botão acima para adicionar.</p>
+                {/if}
+
+                {#each linhas as linha (linha.chave)}
+                    <fieldset class="gs-vinculo">
+                        <legend class="sys-muted">Vínculo {linhas.indexOf(linha) + 1}</legend>
+
+                        <label class="sys-label" for={`ccr-vinculo-unidade-${linha.chave}`}>Unidade curricular</label>
+                        <select id={`ccr-vinculo-unidade-${linha.chave}`} class="sys-select" required
+                            bind:value={linha.unidadecurricularid}>
+                            <option value={0}>Selecione a unidade curricular…</option>
+                            {#each unidades as unidade (unidade.id)}
+                                <option value={unidade.id}>{unidade.name} · {unidade.code}</option>
+                            {/each}
+                        </select>
+
+                        <label class="sys-label" for={`ccr-vinculo-carga-${linha.chave}`}>Carga horária</label>
+                        <input id={`ccr-vinculo-carga-${linha.chave}`} class="sys-input" type="text"
+                            inputmode="numeric" required maxlength="6" value={linha.cargahoraria}
+                            oninput={(evento) => (linha.cargahoraria = somenteNumeros(evento.currentTarget.value))} />
+
+                        <label class="sys-label" for={`ccr-vinculo-modulo-${linha.chave}`}>Tipo de módulo</label>
+                        <select id={`ccr-vinculo-modulo-${linha.chave}`} class="sys-select" required
+                            bind:value={linha.modulotipoid}>
+                            <option value={0}>Selecione o módulo…</option>
+                            {#each modulos as modulo (modulo.id)}
+                                <option value={modulo.id}>{modulo.name} · {modulo.code}</option>
+                            {/each}
+                        </select>
+
+                        <label class="sys-label" for={`ccr-vinculo-periodo-${linha.chave}`}>Tipo de período</label>
+                        <select id={`ccr-vinculo-periodo-${linha.chave}`} class="sys-select" required
+                            bind:value={linha.periodotipoid}>
+                            <option value={0}>Selecione o período…</option>
+                            {#each periodos as periodo (periodo.id)}
+                                <option value={periodo.id}>{periodo.name} · {periodo.code}</option>
+                            {/each}
+                        </select>
+
+                        <MultiSelect rotulo="Cursos do Moodle (opcional)" opcoes={opcoesCursos}
+                            bind:selecionados={linha.courseids} textoVazio="Nenhum curso cadastrado no Moodle." />
+
+                        <div class="gs-vinculo-acoes">
+                            <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                onclick={() => removerLinha(linha.chave)}>
+                                Remover<span class="sr-only"> vínculo {linhas.indexOf(linha) + 1}</span>
+                            </button>
+                        </div>
+                    </fieldset>
+                {/each}
+            {/if}
+
+            <div class="gs-rodape">
+                {#if editando}
+                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                {/if}
+                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                    Salvar
+                </button>
+            </div>
+        </form>
+    {/if}
+</div>
+
+<DialogoConfirmacao
+    aberto={confirmar}
+    titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[entidade].toLowerCase()}`}
+    mensagem={editando
+        ? 'Confirmar as alterações? A gravação será registrada no histórico de auditoria.'
+        : `Confirmar o cadastro de ${ARTIGO[entidade]}? A gravação será registrada no histórico de auditoria.`}
+    textoConfirmar="Salvar"
+    aoConfirmar={salvar}
+    aoCancelar={() => (confirmar = false)}
+/>
+
+<style>
+    .gs-form,
+    .gs-campos {
+        display: grid;
+        gap: 0.6rem;
+    }
+    .gs-rodape {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.6rem;
+        margin-top: 0.5rem;
+    }
+    .gs-vinculos-cabecalho {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+    }
+    .gs-vinculo {
+        display: grid;
+        gap: 0.4rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        padding: 0.8rem;
+        background: var(--sys-superficie);
+    }
+    .gs-vinculo-acoes {
+        display: flex;
+        justify-content: flex-end;
+    }
+</style>
