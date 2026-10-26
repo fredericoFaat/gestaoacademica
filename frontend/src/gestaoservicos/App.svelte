@@ -16,6 +16,7 @@
     import InformeTipoForm from './InformeTipoForm.svelte';
     import InformeForm from './InformeForm.svelte';
     import AcessoInforme from './AcessoInforme.svelte';
+    import AcessoEnquete from './AcessoEnquete.svelte';
     import ListaTiposInforme from './ListaTiposInforme.svelte';
     import ListaInformes from './ListaInformes.svelte';
     import EspecialidadesForm from './EspecialidadesForm.svelte';
@@ -125,7 +126,7 @@
         { valor: 'novo', rotulo: 'Novo' },
         { valor: 'cadastrados', rotulo: 'Cadastrados' },
         { valor: 'upload', rotulo: 'Upload em massa' },
-        // Seção exclusiva do fluxo de informe: guia de acesso ao envio.
+        // Seção exclusiva dos fluxos de enquete e de informe: envio/ resposta pelo formulário alternativo.
         { valor: 'acesso', rotulo: 'Acesso' },
     ];
 
@@ -266,8 +267,8 @@
         publicacaoEditando = null;
         listaPresencaEditando = null;
         if (modo === 'listapresenca') secaoAtiva = 'novo';
-        // A seção Acesso só existe no fluxo de informe: não pode ficar ativa ao trocar de fluxo.
-        if (modo !== 'informe' && secaoAtiva === 'acesso') secaoAtiva = 'novo';
+        // A seção Acesso só existe nos fluxos de enquete e de informe: não pode ficar ativa ao trocar de fluxo.
+        if (modo !== 'informe' && modo !== 'enquete' && secaoAtiva === 'acesso') secaoAtiva = 'novo';
         drawerAberto = true;
         await tick();
         painel?.focus();
@@ -656,7 +657,7 @@
                 <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
                 <path d="M12 12V8" />
             </svg>
-            <span>Nova estrutura organizacional</span>
+            <span>Novos setores e cargos</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'especialidade')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -664,7 +665,7 @@
                 <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
                 <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
             </svg>
-            <span>Nova especialidade</span>
+            <span>Novos quadros e especialidades</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'funcao')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -733,14 +734,14 @@
     <div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-drawer-titulo">{listaPresencaAberta ? 'Nova lista de presença' : publicacaoAberta ? 'Nova publicação' : programacaoAberta ? (etapaProgramacao === 'programacao' ? 'Edição de programação' : 'Nova programação') : informeAberto ? (informeEditando && secaoAtiva === 'novo' ? 'Editar informe' : 'Novo informe') : enqueteAberta ? 'Nova enquete' : estruturaAberta ? 'Nova estrutura organizacional' : especialidadeAberta ? 'Nova especialidade' : funcaoAberta ? 'Novas funções e contextos' : competenciaAberta ? 'Novas competências, perfis e funções cognitivas' : 'Novos grupos e turmas'}</h2>
+                <h2 id="gs-drawer-titulo">{listaPresencaAberta ? 'Nova lista de presença' : publicacaoAberta ? 'Nova publicação' : programacaoAberta ? (etapaProgramacao === 'programacao' ? 'Edição de programação' : 'Nova programação') : informeAberto ? (informeEditando && secaoAtiva === 'novo' ? 'Editar informe' : 'Novo informe') : enqueteAberta ? 'Nova enquete' : estruturaAberta ? 'Novos setores e cargos' : especialidadeAberta ? 'Novos quadros e especialidades' : funcaoAberta ? 'Novas funções e contextos' : competenciaAberta ? 'Novas competências, perfis e funções cognitivas' : 'Novos grupos e turmas'}</h2>
             </div>
             <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
         </div>
         <div class="sys-drawer-corpo gs-drawer-corpo">
             <nav class="gs-menu" aria-label="Seções do cadastro">
                 {#each itensMenu as item (item.valor)}
-                    {#if !(listaPresencaAberta && item.valor === 'upload') && !(item.valor === 'acesso' && !informeAberto)}
+                    {#if !(listaPresencaAberta && item.valor === 'upload') && !(item.valor === 'acesso' && !informeAberto && !enqueteAberta)}
                     <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
                         class:gs-menu-ativo={secaoAtiva === item.valor}
                         aria-label={item.rotulo} data-dica={item.rotulo}
@@ -761,7 +762,7 @@
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                             </svg>
                         {:else}
-                            <!-- Lucide `key-round`: acesso ao envio do informe. -->
+                            <!-- Lucide `key-round`: acesso ao envio do informe e à resposta da enquete. -->
                             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                                 <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
                                 <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
@@ -774,7 +775,7 @@
 
             <div class="gs-conteudo">
                 <!-- Acesso é um guia, não uma etapa: o seletor de etapas fica fora dele. -->
-                {#if !(informeAberto && secaoAtiva === 'acesso')}
+                {#if !((informeAberto || enqueteAberta) && secaoAtiva === 'acesso')}
                 <div class="gs-passos">
                     <ul class="sys-steps gs-steps gs-tipos" aria-label={rotuloEtapas}>
                         {#each passos as p (p.valor)}
@@ -823,6 +824,8 @@
                     {/key}
                 {:else if publicacaoAberta && secaoAtiva === 'novo'}
                     <PublicacaoForm {config} aoSalvo={salvoPublicacao} />
+                {:else if enqueteAberta && secaoAtiva === 'acesso'}
+                    <AcessoEnquete {config} aoSalvo={sucesso} />
                 {:else if informeAberto && secaoAtiva === 'acesso'}
                     <AcessoInforme {config} aoSalvo={salvoInforme} />
                 {:else if informeAberto && secaoAtiva === 'novo' && etapaInforme === 'tipo'}

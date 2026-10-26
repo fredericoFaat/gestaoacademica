@@ -129,6 +129,12 @@
         tipo: string;
         timecreated: number;
         arquivada: boolean;
+        /** Data do arquivamento (0 enquanto o fluxo não termina). */
+        arquivadaem: number;
+        /** Início da etapa atual: quando o registro entrou na etapa que o detém. */
+        etapaemt: number;
+        /** Última conclusão registrada no fluxo (arquivamento, quando houver). */
+        timeconcluido: number;
         etapaatual: EtapaInforme | null;
         etapastotal: number;
         etapasconcluidas: number;
@@ -205,6 +211,7 @@
         tipo: string;
         arquivado: boolean;
         timecreated: number;
+        arquivadaem?: number;
         criadopor?: string;
         etapas: EtapaInforme[];
         etapaatual: EtapaInforme | null;
@@ -249,6 +256,12 @@
     let filtro = $state<Filtro>('todas');
     /** Tipo do registro dentro do modo ativo (enquete, informe, lista ou publicação). */
     let filtroTipo = $state('todos');
+    /** Filtros próprios do relatório de informe: período, anexo, etapa e busca. */
+    let filtroDataInicio = $state('');
+    let filtroDataFim = $state('');
+    let filtroAnexo = $state<'todos' | 'com' | 'sem'>('todos');
+    let filtroEtapa = $state('todas');
+    let buscaInforme = $state('');
     /** Atalho que abriu o drawer: cada modalidade tem o seu relatório. */
     let modo = $state<Modo>('enquete');
 
@@ -288,8 +301,102 @@
         return situacao && (filtroTipo === 'todos' || item.tipo === filtroTipo);
     }
 
+    const DIA_SEGUNDOS = 86400;
+    const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+    /** Dias inteiros entre dois timestamps; 0 quando o intervalo não fecha. */
+    function diasEntre(inicio: number, fim: number): number {
+        if (!inicio || !fim || fim <= inicio) {
+            return 0;
+        }
+        return Math.floor((fim - inicio) / DIA_SEGUNDOS);
+    }
+
+    /** Rótulo curto do tempo decorrido, no mesmo tom das listas do plugin. */
+    function rotuloDias(dias: number): string {
+        if (dias <= 0) {
+            return 'Menos de 1 dia';
+        }
+        return dias === 1 ? '1 dia' : `${dias} dias`;
+    }
+
+    function media(valores: number[]): number | null {
+        if (!valores.length) {
+            return null;
+        }
+        return valores.reduce((soma, valor) => soma + valor, 0) / valores.length;
+    }
+
+    /** Início do dia (aaaa-mm-dd do input) no fuso do navegador. */
+    function inicioDoDia(valor: string): number | null {
+        const partes = valor.split('-').map(Number);
+        if (partes.length !== 3 || partes.some((parte) => !Number.isFinite(parte))) {
+            return null;
+        }
+        return Math.floor(new Date(partes[0], partes[1] - 1, partes[2], 0, 0, 0).getTime() / 1000);
+    }
+
+    /** Fim do dia do input, para o período incluir a data final. */
+    function fimDoDia(valor: string): number | null {
+        const inicio = inicioDoDia(valor);
+        return inicio === null ? null : inicio + DIA_SEGUNDOS - 1;
+    }
+
+    /** Identificador da etapa atual, usado pelo filtro de etapa do informe. */
+    function chaveEtapa(informe: ResumoInforme): string {
+        return informe.etapaatual ? `etapa-${informe.etapaatual.ordem}-${informe.etapaatual.tipo}` : 'concluido';
+    }
+
+    /** Nome legível da etapa do fluxo. */
+    function nomeEtapa(etapa: EtapaInforme | null): string {
+        if (!etapa) {
+            return 'Fluxo concluído';
+        }
+        return `Etapa ${etapa.ordem} · ${etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}`;
+    }
+
+    /** Percentual de etapas concluídas no fluxo do informe. */
+    function percentualConcluido(informe: ResumoInforme): number {
+        if (!informe.etapastotal) {
+            return 0;
+        }
+        return Math.min(100, Math.round((informe.etapasconcluidas / informe.etapastotal) * 100));
+    }
+
+    /** Filtros do relatório de informe: período, anexo, etapa atual e busca. */
+    function passaFiltrosInforme(informe: ResumoInforme): boolean {
+        if (!passaNosFiltros(informe)) {
+            return false;
+        }
+        const inicio = inicioDoDia(filtroDataInicio);
+        const fim = fimDoDia(filtroDataFim);
+        if (inicio !== null && informe.timecreated < inicio) {
+            return false;
+        }
+        if (fim !== null && informe.timecreated > fim) {
+            return false;
+        }
+        if (filtroAnexo === 'com' && !informe.arquivo) {
+            return false;
+        }
+        if (filtroAnexo === 'sem' && informe.arquivo) {
+            return false;
+        }
+        if (filtroEtapa !== 'todas' && chaveEtapa(informe) !== filtroEtapa) {
+            return false;
+        }
+        const termo = buscaInforme.trim().toLowerCase();
+        if (termo) {
+            const alvo = [informe.name, informe.code, informe.description, informe.tipo].join(' ').toLowerCase();
+            if (!alvo.includes(termo)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     let filtradasEnquetes = $derived(resumo.filter(passaNosFiltros));
-    let filtradasInformes = $derived(informes.filter(passaNosFiltros));
+    let filtradasInformes = $derived(informes.filter(passaFiltrosInforme));
     let filtradasListas = $derived(listas.filter(passaNosFiltros));
     let filtradasPublicacoes = $derived(publicacoes.filter(passaNosFiltros));
 
@@ -301,12 +408,172 @@
                     : publicacoes;
         return [...new Set(itens.map((item) => item.tipo).filter(Boolean))].sort();
     });
+    /** Etapas presentes nos informes, para o filtro de etapa atual. */
+    let etapasDosInformes = $derived.by(() => {
+        const mapa = new Map<string, string>();
+        for (const informe of informes) {
+            const chave = chaveEtapa(informe);
+            if (!mapa.has(chave)) {
+                mapa.set(chave, nomeEtapa(informe.etapaatual));
+            }
+        }
+        return [...mapa.entries()]
+            .map(([valor, rotulo]) => ({ valor, rotulo }))
+            .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+    });
+
+    /** Paleta dos gráficos: só tokens do tema, sem hex solto no componente. */
+    const PALETA_GRAFICO = [
+        'var(--sys-brand)',
+        'var(--sys-acento)',
+        'color-mix(in oklab, var(--sys-brand) 62%, white)',
+        'color-mix(in oklab, var(--sys-acento) 62%, var(--sys-brand))',
+        'color-mix(in oklab, var(--sys-brand) 32%, white)',
+        'color-mix(in oklab, var(--sys-acento) 32%, white)',
+    ];
+
+    interface FatiaGrafico {
+        rotulo: string;
+        total: number;
+        cor: string;
+    }
+
+    /** Conic-gradient do donut montado a partir das fatias, sem biblioteca. */
+    function gradiente(fatias: FatiaGrafico[]): string {
+        const total = fatias.reduce((soma, fatia) => soma + fatia.total, 0);
+        if (!total) {
+            return 'color-mix(in oklab, var(--sys-dark) 12%, transparent)';
+        }
+        let acumulado = 0;
+        const partes = fatias
+            .filter((fatia) => fatia.total > 0)
+            .map((fatia) => {
+                const inicio = (acumulado / total) * 100;
+                acumulado += fatia.total;
+                const fim = (acumulado / total) * 100;
+                return `${fatia.cor} ${inicio}% ${fim}%`;
+            });
+        return `conic-gradient(${partes.join(', ')})`;
+    }
+
+    /** Indicadores do relatório de informe, sempre sobre a lista filtrada. */
+    let kpisInforme = $derived.by(() => {
+        const lista = filtradasInformes;
+        const arquivados = lista.filter((informe) => informe.arquivada);
+        const tempos = lista
+            .filter((informe) => informe.arquivada || informe.timeconcluido > 0)
+            .map((informe) => diasEntre(informe.timecreated,
+                informe.arquivada ? informe.arquivadaem : informe.timeconcluido));
+        const mediatempo = media(tempos);
+        return {
+            total: lista.length,
+            andamento: lista.length - arquivados.length,
+            arquivados: arquivados.length,
+            tempoMedio: mediatempo === null ? null : Math.round(mediatempo),
+            progresso: lista.length
+                ? Math.round(lista.reduce((soma, informe) => soma + percentualConcluido(informe), 0) / lista.length)
+                : 0,
+        };
+    });
+
+    let fatiasPorTipo = $derived.by((): FatiaGrafico[] => {
+        const mapa = new Map<string, number>();
+        for (const informe of filtradasInformes) {
+            const rotulo = informe.tipo || 'Sem tipo';
+            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+        }
+        return [...mapa.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
+    });
+
+    let fatiasPorSituacao = $derived.by((): FatiaGrafico[] => {
+        const arquivados = filtradasInformes.filter((informe) => informe.arquivada).length;
+        return [
+            { rotulo: 'Em andamento', total: filtradasInformes.length - arquivados, cor: PALETA_GRAFICO[0] },
+            { rotulo: 'Arquivados', total: arquivados, cor: PALETA_GRAFICO[1] },
+        ].filter((fatia) => fatia.total > 0);
+    });
+
+    /** Volume de informes recebidos nos seis últimos meses. */
+    let volumeMensal = $derived.by(() => {
+        const hoje = new Date();
+        const meses: { rotulo: string; total: number }[] = [];
+        for (let deslocamento = 5; deslocamento >= 0; deslocamento--) {
+            const referencia = new Date(hoje.getFullYear(), hoje.getMonth() - deslocamento, 1);
+            const inicio = Math.floor(referencia.getTime() / 1000);
+            const seguinte = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 1);
+            const fim = Math.floor(seguinte.getTime() / 1000);
+            meses.push({
+                rotulo: MESES_CURTOS[referencia.getMonth()],
+                total: filtradasInformes.filter((informe) => informe.timecreated >= inicio && informe.timecreated < fim).length,
+            });
+        }
+        return meses;
+    });
+    let maiorVolume = $derived(Math.max(1, ...volumeMensal.map((mes) => mes.total)));
+
+    /** Progresso médio do fluxo por tipo de informe. */
+    let progressoPorTipo = $derived.by(() => {
+        const mapa = new Map<string, { soma: number; total: number }>();
+        for (const informe of filtradasInformes) {
+            const chave = informe.tipo || 'Sem tipo';
+            const atual = mapa.get(chave) ?? { soma: 0, total: 0 };
+            mapa.set(chave, { soma: atual.soma + percentualConcluido(informe), total: atual.total + 1 });
+        }
+        return [...mapa.entries()]
+            .map(([rotulo, dados]) => ({ rotulo, valor: Math.round(dados.soma / dados.total) }))
+            .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+    });
+
+    /** Métricas de tempo do fluxo do informe aberto no detalhe. */
+    let metricasInforme = $derived.by(() => {
+        const dados = relatorioInforme;
+        if (!dados) {
+            return null;
+        }
+        let anterior = dados.timecreated;
+        const linhas = dados.etapas.map((etapa) => {
+            const concluida = etapa.timeconcluida > 0;
+            const fim = concluida ? etapa.timeconcluida : Math.floor(Date.now() / 1000);
+            const dias = diasEntre(anterior, fim);
+            anterior = fim;
+            return { ordem: etapa.ordem, rotulo: nomeEtapa(etapa), usuario: etapa.usuario, dias, concluida };
+        });
+        const concluidas = linhas.filter((linha) => linha.concluida);
+        const maisDemorada = concluidas.length
+            ? concluidas.reduce((maior, linha) => (linha.dias > maior.dias ? linha : maior))
+            : null;
+        const mediatetapa = media(concluidas.map((linha) => linha.dias));
+        const maiorDia = Math.max(1, ...linhas.map((linha) => linha.dias));
+        const totaldias = diasEntre(dados.timecreated,
+            dados.arquivadaem ? dados.arquivadaem : Math.floor(Date.now() / 1000));
+        return {
+            linhas,
+            maiorDia,
+            totaldias,
+            maisDemorada,
+            mediaEtapa: mediatetapa === null ? null : Math.round(mediatetapa),
+            progresso: dados.etapas.length
+                ? Math.round((concluidas.length / dados.etapas.length) * 100)
+                : 0,
+        };
+    });
+
+    /** Filtros do informe que mudam a mensagem de lista vazia. */
+    let filtrosInformeAtivos = $derived(
+        filtro !== 'todas' || filtroTipo !== 'todos' || filtroDataInicio !== '' || filtroDataFim !== ''
+            || filtroAnexo !== 'todos' || filtroEtapa !== 'todas' || buscaInforme.trim() !== '',
+    );
+
     let textoVazioInformes = $derived(
-        filtro === 'arquivadas'
-            ? 'Nenhum informe arquivado.'
-            : filtro === 'ativas'
-              ? 'Nenhum informe em andamento.'
-              : 'Nenhum informe cadastrado.',
+        filtrosInformeAtivos
+            ? 'Nenhum informe com os filtros selecionados.'
+            : filtro === 'arquivadas'
+              ? 'Nenhum informe arquivado.'
+              : filtro === 'ativas'
+                ? 'Nenhum informe em andamento.'
+                : 'Nenhum informe cadastrado.',
     );
     /** Cabeçalho do drawer: cada atalho abre a sua modalidade. */
     let tituloDoModo = $derived(modo === 'informe' ? 'Relatório de informe'
@@ -1053,7 +1320,7 @@
 
             <div class="gs-conteudo gs-relatorio">
                 {#if secaoAtiva === 'relatorios'}
-                    <div class="gs-barra">
+                    <div class="gs-barra" class:gs-barra-ampla={modo === 'informe'}>
                         <label class="gs-filtro">
                             <span>Tipo</span>
                             <select class="sys-select sys-select-sm" bind:value={filtroTipo}>
@@ -1071,10 +1338,179 @@
                                 <option value="arquivadas">Arquivadas</option>
                             </select>
                         </label>
+                        {#if modo === 'informe'}
+                            <label class="gs-filtro">
+                                <span>Período</span>
+                                <span class="gs-barra-datas">
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Recebidos a partir de"
+                                        bind:value={filtroDataInicio} />
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Recebidos até"
+                                        bind:value={filtroDataFim} />
+                                </span>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Anexo</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroAnexo}>
+                                    <option value="todos">Todos</option>
+                                    <option value="com">Com anexo</option>
+                                    <option value="sem">Sem anexo</option>
+                                </select>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Etapa atual</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroEtapa}>
+                                    <option value="todas">Todas as etapas</option>
+                                    {#each etapasDosInformes as etapa (etapa.valor)}
+                                        <option value={etapa.valor}>{etapa.rotulo}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro gs-filtro-busca">
+                                <span>Buscar</span>
+                                <input type="search" class="sys-input sys-input-sm"
+                                    placeholder="Nome, código ou descrição" bind:value={buscaInforme} />
+                            </label>
+                        {/if}
                     </div>
 
                     {#if erro}
                         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+                    {/if}
+
+                    {#if modo === 'informe'}
+                        <section class="gs-kpis" aria-label="Indicadores dos informes">
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Total de informes</p>
+                                    <p class="gs-kpi-valor">{kpisInforme.total}</p>
+                                    <p class="sys-muted gs-kpi-nota">{kpisInforme.progresso}% do fluxo concluído</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Em andamento</p>
+                                    <p class="gs-kpi-valor">{kpisInforme.andamento}</p>
+                                    <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Arquivados</p>
+                                    <p class="gs-kpi-valor">{kpisInforme.arquivados}</p>
+                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
+                                    <p class="gs-kpi-valor">
+                                        {kpisInforme.tempoMedio === null ? SEM_DATA : `${kpisInforme.tempoMedio} d`}
+                                    </p>
+                                    <p class="sys-muted gs-kpi-nota">Da criação à última conclusão</p>
+                                </div>
+                            </article>
+                        </section>
+
+                        <div class="gs-graficos">
+                            <section class="sys-card gs-grafico" aria-label="Informes por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Por tipo</h3>
+                                    {#if fatiasPorTipo.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasPorTipo)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisInforme.total}</strong>
+                                                    <span class="sys-muted">informes</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasPorTipo as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhum informe para exibir.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Informes por situação">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Situação</h3>
+                                    {#if fatiasPorSituacao.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasPorSituacao)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisInforme.andamento}</strong>
+                                                    <span class="sys-muted">em andamento</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasPorSituacao as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhum informe para exibir.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Volume mensal de informes">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Volume mensal</h3>
+                                    <ul class="gs-colunas">
+                                        {#each volumeMensal as mes (mes.rotulo)}
+                                            <li>
+                                                <span class="gs-coluna-trilho">
+                                                    <span class="gs-coluna"
+                                                        style:height={`${Math.round((mes.total / maiorVolume) * 100)}%`}>
+                                                    </span>
+                                                </span>
+                                                <span class="gs-coluna-total">{mes.total}</span>
+                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Progresso médio do fluxo por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
+                                    {#if progressoPorTipo.length}
+                                        <ul class="gs-barras">
+                                            {#each progressoPorTipo as tipo (tipo.rotulo)}
+                                                <li>
+                                                    <span class="gs-barra-rotulo">{tipo.rotulo}</span>
+                                                    <span class="gs-barra-trilho" aria-hidden="true">
+                                                        <span class="gs-barra-preenchida"
+                                                            style:width={`${tipo.valor}%`}></span>
+                                                    </span>
+                                                    <span class="gs-barra-total">{tipo.valor}%</span>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                    {:else}
+                                        <p class="sys-muted">Nenhum informe para exibir.</p>
+                                    {/if}
+                                    <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
+                                </div>
+                            </section>
+                        </div>
                     {/if}
 
                     {#if modo === 'enquete'}
@@ -1148,9 +1584,11 @@
                                         <tr>
                                             <th scope="col">Informe</th>
                                             <th scope="col">Recebido em</th>
-                                            <th scope="col">Etapa atual</th>
+                                            <th scope="col">Progresso do fluxo</th>
+                                            <th scope="col">Tempo na etapa</th>
                                             <th scope="col">Situação</th>
                                             <th scope="col" class="gs-numero">Pareceres</th>
+                                            <th scope="col" class="gs-numero">Anexo</th>
                                             <th scope="col"><span class="gs-oculto">Ações</span></th>
                                         </tr>
                                     </thead>
@@ -1169,16 +1607,28 @@
                                                 </td>
                                                 <td>{data(informe.timecreated)}</td>
                                                 <td>
-                                                    {#if informe.etapaatual}
-                                                        <span class="sys-badge sys-badge-info">
-                                                            Etapa {informe.etapaatual.ordem} de {informe.etapastotal}
-                                                        </span>
-                                                        <div class="gs-relatorio-meta">
-                                                            {informe.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                                            com {informe.etapaatual.usuario || `Usuário #${informe.etapaatual.userid}`}
+                                                    <div class="gs-progresso">
+                                                        <div class="gs-progresso-topo">
+                                                            <span>{nomeEtapa(informe.etapaatual)}</span>
+                                                            <span>{percentualConcluido(informe)}%</span>
                                                         </div>
+                                                        <span class="gs-barra-trilho" aria-hidden="true">
+                                                            <span class="gs-barra-preenchida"
+                                                                style:width={`${percentualConcluido(informe)}%`}></span>
+                                                        </span>
+                                                        <span class="gs-relatorio-meta">
+                                                            {informe.etapasconcluidas} de {informe.etapastotal} etapas concluídas
+                                                            {#if informe.etapaatual}
+                                                                · com {informe.etapaatual.usuario || `Usuário #${informe.etapaatual.userid}`}
+                                                            {/if}
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    {#if informe.arquivada || informe.etapaatual === null}
+                                                        <span class="sys-muted">{SEM_DATA}</span>
                                                     {:else}
-                                                        <span class="sys-badge sys-badge-success">Fluxo concluído</span>
+                                                        {rotuloDias(diasEntre(informe.etapaemt, Math.floor(Date.now() / 1000)))}
                                                     {/if}
                                                 </td>
                                                 <td>
@@ -1189,6 +1639,18 @@
                                                     </span>
                                                 </td>
                                                 <td class="gs-numero">{(informe.pareceres ?? []).length}</td>
+                                                <td class="gs-numero">
+                                                    {#if informe.arquivo}
+                                                        <span class="gs-anexo-selo" title={informe.arquivo.nome}>
+                                                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                                                <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                                                            </svg>
+                                                            <span class="gs-oculto">Com anexo</span>
+                                                        </span>
+                                                    {:else}
+                                                        <span class="sys-muted">{SEM_DATA}</span>
+                                                    {/if}
+                                                </td>
                                                 <td>
                                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                                         aria-haspopup="dialog"
@@ -1692,6 +2154,59 @@
                                 descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
                                 vazio="O informe ainda não foi encaminhado." />
 
+                            {#if metricasInforme}
+                                <section class="gs-bloco">
+                                    <h4>Métricas do fluxo</h4>
+                                    <dl class="gs-estatisticas">
+                                        <div>
+                                            <dt>{relatorioInforme.arquivado
+                                                ? 'Tempo até o arquivamento'
+                                                : 'Tempo em andamento'}</dt>
+                                            <dd>{rotuloDias(metricasInforme.totaldias)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Tempo médio por etapa</dt>
+                                            <dd>{metricasInforme.mediaEtapa === null
+                                                ? SEM_DATA
+                                                : rotuloDias(metricasInforme.mediaEtapa)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Etapa mais demorada</dt>
+                                            <dd class="gs-metrica-texto">
+                                                {#if metricasInforme.maisDemorada}
+                                                    {metricasInforme.maisDemorada.rotulo}
+                                                    · {rotuloDias(metricasInforme.maisDemorada.dias)}
+                                                {:else}
+                                                    {SEM_DATA}
+                                                {/if}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>Progresso</dt>
+                                            <dd>{metricasInforme.progresso}%</dd>
+                                        </div>
+                                    </dl>
+                                    <ul class="gs-barras">
+                                        {#each metricasInforme.linhas as linha (linha.ordem)}
+                                            <li>
+                                                <span class="gs-barra-rotulo">{linha.rotulo}</span>
+                                                <span class="gs-barra-trilho" aria-hidden="true">
+                                                    <span class="gs-barra-preenchida"
+                                                        style:width={`${Math.round((linha.dias / metricasInforme.maiorDia) * 100)}%`}>
+                                                    </span>
+                                                </span>
+                                                <span class="gs-barra-total">
+                                                    {rotuloDias(linha.dias)}
+                                                    {#if !linha.concluida}
+                                                        <span class="sys-muted">em curso</span>
+                                                    {/if}
+                                                </span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                </section>
+                            {/if}
+
                             <section class="gs-bloco">
                                 <h4>Pareceres</h4>
                                 {#if relatorioInforme.pareceres.length}
@@ -1930,6 +2445,243 @@
         gap: 0.25rem;
         font-size: 0.8rem;
         color: var(--sys-muted);
+    }
+
+    /* Relatório de informe: a barra tem seis filtros e precisa alinhar à esquerda. */
+    .gs-barra-ampla {
+        justify-content: flex-start;
+    }
+
+    .gs-barra-datas {
+        display: flex;
+        gap: 0.35rem;
+    }
+
+    .gs-barra-datas .sys-input {
+        width: 9.5rem;
+    }
+
+    .gs-filtro-busca {
+        flex: 1 1 14rem;
+        min-width: 12rem;
+    }
+
+    .gs-filtro-busca .sys-input {
+        width: 100%;
+    }
+
+    .gs-kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+        gap: 0.75rem;
+    }
+
+    .gs-kpis .sys-card-body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+    }
+
+    .gs-kpi-rotulo {
+        margin: 0;
+        font-size: 0.78rem;
+        color: var(--sys-muted);
+    }
+
+    .gs-kpi-valor {
+        margin: 0;
+        font-size: 1.6rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--sys-texto);
+        line-height: 1.1;
+    }
+
+    .gs-kpi-nota {
+        margin: 0;
+        font-size: 0.72rem;
+    }
+
+    .gs-graficos {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+        gap: 0.75rem;
+    }
+
+    .gs-grafico-titulo {
+        margin: 0 0 0.6rem;
+        font-size: 0.9rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-grafico-nota {
+        margin: 0.5rem 0 0;
+        font-size: 0.72rem;
+    }
+
+    .gs-donut-area {
+        display: flex;
+        align-items: center;
+        gap: 0.9rem;
+        flex-wrap: wrap;
+    }
+
+    .gs-donut {
+        position: relative;
+        flex: 0 0 auto;
+        width: 6.5rem;
+        height: 6.5rem;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .gs-donut::after {
+        content: '';
+        position: absolute;
+        inset: 22%;
+        border-radius: 50%;
+        background: var(--sys-superficie);
+    }
+
+    .gs-donut-centro {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        line-height: 1.05;
+        font-size: 0.68rem;
+        text-align: center;
+    }
+
+    .gs-donut-centro strong {
+        font-size: 1.1rem;
+        color: var(--sys-texto);
+    }
+
+    .gs-legenda {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        flex: 1 1 7rem;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        font-size: 0.75rem;
+    }
+
+    .gs-legenda li {
+        display: grid;
+        grid-template-columns: 0.6rem minmax(0, 1fr) auto;
+        gap: 0.4rem;
+        align-items: center;
+    }
+
+    .gs-legenda-cor {
+        width: 0.6rem;
+        height: 0.6rem;
+        border-radius: 0.15rem;
+    }
+
+    .gs-legenda-rotulo {
+        overflow-wrap: anywhere;
+    }
+
+    .gs-legenda-total {
+        font-variant-numeric: tabular-nums;
+        color: var(--sys-muted);
+    }
+
+    .gs-colunas {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 0.4rem;
+        height: 7rem;
+    }
+
+    .gs-colunas li {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto auto;
+        gap: 0.2rem;
+        justify-items: center;
+        font-size: 0.68rem;
+        color: var(--sys-muted);
+    }
+
+    .gs-coluna-trilho {
+        display: flex;
+        align-items: flex-end;
+        justify-self: stretch;
+        height: 100%;
+        border-radius: var(--sys-raio);
+        background: color-mix(in oklab, var(--sys-dark) 6%, transparent);
+    }
+
+    .gs-coluna {
+        display: block;
+        width: 100%;
+        min-height: 0.15rem;
+        border-radius: var(--sys-raio);
+        background: var(--sys-brand);
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .gs-coluna-total {
+        font-weight: 650;
+        color: var(--sys-texto);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .gs-coluna-rotulo {
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        font-size: 0.62rem;
+    }
+
+    .gs-progresso {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        min-width: 11rem;
+    }
+
+    .gs-progresso-topo {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: var(--sys-texto);
+    }
+
+    .gs-anexo-selo {
+        display: inline-flex;
+        color: var(--sys-brand);
+    }
+
+    .gs-anexo-selo svg {
+        width: 1.05rem;
+        height: 1.05rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .gs-estatisticas dd.gs-metrica-texto {
+        font-size: 0.9rem;
+        line-height: 1.3;
     }
 
     .gs-relatorio-tabela {

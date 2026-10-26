@@ -145,6 +145,8 @@ class informes {
             'tipo' => (string) $DB->get_field(enquetes::TABELA_TIPO, 'name', ['id' => (int) $informe->tipoid]),
             'arquivado' => (int) $informe->arquivadaem > 0,
             'timecreated' => (int) $informe->timecreated,
+            // Data do arquivamento: fecha o tempo total do fluxo no detalhe.
+            'arquivadaem' => (int) $informe->arquivadaem,
             'criadopor' => $criador[0]['nome'] ?? '',
             'etapas' => tarefas::listar_etapas($id),
             'etapaatual' => tarefas::etapa_atual_detalhada($id),

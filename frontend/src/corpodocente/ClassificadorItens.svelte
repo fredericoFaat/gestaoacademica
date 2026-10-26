@@ -45,6 +45,8 @@
         id: number;
         name: string;
         code: string;
+        /** Sigla da função cognitiva: é o rótulo mostrado no classificador. */
+        sigla: string;
     }
     type Filtro = 'todas' | 'pendentes' | 'classificadas';
 
@@ -99,7 +101,7 @@
     // Resolve os ids relacionados no catálogo, com reserva para o id quando a
     // entidade não está mais na lista carregada.
     let funcoesRelacionadas = $derived(funcoesSelecionadas.map((id) =>
-        funcoes.find((funcao) => funcao.id === id) ?? { id, name: `Função #${id}`, code: '' }));
+        funcoes.find((funcao) => funcao.id === id) ?? { id, name: `Função #${id}`, code: '', sigla: '' }));
     let conteudosRelacionados = $derived(conteudosSelecionadas.map((id) =>
         conteudos.find((conteudo) => conteudo.id === id) ?? { id, name: `Conteúdo #${id}`, code: '' }));
 
@@ -392,8 +394,8 @@
                                                 {:else}
                                                     <span class="sys-badge sys-badge-success">classificada</span>
                                                 {/if}
-                                                {#each questao.funcoes as codigo (codigo)}
-                                                    <span class="sys-badge sys-badge-ghost">{codigo}</span>
+                                                {#each questao.funcoes as sigla (sigla)}
+                                                    <span class="sys-badge sys-badge-ghost">{sigla}</span>
                                                 {/each}
                                                 <span class="sys-badge sys-badge-ghost">{questao.conteudos.length} conteúdo(s)</span>
                                             </span>
@@ -426,7 +428,7 @@
                                 <ul class="gs-classificador-lista-badges">
                                     {#each funcoesRelacionadas as funcao (funcao.id)}
                                         <li class="gs-classificador-badge">
-                                            <code>{funcao.code || SEM_DATA}</code>{funcao.name}
+                                            <code>{funcao.sigla || SEM_DATA}</code>{funcao.name}
                                         </li>
                                     {/each}
                                 </ul>
@@ -510,7 +512,7 @@
                                                         <input type="checkbox" class="sys-checkbox"
                                                             checked={marcada} disabled={bloqueada}
                                                             onchange={() => alternarFuncao(funcao.id)} />
-                                                        <span class="gs-classificador-codigo">{funcao.code || SEM_DATA}</span>
+                                                        <span class="gs-classificador-codigo">{funcao.sigla || SEM_DATA}</span>
                                                         <span>{funcao.name}</span>
                                                     </label>
                                                 </li>

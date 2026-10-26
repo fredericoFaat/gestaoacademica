@@ -204,6 +204,14 @@ class relatorios {
         foreach ($informes as $informe) {
             $id = (int) $informe->id;
             $etapas = $fluxos[$id]['etapas'] ?? [];
+            $arquivadaem = (int) $informe->arquivadaem;
+            // Conclusões registradas no fluxo: a última marca o fim da etapa
+            // corrente e alimenta o tempo total e o tempo na etapa atual.
+            $conclusoes = array_values(array_filter(
+                array_map(static fn(array $etapa): int => (int) $etapa['timeconcluida'], $etapas),
+                static fn(int $tempo): bool => $tempo > 0
+            ));
+            $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
             $saida[] = [
                 'id' => $id,
                 'name' => (string) $informe->name,
@@ -211,7 +219,11 @@ class relatorios {
                 'description' => (string) ($informe->description ?? ''),
                 'tipo' => (string) $informe->tiponame,
                 'timecreated' => (int) $informe->timecreated,
-                'arquivada' => (int) $informe->arquivadaem > 0,
+                'arquivada' => $arquivadaem > 0,
+                'arquivadaem' => $arquivadaem,
+                // Início da etapa atual: a última conclusão ou a criação.
+                'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $informe->timecreated,
+                'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
                 'etapastotal' => count($etapas),
                 'etapasconcluidas' => count(array_filter(

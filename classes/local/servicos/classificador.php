@@ -175,7 +175,8 @@ class classificador {
         $params['tiporelacao'] = $tiporelacao;
 
         if ($tiporelacao === self::FUNCAO) {
-            $select = "SELECT r.questionid, f.code AS rotulo
+            // Função cognitiva aparece pela sigla (código só quando a sigla está vazia).
+            $select = "SELECT r.questionid, CASE WHEN f.sigla = '' THEN f.code ELSE f.sigla END AS rotulo
                          FROM {" . self::TABELA . "} r
                          JOIN {" . self::TABELA_FUNCAO . "} f ON f.id = r.relacaoid
                         WHERE r.tiporelacao = :tiporelacao AND r.questionid {$sql}
@@ -206,11 +207,12 @@ class classificador {
         global $DB;
 
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_FUNCAO, null, 'name ASC, id ASC', 'id, name, code') as $registro) {
+        foreach ($DB->get_records(self::TABELA_FUNCAO, null, 'name ASC, id ASC', 'id, name, code, sigla') as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
                 'name' => format_string($registro->name),
                 'code' => (string) $registro->code,
+                'sigla' => (string) $registro->sigla,
             ];
         }
         return $saida;

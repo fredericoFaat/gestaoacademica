@@ -246,7 +246,19 @@ $plugin->component = 'local_gestaoacademica';
 // no detalhe e no formulário do cadastro.
 // Grupos, turmas, subturmas, setores, cargos, funções operacionais, contextos de
 // emprego, competências e perfis também ganharam o campo sigla (até 8 caracteres).
-$plugin->version   = 2026102647;
+// Acesso do informe: a escolha do tipo deixa de ser cartões de rádio e passa a
+// ser um dropdown; os atalhos "Novos setores e cargos" e "Novos quadros e
+// especialidades" renomeiam a estrutura organizacional e as especialidades.
+// Acesso da enquete: a seção Acesso também existe no fluxo "Nova enquete", com
+// o formulário alternativo de envio (tipo, modelo, título, grupos, datas e
+// anonimato) que encaminha a enquete ao fluxo do tipo escolhido.
+// Classificador de itens avaliativos: as funções cognitivas passam a aparecer
+// pela sigla (o código fica só como reserva quando a sigla está vazia).
+// Relatório de informe: KPIs (total, em andamento, arquivados e tempo médio),
+// gráficos por tipo/situação/volume mensal/progresso médio, filtros de período,
+// anexo, etapa atual e busca, progresso e tempo na etapa na tabela e métricas de
+// tempo do fluxo no detalhe (o resumo ganhou arquivadaem, etapaemt e timeconcluido).
+$plugin->version   = 2026102652;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';
