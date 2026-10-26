@@ -34,7 +34,12 @@
             config.apiUrl, config.sesskey, 'enquete_listar',
         );
         carregando = false;
-        if (r.ok) tipos = r.tipos;
+        // Falha de leitura também avisa: sem o toast a lista parecia vazia.
+        if (r.ok) {
+            tipos = r.tipos;
+        } else {
+            aoErro(r.error);
+        }
     }
 
     // Carrega ao montar e de novo quando 'versao' muda. O efeito só lê 'versao'.

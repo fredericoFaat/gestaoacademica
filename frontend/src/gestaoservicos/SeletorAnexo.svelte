@@ -37,6 +37,11 @@
     let arquivo = $state<File | null>(null);
     let nomeArquivo = $state('');
     let entradaArquivo: HTMLInputElement | undefined = $state();
+    // Arquivo sendo arrastado sobre a área: realce do alvo de soltura.
+    let arrastando = $state(false);
+    // Último arquivo já recebido: evita tratar o mesmo drop duas vezes (o input
+    // nativo pode receber o arquivo do drop e disparar o change antes do drop).
+    let processado: File | null = null;
     const uploadUrl = $derived(config.apiUrl.replace(/api\.php$/, 'upload.php'));
     const uid = $props.id();
 
@@ -48,10 +53,69 @@
         if (entradaArquivo) entradaArquivo.value = '';
     }
 
-    /** Envia o anexo para a área de rascunho e guarda o itemid para a gravação. */
-    async function enviarArquivo(evento: Event): Promise<void> {
+    /** Escolha pelo diálogo do navegador: o arquivo vem do input nativo. */
+    function enviarArquivo(evento: Event): void {
         const campo = evento.currentTarget as HTMLInputElement;
         const escolhido = campo.files?.[0] ?? null;
+        void processarArquivo(escolhido);
+    }
+
+    /**
+     * Arrastar e soltar: O drop fica no wrapper `.gs-anexo`, nunca no
+     * `<label for>` — o label já tem comportamento nativo de input de arquivo
+     * e, com o drop nele, o navegador disparava um segundo caminho (input
+     * preenchido + change) e o envio ia duas vezes, uma delas falhando.
+     */
+    function sobreArrasto(evento: DragEvent): void {
+        if (desabilitado || enviando) return;
+        evento.preventDefault();
+        if (evento.dataTransfer) evento.dataTransfer.dropEffect = 'copy';
+        arrastando = true;
+    }
+
+    function sairArrasto(evento: DragEvent): void {
+        // dragleave também dispara ao passar por elementos filhos: só encerra
+        // o realce quando o ponteiro realmente saiu da área.
+        const area = evento.currentTarget as HTMLElement;
+        if (evento.relatedTarget && area.contains(evento.relatedTarget as Node)) return;
+        arrastando = false;
+    }
+
+    function soltarArrasto(evento: DragEvent): void {
+        evento.preventDefault();
+        evento.stopPropagation();
+        arrastando = false;
+        if (desabilitado || enviando) return;
+        const solto = evento.dataTransfer?.files?.[0] ?? null;
+        // Soltar outra coisa (texto, link) não pode apagar o anexo já enviado.
+        if (!solto || solto === processado) return;
+        // O arquivo passa para o input nativo e segue o mesmo handler do change:
+        // um envio só, e o input fica dono do File depois que o drop termina.
+        if (entradaArquivo && entregarAoInput(solto)) return;
+        void processarArquivo(solto);
+    }
+
+    /**
+     * Copia o arquivo solto para o input nativo e dispara o change.
+     *
+     * @returns true quando o input assumiu o arquivo; false quando o navegador
+     *     não permite montar a lista (aí o arquivo vai direto para o envio).
+     */
+    function entregarAoInput(solto: File): boolean {
+        try {
+            const transferencia = new DataTransfer();
+            transferencia.items.add(solto);
+            entradaArquivo!.files = transferencia.files;
+        } catch {
+            return false;
+        }
+        entradaArquivo!.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+    }
+
+    /** Envia o anexo para a área de rascunho e guarda o itemid para a gravação. */
+    async function processarArquivo(escolhido: File | null): Promise<void> {
+        processado = escolhido;
         arquivo = escolhido;
         nomeArquivo = escolhido?.name ?? '';
         draftitemid = 0;
@@ -76,7 +140,19 @@
         enviando = true;
         try {
             const resposta = await fetch(uploadUrl, { method: 'POST', credentials: 'same-origin', body: corpo });
-            const dados = await resposta.json() as { ok: boolean; draftitemid?: number; error?: string };
+            // Resposta fora do contrato (HTML de erro, redirecionamento) precisa
+            // aparecer com o status: o erro genérico escondia a causa.
+            let dados: { ok: boolean; draftitemid?: number; error?: string } | null = null;
+            try {
+                dados = await resposta.json();
+            } catch {
+                dados = null;
+            }
+            if (!dados) {
+                aoErro?.(`Não foi possível enviar o anexo (HTTP ${resposta.status}).`);
+                limpar();
+                return;
+            }
             if (!dados.ok || !dados.draftitemid) {
                 aoErro?.(dados.error ?? 'Não foi possível enviar o anexo.');
                 limpar();
@@ -98,7 +174,8 @@
     }
 </script>
 
-<div class="gs-anexo">
+<div class="gs-anexo" class:gs-anexo-arrastando={arrastando} role="group"
+    ondragover={sobreArrasto} ondragleave={sairArrasto} ondrop={soltarArrasto}>
     <span class="sys-label" id={`gs-anexo-${uid}-rotulo`}>{rotulo}</span>
     <input id={`gs-anexo-${uid}-campo`} class="gs-anexo-campo" type="file" bind:this={entradaArquivo}
         accept={extensoes.map((e) => `.${e}`).join(',')} onchange={enviarArquivo} disabled={desabilitado}
@@ -161,6 +238,11 @@
     }
     .gs-anexo-area:hover {
         border-color: var(--sys-dark);
+    }
+    .gs-anexo.gs-anexo-arrastando .gs-anexo-area {
+        border-style: solid;
+        border-color: var(--sys-dark);
+        background: var(--color-base-200, var(--sys-fundo-subtil));
     }
     .gs-anexo-campo:focus-visible + .gs-anexo-area {
         outline: 2px solid var(--sys-dark);

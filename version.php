@@ -110,7 +110,7 @@ $plugin->component = 'local_gestaoacademica';
 // Gestão pedagógica: função operacional (FOOP) e contexto de emprego (CXEP),
 // com multiseleção de especialidades e funções.
 // Gestão pedagógica: tipo de unidade curricular (TUCR), unidade (UCLR), ementa
-// (EMTA) e elemento curricular (ELCR), com multiseleção de vínculos.
+// (EMTA) e conteúdo de aprendizagem (ELCR), com multiseleção de vínculos.
 // Gestão pedagógica: atalho "Novo currículo" com tipo de módulo (TMOD), tipo de
 // período (TPER), currículo (CCLO), vínculos por unidade curricular, pré-requisitos,
 // tipo de avaliação (TAVA) e avaliação (AAPR).
@@ -127,7 +127,126 @@ $plugin->component = 'local_gestaoacademica';
 // Curso acadêmico: escolha do tipo de curso (tipoid) no cadastro do curso.
 // Currículo: índice único (curriculoid, unidadecurricularid) no vínculo, para o
 // banco recusar unidade repetida no mesmo currículo.
-$plugin->version   = 2026102573;
+// Gestão pedagógica: Design da unidade curricular vira mapa curricular interativo
+// (canvas com nós, vínculos e painel de propriedades) no lugar do formulário em etapas.
+// Mapa curricular passa a usar o Svelte Flow (@xyflow/svelte) no canvas.
+// Gestão pedagógica: exportação CSV e upload em massa do currículo (tipo, unidade,
+// ementa e elemento) pelas ações exportar/modelo/previa/importar.
+// Gestão pedagógica: cursos e projetos pedagógicos em um fluxo só, com vínculo
+// próprio (curso, projeto, currículo, perfil, turmas e especialidades).
+// Competências e perfis saem da Gestão pedagógica e viram atalho da Gestão de
+// serviços (tipo de competência, competência e perfil no mesmo drawer).
+// Funções e contextos também migram para a Gestão de serviços, com detalhe
+// próprio (`funcao_detalhar`) e as etapas Função operacional e Contexto.
+// Gestão pedagógica: Design do currículo vira mapa completo (currículo, vínculo,
+// tipos de módulo/período, pré-requisitos, avaliação e tipo de avaliação).
+// Gestão de serviços: atalho "Nova programação" (tipo de agenda, agenda, modelo
+// de horário e a programação com dias, eventos e unidades curriculares).
+// Gestão de serviços: atalho "Nova publicação" (tipo TPBL com fila de tarefas,
+// modelo MPBL com campos configuráveis e publicação PBLC) e o boletim de Caixas
+// com as publicações arquivadas.
+// Publicação por template: modelo com frase {{tokens}} e slots tipados, post
+// com texto renderizado + JSON dos valores e entrega no Boletim pela caixa
+// (origem/origemid), somente depois do arquivamento.
+// Lista de presença: tipo (TLPR) com tempo limite, motivo (MTLP) e lista
+// (LTPR) vinculada aos eventos da programação, com presença e motivo por
+// estudante, primeiro responsável escolhido e parecer no fluxo de caixas.
+// Publicação: slot de unidades curriculares para a designação docente em vigor.
+// Programação: calendário mostra também os eventos existentes no Moodle.
+// Programação: uma única programação por agenda, criada junto com a agenda;
+// a 4.ª etapa passa a editar a programação da agenda, carregando os eventos.
+// Caixa: os motivos de ausência vêm no detalhe autorizado pela caixa (o
+// estudante responsável não tem a capability view).
+// Análise e Arquivo: atalhos próprios para a lista de presença, separada da
+// enquete nas duas telas.
+// Edição de programação: desmarcar um dia não apaga mais os eventos dele
+// (remarcar devolvia o dia vazio e o salvamento gravava sem os eventos) e o
+// calendário mostra a quantidade de eventos do dia mesmo desmarcado.
+// Cadastrados da lista de presença: a etapa Motivo preenche a tabela de motivos
+// (a checagem pela chave `tipos`, que sempre vem na listagem, deixava vazio).
+// Nova lista de presença: o evento mostra o nome da unidade curricular da
+// docência em vigor, não o nome do curso do Moodle.
+// Edição de programação: Salvar evento no diálogo do dia também abre a
+// confirmação de gravação da programação da agenda.
+// Publicação: as linhas da frase passam a ser explícitas (pessoa + cargo +
+// unidade na mesma linha), sem pareamento por posição entre multiselects.
+// Auditoria: a trilha grava a entidade única da tabela (enquete_tipo,
+// agenda_tipo, publicacao_modelo...), para o histórico não misturar cadastros
+// distintos que usavam 'tipo'/'modelo'/'vinculo'.
+// Privacidade: os valores das publicações entram nos metadados, na exportação
+// e na exclusão de dados do usuário (as linhas dele saem e o texto é refeito).
+// Relatório: resumo de enquetes filtra a modalidade (publicação usa `modeloid` de
+// outra tabela e podia aparecer no relatório e nos totais de Análise).
+// Lista de presença: tipo e tempo limite gravados na mesma transação.
+// Enquete: exclusão limpa a tabela satélite da modalidade (post/lista).
+// Privacidade: tarefa e etapa do fluxo são anonimizadas, não apagadas, para não
+// destruir a fila dos tipos nem travar as enquetes em andamento.
+// Limpeza: métodos e ações de API sem uso, strings mortas e recarga dupla das
+// listas de Cadastrados; mapa de auditoria do informe no detalhe.
+// Comum: remoção de id em coluna JSON e nomes de usuários em um só lugar.
+// Desempenho: etapas filtradas pelas enquetes da caixa/análise e snapshot só dos
+// grupos citados, sem varrer as tabelas inteiras.
+// Padronização: mês do calendário em lib/datas, token de cor no lugar de #fff,
+// erro de leitura das listas no toast e título do drawer sem cadeia de ternários.
+// Auditoria da revisão: lista de presença usa a string usuario_removido (não
+// texto fixo em pt) e o item de arquivamento pendente da Caixa passa a ter as
+// mesmas chaves dos demais itens, com respondida/analise reais.
+// Desempenho: o resumo de enquetes aceita recorte por id (a Análise pede só as
+// enquetes do analista) e o Arquivo deriva podearquivar do fluxo já carregado,
+// em vez de uma consulta de etapa por linha.
+// Padronização do marcador de conteúdo ausente: as telas usam SEM_DATA de
+// lib/datas em vez de literal '—' próprio (124 literais em 27 arquivos).
+// Refatoração: grade do mês em lib/CalendarioMes (programação e lista de
+// presença) e editor da fila de tarefas em FilaTarefas (informe, publicação e
+// lista de presença) — uma implementação por tela, sem markup copiado.
+// Informe: Editar (descrição e anexo, preservando código, tipo e fluxo) e
+// Excluir na lista de Cadastrados, com informe_excluir na API e limpeza do
+// anexo, das caixas, dos pareceres e das etapas.
+// Boletim: o antigo "feed" de publicações arquivadas passou a se chamar
+// "boletim" (API, serviço, valores da coluna `caixa` e tela de Caixas), com o
+// passo de migração das linhas já gravadas no upgrade.
+// Contexto de emprego: competências escolhidas em multiselect com consulta
+// (coluna competenciaids), na cascata da exclusão da competência e no CSV da etapa.
+// Currículo: etapa Tipo de conteúdo de aprendizagem (TCAP) e o multiselect de
+// tipos no conteúdo de aprendizagem (coluna tipoconteudoids).
+// Competências e perfis: etapas Tipo de função (TFCG) e Função cognitiva (FCOG),
+// com a seleção única do tipo de função no dropdown com consulta.
+// Detalhe da enquete na Gestão de serviços: o drawer pedia a entidade 'tipo' para
+// modelo e enquete (mostrava outro cadastro ou "Tipo ou modelo inexistente").
+// Enquete: quem entra no grupo depois do encaminhamento recebe as enquetes ainda
+// respondíveis ao salvar o grupo (entrega de novos membros na mesma transação).
+// Enquete: quem sai do grupo antes de responder perde o convite na caixa, sem
+// mexer na resposta já dada nem na entrada de trabalho da análise.
+// Análise de informe: dois botões — Análise (modal com descrição, anexo e
+// usuários do fluxo) e Detalhes (drawer da direita com fluxo e histórico).
+// Análise: a mesma separação em publicação e lista de presença (a enquete continua
+// com um único Detalhes no modal central).
+// Análise da lista de presença: o parecer deixa de bloquear Concluir análise (o
+// backend já o trata como opcional nessa modalidade).
+// Análise da lista de presença: o modal usa a altura disponível e o corpo
+// (.sys-card-body) ocupa o tamanho inteiro, rolando por dentro.
+// O mesmo modal de altura cheia vale para as análises de informe e publicação,
+// e também na análise de enquete.
+// Análise: o modal usa o cabeçalho da faixa escura (com o Fechar no canto) e os
+// "Participantes do fluxo" saem do modal para o drawer Detalhes.
+// Análise: código e tipo só no cabeçalho do modal, corpo do modal com 100% da
+// largura e a enquete segue o padrão das demais (botões Análise e Detalhes).
+// Arquivo (ODT) e anexo do informe: os endpoints carregam a filelib, sem a qual
+// file_get_unused_draft_itemid() não existe e a análise caía no erro genérico.
+// Análise: as informações de Usuários (envio e etapa atual) saem do modal
+// central e ficam na seção própria do drawer Detalhes; os Pareceres vão para o
+// fim do modal, depois do que se analisa.
+// Gestão de serviços: seção Acesso no fluxo de informe (ícone próprio na
+// sidebar), com o formulário alternativo de envio — tipo, descrição e anexo
+// opcional — que encaminha o informe ao fluxo do tipo escolhido.
+// Corpo docente: nova seção no menu e no cartão da Principal, com o
+// classificador de itens avaliativos (questões do Moodle relacionadas a até
+// quatro funções cognitivas e a até quatro conteúdos de aprendizagem).
+// Função cognitiva ganhou o campo sigla (até 8 caracteres), exibido na lista,
+// no detalhe e no formulário do cadastro.
+// Grupos, turmas, subturmas, setores, cargos, funções operacionais, contextos de
+// emprego, competências e perfis também ganharam o campo sigla (até 8 caracteres).
+$plugin->version   = 2026102647;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.2.5';
+$plugin->release   = '0.4.0';

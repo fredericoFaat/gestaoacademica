@@ -17,12 +17,13 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Porta de escrita do curso acadêmico (AGENTS.md §16).
+ * Porta de escrita do curso acadêmico e do seu vínculo (AGENTS.md §16).
  *
- * O tipo de curso (TCSO) é cadastrado primeiro e o curso acadêmico (CRSO) o
- * referencia (`tipoid`). O curso guarda ainda os vínculos escolhidos no próprio
- * registro, em JSON: projetos pedagógicos (PPCS), turmas da gestão de serviços
- * e especialidades (ESPC).
+ * O tipo (TCSO) e o curso (CRSO) são cadastros simples. O vínculo é um
+ * registro próprio — um curso, um projeto pedagógico, um currículo, um perfil
+ * de egresso, turmas e especialidades — porque o mesmo curso pode ter mais de
+ * um vínculo. Nome, código, descrição e referências são validados aqui e o
+ * código automático nunca vem do cliente.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -33,6 +34,8 @@ class cursos {
     public const TABELA_TIPO = 'local_gestaoacademica_curso_tipo';
     /** Tabela dos cursos acadêmicos. */
     public const TABELA_CURSO = 'local_gestaoacademica_curso';
+    /** Tabela dos vínculos do curso acadêmico. */
+    public const TABELA_VINCULO = 'local_gestaoacademica_curso_vinculo';
 
     /** Prefixo do código automático do tipo de curso. */
     public const PREFIXO_TIPO = 'TCSO';
@@ -43,8 +46,11 @@ class cursos {
     public const TIPO = 'curso_tipo';
     /** Etapa do curso acadêmico. */
     public const CURSO = 'curso';
-    /** Etapa dos vínculos do curso acadêmico. */
+    /** Etapa do vínculo do curso acadêmico. */
     public const VINCULO = 'curso_vinculo';
+
+    /** Tabela das turmas, da Gestão de serviços. */
+    private const TABELA_TURMA = 'local_gestaoacademica_turma';
 
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
@@ -57,59 +63,34 @@ class cursos {
     }
 
     /**
-     * Tipos, cursos e as opções dos três multiselects da etapa de vínculo.
+     * Tipos, cursos, vínculos e as opções dos campos da etapa de vínculo.
      *
      * @return array
      */
     public static function listar(): array {
         global $DB;
+        $mapas = self::mapas_de_opcoes();
         $tipos = [];
         foreach ($DB->get_records(self::TABELA_TIPO, null, 'name ASC, id ASC') as $registro) {
             $tipos[] = self::formatar($registro, self::TIPO);
         }
-        $projetos = self::opcoes(projetos::TABELA);
-        $turmas = self::opcoes('local_gestaoacademica_turma');
-        $especialidades = self::opcoes(especialidades::TABELA_ESPECIALIDADE);
         $nomesTipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, name');
-        $saida = [];
+        $cursos = [];
         foreach ($DB->get_records(self::TABELA_CURSO, null, 'name ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::CURSO);
             $item['tiponome'] = (string) ($nomesTipos[$item['tipoid']] ?? '');
-            $item['projetos'] = self::nomes($item['projetoids'], $projetos);
-            $item['turmas'] = self::nomes($item['turmaids'], $turmas);
-            $item['especialidades'] = self::nomes($item['especialidadeids'], $especialidades);
-            $saida[] = $item;
+            $cursos[] = $item;
         }
         return [
             'tipos' => $tipos,
-            'cursos' => $saida,
-            'projetos' => array_values($projetos),
-            'turmas' => array_values($turmas),
-            'especialidades' => array_values($especialidades),
+            'cursos' => $cursos,
+            'vinculos' => self::listar_vinculos($mapas),
+            'projetos' => array_values($mapas['projetos']),
+            'curriculos' => array_values($mapas['curriculos']),
+            'perfis' => array_values($mapas['perfis']),
+            'turmas' => array_values($mapas['turmas']),
+            'especialidades' => array_values($mapas['especialidades']),
         ];
-    }
-
-    /**
-     * Tipo de curso ou curso acadêmico pelo id, para a edição e o detalhe.
-     *
-     * @param string $campo curso_tipo|curso
-     * @param int $id
-     * @return array
-     */
-    public static function detalhar(string $campo, int $id): array {
-        global $DB;
-        if ($id <= 0) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        $registro = $DB->get_record(self::tabela($campo), ['id' => $id], '*', MUST_EXIST);
-        $item = self::formatar($registro, $campo);
-        if ($campo === self::CURSO) {
-            $item['tiponome'] = (string) $DB->get_field(self::TABELA_TIPO, 'name', ['id' => $item['tipoid']]) ?: '';
-            $item['projetos'] = self::nomes($item['projetoids'], self::opcoes(projetos::TABELA));
-            $item['turmas'] = self::nomes($item['turmaids'], self::opcoes('local_gestaoacademica_turma'));
-            $item['especialidades'] = self::nomes($item['especialidadeids'], self::opcoes(especialidades::TABELA_ESPECIALIDADE));
-        }
-        return $item;
     }
 
     /**
@@ -126,29 +107,16 @@ class cursos {
     /**
      * Valida e grava um curso acadêmico.
      *
-     * Sem as chaves dos vínculos no payload os gravados são preservados: o
-     * formulário do curso não mexe nas escolhas da etapa de vínculo (§16).
-     * O tipo é opcional: sem escolha o curso fica com `tipoid` 0.
+     * O tipo é opcional: sem escolha o curso fica com `tipoid` 0 (AGENTS.md §16).
+     * Os vínculos não passam por aqui — eles têm etapa própria.
      *
-     * @param array $dados name, description, tipoid, projetoids, turmaids, especialidadeids, id
+     * @param array $dados name, description, tipoid, id
      * @param int $userid
      * @return int
      */
     public static function salvar_curso(array $dados, int $userid): int {
         $id = (int) ($dados['id'] ?? 0);
-        $referencias = [
-            'projetoids' => [projetos::TABELA, 'erro_curso_projeto_invalido'],
-            'turmaids' => ['local_gestaoacademica_turma', 'erro_curso_turma_invalida'],
-            'especialidadeids' => [especialidades::TABELA_ESPECIALIDADE, 'erro_curso_especialidade_invalida'],
-        ];
         $extras = [];
-        foreach ($referencias as $campo => [$tabela, $erro]) {
-            if (array_key_exists($campo, $dados) || $id <= 0) {
-                $ids = comum::ids_array($dados[$campo] ?? []);
-                comum::validar_ids($ids, $tabela, $erro);
-                $extras[$campo] = json_encode($ids);
-            }
-        }
         if (array_key_exists('tipoid', $dados) || $id <= 0) {
             $tipoid = (int) ($dados['tipoid'] ?? 0);
             if ($tipoid > 0) {
@@ -160,60 +128,84 @@ class cursos {
     }
 
     /**
-     * Grava os vínculos do curso: projeto pedagógico, turma e especialidade.
+     * Valida e grava o vínculo do curso com projeto, currículo, perfil, turmas e especialidades.
      *
-     * @param int $cursoid
-     * @param array $projetoids
-     * @param array $turmaids
-     * @param array $especialidadeids
+     * O vínculo é único por curso + projeto + currículo + perfil; repetir a
+     * combinação é recusado em vez de criar um registro duplicado.
+     *
+     * @param array $dados cursoid, projetoid, curriculoid, perfilid, turmaids, especialidadeids, id
      * @param int $userid
-     * @return int id do curso
+     * @return int
      */
-    public static function salvar_vinculos(
-        int $cursoid,
-        array $projetoids,
-        array $turmaids,
-        array $especialidadeids,
-        int $userid
-    ): int {
+    public static function salvar_vinculo(array $dados, int $userid): int {
         global $DB;
-        if ($cursoid <= 0 || !$DB->record_exists(self::TABELA_CURSO, ['id' => $cursoid])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        $id = (int) ($dados['id'] ?? 0);
+        $referencias = [
+            'cursoid' => [self::TABELA_CURSO, 'erro_curso_vinculo_curso_obrigatorio', 'erro_curso_vinculo_curso_invalido'],
+            'projetoid' => [projetos::TABELA, 'erro_curso_vinculo_projeto_obrigatorio', 'erro_curso_vinculo_projeto_invalido'],
+            'curriculoid' => [curriculos::TABELA_CURRICULO, 'erro_curso_vinculo_curriculo_obrigatorio',
+                'erro_curso_vinculo_curriculo_invalido'],
+            'perfilid' => [competencias::TABELA_PERFIL, 'erro_curso_vinculo_perfil_obrigatorio',
+                'erro_curso_vinculo_perfil_invalido'],
+        ];
+        $registro = [];
+        foreach ($referencias as $campo => [$tabela, $erroObrigatorio, $erroInvalido]) {
+            $valor = (int) ($dados[$campo] ?? 0);
+            if ($valor <= 0) {
+                throw new \moodle_exception($erroObrigatorio, 'local_gestaoacademica');
+            }
+            comum::validar_ids([$valor], $tabela, $erroInvalido);
+            $registro[$campo] = $valor;
         }
-        $projetoids = comum::ids_array($projetoids);
-        if (!$projetoids) {
-            throw new \moodle_exception('erro_curso_projeto_obrigatorio', 'local_gestaoacademica');
-        }
-        comum::validar_ids($projetoids, projetos::TABELA, 'erro_curso_projeto_invalido');
-        $turmaids = comum::ids_array($turmaids);
-        if (!$turmaids) {
-            throw new \moodle_exception('erro_curso_turma_obrigatoria', 'local_gestaoacademica');
-        }
-        comum::validar_ids($turmaids, 'local_gestaoacademica_turma', 'erro_curso_turma_invalida');
-        $especialidadeids = comum::ids_array($especialidadeids);
-        if (!$especialidadeids) {
-            throw new \moodle_exception('erro_curso_especialidade_obrigatoria', 'local_gestaoacademica');
-        }
-        comum::validar_ids($especialidadeids, especialidades::TABELA_ESPECIALIDADE, 'erro_curso_especialidade_invalida');
 
-        $DB->update_record(self::TABELA_CURSO, (object) [
-            'id' => $cursoid,
-            'projetoids' => json_encode($projetoids),
-            'turmaids' => json_encode($turmaids),
-            'especialidadeids' => json_encode($especialidadeids),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ]);
-        return $cursoid;
+        $turmaids = comum::ids_array($dados['turmaids'] ?? []);
+        if (!$turmaids) {
+            throw new \moodle_exception('erro_curso_vinculo_turma_obrigatoria', 'local_gestaoacademica');
+        }
+        comum::validar_ids($turmaids, self::TABELA_TURMA, 'erro_curso_vinculo_turma_invalida');
+
+        $especialidadeids = comum::ids_array($dados['especialidadeids'] ?? []);
+        if (!$especialidadeids) {
+            throw new \moodle_exception('erro_curso_vinculo_especialidade_obrigatoria', 'local_gestaoacademica');
+        }
+        comum::validar_ids($especialidadeids, especialidades::TABELA_ESPECIALIDADE, 'erro_curso_vinculo_especialidade_invalida');
+        $registro['turmaids'] = json_encode($turmaids);
+        $registro['especialidadeids'] = json_encode($especialidadeids);
+
+        $duplicado = $DB->get_records(self::TABELA_VINCULO, [
+            'cursoid' => $registro['cursoid'],
+            'projetoid' => $registro['projetoid'],
+            'curriculoid' => $registro['curriculoid'],
+            'perfilid' => $registro['perfilid'],
+        ], '', 'id');
+        if (array_diff(array_map('intval', array_keys($duplicado)), [$id])) {
+            throw new \moodle_exception('erro_curso_vinculo_duplicado', 'local_gestaoacademica');
+        }
+
+        if ($id > 0) {
+            if (!$DB->record_exists(self::TABELA_VINCULO, ['id' => $id])) {
+                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+            }
+            $DB->update_record(self::TABELA_VINCULO, (object) ($registro + [
+                'id' => $id,
+                'timemodified' => time(),
+                'usermodified' => $userid,
+            ]));
+            return $id;
+        }
+        $registro['timecreated'] = time();
+        $registro['timemodified'] = time();
+        $registro['usermodified'] = $userid;
+        return (int) $DB->insert_record(self::TABELA_VINCULO, (object) $registro);
     }
 
     /**
-     * Exclui um tipo de curso ou um curso acadêmico.
+     * Exclui um tipo, um curso acadêmico ou um vínculo.
      *
-     * O tipo em uso por um curso é recusado, para não deixar o curso apontando
-     * para um tipo inexistente.
+     * O tipo em uso por um curso é recusado; excluir o curso apaga os seus
+     * vínculos, para não sobrar vínculo órfão.
      *
-     * @param string $campo curso_tipo|curso
+     * @param string $campo curso_tipo|curso|curso_vinculo
      * @param int $id
      * @param int $userid
      */
@@ -226,23 +218,59 @@ class cursos {
         if ($campo === self::TIPO && $DB->record_exists(self::TABELA_CURSO, ['tipoid' => $id])) {
             throw new \moodle_exception('erro_curso_tipo_em_uso', 'local_gestaoacademica');
         }
+        if ($campo === self::CURSO) {
+            $DB->delete_records(self::TABELA_VINCULO, ['cursoid' => $id]);
+        }
         $DB->delete_records($tabela, ['id' => $id]);
     }
 
     /**
-     * Remove um projeto pedagógico excluído da lista JSON dos cursos.
+     * Remove os vínculos de um projeto pedagógico excluído.
      *
-     * Chamado por `projetos::excluir()`.
+     * Chamado por `projetos::excluir()` para não deixar referência órfã.
      *
      * @param int $projetoid
      * @param int $userid
      */
     public static function remover_projeto(int $projetoid, int $userid): void {
-        self::remover_da_lista('projetoids', $projetoid, $userid);
+        global $DB;
+        if ($projetoid > 0) {
+            $DB->delete_records(self::TABELA_VINCULO, ['projetoid' => $projetoid]);
+        }
     }
 
     /**
-     * Remove uma turma excluída da lista JSON dos cursos.
+     * Remove os vínculos de um currículo excluído.
+     *
+     * Chamado por `curriculos::excluir()`.
+     *
+     * @param int $curriculoid
+     * @param int $userid
+     */
+    public static function remover_curriculo(int $curriculoid, int $userid): void {
+        global $DB;
+        if ($curriculoid > 0) {
+            $DB->delete_records(self::TABELA_VINCULO, ['curriculoid' => $curriculoid]);
+        }
+    }
+
+    /**
+     * Remove os vínculos de um perfil de egresso excluído.
+     *
+     * Chamado por `competencias::excluir()`.
+     *
+     * @param int $perfilid
+     * @param int $userid
+     */
+    public static function remover_perfil(int $perfilid, int $userid): void {
+        global $DB;
+        if ($perfilid > 0) {
+            $DB->delete_records(self::TABELA_VINCULO, ['perfilid' => $perfilid]);
+        }
+    }
+
+    /**
+     * Remove uma turma excluída da lista JSON dos vínculos.
      *
      * Chamado por `gestor::excluir()` na etapa Turma (AGENTS.md §16).
      *
@@ -254,7 +282,7 @@ class cursos {
     }
 
     /**
-     * Remove uma especialidade excluída da lista JSON dos cursos.
+     * Remove uma especialidade excluída da lista JSON dos vínculos.
      *
      * Chamado por `especialidades::excluir()`.
      *
@@ -266,30 +294,46 @@ class cursos {
     }
 
     /**
-     * Remove um id de uma das listas JSON dos cursos.
+     * Remove um id de uma das listas JSON dos vínculos.
      *
-     * @param string $campo projetoids|turmaids|especialidadeids
+     * @param string $campo turmaids|especialidadeids
      * @param int $id
      * @param int $userid
      */
     private static function remover_da_lista(string $campo, int $id, int $userid): void {
+        comum::remover_id_json(self::TABELA_VINCULO, $campo, $id, $userid);
+    }
+
+    /**
+     * Vínculos cadastrados com os nomes das referências resolvidos.
+     *
+     * @param array|null $mapas opções já carregadas (evita consultar duas vezes)
+     * @return array
+     */
+    private static function listar_vinculos(?array $mapas = null): array {
         global $DB;
-        if ($id <= 0) {
-            return;
+        $mapas = $mapas ?? self::mapas_de_opcoes();
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_VINCULO, null, 'id ASC') as $registro) {
+            $saida[] = self::formatar_vinculo($registro, $mapas);
         }
-        foreach ($DB->get_records(self::TABELA_CURSO, null, 'id', 'id, ' . $campo) as $curso) {
-            $ids = comum::ids_array($curso->{$campo});
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $id));
-            if (count($novos) === count($ids)) {
-                continue;
-            }
-            $DB->update_record(self::TABELA_CURSO, (object) [
-                'id' => (int) $curso->id,
-                $campo => json_encode($novos),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
+        return $saida;
+    }
+
+    /**
+     * Opções (id, name, code) das tabelas que aparecem na etapa de vínculo.
+     *
+     * @return array
+     */
+    private static function mapas_de_opcoes(): array {
+        return [
+            'cursos' => self::opcoes(self::TABELA_CURSO),
+            'projetos' => self::opcoes(projetos::TABELA),
+            'curriculos' => self::opcoes(curriculos::TABELA_CURRICULO),
+            'perfis' => self::opcoes(competencias::TABELA_PERFIL),
+            'turmas' => self::opcoes(self::TABELA_TURMA),
+            'especialidades' => self::opcoes(especialidades::TABELA_ESPECIALIDADE),
+        ];
     }
 
     /**
@@ -378,14 +422,49 @@ class cursos {
         if ($campo === self::CURSO) {
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
             $saida['tiponome'] = '';
-            $saida['projetoids'] = comum::ids_array($registro->projetoids);
-            $saida['projetos'] = [];
-            $saida['turmaids'] = comum::ids_array($registro->turmaids);
-            $saida['turmas'] = [];
-            $saida['especialidadeids'] = comum::ids_array($registro->especialidadeids);
-            $saida['especialidades'] = [];
         }
         return $saida;
+    }
+
+    /**
+     * Formato público do vínculo do curso, com ids e nomes das referências.
+     *
+     * @param \stdClass $registro
+     * @param array $mapas opções por tabela
+     * @return array
+     */
+    private static function formatar_vinculo(\stdClass $registro, array $mapas): array {
+        $turmaids = comum::ids_array($registro->turmaids);
+        $especialidadeids = comum::ids_array($registro->especialidadeids);
+        return [
+            'id' => (int) $registro->id,
+            'entidade' => self::VINCULO,
+            'cursoid' => (int) $registro->cursoid,
+            'cursonome' => self::nome($mapas['cursos'], (int) $registro->cursoid),
+            'projetoid' => (int) $registro->projetoid,
+            'projetonome' => self::nome($mapas['projetos'], (int) $registro->projetoid),
+            'curriculoid' => (int) $registro->curriculoid,
+            'curriculonome' => self::nome($mapas['curriculos'], (int) $registro->curriculoid),
+            'perfilid' => (int) $registro->perfilid,
+            'perfilnome' => self::nome($mapas['perfis'], (int) $registro->perfilid),
+            'turmaids' => $turmaids,
+            'turmas' => self::nomes($turmaids, $mapas['turmas']),
+            'especialidadeids' => $especialidadeids,
+            'especialidades' => self::nomes($especialidadeids, $mapas['especialidades']),
+            'timecreated' => (int) $registro->timecreated,
+            'timemodified' => (int) $registro->timemodified,
+        ];
+    }
+
+    /**
+     * Nome de uma opção, ou string vazia quando o registro não existe mais.
+     *
+     * @param array $opcoes id => opção
+     * @param int $id
+     * @return string
+     */
+    private static function nome(array $opcoes, int $id): string {
+        return (string) ($opcoes[$id]['name'] ?? '');
     }
 
     /**
@@ -405,7 +484,7 @@ class cursos {
     /**
      * Tabela do campo informado.
      *
-     * @param string $campo curso_tipo|curso
+     * @param string $campo curso_tipo|curso|curso_vinculo
      * @return string
      */
     private static function tabela(string $campo): string {
@@ -414,6 +493,9 @@ class cursos {
         }
         if ($campo === self::CURSO) {
             return self::TABELA_CURSO;
+        }
+        if ($campo === self::VINCULO) {
+            return self::TABELA_VINCULO;
         }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
     }

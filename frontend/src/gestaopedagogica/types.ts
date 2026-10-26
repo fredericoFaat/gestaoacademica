@@ -1,11 +1,5 @@
-/** Etapas do fluxo de competências e perfis. */
-export type EntidadeCompetencia = 'tipo' | 'competencia' | 'perfil';
-
-/** Etapas do fluxo de funções e contextos. */
-export type EntidadeFuncao = 'funcao' | 'contexto';
-
 /** Etapas do fluxo de unidades curriculares. */
-export type EntidadeUnidade = 'tipo_uc' | 'unidade' | 'ementa' | 'elemento';
+export type EntidadeUnidade = 'tipo_uc' | 'unidade' | 'ementa' | 'tipo_conteudo' | 'elemento';
 
 /**
  * Etapas do fluxo do currículo.
@@ -22,72 +16,6 @@ export type EntidadeCurriculo =
     | 'prerequisito'
     | 'avaliacao_tipo'
     | 'avaliacao';
-
-/** Tipo de competência (TCMP + 4 dígitos). */
-export interface TipoCompetencia {
-    id: number;
-    entidade: 'tipo';
-    name: string;
-    code: string;
-    description: string;
-    timecreated: number;
-    timemodified: number;
-}
-
-/** Competência (COMP + 4 dígitos), ligada a um único tipo. */
-export interface Competencia {
-    id: number;
-    entidade: 'competencia';
-    name: string;
-    code: string;
-    description: string;
-    tipoid: number;
-    tiponome: string;
-    timecreated: number;
-    timemodified: number;
-}
-
-/** Perfil (PEFL + 4 dígitos), com as competências escolhidas no multiselect. */
-export interface Perfil {
-    id: number;
-    entidade: 'perfil';
-    name: string;
-    code: string;
-    description: string;
-    competenciaids: number[];
-    competencias: string[];
-    timecreated: number;
-    timemodified: number;
-}
-
-/** Função operacional (FOOP + 4 dígitos), com as especialidades escolhidas. */
-export interface FuncaoOperacional {
-    id: number;
-    entidade: 'funcao';
-    name: string;
-    code: string;
-    description: string;
-    especialidadeids: number[];
-    especialidades: string[];
-    timecreated: number;
-    timemodified: number;
-}
-
-/** Contexto de emprego (CXEP + 4 dígitos), com as funções escolhidas. */
-export interface ContextoEmprego {
-    id: number;
-    entidade: 'contexto';
-    name: string;
-    code: string;
-    description: string;
-    funcaoids: number[];
-    funcoes: string[];
-    timecreated: number;
-    timemodified: number;
-}
-
-/** Registro de qualquer uma das etapas de competências e perfis. */
-export type RegistroCompetencia = TipoCompetencia | Competencia | Perfil;
 
 /** Tipo de unidade curricular (TUCR + 4 dígitos). */
 export interface TipoUnidadeCurricular {
@@ -122,15 +50,29 @@ export interface Ementa {
     description: string;
     unidadecurricularids: number[];
     unidades: string[];
-    /** Ids dos elementos curriculares que usam esta ementa. */
+    /** Ids dos conteúdos de aprendizagem que usam esta ementa. */
     elementosids: number[];
-    /** Elementos curriculares que usam esta ementa, na mesma ordem dos ids. */
+    /** Conteúdos de aprendizagem que usam esta ementa, na mesma ordem dos ids. */
     elementos: string[];
     timecreated: number;
     timemodified: number;
 }
 
-/** Elemento curricular (ELCR + 4 dígitos), com ementas e competências. */
+/** Tipo de conteúdo de aprendizagem (TCAP + 4 dígitos), que classifica o conteúdo. */
+export interface TipoConteudoAprendizagem {
+    id: number;
+    entidade: 'tipo_conteudo';
+    name: string;
+    code: string;
+    description: string;
+    timecreated: number;
+    timemodified: number;
+}
+
+/**
+ * Conteúdo de aprendizagem (ELCR + 4 dígitos), com ementas, competências e
+ * tipos de conteúdo.
+ */
 export interface ElementoCurricular {
     id: number;
     entidade: 'elemento';
@@ -141,15 +83,19 @@ export interface ElementoCurricular {
     ementas: string[];
     competenciaids: number[];
     competencias: string[];
+    tipoconteudoids: number[];
+    tiposconteudo: string[];
     timecreated: number;
     timemodified: number;
 }
 
-/** Registro de qualquer uma das etapas de funções e contextos. */
-export type RegistroFuncao = FuncaoOperacional | ContextoEmprego;
-
 /** Registro de qualquer uma das etapas de unidades curriculares. */
-export type RegistroUnidade = TipoUnidadeCurricular | UnidadeCurricular | Ementa | ElementoCurricular;
+export type RegistroUnidade =
+    | TipoUnidadeCurricular
+    | UnidadeCurricular
+    | Ementa
+    | TipoConteudoAprendizagem
+    | ElementoCurricular;
 
 /** Tipo de módulo do currículo (TMOD + 4 dígitos). */
 export interface TipoModuloCurriculo {
@@ -258,22 +204,16 @@ export interface CursoMoodle {
     code: string;
 }
 
-/** Etapas do fluxo do projeto pedagógico. */
-export type EntidadeProjeto = 'projeto' | 'projeto_vinculo';
+/** Etapa do fluxo do projeto pedagógico (etapa do fluxo de cursos). */
+export type EntidadeProjeto = 'projeto';
 
-/** Projeto pedagógico de curso (PPCS + 4 dígitos), com currículos, perfis de egresso e cursos acadêmicos. */
+/** Projeto pedagógico de curso (PPCS + 4 dígitos): só o cadastro. */
 export interface ProjetoPedagogico {
     id: number;
     entidade: 'projeto';
     name: string;
     code: string;
     description: string;
-    curriculoids: number[];
-    curriculos: string[];
-    perfilids: number[];
-    perfis: string[];
-    /** Cursos acadêmicos (CRSO) que apontam para este projeto. */
-    cursos: string[];
     timecreated: number;
     timemodified: number;
 }
@@ -281,8 +221,8 @@ export interface ProjetoPedagogico {
 /** Registro de qualquer etapa do fluxo do projeto pedagógico. */
 export type RegistroProjeto = ProjetoPedagogico;
 
-/** Etapas do fluxo do curso acadêmico. */
-export type EntidadeCursoAcademico = 'curso_tipo' | 'curso' | 'curso_vinculo';
+/** Etapas do fluxo de cursos e projetos pedagógicos. */
+export type EntidadeCursoAcademico = 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo';
 
 /** Tipo de curso acadêmico (TCSO + 4 dígitos). */
 export interface TipoCursoAcademico {
@@ -295,7 +235,7 @@ export interface TipoCursoAcademico {
     timemodified: number;
 }
 
-/** Curso acadêmico (CRSO + 4 dígitos), com projeto pedagógico, turma e especialidade. */
+/** Curso acadêmico (CRSO + 4 dígitos), com o tipo escolhido. */
 export interface CursoAcademico {
     id: number;
     entidade: 'curso';
@@ -304,8 +244,25 @@ export interface CursoAcademico {
     description: string;
     tipoid: number;
     tiponome: string;
-    projetoids: number[];
-    projetos: string[];
+    timecreated: number;
+    timemodified: number;
+}
+
+/**
+ * Vínculo do curso acadêmico: um curso, um projeto pedagógico, um currículo e
+ * um perfil de egresso, com turmas e especialidades em multiseleção.
+ */
+export interface VinculoCurso {
+    id: number;
+    entidade: 'curso_vinculo';
+    cursoid: number;
+    cursonome: string;
+    projetoid: number;
+    projetonome: string;
+    curriculoid: number;
+    curriculonome: string;
+    perfilid: number;
+    perfilnome: string;
     turmaids: number[];
     turmas: string[];
     especialidadeids: number[];
@@ -314,8 +271,12 @@ export interface CursoAcademico {
     timemodified: number;
 }
 
-/** Registro de qualquer etapa do fluxo do curso acadêmico. */
-export type RegistroCursoAcademico = TipoCursoAcademico | CursoAcademico;
+/** Registro de qualquer etapa do fluxo de cursos e projetos pedagógicos. */
+export type RegistroCursoAcademico =
+    | TipoCursoAcademico
+    | CursoAcademico
+    | ProjetoPedagogico
+    | VinculoCurso;
 
 /** Opção (id, nome e código) dos multiselects de vínculo. */
 export interface OpcaoVinculo {
@@ -326,9 +287,70 @@ export interface OpcaoVinculo {
 
 /** Registro de qualquer etapa da Gestão pedagógica, para edição e detalhe. */
 export type RegistroPedagogico =
-    | RegistroCompetencia
-    | RegistroFuncao
     | RegistroUnidade
     | RegistroCurriculo
     | RegistroProjeto
     | RegistroCursoAcademico;
+
+/**
+ * Importação do documento da unidade curricular (tela Arquivo).
+ *
+ * O documento traz só códigos: `tipocodigo`/`tipoid` identificam o tipo de
+ * unidade, e cada conteúdo aponta para o tipo de conteúdo e para as
+ * competências (opcionais). `existente` marca o que já está cadastrado e será
+ * reaproveitado na gravação.
+ */
+export interface ConteudoArquivo {
+    texto: string;
+    tipocodigo: string;
+    tipoid: number;
+    tiponome: string;
+    competenciascodigos: string[];
+    competenciaids: number[];
+    competencias: string[];
+    existente: boolean;
+}
+
+/** Ementa lida do documento, com os conteúdos de aprendizagem dela. */
+export interface EmentaArquivo {
+    nome: string;
+    id: number;
+    code: string;
+    existente: boolean;
+    conteudos: ConteudoArquivo[];
+}
+
+/** Unidade curricular lida do documento. */
+export interface PlanoArquivo {
+    tipocodigo: string;
+    tipoid: number;
+    tiponome: string;
+    unidade: string;
+    unidadeid: number;
+    unidadecode: string;
+    unidadeexistente: boolean;
+    ementas: EmentaArquivo[];
+}
+
+/** Pendência da análise: `erro` bloqueia a importação; `aviso` só informa. */
+export interface PendenciaArquivo {
+    tipo: 'erro' | 'aviso';
+    mensagem: string;
+}
+
+/** Resposta da análise do documento (ajax/arquivo.php). */
+export interface AnaliseArquivo {
+    arquivo: string;
+    draftitemid: number;
+    planos: PlanoArquivo[];
+    pendencias: PendenciaArquivo[];
+    bloqueado: boolean;
+}
+
+/** Resultado da importação (unidade_arquivo_importar). */
+export interface ResultadoArquivo {
+    unidades: { id: number; name: string; code: string; novo: boolean }[];
+    ementas: number;
+    conteudos: number;
+    ignorados: number;
+}

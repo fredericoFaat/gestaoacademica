@@ -243,6 +243,11 @@
     outline: none;
 }
 
+/* Design de unidade curricular (§16): o mapa curricular usa a largura extra. */
+.sys-drawer.gs-drawer-design {
+    width: min(1320px, calc(100vw - 2.5rem));
+}
+
 .sys-drawer-fundo {
     position: fixed;
     inset: 0;

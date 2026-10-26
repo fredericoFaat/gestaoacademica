@@ -104,33 +104,6 @@ class curriculos {
     }
 
     /**
-     * Tipo de módulo, tipo de período, currículo, vínculo ou avaliação pelo id.
-     *
-     * @param string $campo modulo|periodo|curriculo|vinculo|avaliacao_tipo|avaliacao
-     * @param int $id
-     * @return array
-     */
-    public static function detalhar(string $campo, int $id): array {
-        global $DB;
-        if ($id <= 0) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        if ($campo === self::VINCULO) {
-            $registro = $DB->get_record(self::TABELA_VINCULO, ['id' => $id], '*', MUST_EXIST);
-            return self::formatar_vinculo($registro, self::mapas_do_vinculo());
-        }
-        if (!in_array($campo, [self::MODULO, self::PERIODO, self::CURRICULO, self::AVALIACAO_TIPO, self::AVALIACAO], true)) {
-            throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
-        }
-        $registro = $DB->get_record(self::tabela($campo), ['id' => $id], '*', MUST_EXIST);
-        $saida = self::formatar($registro, $campo);
-        if ($campo === self::AVALIACAO) {
-            self::completar_avaliacao($saida);
-        }
-        return $saida;
-    }
-
-    /**
      * Valida e grava um tipo de módulo.
      *
      * @param array $dados name, description, id
@@ -438,8 +411,8 @@ class curriculos {
 
         $transacao = $DB->start_delegated_transaction();
         try {
-            // O projeto pedagógico guarda currículos em JSON: limpa a referência.
-            projetos::remover_curriculo($id, $userid);
+            // O vínculo do curso acadêmico aponta para o currículo: apaga o vínculo.
+            cursos::remover_curriculo($id, $userid);
             $DB->delete_records(self::TABELA_VINCULO, ['curriculoid' => $id]);
             $DB->delete_records(self::TABELA_CURRICULO, ['id' => $id]);
             $transacao->allow_commit();

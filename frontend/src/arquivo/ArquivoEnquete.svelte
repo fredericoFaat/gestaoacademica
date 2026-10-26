@@ -7,9 +7,10 @@
     import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import IconeInforme from '../lib/IconeInforme.svelte';
+    import IconePublicacao from '../lib/IconePublicacao.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo } from '../lib/fluxo';
-    import { dataCurta as data, dataHora } from '../lib/datas';
+    import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -29,7 +30,7 @@
         enqueteid: number;
         name: string;
         code: string;
-        modalidade?: 'enquete' | 'informe';
+        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
         description?: string;
         datainicio: number;
         datafim: number;
@@ -47,7 +48,7 @@
             id: number;
             name: string;
             code: string;
-            modalidade?: 'enquete' | 'informe';
+            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
             description?: string;
             datainicio: number;
             datafim: number;
@@ -59,6 +60,20 @@
         };
         arquivadapor: string;
         arquivo?: { nome: string; tamanho: number; url: string } | null;
+        /** Publicação: texto renderizado e slots preenchidos (não há respostas). */
+        texto?: string;
+        campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
+        /** Lista de presença: eventos e presenças (não há respostas). */
+        lista?: {
+            lista: {
+                tempo_limite: number;
+                projetonome: string;
+                cursonome: string;
+                observacoes: string;
+            } | null;
+            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
+            alunos: { id: number; nome: string; presenca: 'P' | 'A'; motivo: string }[];
+        };
         etapas: Etapa[];
         etapaatual: Etapa | null;
         podearquivar: boolean;
@@ -90,27 +105,38 @@
 
     /** Seção escolhida no menu lateral do drawer. */
     let secaoAtiva = $state<'pendentes' | 'arquivadas'>('pendentes');
-    /** Atalho que abriu o drawer: enquetes e informes têm listas separadas. */
-    let modo = $state<'enquete' | 'informe'>('enquete');
-    /** Itens da modalidade do atalho aberto (enquete ou informe). */
-    let itensDoModo = $derived(arquivadas.filter((item) =>
-        (item.modalidade === 'informe') === (modo === 'informe')));
+    /** Atalho que abriu o drawer: enquetes, informes, publicações e listas de presença têm listas separadas. */
+    let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('enquete');
+    /** Itens da modalidade do atalho aberto. */
+    let itensDoModo = $derived(arquivadas.filter((item) => (item.modalidade ?? 'enquete') === modo));
     /** Itens que ainda aguardam arquivamento. */
     let pendentes = $derived(itensDoModo.filter((item) => item.status === 'pendente'));
     /** Itens já arquivados. */
     let concluidas = $derived(itensDoModo.filter((item) => item.status === 'arquivado'));
     let listaAtiva = $derived(secaoAtiva === 'pendentes' ? pendentes : concluidas);
     let ehInforme = $derived(modo === 'informe');
+    let ehPublicacao = $derived(modo === 'publicacao');
+    let ehListaPresenca = $derived(modo === 'lista_presenca');
+    /** Rótulo no plural da modalidade do atalho, usado nos títulos e no vazio. */
+    let nomePlural = $derived(ehInforme ? 'informes' : ehPublicacao ? 'publicações'
+        : ehListaPresenca ? 'listas de presença' : 'enquetes');
+    /** Concordância dos rótulos com o plural da modalidade (informe é masculino). */
+    let rotuloConcluido = $derived(ehInforme ? 'arquivados' : 'arquivadas');
     let rotuloTabela = $derived(
-        ehInforme
-            ? (secaoAtiva === 'pendentes' ? 'Informes pendentes de arquivamento' : 'Informes arquivados')
-            : (secaoAtiva === 'pendentes' ? 'Enquetes pendentes de arquivamento' : 'Enquetes arquivadas'),
+        `${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ` +
+        (secaoAtiva === 'pendentes' ? 'pendentes de arquivamento' : rotuloConcluido),
     );
     let textoVazioSecao = $derived.by(() => {
         if (ehInforme) {
+            return secaoAtiva === 'pendentes' ? 'Nenhum informe aguardando arquivamento.' : 'Nenhum informe arquivado ainda.';
+        }
+        if (ehPublicacao) {
+            return secaoAtiva === 'pendentes' ? 'Nenhuma publicação aguardando arquivamento.' : 'Nenhuma publicação arquivada ainda.';
+        }
+        if (ehListaPresenca) {
             return secaoAtiva === 'pendentes'
-                ? 'Nenhum informe aguardando arquivamento.'
-                : 'Nenhum informe arquivado ainda.';
+                ? 'Nenhuma lista de presença aguardando arquivamento.'
+                : 'Nenhuma lista de presença arquivada ainda.';
         }
         if (arquivadas.length === 0) {
             return config.textoVazio ?? 'Nenhum item arquivado.';
@@ -133,7 +159,7 @@
     }
 
     /** Abre o drawer no atalho escolhido, guarda o gatilho e move o foco para o painel. */
-    async function abrir(evento: MouseEvent, modoEscolhido: 'enquete' | 'informe'): Promise<void> {
+    async function abrir(evento: MouseEvent, modoEscolhido: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca'): Promise<void> {
         gatilho = evento.currentTarget as HTMLElement;
         modo = modoEscolhido;
         secaoAtiva = 'pendentes';
@@ -267,6 +293,20 @@
             <IconeInforme />
             <span>Arquivo de informe</span>
         </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
+            onclick={(evento) => abrir(evento, 'publicacao')} aria-haspopup="dialog">
+            <IconePublicacao />
+            <span>Arquivo de publicação</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
+            onclick={(evento) => abrir(evento, 'lista_presenca')} aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                <path d="m9 14 2 2 4-4" />
+            </svg>
+            <span>Arquivo de lista de presença</span>
+        </button>
     </div>
 </div>
 
@@ -275,11 +315,17 @@
     <div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-arquivo-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-arquivo-titulo">{ehInforme ? 'Arquivo de informe' : 'Arquivo de enquete'}</h2>
+                <h2 id="gs-arquivo-titulo">{ehInforme ? 'Arquivo de informe'
+                    : ehPublicacao ? 'Arquivo de publicação'
+                    : ehListaPresenca ? 'Arquivo de lista de presença' : 'Arquivo de enquete'}</h2>
                 <p class="sys-muted">
                     {ehInforme
                         ? 'Informes pendentes de arquivamento e já arquivados.'
-                        : 'Enquetes pendentes de arquivamento e já arquivadas.'}
+                        : ehPublicacao
+                            ? 'Publicações pendentes de arquivamento e já arquivadas.'
+                            : ehListaPresenca
+                                ? 'Listas de presença pendentes de arquivamento e já arquivadas.'
+                            : 'Enquetes pendentes de arquivamento e já arquivadas.'}
                 </p>
             </div>
             <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
@@ -288,7 +334,7 @@
             <nav class="gs-menu" aria-label="Seções do arquivo">
                 <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
                     class:gs-menu-ativo={secaoAtiva === 'pendentes'}
-                    aria-label={ehInforme ? 'Informes pendentes' : 'Enquetes pendentes'} data-dica="Pendentes"
+                    aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} pendentes`} data-dica="Pendentes"
                     aria-current={secaoAtiva === 'pendentes' ? 'page' : undefined}
                     onclick={() => (secaoAtiva = 'pendentes')}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -298,7 +344,7 @@
                 </button>
                 <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
                     class:gs-menu-ativo={secaoAtiva === 'arquivadas'}
-                    aria-label={ehInforme ? 'Informes arquivados' : 'Enquetes arquivadas'} data-dica="Arquivadas"
+                    aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ${rotuloConcluido}`} data-dica="Arquivadas"
                     aria-current={secaoAtiva === 'arquivadas' ? 'page' : undefined}
                     onclick={() => (secaoAtiva = 'arquivadas')}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -328,8 +374,14 @@
                                     <tr>
                                         <td>
                                             {item.name}
-                                            {#if item.modalidade === 'informe'}
+                                            {#if item.modalidade === 'lista_presenca'}
+                                                <span class="sys-badge sys-badge-info">Lista de presença</span>
+                                                <div class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</div>
+                                            {:else if item.modalidade === 'informe'}
                                                 <span class="sys-badge sys-badge-info">Informe</span>
+                                                <div class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</div>
+                                            {:else if item.modalidade === 'publicacao'}
+                                                <span class="sys-badge sys-badge-info">Publicação</span>
                                                 <div class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</div>
                                             {:else}
                                                 <div class="sys-muted">{item.code} · {data(item.datainicio)} a {data(item.datafim)}</div>
@@ -395,8 +447,12 @@
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-arquivo-detalhe-titulo">{historico.enquete.name}</h2>
-                {#if resultado?.enquete.modalidade === 'informe'}
+                {#if resultado?.enquete.modalidade === 'lista_presenca'}
+                    <p class="sys-muted">{historico.enquete.code} · Lista de presença</p>
+                {:else if resultado?.enquete.modalidade === 'informe'}
                     <p class="sys-muted">{historico.enquete.code} · Informe</p>
+                {:else if resultado?.enquete.modalidade === 'publicacao'}
+                    <p class="sys-muted">{historico.enquete.code} · Publicação</p>
                 {:else}
                     <p class="sys-muted">{historico.enquete.code} · {historico.enquete.anonima ? 'Anônima' : 'Identificada'}</p>
                 {/if}
@@ -407,7 +463,10 @@
             <dl class="gs-relatorio-respostas">
                 <dt>Código</dt>
                 <dd>{historico.enquete.code}</dd>
-                {#if resultado?.enquete.modalidade === 'informe'}
+                {#if resultado?.enquete.modalidade === 'lista_presenca'}
+                    <dt>Tipo</dt>
+                    <dd>Lista de presença</dd>
+                {:else if resultado?.enquete.modalidade === 'informe'}
                     <dt>Tipo</dt>
                     <dd>Informe</dd>
                     {#if resultado.enquete.description}
@@ -417,6 +476,13 @@
                     {#if resultado.arquivo}
                         <dt>Anexo</dt>
                         <dd><a class="sys-btn sys-btn-outline sys-btn-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
+                    {/if}
+                {:else if resultado?.enquete.modalidade === 'publicacao'}
+                    <dt>Tipo</dt>
+                    <dd>Publicação</dd>
+                    {#if resultado.enquete.description}
+                        <dt>Descrição</dt>
+                        <dd>{resultado.enquete.description}</dd>
                     {/if}
                 {:else}
                     <dt>Período</dt>
@@ -430,7 +496,7 @@
                 <dd>{rotuloSituacao(historico.enquete.situacao)}</dd>
                 {#if resultado?.enquete.arquivadaem}
                     <dt>Arquivada por</dt>
-                    <dd>{resultado.arquivadapor || '—'} · {dataHora(resultado.enquete.arquivadaem)}</dd>
+                    <dd>{resultado.arquivadapor || SEM_DATA} · {dataHora(resultado.enquete.arquivadaem)}</dd>
                 {/if}
             </dl>
 
@@ -446,6 +512,59 @@
                     vazio="A enquete ainda não foi encaminhada: as etapas nascem das tarefas do tipo de enquete." />
                 {#if resultado.enquete.arquivadaem}
                     <p class="sys-muted">Fluxo concluído{resultado.arquivadapor ? ` — arquivado por ${resultado.arquivadapor}` : ''}.</p>
+                {/if}
+
+                {#if resultado.enquete.modalidade === 'lista_presenca'}
+                    <section aria-labelledby="gs-arquivo-lista-titulo">
+                        <h4 id="gs-arquivo-lista-titulo">Lista de presença</h4>
+                        {#if resultado.lista?.lista}
+                            <dl class="gs-relatorio-respostas">
+                                <dt>Projeto pedagógico</dt>
+                                <dd>{resultado.lista.lista.projetonome || SEM_DATA}</dd>
+                                <dt>Curso</dt>
+                                <dd>{resultado.lista.lista.cursonome || SEM_DATA}</dd>
+                                <dt>Observações do docente</dt>
+                                <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
+                            </dl>
+                        {/if}
+                        <h5>Eventos</h5>
+                        {#if (resultado.lista?.eventos ?? []).length === 0}
+                            <p class="sys-muted">Nenhum evento vinculado.</p>
+                        {:else}
+                            <ul class="gs-lista-simples">
+                                {#each resultado.lista?.eventos ?? [] as evento (evento.id)}
+                                    <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
+                                {/each}
+                            </ul>
+                        {/if}
+                        <h5>Presenças</h5>
+                        {#if (resultado.lista?.alunos ?? []).length === 0}
+                            <p class="sys-muted">Nenhum estudante.</p>
+                        {:else}
+                            <ul class="gs-lista-simples">
+                                {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
+                                    <li>{aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}{aluno.motivo ? ` · ${aluno.motivo}` : ''}</li>
+                                {/each}
+                            </ul>
+                        {/if}
+                    </section>
+                {:else if resultado.enquete.modalidade === 'publicacao'}
+                    <section aria-labelledby="gs-arquivo-conteudo-titulo">
+                        <h4 id="gs-arquivo-conteudo-titulo">Conteúdo publicado</h4>
+                        {#if resultado.texto}
+                            <p class="gs-relatorio-texto">{resultado.texto}</p>
+                        {/if}
+                        {#if (resultado.campos ?? []).length === 0}
+                            <p class="sys-muted">Nenhum slot preenchido.</p>
+                        {:else}
+                            <dl class="gs-relatorio-respostas">
+                                {#each resultado.campos ?? [] as campo (campo.indice)}
+                                    <dt>{campo.rotulo}</dt>
+                                    <dd>{campo.valor || SEM_DATA}</dd>
+                                {/each}
+                            </dl>
+                        {/if}
+                    </section>
                 {/if}
 
                 <section aria-labelledby="gs-arquivo-pareceres-titulo">
@@ -479,10 +598,25 @@
 <ToastStack bind:this={toasts} />
 
 <style>
+    .gs-lista-simples {
+        list-style: none;
+        margin: 0 0 0.6rem;
+        padding: 0;
+        display: grid;
+        gap: 0.25rem;
+    }
     .gs-relatorio {
         display: grid;
         gap: 0.75rem;
         align-content: start;
+    }
+    .gs-relatorio-texto {
+        margin: 0;
+        padding: 0.6rem 0.75rem;
+        background: var(--sys-fundo-subtil);
+        border-left: 3px solid var(--sys-acento);
+        border-radius: var(--sys-raio);
+        white-space: pre-wrap;
     }
 
     .gs-relatorio-tabela {

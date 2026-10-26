@@ -26,6 +26,8 @@
  */
 
 require_once(__DIR__ . '/../../../config.php');
+// Rascunho do anexo: a filelib não vem carregada pelo setup.php em todo request.
+require_once($CFG->libdir . '/filelib.php');
 
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\informes;

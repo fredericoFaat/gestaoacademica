@@ -2,10 +2,9 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { DetalheEnquete, TarefaEnquete, Usuario } from './types';
+    import type { DetalheEnquete, TarefaEnquete, TarefaFila, Usuario } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-
-    type Tarefa = { tipo: 'analise' | 'arquivamento'; userid: number };
+    import FilaTarefas from './FilaTarefas.svelte';
 
     let {
         config,
@@ -24,15 +23,13 @@
     let codigo = $state('');
     let descricao = $state('');
     let usuarios = $state<Usuario[]>([]);
-    let tarefas = $state<Tarefa[]>([]);
-    let tipoNova = $state<'analise' | 'arquivamento'>('analise');
+    let tarefas = $state<TarefaFila[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
 
     let temArquivamento = $derived(tarefas.some((tarefa) => tarefa.tipo === 'arquivamento'));
-    let podeAdicionar = $derived(!temArquivamento);
 
     /** Carrega usuários e, na criação, o próximo código TIFM. */
     onMount(async () => {
@@ -60,20 +57,6 @@
             codigo = c.codigo;
         }
     });
-
-    /** Adiciona uma tarefa ao fim da fila; o arquivamento só entra depois de uma análise. */
-    function adicionar(): void {
-        if (!podeAdicionar) return;
-        if (tipoNova === 'arquivamento' && !tarefas.some((tarefa) => tarefa.tipo === 'analise')) return;
-        tarefas = [...tarefas, { tipo: tipoNova, userid: 0 }];
-        // Depois do arquivamento a fila fecha: a única próxima tarefa possível seria análise.
-        if (tipoNova === 'arquivamento') tipoNova = 'analise';
-    }
-
-    /** Remove a tarefa pelo índice; sem arquivamento a fila volta a aceitar tarefas. */
-    function remover(indice: number): void {
-        tarefas = tarefas.filter((_, i) => i !== indice);
-    }
 
     /** Valida a fila antes de abrir a confirmação de gravação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
@@ -122,7 +105,6 @@
             nome = '';
             descricao = '';
             tarefas = [];
-            tipoNova = 'analise';
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
                 'informe_proximo_codigo', { campo: 'tipo' });
             codigo = c.ok ? c.codigo : '';
@@ -153,57 +135,7 @@
             <label class="sys-label" for="gs-it-descricao">Descrição</label>
             <textarea id="gs-it-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
 
-            <fieldset class="gs-tarefas">
-                <legend>Tarefas do fluxo</legend>
-                {#if tarefas.length === 0}
-                    <p class="sys-muted">Nenhuma tarefa adicionada. A primeira tarefa deve ser de análise.</p>
-                {:else}
-                    <ol class="gs-tarefas-lista">
-                        {#each tarefas as tarefa, indice (indice)}
-                            <li class="gs-tarefa">
-                                <span class="gs-tarefa-tipo">
-                                    {indice + 1}. {tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                </span>
-                                <label class="sr-only" for={`gs-it-responsavel-${indice}`}>
-                                    Responsável pela tarefa {indice + 1}
-                                </label>
-                                <select id={`gs-it-responsavel-${indice}`} class="sys-select"
-                                    bind:value={tarefa.userid}>
-                                    <option value={0}>Selecione o responsável…</option>
-                                    {#each usuarios as usuario (usuario.id)}
-                                        <option value={usuario.id}>{usuario.nome} · {usuario.email}</option>
-                                    {/each}
-                                </select>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
-                                    onclick={() => remover(indice)}>
-                                    Remover<span class="sr-only"> tarefa {indice + 1}</span>
-                                </button>
-                            </li>
-                        {/each}
-                    </ol>
-                {/if}
-
-                {#if podeAdicionar}
-                    <div class="gs-tarefa">
-                        <label class="gs-tarefa-rotulo" for="gs-it-nova-tarefa">Nova tarefa</label>
-                        <select id="gs-it-nova-tarefa" class="sys-select" bind:value={tipoNova}>
-                            <option value="analise">Análise</option>
-                            <option value="arquivamento">Arquivamento</option>
-                        </select>
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionar}
-                            disabled={tipoNova === 'arquivamento' && !tarefas.some((t) => t.tipo === 'analise')}>
-                            Adicionar tarefa
-                        </button>
-                    </div>
-                {:else}
-                    <p class="sys-muted">
-                        O arquivamento é a última tarefa: depois de adicionado, não é possível inserir novas tarefas.
-                    </p>
-                {/if}
-                <p class="sys-muted">
-                    Podem existir uma ou mais análises, na ordem exibida, e exatamente um arquivamento.
-                </p>
-            </fieldset>
+            <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
@@ -238,39 +170,5 @@
         justify-content: flex-end;
         gap: 0.6rem;
         margin-top: 0.5rem;
-    }
-    .gs-tarefas {
-        display: grid;
-        gap: 0.5rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-    }
-    .gs-tarefas legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
-    }
-    .gs-tarefas-lista {
-        display: grid;
-        gap: 0.4rem;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-    }
-    .gs-tarefa {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-    }
-    .gs-tarefa-tipo,
-    .gs-tarefa-rotulo {
-        min-width: 7.5rem;
-        font-weight: 600;
-    }
-    /* Todas as linhas de tarefa (inclusive a de nova tarefa) usam a mesma largura de seletor. */
-    .gs-tarefa .sys-select {
-        flex: 1 1 12rem;
-        min-width: 10rem;
     }
 </style>

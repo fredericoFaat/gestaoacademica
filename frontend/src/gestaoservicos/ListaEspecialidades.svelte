@@ -2,7 +2,9 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import { SEM_DATA } from '../lib/datas';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import BotaoExportar from './BotaoExportar.svelte';
     import type {
         DadosDetalhe,
         EntidadeEspecialidade,
@@ -64,8 +66,9 @@
             id: alvo.id,
         });
         if (r.ok) {
+            // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
+            // pelo $effect: chamar carregar() aqui repetiria a requisição.
             aoSucesso(entidade === 'quadro' ? 'Quadro excluído.' : 'Especialidade excluída.');
-            await carregar();
         } else {
             aoErro(r.error);
         }
@@ -78,6 +81,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade={entidade} {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'quadro'}
@@ -140,7 +144,7 @@
                             <tr>
                                 <td>{especialidade.name}</td>
                                 <td>{especialidade.code}</td>
-                                <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : '—'}</td>
+                                <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar({ entidade: 'especialidade', item: especialidade })}>

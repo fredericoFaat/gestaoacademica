@@ -134,7 +134,7 @@ class tarefas {
     public static function listar_tarefas(int $tipoid): array {
         global $DB;
         $registros = $DB->get_records(self::TABELA_TAREFA, ['tipoid' => $tipoid], 'ordem ASC, id ASC');
-        $nomes = self::nomes_usuarios(array_map(static fn($registro): int => (int) $registro->userid, $registros));
+        $nomes = usuarios::nomes_por_ids(array_map(static fn($registro): int => (int) $registro->userid, $registros));
         $saida = [];
         foreach ($registros as $registro) {
             $saida[] = [
@@ -251,7 +251,7 @@ class tarefas {
     public static function listar_etapas(int $enqueteid): array {
         global $DB;
         $registros = $DB->get_records(self::TABELA_ETAPA, ['enqueteid' => $enqueteid], 'ordem ASC, id ASC');
-        $nomes = self::nomes_usuarios(array_map(static fn($registro): int => (int) $registro->userid, $registros));
+        $nomes = usuarios::nomes_por_ids(array_map(static fn($registro): int => (int) $registro->userid, $registros));
         return array_map(static fn($registro): array => self::formatar_etapa($registro, $nomes), array_values($registros));
     }
 
@@ -274,7 +274,7 @@ class tarefas {
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'enq');
         $registros = $DB->get_records_select(self::TABELA_ETAPA, "enqueteid $insql", $params,
             'enqueteid ASC, ordem ASC, id ASC');
-        $nomes = self::nomes_usuarios(array_map(static fn($registro): int => (int) $registro->userid, $registros));
+        $nomes = usuarios::nomes_por_ids(array_map(static fn($registro): int => (int) $registro->userid, $registros));
         foreach ($registros as $registro) {
             $enqueteid = (int) $registro->enqueteid;
             $etapa = self::formatar_etapa($registro, $nomes);
@@ -297,7 +297,7 @@ class tarefas {
         if (!$etapa) {
             return null;
         }
-        $nomes = self::nomes_usuarios([(int) $etapa->userid]);
+        $nomes = usuarios::nomes_por_ids([(int) $etapa->userid]);
         return self::formatar_etapa($etapa, $nomes);
     }
 
@@ -403,25 +403,6 @@ class tarefas {
     }
 
     /**
-     * Enquetes em que o usuário tem alguma etapa (pendente ou concluída).
-     *
-     * @param int $userid
-     * @return \stdClass[] id => etapa (a de menor ordem do usuário)
-     */
-    public static function etapas_do_usuario(int $userid): array {
-        global $DB;
-        $sql = "SELECT t.*
-                  FROM {" . self::TABELA_ETAPA . "} t
-                  JOIN (SELECT enqueteid, MIN(ordem) AS ordem
-                          FROM {" . self::TABELA_ETAPA . "}
-                         WHERE userid = :userid
-                      GROUP BY enqueteid) primeira
-                    ON primeira.enqueteid = t.enqueteid AND primeira.ordem = t.ordem
-                 WHERE t.userid = :userid2";
-        return $DB->get_records_sql($sql, ['userid' => $userid, 'userid2' => $userid]);
-    }
-
-    /**
      * Enquetes cuja etapa atual é do usuário e do tipo pedido.
      *
      * @param int $userid
@@ -449,26 +430,5 @@ class tarefas {
             $saida[(int) $registro->enqueteid] = $registro;
         }
         return $saida;
-    }
-
-    /**
-     * Nomes completos de usuários por id.
-     *
-     * @param int[] $ids
-     * @return array<int, string> id => nome
-     */
-    private static function nomes_usuarios(array $ids): array {
-        global $DB;
-        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
-        if (!$ids) {
-            return [];
-        }
-        $campos = 'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename';
-        $usuarios = $DB->get_records_list('user', 'id', $ids, '', $campos);
-        $nomes = [];
-        foreach ($usuarios as $usuario) {
-            $nomes[(int) $usuario->id] = fullname($usuario);
-        }
-        return $nomes;
     }
 }

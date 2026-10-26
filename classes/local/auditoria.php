@@ -113,6 +113,58 @@ class auditoria {
     }
 
     /**
+     * Entidade única da trilha para um registro de serviço.
+     *
+     * Os serviços usam nomes curtos ('tipo', 'modelo', 'vinculo') que existem em
+     * mais de uma tabela: tipo de enquete, de competência, de agenda, de
+     * publicação e de lista de presença convivem com o mesmo id. Como `listar()`
+     * filtra só por entidade e id, gravar o nome curto faz o histórico de um
+     * cadastro mostrar linhas de outro. A trilha grava então o nome único da
+     * tabela lógica.
+     *
+     * O drawer de detalhes (`DetalhesDrawer.svelte`) tem o mesmo mapa, em
+     * `entidadeDaTrilha()`: um lado não muda sem o outro.
+     *
+     * Registros antigos continuam com o nome curto — reescrevê-los quebraria a
+     * cadeia SHA-256, que inclui `entity` no hash.
+     *
+     * @param string $dominio área dona do registro (enquete, competencia, ...)
+     * @param string $entidade nome usado pelo serviço
+     * @return string entidade única gravada na trilha
+     */
+    public static function entidade(string $dominio, string $entidade): string {
+        $mapa = [
+            'enquete' => ['tipo' => 'enquete_tipo', 'modelo' => 'enquete_modelo', 'enquete' => 'enquete'],
+            'competencia' => [
+                'tipo' => 'competencia_tipo',
+                'competencia' => 'competencia',
+                'perfil' => 'perfil',
+                'funcao_cognitiva_tipo' => 'funcao_cognitiva_tipo',
+                'funcao_cognitiva' => 'funcao_cognitiva',
+            ],
+            'programacao' => [
+                'tipo' => 'agenda_tipo',
+                'agenda' => 'agenda',
+                'modelo' => 'horario_modelo',
+                'programacao' => 'programacao',
+            ],
+            'publicacao' => [
+                'tipo' => 'publicacao_tipo',
+                'modelo' => 'publicacao_modelo',
+                'publicacao' => 'publicacao',
+            ],
+            'lista_presenca' => [
+                'tipo' => 'lista_presenca_tipo',
+                'motivo' => 'lista_presenca_motivo',
+                'lista' => 'lista_presenca',
+            ],
+            'curriculo' => ['vinculo' => 'curriculo_vinculo'],
+            'estrutura' => ['vinculo' => 'estrutura_vinculo'],
+        ];
+        return $mapa[$dominio][$entidade] ?? $entidade;
+    }
+
+    /**
      * Lista o histórico de um registro, do mais recente para o mais antigo.
      *
      * @param string $entity tipo do registro (grupo, setor, enquete...)

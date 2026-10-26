@@ -19,9 +19,10 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita do projeto pedagógico de curso (AGENTS.md §16).
  *
- * O projeto (PPCS + 4 dígitos) guarda os vínculos escolhidos nas etapas: os
- * currículos (CCLO) e os perfis de egresso (PEFL) ficam como listas JSON no
- * próprio registro, como nos demais multiselects do plugin.
+ * O projeto (PPCS + 4 dígitos) é só o cadastro: os vínculos com curso,
+ * currículo, perfil de egresso, turmas e especialidades vivem na tabela de
+ * vínculo do curso (`cursos::TABELA_VINCULO`), na etapa Vínculo do fluxo de
+ * cursos e projetos pedagógicos.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -36,8 +37,6 @@ class projetos {
 
     /** Etapa do projeto pedagógico. */
     public const PROJETO = 'projeto';
-    /** Etapa dos vínculos do projeto pedagógico. */
-    public const VINCULO = 'projeto_vinculo';
 
     /**
      * Próximo código automático: PPCS + 4 dígitos crescentes.
@@ -49,56 +48,26 @@ class projetos {
     }
 
     /**
-     * Projetos cadastrados e as opções dos dois multiselects da etapa de vínculos.
+     * Projetos pedagógicos cadastrados.
      *
      * @return array
      */
     public static function listar(): array {
         global $DB;
-        $curriculos = self::opcoes(curriculos::TABELA_CURRICULO);
-        $perfis = self::opcoes(competencias::TABELA_PERFIL);
-        $cursos = self::cursos_por_projeto();
         $saida = [];
         foreach ($DB->get_records(self::TABELA, null, 'name ASC, id ASC') as $registro) {
-            $item = self::formatar($registro);
-            $item['curriculos'] = self::nomes($item['curriculoids'], $curriculos);
-            $item['perfis'] = self::nomes($item['perfilids'], $perfis);
-            $item['cursos'] = $cursos[$item['id']] ?? [];
-            $saida[] = $item;
+            $saida[] = self::formatar($registro);
         }
-        return [
-            'projetos' => $saida,
-            'curriculos' => array_values($curriculos),
-            'perfis' => array_values($perfis),
-        ];
-    }
-
-    /**
-     * Projeto pedagógico pelo id, para a edição e o detalhe.
-     *
-     * @param int $id
-     * @return array
-     */
-    public static function detalhar(int $id): array {
-        global $DB;
-        if ($id <= 0) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        $registro = $DB->get_record(self::TABELA, ['id' => $id], '*', MUST_EXIST);
-        $item = self::formatar($registro);
-        $item['curriculos'] = self::nomes($item['curriculoids'], self::opcoes(curriculos::TABELA_CURRICULO));
-        $item['perfis'] = self::nomes($item['perfilids'], self::opcoes(competencias::TABELA_PERFIL));
-        $item['cursos'] = self::cursos_por_projeto($id)[$id] ?? [];
-        return $item;
+        return ['projetos' => $saida];
     }
 
     /**
      * Valida e grava um projeto pedagógico.
      *
-     * Sem a chave dos vínculos no payload os gravados são preservados: a etapa
-     * do projeto não mexe nas escolhas da etapa de vínculos (§16).
+     * O código nunca vem do cliente: na criação é o próximo PPCS + 4 dígitos e,
+     * na edição, o código gravado é preservado (AGENTS.md §6).
      *
-     * @param array $dados name, description, curriculoids, perfilids, id
+     * @param array $dados name, description, id
      * @param int $userid
      * @return int
      */
@@ -120,16 +89,6 @@ class projetos {
             'timemodified' => time(),
             'usermodified' => $userid,
         ];
-        if (array_key_exists('curriculoids', $dados) || $id <= 0) {
-            $curriculoids = comum::ids_array($dados['curriculoids'] ?? []);
-            comum::validar_ids($curriculoids, curriculos::TABELA_CURRICULO, 'erro_projeto_curriculo_invalido');
-            $registro->curriculoids = json_encode($curriculoids);
-        }
-        if (array_key_exists('perfilids', $dados) || $id <= 0) {
-            $perfilids = comum::ids_array($dados['perfilids'] ?? []);
-            comum::validar_ids($perfilids, competencias::TABELA_PERFIL, 'erro_projeto_perfil_invalido');
-            $registro->perfilids = json_encode($perfilids);
-        }
         if ($id > 0) {
             $registro->id = $id;
             $DB->update_record(self::TABELA, $registro);
@@ -140,42 +99,7 @@ class projetos {
     }
 
     /**
-     * Grava os vínculos do projeto: currículos e perfis de egresso.
-     *
-     * @param int $projetoid
-     * @param array $curriculoids
-     * @param array $perfilids
-     * @param int $userid
-     * @return int id do projeto
-     */
-    public static function salvar_vinculos(int $projetoid, array $curriculoids, array $perfilids, int $userid): int {
-        global $DB;
-        if ($projetoid <= 0 || !$DB->record_exists(self::TABELA, ['id' => $projetoid])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        $curriculoids = comum::ids_array($curriculoids);
-        if (!$curriculoids) {
-            throw new \moodle_exception('erro_projeto_curriculo_obrigatorio', 'local_gestaoacademica');
-        }
-        comum::validar_ids($curriculoids, curriculos::TABELA_CURRICULO, 'erro_projeto_curriculo_invalido');
-        $perfilids = comum::ids_array($perfilids);
-        if (!$perfilids) {
-            throw new \moodle_exception('erro_projeto_perfil_obrigatorio', 'local_gestaoacademica');
-        }
-        comum::validar_ids($perfilids, competencias::TABELA_PERFIL, 'erro_projeto_perfil_invalido');
-
-        $DB->update_record(self::TABELA, (object) [
-            'id' => $projetoid,
-            'curriculoids' => json_encode($curriculoids),
-            'perfilids' => json_encode($perfilids),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ]);
-        return $projetoid;
-    }
-
-    /**
-     * Exclui um projeto pedagógico, limpando as referências nos cursos acadêmicos.
+     * Exclui um projeto pedagógico, apagando os vínculos dos cursos que o usam.
      *
      * @param int $id
      * @param int $userid
@@ -198,57 +122,6 @@ class projetos {
     }
 
     /**
-     * Remove um currículo excluído da lista JSON dos projetos que o usavam.
-     *
-     * Chamado por `curriculos::excluir()` para não deixar referência órfã.
-     *
-     * @param int $curriculoid
-     * @param int $userid
-     */
-    public static function remover_curriculo(int $curriculoid, int $userid): void {
-        self::remover_da_lista('curriculoids', $curriculoid, $userid);
-    }
-
-    /**
-     * Remove um perfil de egresso excluído da lista JSON dos projetos.
-     *
-     * Chamado por `competencias::excluir()`.
-     *
-     * @param int $perfilid
-     * @param int $userid
-     */
-    public static function remover_perfil(int $perfilid, int $userid): void {
-        self::remover_da_lista('perfilids', $perfilid, $userid);
-    }
-
-    /**
-     * Remove um id de uma das listas JSON dos projetos.
-     *
-     * @param string $campo curriculoids|perfilids
-     * @param int $id
-     * @param int $userid
-     */
-    private static function remover_da_lista(string $campo, int $id, int $userid): void {
-        global $DB;
-        if ($id <= 0) {
-            return;
-        }
-        foreach ($DB->get_records(self::TABELA, null, 'id', 'id, ' . $campo) as $projeto) {
-            $ids = comum::ids_array($projeto->{$campo});
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $id));
-            if (count($novos) === count($ids)) {
-                continue;
-            }
-            $DB->update_record(self::TABELA, (object) [
-                'id' => (int) $projeto->id,
-                $campo => json_encode($novos),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
-    }
-
-    /**
      * Código do registro: o gravado na edição, o próximo na criação.
      *
      * @param int $id
@@ -259,25 +132,6 @@ class projetos {
         return $id > 0
             ? (string) $DB->get_field(self::TABELA, 'code', ['id' => $id], MUST_EXIST)
             : self::proximo_codigo();
-    }
-
-    /**
-     * Opções (id, name, code) de uma tabela do currículo, na ordem do nome.
-     *
-     * @param string $tabela
-     * @return array id => opção
-     */
-    private static function opcoes(string $tabela): array {
-        global $DB;
-        $saida = [];
-        foreach ($DB->get_records($tabela, null, 'name ASC, id ASC', 'id, name, code') as $registro) {
-            $saida[(int) $registro->id] = [
-                'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
-            ];
-        }
-        return $saida;
     }
 
     /**
@@ -293,50 +147,8 @@ class projetos {
             'name' => (string) $registro->name,
             'code' => (string) $registro->code,
             'description' => (string) ($registro->description ?? ''),
-            'curriculoids' => comum::ids_array($registro->curriculoids),
-            'curriculos' => [],
-            'perfilids' => comum::ids_array($registro->perfilids),
-            'perfis' => [],
-            'cursos' => [],
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
-    }
-
-    /**
-     * Cursos acadêmicos que apontam para cada projeto pedagógico.
-     *
-     * O vínculo mora no curso (`projetoids` em JSON), não no projeto: a leitura
-     * é feita do lado do curso e agrupada pelo id do projeto (§16).
-     *
-     * @param int|null $projetoid restringe a leitura a um projeto
-     * @return array id do projeto => nomes dos cursos acadêmicos
-     */
-    private static function cursos_por_projeto(?int $projetoid = null): array {
-        global $DB;
-        $saida = [];
-        foreach ($DB->get_records(cursos::TABELA_CURSO, null, 'name ASC, id ASC', 'id, name, projetoids') as $curso) {
-            foreach (comum::ids_array($curso->projetoids) as $id) {
-                if ($projetoid !== null && $id !== $projetoid) {
-                    continue;
-                }
-                $saida[$id][] = (string) $curso->name;
-            }
-        }
-        return $saida;
-    }
-
-    /**
-     * Nomes na ordem dos ids gravados.
-     *
-     * @param int[] $ids
-     * @param array $opcoes id => opção
-     * @return string[]
-     */
-    private static function nomes(array $ids, array $opcoes): array {
-        return array_values(array_filter(array_map(
-            static fn(int $id): ?string => $opcoes[$id]['name'] ?? null,
-            $ids
-        )));
     }
 }

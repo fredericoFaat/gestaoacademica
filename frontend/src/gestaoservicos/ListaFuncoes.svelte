@@ -1,8 +1,10 @@
 <script lang="ts">
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import BotaoExportar from './BotaoExportar.svelte';
     import type { ContextoEmprego, EntidadeFuncao, FuncaoOperacional, RegistroFuncao } from './types';
 
     let {
@@ -59,8 +61,9 @@
             aoErro(r.error);
             return;
         }
+        // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
+        // pelo $effect: chamar carregar() aqui repetiria a requisição.
         aoSucesso(alvo.entidade === 'funcao' ? 'Função operacional excluída.' : 'Contexto de emprego excluído.');
-        await carregar();
     }
 
     $effect(() => {
@@ -70,6 +73,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade={entidade} {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'funcao'}
@@ -82,6 +86,7 @@
                         <tr>
                             <th scope="col">Nome</th>
                             <th scope="col">Código</th>
+                            <th scope="col">Sigla</th>
                             <th scope="col">Especialidades</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -91,7 +96,8 @@
                             <tr>
                                 <td>{funcao.name}</td>
                                 <td>{funcao.code}</td>
-                                <td>{funcao.especialidades.length > 0 ? funcao.especialidades.join(', ') : '—'}</td>
+                                <td>{funcao.sigla || SEM_DATA}</td>
+                                <td>{funcao.especialidades.length > 0 ? funcao.especialidades.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(funcao)}>
@@ -122,7 +128,9 @@
                         <tr>
                             <th scope="col">Nome</th>
                             <th scope="col">Código</th>
+                            <th scope="col">Sigla</th>
                             <th scope="col">Funções operacionais</th>
+                            <th scope="col">Competências</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
@@ -131,7 +139,9 @@
                             <tr>
                                 <td>{contexto.name}</td>
                                 <td>{contexto.code}</td>
-                                <td>{contexto.funcoes.length > 0 ? contexto.funcoes.join(', ') : '—'}</td>
+                                <td>{contexto.sigla || SEM_DATA}</td>
+                                <td>{contexto.funcoes.length > 0 ? contexto.funcoes.join(', ') : SEM_DATA}</td>
+                                <td>{contexto.competencias.length > 0 ? contexto.competencias.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(contexto)}>

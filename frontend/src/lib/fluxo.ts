@@ -6,7 +6,7 @@
  * divisaodeensino faz com SurveyStep.
  */
 
-import { dataHora } from './datas';
+import { SEM_DATA, dataHora } from './datas';
 
 /** Situação de uma etapa no mapa: define o tom do cartão e da legenda. */
 export type TomPasso = 'atual' | 'concluida' | 'aguardando';
@@ -114,7 +114,7 @@ export function passosDoFluxo(dados: DadosFluxo): PassoFluxo[] {
                 : atual
                   ? 'bg-indigo-100 text-indigo-800'
                   : 'bg-amber-100 text-amber-800',
-            data: concluida ? dataHora(etapa.timeconcluida) : '—',
+            data: concluida ? dataHora(etapa.timeconcluida) : SEM_DATA,
             rotulo: `Etapa ${etapa.ordem}`,
             titulo: ROTULO_TIPO[etapa.tipo] ?? etapa.tipo,
             atual,

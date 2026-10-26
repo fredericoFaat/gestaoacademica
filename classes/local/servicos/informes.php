@@ -66,16 +66,6 @@ class informes {
     }
 
     /**
-     * Tipos de informe para o dropdown, sem exigir a fila decodificada.
-     *
-     * @return array
-     */
-    public static function tipos(): array {
-        global $DB;
-        return array_values($DB->get_records(enquetes::TABELA_TIPO, ['modalidade' => self::MODALIDADE], 'name', 'id, name, code'));
-    }
-
-    /**
      * Salva um tipo de informe (a fila é validada por tarefas::normalizar).
      *
      * @param array $dados name, code, description, tarefas, id
@@ -164,15 +154,40 @@ class informes {
     }
 
     /**
+     * Exclui um informe com o fluxo e o anexo.
+     *
+     * O informe usa as tabelas da enquete, então a limpeza de caixas, movimentos,
+     * pareceres e etapas é a de `enquetes::excluir()`; o anexo vive na área de
+     * arquivos e precisa sair junto, senão o arquivo fica órfão.
+     *
+     * @param int $id
+     */
+    public static function excluir(int $id): void {
+        global $DB;
+        if ($DB->get_field(enquetes::TABELA_ENQUETE, 'modalidade', ['id' => $id]) !== self::MODALIDADE) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        get_file_storage()->delete_area_files(\context_system::instance()->id, 'local_gestaoacademica',
+            self::FILEAREA, $id);
+        enquetes::excluir('enquete', $id);
+    }
+
+    /**
      * Encaminha um informe: grava, copia o fluxo do tipo, salva o anexo (quando
      * houver) e entrega a primeira análise ao responsável.
      *
-     * @param array $dados code, tipoid, description (obrigatória), draftitemid (0 sem anexo)
+     * Com `id`, atualiza o informe já encaminhado (ver `atualizar()`).
+     *
+     * @param array $dados id (0 cria), code, tipoid, description (obrigatória), draftitemid (0 sem anexo)
      * @param int $userid
      * @return int id do informe
      */
     public static function salvar(array $dados, int $userid): int {
         global $DB;
+        $id = (int) ($dados['id'] ?? 0);
+        if ($id > 0) {
+            return self::atualizar($id, $dados, $userid);
+        }
         $codigo = trim((string) ($dados['code'] ?? ''));
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
@@ -229,6 +244,53 @@ class informes {
             $transacao->rollback($e);
         }
         return $informeid;
+    }
+
+    /**
+     * Atualiza descrição e anexo de um informe já encaminhado.
+     *
+     * O tipo e o fluxo não mudam: as etapas foram copiadas do tipo no
+     * encaminhamento (§11) e trocar o tipo depois deixaria o fluxo da enquete
+     * divergente do tipo exibido. Sem rascunho o anexo atual é mantido; com
+     * rascunho ele substitui o anterior.
+     *
+     * `usermodified` é preservado de propósito: o detalhe e o mapa do fluxo
+     * mostram o criador a partir dessa coluna. Quem editou fica na trilha de
+     * auditoria (§10).
+     *
+     * @param int $id
+     * @param array $dados description (obrigatória), draftitemid (0 mantém o anexo)
+     * @param int $userid
+     * @return int
+     */
+    private static function atualizar(int $id, array $dados, int $userid): int {
+        global $DB;
+        if (!$DB->record_exists(enquetes::TABELA_ENQUETE, ['id' => $id, 'modalidade' => self::MODALIDADE])) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $descricao = trim((string) ($dados['description'] ?? ''));
+        if ($descricao === '') {
+            throw new \moodle_exception('erro_descricao_obrigatoria', 'local_gestaoacademica');
+        }
+        $draftitemid = (int) ($dados['draftitemid'] ?? 0);
+        if ($draftitemid > 0) {
+            self::validar_arquivo($draftitemid, $userid);
+        }
+
+        $DB->update_record(enquetes::TABELA_ENQUETE, (object) [
+            'id' => $id,
+            'name' => \core_text::substr($descricao, 0, 255),
+            'description' => $descricao,
+            'timemodified' => time(),
+        ]);
+        if ($draftitemid > 0) {
+            $context = \context_system::instance();
+            get_file_storage()->delete_area_files($context->id, 'local_gestaoacademica', self::FILEAREA, $id);
+            file_save_draft_area_files($draftitemid, $context->id, 'local_gestaoacademica', self::FILEAREA, $id,
+                ['subdirs' => 0, 'maxbytes' => self::MAXBYTES, 'maxfiles' => 1,
+                 'accepted_types' => ['.pdf', '.doc', '.docx', '.odt', '.jpg', '.jpeg', '.png']]);
+        }
+        return $id;
     }
 
     /**

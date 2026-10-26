@@ -1,7 +1,7 @@
 <script lang="ts">
     import { tick } from 'svelte';
     import type { RegistroCurriculo } from './types';
-    import { dataHora, dataCurta as data } from '../lib/datas';
+    import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
 
     let { registro, aoFechar }: {
         registro: RegistroCurriculo;
@@ -53,31 +53,31 @@
             {/if}
             {#if registro.entidade === 'vinculo'}
                 <dt>Currículo</dt>
-                <dd>{registro.curriculonome || '—'}</dd>
+                <dd>{registro.curriculonome || SEM_DATA}</dd>
                 <dt>Unidade curricular</dt>
-                <dd>{registro.unidadecurricularnome || '—'}</dd>
+                <dd>{registro.unidadecurricularnome || SEM_DATA}</dd>
                 <dt>Carga horária</dt>
                 <dd>{registro.cargahoraria}</dd>
                 <dt>Tipo de módulo</dt>
-                <dd>{registro.modulonome || '—'}</dd>
+                <dd>{registro.modulonome || SEM_DATA}</dd>
                 <dt>Tipo de período</dt>
-                <dd>{registro.periodonome || '—'}</dd>
+                <dd>{registro.periodonome || SEM_DATA}</dd>
                 <dt>Cursos do Moodle</dt>
-                <dd>{registro.cursos.length > 0 ? registro.cursos.join(', ') : '—'}</dd>
+                <dd>{registro.cursos.length > 0 ? registro.cursos.join(', ') : SEM_DATA}</dd>
                 <dt>Pré-requisitos</dt>
-                <dd>{registro.prerequisitos.length > 0 ? registro.prerequisitos.join(', ') : '—'}</dd>
+                <dd>{registro.prerequisitos.length > 0 ? registro.prerequisitos.join(', ') : SEM_DATA}</dd>
             {/if}
             {#if registro.entidade === 'avaliacao'}
                 <dt>Unidades curriculares</dt>
-                <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : '—'}</dd>
+                <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : SEM_DATA}</dd>
                 <dt>Tipos de avaliação</dt>
-                <dd>{registro.tipos.length > 0 ? registro.tipos.join(', ') : '—'}</dd>
+                <dd>{registro.tipos.length > 0 ? registro.tipos.join(', ') : SEM_DATA}</dd>
                 <dt>Quizzes</dt>
-                <dd>{registro.quizzes.length > 0 ? registro.quizzes.join(', ') : '—'}</dd>
+                <dd>{registro.quizzes.length > 0 ? registro.quizzes.join(', ') : SEM_DATA}</dd>
             {/if}
             {#if registro.entidade !== 'vinculo'}
                 <dt>Descrição</dt>
-                <dd>{registro.description || '—'}</dd>
+                <dd>{registro.description || SEM_DATA}</dd>
             {/if}
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>

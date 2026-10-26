@@ -97,6 +97,32 @@ class usuarios {
     }
 
     /**
+     * Nomes completos por id, em uma única consulta.
+     *
+     * A resolução do nome era repetida em cada serviço (tarefas, relatórios,
+     * caixas) com a mesma lista de campos de `fullname()`. A implementação única
+     * garante que histórico, mapas de fluxo e listas mostrem o mesmo nome —
+     * inclusive para usuário excluído mas ainda não depurado, que mantém o nome
+     * (quem decide o que exibir para usuário removido é a tela).
+     *
+     * @param int[] $userids
+     * @return array<int, string> id => nome completo; id inexistente fica fora
+     */
+    public static function nomes_por_ids(array $userids): array {
+        global $DB;
+        $ids = comum::ids_array($userids);
+        if (!$ids) {
+            return [];
+        }
+        $campos = 'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename';
+        $nomes = [];
+        foreach ($DB->get_records_list('user', 'id', $ids, '', $campos) as $usuario) {
+            $nomes[(int) $usuario->id] = fullname($usuario);
+        }
+        return $nomes;
+    }
+
+    /**
      * Nome e e-mail de um conjunto de usuários, em uma única consulta, ordenado por nome.
      *
      * @param int[] $userids
@@ -116,25 +142,5 @@ class usuarios {
             $lista[] = ['id' => (int) $u->id, 'nome' => fullname($u), 'email' => (string) $u->email];
         }
         return $lista;
-    }
-
-    /**
-     * Ids de usuários presentes em um conjunto de coortes, em uma única consulta.
-     *
-     * @param int[] $cohortids
-     * @return int[]
-     */
-    public static function usuarios_das_coortes(array $cohortids): array {
-        global $DB;
-        $cohortids = array_values(array_unique(array_map('intval', $cohortids)));
-        if (!$cohortids) {
-            return [];
-        }
-        [$insql, $params] = $DB->get_in_or_equal($cohortids, SQL_PARAMS_NAMED);
-        $sql = "SELECT DISTINCT cm.userid
-                  FROM {cohort_members} cm
-                  JOIN {user} u ON u.id = cm.userid
-                 WHERE cm.cohortid $insql AND u.deleted = 0";
-        return array_map('intval', array_keys($DB->get_records_sql($sql, $params)));
     }
 }

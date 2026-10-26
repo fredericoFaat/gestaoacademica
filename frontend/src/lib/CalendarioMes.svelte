@@ -1,0 +1,140 @@
+<script lang="ts">
+    import type { Snippet } from 'svelte';
+    import { DIAS_SEMANA, type Celula } from './calendario';
+
+    /**
+     * Grade do mês compartilhada pela programação e pela lista de presença.
+     *
+     * As duas telas montavam o mesmo calendário à mão (cabeçalho, navegação,
+     * tabela e botão do dia). A estrutura e o visual ficam aqui; cada tela diz
+     * quais dias estão marcados, o nome acessível de cada dia e o que desenhar
+     * dentro do botão (as marcas de evento).
+     */
+    let {
+        titulo,
+        rotulo,
+        celulas,
+        aoAnterior,
+        aoSeguinte,
+        aoDia,
+        rotuloDia,
+        selecionado = undefined,
+        ferramentas = undefined,
+        conteudo = undefined,
+    }: {
+        titulo: string;
+        rotulo: string;
+        celulas: (Celula | null)[];
+        aoAnterior: () => void;
+        aoSeguinte: () => void;
+        aoDia: (data: number) => void;
+        rotuloDia: (celula: Celula) => string;
+        /** Dias marcados: quando existe, o dia vira alternável (`aria-pressed`). */
+        selecionado?: (data: number) => boolean;
+        /** Controles extras à esquerda da navegação (ex.: filtro de agenda). */
+        ferramentas?: Snippet;
+        /** Marcas dentro do botão do dia; recebe a célula e se ela está marcada. */
+        conteudo?: Snippet<[Celula, boolean]>;
+    } = $props();
+</script>
+
+<div class="gs-calendario-cabecalho">
+    <span class="sys-label">{titulo}</span>
+    <div class="gs-calendario-navegacao">
+        {#if ferramentas}
+            {@render ferramentas()}
+        {/if}
+        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" aria-label="Mês anterior"
+            onclick={aoAnterior}>Anterior</button>
+        <span class="gs-calendario-mes" aria-live="polite">{rotulo}</span>
+        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" aria-label="Próximo mês"
+            onclick={aoSeguinte}>Próximo</button>
+    </div>
+</div>
+
+<table class="gs-calendario" aria-label={`Calendário de ${rotulo}`}>
+    <thead>
+        <tr>
+            {#each DIAS_SEMANA as diaSemana (diaSemana)}
+                <th scope="col">{diaSemana}</th>
+            {/each}
+        </tr>
+    </thead>
+    <tbody>
+        {#each Array(celulas.length / 7) as _, linha (linha)}
+            <tr>
+                {#each celulas.slice(linha * 7, linha * 7 + 7) as celula, coluna (coluna)}
+                    <td>
+                        {#if celula}
+                            {@const marcado = selecionado ? selecionado(celula.data) : false}
+                            <button type="button" class="gs-dia"
+                                class:gs-dia-selecionado={marcado}
+                                aria-pressed={selecionado ? marcado : undefined}
+                                aria-label={rotuloDia(celula)}
+                                onclick={() => aoDia(celula.data)}>
+                                {celula.dia}
+                                {#if conteudo}
+                                    {@render conteudo(celula, marcado)}
+                                {/if}
+                            </button>
+                        {/if}
+                    </td>
+                {/each}
+            </tr>
+        {/each}
+    </tbody>
+</table>
+
+<style>
+    .gs-calendario-cabecalho {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-top: 0.4rem;
+    }
+    .gs-calendario-navegacao {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .gs-calendario-mes {
+        font-weight: 600;
+        text-transform: capitalize;
+    }
+    .gs-calendario {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+    .gs-calendario th {
+        padding: 0.35rem 0.2rem;
+        font-size: 0.75rem;
+        color: var(--sys-muted);
+        text-align: center;
+    }
+    .gs-calendario td {
+        padding: 0.15rem;
+    }
+    .gs-dia {
+        position: relative;
+        width: 100%;
+        min-height: 2.4rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+        color: var(--sys-texto);
+        cursor: pointer;
+    }
+    .gs-dia:hover {
+        border-color: var(--color-primary);
+    }
+    .gs-dia-selecionado {
+        background: var(--color-primary);
+        border-color: var(--color-primary);
+        color: var(--color-primary-content);
+        font-weight: 600;
+    }
+</style>

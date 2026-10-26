@@ -2,12 +2,15 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import { SEM_DATA } from '../lib/datas';
+    import BotaoExportar from '../gestaoservicos/BotaoExportar.svelte';
     import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
     import type {
         Ementa,
         ElementoCurricular,
         EntidadeUnidade,
         RegistroUnidade,
+        TipoConteudoAprendizagem,
         TipoUnidadeCurricular,
         UnidadeCurricular,
     } from './types';
@@ -33,6 +36,7 @@
     let tipos = $state<TipoUnidadeCurricular[]>([]);
     let unidades = $state<UnidadeCurricular[]>([]);
     let ementas = $state<Ementa[]>([]);
+    let tiposconteudo = $state<TipoConteudoAprendizagem[]>([]);
     let elementos = $state<ElementoCurricular[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroUnidade | null>(null);
@@ -42,7 +46,17 @@
         tipo_uc: 'Excluir tipo de unidade curricular',
         unidade: 'Excluir unidade curricular',
         ementa: 'Excluir ementa',
-        elemento: 'Excluir elemento curricular',
+        tipo_conteudo: 'Excluir tipo de conteúdo de aprendizagem',
+        elemento: 'Excluir conteúdo de aprendizagem',
+    };
+
+    /** Nome do arquivo exportado; cada etapa tem o seu (§16). */
+    const ARQUIVO_CSV: Record<EntidadeUnidade, string> = {
+        tipo_uc: 'tipos-unidade-curricular.csv',
+        unidade: 'unidades-curriculares.csv',
+        ementa: 'ementas.csv',
+        tipo_conteudo: 'tipos-conteudo-aprendizagem.csv',
+        elemento: 'elementos-curriculares.csv',
     };
 
     /** Carrega as quatro listas; a etapa ativa escolhe qual tabela aparece. */
@@ -53,6 +67,7 @@
             tipos: TipoUnidadeCurricular[];
             unidades: UnidadeCurricular[];
             ementas: Ementa[];
+            tiposconteudo: TipoConteudoAprendizagem[];
             elementos: ElementoCurricular[];
         }>(config.apiUrl, config.sesskey, 'unidade_listar');
         if (minha !== geracao) return;
@@ -61,6 +76,7 @@
             tipos = r.tipos;
             unidades = r.unidades;
             ementas = r.ementas;
+            tiposconteudo = r.tiposconteudo;
             elementos = r.elementos;
         } else {
             aoErro(r.error);
@@ -84,7 +100,8 @@
             tipo_uc: 'Tipo de unidade curricular excluído.',
             unidade: 'Unidade curricular excluída.',
             ementa: 'Ementa excluída.',
-            elemento: 'Elemento curricular excluído.',
+            tipo_conteudo: 'Tipo de conteúdo de aprendizagem excluído.',
+            elemento: 'Conteúdo de aprendizagem excluído.',
         };
         aoSucesso(mensagens[alvo.entidade]);
         await carregar();
@@ -97,6 +114,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade={entidade} arquivo={ARQUIVO_CSV[entidade]} {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'tipo_uc'}
@@ -156,7 +174,7 @@
                             <tr>
                                 <td>{unidade.name}</td>
                                 <td>{unidade.code}</td>
-                                <td>{unidade.tiponome || '—'}</td>
+                                <td>{unidade.tiponome || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(unidade)}>
@@ -188,7 +206,7 @@
                             <th scope="col">Nome</th>
                             <th scope="col">Código</th>
                             <th scope="col">Unidades curriculares</th>
-                            <th scope="col">Elementos curriculares</th>
+                            <th scope="col">Conteúdos de aprendizagem</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
@@ -197,8 +215,8 @@
                             <tr>
                                 <td>{ementa.name}</td>
                                 <td>{ementa.code}</td>
-                                <td>{ementa.unidades.length > 0 ? ementa.unidades.join(', ') : '—'}</td>
-                                <td>{ementa.elementos.length > 0 ? ementa.elementos.join(', ') : '—'}</td>
+                                <td>{ementa.unidades.length > 0 ? ementa.unidades.join(', ') : SEM_DATA}</td>
+                                <td>{ementa.elementos.length > 0 ? ementa.elementos.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(ementa)}>
@@ -219,18 +237,57 @@
                 </table>
             </div>
         {/if}
-    {:else}
-        {#if elementos.length === 0}
-            <p class="sys-vazio">Nenhum elemento curricular cadastrado.</p>
+    {:else if entidade === 'tipo_conteudo'}
+        {#if tiposconteudo.length === 0}
+            <p class="sys-vazio">Nenhum tipo de conteúdo de aprendizagem cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Elemento curricular">
+                <table class="sys-table" aria-label="Cadastrados: Tipo de conteúdo de aprendizagem">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nome</th>
+                            <th scope="col">Código</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each tiposconteudo as tipo (tipo.id)}
+                            <tr>
+                                <td>{tipo.name}</td>
+                                <td>{tipo.code}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(tipo)}>
+                                        Editar<span class="sr-only"> {tipo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {tipo.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => (paraExcluir = tipo)}>
+                                        Excluir<span class="sr-only"> {tipo.name}</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+    {:else}
+        {#if elementos.length === 0}
+            <p class="sys-vazio">Nenhum conteúdo de aprendizagem cadastrado.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Conteúdo de aprendizagem">
                     <thead>
                         <tr>
                             <th scope="col">Nome</th>
                             <th scope="col">Código</th>
                             <th scope="col">Ementas</th>
                             <th scope="col">Competências</th>
+                            <th scope="col">Tipos de conteúdo</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
@@ -239,8 +296,9 @@
                             <tr>
                                 <td>{elemento.name}</td>
                                 <td>{elemento.code}</td>
-                                <td>{elemento.ementas.length > 0 ? elemento.ementas.join(', ') : '—'}</td>
-                                <td>{elemento.competencias.length > 0 ? elemento.competencias.join(', ') : '—'}</td>
+                                <td>{elemento.ementas.length > 0 ? elemento.ementas.join(', ') : SEM_DATA}</td>
+                                <td>{elemento.competencias.length > 0 ? elemento.competencias.join(', ') : SEM_DATA}</td>
+                                <td>{elemento.tiposconteudo.length > 0 ? elemento.tiposconteudo.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(elemento)}>

@@ -42,6 +42,13 @@ class caixas {
     public const SAIDA = 'saida';
     /** Caixa de trabalho concluído: enquete que o usuário já analisou ou arquivou. */
     public const ARQUIVAMENTO = 'arquivamento';
+    /** Boletim: posts de publicação entregues a todos os usuários depois do arquivamento. */
+    public const BOLETIM = 'boletim';
+
+    /** Origem dos itens do fluxo de enquete/informe. */
+    public const ORIGEM_ENQUETE = 'enquete';
+    /** Origem dos posts de publicação entregues no boletim. */
+    public const ORIGEM_PUBLICACAO = 'publicacao';
 
     /**
      * Entrega a enquete a todos os usuários dos grupos. Chamado no encaminhamento.
@@ -55,25 +62,112 @@ class caixas {
      * @return int total de caixas criadas
      */
     public static function entregar_ao_grupo(int $enqueteid, array $groupids, int $userid): int {
-        global $DB;
-        $destinatarios = gestor::usuarios_de_grupos($groupids);
-        $agora = time();
         $criadas = 0;
-        foreach ($destinatarios as $uid) {
-            if ($DB->record_exists(self::TABELA_CAIXA, ['enqueteid' => $enqueteid, 'userid' => $uid, 'caixa' => self::ENTRADA])) {
-                continue;
+        foreach (gestor::usuarios_de_grupos($groupids) as $uid) {
+            if (self::criar_entrada($enqueteid, (int) $uid, $userid, false)) {
+                $criadas++;
             }
-            $DB->insert_record(self::TABELA_CAIXA, (object) [
-                'enqueteid' => $enqueteid,
-                'userid' => (int) $uid,
-                'caixa' => self::ENTRADA,
-                'timecreated' => $agora,
-                'timemodified' => $agora,
-            ]);
-            self::registrar_movimento($enqueteid, (int) $uid, null, self::ENTRADA, $userid);
-            $criadas++;
         }
         return $criadas;
+    }
+
+    /**
+     * Entrega as enquetes em andamento do grupo a quem entrou nele depois do encaminhamento.
+     *
+     * A entrega no encaminhamento é um snapshot (§11): quem era incluído no grupo depois
+     * não recebia a enquete já encaminhada, embora passasse a ser destinatário dela — a
+     * resposta revalida a participação atual no grupo. Como o grupo é a única origem da
+     * lista de destinatários, a entrega é refeita quando o grupo é salvo.
+     *
+     * Só entram as enquetes ainda respondíveis (não arquivadas e com o encerramento no
+     * futuro) e quem já tem qualquer linha na caixa — por exemplo, quem já respondeu e
+     * voltou ao grupo — não recebe outra.
+     *
+     * @param int $grupoid
+     * @param int[] $userids usuários que entraram no grupo
+     * @param int $feitopor quem salvou o grupo
+     * @return int total de caixas criadas
+     */
+    public static function entregar_novos_membros(int $grupoid, array $userids, int $feitopor): int {
+        global $DB;
+        $userids = comum::ids_array($userids);
+        if ($grupoid <= 0 || !$userids) {
+            return 0;
+        }
+        // As enquetes em andamento são poucas: decodificar o snapshot de grupos aqui é
+        // mais seguro do que um LIKE na coluna JSON, que casaria [16] com [116].
+        $abertas = $DB->get_records_select(enquetes::TABELA_ENQUETE,
+            'modalidade = :modalidade AND arquivadaem = 0 AND datafim >= :agora',
+            ['modalidade' => 'enquete', 'agora' => time()], '', 'id, groupids');
+        $criadas = 0;
+        foreach ($abertas as $enquete) {
+            if (!in_array($grupoid, comum::ids_array($enquete->groupids), true)) {
+                continue;
+            }
+            foreach ($userids as $uid) {
+                if (self::criar_entrada((int) $enquete->id, (int) $uid, $feitopor, true)) {
+                    $criadas++;
+                }
+            }
+        }
+        return $criadas;
+    }
+
+    /**
+     * Retira a enquete da caixa de quem saiu do grupo antes de responder.
+     *
+     * O convite deixou de fazer sentido: fora do grupo, a resposta é recusada (§11).
+     * Só saem as linhas de entrada de quem não respondeu (responder transforma a linha
+     * em saída, então quem já respondeu nem tem entrada). Ficam as de quem continua
+     * destinatário por outro grupo da mesma enquete e a de quem é o responsável pela
+     * etapa atual — a entrada da análise é trabalho, não convite.
+     *
+     * Não grava movimentação: o que mudou foi o grupo, não o fluxo da enquete, e a
+     * gravação do grupo já entra na trilha de auditoria (§10).
+     *
+     * @param int $grupoid
+     * @param int[] $userids usuários que saíram do grupo
+     * @return int total de linhas removidas
+     */
+    public static function retirar_removidos(int $grupoid, array $userids): int {
+        global $DB;
+        $userids = comum::ids_array($userids);
+        if ($grupoid <= 0 || !$userids) {
+            return 0;
+        }
+        // Só as linhas de entrada desses usuários: as do restante da caixa não entram.
+        [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'uid');
+        $params['caixa'] = self::ENTRADA;
+        $params['modalidade'] = 'enquete';
+        $sql = "SELECT c.id, c.enqueteid, c.userid, e.groupids
+                  FROM {" . self::TABELA_CAIXA . "} c
+                  JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = c.enqueteid
+                 WHERE c.caixa = :caixa AND c.userid $insql AND e.modalidade = :modalidade";
+        $removidas = 0;
+        $cache = [];
+        foreach ($DB->get_records_sql($sql, $params) as $linha) {
+            $enqueteid = (int) $linha->enqueteid;
+            $groupids = comum::ids_array($linha->groupids);
+            if (!in_array($grupoid, $groupids, true)) {
+                continue;
+            }
+            if (!isset($cache[$enqueteid])) {
+                // Quem também está em outro grupo da enquete continua destinatário.
+                $outros = array_values(array_filter($groupids, static fn(int $id): bool => $id !== $grupoid));
+                $etapa = tarefas::etapa_atual($enqueteid);
+                $cache[$enqueteid] = [
+                    'destinatarios' => gestor::usuarios_de_grupos($outros),
+                    'etapa' => $etapa ? (int) $etapa->userid : 0,
+                ];
+            }
+            if (in_array((int) $linha->userid, $cache[$enqueteid]['destinatarios'], true)
+                || (int) $linha->userid === $cache[$enqueteid]['etapa']) {
+                continue;
+            }
+            $DB->delete_records(self::TABELA_CAIXA, ['id' => (int) $linha->id]);
+            $removidas++;
+        }
+        return $removidas;
     }
 
     /**
@@ -98,28 +192,48 @@ class caixas {
      * @return int 1 quando criou a caixa, 0 quando não havia etapa ou já existia
      */
     private static function entregar_etapa(?\stdClass $etapa, int $enqueteid, int $feitopor): int {
-        global $DB;
         if (!$etapa) {
             return 0;
         }
-        $userid = (int) $etapa->userid;
-        if ($DB->record_exists(self::TABELA_CAIXA, [
-            'enqueteid' => $enqueteid,
-            'userid' => $userid,
-            'caixa' => self::ENTRADA,
-        ])) {
-            return 0;
+        // Etapa sem responsável (o usuário foi removido por privacidade): não há
+        // caixa a entregar. Sem essa guarda a linha nasceria para o usuário 0.
+        return self::criar_entrada($enqueteid, (int) $etapa->userid, $feitopor, false) ? 1 : 0;
+    }
+
+    /**
+     * Cria a linha de entrada do usuário para a enquete e registra o movimento.
+     *
+     * @param int $enqueteid
+     * @param int $userid
+     * @param int $feitopor quem entregou
+     * @param bool $qualquerlinha true quando basta já existir qualquer linha do usuário
+     *        (entrada, saída ou arquivamento) para não entregar de novo
+     * @return bool true quando criou a linha
+     */
+    private static function criar_entrada(int $enqueteid, int $userid, int $feitopor, bool $qualquerlinha): bool {
+        global $DB;
+        if ($userid <= 0) {
+            return false;
+        }
+        $condicao = ['enqueteid' => $enqueteid, 'userid' => $userid];
+        if (!$qualquerlinha) {
+            $condicao['caixa'] = self::ENTRADA;
+        }
+        if ($DB->record_exists(self::TABELA_CAIXA, $condicao)) {
+            return false;
         }
         $agora = time();
         $DB->insert_record(self::TABELA_CAIXA, (object) [
             'enqueteid' => $enqueteid,
             'userid' => $userid,
             'caixa' => self::ENTRADA,
+            'origem' => self::ORIGEM_ENQUETE,
+            'origemid' => $enqueteid,
             'timecreated' => $agora,
             'timemodified' => $agora,
         ]);
         self::registrar_movimento($enqueteid, $userid, null, self::ENTRADA, $feitopor);
-        return 1;
+        return true;
     }
 
     /**
@@ -152,6 +266,12 @@ class caixas {
         }
         $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
         $informe = (string) $enquete->modalidade === informes::MODALIDADE;
+        // Publicação não é respondida: o conteúdo vai para a análise do fluxo, não
+        // para uma resposta da Caixa. Recusar aqui evita procurar modelo de enquete
+        // no id do modelo de publicação.
+        if (in_array((string) $enquete->modalidade, [publicacoes::MODALIDADE, listas_presenca::MODALIDADE], true)) {
+            throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
+        }
         // Informe não tem modelo nem perguntas: a tela mostra descrição e anexo.
         $perguntas = [];
         if (!$informe) {
@@ -319,16 +439,21 @@ class caixas {
                 'datafim' => (int) $registro->datafim,
                 'timemodified' => (int) ($registro->timeconcluida ?: $registro->timemodified),
                 'status' => (int) $registro->arquivadaem > 0 ? 'arquivado' : 'pendente',
-                'podearquivar' => (int) $registro->arquivadaem === 0
-                    && tarefas::pode_concluir((int) $registro->enqueteid, $userid, tarefas::ARQUIVAMENTO),
             ];
         }
         // Fluxo completo e etapa atual de cada enquete, em uma consulta só.
         $fluxos = tarefas::fluxo_por_enquetes(array_column($saida, 'enqueteid'));
         foreach ($saida as &$item) {
             $etapas = $fluxos[$item['enqueteid']]['etapas'] ?? [];
+            $atual = $fluxos[$item['enqueteid']]['atual'] ?? null;
             $item['etapas'] = $etapas;
-            $item['etapaatual'] = $fluxos[$item['enqueteid']]['atual'] ?? null;
+            $item['etapaatual'] = $atual;
+            // A permissão sai do próprio fluxo já carregado: antes era uma consulta
+            // (etapa_atual) por linha da lista.
+            $item['podearquivar'] = $item['status'] !== 'arquivado'
+                && $atual !== null
+                && (int) $atual['userid'] === $userid
+                && $atual['tipo'] === tarefas::ARQUIVAMENTO;
             $item['etapastotal'] = count($etapas);
             $item['etapasconcluidas'] = count(array_filter($etapas,
                 static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA));
@@ -361,14 +486,12 @@ class caixas {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
         $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
-        $informe = (string) $enquete->modalidade === 'informe';
+        $informe = (string) $enquete->modalidade === informes::MODALIDADE;
+        $publicacao = (string) $enquete->modalidade === publicacoes::MODALIDADE;
+        $listapresenca = (string) $enquete->modalidade === listas_presenca::MODALIDADE;
         $criador = usuarios::por_ids([(int) $enquete->usermodified]);
-        $arquivadapor = '';
-        if ((int) $enquete->arquivadapor > 0) {
-            $usuario = $DB->get_record('user', ['id' => (int) $enquete->arquivadapor],
-                'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename');
-            $arquivadapor = $usuario ? fullname($usuario) : '';
-        }
+        $nomesArquivadores = usuarios::nomes_por_ids([(int) $enquete->arquivadapor]);
+        $arquivadapor = $nomesArquivadores[(int) $enquete->arquivadapor] ?? '';
         return [
             'enquete' => [
                 'id' => (int) $enquete->id,
@@ -386,6 +509,10 @@ class caixas {
             ],
             'arquivadapor' => $arquivadapor,
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
+            // Publicação: o post guarda o texto renderizado e os valores dos slots.
+            'texto' => $publicacao ? publicacoes::texto($enqueteid) : '',
+            'campos' => $publicacao ? publicacoes::campos($enqueteid) : [],
+            'lista' => $listapresenca ? listas_presenca::resultado($enqueteid) : null,
             'etapas' => tarefas::listar_etapas($enqueteid),
             'etapaatual' => tarefas::etapa_atual_detalhada($enqueteid),
             'podearquivar' => (int) $enquete->arquivadaem === 0
@@ -422,42 +549,90 @@ class caixas {
                  WHERE c.userid = :userid AND $filtro
               ORDER BY e.name";
         $registros = $DB->get_records_sql($sql, $params);
+        $enqueteids = array_values(array_unique(array_map(
+            static fn($registro): int => (int) $registro->enqueteid,
+            $registros
+        )));
 
-        // Etapa atual de cada enquete e progresso, em duas consultas — nunca uma por item.
-        $sqlAtual = "SELECT t.enqueteid, t.ordem, t.tipo, t.userid
-                       FROM {" . tarefas::TABELA_ETAPA . "} t
-                      WHERE t.situacao = :situacao
-                        AND t.ordem = (SELECT MIN(t2.ordem)
-                                         FROM {" . tarefas::TABELA_ETAPA . "} t2
-                                        WHERE t2.enqueteid = t.enqueteid AND t2.situacao = :situacao2)";
+        // Arquivamento pendente aparece na entrada do responsável mesmo sem linha
+        // própria na caixa. Os ids dele entram no "já respondeu" abaixo: sem isso o
+        // item apendado saía com um shape diferente do resto da lista.
+        $pendentes = $caixa === self::ENTRADA ? self::pendentes_arquivo($userid) : [];
+        $respondidasids = array_values(array_unique(array_merge(
+            $enqueteids,
+            array_map(static fn(array $item): int => (int) $item['enqueteid'], $pendentes)
+        )));
+
+        // Etapa atual, progresso e snapshot dos grupos: três consultas restritas às
+        // enquetes desta caixa. Nunca uma por item e nunca varrendo as tabelas
+        // inteiras de etapas e de grupos.
         $etapas = [];
-        foreach ($DB->get_records_sql($sqlAtual, [
-            'situacao' => tarefas::PENDENTE,
-            'situacao2' => tarefas::PENDENTE,
-        ]) as $etapa) {
-            $etapas[(int) $etapa->enqueteid] = $etapa;
-        }
         $progresso = [];
-        $sqlProgresso = "SELECT enqueteid,
-                                SUM(CASE WHEN tipo = :analise THEN 1 ELSE 0 END) AS analises,
-                                SUM(CASE WHEN tipo = :analise2 AND situacao = :concluida THEN 1 ELSE 0 END) AS analisesconcluidas
-                           FROM {" . tarefas::TABELA_ETAPA . "}
-                       GROUP BY enqueteid";
-        foreach ($DB->get_records_sql($sqlProgresso, [
-            'analise' => tarefas::ANALISE,
-            'analise2' => tarefas::ANALISE,
-            'concluida' => tarefas::CONCLUIDA,
-        ]) as $linha) {
-            $progresso[(int) $linha->enqueteid] = [
-                'analises' => (int) $linha->analises,
-                'concluidas' => (int) $linha->analisesconcluidas,
-            ];
+        $snapshots = [];
+        $respondidas = [];
+        if ($enqueteids) {
+            [$insql, $inparams] = $DB->get_in_or_equal($enqueteids, SQL_PARAMS_NAMED, 'cx');
+
+            $sqlAtual = "SELECT t.enqueteid, t.ordem, t.tipo, t.userid
+                           FROM {" . tarefas::TABELA_ETAPA . "} t
+                          WHERE t.situacao = :situacao
+                            AND t.enqueteid $insql
+                            AND t.ordem = (SELECT MIN(t2.ordem)
+                                             FROM {" . tarefas::TABELA_ETAPA . "} t2
+                                            WHERE t2.enqueteid = t.enqueteid AND t2.situacao = :situacao2)";
+            foreach ($DB->get_records_sql($sqlAtual, $inparams + [
+                'situacao' => tarefas::PENDENTE,
+                'situacao2' => tarefas::PENDENTE,
+            ]) as $etapa) {
+                $etapas[(int) $etapa->enqueteid] = $etapa;
+            }
+
+            $sqlProgresso = "SELECT enqueteid,
+                                    SUM(CASE WHEN tipo = :analise THEN 1 ELSE 0 END) AS analises,
+                                    SUM(CASE WHEN tipo = :analise2 AND situacao = :concluida THEN 1 ELSE 0 END) AS analisesconcluidas
+                               FROM {" . tarefas::TABELA_ETAPA . "}
+                              WHERE enqueteid $insql
+                           GROUP BY enqueteid";
+            foreach ($DB->get_records_sql($sqlProgresso, $inparams + [
+                'analise' => tarefas::ANALISE,
+                'analise2' => tarefas::ANALISE,
+                'concluida' => tarefas::CONCLUIDA,
+            ]) as $linha) {
+                $progresso[(int) $linha->enqueteid] = [
+                    'analises' => (int) $linha->analises,
+                    'concluidas' => (int) $linha->analisesconcluidas,
+                ];
+            }
+
+            // Snapshot só dos grupos citados por estas enquetes: quem é destinatário
+            // (responde) e quem é responsável.
+            $grupoids = [];
+            foreach ($registros as $registro) {
+                foreach (comum::ids_array($registro->groupids) as $grupoid) {
+                    $grupoids[$grupoid] = true;
+                }
+            }
+            if ($grupoids) {
+                foreach ($DB->get_records_list('local_gestaoacademica_grupo', 'id', array_keys($grupoids),
+                        '', 'id, userids') as $grupo) {
+                    $snapshots[(int) $grupo->id] = comum::ids_array($grupo->userids);
+                }
+            }
         }
 
-        // Snapshot dos grupos, para saber quem é destinatário (responde) e quem é responsável.
-        $snapshots = [];
-        foreach ($DB->get_records('local_gestaoacademica_grupo', null, '', 'id, userids') as $grupo) {
-            $snapshots[(int) $grupo->id] = array_map('intval', json_decode((string) $grupo->userids, true) ?: []);
+        // Quem já respondeu, em uma consulta para todos os itens da caixa (inclusive
+        // os arquivamentos pendentes, que não têm etapa nem grupo a resolver).
+        if ($respondidasids) {
+            [$sqlRespostas, $paramsRespostas] = $DB->get_in_or_equal($respondidasids, SQL_PARAMS_NAMED, 'rs');
+            $sqlRespondidas = "SELECT DISTINCT enqueteid
+                                 FROM {" . self::TABELA_CAIXA . "}
+                                WHERE userid = :userid AND caixa = :saida AND enqueteid $sqlRespostas";
+            foreach ($DB->get_fieldset_sql($sqlRespondidas, $paramsRespostas + [
+                'userid' => $userid,
+                'saida' => self::SAIDA,
+            ]) as $enqueteid) {
+                $respondidas[(int) $enqueteid] = true;
+            }
         }
         // Uma linha por enquete: quem respondeu e depois analisou tem duas linhas.
         $grupos = [];
@@ -481,7 +656,7 @@ class caixas {
             $etapa = $etapas[$enqueteid] ?? null;
             $donoEtapa = $etapa && (int) $etapa->userid === $userid;
             $destinatario = false;
-            foreach (json_decode((string) $registro->groupids, true) ?: [] as $grupoid) {
+            foreach (comum::ids_array($registro->groupids) as $grupoid) {
                 if (in_array($userid, $snapshots[(int) $grupoid] ?? [], true)) {
                     $destinatario = true;
                     break;
@@ -489,13 +664,7 @@ class caixas {
             }
             $arquivada = (int) $registro->arquivadaem > 0;
             $situacao = self::situacao($registro);
-            $analise = $caixa === self::SAIDA
-                ? $grupo['respondida']
-                : $DB->record_exists(self::TABELA_CAIXA, [
-                    'enqueteid' => $enqueteid,
-                    'userid' => $userid,
-                    'caixa' => self::SAIDA,
-                ]);
+            $analise = $caixa === self::SAIDA ? $grupo['respondida'] : isset($respondidas[$enqueteid]);
             $paraAnalisar = $donoEtapa && $etapa->tipo === tarefas::ANALISE;
             $paraArquivar = $donoEtapa && $etapa->tipo === tarefas::ARQUIVAMENTO;
             // Todas as análises concluídas: a enquete já está "analisada" antes do arquivo.
@@ -519,6 +688,10 @@ class caixas {
                 'concluida' => $grupo['concluida'],
                 'destinatario' => $destinatario,
                 'paraAnalisar' => $paraAnalisar,
+                // Lista de presença: só o responsável pela primeira tarefa grava os motivos.
+                'podeMotivos' => $donoEtapa && $etapa && (int) $etapa->ordem === 1
+                    && (string) ($registro->modalidade ?? 'enquete') === listas_presenca::MODALIDADE
+                    && !$arquivada,
                 'arquivamento' => $paraArquivar || ($caixa === self::SAIDA && ($arquivada || $analisada)),
                 'status' => $arquivada ? 'arquivado' : 'pendente',
                 'disponivel' => $caixa === self::ENTRADA && $situacao === 'aberta'
@@ -529,20 +702,28 @@ class caixas {
         }
 
         if ($caixa === self::ENTRADA) {
-            // Arquivamento pendente aparece na entrada do responsável da etapa.
-            foreach (self::pendentes_arquivo($userid) as $pendente) {
+            // Mesmas chaves de um item normal: a etapa atual desta enquete é o
+            // arquivamento do próprio usuário, e ele pode tê-la respondido antes.
+            foreach ($pendentes as $pendente) {
                 $enqueteid = (int) $pendente['enqueteid'];
                 if (isset($vistos[$enqueteid])) {
                     continue;
                 }
+                $respondida = isset($respondidas[$enqueteid]);
                 $saida[] = $pendente + [
                     'id' => 0,
                     'caixa' => self::ENTRADA,
                     'modeloid' => 0,
                     'situacao' => 'aberta',
-                    'analise' => false,
+                    'analise' => $respondida,
+                    'respondida' => $respondida,
+                    'concluida' => false,
                     'destinatario' => false,
+                    'paraAnalisar' => false,
                     'disponivel' => false,
+                    'podeMotivos' => false,
+                    // A etapa atual é o arquivamento dele (o payload não expõe
+                    // `paraArquivar`: as telas usam `arquivamento`).
                     'arquivamento' => true,
                     'status' => 'pendente',
                 ];
@@ -641,7 +822,11 @@ class caixas {
             throw new \moodle_exception('erro_etapa_nao_permitida', 'local_gestaoacademica');
         }
         $texto = trim((string) $parecer);
-        if ($etapa->tipo === tarefas::ANALISE && $texto === '') {
+        // Na lista de presença a análise é a conferência dos motivos: o parecer
+        // é opcional, ao contrário da enquete/informe.
+        $exigeparecer = $etapa->tipo === tarefas::ANALISE
+            && (string) ($enquete->modalidade ?? 'enquete') !== listas_presenca::MODALIDADE;
+        if ($exigeparecer && $texto === '') {
             // A tela salva o parecer antes (parecer_salvar) e conclui sem reenviá-lo:
             // vale o texto já gravado para esta etapa.
             $texto = trim((string) $DB->get_field('local_gestaoacademica_parecer', 'parecer', [
@@ -650,12 +835,12 @@ class caixas {
                 'etapaid' => (int) $etapa->id,
             ]));
         }
-        if ($etapa->tipo === tarefas::ANALISE && $texto === '') {
+        if ($exigeparecer && $texto === '') {
             throw new \moodle_exception('erro_parecer_obrigatorio', 'local_gestaoacademica');
         }
 
         $transacao = $DB->start_delegated_transaction();
-        if ($etapa->tipo === tarefas::ANALISE) {
+        if ($etapa->tipo === tarefas::ANALISE && $texto !== '') {
             self::gravar_parecer($enqueteid, $userid, $texto, (int) $etapa->id);
         }
         tarefas::concluir_etapa((int) $etapa->id, $userid);
@@ -700,6 +885,11 @@ class caixas {
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ]);
+            // Publicação aprovada: o post entra no boletim de todos os usuários pela
+            // própria caixa (origem = publicacao, origemid = post).
+            if ((string) ($enquete->modalidade ?? 'enquete') === publicacoes::MODALIDADE) {
+                publicacoes::entregar_boletim($enqueteid, $userid);
+            }
         }
         $transacao->allow_commit();
 
@@ -726,7 +916,6 @@ class caixas {
      */
     public static function analise_listar(int $userid): array {
         global $DB;
-        $totais = array_column(relatorios::resumo_enquetes(), null, 'id');
         $sql = "SELECT e.id, e.name, e.code, e.datainicio, e.datafim, e.arquivadaem,
                        e.modalidade, e.description,
                        SUM(CASE WHEN t.situacao = :pendente THEN 1 ELSE 0 END) AS pendentesdeste
@@ -740,6 +929,11 @@ class caixas {
             'userid' => $userid,
             'tipo' => tarefas::ANALISE,
         ]);
+        // Totais só das enquetes deste analista: antes a lista lia as enquetes e as
+        // respostas do site inteiro para preencher as colunas de poucos itens.
+        $totais = $enquetes
+            ? array_column(relatorios::resumo_enquetes(array_keys($enquetes)), null, 'id')
+            : [];
         $saida = [];
         foreach ($enquetes as $enquete) {
             // "Enviado" (já analisada por ele) só quando não resta etapa pendente dele.
@@ -816,13 +1010,19 @@ class caixas {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
         $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
-        $informe = (string) $enquete->modalidade === 'informe';
-        if (!$informe && !$DB->record_exists(enquetes::TABELA_RESPOSTA, ['enqueteid' => $enqueteid])) {
+        $modalidade = (string) ($enquete->modalidade ?? 'enquete');
+        $informe = $modalidade === informes::MODALIDADE;
+        $publicacao = $modalidade === publicacoes::MODALIDADE;
+        $listapresenca = $modalidade === listas_presenca::MODALIDADE;
+        // Informe, publicação e lista de presença não têm respostas: o conteúdo é o
+        // anexo/descrição, os campos do modelo ou as presenças e os motivos.
+        $semrespostas = $informe || $publicacao || $listapresenca;
+        if (!$semrespostas && !$DB->record_exists(enquetes::TABELA_RESPOSTA, ['enqueteid' => $enqueteid])) {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
-        $resumo = $informe ? null
+        $resumo = $semrespostas ? null
             : array_values(array_filter(relatorios::resumo_enquetes(), static fn($item) => $item['id'] === $enqueteid));
-        $respostas = $informe || $enquete->anonima ? [] : relatorios::listar(relatorios::LIMITE, $enqueteid);
+        $respostas = $semrespostas || $enquete->anonima ? [] : relatorios::listar(relatorios::LIMITE, $enqueteid);
         $atual = tarefas::etapa_atual($enqueteid);
         $atualdetalhada = tarefas::etapa_atual_detalhada($enqueteid);
         $podeparecer = $atual && (int) $atual->userid === $userid
@@ -842,6 +1042,13 @@ class caixas {
             }
         }
         $criador = usuarios::por_ids([(int) $enquete->usermodified]);
+        // Quem arquivou aparece no drawer Detalhes; o nome sai da mesma consulta
+        // única usada para os demais usuários do registro.
+        $nomeArquivador = '';
+        if ((int) $enquete->arquivadapor > 0) {
+            $nomesArquivadores = usuarios::nomes_por_ids([(int) $enquete->arquivadapor]);
+            $nomeArquivador = $nomesArquivadores[(int) $enquete->arquivadapor] ?? '';
+        }
         return [
             'enquete' => [
                 'id' => (int) $enquete->id,
@@ -850,13 +1057,20 @@ class caixas {
                 'modalidade' => (string) ($enquete->modalidade ?? 'enquete'),
                 'description' => (string) ($enquete->description ?? ''),
                 'anonima' => (bool) $enquete->anonima,
+                'situacao' => self::situacao($enquete),
+                'arquivadaem' => (int) $enquete->arquivadaem,
+                'arquivadapor' => $nomeArquivador,
                 'timecreated' => (int) $enquete->timecreated,
                 'criadopor' => $criador[0]['nome'] ?? '',
             ],
-            'resumo' => $informe ? null : ($resumo[0] ?? null),
+            'resumo' => $semrespostas ? null : ($resumo[0] ?? null),
             'anonima' => (bool) $enquete->anonima,
             'respostas' => $respostas,
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
+            // Publicação: o post guarda o texto renderizado e os valores dos slots.
+            'texto' => $publicacao ? publicacoes::texto($enqueteid) : '',
+            'campos' => $publicacao ? publicacoes::campos($enqueteid) : [],
+            'lista' => $listapresenca ? listas_presenca::resultado($enqueteid) : null,
             'pareceres' => relatorios::pareceres_da_enquete($enqueteid),
             'pareceratual' => $pareceratual,
             'podeparecer' => $podeparecer,

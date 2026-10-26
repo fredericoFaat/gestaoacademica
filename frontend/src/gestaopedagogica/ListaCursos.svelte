@@ -2,12 +2,14 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import { SEM_DATA } from '../lib/datas';
     import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
     import type {
         CursoAcademico,
         EntidadeCursoAcademico,
         RegistroCursoAcademico,
         TipoCursoAcademico,
+        VinculoCurso,
     } from './types';
 
     let {
@@ -22,51 +24,76 @@
         config: ConfigApp;
         entidade: EntidadeCursoAcademico;
         versao?: number;
-        /** A etapa de destino pode diferir da entidade do registro (vínculo edita o curso). */
-        aoEditar: (registro: RegistroCursoAcademico, etapa?: EntidadeCursoAcademico) => void;
+        aoEditar: (registro: RegistroCursoAcademico) => void;
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
         aoDetalhar: (registro: RegistroCursoAcademico, gatilho: HTMLElement) => void;
     } = $props();
 
+    const TITULO_EXCLUSAO: Record<EntidadeCursoAcademico, string> = {
+        curso_tipo: 'Excluir tipo de curso acadêmico',
+        curso: 'Excluir curso acadêmico',
+        projeto: 'Excluir projeto pedagógico',
+        curso_vinculo: 'Excluir vínculo do curso acadêmico',
+    };
+    const MENSAGEM_EXCLUSAO: Record<EntidadeCursoAcademico, string> = {
+        curso_tipo: 'Tipo de curso acadêmico excluído.',
+        curso: 'Curso acadêmico excluído.',
+        projeto: 'Projeto pedagógico excluído.',
+        curso_vinculo: 'Vínculo do curso acadêmico excluído.',
+    };
+
     let tipos = $state<TipoCursoAcademico[]>([]);
     let cursos = $state<CursoAcademico[]>([]);
+    let vinculos = $state<VinculoCurso[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroCursoAcademico | null>(null);
     let geracao = 0;
 
-    /** Carrega tipos e cursos, com os nomes dos vínculos do curso. */
+    /** Carrega tipos, cursos e vínculos do fluxo. */
     async function carregar(): Promise<void> {
         const minha = ++geracao;
         carregando = true;
-        const r = await operationApi<{ tipos: TipoCursoAcademico[]; cursos: CursoAcademico[] }>(
-            config.apiUrl, config.sesskey, 'curso_listar',
-        );
+        const r = await operationApi<{
+            tipos: TipoCursoAcademico[];
+            cursos: CursoAcademico[];
+            vinculos: VinculoCurso[];
+        }>(config.apiUrl, config.sesskey, 'curso_listar');
         if (minha !== geracao) return;
         carregando = false;
         if (r.ok) {
             tipos = r.tipos;
             cursos = r.cursos;
+            vinculos = r.vinculos;
         } else {
             aoErro(r.error);
         }
     }
 
-    /** Exclui o tipo ou o curso depois da confirmação. */
+    /** Exclui o registro depois da confirmação; as cascatas ficam no serviço. */
     async function excluir(): Promise<void> {
         const alvo = paraExcluir;
         paraExcluir = null;
         if (!alvo) return;
-        const r = await operationApi(config.apiUrl, config.sesskey, 'curso_excluir', {
-            entidade: alvo.entidade,
-            id: alvo.id,
-        });
+        const r = alvo.entidade === 'curso_vinculo'
+            ? await operationApi(config.apiUrl, config.sesskey, 'curso_vinculo_excluir', { id: alvo.id })
+            : await operationApi(config.apiUrl, config.sesskey, 'curso_excluir', {
+                entidade: alvo.entidade,
+                id: alvo.id,
+            });
         if (!r.ok) {
             aoErro(r.error);
             return;
         }
-        aoSucesso(alvo.entidade === 'curso_tipo' ? 'Tipo de curso acadêmico excluído.' : 'Curso acadêmico excluído.');
+        aoSucesso(MENSAGEM_EXCLUSAO[alvo.entidade]);
         await carregar();
+    }
+
+    /** Nome do registro na confirmação (vínculo não tem nome próprio). */
+    function nomeDe(registro: RegistroCursoAcademico): string {
+        if (registro.entidade !== 'curso_vinculo') return registro.name;
+        return `${registro.cursonome} · ${registro.projetonome} · ${registro.curriculonome}`
+            + ` · ${registro.perfilnome}`;
     }
 
     $effect(() => {
@@ -116,61 +143,102 @@
                 </table>
             </div>
         {/if}
-    {:else if cursos.length === 0}
-        <p class="sys-vazio">Nenhum curso acadêmico cadastrado.</p>
-    {:else}
-        <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Curso acadêmico">
-                <thead>
-                    <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Código</th>
-                        <th scope="col">Tipo</th>
-                        <th scope="col">Projetos pedagógicos</th>
-                        <th scope="col">Turmas</th>
-                        <th scope="col">Especialidades</th>
-                        <th scope="col"><span class="sys-muted">Ações</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each cursos as curso (curso.id)}
+    {:else if entidade === 'curso'}
+        {#if cursos.length === 0}
+            <p class="sys-vazio">Nenhum curso acadêmico cadastrado.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Curso acadêmico">
+                    <thead>
                         <tr>
-                            <td>{curso.name}</td>
-                            <td>{curso.code}</td>
-                            <td>{curso.tiponome || '—'}</td>
-                            <td>{curso.projetos.length > 0 ? curso.projetos.join(', ') : '—'}</td>
-                            <td>{curso.turmas.length > 0 ? curso.turmas.join(', ') : '—'}</td>
-                            <td>{curso.especialidades.length > 0 ? curso.especialidades.join(', ') : '—'}</td>
-                            <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
-                                    onclick={() => aoEditar(curso, entidade === 'curso_vinculo'
-                                        ? 'curso_vinculo' : 'curso')}>
-                                    Editar<span class="sr-only"> {curso.name}</span>
-                                </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
-                                    onclick={(e) => aoDetalhar(curso, e.currentTarget as HTMLElement)}>
-                                    Detalhes<span class="sr-only"> {curso.name}</span>
-                                </button>
-                                {#if entidade === 'curso'}
+                            <th scope="col">Nome</th>
+                            <th scope="col">Código</th>
+                            <th scope="col">Tipo</th>
+                            <th scope="col">Descrição</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each cursos as curso (curso.id)}
+                            <tr>
+                                <td>{curso.name}</td>
+                                <td>{curso.code}</td>
+                                <td>{curso.tiponome || SEM_DATA}</td>
+                                <td>{curso.description || SEM_DATA}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(curso)}>
+                                        Editar<span class="sr-only"> {curso.name}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(curso, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {curso.name}</span>
+                                    </button>
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = curso)}>
                                         Excluir<span class="sr-only"> {curso.name}</span>
                                     </button>
-                                {/if}
-                            </td>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+    {:else}
+        {#if vinculos.length === 0}
+            <p class="sys-vazio">Nenhum vínculo de curso acadêmico cadastrado.</p>
+        {:else}
+            <div class="overflow-x-auto">
+                <table class="sys-table" aria-label="Cadastrados: Vínculo do curso acadêmico">
+                    <thead>
+                        <tr>
+                            <th scope="col">Curso acadêmico</th>
+                            <th scope="col">Projeto pedagógico</th>
+                            <th scope="col">Currículo</th>
+                            <th scope="col">Perfil de egresso</th>
+                            <th scope="col">Turmas</th>
+                            <th scope="col">Especialidades</th>
+                            <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
-                    {/each}
-                </tbody>
-            </table>
-        </div>
+                    </thead>
+                    <tbody>
+                        {#each vinculos as vinculo (vinculo.id)}
+                            <tr>
+                                <td>{vinculo.cursonome || SEM_DATA}</td>
+                                <td>{vinculo.projetonome || SEM_DATA}</td>
+                                <td>{vinculo.curriculonome || SEM_DATA}</td>
+                                <td>{vinculo.perfilnome || SEM_DATA}</td>
+                                <td>{vinculo.turmas.length > 0 ? vinculo.turmas.join(', ') : SEM_DATA}</td>
+                                <td>{vinculo.especialidades.length > 0 ? vinculo.especialidades.join(', ') : SEM_DATA}</td>
+                                <td class="gs-acoes">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                        onclick={() => aoEditar(vinculo)}>
+                                        Editar<span class="sr-only"> {nomeDe(vinculo)}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={(e) => aoDetalhar(vinculo, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {nomeDe(vinculo)}</span>
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => (paraExcluir = vinculo)}>
+                                        Excluir<span class="sr-only"> {nomeDe(vinculo)}</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
     {/if}
 </div>
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo={paraExcluir?.entidade === 'curso_tipo' ? 'Excluir tipo de curso acadêmico' : 'Excluir curso acadêmico'}
+    titulo={paraExcluir ? TITULO_EXCLUSAO[paraExcluir.entidade] : ''}
     mensagem={paraExcluir
-        ? `Excluir "${paraExcluir.name}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
+        ? `Excluir "${nomeDe(paraExcluir)}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
         : ''}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

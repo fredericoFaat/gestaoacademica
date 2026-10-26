@@ -2,39 +2,35 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import { dataHora } from '../lib/datas';
-
-    type Etapa = { ordem: number; tipo: 'analise' | 'arquivamento'; usuario: string };
-    type Arquivo = { nome: string; tamanho: number; url: string };
-    type Informe = {
-        id: number;
-        code: string;
-        name: string;
-        description: string;
-        tipo: string;
-        arquivado: boolean;
-        timecreated: number;
-        etapaatual: Etapa | null;
-        arquivo: Arquivo | null;
-    };
+    import { SEM_DATA, dataHora } from '../lib/datas';
+    import BotaoExportar from './BotaoExportar.svelte';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { InformeResumo } from './types';
 
     let {
         config,
         versao = 0,
+        aoEditar,
         aoErro,
+        aoSucesso,
     }: {
         config: ConfigApp;
         versao?: number;
+        /** Abre a etapa Informe com o registro carregado. */
+        aoEditar: (informe: InformeResumo) => void;
         aoErro: (mensagem: string) => void;
+        aoSucesso: (mensagem: string) => void;
     } = $props();
 
-    let informes = $state<Informe[]>([]);
+    let informes = $state<InformeResumo[]>([]);
     let carregando = $state(true);
+    // Exclusão só depois da confirmação; o registro guardado também nomeia o diálogo.
+    let paraExcluir = $state<InformeResumo | null>(null);
 
     /** Carrega os informes encaminhados. */
     async function carregar(): Promise<void> {
         carregando = true;
-        const r = await operationApi<{ informes: Informe[] }>(config.apiUrl, config.sesskey, 'informe_listar');
+        const r = await operationApi<{ informes: InformeResumo[] }>(config.apiUrl, config.sesskey, 'informe_listar');
         carregando = false;
         if (r.ok) {
             informes = r.informes;
@@ -48,9 +44,22 @@
         untrack(carregar);
     });
 
+    /** Exclui depois da confirmação; o anexo e o fluxo do informe saem junto. */
+    async function excluir(): Promise<void> {
+        if (!paraExcluir) return;
+        const alvo = paraExcluir;
+        paraExcluir = null;
+        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_excluir', { id: alvo.id });
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        aoSucesso('Informe excluído.');
+    }
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade="informe" {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if informes.length === 0}
@@ -73,7 +82,7 @@
                         <tr>
                             <td>{informe.code}</td>
                             <td>{informe.tipo}</td>
-                            <td>{informe.description || '—'}</td>
+                            <td>{informe.description || SEM_DATA}</td>
                             <td>
                                 <span class={informe.arquivado ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
                                     {informe.arquivado ? 'Arquivado' : 'Em andamento'}
@@ -96,6 +105,14 @@
                                 {:else}
                                     <span class="sys-muted">Sem anexo</span>
                                 {/if}
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    onclick={() => aoEditar(informe)}>
+                                    Editar<span class="sr-only"> {informe.code}</span>
+                                </button>
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    onclick={() => (paraExcluir = informe)}>
+                                    Excluir<span class="sr-only"> {informe.code}</span>
+                                </button>
                             </td>
                         </tr>
                     {/each}
@@ -104,3 +121,12 @@
         </div>
     {/if}
 </div>
+
+<DialogoConfirmacao
+    aberto={paraExcluir !== null}
+    titulo="Excluir informe"
+    mensagem={`Excluir o informe "${paraExcluir?.code ?? ''}"? O anexo, o fluxo, as caixas e os pareceres ligados a ele serão apagados. A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    textoConfirmar="Excluir"
+    aoConfirmar={excluir}
+    aoCancelar={() => (paraExcluir = null)}
+/>

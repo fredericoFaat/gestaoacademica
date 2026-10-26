@@ -19,9 +19,12 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita de funções operacionais e contextos de emprego (AGENTS.md §16).
  *
+ * O fluxo é o atalho "Novas funções e contextos" da Gestão de serviços.
+ *
  * A função escolhe várias especialidades (FOOP + 4 dígitos) e o contexto
- * escolhe várias funções (CXEP + 4 dígitos). Os códigos são gerados pelo
- * servidor e chegam à tela como campo somente leitura (AGENTS.md §6).
+ * escolhe várias funções (CXEP + 4 dígitos) e, opcionalmente, competências.
+ * Os códigos são gerados pelo servidor e chegam à tela como campo somente
+ * leitura (AGENTS.md §6).
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -71,17 +74,19 @@ class funcoes {
     }
 
     /**
-     * Contextos de emprego cadastrados, com os nomes das funções.
+     * Contextos de emprego cadastrados, com os nomes das funções e das competências.
      *
      * @return array
      */
     public static function listar_contextos(): array {
         global $DB;
         $funcoes = $DB->get_records_menu(self::TABELA_FUNCAO, null, '', 'id, name');
+        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_CONTEXTO, null, 'name ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::CONTEXTO);
             $item['funcoes'] = self::nomes($item['funcaoids'], $funcoes);
+            $item['competencias'] = self::nomes($item['competenciaids'], $competencias);
             $saida[] = $item;
         }
         return $saida;
@@ -108,6 +113,8 @@ class funcoes {
         if ($campo === self::CONTEXTO) {
             $funcoes = $DB->get_records_menu(self::TABELA_FUNCAO, null, '', 'id, name');
             $saida['funcoes'] = self::nomes($saida['funcaoids'], $funcoes);
+            $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
+            $saida['competencias'] = self::nomes($saida['competenciaids'], $competencias);
         }
         return $saida;
     }
@@ -132,9 +139,9 @@ class funcoes {
     }
 
     /**
-     * Valida e grava um contexto de emprego, com as funções em JSON.
+     * Valida e grava um contexto de emprego, com as funções e as competências em JSON.
      *
-     * @param array $dados name, code, description, funcaoids, id
+     * @param array $dados name, code, description, funcaoids, competenciaids, id
      * @param int $userid
      * @return int
      */
@@ -145,8 +152,13 @@ class funcoes {
         }
         // As funções precisam existir: ids de outro site/registro excluído não entram.
         comum::validar_ids($funcaoids, self::TABELA_FUNCAO, 'erro_contexto_funcao_invalida');
+        // As competências são opcionais (o contexto é definido pelas funções),
+        // mas id inexistente é recusado como em qualquer multiselect.
+        $competenciaids = comum::ids_array($dados['competenciaids'] ?? []);
+        comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_contexto_competencia_invalida');
         return self::salvar_registro(self::TABELA_CONTEXTO, $dados, $userid, [
             'funcaoids' => json_encode($funcaoids),
+            'competenciaids' => json_encode($competenciaids),
         ]);
     }
 
@@ -191,20 +203,19 @@ class funcoes {
      * @param int $userid
      */
     public static function remover_especialidade(int $especialidadeid, int $userid): void {
-        global $DB;
-        foreach ($DB->get_records(self::TABELA_FUNCAO, null, 'id', '*') as $funcao) {
-            $ids = comum::ids_array($funcao->especialidadeids);
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $especialidadeid));
-            if (count($novos) === count($ids)) {
-                continue;
-            }
-            $DB->update_record(self::TABELA_FUNCAO, (object) [
-                'id' => (int) $funcao->id,
-                'especialidadeids' => json_encode($novos),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
+        comum::remover_id_json(self::TABELA_FUNCAO, 'especialidadeids', $especialidadeid, $userid);
+    }
+
+    /**
+     * Remove uma competência da lista JSON dos contextos que a usavam.
+     *
+     * Chamado por `competencias::excluir()` para não deixar referência órfã.
+     *
+     * @param int $competenciaid
+     * @param int $userid
+     */
+    public static function remover_competencia(int $competenciaid, int $userid): void {
+        comum::remover_id_json(self::TABELA_CONTEXTO, 'competenciaids', $competenciaid, $userid);
     }
 
     /**
@@ -216,7 +227,7 @@ class funcoes {
      * @param string $tabela
      * @param array $dados name, description, id
      * @param int $userid
-     * @param array $extras campos adicionais (especialidadeids/funcaoids)
+     * @param array $extras campos adicionais (especialidadeids/funcaoids/competenciaids)
      * @return int
      */
     private static function salvar_registro(string $tabela, array $dados, int $userid, array $extras = []): int {
@@ -237,6 +248,7 @@ class funcoes {
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
             'code' => \core_text::substr($codigo, 0, 32),
+            'sigla' => comum::sigla($dados['sigla'] ?? ''),
             'description' => (string) ($dados['description'] ?? ''),
             'timemodified' => time(),
             'usermodified' => $userid,
@@ -260,20 +272,7 @@ class funcoes {
      * @param int $userid
      */
     private static function remover_da_contexto(int $funcaoid, int $userid): void {
-        global $DB;
-        foreach ($DB->get_records(self::TABELA_CONTEXTO, null, 'id', '*') as $contexto) {
-            $ids = comum::ids_array($contexto->funcaoids);
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $funcaoid));
-            if (count($novos) === count($ids)) {
-                continue;
-            }
-            $DB->update_record(self::TABELA_CONTEXTO, (object) [
-                'id' => (int) $contexto->id,
-                'funcaoids' => json_encode($novos),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
+        comum::remover_id_json(self::TABELA_CONTEXTO, 'funcaoids', $funcaoid, $userid);
     }
 
     /**
@@ -289,6 +288,7 @@ class funcoes {
             'entidade' => $campo,
             'name' => (string) $registro->name,
             'code' => (string) $registro->code,
+            'sigla' => (string) ($registro->sigla ?? ''),
             'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
@@ -300,6 +300,9 @@ class funcoes {
         if ($campo === self::CONTEXTO) {
             $saida['funcaoids'] = comum::ids_array($registro->funcaoids);
             $saida['funcoes'] = [];
+            // Contextos anteriores a esta coluna não têm competências gravadas.
+            $saida['competenciaids'] = comum::ids_array($registro->competenciaids ?? '[]');
+            $saida['competencias'] = [];
         }
         return $saida;
     }

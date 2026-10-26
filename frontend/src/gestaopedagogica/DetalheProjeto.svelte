@@ -1,7 +1,7 @@
 <script lang="ts">
     import { tick } from 'svelte';
     import type { ProjetoPedagogico } from './types';
-    import { dataHora } from '../lib/datas';
+    import { SEM_DATA, dataHora } from '../lib/datas';
 
     let { registro, aoFechar }: {
         registro: ProjetoPedagogico;
@@ -32,14 +32,8 @@
             <dd>{registro.name}</dd>
             <dt>Código</dt>
             <dd>{registro.code}</dd>
-            <dt>Currículos</dt>
-            <dd>{registro.curriculos.length > 0 ? registro.curriculos.join(', ') : '—'}</dd>
-            <dt>Perfis de egresso</dt>
-            <dd>{registro.perfis.length > 0 ? registro.perfis.join(', ') : '—'}</dd>
-            <dt>Cursos acadêmicos</dt>
-            <dd>{registro.cursos.length > 0 ? registro.cursos.join(', ') : '—'}</dd>
             <dt>Descrição</dt>
-            <dd>{registro.description || '—'}</dd>
+            <dd>{registro.description || SEM_DATA}</dd>
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

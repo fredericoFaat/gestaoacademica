@@ -4,12 +4,12 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
     import MultiSelect from '../gestaoservicos/MultiSelect.svelte';
-    import type { Opcao } from '../gestaoservicos/types';
+    import type { Competencia, Opcao } from '../gestaoservicos/types';
     import type {
-        Competencia,
         Ementa,
         EntidadeUnidade,
         RegistroUnidade,
+        TipoConteudoAprendizagem,
         TipoUnidadeCurricular,
         UnidadeCurricular,
     } from './types';
@@ -33,13 +33,15 @@
         tipo_uc: 'TUCR',
         unidade: 'UCLR',
         ementa: 'EMTA',
+        tipo_conteudo: 'TCAP',
         elemento: 'ELCR',
     };
     const ROTULO: Record<EntidadeUnidade, string> = {
         tipo_uc: 'Tipo de unidade curricular',
         unidade: 'Unidade curricular',
         ementa: 'Ementa',
-        elemento: 'Elemento curricular',
+        tipo_conteudo: 'Tipo de conteúdo de aprendizagem',
+        elemento: 'Conteúdo de aprendizagem',
     };
 
     let nome = $state('');
@@ -49,10 +51,12 @@
     let unidadecurricularids = $state<number[]>([]);
     let ementaids = $state<number[]>([]);
     let competenciaids = $state<number[]>([]);
+    let tipoconteudoids = $state<number[]>([]);
     let tipos = $state<TipoUnidadeCurricular[]>([]);
     let unidades = $state<UnidadeCurricular[]>([]);
     let ementas = $state<Ementa[]>([]);
     let competencias = $state<Competencia[]>([]);
+    let tiposconteudo = $state<TipoConteudoAprendizagem[]>([]);
     let carregando = $state(true);
     let erro = $state('');
     let salvando = $state(false);
@@ -71,11 +75,14 @@
     let opcoesCompetencias = $derived<Opcao[]>(
         competencias.map((competencia) => ({ id: competencia.id, nome: `${competencia.name} · ${competencia.code}` })),
     );
+    let opcoesTiposConteudo = $derived<Opcao[]>(
+        tiposconteudo.map((tipo) => ({ id: tipo.id, nome: `${tipo.name} · ${tipo.code}` })),
+    );
     // Sem a base da etapa não há como cadastrar o próximo nível do currículo.
     let semBase = $derived(
         (ehUnidade && tipos.length === 0)
         || (ehEmenta && unidades.length === 0)
-        || (ehElemento && (ementas.length === 0 || competencias.length === 0)),
+        || (ehElemento && (ementas.length === 0 || tiposconteudo.length === 0)),
     );
 
     /** Carrega o currículo e, no elemento, também as competências. */
@@ -84,6 +91,7 @@
             tipos: TipoUnidadeCurricular[];
             unidades: UnidadeCurricular[];
             ementas: Ementa[];
+            tiposconteudo: TipoConteudoAprendizagem[];
         }>(config.apiUrl, config.sesskey, 'unidade_listar');
         if (!lista.ok) {
             carregando = false;
@@ -93,6 +101,7 @@
         tipos = lista.tipos;
         unidades = lista.unidades;
         ementas = lista.ementas;
+        tiposconteudo = lista.tiposconteudo;
 
         if (entidade === 'elemento') {
             const listaCompetencias = await operationApi<{ competencias: Competencia[] }>(
@@ -120,13 +129,14 @@
             if (registro.entidade === 'elemento') {
                 ementaids = [...registro.ementaids];
                 competenciaids = [...registro.competenciaids];
+                tipoconteudoids = [...registro.tipoconteudoids];
             }
             return;
         }
         await atualizarCodigo();
     });
 
-    /** Código automático da etapa ativa (TUCR/UCLR/EMTA/ELCR + 4 números). */
+    /** Código automático da etapa ativa (TUCR/UCLR/EMTA/TCAP/ELCR + 4 números). */
     async function atualizarCodigo(): Promise<void> {
         const r = await operationApi<{ codigo: string }>(
             config.apiUrl, config.sesskey, 'unidade_proximo_codigo', { campo: entidade },
@@ -164,8 +174,8 @@
             erro = 'Selecione ao menos uma ementa.';
             return;
         }
-        if (ehElemento && competenciaids.length === 0) {
-            erro = 'Selecione ao menos uma competência.';
+        if (ehElemento && tipoconteudoids.length === 0) {
+            erro = 'Selecione ao menos um tipo de conteúdo de aprendizagem.';
             return;
         }
         confirmar = true;
@@ -191,6 +201,7 @@
         if (ehElemento) {
             dados.ementaids = ementaids;
             dados.competenciaids = competenciaids;
+            dados.tipoconteudoids = tipoconteudoids;
         }
         if (registro?.entidade === entidade) {
             dados.id = registro.id;
@@ -210,6 +221,7 @@
             unidadecurricularids = [];
             ementaids = [];
             competenciaids = [];
+            tipoconteudoids = [];
             await atualizarCodigo();
         }
     }
@@ -223,6 +235,7 @@
         unidadecurricularids = [];
         ementaids = [];
         competenciaids = [];
+        tipoconteudoids = [];
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
@@ -249,8 +262,8 @@
                 Nenhuma unidade curricular cadastrada. Cadastre uma unidade na etapa
                 <strong>Unidade curricular</strong> para poder criar uma ementa.
             {:else}
-                Cadastre ao menos uma ementa e uma competência para poder criar um
-                elemento curricular.
+                Cadastre ao menos uma ementa e um tipo de conteúdo de aprendizagem
+                para poder criar um conteúdo de aprendizagem.
             {/if}
         </p>
     {:else}
@@ -289,6 +302,8 @@
             {#if ehElemento}
                 <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
                     bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
+                <MultiSelect rotulo="Tipos de conteúdo de aprendizagem" opcoes={opcoesTiposConteudo}
+                    bind:selecionados={tipoconteudoids} textoVazio="Nenhum tipo de conteúdo cadastrado." />
             {/if}
 
             <div class="gs-rodape">

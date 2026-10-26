@@ -116,6 +116,7 @@
     function cancelar(): void {
         nome = '';
         codigo = '';
+        sigla = '';
         descricao = '';
         erro = '';
         usuarioId = 0;
@@ -138,6 +139,8 @@
 
     let nome = $state('');
     let codigo = $state('');
+    // Sigla opcional do setor/cargo, com até 8 caracteres.
+    let sigla = $state('');
     let descricao = $state('');
     let erro = $state('');
     let salvando = $state(false);
@@ -174,10 +177,12 @@
             // O código do registro em edição não pode ser trocado pelo próximo da etapa.
             geracaoCodigo++;
             codigo = r.item.code;
+            sigla = r.item.sigla ?? '';
             descricao = r.item.description ?? '';
             erro = '';
         } else if (passoAnterior !== atual) {
             nome = '';
+            sigla = '';
             descricao = '';
             erro = '';
             void atualizarCodigo();
@@ -208,6 +213,7 @@
             entidade: item,
             name: nome,
             code: codigo,
+            sigla,
             description: descricao,
         };
         if (registro?.entidade === item) {
@@ -222,6 +228,7 @@
         aoSalvo(`${rotulo[item]} salvo.`);
         await carregarVinculo();
         nome = '';
+        sigla = '';
         descricao = '';
         void atualizarCodigo();
     }
@@ -242,6 +249,10 @@
         <label class="sys-label" for="est-codigo">Código</label>
         <input id="est-codigo" class="sys-input" type="text" required readonly bind:value={codigo}
             placeholder={prefixo[item] + '0001'} />
+
+        <label class="sys-label" for="est-sigla">Sigla</label>
+        <input id="est-sigla" class="sys-input" type="text" maxlength="8"
+            bind:value={sigla} placeholder="Até 8 caracteres" />
 
         <label class="sys-label" for="est-descricao">Descrição</label>
         <textarea id="est-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>

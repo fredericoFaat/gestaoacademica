@@ -13,7 +13,7 @@
         TipoPeriodoCurriculo,
         VinculoCurriculo,
     } from './types';
-    import { dataCurta as data } from '../lib/datas';
+    import { SEM_DATA, dataCurta as data } from '../lib/datas';
 
     let {
         config,
@@ -105,8 +105,9 @@
             aoErro(r.error);
             return;
         }
+        // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
+        // pelo $effect: chamar carregar() aqui repetiria a requisição.
         aoSucesso(MENSAGEM_EXCLUSAO[alvo.entidade]);
-        await carregar();
     }
 
     $effect(() => {
@@ -254,12 +255,12 @@
                     <tbody>
                         {#each vinculos as vinculo (vinculo.id)}
                             <tr>
-                                <td>{vinculo.curriculonome || '—'}</td>
-                                <td>{vinculo.unidadecurricularnome || '—'}</td>
+                                <td>{vinculo.curriculonome || SEM_DATA}</td>
+                                <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
                                 <td>{vinculo.cargahoraria}</td>
-                                <td>{vinculo.modulonome || '—'}</td>
-                                <td>{vinculo.periodonome || '—'}</td>
-                                <td>{vinculo.cursos.length > 0 ? vinculo.cursos.join(', ') : '—'}</td>
+                                <td>{vinculo.modulonome || SEM_DATA}</td>
+                                <td>{vinculo.periodonome || SEM_DATA}</td>
+                                <td>{vinculo.cursos.length > 0 ? vinculo.cursos.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(vinculo, 'vinculo')}>
@@ -297,9 +298,9 @@
                     <tbody>
                         {#each vinculos as vinculo (vinculo.id)}
                             <tr>
-                                <td>{vinculo.curriculonome || '—'}</td>
-                                <td>{vinculo.unidadecurricularnome || '—'}</td>
-                                <td>{vinculo.prerequisitos.length > 0 ? vinculo.prerequisitos.join(', ') : '—'}</td>
+                                <td>{vinculo.curriculonome || SEM_DATA}</td>
+                                <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
+                                <td>{vinculo.prerequisitos.length > 0 ? vinculo.prerequisitos.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(vinculo, 'prerequisito')}>
@@ -375,9 +376,9 @@
                             <tr>
                                 <td>{avaliacao.name}</td>
                                 <td>{avaliacao.code}</td>
-                                <td>{avaliacao.unidades.length > 0 ? avaliacao.unidades.join(', ') : '—'}</td>
-                                <td>{avaliacao.tipos.length > 0 ? avaliacao.tipos.join(', ') : '—'}</td>
-                                <td>{avaliacao.quizzes.length > 0 ? avaliacao.quizzes.join(', ') : '—'}</td>
+                                <td>{avaliacao.unidades.length > 0 ? avaliacao.unidades.join(', ') : SEM_DATA}</td>
+                                <td>{avaliacao.tipos.length > 0 ? avaliacao.tipos.join(', ') : SEM_DATA}</td>
+                                <td>{avaliacao.quizzes.length > 0 ? avaliacao.quizzes.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(avaliacao)}>

@@ -43,11 +43,20 @@
         // O código do registro em edição não pode ser trocado pelo próximo da etapa.
         geracaoCodigo++;
         codigo = d.code;
+        sigla = d.sigla ?? '';
         descricao = d.description;
         userids = d.userids ?? [];
         cohortids = d.cohortids ?? [];
         groupids = d.groupids ?? [];
         turmaids = d.turmaids ?? [];
+        // Os usuários gravados são a verdade na edição: a carga reativa dos
+        // vínculos não sobrescreve o que veio do registro.
+        vinculosProcessados = chaveDosVinculos(d.groupids ?? [], d.turmaids ?? []);
+    }
+
+    /** Chave dos vínculos para não recarregar usuários quando nada mudou. */
+    function chaveDosVinculos(grupos: number[], turmas: number[]): string {
+        return `g:${grupos.join('-')}|t:${turmas.join('-')}`;
     }
 
     // As etapas ficam no shell do drawer (App); aqui só o rótulo do passo ativo.
@@ -64,6 +73,8 @@
 
     let nome = $state('');
     let codigo = $state('');
+    // Sigla opcional do cadastro, com até 8 caracteres.
+    let sigla = $state('');
     let descricao = $state('');
 
     let usuarios = $state<Usuario[]>([]);
@@ -126,24 +137,45 @@
         await atualizarCodigo();
     });
 
-    /** Usuários da turma vêm dos grupos escolhidos; subturma vem das turmas escolhidas. */
-    async function carregarUsuariosDeGrupos(): Promise<void> {
-        const r = await operationApi<{ userids: number[] }>(config.apiUrl, config.sesskey, 'usuarios_grupos', {
-            ids: groupids,
-        });
+    /**
+     * Usuários da turma vêm dos grupos escolhidos; da subturma, das turmas.
+     * A carga é reativa (sem botão): escolher o vínculo já traz os usuários.
+     */
+    async function carregarUsuariosDeVinculos(ids: number[], origem: 'grupo' | 'turma'): Promise<void> {
+        if (ids.length === 0) {
+            userids = [];
+            return;
+        }
+        const r = await operationApi<{ userids: number[] }>(
+            config.apiUrl,
+            config.sesskey,
+            origem === 'grupo' ? 'usuarios_grupos' : 'usuarios_turmas',
+            { ids },
+        );
         if (r.ok) {
             userids = r.userids;
+        } else {
+            erro = r.error;
         }
     }
 
-    async function carregarUsuariosDeTurmas(): Promise<void> {
-        const r = await operationApi<{ userids: number[] }>(config.apiUrl, config.sesskey, 'usuarios_turmas', {
-            ids: turmaids,
-        });
-        if (r.ok) {
-            userids = r.userids;
+    // Últimos vínculos já processados: evita recarregar ao abrir a edição e
+    // quando o efeito roda de novo sem mudança real.
+    let vinculosProcessados = $state('');
+
+    // Formulário reativo: mudar os grupos (turma) ou as turmas (subturma)
+    // recarrega os usuários da própria seleção.
+    $effect(() => {
+        if (tipoAtivo === 'grupo') return;
+        const chave = chaveDosVinculos(groupids, turmaids);
+        if (chave === vinculosProcessados) return;
+        vinculosProcessados = chave;
+        if (tipoAtivo === 'turma') {
+            void carregarUsuariosDeVinculos(groupids, 'grupo');
+        } else {
+            void carregarUsuariosDeVinculos(turmaids, 'turma');
         }
-    }
+    });
 
     /** O Salvar abre a confirmação; a gravação só acontece depois do aceite (§8). */
     function pedirConfirmacao(evento: SubmitEvent): void {
@@ -156,7 +188,7 @@
         erro = '';
         salvando = true;
 
-        const base = { name: nome, code: codigo, description: descricao, tipo: tipoAtivo, id: idEditando };
+        const base = { name: nome, code: codigo, sigla, description: descricao, tipo: tipoAtivo, id: idEditando };
         let payload: Record<string, unknown>;
         if (tipoAtivo === 'grupo') {
             payload = { ...base, userids, cohortids };
@@ -179,6 +211,7 @@
     function limpar(): void {
         idEditando = 0;
         nome = '';
+        sigla = '';
         descricao = '';
         userids = [];
         cohortids = [];
@@ -209,6 +242,10 @@
         <input id="gs-codigo" class="sys-input" type="text" required readonly bind:value={codigo}
             placeholder={prefixoCodigo[tipoAtivo] + '0001'} />
 
+        <label class="sys-label" for="gs-sigla">Sigla</label>
+        <input id="gs-sigla" class="sys-input" type="text" maxlength="8"
+            bind:value={sigla} placeholder="Até 8 caracteres" />
+
         <label class="sys-label" for="gs-descricao">Descrição</label>
         <textarea id="gs-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
 
@@ -220,19 +257,15 @@
         {:else if tipoAtivo === 'turma'}
             <MultiSelect rotulo="Grupos" opcoes={grupos} bind:selecionados={groupids}
                 textoVazio="Nenhum grupo cadastrado." />
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={carregarUsuariosDeGrupos}>
-                Carregar usuários dos grupos
-            </button>
             <MultiSelect rotulo="Usuários dos grupos" opcoes={usuarios.map((u) => ({ id: u.id, nome: u.nome }))}
                 bind:selecionados={userids} />
+            <p class="sys-muted">Os usuários são carregados ao escolher os grupos; ajuste a seleção se precisar.</p>
         {:else}
             <MultiSelect rotulo="Turmas" opcoes={turmas} bind:selecionados={turmaids}
                 textoVazio="Nenhuma turma cadastrada." />
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={carregarUsuariosDeTurmas}>
-                Carregar usuários das turmas
-            </button>
             <MultiSelect rotulo="Usuários das turmas" opcoes={usuarios.map((u) => ({ id: u.id, nome: u.nome }))}
                 bind:selecionados={userids} />
+            <p class="sys-muted">Os usuários são carregados ao escolher as turmas; ajuste a seleção se precisar.</p>
         {/if}
 
         <div class="gs-rodape">

@@ -11,6 +11,7 @@
         OpcaoVinculo,
         RegistroCursoAcademico,
         TipoCursoAcademico,
+        VinculoCurso,
     } from './types';
 
     let {
@@ -35,21 +36,30 @@
     const ROTULO: Record<EntidadeCursoAcademico, string> = {
         curso_tipo: 'Tipo de curso acadêmico',
         curso: 'Curso acadêmico',
-        curso_vinculo: 'Vínculos do curso acadêmico',
+        projeto: 'Projeto pedagógico de curso',
+        curso_vinculo: 'Vínculo do curso acadêmico',
     };
 
     let nome = $state('');
     let codigo = $state('');
     let descricao = $state('');
     let tipoid = $state(0);
+
+    // Etapa de vínculo: uma seleção para curso, projeto, currículo e perfil;
+    // multiseleção para turma e especialidade.
+    let vinculoid = $state(0);
     let cursoid = $state(0);
-    let projetoids = $state<number[]>([]);
+    let projetoid = $state(0);
+    let curriculoid = $state(0);
+    let perfilid = $state(0);
     let turmaids = $state<number[]>([]);
     let especialidadeids = $state<number[]>([]);
 
     let tipos = $state<TipoCursoAcademico[]>([]);
     let cursos = $state<CursoAcademico[]>([]);
     let projetos = $state<OpcaoVinculo[]>([]);
+    let curriculos = $state<OpcaoVinculo[]>([]);
+    let perfis = $state<OpcaoVinculo[]>([]);
     let turmas = $state<OpcaoVinculo[]>([]);
     let especialidades = $state<OpcaoVinculo[]>([]);
 
@@ -59,12 +69,8 @@
     let confirmar = $state(false);
 
     let ehVinculo = $derived(entidade === 'curso_vinculo');
-    // A etapa de vínculo edita o próprio curso: o registro chega como curso.
-    let editando = $derived(registro !== null && (registro.entidade === entidade || ehVinculo));
+    let editando = $derived(registro !== null && registro.entidade === entidade);
 
-    let opcoesProjetos = $derived<Opcao[]>(
-        projetos.map((item) => ({ id: item.id, nome: `${item.name} · ${item.code}` })),
-    );
     let opcoesTurmas = $derived<Opcao[]>(
         turmas.map((item) => ({ id: item.id, nome: `${item.name} · ${item.code}` })),
     );
@@ -76,17 +82,22 @@
     let faltantes = $derived([
         cursos.length === 0 ? 'um curso acadêmico' : '',
         projetos.length === 0 ? 'um projeto pedagógico' : '',
+        curriculos.length === 0 ? 'um currículo' : '',
+        perfis.length === 0 ? 'um perfil de egresso' : '',
         turmas.length === 0 ? 'uma turma' : '',
         especialidades.length === 0 ? 'uma especialidade' : '',
     ].filter((item) => item !== ''));
     let semBase = $derived(ehVinculo && faltantes.length > 0);
 
-    /** Carrega os tipos, os cursos e as opções dos três multiselects de vínculo. */
+    /** Carrega os tipos, os cursos e as opções dos campos de vínculo. */
     onMount(async () => {
         const lista = await operationApi<{
             tipos: TipoCursoAcademico[];
             cursos: CursoAcademico[];
+            vinculos: VinculoCurso[];
             projetos: OpcaoVinculo[];
+            curriculos: OpcaoVinculo[];
+            perfis: OpcaoVinculo[];
             turmas: OpcaoVinculo[];
             especialidades: OpcaoVinculo[];
         }>(config.apiUrl, config.sesskey, 'curso_listar');
@@ -98,18 +109,23 @@
         tipos = lista.tipos;
         cursos = lista.cursos;
         projetos = lista.projetos;
+        curriculos = lista.curriculos;
+        perfis = lista.perfis;
         turmas = lista.turmas;
         especialidades = lista.especialidades;
         carregando = false;
 
-        if (registro) {
-            if (ehVinculo && registro.entidade === 'curso') {
-                cursoid = registro.id;
-                projetoids = [...registro.projetoids];
-                turmaids = [...registro.turmaids];
-                especialidadeids = [...registro.especialidadeids];
-                return;
-            }
+        if (registro?.entidade === 'curso_vinculo') {
+            vinculoid = registro.id;
+            cursoid = registro.cursoid;
+            projetoid = registro.projetoid;
+            curriculoid = registro.curriculoid;
+            perfilid = registro.perfilid;
+            turmaids = [...registro.turmaids];
+            especialidadeids = [...registro.especialidadeids];
+            return;
+        }
+        if (registro && registro.entidade === entidade) {
             nome = registro.name;
             codigo = registro.code;
             descricao = registro.description;
@@ -134,25 +150,6 @@
         }
     }
 
-    /** Trocar o curso recarrega os vínculos já gravados nele. */
-    function trocarCurso(): void {
-        erro = '';
-        const curso = cursos.find((item) => item.id === cursoid);
-        projetoids = curso ? [...curso.projetoids] : [];
-        turmaids = curso ? [...curso.turmaids] : [];
-        especialidadeids = curso ? [...curso.especialidadeids] : [];
-    }
-
-    /** Recarrega a lista depois de gravar, para a edição seguinte. */
-    async function recarregar(): Promise<void> {
-        const lista = await operationApi<{ cursos: CursoAcademico[] }>(
-            config.apiUrl, config.sesskey, 'curso_listar',
-        );
-        if (lista.ok) {
-            cursos = lista.cursos;
-        }
-    }
-
     /** Valida os campos e abre a confirmação de gravação/auditoria. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
@@ -163,8 +160,16 @@
                 erro = 'Selecione o curso acadêmico.';
                 return;
             }
-            if (projetoids.length === 0) {
-                erro = 'Selecione ao menos um projeto pedagógico.';
+            if (!projetoid) {
+                erro = 'Selecione o projeto pedagógico.';
+                return;
+            }
+            if (!curriculoid) {
+                erro = 'Selecione o currículo.';
+                return;
+            }
+            if (!perfilid) {
+                erro = 'Selecione o perfil de egresso.';
                 return;
             }
             if (turmaids.length === 0) {
@@ -197,19 +202,32 @@
         const eraEdicao = editando;
 
         if (ehVinculo) {
-            const r = await operationApi(config.apiUrl, config.sesskey, 'curso_vinculos_salvar', {
+            const dados: Record<string, unknown> = {
                 cursoid,
-                projetoids,
+                projetoid,
+                curriculoid,
+                perfilid,
                 turmaids,
                 especialidadeids,
-            });
+            };
+            if (vinculoid > 0) {
+                dados.id = vinculoid;
+            }
+            const r = await operationApi(config.apiUrl, config.sesskey, 'curso_vinculo_salvar', dados);
             salvando = false;
             if (!r.ok) {
                 erro = r.error;
                 return;
             }
-            await recarregar();
-            aoSalvo('Vínculos do curso acadêmico salvos.');
+            aoSalvo(`Vínculo do curso acadêmico ${eraEdicao ? 'atualizado' : 'salvo'}.`);
+            if (!eraEdicao) {
+                cursoid = 0;
+                projetoid = 0;
+                curriculoid = 0;
+                perfilid = 0;
+                turmaids = [];
+                especialidadeids = [];
+            }
             return;
         }
 
@@ -246,7 +264,11 @@
         codigo = '';
         descricao = '';
         tipoid = 0;
-        projetoids = [];
+        vinculoid = 0;
+        cursoid = 0;
+        projetoid = 0;
+        curriculoid = 0;
+        perfilid = 0;
         turmaids = [];
         especialidadeids = [];
         erro = '';
@@ -266,21 +288,43 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if semBase}
         <p class="sys-vazio">
-            Para criar os vínculos, cadastre antes: {faltantes.join(', ')}.
+            Para criar o vínculo, cadastre antes: {faltantes.join(', ')}.
         </p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             {#if ehVinculo}
                 <label class="sys-label" for="crs-curso">Curso acadêmico</label>
-                <select id="crs-curso" class="sys-select" required bind:value={cursoid} onchange={trocarCurso}>
+                <select id="crs-curso" class="sys-select" required bind:value={cursoid}>
                     <option value={0}>Selecione o curso acadêmico…</option>
                     {#each cursos as curso (curso.id)}
                         <option value={curso.id}>{curso.name} · {curso.code}</option>
                     {/each}
                 </select>
 
-                <MultiSelect rotulo="Projetos pedagógicos" opcoes={opcoesProjetos}
-                    bind:selecionados={projetoids} textoVazio="Nenhum projeto pedagógico cadastrado." />
+                <label class="sys-label" for="crs-projeto">Projeto pedagógico</label>
+                <select id="crs-projeto" class="sys-select" required bind:value={projetoid}>
+                    <option value={0}>Selecione o projeto pedagógico…</option>
+                    {#each projetos as projeto (projeto.id)}
+                        <option value={projeto.id}>{projeto.name} · {projeto.code}</option>
+                    {/each}
+                </select>
+
+                <label class="sys-label" for="crs-curriculo">Currículo</label>
+                <select id="crs-curriculo" class="sys-select" required bind:value={curriculoid}>
+                    <option value={0}>Selecione o currículo…</option>
+                    {#each curriculos as curriculo (curriculo.id)}
+                        <option value={curriculo.id}>{curriculo.name} · {curriculo.code}</option>
+                    {/each}
+                </select>
+
+                <label class="sys-label" for="crs-perfil">Perfil de egresso</label>
+                <select id="crs-perfil" class="sys-select" required bind:value={perfilid}>
+                    <option value={0}>Selecione o perfil de egresso…</option>
+                    {#each perfis as perfil (perfil.id)}
+                        <option value={perfil.id}>{perfil.name} · {perfil.code}</option>
+                    {/each}
+                </select>
+
                 <MultiSelect rotulo="Turmas" opcoes={opcoesTurmas}
                     bind:selecionados={turmaids} textoVazio="Nenhuma turma cadastrada." />
                 <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}

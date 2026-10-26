@@ -32,7 +32,11 @@
         carregando = true;
         const r = await operationApi<{ modelos: Linha[] }>(config.apiUrl, config.sesskey, 'enquete_listar');
         carregando = false;
-        if (r.ok) modelos = r.modelos;
+        if (r.ok) {
+            modelos = r.modelos;
+        } else {
+            aoErro(r.error);
+        }
     }
 
     $effect(() => {

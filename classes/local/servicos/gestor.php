@@ -93,6 +93,7 @@ class gestor {
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
             'code' => \core_text::substr($codigo, 0, 32),
+            'sigla' => comum::sigla($dados['sigla'] ?? ''),
             'description' => (string) ($dados['description'] ?? ''),
             'timemodified' => time(),
             'usermodified' => $userid,
@@ -112,7 +113,31 @@ class gestor {
 
         if ($id > 0) {
             $registro->id = $id;
-            $DB->update_record($tabela, $registro);
+            if ($tipo !== self::TIPO_GRUPO) {
+                $DB->update_record($tabela, $registro);
+                return $id;
+            }
+            // Quem entra no grupo depois do encaminhamento também recebe as enquetes em
+            // andamento: a resposta revalida a participação no grupo, então sem esta
+            // entrega o novo membro ficaria como destinatário sem a caixa (§11).
+            $anteriores = comum::ids_array($DB->get_field($tabela, 'userids', ['id' => $id]));
+            $atuais = comum::ids_array($registro->userids);
+            $novos = array_values(array_diff($atuais, $anteriores));
+            $removidos = array_values(array_diff($anteriores, $atuais));
+            // Grupo e caixas na mesma transação: ou a lista nova e as caixas mudam, ou nada muda.
+            $transacao = $DB->start_delegated_transaction();
+            try {
+                $DB->update_record($tabela, $registro);
+                if ($novos) {
+                    caixas::entregar_novos_membros($id, $novos, $userid);
+                }
+                if ($removidos) {
+                    caixas::retirar_removidos($id, $removidos);
+                }
+                $transacao->allow_commit();
+            } catch (\Throwable $e) {
+                $transacao->rollback($e);
+            }
             return $id;
         }
 
@@ -180,9 +205,9 @@ class gestor {
         $transacao = $DB->start_delegated_transaction();
         $DB->delete_records('local_gestaoacademica_' . $tipo, ['id' => $id]);
         if ($tipo === self::TIPO_GRUPO) {
-            self::remover_referencia('local_gestaoacademica_turma', 'groupids', $id);
+            comum::remover_id_json('local_gestaoacademica_turma', 'groupids', $id);
         } elseif ($tipo === self::TIPO_TURMA) {
-            self::remover_referencia('local_gestaoacademica_subturma', 'turmaids', $id);
+            comum::remover_id_json('local_gestaoacademica_subturma', 'turmaids', $id);
             // O curso acadêmico guarda turmas em JSON: limpa a referência (§16).
             cursos::remover_turma($id);
         }
@@ -217,24 +242,6 @@ class gestor {
     }
 
     /**
-     * Remove um id dos snapshots JSON de uma tabela.
-     *
-     * @param string $tabela
-     * @param string $campo
-     * @param int $id
-     */
-    private static function remover_referencia(string $tabela, string $campo, int $id): void {
-        global $DB;
-        foreach ($DB->get_records($tabela, null, '', 'id, ' . $campo) as $registro) {
-            $ids = comum::ids_array($registro->{$campo});
-            $novos = array_values(array_filter($ids, static fn(int $x): bool => $x !== $id));
-            if (count($novos) !== count($ids)) {
-                $DB->set_field($tabela, $campo, json_encode($novos), ['id' => $registro->id]);
-            }
-        }
-    }
-
-    /**
      * Detalhe completo de um registro, com os vínculos decodificados, para edição.
      *
      * @param string $tipo
@@ -249,6 +256,7 @@ class gestor {
             'id' => (int) $registro->id,
             'name' => (string) $registro->name,
             'code' => (string) $registro->code,
+            'sigla' => (string) ($registro->sigla ?? ''),
             'description' => (string) $registro->description,
         ];
         foreach (['userids', 'cohortids', 'groupids', 'turmaids'] as $campo) {

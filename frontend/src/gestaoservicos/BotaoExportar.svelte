@@ -3,10 +3,12 @@
     import type { ConfigApp } from '../lib/mount';
     import type { EntidadeCsv } from './types';
 
-    let { config, entidade, rotulo = 'Exportar CSV', aoErro }: {
+    let { config, entidade, rotulo = 'Exportar CSV', arquivo, aoErro }: {
         config: ConfigApp;
         entidade: EntidadeCsv;
         rotulo?: string;
+        /** Nome do arquivo baixado; o padrão é `<entidade>s.csv`. */
+        arquivo?: string;
         aoErro: (mensagem: string) => void;
     } = $props();
 
@@ -26,7 +28,7 @@
         const url = URL.createObjectURL(new Blob([resposta.csv], { type: 'text/csv;charset=utf-8' }));
         const link = document.createElement('a');
         link.href = url;
-        link.download = `${entidade}s.csv`;
+        link.download = arquivo ?? `${entidade}s.csv`;
         link.click();
         URL.revokeObjectURL(url);
     }

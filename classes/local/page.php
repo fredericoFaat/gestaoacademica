@@ -117,6 +117,9 @@ class page {
                 . '<rect width="7" height="7" x="3" y="14" rx="1" />',
             menu::SECTION_GESTAOPEDAGOGICA => '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />'
                 . '<path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />',
+            menu::SECTION_CORPODOCENTE => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />'
+                . '<circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" />'
+                . '<path d="M16 3.13a4 4 0 0 1 0 7.75" />',
             menu::SECTION_ANALISES => '<path d="M5 21v-6" /><path d="M12 21V3" /><path d="M19 21V9" />',
             menu::SECTION_ARQUIVO => '<rect width="20" height="5" x="2" y="3" rx="1" />'
                 . '<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" />',

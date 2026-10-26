@@ -1,8 +1,10 @@
 <script lang="ts">
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import BotaoExportar from './BotaoExportar.svelte';
     import type { DadosDetalhe, TarefaEnquete } from './types';
 
     type Tipo = { id: number; name: string; code: string; tarefas?: TarefaEnquete[] };
@@ -61,12 +63,13 @@
     function fila(tipo: Tipo): string {
         if (!tipo.tarefas?.length) return 'Sem tarefas';
         return tipo.tarefas
-            .map((tarefa) => `${tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}: ${tarefa.usuario ?? '—'}`)
+            .map((tarefa) => `${tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}: ${tarefa.usuario ?? SEM_DATA}`)
             .join(' → ');
     }
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade="informe_tipo" {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if tipos.length === 0}

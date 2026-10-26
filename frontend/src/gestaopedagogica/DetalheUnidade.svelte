@@ -1,12 +1,12 @@
 <script lang="ts">
     import { tick } from 'svelte';
     import type { RegistroUnidade } from './types';
-    import { dataHora } from '../lib/datas';
+    import { SEM_DATA, dataHora } from '../lib/datas';
 
     let { registro, aoFechar, aoAbrirElemento }: {
         registro: RegistroUnidade;
         aoFechar: () => void;
-        /** Abre o detalhe de um elemento curricular que usa a ementa. */
+        /** Abre o detalhe de um conteúdo de aprendizagem que usa a ementa. */
         aoAbrirElemento?: (id: number) => void;
     } = $props();
 
@@ -36,12 +36,12 @@
             <dd>{registro.code}</dd>
             {#if registro.entidade === 'unidade'}
                 <dt>Tipo de unidade curricular</dt>
-                <dd>{registro.tiponome || '—'}</dd>
+                <dd>{registro.tiponome || SEM_DATA}</dd>
             {/if}
             {#if registro.entidade === 'ementa'}
                 <dt>Unidades curriculares</dt>
-                <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : '—'}</dd>
-                <dt>Elementos curriculares</dt>
+                <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : SEM_DATA}</dd>
+                <dt>Conteúdos de aprendizagem</dt>
                 <dd>
                     {#if registro.elementos.length === 0}
                         —
@@ -65,12 +65,14 @@
             {/if}
             {#if registro.entidade === 'elemento'}
                 <dt>Ementas</dt>
-                <dd>{registro.ementas.length > 0 ? registro.ementas.join(', ') : '—'}</dd>
+                <dd>{registro.ementas.length > 0 ? registro.ementas.join(', ') : SEM_DATA}</dd>
                 <dt>Competências</dt>
-                <dd>{registro.competencias.length > 0 ? registro.competencias.join(', ') : '—'}</dd>
+                <dd>{registro.competencias.length > 0 ? registro.competencias.join(', ') : SEM_DATA}</dd>
+                <dt>Tipos de conteúdo de aprendizagem</dt>
+                <dd>{registro.tiposconteudo.length > 0 ? registro.tiposconteudo.join(', ') : SEM_DATA}</dd>
             {/if}
             <dt>Descrição</dt>
-            <dd>{registro.description || '—'}</dd>
+            <dd>{registro.description || SEM_DATA}</dd>
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

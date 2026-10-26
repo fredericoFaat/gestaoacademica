@@ -20,9 +20,11 @@ namespace local_gestaoacademica\local\servicos;
  * Porta de escrita do currículo (AGENTS.md §16).
  *
  * O tipo (TUCR) é cadastrado primeiro; a unidade curricular (UCLR) escolhe um
- * tipo; a ementa (EMTA) escolhe várias unidades; e o elemento curricular (ELCR)
- * escolhe várias ementas e competências. Os códigos são gerados pelo servidor e
- * chegam à tela como campo somente leitura (AGENTS.md §6).
+ * tipo; a ementa (EMTA) escolhe várias unidades; o tipo de conteúdo de
+ * aprendizagem (TCAP) classifica o nível seguinte; e o conteúdo de aprendizagem
+ * (ELCR) escolhe várias ementas, competências e tipos de conteúdo. Os códigos
+ * são gerados pelo servidor e chegam à tela como campo somente leitura
+ * (AGENTS.md §6).
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -35,8 +37,10 @@ class unidades {
     public const TABELA_UNIDADE = 'local_gestaoacademica_unidade_curricular';
     /** Tabela de ementas. */
     public const TABELA_EMENTA = 'local_gestaoacademica_unidade_curricular_ementa';
-    /** Tabela de elementos curriculares. */
+    /** Tabela de conteúdos de aprendizagem. */
     public const TABELA_ELEMENTO = 'local_gestaoacademica_unidade_curricular_elemento';
+    /** Tabela de tipos de conteúdo de aprendizagem. */
+    public const TABELA_TIPO_CONTEUDO = 'local_gestaoacademica_conteudo_aprendizagem_tipo';
 
     /** Prefixo do código automático do tipo. */
     public const PREFIXO_TIPO = 'TUCR';
@@ -44,8 +48,10 @@ class unidades {
     public const PREFIXO_UNIDADE = 'UCLR';
     /** Prefixo do código automático da ementa. */
     public const PREFIXO_EMENTA = 'EMTA';
-    /** Prefixo do código automático do elemento curricular. */
+    /** Prefixo do código automático do conteúdo de aprendizagem. */
     public const PREFIXO_ELEMENTO = 'ELCR';
+    /** Prefixo do código automático do tipo de conteúdo de aprendizagem. */
+    public const PREFIXO_TIPO_CONTEUDO = 'TCAP';
 
     /** Etapa do tipo de unidade curricular. */
     public const TIPO = 'tipo_uc';
@@ -53,13 +59,15 @@ class unidades {
     public const UNIDADE = 'unidade';
     /** Etapa da ementa. */
     public const EMENTA = 'ementa';
-    /** Etapa do elemento curricular. */
+    /** Etapa do conteúdo de aprendizagem. */
     public const ELEMENTO = 'elemento';
+    /** Etapa do tipo de conteúdo de aprendizagem. */
+    public const TIPO_CONTEUDO = 'tipo_conteudo';
 
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
      *
-     * @param string $campo tipo_uc|unidade|ementa|elemento
+     * @param string $campo tipo_uc|unidade|ementa|elemento|tipo_conteudo
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
@@ -76,6 +84,20 @@ class unidades {
         $saida = [];
         foreach ($DB->get_records(self::TABELA_TIPO, null, 'name ASC, id ASC') as $registro) {
             $saida[] = self::formatar($registro, self::TIPO);
+        }
+        return $saida;
+    }
+
+    /**
+     * Tipos de conteúdo de aprendizagem cadastrados, na ordem do nome.
+     *
+     * @return array
+     */
+    public static function listar_tipos_conteudo(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_TIPO_CONTEUDO, null, 'name ASC, id ASC') as $registro) {
+            $saida[] = self::formatar($registro, self::TIPO_CONTEUDO);
         }
         return $saida;
     }
@@ -119,7 +141,8 @@ class unidades {
     }
 
     /**
-     * Elementos curriculares cadastrados, com ementas, unidades e competências.
+     * Conteúdos de aprendizagem cadastrados, com ementas, unidades, competências
+     * e tipos de conteúdo.
      *
      * @return array
      */
@@ -128,6 +151,7 @@ class unidades {
         $ementas = $DB->get_records_menu(self::TABELA_EMENTA, null, '', 'id, name');
         $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, name');
         $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
+        $tiposconteudo = $DB->get_records_menu(self::TABELA_TIPO_CONTEUDO, null, '', 'id, name');
         $unidadesDaEmenta = self::unidades_por_ementa();
         $saida = [];
         foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'name ASC, id ASC') as $registro) {
@@ -136,15 +160,16 @@ class unidades {
             $item['unidadecurricularids'] = self::ids_das_ementas($item['ementaids'], $unidadesDaEmenta);
             $item['unidades'] = self::nomes($item['unidadecurricularids'], $unidades);
             $item['competencias'] = self::nomes($item['competenciaids'], $competencias);
+            $item['tiposconteudo'] = self::nomes($item['tipoconteudoids'], $tiposconteudo);
             $saida[] = $item;
         }
         return $saida;
     }
 
     /**
-     * Tipo, unidade, ementa ou elemento pelo id, para o detalhe.
+     * Tipo, unidade, ementa, tipo de conteúdo ou elemento pelo id, para o detalhe.
      *
-     * @param string $campo tipo_uc|unidade|ementa|elemento
+     * @param string $campo tipo_uc|unidade|ementa|elemento|tipo_conteudo
      * @param int $id
      * @return array
      */
@@ -169,10 +194,12 @@ class unidades {
             $ementas = $DB->get_records_menu(self::TABELA_EMENTA, null, '', 'id, name');
             $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, name');
             $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
+            $tiposconteudo = $DB->get_records_menu(self::TABELA_TIPO_CONTEUDO, null, '', 'id, name');
             $saida['ementas'] = self::nomes($saida['ementaids'], $ementas);
             $saida['unidadecurricularids'] = self::ids_das_ementas($saida['ementaids'], self::unidades_por_ementa());
             $saida['unidades'] = self::nomes($saida['unidadecurricularids'], $unidades);
             $saida['competencias'] = self::nomes($saida['competenciaids'], $competencias);
+            $saida['tiposconteudo'] = self::nomes($saida['tipoconteudoids'], $tiposconteudo);
         }
         return $saida;
     }
@@ -186,6 +213,17 @@ class unidades {
      */
     public static function salvar_tipo(array $dados, int $userid): int {
         return self::salvar_registro(self::TABELA_TIPO, $dados, $userid);
+    }
+
+    /**
+     * Valida e grava um tipo de conteúdo de aprendizagem (TCAP).
+     *
+     * @param array $dados name, description, id
+     * @param int $userid
+     * @return int
+     */
+    public static function salvar_tipo_conteudo(array $dados, int $userid): int {
+        return self::salvar_registro(self::TABELA_TIPO_CONTEUDO, $dados, $userid);
     }
 
     /**
@@ -226,33 +264,42 @@ class unidades {
     }
 
     /**
-     * Valida e grava um elemento curricular, com ementas e competências em JSON.
+     * Valida e grava um conteúdo de aprendizagem, com ementas, competências e
+     * tipos de conteúdo em JSON.
      *
-     * @param array $dados name, description, ementaids, competenciaids, id
+     * As competências são **opcionais**: o plano de aprendizagem em ODT declara
+     * conteúdos sem competência relacionada, e a importação precisa gravar o
+     * conteúdo exatamente como está no documento. A ementa e o tipo de conteúdo
+     * continuam obrigatórios.
+     *
+     * @param array $dados name, description, ementaids, competenciaids, tipoconteudoids, id
      * @param int $userid
      * @return int
      */
     public static function salvar_elemento(array $dados, int $userid): int {
         $ementaids = comum::ids_array($dados['ementaids'] ?? []);
         $competenciaids = comum::ids_array($dados['competenciaids'] ?? []);
+        $tipoconteudoids = comum::ids_array($dados['tipoconteudoids'] ?? []);
         if (!$ementaids) {
             throw new \moodle_exception('erro_elemento_ementa_obrigatoria', 'local_gestaoacademica');
         }
-        if (!$competenciaids) {
-            throw new \moodle_exception('erro_elemento_competencia_obrigatoria', 'local_gestaoacademica');
+        if (!$tipoconteudoids) {
+            throw new \moodle_exception('erro_elemento_tipo_conteudo_obrigatorio', 'local_gestaoacademica');
         }
         comum::validar_ids($ementaids, self::TABELA_EMENTA, 'erro_elemento_ementa_invalida');
         comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_elemento_competencia_invalida');
+        comum::validar_ids($tipoconteudoids, self::TABELA_TIPO_CONTEUDO, 'erro_elemento_tipo_conteudo_invalido');
         return self::salvar_registro(self::TABELA_ELEMENTO, $dados, $userid, [
             'ementaids' => json_encode($ementaids),
             'competenciaids' => json_encode($competenciaids),
+            'tipoconteudoids' => json_encode($tipoconteudoids),
         ]);
     }
 
     /**
      * Exclui um item do currículo, limpando as referências em cascata.
      *
-     * @param string $campo tipo_uc|unidade|ementa|elemento
+     * @param string $campo tipo_uc|unidade|ementa|elemento|tipo_conteudo
      * @param int $id
      * @param int $userid quem excluiu
      */
@@ -269,8 +316,25 @@ class unidades {
             $DB->delete_records($tabela, ['id' => $id]);
             return;
         }
-        if ($campo === self::ELEMENTO) {
+        if ($campo === self::TIPO_CONTEUDO) {
+            if (self::tipo_conteudo_em_uso($id)) {
+                throw new \moodle_exception('erro_tipo_conteudo_em_uso', 'local_gestaoacademica');
+            }
             $DB->delete_records($tabela, ['id' => $id]);
+            return;
+        }
+        if ($campo === self::ELEMENTO) {
+            // O classificador de itens avaliativos (Corpo docente) relaciona o
+            // conteúdo às questões: sem esta limpeza a questão guardaria um id órfão.
+            $transacao = $DB->start_delegated_transaction();
+            try {
+                classificador::remover_relacao(classificador::CONTEUDO, $id);
+                $DB->delete_records($tabela, ['id' => $id]);
+                $transacao->allow_commit();
+            } catch (\Throwable $e) {
+                $transacao->rollback($e);
+                throw $e;
+            }
             return;
         }
         // Moodle não tem $DB->transaction(): abre a transação delegada e fecha no fim.
@@ -293,7 +357,7 @@ class unidades {
     }
 
     /**
-     * Remove uma competência da lista JSON dos elementos curriculares.
+     * Remove uma competência da lista JSON dos conteúdos de aprendizagem.
      *
      * Chamado por `competencias::excluir()` para não deixar referência órfã.
      *
@@ -301,20 +365,7 @@ class unidades {
      * @param int $userid
      */
     public static function remover_competencia(int $competenciaid, int $userid): void {
-        global $DB;
-        foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'id', '*') as $elemento) {
-            $ids = comum::ids_array($elemento->competenciaids);
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $competenciaid));
-            if (count($novos) === count($ids)) {
-                continue;
-            }
-            $DB->update_record(self::TABELA_ELEMENTO, (object) [
-                'id' => (int) $elemento->id,
-                'competenciaids' => json_encode($novos),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
+        comum::remover_id_json(self::TABELA_ELEMENTO, 'competenciaids', $competenciaid, $userid);
     }
 
     /**
@@ -395,7 +446,7 @@ class unidades {
     }
 
     /**
-     * Elementos curriculares agrupados pelo id da ementa escolhida.
+     * Conteúdos de aprendizagem agrupados pelo id da ementa escolhida.
      *
      * O vínculo fica no JSON do elemento; percorrer a tabela é o que mostra, no
      * detalhe da ementa, quem a utiliza e permite abrir cada elemento
@@ -421,43 +472,17 @@ class unidades {
      * @param int $userid
      */
     private static function remover_da_ementa(int $unidadeid, int $userid): void {
-        global $DB;
-        foreach ($DB->get_records(self::TABELA_EMENTA, null, 'id', '*') as $ementa) {
-            $ids = comum::ids_array($ementa->unidadecurricularids);
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $unidadeid));
-            if (count($novos) === count($ids)) {
-                continue;
-            }
-            $DB->update_record(self::TABELA_EMENTA, (object) [
-                'id' => (int) $ementa->id,
-                'unidadecurricularids' => json_encode($novos),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
+        comum::remover_id_json(self::TABELA_EMENTA, 'unidadecurricularids', $unidadeid, $userid);
     }
 
     /**
-     * Remove uma ementa da lista JSON dos elementos curriculares que a usavam.
+     * Remove uma ementa da lista JSON dos conteúdos de aprendizagem que a usavam.
      *
      * @param int $ementaid
      * @param int $userid
      */
     private static function remover_da_elemento(int $ementaid, int $userid): void {
-        global $DB;
-        foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'id', '*') as $elemento) {
-            $ids = comum::ids_array($elemento->ementaids);
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $ementaid));
-            if (count($novos) === count($ids)) {
-                continue;
-            }
-            $DB->update_record(self::TABELA_ELEMENTO, (object) [
-                'id' => (int) $elemento->id,
-                'ementaids' => json_encode($novos),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
+        comum::remover_id_json(self::TABELA_ELEMENTO, 'ementaids', $ementaid, $userid);
     }
 
     /**
@@ -494,6 +519,9 @@ class unidades {
             $saida['unidades'] = [];
             $saida['competenciaids'] = comum::ids_array($registro->competenciaids);
             $saida['competencias'] = [];
+            // Conteúdos anteriores a esta coluna não têm tipo gravado.
+            $saida['tipoconteudoids'] = comum::ids_array($registro->tipoconteudoids ?? '[]');
+            $saida['tiposconteudo'] = [];
         }
         return $saida;
     }
@@ -515,7 +543,7 @@ class unidades {
     /**
      * Tabela do campo informado.
      *
-     * @param string $campo tipo_uc|unidade|ementa|elemento
+     * @param string $campo tipo_uc|unidade|ementa|elemento|tipo_conteudo
      * @return string
      */
     private static function tabela(string $campo): string {
@@ -531,11 +559,14 @@ class unidades {
         if ($campo === self::ELEMENTO) {
             return self::TABELA_ELEMENTO;
         }
+        if ($campo === self::TIPO_CONTEUDO) {
+            return self::TABELA_TIPO_CONTEUDO;
+        }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
     }
 
     /**
-     * Campo (tipo_uc|unidade|ementa|elemento) da tabela informada.
+     * Campo (tipo_uc|unidade|ementa|elemento|tipo_conteudo) da tabela informada.
      *
      * @param string $tabela
      * @return string
@@ -547,13 +578,16 @@ class unidades {
         if ($tabela === self::TABELA_UNIDADE) {
             return self::UNIDADE;
         }
-        return $tabela === self::TABELA_EMENTA ? self::EMENTA : self::ELEMENTO;
+        if ($tabela === self::TABELA_EMENTA) {
+            return self::EMENTA;
+        }
+        return $tabela === self::TABELA_TIPO_CONTEUDO ? self::TIPO_CONTEUDO : self::ELEMENTO;
     }
 
     /**
      * Prefixo do código automático do campo informado.
      *
-     * @param string $campo tipo_uc|unidade|ementa|elemento
+     * @param string $campo tipo_uc|unidade|ementa|elemento|tipo_conteudo
      * @return string
      */
     private static function prefixo(string $campo): string {
@@ -569,6 +603,28 @@ class unidades {
         if ($campo === self::ELEMENTO) {
             return self::PREFIXO_ELEMENTO;
         }
+        if ($campo === self::TIPO_CONTEUDO) {
+            return self::PREFIXO_TIPO_CONTEUDO;
+        }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+    }
+
+    /**
+     * Indica se algum conteúdo de aprendizagem usa o tipo informado.
+     *
+     * O vínculo fica em JSON na tabela do elemento: excluir o tipo em uso
+     * deixaria o conteúdo com um id que não existe mais (§16).
+     *
+     * @param int $tipoid
+     * @return bool
+     */
+    private static function tipo_conteudo_em_uso(int $tipoid): bool {
+        global $DB;
+        foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'id', 'id, tipoconteudoids') as $registro) {
+            if (in_array($tipoid, comum::ids_array($registro->tipoconteudoids ?? '[]'), true)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

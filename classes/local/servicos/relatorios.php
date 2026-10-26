@@ -56,7 +56,7 @@ class relatorios {
 
         $params = $enqueteid === null ? [] : ['enqueteid' => $enqueteid];
         $registros = $DB->get_records_sql($sql, $params, 0, $limite);
-        $nomes = self::nomes_usuarios(array_map(static fn($registro) => (int) $registro->userid, $registros));
+        $nomes = usuarios::nomes_por_ids(array_map(static fn($registro) => (int) $registro->userid, $registros));
         $removido = get_string('usuario_removido', 'local_gestaoacademica');
 
         $saida = [];
@@ -101,35 +101,57 @@ class relatorios {
      * Enviados é a união dos usuários dos grupos da enquete, lida do snapshot de cada
      * grupo (a mesma fonte do encaminhamento). Respondidos conta as respostas gravadas,
      * o que também vale para a enquete anônima, que não guarda o usuário. Tudo sai em
-     * três consultas, sem consulta por enquete.
+     * três consultas, sem consulta por enquete — e o filtro opcional de ids mantém a
+     * leitura restrita ao que a tela vai mostrar.
      *
+     * O filtro por modalidade é obrigatório: publicação guarda em `modeloid` o id do
+     * **modelo de publicação**, que vive em outra tabela. Sem o filtro, quando esse id
+     * coincidisse com o de um modelo de enquete o `JOIN` passaria e a publicação
+     * apareceria no relatório de enquetes (e nos totais das telas de Análise).
+     *
+     * @param int[] $enqueteids restringe o resumo a estas enquetes (vazio = todas)
      * @return array
      */
-    public static function resumo_enquetes(): array {
+    public static function resumo_enquetes(array $enqueteids = []): array {
         global $DB;
+
+        // O relatório mostra o site inteiro; a tela de Análise passa só as enquetes
+        // do analista, para não ler todas as enquetes e todas as respostas do site
+        // só para exibir as colunas de meia dúzia de linhas.
+        $ids = comum::ids_array($enqueteids);
+        $params = ['modalidade' => 'enquete'];
+        $filtro = '';
+        if ($ids) {
+            [$insql, $inparams] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'enq');
+            $filtro = " AND e.id $insql";
+            $params += $inparams;
+        }
 
         $sql = "SELECT e.id, e.name, e.code, e.anonima, e.groupids, e.datainicio, e.datafim, e.arquivadaem,
                        t.name AS tiponame, m.name AS modeloname
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_enquete_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid
+                 WHERE e.modalidade = :modalidade$filtro
               ORDER BY e.name, e.id";
-        $enquetes = $DB->get_records_sql($sql);
+        $enquetes = $DB->get_records_sql($sql, $params);
         if (!$enquetes) {
             return [];
         }
 
-        $respondidos = $DB->get_records_sql_menu(
-            'SELECT enqueteid, COUNT(id) AS total FROM {local_gestaoacademica_resposta} GROUP BY enqueteid'
-        );
-        $snapshots = $DB->get_records_menu('local_gestaoacademica_grupo', null, '', 'id, userids');
+        $sqlrespostas = 'SELECT enqueteid, COUNT(id) AS total FROM {local_gestaoacademica_resposta}';
+        $paramsrespostas = [];
+        if ($ids) {
+            [$insqlrespostas, $inparamsrespostas] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'res');
+            $sqlrespostas .= " WHERE enqueteid $insqlrespostas";
+            $paramsrespostas = $inparamsrespostas;
+        }
+        $respondidos = $DB->get_records_sql_menu($sqlrespostas . ' GROUP BY enqueteid', $paramsrespostas);
+        $snapshots = self::snapshots_dos_grupos($enquetes);
 
         $saida = [];
         foreach ($enquetes as $enquete) {
-            $enviados = self::contar_enviados(
-                json_decode((string) $enquete->groupids, true) ?: [],
-                $snapshots
-            );
+            $enviados = self::contar_enviados(comum::ids_array($enquete->groupids), $snapshots);
             $totalrespostas = (int) ($respondidos[(int) $enquete->id] ?? 0);
             $saida[] = [
                 'id' => (int) $enquete->id,
@@ -205,6 +227,154 @@ class relatorios {
     }
 
     /**
+     * Resumo das listas de presença: tipo, quantidade de eventos, estudantes
+     * e etapa atual do fluxo — a mesma leitura da Caixa/Análise/Arquivo.
+     *
+     * @return array
+     */
+    public static function resumo_listas(): array {
+        global $DB;
+
+        $sql = "SELECT e.id, e.name, e.code, e.description, e.timecreated, e.arquivadaem,
+                       t.name AS tiponame
+                  FROM {" . enquetes::TABELA_ENQUETE . "} e
+                  JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
+                 WHERE e.modalidade = :modalidade
+              ORDER BY e.timecreated DESC, e.id DESC";
+        $listas = $DB->get_records_sql($sql, ['modalidade' => listas_presenca::MODALIDADE]);
+        if (!$listas) {
+            return [];
+        }
+
+        $ids = array_map(static fn($item): int => (int) $item->id, $listas);
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'lst');
+        $eventos = $DB->get_records_sql_menu(
+            "SELECT l.enqueteid, COUNT(ev.id) AS total
+               FROM {" . listas_presenca::TABELA_LISTA . "} l
+               JOIN {" . listas_presenca::TABELA_EVENTO . "} ev ON ev.listaid = l.id
+              WHERE l.enqueteid $insql
+           GROUP BY l.enqueteid", $params);
+        $alunos = $DB->get_records_sql_menu(
+            "SELECT l.enqueteid, COUNT(a.id) AS total
+               FROM {" . listas_presenca::TABELA_LISTA . "} l
+               JOIN {" . listas_presenca::TABELA_ALUNO . "} a ON a.listaid = l.id
+              WHERE l.enqueteid $insql
+           GROUP BY l.enqueteid", $params);
+        $fluxos = tarefas::fluxo_por_enquetes($ids);
+        $pareceres = self::pareceres_por_enquete();
+
+        $saida = [];
+        foreach ($listas as $lista) {
+            $id = (int) $lista->id;
+            $saida[] = [
+                'id' => $id,
+                'name' => (string) $lista->name,
+                'code' => (string) $lista->code,
+                'description' => (string) ($lista->description ?? ''),
+                'tipo' => (string) $lista->tiponame,
+                'timecreated' => (int) $lista->timecreated,
+                'arquivada' => (int) $lista->arquivadaem > 0,
+                'eventos' => (int) ($eventos[$id] ?? 0),
+                'estudantes' => (int) ($alunos[$id] ?? 0),
+                'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                'pareceres' => $pareceres[$id] ?? [],
+            ];
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Resumo das publicações: tipo, modelo, texto renderizado e situação.
+     *
+     * @return array
+     */
+    public static function resumo_publicacoes(): array {
+        global $DB;
+
+        $sql = "SELECT e.id, e.name, e.code, e.description, e.timecreated, e.arquivadaem,
+                       t.name AS tiponame, p.texto
+                  FROM {" . enquetes::TABELA_ENQUETE . "} e
+                  JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
+             LEFT JOIN {" . publicacoes::TABELA_POST . "} p ON p.publicacaoid = e.id
+                 WHERE e.modalidade = :modalidade
+              ORDER BY e.timecreated DESC, e.id DESC";
+        $publicacoes = $DB->get_records_sql($sql, ['modalidade' => publicacoes::MODALIDADE]);
+        if (!$publicacoes) {
+            return [];
+        }
+
+        $ids = array_map(static fn($item): int => (int) $item->id, $publicacoes);
+        $fluxos = tarefas::fluxo_por_enquetes($ids);
+        $pareceres = self::pareceres_por_enquete();
+
+        $saida = [];
+        foreach ($publicacoes as $publicacao) {
+            $id = (int) $publicacao->id;
+            $saida[] = [
+                'id' => $id,
+                'name' => (string) $publicacao->name,
+                'code' => (string) $publicacao->code,
+                'description' => (string) ($publicacao->description ?? ''),
+                'tipo' => (string) $publicacao->tiponame,
+                'texto' => (string) ($publicacao->texto ?? ''),
+                'timecreated' => (int) $publicacao->timecreated,
+                'arquivada' => (int) $publicacao->arquivadaem > 0,
+                'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                'pareceres' => $pareceres[$id] ?? [],
+            ];
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Detalhe somente leitura de uma lista de presença ou publicação para o
+     * relatório: identificação, conteúdo, fluxo e pareceres.
+     *
+     * @param int $enqueteid
+     * @return array
+     */
+    public static function detalhar_registro(int $enqueteid): array {
+        global $DB;
+
+        $sql = "SELECT e.id, e.name, e.code, e.modalidade, e.description, e.timecreated,
+                       e.arquivadaem, e.usermodified, t.name AS tiponame
+                  FROM {" . enquetes::TABELA_ENQUETE . "} e
+                  JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
+                 WHERE e.id = :id";
+        $registro = $DB->get_record_sql($sql, ['id' => $enqueteid]);
+        if (!$registro) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $modalidade = (string) $registro->modalidade;
+        if (!in_array($modalidade, [listas_presenca::MODALIDADE, publicacoes::MODALIDADE], true)) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $criador = usuarios::por_ids([(int) $registro->usermodified]);
+
+        return [
+            'enquete' => [
+                'id' => (int) $registro->id,
+                'name' => (string) $registro->name,
+                'code' => (string) $registro->code,
+                'modalidade' => $modalidade,
+                'description' => (string) ($registro->description ?? ''),
+                'timecreated' => (int) $registro->timecreated,
+                'arquivada' => (int) $registro->arquivadaem > 0,
+                'criadopor' => $criador[0]['nome'] ?? '',
+            ],
+            'tipo' => (string) $registro->tiponame,
+            'texto' => $modalidade === publicacoes::MODALIDADE ? publicacoes::texto($enqueteid) : '',
+            'campos' => $modalidade === publicacoes::MODALIDADE ? publicacoes::campos($enqueteid) : [],
+            'lista' => $modalidade === listas_presenca::MODALIDADE ? listas_presenca::resultado($enqueteid) : null,
+            'etapas' => tarefas::listar_etapas($enqueteid),
+            'etapaatual' => tarefas::etapa_atual_detalhada($enqueteid),
+            'pareceres' => self::pareceres_da_enquete($enqueteid),
+        ];
+    }
+
+    /**
      * Resultado consolidado de uma enquete para o relatório: estatísticas,
      * distribuição por questão, respostas de texto e pareceres.
      *
@@ -234,7 +404,7 @@ class relatorios {
         $registros = $DB->get_records('local_gestaoacademica_resposta', ['enqueteid' => $enqueteid],
             'timecreated ASC, id ASC');
         $anonima = (bool) $enquete->anonima;
-        $nomes = $anonima ? [] : self::nomes_usuarios(array_map(
+        $nomes = $anonima ? [] : usuarios::nomes_por_ids(array_map(
             static fn($registro) => (int) $registro->userid,
             $registros
         ));
@@ -311,8 +481,8 @@ class relatorios {
             ];
         }
 
-        $snapshots = $DB->get_records_menu('local_gestaoacademica_grupo', null, '', 'id, userids');
-        $enviados = self::contar_enviados(json_decode((string) $enquete->groupids, true) ?: [], $snapshots);
+        $snapshots = self::snapshots_dos_grupos([$enquete]);
+        $enviados = self::contar_enviados(comum::ids_array($enquete->groupids), $snapshots);
         $respondidos = count($registros);
 
         return [
@@ -348,7 +518,7 @@ class relatorios {
         global $DB;
         $registros = $DB->get_records('local_gestaoacademica_parecer', ['enqueteid' => $enqueteid],
             'timemodified ASC, id ASC');
-        $nomes = self::nomes_usuarios(array_map(static fn($registro) => (int) $registro->userid, $registros));
+        $nomes = usuarios::nomes_por_ids(array_map(static fn($registro) => (int) $registro->userid, $registros));
         $saida = [];
         foreach ($registros as $registro) {
             $saida[] = [
@@ -356,6 +526,33 @@ class relatorios {
                 'parecer' => (string) $registro->parecer,
                 'timemodified' => (int) $registro->timemodified,
             ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Snapshot (id do grupo → JSON de userids) somente dos grupos citados.
+     *
+     * Carregar a tabela inteira de grupos custava o mesmo com uma enquete ou com
+     * mil: aqui só entram os ids que as enquetes recebidas realmente referenciam.
+     *
+     * @param array<int, \stdClass> $enquetes registros com a coluna `groupids`
+     * @return array<int, string>
+     */
+    private static function snapshots_dos_grupos(array $enquetes): array {
+        global $DB;
+        $ids = [];
+        foreach ($enquetes as $enquete) {
+            foreach (comum::ids_array($enquete->groupids ?? null) as $grupoid) {
+                $ids[$grupoid] = true;
+            }
+        }
+        if (!$ids) {
+            return [];
+        }
+        $saida = [];
+        foreach ($DB->get_records_list('local_gestaoacademica_grupo', 'id', array_keys($ids), '', 'id, userids') as $grupo) {
+            $saida[(int) $grupo->id] = (string) $grupo->userids;
         }
         return $saida;
     }
@@ -370,8 +567,8 @@ class relatorios {
     private static function contar_enviados(array $groupids, array $snapshots): int {
         $uniao = [];
         foreach ($groupids as $grupoid) {
-            foreach (json_decode((string) ($snapshots[(int) $grupoid] ?? ''), true) ?: [] as $uid) {
-                $uniao[(int) $uid] = true;
+            foreach (comum::ids_array($snapshots[(int) $grupoid] ?? null) as $uid) {
+                $uniao[$uid] = true;
             }
         }
         return count($uniao);
@@ -388,7 +585,7 @@ class relatorios {
     public static function pareceres_por_enquete(): array {
         global $DB;
         $registros = $DB->get_records('local_gestaoacademica_parecer', null, 'timemodified ASC, id ASC');
-        $nomes = self::nomes_usuarios(array_map(static fn($registro) => (int) $registro->userid, $registros));
+        $nomes = usuarios::nomes_por_ids(array_map(static fn($registro) => (int) $registro->userid, $registros));
         $saida = [];
         foreach ($registros as $registro) {
             $saida[(int) $registro->enqueteid][] = [
@@ -414,28 +611,5 @@ class relatorios {
             return '';
         }
         return trim((string) $valor);
-    }
-
-    /**
-     * Nomes dos respondentes em uma única consulta.
-     *
-     * @param int[] $ids
-     * @return array<int, string>
-     */
-    private static function nomes_usuarios(array $ids): array {
-        global $DB;
-
-        $ids = array_values(array_unique(array_filter($ids)));
-        if (!$ids) {
-            return [];
-        }
-
-        $registros = $DB->get_records_list('user', 'id', $ids, '',
-            'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename');
-        $nomes = [];
-        foreach ($registros as $registro) {
-            $nomes[(int) $registro->id] = fullname($registro);
-        }
-        return $nomes;
     }
 }

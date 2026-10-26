@@ -79,6 +79,7 @@ class estrutura {
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
             'code' => \core_text::substr($codigo, 0, 32),
+            'sigla' => comum::sigla($dados['sigla'] ?? ''),
             'description' => (string) ($dados['description'] ?? ''),
             'timemodified' => time(),
             'usermodified' => $userid,
@@ -196,6 +197,7 @@ class estrutura {
                 'entidade' => $entidade,
                 'name' => $registro->name,
                 'code' => $registro->code,
+                'sigla' => (string) ($registro->sigla ?? ''),
                 'description' => (string) $registro->description,
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
@@ -286,19 +288,6 @@ class estrutura {
      * @param int $userid
      */
     private static function remover_dos_vinculos(string $campo, int $id, int $userid): void {
-        global $DB;
-        foreach ($DB->get_records(self::TABELA_VINCULO, null, 'id', '*') as $v) {
-            $ids = comum::ids_array($v->{$campo});
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $id));
-            if (count($novos) === count($ids)) {
-                continue;
-            }
-            $DB->update_record(self::TABELA_VINCULO, (object) [
-                'id' => (int) $v->id,
-                $campo => json_encode($novos),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
+        comum::remover_id_json(self::TABELA_VINCULO, $campo, $id, $userid);
     }
 }

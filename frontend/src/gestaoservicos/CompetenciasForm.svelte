@@ -2,10 +2,17 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
-    import MultiSelect from '../gestaoservicos/MultiSelect.svelte';
-    import type { Opcao } from '../gestaoservicos/types';
-    import type { Competencia, EntidadeCompetencia, RegistroCompetencia, TipoCompetencia } from './types';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import MultiSelect from './MultiSelect.svelte';
+    import SeletorUnico from './SeletorUnico.svelte';
+    import type {
+        Competencia,
+        EntidadeCompetencia,
+        FuncaoCognitivaTipo,
+        Opcao,
+        RegistroCompetencia,
+        TipoCompetencia,
+    } from './types';
 
     let {
         config,
@@ -26,19 +33,26 @@
         tipo: 'TCMP',
         competencia: 'COMP',
         perfil: 'PEFL',
+        funcao_cognitiva_tipo: 'TFCG',
+        funcao_cognitiva: 'FCOG',
     };
     const ROTULO: Record<EntidadeCompetencia, string> = {
         tipo: 'Tipo de competência',
         competencia: 'Competência',
         perfil: 'Perfil',
+        funcao_cognitiva_tipo: 'Tipo de função',
+        funcao_cognitiva: 'Função cognitiva',
     };
 
     let nome = $state('');
     let codigo = $state('');
     let descricao = $state('');
+    // Sigla da função cognitiva (opcional, até 8 caracteres).
+    let sigla = $state('');
     let tipoid = $state(0);
     let competenciaids = $state<number[]>([]);
     let tipos = $state<TipoCompetencia[]>([]);
+    let funcaotipos = $state<FuncaoCognitivaTipo[]>([]);
     let competencias = $state<Competencia[]>([]);
     let carregando = $state(true);
     let erro = $state('');
@@ -48,18 +62,30 @@
     let editando = $derived(registro?.entidade === entidade);
     let ehCompetencia = $derived(entidade === 'competencia');
     let ehPerfil = $derived(entidade === 'perfil');
+    let ehFuncao = $derived(entidade === 'funcao_cognitiva');
     // O perfil escolhe competências no multiselect (id + nome já cadastrado).
     let opcoesCompetencias = $derived<Opcao[]>(
         competencias.map((competencia) => ({ id: competencia.id, nome: `${competencia.name} · ${competencia.code}` })),
     );
-    // Sem a base da etapa não há como cadastrar: competência exige tipo, perfil exige competência.
-    let semBase = $derived((ehCompetencia && tipos.length === 0) || (ehPerfil && competencias.length === 0));
+    // A função cognitiva escolhe um único tipo no seletor de consulta.
+    let opcoesFuncaoTipos = $derived<Opcao[]>(
+        funcaotipos.map((tipo) => ({ id: tipo.id, nome: `${tipo.name} · ${tipo.code}` })),
+    );
+    // Sem a base da etapa não há como cadastrar: a competência exige tipo, o perfil
+    // exige competência e a função cognitiva exige tipo de função.
+    let semBase = $derived(
+        (ehCompetencia && tipos.length === 0)
+        || (ehPerfil && competencias.length === 0)
+        || (ehFuncao && funcaotipos.length === 0),
+    );
 
     /** Carrega tipos e competências para os dropdowns e prepara o código do registro. */
     onMount(async () => {
-        const lista = await operationApi<{ tipos: TipoCompetencia[]; competencias: Competencia[] }>(
-            config.apiUrl, config.sesskey, 'competencia_listar',
-        );
+        const lista = await operationApi<{
+            tipos: TipoCompetencia[];
+            competencias: Competencia[];
+            funcaotipos: FuncaoCognitivaTipo[];
+        }>(config.apiUrl, config.sesskey, 'competencia_listar');
         carregando = false;
         if (!lista.ok) {
             erro = lista.error;
@@ -67,13 +93,19 @@
         }
         tipos = lista.tipos;
         competencias = lista.competencias;
+        funcaotipos = lista.funcaotipos;
 
         if (registro && registro.entidade === entidade) {
             nome = registro.name;
             codigo = registro.code;
             descricao = registro.description;
-            if (registro.entidade === 'competencia') {
+            if (registro.entidade === 'competencia' || registro.entidade === 'funcao_cognitiva') {
                 tipoid = registro.tipoid;
+            }
+            if (registro.entidade === 'competencia'
+                || registro.entidade === 'perfil'
+                || registro.entidade === 'funcao_cognitiva') {
+                sigla = registro.sigla;
             }
             if (registro.entidade === 'perfil') {
                 competenciaids = [...registro.competenciaids];
@@ -83,7 +115,7 @@
         await atualizarCodigo();
     });
 
-    /** Código automático da etapa ativa (TCMP/COMP/PEFL + 4 números), somente leitura. */
+    /** Código automático da etapa ativa (TCMP/COMP/PEFL/TFCG/FCOG + 4 números), somente leitura. */
     async function atualizarCodigo(): Promise<void> {
         const r = ehPerfil
             ? await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'perfil_proximo_codigo')
@@ -119,6 +151,14 @@
             erro = 'Selecione ao menos uma competência para o perfil.';
             return;
         }
+        if (ehFuncao && !tipoid) {
+            erro = 'Selecione o tipo da função.';
+            return;
+        }
+        if ((ehCompetencia || ehPerfil || ehFuncao) && sigla.trim().length > 8) {
+            erro = 'A sigla deve ter no máximo 8 caracteres.';
+            return;
+        }
         confirmar = true;
     }
 
@@ -133,8 +173,11 @@
             code: codigo.trim(),
             description: descricao,
         };
-        if (ehCompetencia) {
+        if (ehCompetencia || ehFuncao) {
             dados.tipoid = tipoid;
+        }
+        if (ehCompetencia || ehPerfil || ehFuncao) {
+            dados.sigla = sigla.trim();
         }
         if (ehPerfil) {
             dados.competenciaids = competenciaids;
@@ -154,6 +197,7 @@
         if (!eraEdicao) {
             nome = '';
             descricao = '';
+            sigla = '';
             tipoid = 0;
             competenciaids = [];
             await atualizarCodigo();
@@ -165,6 +209,7 @@
         nome = '';
         codigo = '';
         descricao = '';
+        sigla = '';
         tipoid = 0;
         competenciaids = [];
         erro = '';
@@ -189,6 +234,9 @@
             {#if ehPerfil}
                 Nenhuma competência cadastrada. Cadastre uma competência na etapa
                 <strong>Competência</strong> para poder criar um perfil.
+            {:else if ehFuncao}
+                Nenhum tipo de função cadastrado. Cadastre um tipo na etapa
+                <strong>Tipo de função</strong> para poder criar uma função cognitiva.
             {:else}
                 Nenhum tipo de competência cadastrado. Cadastre um tipo na etapa
                 <strong>Tipo de competência</strong> para poder criar uma competência.
@@ -214,9 +262,20 @@
                 </select>
             {/if}
 
+            {#if ehFuncao}
+                <SeletorUnico rotulo="Tipo de função" opcoes={opcoesFuncaoTipos}
+                    bind:selecionado={tipoid} textoVazio="Nenhum tipo de função cadastrado." />
+            {/if}
+
             {#if ehPerfil}
                 <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
                     bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
+            {/if}
+
+            {#if ehCompetencia || ehPerfil || ehFuncao}
+                <label class="sys-label" for="ped-sigla">Sigla</label>
+                <input id="ped-sigla" class="sys-input" type="text" maxlength="8"
+                    bind:value={sigla} placeholder="Até 8 caracteres" />
             {/if}
 
             <label class="sys-label" for="ped-descricao">Descrição</label>

@@ -1,0 +1,807 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace local_gestaoacademica\local\servicos;
+
+/**
+ * Importação da unidade curricular a partir do documento padrão (.odt).
+ *
+ * A leitura do arquivo segue o documento que a coordenação publica
+ * (unidadeCurricular.odt):
+ *
+ *   A. IDENTIFICAÇÃO
+ *     CÓDIGO DO TIPO DE UNIDADE CURRICULAR | UNIDADE CURRICULAR | EMENTA(S)
+ *   B. DESDOBRAMENTO DA(S) EMENTA(S)
+ *     <título da ementa>
+ *     CONTEÚDOS DE APRENDIZAGEM | Código do tipo de conteúdo | Código da competência
+ *     <conteúdo>                  | TCAP0001                  | COMP0001
+ *
+ * O parser não conhece o Moodle: `ler()` devolve a estrutura do documento e
+ * `resolver()` traduz os códigos em ids, apontando cada pendência. `importar()`
+ * grava a unidade, as ementas e os conteúdos na ordem do currículo, com a mesma
+ * porta de escrita das telas (`unidades`), numa única transação.
+ *
+ * Regras da importação:
+ * - o arquivo só traz **códigos**: tipo de unidade, tipo de conteúdo e
+ *   competência precisam existir. Código inexistente vira pendência e bloqueia
+ *   a gravação — o arquivo não tem o nome para criar o cadastro com segurança;
+ * - a unidade, a ementa e o conteúdo já cadastrados (mesmo nome e mesmo pai) são
+ *   **reaproveitados**, para que reimportar o mesmo documento não duplique nada;
+ * - o título do bloco B identifica a ementa da seção A; se não houver
+ *   correspondência, a ementa é criada com o título do bloco;
+ * - as competências são opcionais no conteúdo de aprendizagem, como no documento.
+ *
+ * @package    local_gestaoacademica
+ * @copyright  2026
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class unidade_arquivo {
+    /** Extensões aceitas: ODT (zip) e FODT (XML plano). */
+    public const EXTENSOES = ['odt', 'fodt'];
+
+    /** Tamanho máximo do documento, em bytes. */
+    public const MAXBYTES = 10485760;
+
+    /** Namespaces OpenDocument usados ao percorrer o documento. */
+    private const NS_TABLE = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
+    private const NS_TEXT = 'urn:oasis:names:tc:opendocument:xmlns:text:1.0';
+    private const NS_OFFICE = 'urn:oasis:names:tc:opendocument:xmlns:office:1.0';
+
+    /**
+     * Lê o documento e devolve os planos encontrados (sem tocar no banco).
+     *
+     * @param string $caminho caminho absoluto do .odt/.fodt
+     * @return array ['arquivo' => string, 'planos' => array]
+     * @throws \moodle_exception quando o arquivo não é legível ou não tem o padrão
+     */
+    public static function ler(string $caminho): array {
+        $xml = self::xml_do_arquivo($caminho);
+
+        $doc = new \DOMDocument();
+        $anterior = libxml_use_internal_errors(true);
+        $carregado = $doc->loadXML($xml, LIBXML_NONET | LIBXML_NOCDATA);
+        libxml_clear_errors();
+        libxml_use_internal_errors($anterior);
+        if (!$carregado) {
+            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+        }
+
+        $xpath = new \DOMXPath($doc);
+        $xpath->registerNamespace('table', self::NS_TABLE);
+        $xpath->registerNamespace('text', self::NS_TEXT);
+        $xpath->registerNamespace('office', self::NS_OFFICE);
+
+        $planos = [];
+        $atual = null;
+        foreach ($xpath->query('//office:body/office:text/table:table') as $tabela) {
+            $linhas = self::linhas_da_tabela($tabela, $xpath);
+            if (!self::tem_texto($linhas)) {
+                continue;
+            }
+            if (self::e_identificacao($linhas)) {
+                if ($atual !== null) {
+                    $planos[] = $atual;
+                }
+                $atual = self::extrair_identificacao($linhas);
+                continue;
+            }
+            if (self::e_bloco_ementa($linhas) && $atual !== null) {
+                $atual['blocos'][] = self::extrair_bloco($linhas);
+            }
+        }
+        if ($atual !== null) {
+            $planos[] = $atual;
+        }
+
+        if (!$planos) {
+            throw new \moodle_exception('arquivo_erro_vazio', 'local_gestaoacademica');
+        }
+
+        return ['arquivo' => basename($caminho), 'planos' => $planos];
+    }
+
+    /**
+     * Traduz os códigos do documento em ids e aponta as pendências.
+     *
+     * Nada é gravado aqui: a prévia da tela usa exatamente este resultado, e a
+     * importação chama de novo para não confiar no que veio do cliente.
+     *
+     * @param array $planos saída de ler()['planos']
+     * @return array ['planos' => array, 'pendencias' => array, 'bloqueado' => bool]
+     */
+    public static function resolver(array $planos): array {
+        global $DB;
+
+        $pendencias = [];
+        $resolvidos = [];
+        foreach ($planos as $plano) {
+            $tipocodigo = (string) ($plano['tipocodigo'] ?? '');
+            $tipo = $tipocodigo === ''
+                ? false
+                : $DB->get_record(unidades::TABELA_TIPO, ['code' => $tipocodigo], 'id, name, code', IGNORE_MULTIPLE);
+            if (!$tipo) {
+                $pendencias[] = self::pendencia('erro', 'arquivo_erro_tipo_uc_inexistente', $tipocodigo);
+            }
+
+            $nomeunidade = trim((string) ($plano['unidade'] ?? ''));
+            if ($nomeunidade === '') {
+                $pendencias[] = self::pendencia('erro', 'arquivo_erro_unidade_sem_nome');
+            }
+
+            $unidadeexistente = $tipo && $nomeunidade !== ''
+                ? self::unidade_existente((int) $tipo->id, $nomeunidade)
+                : null;
+
+            // A seção A manda na lista de ementas; um bloco B sem correspondência
+            // acrescenta a ementa pelo próprio título.
+            $nomesementas = [];
+            foreach ((array) ($plano['ementas'] ?? []) as $nome) {
+                $nome = trim((string) $nome);
+                if ($nome !== '' && !in_array(self::chave($nome), array_map([self::class, 'chave'], $nomesementas), true)) {
+                    $nomesementas[] = $nome;
+                }
+            }
+            foreach ($plano['blocos'] ?? [] as $bloco) {
+                $titulo = trim((string) ($bloco['ementa'] ?? ''));
+                if ($titulo === '') {
+                    $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_bloco_sem_titulo');
+                    continue;
+                }
+                if (!in_array(self::chave($titulo), array_map([self::class, 'chave'], $nomesementas), true)) {
+                    $nomesementas[] = $titulo;
+                    $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_ementa_do_bloco', $titulo);
+                }
+            }
+            if (!$nomesementas) {
+                $pendencias[] = self::pendencia('erro', 'arquivo_erro_sem_ementas');
+            }
+
+            // Ementas já gravadas na unidade (reaproveitadas na reimportação).
+            $ementasexistentes = [];
+            if ($unidadeexistente) {
+                foreach (self::ementas_da_unidade((int) $unidadeexistente->id) as $ementa) {
+                    $ementasexistentes[self::chave((string) $ementa->name)] = $ementa;
+                }
+            }
+
+            $ementas = [];
+            foreach ($nomesementas as $nome) {
+                $existente = $ementasexistentes[self::chave($nome)] ?? null;
+                $elementos = $existente ? self::conteudos_da_ementa((int) $existente->id) : [];
+                $conteudos = [];
+                $vistos = [];
+                foreach ($plano['blocos'] ?? [] as $bloco) {
+                    if (self::chave((string) ($bloco['ementa'] ?? '')) !== self::chave($nome)) {
+                        continue;
+                    }
+                    foreach ($bloco['conteudos'] ?? [] as $linha) {
+                        $texto = trim((string) ($linha['texto'] ?? ''));
+                        if ($texto === '') {
+                            continue;
+                        }
+                        $codigotipo = (string) ($linha['tipocodigo'] ?? '');
+                        $tipoconteudo = $codigotipo === ''
+                            ? false
+                            : $DB->get_record(unidades::TABELA_TIPO_CONTEUDO, ['code' => $codigotipo], 'id, name, code', IGNORE_MULTIPLE);
+                        if (!$tipoconteudo) {
+                            $pendencias[] = self::pendencia(
+                                'erro',
+                                'arquivo_erro_tipo_conteudo_inexistente',
+                                $codigotipo !== '' ? $codigotipo : $texto
+                            );
+                        }
+                        $competencias = [];
+                        foreach (array_unique((array) ($linha['competenciascodigos'] ?? [])) as $codigocompetencia) {
+                            $competencia = $DB->get_record(
+                                competencias::TABELA_COMPETENCIA,
+                                ['code' => $codigocompetencia],
+                                'id, name, code',
+                                IGNORE_MULTIPLE
+                            );
+                            if (!$competencia) {
+                                $pendencias[] = self::pendencia(
+                                    'erro',
+                                    'arquivo_erro_competencia_inexistente',
+                                    $codigocompetencia
+                                );
+                                continue;
+                            }
+                            $competencias[] = $competencia;
+                        }
+                        $chave = self::chave($texto);
+                        if (isset($vistos[$chave])) {
+                            // O mesmo conteúdo repetido no bloco entra uma vez só.
+                            $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_conteudo_repetido', $texto);
+                            continue;
+                        }
+                        $vistos[$chave] = true;
+                        $conteudos[] = [
+                            'texto' => $texto,
+                            'tipocodigo' => $codigotipo,
+                            'tipoid' => $tipoconteudo ? (int) $tipoconteudo->id : 0,
+                            'tiponome' => $tipoconteudo ? (string) $tipoconteudo->name : '',
+                            'competenciascodigos' => array_values((array) ($linha['competenciascodigos'] ?? [])),
+                            'competenciaids' => array_map(static fn($c): int => (int) $c->id, $competencias),
+                            'competencias' => array_map(static fn($c): string => (string) $c->name, $competencias),
+                            'existente' => isset($elementos[$chave]),
+                        ];
+                    }
+                }
+                if (!$conteudos) {
+                    $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_ementa_sem_conteudo', $nome);
+                }
+                $ementas[] = [
+                    'nome' => $nome,
+                    'id' => $existente ? (int) $existente->id : 0,
+                    'code' => $existente ? (string) $existente->code : '',
+                    'existente' => (bool) $existente,
+                    'conteudos' => $conteudos,
+                ];
+            }
+
+            $resolvidos[] = [
+                'tipocodigo' => $tipocodigo,
+                'tipoid' => $tipo ? (int) $tipo->id : 0,
+                'tiponome' => $tipo ? (string) $tipo->name : '',
+                'unidade' => $nomeunidade,
+                'unidadeid' => $unidadeexistente ? (int) $unidadeexistente->id : 0,
+                'unidadecode' => $unidadeexistente ? (string) $unidadeexistente->code : '',
+                'unidadeexistente' => (bool) $unidadeexistente,
+                'ementas' => $ementas,
+            ];
+        }
+
+        // O mesmo código ausente aparece em várias linhas: a prévia mostra a
+        // mensagem uma vez só, em vez de repetir por conteúdo.
+        $unicas = [];
+        foreach ($pendencias as $pendencia) {
+            $unicas[$pendencia['tipo'] . '|' . $pendencia['mensagem']] = $pendencia;
+        }
+        $pendencias = array_values($unicas);
+
+        return [
+            'planos' => $resolvidos,
+            'pendencias' => $pendencias,
+            'bloqueado' => self::tem_erro($pendencias),
+        ];
+    }
+
+    /**
+     * Indica se alguma pendência impede a gravação.
+     *
+     * @param array $pendencias
+     * @return bool
+     */
+    public static function tem_erro(array $pendencias): bool {
+        foreach ($pendencias as $pendencia) {
+            if (($pendencia['tipo'] ?? '') === 'erro') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Importa o documento guardado no rascunho do usuário (prévia → importação).
+     *
+     * A tela analisa o arquivo em `ajax/arquivo.php`, que deixa o documento na
+     * área de rascunho; a gravação relê **do rascunho** e apaga a cópia no fim,
+     * para o arquivo não ficar pendurado no perfil do usuário.
+     *
+     * @param int $draftitemid rascunho devolvido pela análise
+     * @param int $userid
+     * @return array ['arquivo' => string, 'unidades' => array, 'ementas' => int, 'conteudos' => int, 'ignorados' => int]
+     * @throws \moodle_exception quando o rascunho não existe mais
+     */
+    public static function importar_rascunho(int $draftitemid, int $userid): array {
+        $contexto = \context_user::instance($userid);
+        $fs = get_file_storage();
+        $arquivos = $draftitemid > 0
+            ? $fs->get_area_files($contexto->id, 'user', 'draft', $draftitemid, 'id', false)
+            : [];
+        if (!$arquivos) {
+            throw new \moodle_exception('arquivo_erro_arquivo', 'local_gestaoacademica');
+        }
+        $documento = reset($arquivos);
+        $caminho = make_request_directory() . '/' . $documento->get_filename();
+        $documento->copy_content_to($caminho);
+        $criados = self::importar($caminho, $userid);
+        $fs->delete_area_files($contexto->id, 'user', 'draft', $draftitemid);
+        return ['arquivo' => $documento->get_filename()] + $criados;
+    }
+
+    /**
+     * Lê o documento de novo e grava unidade, ementas e conteúdos.
+     *
+     * A releitura garante que a gravação não dependa do que a tela devolveu na
+     * prévia. Tudo roda em uma transação: uma pendência de erro aborta antes de
+     * qualquer gravação, e uma falha no meio desfaz o conjunto.
+     *
+     * @param string $caminho caminho absoluto do .odt/.fodt
+     * @param int $userid
+     * @return array ['unidades' => array, 'ementas' => int, 'conteudos' => int, 'ignorados' => int]
+     * @throws \moodle_exception quando o documento tem pendências de erro
+     */
+    public static function importar(string $caminho, int $userid): array {
+        global $DB;
+
+        $resolvido = self::resolver(self::ler($caminho)['planos']);
+        if ($resolvido['bloqueado']) {
+            throw new \moodle_exception('arquivo_erro_pendencias', 'local_gestaoacademica');
+        }
+
+        $criados = ['unidades' => [], 'ementas' => 0, 'conteudos' => 0, 'ignorados' => 0];
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            foreach ($resolvido['planos'] as $plano) {
+                $unidadeid = (int) $plano['unidadeid'];
+                if ($unidadeid <= 0) {
+                    $unidadeid = unidades::salvar_unidade([
+                        'name' => $plano['unidade'],
+                        'description' => '',
+                        'tipoid' => $plano['tipoid'],
+                    ], $userid);
+                    $criados['unidades'][] = [
+                        'id' => $unidadeid,
+                        'name' => $plano['unidade'],
+                        'code' => (string) $DB->get_field(unidades::TABELA_UNIDADE, 'code', ['id' => $unidadeid]),
+                        'novo' => true,
+                    ];
+                } else {
+                    $criados['unidades'][] = [
+                        'id' => $unidadeid,
+                        'name' => $plano['unidade'],
+                        'code' => $plano['unidadecode'],
+                        'novo' => false,
+                    ];
+                }
+
+                foreach ($plano['ementas'] as $ementa) {
+                    $ementaid = (int) $ementa['id'];
+                    if ($ementaid <= 0) {
+                        $ementaid = unidades::salvar_ementa([
+                            'name' => $ementa['nome'],
+                            'description' => '',
+                            'unidadecurricularids' => [$unidadeid],
+                        ], $userid);
+                        $criados['ementas']++;
+                    }
+
+                    foreach ($ementa['conteudos'] as $conteudo) {
+                        if ($conteudo['existente']) {
+                            $criados['ignorados']++;
+                            continue;
+                        }
+                        unidades::salvar_elemento([
+                            'name' => $conteudo['texto'],
+                            'description' => '',
+                            'ementaids' => [$ementaid],
+                            'tipoconteudoids' => $conteudo['tipoid'] > 0 ? [$conteudo['tipoid']] : [],
+                            'competenciaids' => $conteudo['competenciaids'],
+                        ], $userid);
+                        $criados['conteudos']++;
+                    }
+                }
+            }
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
+
+        return $criados;
+    }
+
+    /**
+     * XML do documento: `content.xml` do ODT ou o próprio FODT.
+     *
+     * @param string $caminho
+     * @return string
+     */
+    private static function xml_do_arquivo(string $caminho): string {
+        if (!is_readable($caminho)) {
+            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+        }
+        $extensao = \core_text::strtolower(pathinfo($caminho, PATHINFO_EXTENSION));
+        if ($extensao === 'fodt') {
+            $xml = file_get_contents($caminho);
+            if ($xml === false || $xml === '') {
+                throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+            }
+            return $xml;
+        }
+        if (!class_exists('\ZipArchive')) {
+            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+        }
+        $zip = new \ZipArchive();
+        if ($zip->open($caminho) !== true) {
+            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+        }
+        $xml = $zip->getFromName('content.xml');
+        $zip->close();
+        if ($xml === false || $xml === '') {
+            throw new \moodle_exception('arquivo_erro_vazio', 'local_gestaoacademica');
+        }
+        return $xml;
+    }
+
+    /**
+     * Linhas da tabela, com cada célula como a lista dos seus parágrafos.
+     *
+     * Células mescladas contam como vazias (`covered-table-cell`), para as
+     * colunas continuarem alinhadas; células repetidas (`number-columns-repeated`)
+     * entram repetidas.
+     *
+     * @param \DOMNode $tabela
+     * @param \DOMXPath $xpath
+     * @return array
+     */
+    private static function linhas_da_tabela(\DOMNode $tabela, \DOMXPath $xpath): array {
+        $linhas = [];
+        $seletorLinha = './table:table-row'
+            . ' | ./table:table-header-rows/table:table-row'
+            . ' | ./table:table-rows/table:table-row'
+            . ' | ./table:table-row-group/table:table-row';
+        foreach ($xpath->query($seletorLinha, $tabela) as $linha) {
+            $celulas = [];
+            foreach ($xpath->query('./table:table-cell | ./table:covered-table-cell', $linha) as $celula) {
+                $paragrafos = self::paragrafos($celula, $xpath);
+                $repeticao = (int) $celula->getAttributeNS(self::NS_TABLE, 'number-columns-repeated');
+                $repeticao = $repeticao > 0 ? min($repeticao, 20) : 1;
+                for ($i = 0; $i < $repeticao; $i++) {
+                    if ($i > 0 && !$paragrafos) {
+                        break;
+                    }
+                    $celulas[] = $paragrafos;
+                }
+            }
+            $linhas[] = $celulas;
+        }
+        return $linhas;
+    }
+
+    /**
+     * Parágrafos (e títulos) de uma célula, incluindo o texto das listas.
+     *
+     * O documento do plano escreve os conteúdos dentro de listas aninhadas, então
+     * é o texto de cada `text:p` que interessa — a numeração vem do estilo.
+     *
+     * @param \DOMNode $celula
+     * @param \DOMXPath $xpath
+     * @return string[]
+     */
+    private static function paragrafos(\DOMNode $celula, \DOMXPath $xpath): array {
+        $saida = [];
+        foreach ($xpath->query('.//text:p | .//text:h', $celula) as $paragrafo) {
+            $texto = self::normalizar($paragrafo->textContent);
+            if ($texto !== '') {
+                $saida[] = $texto;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * A tabela é a seção A (identificação) do plano?
+     *
+     * @param array $linhas
+     * @return bool
+     */
+    private static function e_identificacao(array $linhas): bool {
+        foreach ($linhas as $linha) {
+            $rotulo = self::rotulo($linha[0] ?? []);
+            if ($rotulo === '') {
+                continue;
+            }
+            if ($rotulo === 'unidadecurricular' || $rotulo === 'uc'
+                    || $rotulo === 'ementa' || $rotulo === 'ementas'
+                    || str_contains($rotulo, 'codigodotipodeunidadecurricular')
+                    || str_contains($rotulo, 'tipodeunidadecurricular')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A tabela é um bloco B (desdobramento de uma ementa)?
+     *
+     * @param array $linhas
+     * @return bool
+     */
+    private static function e_bloco_ementa(array $linhas): bool {
+        foreach ($linhas as $linha) {
+            foreach ($linha as $celula) {
+                if (str_contains(self::rotulo($celula), 'conteudosdeaprendizagem')) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Seção A: código do tipo, nome da unidade e ementas.
+     *
+     * @param array $linhas
+     * @return array ['tipocodigo' => string, 'unidade' => string, 'ementas' => string[], 'blocos' => array]
+     */
+    private static function extrair_identificacao(array $linhas): array {
+        $plano = ['tipocodigo' => '', 'unidade' => '', 'ementas' => [], 'blocos' => []];
+        foreach ($linhas as $linha) {
+            $rotulo = self::rotulo($linha[0] ?? []);
+            $valor = $linha[1] ?? [];
+            if ($rotulo === '') {
+                continue;
+            }
+            if (str_contains($rotulo, 'codigodotipodeunidadecurricular')
+                    || (str_contains($rotulo, 'codigo') && str_contains($rotulo, 'tipodeunidadecurricular'))) {
+                $plano['tipocodigo'] = self::codigo(implode(' ', $valor));
+                continue;
+            }
+            if ($rotulo === 'ementa' || $rotulo === 'ementas') {
+                foreach ($valor as $linhaEmenta) {
+                    $texto = self::sem_numeracao($linhaEmenta);
+                    if ($texto !== '') {
+                        $plano['ementas'][] = $texto;
+                    }
+                }
+                continue;
+            }
+            if ($rotulo === 'unidadecurricular' || $rotulo === 'uc') {
+                $plano['unidade'] = self::normalizar(implode(' ', $valor));
+            }
+        }
+        return $plano;
+    }
+
+    /**
+     * Bloco B: título da ementa e a lista de conteúdos com tipo e competência.
+     *
+     * @param array $linhas
+     * @return array ['ementa' => string, 'conteudos' => array]
+     */
+    private static function extrair_bloco(array $linhas): array {
+        $titulo = '';
+        $cabecalho = -1;
+        foreach ($linhas as $indice => $linha) {
+            $ehCabecalho = false;
+            foreach ($linha as $celula) {
+                if (str_contains(self::rotulo($celula), 'conteudosdeaprendizagem')) {
+                    $ehCabecalho = true;
+                    break;
+                }
+            }
+            if ($ehCabecalho) {
+                $cabecalho = $indice;
+                break;
+            }
+            if ($titulo === '') {
+                foreach ($linha as $celula) {
+                    $texto = self::normalizar(implode(' ', $celula));
+                    if ($texto !== '') {
+                        $titulo = $texto;
+                        break;
+                    }
+                }
+            }
+        }
+        if ($cabecalho < 0) {
+            return ['ementa' => self::sem_numeracao($titulo), 'conteudos' => []];
+        }
+
+        $conteudos = [];
+        foreach ($linhas as $indice => $linha) {
+            if ($indice <= $cabecalho) {
+                continue;
+            }
+            $texto = self::normalizar(implode(' ', $linha[0] ?? []));
+            if ($texto === '') {
+                continue;
+            }
+            $conteudos[] = [
+                'texto' => $texto,
+                'tipocodigo' => self::codigo(implode(' ', $linha[1] ?? [])),
+                'competenciascodigos' => self::codigos(implode(' ', $linha[2] ?? [])),
+            ];
+        }
+        return ['ementa' => self::sem_numeracao($titulo), 'conteudos' => $conteudos];
+    }
+
+    /**
+     * Unidade com o mesmo nome e o mesmo tipo (reaproveitada na importação).
+     *
+     * @param int $tipoid
+     * @param string $nome
+     * @return \stdClass|null
+     */
+    private static function unidade_existente(int $tipoid, string $nome): ?\stdClass {
+        global $DB;
+        $chave = self::chave($nome);
+        foreach ($DB->get_records(unidades::TABELA_UNIDADE, ['tipoid' => $tipoid], 'id', 'id, name, code') as $unidade) {
+            if (self::chave((string) $unidade->name) === $chave) {
+                return $unidade;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Ementas vinculadas a uma unidade curricular.
+     *
+     * @param int $unidadeid
+     * @return \stdClass[]
+     */
+    private static function ementas_da_unidade(int $unidadeid): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(unidades::TABELA_EMENTA, null, 'id', 'id, name, code, unidadecurricularids') as $ementa) {
+            if (in_array($unidadeid, comum::ids_array($ementa->unidadecurricularids), true)) {
+                $saida[] = $ementa;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Conteúdos de aprendizagem de uma ementa, indexados pela chave do nome.
+     *
+     * @param int $ementaid
+     * @return array chave => \stdClass
+     */
+    private static function conteudos_da_ementa(int $ementaid): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'id', 'id, name, ementaids') as $elemento) {
+            if (in_array($ementaid, comum::ids_array($elemento->ementaids), true)) {
+                $saida[self::chave((string) $elemento->name)] = $elemento;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Monta uma pendência com a mensagem traduzida.
+     *
+     * @param string $tipo erro|aviso
+     * @param string $string chave da string de idioma
+     * @param string $a valor interpolado (código ou nome)
+     * @return array ['tipo' => string, 'mensagem' => string]
+     */
+    private static function pendencia(string $tipo, string $string, string $a = ''): array {
+        return [
+            'tipo' => $tipo,
+            'mensagem' => $a === ''
+                ? get_string($string, 'local_gestaoacademica')
+                : get_string($string, 'local_gestaoacademica', $a),
+        ];
+    }
+
+    /**
+     * Há alguma célula com texto?
+     *
+     * @param array $linhas
+     * @return bool
+     */
+    private static function tem_texto(array $linhas): bool {
+        foreach ($linhas as $linha) {
+            foreach ($linha as $celula) {
+                if ($celula) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Texto do rótulo normalizado: sem acento, minúsculo e sem pontuação.
+     *
+     * @param array $paragrafos
+     * @return string
+     */
+    private static function rotulo(array $paragrafos): string {
+        $texto = self::minusculas(self::normalizar(implode(' ', $paragrafos)));
+        $texto = strtr($texto, [
+            'á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'ä' => 'a',
+            'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+            'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i',
+            'ó' => 'o', 'ò' => 'o', 'õ' => 'o', 'ô' => 'o', 'ö' => 'o',
+            'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ç' => 'c',
+        ]);
+        return preg_replace('/[^a-z0-9]+/', '', $texto);
+    }
+
+    /**
+     * Chave de comparação de nomes (sem acento, minúsculo, espaço único).
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function chave(string $texto): string {
+        return self::minusculas(self::normalizar($texto));
+    }
+
+    /**
+     * Minúsculas preservando o UTF-8.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function minusculas(string $texto): string {
+        return \core_text::strtolower($texto);
+    }
+
+    /**
+     * Espaços colapsados e pontas removidas.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function normalizar(string $texto): string {
+        return trim((string) preg_replace('/\s+/u', ' ', $texto));
+    }
+
+    /**
+     * Remove a numeração do item ("1.1 ", "2. ", "3) ") do começo do texto.
+     *
+     * A numeração das ementas e dos conteúdos vem do estilo de lista do
+     * documento, então ela só aparece quando alguém digita à mão.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function sem_numeracao(string $texto): string {
+        return self::normalizar((string) preg_replace('/^\s*\d+(?:[.)]\d+)*[.)]?\s+/u', '', $texto));
+    }
+
+    /**
+     * Código do documento (ex.: TCAP0001) em maiúsculas, sem espaços.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function codigo(string $texto): string {
+        $texto = self::normalizar($texto);
+        if ($texto === '') {
+            return '';
+        }
+        $partes = preg_split('/\s+/u', $texto);
+        return strtoupper($partes[0] ?? '');
+    }
+
+    /**
+     * Lista de códigos de uma célula (separados por vírgula, ponto e vírgula ou barra).
+     *
+     * @param string $texto
+     * @return string[]
+     */
+    private static function codigos(string $texto): array {
+        $texto = self::normalizar($texto);
+        if ($texto === '') {
+            return [];
+        }
+        $partes = preg_split('/[,;|\s]+/u', $texto);
+        $saida = [];
+        foreach ($partes as $parte) {
+            $codigo = strtoupper(trim((string) $parte));
+            if ($codigo !== '' && !in_array($codigo, $saida, true)) {
+                $saida[] = $codigo;
+            }
+        }
+        return $saida;
+    }
+}

@@ -32,8 +32,10 @@ class menu {
     public const SECTION_ARQUIVO = 'arquivo';
     /** Seção Gestão de serviços. */
     public const SECTION_GESTAOSERVICOS = 'gestaoservicos';
-    /** Seção Gestão pedagógica: tipos de competência e competências. */
+    /** Seção Gestão pedagógica: unidades, currículo e cursos. */
     public const SECTION_GESTAOPEDAGOGICA = 'gestaopedagogica';
+    /** Seção Corpo docente: classificador de itens avaliativos. */
+    public const SECTION_CORPODOCENTE = 'corpodocente';
     /** Seção Relatório. */
     public const SECTION_RELATORIOS = 'relatorios';
     /** Seção Análise: enquetes enviadas para análise (respondidas), em drawer. */
@@ -63,6 +65,7 @@ class menu {
             self::SECTION_CAIXAS,
             self::SECTION_GESTAOSERVICOS,
             self::SECTION_GESTAOPEDAGOGICA,
+            self::SECTION_CORPODOCENTE,
             self::SECTION_ANALISES,
             self::SECTION_ARQUIVO,
             self::SECTION_RELATORIOS,

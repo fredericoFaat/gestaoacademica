@@ -35,6 +35,8 @@ $config = [
     'section' => $section,
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
+    // Análise do documento da unidade curricular (tela Arquivo): só lê o arquivo.
+    'arquivoUrl' => (new \moodle_url('/local/gestaoacademica/ajax/arquivo.php'))->out(false),
     'textoVazio' => get_string('empty_' . $section, 'local_gestaoacademica'),
 ];
 if (shell::is_built('gestaopedagogica')) {

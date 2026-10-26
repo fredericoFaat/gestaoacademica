@@ -8,18 +8,20 @@
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo, type EtapaFluxo } from '../lib/fluxo';
-    import { dataHora, dataCurta as data } from '../lib/datas';
+    import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
+    import type { DetalheListaPresenca, MotivoListaPresenca } from '../gestaoservicos/types';
 
     let { config }: { config: ConfigApp } = $props();
 
     type Caixa = 'entrada' | 'saida';
     type Situacao = 'aguardando' | 'aberta' | 'encerrada';
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
     type Item = {
         id: number;
         enqueteid: number;
         name: string;
         code: string;
-        modalidade?: 'enquete' | 'informe';
+        modalidade?: Modalidade;
         description?: string;
         datainicio: number;
         datafim: number;
@@ -39,6 +41,8 @@
         paraAnalisar?: boolean;
         /** Enquete enviada ao Arquivo: aparece na entrada (pendente) ou na saída. */
         arquivamento?: boolean;
+        /** Lista de presença: só o responsável pela primeira tarefa informa os motivos. */
+        podeMotivos?: boolean;
         status?: 'pendente' | 'arquivado';
     };
     type Pendente = { enqueteid: number; name: string; code: string; datainicio: number; datafim: number };
@@ -47,7 +51,7 @@
         id: number;
         name: string;
         code: string;
-        modalidade?: 'enquete' | 'informe';
+        modalidade?: Modalidade;
         description?: string;
         datainicio: number;
         datafim: number;
@@ -57,10 +61,33 @@
         disponivel: boolean;
     };
 
-    type FiltroModalidade = 'todas' | 'enquete' | 'informe';
+    type FiltroModalidade = 'todas' | 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
     // Status disponíveis em cada caixa: os mesmos selos que a lista desenha.
     type FiltroStatus = 'todos' | 'aberta' | 'aguardando' | 'encerrada' | 'analise' | 'arquivo'
         | 'respondida' | 'concluida' | 'analisada' | 'arquivada';
+
+    // Boletim (abaixo do cabeçalho da página): posts entregues na caixa do usuário.
+    type PublicacaoBoletim = {
+        id: number;
+        publicacaoid: number;
+        code: string;
+        name: string;
+        modelonome: string;
+        tiponome: string;
+        texto: string;
+        valores: Record<string, unknown>;
+        arquivadaem: number;
+    };
+    let boletim = $state<PublicacaoBoletim[]>([]);
+    let carregandoBoletim = $state(true);
+    // O card mantém o boletim inteiro e o filtro restringe por tipo de publicação.
+    let filtroBoletim = $state('todos');
+    let tiposDoBoletim = $derived(
+        [...new Set(boletim.map((item) => item.tiponome).filter(Boolean))].sort(),
+    );
+    let boletimVisivel = $derived(
+        filtroBoletim === 'todos' ? boletim : boletim.filter((item) => item.tiponome === filtroBoletim),
+    );
 
     // Entrada e saída ficam lado a lado, cada uma com a sua lista.
     let itensPorCaixa = $state<Record<Caixa, Item[]>>({ entrada: [], saida: [] });
@@ -92,6 +119,11 @@
 
     // Enquete aberta para resposta: os dados vêm do servidor, sempre pela caixa do usuário.
     let enquete = $state<Enquete | null>(null);
+    // Lista de presença aberta no painel: detalhe próprio e motivos dos ausentes.
+    let listaPresenca = $state<DetalheListaPresenca | null>(null);
+    let motivosDisponiveis = $state<MotivoListaPresenca[]>([]);
+    let motivosAusentes = $state<Record<number, number>>({});
+    let somenteAusentes = $state(false);
     let perguntas = $state<Pergunta[]>([]);
     let respostas = $state<string[]>([]);
     let carregandoEnquete = $state(false);
@@ -99,7 +131,8 @@
     let erroEnquete = $state('');
     // Enviar resposta é uma gravação: confirma antes e registra na auditoria (§8).
     let confirmacaoAberta = $state(false);
-    let painel: HTMLElement | null = $state(null);
+    // Resposta em modal central (§6/§12): <dialog> nativo, foco preso pelo navegador.
+    let dialogoResposta: HTMLDialogElement | undefined = $state();
     // Guarda quem abriu o painel para devolver o foco ao fechar (§17).
     let gatilho: HTMLElement | null = null;
 
@@ -119,13 +152,29 @@
         }
     }
 
+    /**
+     * Carrega o boletim: publicações que passaram por todas as etapas e foram
+     * arquivadas. É leitura para qualquer usuário logado, como a Caixa.
+     */
+    async function carregarBoletim(): Promise<void> {
+        carregandoBoletim = true;
+        const r = await operationApi<{ publicacoes: PublicacaoBoletim[] }>(
+            config.apiUrl, config.sesskey, 'boletim_listar', { limite: 20 });
+        carregandoBoletim = false;
+        if (r.ok) {
+            boletim = r.publicacoes;
+        } else {
+            toasts?.mostrar('error', r.error);
+        }
+    }
+
     type Movimento = { id: number; origem: string | null; destino: string; timecreated: number };
     // Etapas do fluxo (sem pareceres: a Caixa só mostra etapa, responsável e situação).
     type Historico = {
         enquete: {
             name: string;
             code: string;
-            modalidade?: 'enquete' | 'informe';
+            modalidade?: Modalidade;
             description?: string;
             datainicio: number;
             datafim: number;
@@ -172,8 +221,9 @@
         const alvo = historicoGatilho?.isConnected ? historicoGatilho : gatilho;
         historico = null;
         await tick();
+        // Com o modal de resposta aberto, o foco pertence a ele.
         if (enquete) {
-            painel?.focus();
+            dialogoResposta?.focus();
         } else {
             alvo?.focus();
         }
@@ -183,10 +233,49 @@
     /** Busca a enquete e as perguntas do modelo e abre o painel de resposta. */
     async function abrir(item: Item): Promise<void> {
         // A lista já sabe a janela; o servidor revalida de qualquer forma.
-        if (!item.disponivel) return;
+        if (item.modalidade === 'lista_presenca' && !item.podeMotivos) return;
+        if (item.modalidade !== 'lista_presenca' && !item.disponivel) return;
         erroEnquete = '';
         gatilho = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         carregandoEnquete = true;
+        if (item.modalidade === 'lista_presenca') {
+            // Os motivos vêm no próprio detalhe: o estudante responsável não tem
+            // `view` e não pode chamar a listagem de gestão (AGENTS.md §14).
+            const r = await operationApi<{ registro: DetalheListaPresenca }>(
+                config.apiUrl, config.sesskey, 'lista_presenca_obter', { enqueteid: item.enqueteid });
+            carregandoEnquete = false;
+            if (!r.ok) {
+                toasts?.mostrar('error', r.error);
+                return;
+            }
+            listaPresenca = r.registro;
+            motivosDisponiveis = r.registro.motivos ?? [];
+            motivosAusentes = {};
+            for (const aluno of r.registro.alunos) {
+                if (aluno.presenca === 'A' && aluno.motivoid > 0) {
+                    motivosAusentes[aluno.userid] = aluno.motivoid;
+                }
+            }
+            somenteAusentes = false;
+            enquete = {
+                id: r.registro.enqueteid,
+                name: r.registro.name,
+                code: r.registro.code,
+                modalidade: 'lista_presenca',
+                description: r.registro.description,
+                datainicio: 0,
+                datafim: 0,
+                anonima: false,
+                caixa: 'entrada',
+                situacao: 'aberta',
+                disponivel: true,
+            };
+            perguntas = [];
+            respostas = [];
+            await tick();
+            abrirDialogo();
+            return;
+        }
         const r = await operationApi<{ enquete: Enquete; perguntas: Pergunta[] }>(
             config.apiUrl, config.sesskey, 'caixa_obter', { enqueteid: item.enqueteid },
         );
@@ -199,15 +288,31 @@
         perguntas = r.perguntas;
         respostas = perguntas.map(() => '');
         await tick();
-        painel?.focus();
+        abrirDialogo();
+    }
+
+    /** Abre o <dialog> modal central da resposta e move o foco para dentro dele. */
+    async function abrirDialogo(): Promise<void> {
+        await tick();
+        if (dialogoResposta && !dialogoResposta.open) {
+            dialogoResposta.showModal();
+        }
+        dialogoResposta?.focus();
     }
 
     /** Fecha o painel sem gravar nada; o histórico aberto continua (§12). */
     function fechar(): void {
         confirmacaoAberta = false;
+        if (dialogoResposta?.open) {
+            dialogoResposta.close();
+        }
         enquete = null;
         perguntas = [];
         respostas = [];
+        listaPresenca = null;
+        motivosDisponiveis = [];
+        motivosAusentes = {};
+        somenteAusentes = false;
         erroEnquete = '';
         const anterior = gatilho;
         gatilho = null;
@@ -223,24 +328,21 @@
     }
 
     /**
-     * Esc em camadas: primeiro o histórico, depois o painel de resposta. Com um
-     * <dialog> de confirmação aberto, o Esc pertence a ele; com o painel aberto,
-     * o Tab fica preso nas camadas (§8, §12 e §17).
+     * Esc do histórico e Tab preso nas camadas. O modal de resposta é um
+     * <dialog> nativo: ele tem o próprio Esc/foco e, enquanto aberto, pinta
+     * acima de qualquer z-index (§8), então o teclado global não o alcança.
      */
     function aoTeclar(evento: KeyboardEvent): void {
         if (document.querySelector('dialog[open]')) return;
-        if (enquete && evento.key === 'Tab') {
-            aprisionarFoco(evento, [painel, painelHistorico], painel);
-            return;
-        }
-        if (evento.key === 'Escape' && historico) {
-            evento.preventDefault();
-            void fecharDetalhes();
-            return;
-        }
-        if (evento.key === 'Escape' && enquete) {
-            evento.preventDefault();
-            fechar();
+        if (historico) {
+            if (evento.key === 'Tab') {
+                aprisionarFoco(evento, [painelHistorico], painelHistorico);
+                return;
+            }
+            if (evento.key === 'Escape') {
+                evento.preventDefault();
+                void fecharDetalhes();
+            }
         }
     }
 
@@ -249,7 +351,13 @@
         evento.preventDefault();
         if (!enquete || enviando) return;
         erroEnquete = '';
-        if (respostas.some((valor) => valor.trim() === '')) {
+        if (listaPresenca) {
+            const ausentes = listaPresenca.alunos.filter((aluno) => aluno.presenca === 'A');
+            if (ausentes.some((aluno) => !motivosAusentes[aluno.userid])) {
+                erroEnquete = 'Selecione o motivo de ausência de cada estudante ausente.';
+                return;
+            }
+        } else if (respostas.some((valor) => valor.trim() === '')) {
             erroEnquete = 'Responda todas as perguntas antes de enviar.';
             return;
         }
@@ -261,17 +369,25 @@
         if (!enquete) return;
         erroEnquete = '';
         enviando = true;
-        const r = await operationApi(config.apiUrl, config.sesskey, 'caixa_responder', {
-            enqueteid: enquete.id,
-            respostas,
-        });
+        // Guardado antes de fechar: fechar() limpa `listaPresenca` e a mensagem
+        // precisa refletir a ação que foi gravada.
+        const eraListaPresenca = listaPresenca !== null;
+        const r = listaPresenca
+            ? await operationApi(config.apiUrl, config.sesskey, 'lista_presenca_motivos_salvar', {
+                enqueteid: enquete.id,
+                motivos: motivosAusentes,
+            })
+            : await operationApi(config.apiUrl, config.sesskey, 'caixa_responder', {
+                enqueteid: enquete.id,
+                respostas,
+            });
         enviando = false;
         if (!r.ok) {
             erroEnquete = r.error;
             return;
         }
         fechar();
-        toasts?.mostrar('success', 'Resposta enviada.');
+        toasts?.mostrar('success', eraListaPresenca ? 'Motivos salvos e tarefa concluída.' : 'Resposta enviada.');
         await carregar();
     }
 
@@ -318,12 +434,57 @@
         return 'Aberta';
     }
 
-    onMount(carregar);
+    onMount(async () => {
+        await Promise.all([carregar(), carregarBoletim()]);
+    });
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
 
-<div class="gs-caixas">    <div class="gs-colunas">
+<div class="gs-caixas">
+    <!-- Boletim logo abaixo do cabeçalho da página: publicações arquivadas. -->
+    <section class="sys-card gs-boletim" aria-labelledby="gs-boletim-titulo">
+        <div class="sys-card-body">
+            <h2 id="gs-boletim-titulo" class="sys-card-title">Boletim</h2>
+            <p class="sys-card-texto">
+                Publicações que concluíram o fluxo de análise e arquivamento.
+            </p>
+            {#if boletim.length > 0}
+                <div class="gs-boletim-controles">
+                    <label class="sys-label" for="gs-boletim-tipo">Tipo</label>
+                    <select id="gs-boletim-tipo" class="sys-select sys-select-sm" bind:value={filtroBoletim}>
+                        <option value="todos">Todos os tipos</option>
+                        {#each tiposDoBoletim as tipo (tipo)}
+                            <option value={tipo}>{tipo}</option>
+                        {/each}
+                    </select>
+                </div>
+            {/if}
+            {#if carregandoBoletim}
+                <p class="sys-muted" role="status" aria-busy="true">Carregando o boletim…</p>
+            {:else if boletim.length === 0}
+                <p class="sys-vazio">Nenhuma publicação arquivada ainda.</p>
+            {:else if boletimVisivel.length === 0}
+                <p class="sys-vazio">Nenhuma publicação para este tipo.</p>
+            {:else}
+                <ul class="gs-boletim-lista" aria-label="Publicações arquivadas">
+                    {#each boletimVisivel as item (item.id)}
+                        <li class="gs-boletim-item">
+                            <div class="gs-boletim-topo">
+                                <strong>{item.tiponome || item.modelonome || item.name}</strong>
+                                <span class="sys-badge sys-badge-info">Publicação</span>
+                                <span class="sys-muted">{item.modelonome || item.name} · {item.code}</span>
+                            </div>
+                            <p class="gs-boletim-texto">{item.texto}</p>
+                            <p class="gs-boletim-data">Arquivada em {dataHora(item.arquivadaem)}</p>
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+        </div>
+    </section>
+
+    <div class="gs-colunas">
     {#each ['entrada', 'saida'] as const as cx (cx)}
     {@const itens = itensPorCaixa[cx]}
     {@const visiveis = itens.filter((item) =>
@@ -336,9 +497,11 @@
                     <span>Tipo</span>
                     <select class="sys-select sys-select-sm" bind:value={filtroPorCaixa[cx]}
                         aria-label={`Filtrar ${rotulosCaixa[cx]} por tipo`}>
-                        <option value="todas">Enquetes e informes</option>
+                        <option value="todas">Enquetes, informes, publicações e listas</option>
                         <option value="enquete">Enquetes</option>
                         <option value="informe">Informes</option>
+                        <option value="publicacao">Publicações</option>
+                        <option value="lista_presenca">Listas de presença</option>
                     </select>
                 </label>
                 <label class="gs-filtro">
@@ -362,14 +525,25 @@
                 <li class="gs-item">
                     <div class="gs-item-texto">
                         <strong>{item.name}</strong>
-                        {#if item.modalidade === 'informe'}
+                        {#if item.modalidade === 'lista_presenca'}
+                            <span class="sys-badge sys-badge-info">Lista de presença</span>
+                            <span class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</span>
+                        {:else if item.modalidade === 'informe'}
                             <span class="sys-badge sys-badge-info">Informe</span>
+                            <span class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</span>
+                        {:else if item.modalidade === 'publicacao'}
+                            <span class="sys-badge sys-badge-info">Publicação</span>
                             <span class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</span>
                         {:else}
                             <span class="sys-muted">{item.code} · {periodo(item)}</span>
                         {/if}
                     </div>
-                    {#if item.arquivamento && cx === 'entrada'}
+                    {#if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
+                        <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
+                            onclick={() => abrir(item)}>
+                            Informar motivos<span class="sr-only"> {item.name}</span>
+                        </button>
+                    {:else if item.arquivamento && cx === 'entrada'}
                         <span class="sys-badge sys-badge-warning"
                             title="Enquete analisada: esta entrada é para o arquivamento.">Para arquivo</span>
                         <a class="sys-btn sys-btn-primary sys-btn-sm" href={String(config.arquivoUrl)}>
@@ -450,6 +624,11 @@
                 {#if historico.arquivo}
                     <p><a class="sys-btn sys-btn-outline sys-btn-sm" href={historico.arquivo.url}>Abrir anexo</a></p>
                 {/if}
+            {:else if historico.enquete.modalidade === 'publicacao'}
+                <p class="sys-muted">{historico.enquete.code} · Publicação</p>
+                {#if historico.enquete.description}
+                    <p>{historico.enquete.description}</p>
+                {/if}
             {:else}
                 <p class="sys-muted">{historico.enquete.code} · {data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)} · {historico.enquete.respondida ? 'Respondida' : 'Não respondida'}{historico.enquete.anonima ? ' · Anônima' : ''}</p>
             {/if}
@@ -469,21 +648,99 @@
     </div>
 {/if}
 
-{#if enquete}
-    <div class="sys-drawer-esquerda" role="dialog" aria-labelledby="gs-caixa-titulo" tabindex="-1" bind:this={painel}>
-        <div class="sys-drawer-cabecalho">
-            <div class="sys-faixa-escura">
-                <h2 id="gs-caixa-titulo">{enquete.name}</h2>
-                <p class="sys-muted">{enquete.code} · {data(enquete.datainicio)} a {data(enquete.datafim)}</p>
-            </div>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
-        </div>
+</div>
 
-        <div class="sys-drawer-corpo gs-caixa-form">
+<!-- Resposta (enquete e lista de presença) em modal central, não em drawer (§6). -->
+{#if enquete}
+    <dialog class="sys-modal gs-modal-resposta" aria-labelledby="gs-caixa-titulo" tabindex="-1"
+        bind:this={dialogoResposta}
+        oncancel={(evento) => {
+            evento.preventDefault();
+            fechar();
+        }}>
+        <div class="sys-card-body gs-caixa-form">
+            <div class="gs-modal-cabecalho">
+                <div>
+                    <h2 id="gs-caixa-titulo" class="sys-card-title">{enquete.name}</h2>
+                    <p class="sys-muted gs-modal-subtitulo">
+                        {#if enquete.modalidade === 'lista_presenca'}
+                            {enquete.code} · Lista de presença
+                        {:else}
+                            {enquete.code} · {data(enquete.datainicio)} a {data(enquete.datafim)}
+                        {/if}
+                    </p>
+                </div>
+                <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
+            </div>
             {#if erroEnquete}
                 <div class="sys-alert sys-alert-error" role="alert">{erroEnquete}</div>
             {/if}
 
+            {#if listaPresenca}
+                <form class="gs-campos" onsubmit={pedirConfirmacao}>
+                    <p class="sys-muted">
+                        {listaPresenca.projetonome || SEM_DATA} · {listaPresenca.cursonome || SEM_DATA} ·
+                        {listaPresenca.eventos.length} evento(s) · {listaPresenca.alunos.length} estudante(s)
+                    </p>
+
+                    {#if listaPresenca.observacoes}
+                        <div class="sys-alert sys-alert-info">
+                            <strong>Observações do docente:</strong> {listaPresenca.observacoes}
+                        </div>
+                    {/if}
+
+                    <h3 class="gs-detalhe-titulo">Eventos</h3>
+                    <ul class="gs-lista-simples">
+                        {#each listaPresenca.eventos as evento (evento.id)}
+                            <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
+                        {/each}
+                    </ul>
+
+                    <h3 class="gs-detalhe-titulo">Presenças</h3>
+                    <label class="gs-filtro-ausentes">
+                        <input type="checkbox" bind:checked={somenteAusentes} />
+                        Mostrar somente os ausentes
+                    </label>
+
+                    <ul class="gs-lista-alunos">
+                        {#each listaPresenca.alunos.filter((aluno) => !somenteAusentes || aluno.presenca === 'A') as aluno (aluno.id)}
+                            <li class="gs-aluno">
+                                <div class="gs-aluno-info">
+                                    <strong>{aluno.nome}</strong>
+                                    <span class="sys-muted">{aluno.email}</span>
+                                </div>
+                                <span class={aluno.presenca === 'P' ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
+                                    {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                </span>
+                                {#if aluno.presenca === 'A'}
+                                    {#if listaPresenca.pode_motivos}
+                                        <label class="gs-motivo">
+                                            <span class="sr-only">Motivo da ausência de {aluno.nome}</span>
+                                            <select class="sys-select sys-select-sm"
+                                                bind:value={motivosAusentes[aluno.userid]}>
+                                                <option value={0}>Selecione o motivo…</option>
+                                                {#each motivosDisponiveis as motivo (motivo.id)}
+                                                    <option value={motivo.id}>{motivo.name} ({motivo.sigla})</option>
+                                                {/each}
+                                            </select>
+                                        </label>
+                                    {:else}
+                                        <span class="sys-muted">{aluno.motivo || 'Motivo não informado'}</span>
+                                    {/if}
+                                {/if}
+                            </li>
+                        {/each}
+                    </ul>
+
+                    {#if listaPresenca.pode_motivos}
+                        <div class="gs-rodape">
+                            <button type="submit" class="sys-btn sys-btn-primary" disabled={enviando} aria-busy={enviando}>
+                                Salvar motivos e concluir tarefa
+                            </button>
+                        </div>
+                    {/if}
+                </form>
+            {:else}
             {#if enquete.anonima}
                 <p class="sys-muted">Enquete anônima: sua resposta não é vinculada ao seu usuário.</p>
             {/if}
@@ -537,16 +794,18 @@
                     </div>
                 </form>
             {/if}
+            {/if}
         </div>
-    </div>
+    </dialog>
 {/if}
-</div>
 
 <DialogoConfirmacao
     aberto={confirmacaoAberta}
-    titulo="Enviar resposta"
-    mensagem={`Confirmar o envio das respostas de "${enquete?.name ?? ''}"? Depois de enviadas, elas não podem ser alteradas. A ação será registrada no histórico de auditoria.`}
-    textoConfirmar="Enviar"
+    titulo={listaPresenca ? 'Salvar motivos dos ausentes' : 'Enviar resposta'}
+    mensagem={listaPresenca
+        ? `Confirmar os motivos dos ausentes da lista "${enquete?.name ?? ''}"? A tarefa será concluída e a lista seguirá para a próxima etapa. A ação será registrada no histórico de auditoria.`
+        : `Confirmar o envio das respostas de "${enquete?.name ?? ''}"? Depois de enviadas, elas não podem ser alteradas. A ação será registrada no histórico de auditoria.`}
+    textoConfirmar={listaPresenca ? 'Salvar' : 'Enviar'}
     aoConfirmar={() => {
         confirmacaoAberta = false;
         void responder();
@@ -561,6 +820,36 @@
 <ToastStack bind:this={toasts} />
 
 <style>
+    .gs-filtro-ausentes {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+    .gs-lista-simples,
+    .gs-lista-alunos {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.5rem;
+    }
+    .gs-aluno {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.5rem 0.6rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+    }
+    .gs-aluno-info {
+        display: grid;
+        gap: 0.15rem;
+        flex: 1 1 12rem;
+    }
+    .gs-motivo {
+        flex: 1 1 12rem;
+    }
     .gs-etapas {
         display: inline-flex;
         flex-wrap: wrap;
@@ -632,6 +921,21 @@
         display: grid;
         gap: 1rem;
     }
+    /* Modal central da resposta: largura de leitura e cabeçalho em uma linha. */
+    .gs-modal-resposta {
+        width: min(720px, calc(100vw - 2rem));
+        max-height: calc(100vh - 3rem);
+        overflow-y: auto;
+    }
+    .gs-modal-cabecalho {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+    }
+    .gs-modal-subtitulo {
+        margin: 0.15rem 0 0;
+    }
     .gs-campos {
         display: grid;
         gap: 1rem;
@@ -660,5 +964,49 @@
         display: flex;
         justify-content: flex-end;
         gap: 0.6rem;
+    }
+
+    /* Boletim: card fixo logo abaixo do cabeçalho, antes das caixas. */
+    .gs-boletim-lista {
+        display: grid;
+        gap: 0.75rem;
+        list-style: none;
+        margin: 0.5rem 0 0;
+        padding: 0;
+    }
+    .gs-boletim-item {
+        display: grid;
+        gap: 0.4rem;
+        padding: 0.75rem 1rem;
+        background: var(--sys-superficie);
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+    }
+    .gs-boletim-topo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.5rem;
+    }
+    .gs-boletim-controles {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+    }
+    .gs-boletim-controles .sys-select {
+        width: auto;
+        min-width: 12rem;
+    }
+    .gs-boletim-texto {
+        margin: 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    .gs-boletim-data {
+        margin: 0;
+        font-size: 0.8125rem;
+        color: var(--sys-muted);
     }
 </style>

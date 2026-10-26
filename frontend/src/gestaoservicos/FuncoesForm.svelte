@@ -2,10 +2,9 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
-    import MultiSelect from '../gestaoservicos/MultiSelect.svelte';
-    import type { Opcao } from '../gestaoservicos/types';
-    import type { EntidadeFuncao, FuncaoOperacional, RegistroFuncao } from './types';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import MultiSelect from './MultiSelect.svelte';
+    import type { EntidadeFuncao, FuncaoOperacional, Opcao, RegistroFuncao } from './types';
 
     let {
         config,
@@ -33,10 +32,14 @@
 
     let nome = $state('');
     let codigo = $state('');
+    // Sigla opcional da função/contexto, com até 8 caracteres.
+    let sigla = $state('');
     let descricao = $state('');
     let especialidadeids = $state<number[]>([]);
     let funcaoids = $state<number[]>([]);
+    let competenciaids = $state<number[]>([]);
     let especialidades = $state<{ id: number; name: string; code: string }[]>([]);
+    let competencias = $state<{ id: number; name: string; code: string }[]>([]);
     let funcoes = $state<FuncaoOperacional[]>([]);
     let carregando = $state(true);
     let erro = $state('');
@@ -51,15 +54,21 @@
     let opcoesFuncoes = $derived<Opcao[]>(
         funcoes.map((funcao) => ({ id: funcao.id, nome: `${funcao.name} · ${funcao.code}` })),
     );
+    let opcoesCompetencias = $derived<Opcao[]>(
+        competencias.map((competencia) => ({ id: competencia.id, nome: `${competencia.name} · ${competencia.code}` })),
+    );
     // Sem a base da etapa não há como cadastrar: função exige especialidade, contexto exige função.
     let semBase = $derived(ehContexto ? funcoes.length === 0 : especialidades.length === 0);
 
-    /** Carrega funções e especialidades para os multiselects e prepara o código. */
+    /** Carrega funções, especialidades e competências para os multiselects e prepara o código. */
     onMount(async () => {
-        const [listaFuncoes, listaEspecialidades] = await Promise.all([
+        const [listaFuncoes, listaEspecialidades, listaCompetencias] = await Promise.all([
             operationApi<{ funcoes: FuncaoOperacional[] }>(config.apiUrl, config.sesskey, 'funcao_listar'),
             operationApi<{ especialidades: { id: number; name: string; code: string }[] }>(
                 config.apiUrl, config.sesskey, 'especialidade_listar',
+            ),
+            operationApi<{ competencias: { id: number; name: string; code: string }[] }>(
+                config.apiUrl, config.sesskey, 'competencia_listar',
             ),
         ]);
         carregando = false;
@@ -71,18 +80,25 @@
             erro = listaEspecialidades.error;
             return;
         }
+        if (!listaCompetencias.ok) {
+            erro = listaCompetencias.error;
+            return;
+        }
         funcoes = listaFuncoes.funcoes;
         especialidades = listaEspecialidades.especialidades;
+        competencias = listaCompetencias.competencias;
 
         if (registro && registro.entidade === entidade) {
             nome = registro.name;
             codigo = registro.code;
+            sigla = registro.sigla;
             descricao = registro.description;
             if (registro.entidade === 'funcao') {
                 especialidadeids = [...registro.especialidadeids];
             }
             if (registro.entidade === 'contexto') {
                 funcaoids = [...registro.funcaoids];
+                competenciaids = [...registro.competenciaids];
             }
             return;
         }
@@ -123,6 +139,10 @@
             erro = 'Selecione ao menos uma especialidade.';
             return;
         }
+        if (sigla.trim().length > 8) {
+            erro = 'A sigla deve ter no máximo 8 caracteres.';
+            return;
+        }
         confirmar = true;
     }
 
@@ -135,10 +155,12 @@
         const dados: Record<string, unknown> = {
             name: nome.trim(),
             code: codigo.trim(),
+            sigla: sigla.trim(),
             description: descricao,
         };
         if (ehContexto) {
             dados.funcaoids = funcaoids;
+            dados.competenciaids = competenciaids;
         } else {
             dados.especialidadeids = especialidadeids;
         }
@@ -155,9 +177,11 @@
         aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             nome = '';
+            sigla = '';
             descricao = '';
             especialidadeids = [];
             funcaoids = [];
+            competenciaids = [];
             await atualizarCodigo();
         }
     }
@@ -166,9 +190,11 @@
     function cancelar(): void {
         nome = '';
         codigo = '';
+        sigla = '';
         descricao = '';
         especialidadeids = [];
         funcaoids = [];
+        competenciaids = [];
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
@@ -201,6 +227,8 @@
             {#if ehContexto}
                 <MultiSelect rotulo="Funções operacionais" opcoes={opcoesFuncoes}
                     bind:selecionados={funcaoids} textoVazio="Nenhuma função operacional cadastrada." />
+                <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
+                    bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
             {/if}
 
             <label class="sys-label" for="fun-nome">Nome</label>
@@ -210,6 +238,10 @@
             <input id="fun-codigo" class="sys-input" type="text" required maxlength="32" readonly
                 bind:value={codigo} placeholder={`${PREFIXO[entidade]}0001`} />
             <p class="sys-muted">Gerado automaticamente como {PREFIXO[entidade]} + 4 números.</p>
+
+            <label class="sys-label" for="fun-sigla">Sigla</label>
+            <input id="fun-sigla" class="sys-input" type="text" maxlength="8"
+                bind:value={sigla} placeholder="Até 8 caracteres" />
 
             <label class="sys-label" for="fun-descricao">Descrição</label>
             <textarea id="fun-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>

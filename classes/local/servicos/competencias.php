@@ -17,12 +17,16 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Porta de escrita de tipos de competência, competências e perfis (AGENTS.md §16).
+ * Porta de escrita de tipos de competência, competências, perfis, tipos de função
+ * cognitiva e funções cognitivas (AGENTS.md §16).
  *
- * O tipo é cadastrado primeiro (TCMP + 4 dígitos), a competência escolhe um
- * único tipo (COMP + 4 dígitos) e o perfil escolhe várias competências
- * (PEFL + 4 dígitos). Os códigos são gerados pelo servidor e chegam à tela como
- * campo somente leitura (AGENTS.md §6).
+ * O fluxo é o atalho "Novas competências, perfis e funções cognitivas" da Gestão
+ * de serviços. O tipo é cadastrado primeiro (TCMP + 4 dígitos), a competência
+ * escolhe um único tipo (COMP + 4 dígitos) e o perfil escolhe várias competências
+ * (PEFL + 4 dígitos). No fim vêm o tipo de função (TFCG + 4 dígitos) e a função
+ * cognitiva (FCOG + 4 dígitos), que escolhe um único tipo de função. Os códigos
+ * são gerados pelo servidor e chegam à tela como campo somente leitura
+ * (AGENTS.md §6).
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -35,6 +39,10 @@ class competencias {
     public const TABELA_COMPETENCIA = 'local_gestaoacademica_competencia';
     /** Tabela de perfis. */
     public const TABELA_PERFIL = 'local_gestaoacademica_perfil';
+    /** Tabela de tipos de função cognitiva. */
+    public const TABELA_FUNCAO_TIPO = 'local_gestaoacademica_funcao_cognitiva_tipo';
+    /** Tabela de funções cognitivas. */
+    public const TABELA_FUNCAO_COGNITIVA = 'local_gestaoacademica_funcao_cognitiva';
 
     /** Prefixo do código automático do tipo. */
     public const PREFIXO_TIPO = 'TCMP';
@@ -42,6 +50,10 @@ class competencias {
     public const PREFIXO_COMPETENCIA = 'COMP';
     /** Prefixo do código automático do perfil. */
     public const PREFIXO_PERFIL = 'PEFL';
+    /** Prefixo do código automático do tipo de função cognitiva. */
+    public const PREFIXO_FUNCAO_TIPO = 'TFCG';
+    /** Prefixo do código automático da função cognitiva. */
+    public const PREFIXO_FUNCAO_COGNITIVA = 'FCOG';
 
     /** Etapa do tipo de competência. */
     public const TIPO = 'tipo';
@@ -49,6 +61,19 @@ class competencias {
     public const COMPETENCIA = 'competencia';
     /** Etapa do perfil. */
     public const PERFIL = 'perfil';
+    /** Etapa do tipo de função cognitiva. */
+    public const FUNCAO_TIPO = 'funcao_cognitiva_tipo';
+    /** Etapa da função cognitiva. */
+    public const FUNCAO_COGNITIVA = 'funcao_cognitiva';
+
+    /** Etapas aceitas nas ações de competências, perfis e funções cognitivas. */
+    public const CAMPOS = [
+        self::TIPO,
+        self::COMPETENCIA,
+        self::PERFIL,
+        self::FUNCAO_TIPO,
+        self::FUNCAO_COGNITIVA,
+    ];
 
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
@@ -85,6 +110,37 @@ class competencias {
         $saida = [];
         foreach ($DB->get_records(self::TABELA_COMPETENCIA, null, 'name ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::COMPETENCIA);
+            $item['tiponome'] = (string) ($tipos[(int) $registro->tipoid] ?? '');
+            $saida[] = $item;
+        }
+        return $saida;
+    }
+
+    /**
+     * Tipos de função cognitiva cadastrados, na ordem do nome.
+     *
+     * @return array
+     */
+    public static function listar_funcao_tipos(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_FUNCAO_TIPO, null, 'name ASC, id ASC') as $registro) {
+            $saida[] = self::formatar($registro, self::FUNCAO_TIPO);
+        }
+        return $saida;
+    }
+
+    /**
+     * Funções cognitivas cadastradas, com o nome do tipo de função escolhido.
+     *
+     * @return array
+     */
+    public static function listar_funcoes_cognitivas(): array {
+        global $DB;
+        $tipos = $DB->get_records_menu(self::TABELA_FUNCAO_TIPO, null, '', 'id, name');
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_FUNCAO_COGNITIVA, null, 'name ASC, id ASC') as $registro) {
+            $item = self::formatar($registro, self::FUNCAO_COGNITIVA);
             $item['tiponome'] = (string) ($tipos[(int) $registro->tipoid] ?? '');
             $saida[] = $item;
         }
@@ -129,6 +185,9 @@ class competencias {
             $competencias = $DB->get_records_menu(self::TABELA_COMPETENCIA, null, '', 'id, name');
             $saida['competencias'] = self::nomes_competencias($saida['competenciaids'], $competencias);
         }
+        if ($campo === self::FUNCAO_COGNITIVA) {
+            $saida['tiponome'] = (string) $DB->get_field(self::TABELA_FUNCAO_TIPO, 'name', ['id' => $registro->tipoid], IGNORE_MISSING);
+        }
         return $saida;
     }
 
@@ -159,7 +218,10 @@ class competencias {
         if (!$DB->record_exists(self::TABELA_TIPO, ['id' => $tipoid])) {
             throw new \moodle_exception('erro_competencia_tipo_invalido', 'local_gestaoacademica');
         }
-        return self::salvar_registro(self::TABELA_COMPETENCIA, $dados, $userid, ['tipoid' => $tipoid]);
+        return self::salvar_registro(self::TABELA_COMPETENCIA, $dados, $userid, [
+            'tipoid' => $tipoid,
+            'sigla' => comum::sigla($dados['sigla'] ?? ''),
+        ]);
     }
 
     /**
@@ -178,7 +240,44 @@ class competencias {
         comum::validar_ids($competenciaids, self::TABELA_COMPETENCIA, 'erro_perfil_competencia_invalida');
         return self::salvar_registro(self::TABELA_PERFIL, $dados, $userid, [
             'competenciaids' => json_encode($competenciaids),
+            'sigla' => comum::sigla($dados['sigla'] ?? ''),
         ]);
+    }
+
+    /**
+     * Valida e grava um tipo de função cognitiva (TFCG).
+     *
+     * @param array $dados name, description, id
+     * @param int $userid
+     * @return int
+     */
+    public static function salvar_funcao_tipo(array $dados, int $userid): int {
+        return self::salvar_registro(self::TABELA_FUNCAO_TIPO, $dados, $userid);
+    }
+
+    /**
+     * Valida e grava uma função cognitiva (FCOG), ligada a um tipo de função existente.
+     *
+     * @param array $dados name, description, tipoid, id
+     * @param int $userid
+     * @return int
+     */
+    public static function salvar_funcao_cognitiva(array $dados, int $userid): int {
+        global $DB;
+        $tipoid = (int) ($dados['tipoid'] ?? 0);
+        if ($tipoid <= 0) {
+            throw new \moodle_exception('erro_funcao_cognitiva_tipo_obrigatorio', 'local_gestaoacademica');
+        }
+        if (!$DB->record_exists(self::TABELA_FUNCAO_TIPO, ['id' => $tipoid])) {
+            throw new \moodle_exception('erro_funcao_cognitiva_tipo_invalido', 'local_gestaoacademica');
+        }
+        // A sigla é opcional, mas quando informada não passa de 8 caracteres.
+        $sigla = trim((string) ($dados['sigla'] ?? ''));
+        if (\core_text::strlen($sigla) > 8) {
+            throw new \moodle_exception('erro_funcao_cognitiva_sigla', 'local_gestaoacademica');
+        }
+        return self::salvar_registro(self::TABELA_FUNCAO_COGNITIVA, $dados, $userid,
+            ['tipoid' => $tipoid, 'sigla' => $sigla]);
     }
 
     /**
@@ -186,8 +285,8 @@ class competencias {
      *
      * O tipo é protegido enquanto houver competências ligadas a ele: excluir
      * deixaria competências sem tipo, e a escolha do vínculo é do usuário.
-     * Excluir uma competência a remove da lista JSON dos perfis que a usavam,
-     * como quadro/especialidade na Gestão de serviços (§16).
+     * Excluir uma competência a remove da lista JSON dos perfis e dos contextos
+     * de emprego que a usavam, como quadro/especialidade na Gestão de serviços (§16).
      *
      * @param string $campo tipo|competencia|perfil
      * @param int $id
@@ -202,11 +301,29 @@ class competencias {
         if ($campo === self::TIPO && $DB->record_exists(self::TABELA_COMPETENCIA, ['tipoid' => $id])) {
             throw new \moodle_exception('erro_competencia_tipo_em_uso', 'local_gestaoacademica');
         }
+        // Mesma proteção do tipo de competência: excluir deixaria funções sem tipo.
+        if ($campo === self::FUNCAO_TIPO && $DB->record_exists(self::TABELA_FUNCAO_COGNITIVA, ['tipoid' => $id])) {
+            throw new \moodle_exception('erro_funcao_tipo_em_uso', 'local_gestaoacademica');
+        }
         if ($campo === self::PERFIL) {
-            // O projeto pedagógico guarda perfis de egresso em JSON: limpa a referência.
+            // O vínculo do curso acadêmico aponta para o perfil de egresso.
             $transacao = $DB->start_delegated_transaction();
             try {
-                projetos::remover_perfil($id, $userid);
+                cursos::remover_perfil($id, $userid);
+                $DB->delete_records($tabela, ['id' => $id]);
+                $transacao->allow_commit();
+            } catch (\Throwable $e) {
+                $transacao->rollback($e);
+                throw $e;
+            }
+            return;
+        }
+        if ($campo === self::FUNCAO_COGNITIVA) {
+            // O classificador de itens avaliativos (Corpo docente) relaciona a
+            // função às questões: sem esta limpeza a questão guardaria um id órfão.
+            $transacao = $DB->start_delegated_transaction();
+            try {
+                classificador::remover_relacao(classificador::FUNCAO, $id);
                 $DB->delete_records($tabela, ['id' => $id]);
                 $transacao->allow_commit();
             } catch (\Throwable $e) {
@@ -223,8 +340,10 @@ class competencias {
         $transacao = $DB->start_delegated_transaction();
         try {
             self::remover_da_perfil($id, $userid);
-            // O elemento curricular também guarda competências em JSON.
+            // O conteúdo de aprendizagem e o contexto de emprego também guardam
+            // competências em JSON.
             unidades::remover_competencia($id, $userid);
+            funcoes::remover_competencia($id, $userid);
             $DB->delete_records($tabela, ['id' => $id]);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
@@ -299,10 +418,17 @@ class competencias {
         if ($campo === self::COMPETENCIA) {
             $saida['tipoid'] = (int) $registro->tipoid;
             $saida['tiponome'] = '';
+            $saida['sigla'] = (string) ($registro->sigla ?? '');
         }
         if ($campo === self::PERFIL) {
             $saida['competenciaids'] = comum::ids_array($registro->competenciaids);
             $saida['competencias'] = [];
+            $saida['sigla'] = (string) ($registro->sigla ?? '');
+        }
+        if ($campo === self::FUNCAO_COGNITIVA) {
+            $saida['tipoid'] = (int) $registro->tipoid;
+            $saida['tiponome'] = '';
+            $saida['sigla'] = (string) ($registro->sigla ?? '');
         }
         return $saida;
     }
@@ -360,6 +486,12 @@ class competencias {
         if ($campo === self::PERFIL) {
             return self::TABELA_PERFIL;
         }
+        if ($campo === self::FUNCAO_TIPO) {
+            return self::TABELA_FUNCAO_TIPO;
+        }
+        if ($campo === self::FUNCAO_COGNITIVA) {
+            return self::TABELA_FUNCAO_COGNITIVA;
+        }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
     }
 
@@ -370,10 +502,17 @@ class competencias {
      * @return string
      */
     private static function campo_da_tabela(string $tabela): string {
-        if ($tabela === self::TABELA_TIPO) {
-            return self::TIPO;
+        $mapa = [
+            self::TABELA_TIPO => self::TIPO,
+            self::TABELA_COMPETENCIA => self::COMPETENCIA,
+            self::TABELA_PERFIL => self::PERFIL,
+            self::TABELA_FUNCAO_TIPO => self::FUNCAO_TIPO,
+            self::TABELA_FUNCAO_COGNITIVA => self::FUNCAO_COGNITIVA,
+        ];
+        if (!isset($mapa[$tabela])) {
+            throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
         }
-        return $tabela === self::TABELA_PERFIL ? self::PERFIL : self::COMPETENCIA;
+        return $mapa[$tabela];
     }
 
     /**
@@ -391,6 +530,12 @@ class competencias {
         }
         if ($campo === self::PERFIL) {
             return self::PREFIXO_PERFIL;
+        }
+        if ($campo === self::FUNCAO_TIPO) {
+            return self::PREFIXO_FUNCAO_TIPO;
+        }
+        if ($campo === self::FUNCAO_COGNITIVA) {
+            return self::PREFIXO_FUNCAO_COGNITIVA;
         }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
     }

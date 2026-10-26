@@ -4,13 +4,16 @@
     import { aprisionarFoco } from '../lib/foco';
     import type { ConfigApp } from '../lib/mount';
     import ToastStack from '../gestaoservicos/ToastStack.svelte';
+    import type { Auditoria } from '../gestaoservicos/types';
+    import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import DialogoParecer from './DialogoParecer.svelte';
     import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import IconeInforme from '../lib/IconeInforme.svelte';
+    import IconePublicacao from '../lib/IconePublicacao.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo } from '../lib/fluxo';
-    import { dataHora, dataCurta as data } from '../lib/datas';
+    import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -18,7 +21,7 @@
         enqueteid: number;
         name: string;
         code: string;
-        modalidade?: 'enquete' | 'informe';
+        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
         description?: string;
         datainicio: number;
         datafim: number;
@@ -62,15 +65,33 @@
             id: number;
             name: string;
             code: string;
-            modalidade?: 'enquete' | 'informe';
+            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
             description?: string;
             anonima: boolean;
+            situacao: Situacao;
+            arquivadaem: number;
+            arquivadapor: string;
             timecreated: number;
             criadopor: string;
         };
         anonima: boolean;
         arquivo?: { nome: string; tamanho: number; url: string } | null;
+        /** Publicação: texto renderizado e slots preenchidos (não há respostas). */
+        texto?: string;
+        campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
         respostas: RespostaResultado[];
+        /** Lista de presença: eventos e presenças (não há respostas). */
+        lista?: {
+            lista: {
+                tempo_limite: number;
+                projetonome: string;
+                projetocode?: string;
+                cursonome: string;
+                observacoes: string;
+            } | null;
+            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
+            alunos: { id: number; userid: number; nome: string; email: string; presenca: 'P' | 'A'; motivo: string }[];
+        };
         pareceres: Parecer[];
         pareceratual: { parecer: string; timemodified: number } | null;
         podeparecer: boolean;
@@ -85,7 +106,20 @@
     let historico = $state<Historico | null>(null);
     let resultado = $state<Resultado | null>(null);
     let carregandoHistorico = $state(false);
+    // Drawer Detalhes: identificação em cards e trilha de auditoria no fim.
+    let detalheAuditoria = $state<Auditoria[]>([]);
+    let detalheSituacao = $state('');
+    let modalGatilho: HTMLElement | null = null;
     let detalheGatilho: HTMLElement | null = null;
+    // Modal central da análise: <dialog> nativo com foco preso e Esc próprio.
+    let dialogoAnalise: HTMLDialogElement | undefined = $state();
+    // O modal só existe enquanto aberto (no informe o histórico e o fluxo ficam no drawer).
+    let modalAberto = $state(false);
+    // Detalhe do informe: drawer da direita, não modal (§12), com fluxo e histórico.
+    let detalheAberto = $state(false);
+    let detalheResultado = $state<Resultado | null>(null);
+    let detalheHistorico = $state<Historico | null>(null);
+    let detalheCarregando = $state(false);
     let painelDetalhe: HTMLElement | null = $state(null);
     let carregando = $state(true);
     // O drawer só abre pelo botão, nunca automaticamente.
@@ -96,27 +130,47 @@
 
     /** Seção escolhida no menu lateral do drawer. */
     let secaoAtiva = $state<'analise' | 'analisadas'>('analise');
-    /** Atalho que abriu o drawer: enquetes e informes têm listas separadas. */
-    let modo = $state<'enquete' | 'informe'>('enquete');
-    /** Itens da modalidade do atalho aberto (enquete ou informe). */
-    let itensDoModo = $derived(enquetes.filter((item) =>
-        (item.modalidade === 'informe') === (modo === 'informe')));
+    /** Atalho que abriu o drawer: enquetes, informes, publicações e listas de presença têm listas separadas. */
+    let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('enquete');
+    /** Itens da modalidade do atalho aberto. */
+    let itensDoModo = $derived(enquetes.filter((item) => (item.modalidade ?? 'enquete') === modo));
     /** Itens que ainda aguardam análise deste analista. */
     let pendentes = $derived(itensDoModo.filter((item) => !item.enviado && !item.arquivado));
     /** Itens já analisados, enviados para o arquivo ou arquivados. */
     let analisadas = $derived(itensDoModo.filter((item) => item.enviado || item.arquivado));
     let listaAtiva = $derived(secaoAtiva === 'analise' ? pendentes : analisadas);
     let ehInforme = $derived(modo === 'informe');
+    let ehPublicacao = $derived(modo === 'publicacao');
+    let ehListaPresenca = $derived(modo === 'lista_presenca');
+    /** Nome da modalidade, usado no subtítulo do modal e no cabeçalho do drawer. */
+    let nomeModalidade = $derived(ehInforme ? 'Informe'
+        : ehPublicacao ? 'Publicação' : ehListaPresenca ? 'Lista de presença' : 'Enquete');
+    /** Rótulo do subtítulo do modal de análise (a enquete diz o modo de resposta). */
+    let rotuloModalidade = $derived(modo === 'enquete'
+        ? ((historico?.enquete.anonima ?? resultado?.enquete.anonima) ? 'Anônima' : 'Identificada')
+        : nomeModalidade);
+    /** Na lista de presença o parecer é opcional; nas demais modalidades ele é exigido (§11). */
+    let parecerObrigatorio = $derived(!ehListaPresenca);
+    /** Rótulo no plural da modalidade do atalho, usado nos títulos e no vazio. */
+    let nomePlural = $derived(ehInforme ? 'informes' : ehPublicacao ? 'publicações'
+        : ehListaPresenca ? 'listas de presença' : 'enquetes');
+    /** Concordância dos rótulos com o plural da modalidade (informe é masculino). */
+    let rotuloConcluido = $derived(ehInforme ? 'analisados' : 'analisadas');
     let rotuloTabela = $derived(
-        ehInforme
-            ? (secaoAtiva === 'analise' ? 'Informes em análise' : 'Informes analisados')
-            : (secaoAtiva === 'analise' ? 'Enquetes em análise' : 'Enquetes analisadas'),
+        `${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ` +
+        (secaoAtiva === 'analise' ? 'em análise' : rotuloConcluido),
     );
     let textoVazioSecao = $derived.by(() => {
         if (ehInforme) {
+            return secaoAtiva === 'analise' ? 'Nenhum informe aguardando análise.' : 'Nenhum informe analisado ainda.';
+        }
+        if (ehPublicacao) {
+            return secaoAtiva === 'analise' ? 'Nenhuma publicação aguardando análise.' : 'Nenhuma publicação analisada ainda.';
+        }
+        if (ehListaPresenca) {
             return secaoAtiva === 'analise'
-                ? 'Nenhum informe aguardando análise.'
-                : 'Nenhum informe analisado ainda.';
+                ? 'Nenhuma lista de presença aguardando análise.'
+                : 'Nenhuma lista de presença analisada ainda.';
         }
         if (enquetes.length === 0) {
             return config.textoVazio ?? 'Nenhuma enquete enviada para análise.';
@@ -139,7 +193,7 @@
     }
 
     /** Abre o drawer no atalho escolhido e move o foco para o painel. */
-    async function abrir(evento: MouseEvent, modoEscolhido: 'enquete' | 'informe'): Promise<void> {
+    async function abrir(evento: MouseEvent, modoEscolhido: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca'): Promise<void> {
         gatilho = evento.currentTarget as HTMLElement;
         modo = modoEscolhido;
         secaoAtiva = 'analise';
@@ -148,49 +202,100 @@
         painel?.focus();
     }
 
-    /** Fecha só o drawer esquerdo; o detalhe da direita continua aberto (independente). */
+    /** Fecha só o drawer da lista; as camadas abertas por cima continuam. */
     async function fechar(): Promise<void> {
         aberto = false;
         await tick();
-        // Com o detalhe aberto, o foco vai para ele em vez de voltar ao botão da
-        // página: o painel da direita permanece na tela e continua utilizável.
-        if (historico) {
-            painelDetalhe?.focus();
+        // Com o modal aberto, o foco pertence a ele (top layer).
+        if (dialogoAnalise?.open) {
+            dialogoAnalise.focus();
             return;
         }
         gatilho?.focus();
     }
 
     function aoTeclar(evento: KeyboardEvent): void {
-        // O <dialog> aberto (parecer/conclusão) tem o próprio Esc: não fecha as
-        // camadas por trás nem devolve o Tab para a página.
-        if (dialogoParecerAberto || confirmarConclusaoAberta) return;
+        // Qualquer <dialog> aberto (análise, parecer ou conclusão) está na top
+        // layer: tem o próprio Esc/foco e a lista por trás não recebe teclas.
+        if (document.querySelector('dialog[open]')) return;
         if (aberto && evento.key === 'Tab') {
-            aprisionarFoco(evento, [painel, document.querySelector<HTMLElement>('.sys-drawer-direita')], painel);
+            // O detalhe do informe, quando aberto, também entra no trap (§12).
+            aprisionarFoco(evento, [painel, painelDetalhe], painel);
             return;
         }
         if (evento.key !== 'Escape') return;
-        // Esc em camadas: primeiro o detalhe, depois a lista.
-        if (historico) {
+        // Esc em camadas: o detalhe do informe fecha antes da lista.
+        if (detalheAberto) {
             evento.preventDefault();
-            void fecharDetalhe();
-        } else if (aberto) {
+            void fecharDrawer();
+            return;
+        }
+        if (aberto) {
             evento.preventDefault();
             void fechar();
         }
     }
 
-    /** Abre o detalhe da enquete com o histórico de movimentações do próprio analista. */
-    async function verDetalhes(evento: MouseEvent, item: Analise): Promise<void> {
-        detalheGatilho = evento.currentTarget as HTMLElement;
+    /**
+     * Botão Análise: abre o modal central com o que é preciso para analisar (descrição,
+     * anexo, usuários do fluxo e a modalidade) e as ações de parecer/conclusão.
+     */
+    async function abrirAnalise(evento: MouseEvent, item: Analise): Promise<void> {
+        modalGatilho = evento.currentTarget as HTMLElement;
         carregandoHistorico = true;
-        historico = null;
         resultado = null;
-        const [r, res] = await Promise.all([
+        historico = null;
+        const res = await operationApi<Resultado>(config.apiUrl, config.sesskey, 'analise_resultado', {
+            enqueteid: item.enqueteid,
+        });
+        // Na enquete o modal mostra período, modo e situação: vêm do histórico da caixa.
+        const hist = (item.modalidade ?? 'enquete') === 'enquete'
+            ? await operationApi<Historico>(config.apiUrl, config.sesskey, 'caixa_historico', {
+                enqueteid: item.enqueteid,
+            })
+            : null;
+        carregandoHistorico = false;
+        if (!res.ok) {
+            toasts?.mostrar('error', res.error);
+            return;
+        }
+        if (hist && !hist.ok) {
+            toasts?.mostrar('error', hist.error);
+            return;
+        }
+        resultado = res;
+        historico = hist;
+        modalAberto = true;
+        await tick();
+        if (dialogoAnalise && !dialogoAnalise.open) {
+            dialogoAnalise.showModal();
+        }
+        dialogoAnalise?.focus();
+    }
+
+    /** Botão Detalhes: drawer da direita com cabeçalho, mapa do fluxo e histórico. */
+    async function abrirDrawer(evento: MouseEvent, item: Analise): Promise<void> {
+        detalheGatilho = evento.currentTarget as HTMLElement;
+        detalheAberto = true;
+        detalheCarregando = true;
+        detalheResultado = null;
+        detalheHistorico = null;
+        detalheAuditoria = [];
+        detalheSituacao = rotuloSituacaoItem(item);
+        // A entidade da trilha acompanha a modalidade do registro (§10): informe,
+        // publicação e lista de presença usam o mesmo nome da tabela lógica.
+        const entidadeAuditoria = item.modalidade === 'informe' ? 'informe'
+            : item.modalidade === 'publicacao' ? 'publicacao'
+                : item.modalidade === 'lista_presenca' ? 'lista_presenca' : 'enquete';
+        const [r, res, aud] = await Promise.all([
             operationApi<Historico>(config.apiUrl, config.sesskey, 'caixa_historico', { enqueteid: item.enqueteid }),
             operationApi<Resultado>(config.apiUrl, config.sesskey, 'analise_resultado', { enqueteid: item.enqueteid }),
+            operationApi<{ registros: Auditoria[] }>(config.apiUrl, config.sesskey, 'auditoria_listar', {
+                entidade: entidadeAuditoria,
+                itemid: item.enqueteid,
+            }),
         ]);
-        carregandoHistorico = false;
+        detalheCarregando = false;
         if (!r.ok) {
             toasts?.mostrar('error', r.error);
             return;
@@ -199,10 +304,21 @@
             toasts?.mostrar('error', res.error);
             return;
         }
-        historico = r;
-        resultado = res;
+        detalheHistorico = r;
+        detalheResultado = res;
+        // A trilha é complementar: sem view o analista continua vendo o detalhe.
+        detalheAuditoria = aud.ok ? aud.registros : [];
         await tick();
         painelDetalhe?.focus();
+    }
+
+    /** Situação do registro na tela, a mesma do selo da lista. */
+    function rotuloSituacaoItem(item: Analise): string {
+        if (item.arquivado) {
+            const modalidade = item.modalidade ?? 'enquete';
+            return modalidade === 'enquete' || modalidade === 'lista_presenca' ? 'Arquivada' : 'Arquivado';
+        }
+        return item.enviado ? 'Analisada' : 'Em análise';
     }
 
     /** Conclui a etapa de análise atual; a enquete segue para a próxima tarefa do fluxo. */
@@ -218,8 +334,11 @@
         }
         toasts?.mostrar('success', r.arquivada
             ? 'Fluxo concluído: registro arquivado.'
-            : 'Análise concluída: enviada para a próxima etapa.');
+            : 'Análise concluída: registro enviado para a próxima etapa.');
         await fecharDetalhe();
+        if (detalheAberto) {
+            await fecharDrawer();
+        }
         await carregar();
     }
 
@@ -234,11 +353,27 @@
         }
     }
 
-    /** Fecha o detalhe e devolve o foco ao botão que o abriu (ou ao botão da página). */
+    /** Fecha o modal da análise e devolve o foco ao botão que o abriu. */
     async function fecharDetalhe(): Promise<void> {
-        const alvo = detalheGatilho?.isConnected ? detalheGatilho : gatilho;
+        const alvo = modalGatilho?.isConnected ? modalGatilho : gatilho;
+        if (dialogoAnalise?.open) {
+            dialogoAnalise.close();
+        }
         historico = null;
         resultado = null;
+        modalAberto = false;
+        await tick();
+        alvo?.focus();
+    }
+
+    /** Fecha o drawer de detalhes e devolve o foco ao botão Detalhes. */
+    async function fecharDrawer(): Promise<void> {
+        const alvo = detalheGatilho?.isConnected ? detalheGatilho : gatilho;
+        detalheAberto = false;
+        detalheResultado = null;
+        detalheHistorico = null;
+        detalheAuditoria = [];
+        detalheSituacao = '';
         await tick();
         alvo?.focus();
     }
@@ -271,6 +406,20 @@
             <IconeInforme />
             <span>Análise de informe</span>
         </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
+            onclick={(evento) => abrir(evento, 'publicacao')} aria-haspopup="dialog">
+            <IconePublicacao />
+            <span>Análise de publicação</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
+            onclick={(evento) => abrir(evento, 'lista_presenca')} aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                <path d="m9 14 2 2 4-4" />
+            </svg>
+            <span>Análise de lista de presença</span>
+        </button>
     </div>
 </div>
 
@@ -279,11 +428,17 @@
     <div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-analises-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-analises-titulo">{ehInforme ? 'Análise de informe' : 'Análise de enquete'}</h2>
+                <h2 id="gs-analises-titulo">{ehInforme ? 'Análise de informe'
+                    : ehPublicacao ? 'Análise de publicação'
+                    : ehListaPresenca ? 'Análise de lista de presença' : 'Análise de enquete'}</h2>
                 <p class="sys-muted">
                     {ehInforme
                         ? 'Informes recebidos para análise e os já analisados.'
-                        : 'Enquetes recebidas para análise e as já analisadas.'}
+                        : ehPublicacao
+                            ? 'Publicações recebidas para análise e as já analisadas.'
+                            : ehListaPresenca
+                                ? 'Listas de presença recebidas para análise e as já analisadas.'
+                            : 'Enquetes recebidas para análise e as já analisadas.'}
                 </p>
             </div>
             <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
@@ -292,7 +447,7 @@
             <nav class="gs-menu" aria-label="Seções da análise">
                 <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
                     class:gs-menu-ativo={secaoAtiva === 'analise'}
-                    aria-label={ehInforme ? 'Informes em análise' : 'Enquetes em análise'} data-dica="Em análise"
+                    aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} em análise`} data-dica="Em análise"
                     aria-current={secaoAtiva === 'analise' ? 'page' : undefined}
                     onclick={() => (secaoAtiva = 'analise')}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -302,7 +457,7 @@
                 </button>
                 <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
                     class:gs-menu-ativo={secaoAtiva === 'analisadas'}
-                    aria-label={ehInforme ? 'Informes analisados' : 'Enquetes analisadas'} data-dica="Analisadas"
+                    aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ${rotuloConcluido}`} data-dica="Analisadas"
                     aria-current={secaoAtiva === 'analisadas' ? 'page' : undefined}
                     onclick={() => (secaoAtiva = 'analisadas')}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -322,7 +477,7 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Registro</th>
-                                    {#if !ehInforme}
+                                    {#if modo === 'enquete'}
                                         <th scope="col">Enviados</th>
                                         <th scope="col">Respondidos</th>
                                         <th scope="col">Pendentes</th>
@@ -337,8 +492,14 @@
                                     <tr>
                                         <td>
                                             {item.name}
-                                            {#if item.modalidade === 'informe'}
+                                            {#if item.modalidade === 'lista_presenca'}
+                                                <span class="sys-badge sys-badge-info">Lista de presença</span>
+                                                <div class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</div>
+                                            {:else if item.modalidade === 'informe'}
                                                 <span class="sys-badge sys-badge-info">Informe</span>
+                                                <div class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</div>
+                                            {:else if item.modalidade === 'publicacao'}
+                                                <span class="sys-badge sys-badge-info">Publicação</span>
                                                 <div class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</div>
                                             {:else}
                                                 <div class="sys-muted">{item.code} · {data(item.datainicio)} a {data(item.datafim)}</div>
@@ -357,7 +518,7 @@
                                                 {/if}
                                             </div>
                                         </td>
-                                        {#if !ehInforme}
+                                        {#if modo === 'enquete'}
                                             <td>{item.enviados}</td>
                                             <td>{item.respondidos}</td>
                                             <td>{item.pendentes}</td>
@@ -370,14 +531,19 @@
                                                   ? 'sys-badge sys-badge-ghost'
                                                   : 'sys-badge sys-badge-warning'}>
                                                 {item.arquivado
-                                                    ? (item.modalidade === 'informe' ? 'Arquivado' : 'Arquivada')
+                                                    ? ((item.modalidade ?? 'enquete') === 'enquete'
+                                                        || item.modalidade === 'lista_presenca' ? 'Arquivada' : 'Arquivado')
                                                     : item.enviado ? 'Analisada' : 'Em análise'}
                                             </span>
                                         </td>
                                         <td class="gs-acoes">
                                             <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                                 disabled={carregandoHistorico}
-                                                onclick={(evento) => verDetalhes(evento, item)}>
+                                                onclick={(evento) => abrirAnalise(evento, item)}>
+                                                Análise<span class="sr-only"> {item.name}</span>
+                                            </button>
+                                            <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                                onclick={(evento) => abrirDrawer(evento, item)}>
                                                 Detalhes<span class="sr-only"> {item.name}</span>
                                             </button>
                                         </td>
@@ -392,26 +558,28 @@
     </div>
 {/if}
 
-{#if historico}
-    <div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-analise-detalhe-titulo" tabindex="-1" bind:this={painelDetalhe}>
-        <div class="sys-drawer-cabecalho">
-            <div class="sys-faixa-escura">
-                <h2 id="gs-analise-detalhe-titulo">{historico.enquete.name}</h2>
-                {#if resultado?.enquete.modalidade === 'informe'}
-                    <p class="sys-muted">{historico.enquete.code} · Informe</p>
-                {:else}
-                    <p class="sys-muted">{historico.enquete.code} · {historico.enquete.anonima ? 'Anônima' : 'Identificada'}</p>
-                {/if}
+<!-- Análise em modal central (§17): conteúdo para analisar, usuários, pareceres e
+     conclusão da etapa. O <dialog> nativo prende o foco e tem o Esc; no informe o fluxo
+     e o histórico ficam no drawer Detalhes, aberto pelo botão ao lado. -->
+{#if modalAberto && resultado}
+    <dialog class="sys-modal gs-modal-analise gs-modal-analise-cheia"
+        aria-labelledby="gs-analise-detalhe-titulo" tabindex="-1"
+        bind:this={dialogoAnalise}
+        oncancel={(evento) => {
+            evento.preventDefault();
+            void fecharDetalhe();
+        }}>
+        <div class="sys-card-body gs-relatorio">
+            <div class="sys-drawer-cabecalho">
+                <div class="sys-faixa-escura">
+                    <h2 id="gs-analise-detalhe-titulo">{resultado.enquete.name}</h2>
+                    <p class="sys-muted gs-modal-subtitulo">{resultado.enquete.code} · {rotuloModalidade}</p>
+                </div>
+                <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDetalhe}>Fechar</button>
             </div>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDetalhe}>Fechar</button>
-        </div>
-        <div class="sys-drawer-corpo gs-relatorio">
+            <!-- Código e tipo ficam só no cabeçalho; aqui vai o que é próprio de cada modalidade. -->
             <dl class="gs-relatorio-respostas">
-                <dt>Código</dt>
-                <dd>{historico.enquete.code}</dd>
                 {#if resultado?.enquete.modalidade === 'informe'}
-                    <dt>Tipo</dt>
-                    <dd>Informe</dd>
                     {#if resultado.enquete.description}
                         <dt>Descrição</dt>
                         <dd>{resultado.enquete.description}</dd>
@@ -420,7 +588,12 @@
                         <dt>Anexo</dt>
                         <dd><a class="sys-btn sys-btn-outline sys-btn-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
                     {/if}
-                {:else}
+                {:else if resultado?.enquete.modalidade === 'publicacao'}
+                    {#if resultado.enquete.description}
+                        <dt>Descrição</dt>
+                        <dd>{resultado.enquete.description}</dd>
+                    {/if}
+                {:else if resultado?.enquete.modalidade !== 'lista_presenca' && historico}
                     <dt>Período</dt>
                     <dd>{data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)}</dd>
                     <dt>Modo</dt>
@@ -428,13 +601,95 @@
                     <dt>Resposta</dt>
                     <dd>{historico.enquete.respondida ? 'Respondida' : 'Não respondida'}</dd>
                 {/if}
-                <dt>Situação</dt>
-                <dd>{rotuloSituacao(historico.enquete.situacao)}</dd>
+                {#if historico}
+                    <dt>Situação</dt>
+                    <dd>{rotuloSituacao(historico.enquete.situacao)}</dd>
+                {/if}
             </dl>
 
-            <HistoricoMovimentos id="gs-analise-historico" movimentos={historico.movimentos} />
-
             {#if resultado}
+                {#if resultado.enquete.modalidade === 'lista_presenca'}
+                    <section aria-labelledby="gs-resultado-titulo">
+                        <h4 id="gs-resultado-titulo">Lista de presença</h4>
+                        {#if resultado.lista?.lista}
+                            <dl class="gs-relatorio-respostas">
+                                <dt>Projeto pedagógico</dt>
+                                <dd>{resultado.lista.lista.projetonome || SEM_DATA}</dd>
+                                <dt>Curso</dt>
+                                <dd>{resultado.lista.lista.cursonome || SEM_DATA}</dd>
+                                <dt>Tempo limite</dt>
+                                <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
+                                <dt>Observações do docente</dt>
+                                <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
+                            </dl>
+                        {/if}
+                        <h5>Eventos</h5>
+                        {#if (resultado.lista?.eventos ?? []).length === 0}
+                            <p class="sys-muted">Nenhum evento vinculado.</p>
+                        {:else}
+                            <ul class="gs-lista-simples">
+                                {#each resultado.lista?.eventos ?? [] as evento (evento.id)}
+                                    <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
+                                {/each}
+                            </ul>
+                        {/if}
+                        <h5>Presenças</h5>
+                        {#if (resultado.lista?.alunos ?? []).length === 0}
+                            <p class="sys-muted">Nenhum estudante.</p>
+                        {:else}
+                            <ul class="gs-lista-simples">
+                                {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
+                                    <li>
+                                        {aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                        {aluno.motivo ? ` · ${aluno.motivo}` : ''}
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
+                    </section>
+                {:else if resultado.enquete.modalidade === 'informe'}
+                    <p class="sys-muted">Informe: o resultado da análise é o parecer registrado nesta etapa.</p>
+                {:else if resultado.enquete.modalidade === 'publicacao'}
+                    <section aria-labelledby="gs-resultado-titulo">
+                        <h4 id="gs-resultado-titulo">Conteúdo publicado</h4>
+                        {#if resultado.texto}
+                            <p class="gs-relatorio-texto">{resultado.texto}</p>
+                        {/if}
+                        {#if (resultado.campos ?? []).length === 0}
+                            <p class="sys-muted">Nenhum slot preenchido.</p>
+                        {:else}
+                            <dl class="gs-relatorio-respostas">
+                                {#each resultado.campos ?? [] as campo (campo.indice)}
+                                    <dt>{campo.rotulo}</dt>
+                                    <dd>{campo.valor || SEM_DATA}</dd>
+                                {/each}
+                            </dl>
+                        {/if}
+                    </section>
+                {:else}
+                <section aria-labelledby="gs-resultado-titulo">
+                    <h4 id="gs-resultado-titulo">Resultados</h4>
+                    {#if resultado.anonima}
+                        <p class="sys-muted">Enquete anônima: as respostas não são exibidas.</p>
+                    {:else if resultado.respostas.length === 0}
+                        <p class="sys-muted">Nenhuma resposta registrada.</p>
+                    {:else}
+                        {#each resultado.respostas as resposta (resposta.id)}
+                            <article class="gs-relatorio-item">
+                                <p class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</p>
+                                <dl class="gs-relatorio-respostas">
+                                    {#each resposta.itens as item (item.ordem)}
+                                        <dt>{item.enunciado}</dt>
+                                        <dd>{item.resposta || SEM_DATA}</dd>
+                                    {/each}
+                                </dl>
+                            </article>
+                        {/each}
+                    {/if}
+                </section>
+                {/if}
+
+                <!-- Pareceres no fim do modal: primeiro o que se analisa, depois a opinião e a conclusão. -->
                 <section class="gs-parecer" aria-labelledby="gs-parecer-titulo">
                     <h4 id="gs-parecer-titulo">Pareceres</h4>
                     {#if resultado.pareceres.length === 0}
@@ -455,55 +710,132 @@
                         </div>
                     {/if}
                     {#if resultado.podeconcluir}
+                        {@const faltaParecer = parecerObrigatorio && !resultado.pareceratual}
                         <div class="gs-parecer-acoes">
                             <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
-                                disabled={!resultado.pareceratual}
-                                title={resultado.pareceratual ? undefined : 'Registre o parecer antes de concluir a análise.'}
+                                disabled={faltaParecer}
+                                title={faltaParecer ? 'Registre o parecer antes de concluir a análise.' : undefined}
                                 onclick={() => (confirmarConclusaoAberta = true)}>
                                 Concluir análise
                             </button>
-                            {#if !resultado.pareceratual}
+                            {#if faltaParecer}
                                 <p class="sys-muted">Registre o parecer desta etapa para concluir a análise.</p>
                             {/if}
                         </div>
                     {/if}
                 </section>
+            {/if}
 
-                <MapaFluxo id="gs-analise-mapa"
+        </div>
+    </dialog>
+{/if}
+
+<!-- Detalhes das modalidades com duas camadas: drawer da direita, não modal (§12).
+     Fecha só por Fechar e Esc, sem backdrop; o fluxo (mapa) e o histórico ficam aqui. -->
+{#if detalheAberto}
+    <div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-analise-drawer-titulo" tabindex="-1"
+        bind:this={painelDetalhe}>
+        <div class="sys-drawer-cabecalho">
+            <div class="sys-faixa-escura">
+                <h2 id="gs-analise-drawer-titulo">{detalheResultado?.enquete.name ?? 'Detalhes'}</h2>
+                <p class="sys-muted">Fluxo, histórico e auditoria</p>
+            </div>
+            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDrawer}>Fechar</button>
+        </div>
+        <div class="sys-drawer-corpo gs-detalhe">
+            {#if detalheCarregando}
+                <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+            {:else if detalheResultado}
+                <!-- Identificação em cards separados, como pedido para o drawer. -->
+                <div class="gs-analise-cards">
+                    <div class="sys-card">
+                        <div class="sys-card-body">
+                            <p class="gs-analise-card-rotulo">Código</p>
+                            <p class="gs-analise-card-valor">{detalheResultado.enquete.code || SEM_DATA}</p>
+                        </div>
+                    </div>
+                    <div class="sys-card">
+                        <div class="sys-card-body">
+                            <p class="gs-analise-card-rotulo">Tipo</p>
+                            <p class="gs-analise-card-valor">{nomeModalidade}</p>
+                        </div>
+                    </div>
+                    <div class="sys-card">
+                        <div class="sys-card-body">
+                            <p class="gs-analise-card-rotulo">Descrição</p>
+                            <p class="gs-analise-card-valor">{detalheResultado.enquete.description || SEM_DATA}</p>
+                        </div>
+                    </div>
+                    <div class="sys-card">
+                        <div class="sys-card-body">
+                            <p class="gs-analise-card-rotulo">Situação</p>
+                            <p class="gs-analise-card-valor">{detalheSituacao || SEM_DATA}</p>
+                        </div>
+                    </div>
+                    <div class="sys-card">
+                        <div class="sys-card-body">
+                            <p class="gs-analise-card-rotulo">Arquivada por</p>
+                            <p class="gs-analise-card-valor">{detalheResultado.enquete.arquivadapor || SEM_DATA}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <section class="gs-analise-usuarios" aria-labelledby="gs-analise-usuarios-titulo">
+                    <h3 id="gs-analise-usuarios-titulo" class="sys-card-title">Usuários</h3>
+                    <dl class="gs-relatorio-respostas">
+                        <dt>Enviado por</dt>
+                        <dd>{detalheResultado.enquete.criadopor || SEM_DATA}</dd>
+                        <dt>Enviado em</dt>
+                        <dd>{dataHora(detalheResultado.enquete.timecreated)}</dd>
+                        {#if detalheResultado.etapaatual}
+                            <dt>Etapa atual</dt>
+                            <dd>
+                                {detalheResultado.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
+                                com {detalheResultado.etapaatual.usuario || SEM_DATA}
+                            </dd>
+                        {/if}
+                    </dl>
+                </section>
+
+                <MapaFluxo id="gs-analise-drawer-mapa"
                     passos={passosDoFluxo({
-                        timecreated: resultado.enquete.timecreated,
-                        criadopor: resultado.enquete.criadopor,
-                        etapas: resultado.etapas,
-                        etapaatual: resultado.etapaatual,
+                        timecreated: detalheResultado.enquete.timecreated,
+                        criadopor: detalheResultado.enquete.criadopor,
+                        etapas: detalheResultado.etapas,
+                        etapaatual: detalheResultado.etapaatual,
                     })}
                     descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma." />
 
-                {#if resultado.enquete.modalidade === 'informe'}
-                    <p class="sys-muted">Informe: o resultado da análise é o parecer registrado nesta etapa.</p>
-                {:else}
-                <section aria-labelledby="gs-resultado-titulo">
-                    <h4 id="gs-resultado-titulo">Resultados</h4>
-                    {#if resultado.anonima}
-                        <p class="sys-muted">Enquete anônima: as respostas não são exibidas.</p>
-                    {:else if resultado.respostas.length === 0}
-                        <p class="sys-muted">Nenhuma resposta registrada.</p>
+                <section class="gs-analise-usuarios" aria-labelledby="gs-analise-participantes-titulo">
+                    <h3 id="gs-analise-participantes-titulo" class="sys-card-title">Participantes do fluxo</h3>
+                    {#if (detalheResultado.etapas ?? []).length === 0}
+                        <p class="sys-muted">Nenhuma etapa definida.</p>
                     {:else}
-                        {#each resultado.respostas as resposta (resposta.id)}
-                            <article class="gs-relatorio-item">
-                                <p class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</p>
-                                <dl class="gs-relatorio-respostas">
-                                    {#each resposta.itens as item (item.ordem)}
-                                        <dt>{item.enunciado}</dt>
-                                        <dd>{item.resposta || '—'}</dd>
-                                    {/each}
-                                </dl>
-                            </article>
-                        {/each}
+                        <ul class="gs-lista-simples">
+                            {#each detalheResultado.etapas as etapa (etapa.id)}
+                                <li>
+                                    {etapa.ordem}. {etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento'} — {etapa.usuario}
+                                    {etapa.situacao === 'concluida' ? ' (concluída)' : ''}
+                                </li>
+                            {/each}
+                        </ul>
                     {/if}
                 </section>
-                {/if}
-            {/if}
 
+                {#if detalheHistorico}
+                    <HistoricoMovimentos id="gs-analise-drawer-historico"
+                        movimentos={detalheHistorico.movimentos} />
+                {/if}
+
+                <section aria-labelledby="gs-analise-drawer-auditoria-titulo">
+                    <h3 id="gs-analise-drawer-auditoria-titulo" class="sys-card-title">Trilha de auditoria</h3>
+                    {#if detalheAuditoria.length === 0}
+                        <p class="sys-muted">Nenhum registro de auditoria.</p>
+                    {:else}
+                        <AuditoriaLista registros={detalheAuditoria} />
+                    {/if}
+                </section>
+            {/if}
         </div>
     </div>
 {/if}
@@ -511,13 +843,13 @@
 <DialogoConfirmacao
     aberto={confirmarConclusaoAberta}
     titulo="Concluir análise"
-    mensagem={`Concluir a análise de "${resultado?.enquete.name ?? ''}"? A enquete segue para a próxima etapa do fluxo e a ação será registrada no histórico de auditoria.`}
+    mensagem={`Concluir a análise de "${resultado?.enquete.name ?? ''}"? O registro segue para a próxima etapa do fluxo e a ação será registrada no histórico de auditoria.`}
     textoConfirmar="Concluir"
     aoConfirmar={concluirAnalise}
     aoCancelar={() => (confirmarConclusaoAberta = false)}
 />
 
-{#if historico && resultado && resultado.podeparecer}
+{#if modalAberto && resultado && resultado.podeparecer}
     <DialogoParecer
         aberto={dialogoParecerAberto}
         enqueteId={resultado.enquete.id}
@@ -535,10 +867,55 @@
 <ToastStack bind:this={toasts} />
 
 <style>
+    .gs-lista-simples {
+        list-style: none;
+        margin: 0 0 0.6rem;
+        padding: 0;
+        display: grid;
+        gap: 0.25rem;
+    }
     .gs-relatorio {
         display: grid;
         gap: 0.75rem;
         align-content: start;
+    }
+    .gs-modal-analise {
+        width: min(760px, calc(100vw - 2rem));
+        max-height: calc(100vh - 3rem);
+        overflow-y: auto;
+    }
+    /* O conteúdo ocupa todo o modal em todas as modalidades. O diálogo usa a altura
+       disponível e o corpo (.sys-card-body) toma o tamanho inteiro, rolando por
+       dentro — com o cabeçalho (e o Fechar) fixo no topo. */
+    .gs-modal-analise-cheia {
+        height: calc(100vh - 3rem);
+        overflow: hidden;
+    }
+    .gs-modal-analise-cheia > .sys-card-body {
+        box-sizing: border-box;
+        width: 100%;
+        height: 100%;
+        overflow-y: auto;
+    }
+    /* Cabeçalho no padrão do drawer (faixa escura + Fechar no canto), fixo no topo
+       enquanto o corpo rola. */
+    .gs-modal-analise-cheia > .sys-card-body > .sys-drawer-cabecalho {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        padding-bottom: 0.5rem;
+        background: var(--sys-superficie);
+    }
+    .gs-modal-subtitulo {
+        margin: 0.15rem 0 0;
+    }
+    .gs-relatorio-texto {
+        margin: 0;
+        padding: 0.6rem 0.75rem;
+        background: var(--sys-fundo-subtil);
+        border-left: 3px solid var(--sys-acento);
+        border-radius: var(--sys-raio);
+        white-space: pre-wrap;
     }
 
     .gs-relatorio-tabela {
@@ -580,6 +957,40 @@
         display: grid;
         gap: 0.5rem;
         justify-items: start;
+    }
+
+    .gs-analise-usuarios {
+        display: grid;
+        gap: 0.5rem;
+        justify-items: start;
+        margin-top: 0.25rem;
+    }
+
+    /* Identificação do drawer Detalhes: um card por informação. */
+    .gs-analise-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+        gap: 0.6rem;
+    }
+
+    .gs-analise-cards .sys-card-body {
+        padding: 0.7rem 0.85rem;
+        gap: 0.15rem;
+    }
+
+    .gs-analise-card-rotulo {
+        margin: 0;
+        font-size: 0.72rem;
+        font-weight: 650;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: var(--sys-muted);
+    }
+
+    .gs-analise-card-valor {
+        margin: 0;
+        color: var(--sys-texto);
+        overflow-wrap: anywhere;
     }
 
     .gs-parecer-texto {

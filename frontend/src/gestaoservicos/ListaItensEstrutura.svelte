@@ -1,6 +1,7 @@
 <script lang="ts">
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
@@ -80,6 +81,7 @@
                     <tr>
                         <th scope="col">Nome</th>
                         <th scope="col">Código</th>
+                        <th scope="col">Sigla</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
@@ -88,6 +90,7 @@
                         <tr>
                             <td>{item.name}</td>
                             <td>{item.code}</td>
+                            <td>{item.sigla || SEM_DATA}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={() => aoEditar(item)}>

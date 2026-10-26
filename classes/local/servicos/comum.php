@@ -61,6 +61,25 @@ class comum {
     }
 
     /**
+     * Decodifica uma lista de ids **sem** remover repetições, na ordem recebida.
+     *
+     * `ids_array()` deduplica porque a maioria das colunas JSON é um conjunto de
+     * escolhas do multiselect. Na publicação, porém, a lista é pareada por índice
+     * com as demais listas (uma linha da frase por posição): duas linhas podem
+     * citar o mesmo cargo ou a mesma unidade, então a posição — não o valor — é a
+     * chave. Usar `ids_array()` ali apagaria a segunda linha ou desalinharia o
+     * pareamento.
+     *
+     * @param mixed $valor array ou JSON de ids
+     * @return int[] ids válidos, na ordem original, com repetições
+     */
+    public static function ids_lista($valor): array {
+        $ids = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
+        $ids = array_map('intval', is_array($ids) ? $ids : []);
+        return array_values(array_filter($ids, static fn(int $id): bool => $id > 0));
+    }
+
+    /**
      * Normaliza uma lista de ids para JSON, no mesmo critério de `ids_array()`.
      *
      * @param mixed $lista
@@ -68,6 +87,47 @@ class comum {
      */
     public static function ids_json($lista): string {
         return (string) json_encode(self::ids_array($lista));
+    }
+
+    /**
+     * Remove um id das listas JSON de uma coluna, preservando os demais.
+     *
+     * Era o mesmo laço copiado em cada serviço que faz cascata: decodifica a
+     * lista, filtra o id excluído, reencoda e só grava quando algo mudou. A
+     * implementação única evita que uma cascata esqueça a ordenação/timemodified
+     * ou grave a coluna sem necessidade.
+     *
+     * @param string $tabela tabela dona da coluna
+     * @param string $campo coluna com a lista JSON de ids
+     * @param int $id id a remover (<= 0 não altera nada)
+     * @param int $userid quem executa a cascata; > 0 grava timemodified/usermodified
+     * @return int total de registros alterados
+     */
+    public static function remover_id_json(string $tabela, string $campo, int $id, int $userid = 0): int {
+        global $DB;
+        if ($id <= 0) {
+            return 0;
+        }
+        $alterados = 0;
+        foreach ($DB->get_records($tabela, null, 'id', 'id, ' . $campo) as $registro) {
+            $ids = self::ids_array($registro->{$campo});
+            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $id));
+            if (count($novos) === count($ids)) {
+                continue;
+            }
+            if ($userid > 0) {
+                $DB->update_record($tabela, (object) [
+                    'id' => (int) $registro->id,
+                    $campo => json_encode($novos),
+                    'timemodified' => time(),
+                    'usermodified' => $userid,
+                ]);
+            } else {
+                $DB->set_field($tabela, $campo, json_encode($novos), ['id' => $registro->id]);
+            }
+            $alterados++;
+        }
+        return $alterados;
     }
 
     /**
@@ -83,6 +143,20 @@ class comum {
         if ($duplicado && (int) $duplicado->id !== $id) {
             throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
         }
+    }
+
+    /**
+     * Normaliza a sigla de um cadastro: opcional, no máximo 8 caracteres.
+     *
+     * @param mixed $valor
+     * @return string
+     */
+    public static function sigla($valor): string {
+        $sigla = trim((string) $valor);
+        if (\core_text::strlen($sigla) > 8) {
+            throw new \moodle_exception('erro_sigla', 'local_gestaoacademica');
+        }
+        return $sigla;
     }
 
     /**

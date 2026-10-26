@@ -182,12 +182,48 @@ class enquetes {
             $DB->delete_records('local_gestaoacademica_resposta', ['enqueteid' => $id]);
             $DB->delete_records('local_gestaoacademica_parecer', ['enqueteid' => $id]);
             $DB->delete_records(tarefas::TABELA_ETAPA, ['enqueteid' => $id]);
+            // Publicação e lista de presença guardam o conteúdo em tabela própria, além
+            // do fluxo: a exclusão genérica precisa limpar a satélite da modalidade,
+            // senão o post/lista fica órfão (§16).
+            self::excluir_satelite(
+                (string) $DB->get_field(self::TABELA_ENQUETE, 'modalidade', ['id' => $id]),
+                $id
+            );
         }
         if ($entidade === 'tipo') {
             $DB->delete_records(tarefas::TABELA_TAREFA, ['tipoid' => $id]);
         }
         $DB->delete_records($tabela, ['id' => $id]);
         $transacao->allow_commit();
+    }
+
+    /**
+     * Exclui a tabela satélite da modalidade do registro.
+     *
+     * Cada modalidade guarda o conteúdo em tabela própria: a publicação no post
+     * (`_publicacao_post`) e a lista de presença na lista, nos eventos e nos alunos.
+     * A rotina é idempotente, então as exclusões por modalidade
+     * (`publicacoes::excluir()` e `listas_presenca::excluir_lista()`) podem limpar
+     * antes sem conflito.
+     *
+     * @param string $modalidade modalidade gravada em `_enquete.modalidade`
+     * @param int $id id do registro em `_enquete`
+     */
+    private static function excluir_satelite(string $modalidade, int $id): void {
+        global $DB;
+        if ($modalidade === publicacoes::MODALIDADE) {
+            $DB->delete_records(publicacoes::TABELA_POST, ['publicacaoid' => $id]);
+            return;
+        }
+        if ($modalidade !== listas_presenca::MODALIDADE) {
+            return;
+        }
+        $listas = $DB->get_fieldset_select(listas_presenca::TABELA_LISTA, 'id', 'enqueteid = ?', [$id]);
+        foreach ($listas as $listaid) {
+            $DB->delete_records(listas_presenca::TABELA_ALUNO, ['listaid' => (int) $listaid]);
+            $DB->delete_records(listas_presenca::TABELA_EVENTO, ['listaid' => (int) $listaid]);
+        }
+        $DB->delete_records(listas_presenca::TABELA_LISTA, ['enqueteid' => $id]);
     }
 
     /**

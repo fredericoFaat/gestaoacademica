@@ -1,13 +1,13 @@
 <script lang="ts">
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
-    import type { EntidadeProjeto, ProjetoPedagogico, RegistroProjeto } from './types';
+    import type { ProjetoPedagogico, RegistroProjeto } from './types';
 
     let {
         config,
-        entidade,
         versao = 0,
         aoEditar,
         aoErro,
@@ -15,10 +15,8 @@
         aoDetalhar,
     }: {
         config: ConfigApp;
-        entidade: EntidadeProjeto;
         versao?: number;
-        /** A etapa de destino pode diferir da entidade do registro (vínculos editam o projeto). */
-        aoEditar: (registro: RegistroProjeto, etapa?: EntidadeProjeto) => void;
+        aoEditar: (registro: RegistroProjeto) => void;
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
         aoDetalhar: (registro: RegistroProjeto, gatilho: HTMLElement) => void;
@@ -29,7 +27,7 @@
     let paraExcluir = $state<ProjetoPedagogico | null>(null);
     let geracao = 0;
 
-    /** Carrega os projetos com os nomes dos currículos e perfis de egresso. */
+    /** Carrega os projetos pedagógicos cadastrados. */
     async function carregar(): Promise<void> {
         const minha = ++geracao;
         carregando = true;
@@ -45,7 +43,7 @@
         }
     }
 
-    /** Exclui o projeto depois da confirmação; os cursos são limpos no serviço. */
+    /** Exclui o projeto depois da confirmação; os vínculos dos cursos saem no serviço. */
     async function excluir(): Promise<void> {
         const alvo = paraExcluir;
         paraExcluir = null;
@@ -55,8 +53,9 @@
             aoErro(r.error);
             return;
         }
+        // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
+        // pelo $effect: chamar carregar() aqui repetiria a requisição.
         aoSucesso('Projeto pedagógico excluído.');
-        await carregar();
     }
 
     $effect(() => {
@@ -77,8 +76,7 @@
                     <tr>
                         <th scope="col">Nome</th>
                         <th scope="col">Código</th>
-                        <th scope="col">Currículos</th>
-                        <th scope="col">Perfis de egresso</th>
+                        <th scope="col">Descrição</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
@@ -87,24 +85,20 @@
                         <tr>
                             <td>{projeto.name}</td>
                             <td>{projeto.code}</td>
-                            <td>{projeto.curriculos.length > 0 ? projeto.curriculos.join(', ') : '—'}</td>
-                            <td>{projeto.perfis.length > 0 ? projeto.perfis.join(', ') : '—'}</td>
+                            <td>{projeto.description || SEM_DATA}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
-                                    onclick={() => aoEditar(projeto, entidade === 'projeto_vinculo'
-                                        ? 'projeto_vinculo' : 'projeto')}>
+                                    onclick={() => aoEditar(projeto)}>
                                     Editar<span class="sr-only"> {projeto.name}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                     onclick={(e) => aoDetalhar(projeto, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {projeto.name}</span>
                                 </button>
-                                {#if entidade === 'projeto'}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
-                                        onclick={() => (paraExcluir = projeto)}>
-                                        Excluir<span class="sr-only"> {projeto.name}</span>
-                                    </button>
-                                {/if}
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    onclick={() => (paraExcluir = projeto)}>
+                                    Excluir<span class="sr-only"> {projeto.name}</span>
+                                </button>
                             </td>
                         </tr>
                     {/each}
@@ -118,7 +112,7 @@
     aberto={paraExcluir !== null}
     titulo="Excluir projeto pedagógico"
     mensagem={paraExcluir
-        ? `Excluir "${paraExcluir.name}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
+        ? `Excluir "${paraExcluir.name}"? Os vínculos dos cursos que usam este projeto também são apagados. A ação será registrada no histórico de auditoria e não pode ser desfeita.`
         : ''}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

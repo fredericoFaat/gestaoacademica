@@ -1,0 +1,129 @@
+<script lang="ts">
+    import { untrack } from 'svelte';
+    import { operationApi } from '../lib/api';
+    import type { ConfigApp } from '../lib/mount';
+    import { SEM_DATA, dataHora } from '../lib/datas';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { DadosDetalhe, ListaPresencaResumo } from './types';
+
+    let {
+        config,
+        versao = 0,
+        aoErro,
+        aoSucesso,
+        aoDetalhar,
+    }: {
+        config: ConfigApp;
+        versao?: number;
+        aoErro: (mensagem: string) => void;
+        aoSucesso: (mensagem: string) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
+    } = $props();
+
+    let listas = $state<ListaPresencaResumo[]>([]);
+    let carregando = $state(true);
+    let paraExcluir = $state<ListaPresencaResumo | null>(null);
+
+    async function carregar(): Promise<void> {
+        carregando = true;
+        const r = await operationApi<{ listas: ListaPresencaResumo[] }>(
+            config.apiUrl, config.sesskey, 'lista_presenca_listar',
+        );
+        carregando = false;
+        if (r.ok) {
+            listas = r.listas;
+        } else {
+            aoErro(r.error);
+        }
+    }
+
+    $effect(() => {
+        void versao;
+        untrack(carregar);
+    });
+
+    async function excluir(): Promise<void> {
+        if (!paraExcluir) return;
+        const alvo = paraExcluir;
+        paraExcluir = null;
+        const r = await operationApi(config.apiUrl, config.sesskey, 'lista_presenca_excluir', {
+            entidade: 'lista',
+            id: alvo.enqueteid,
+        });
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        aoSucesso('Lista de presença excluída.');
+    }
+</script>
+
+<div aria-busy={carregando}>
+    {#if carregando}
+        <p class="sys-muted" role="status">Carregando…</p>
+    {:else if listas.length === 0}
+        <p class="sys-vazio">Nenhuma lista de presença encaminhada.</p>
+    {:else}
+        <div class="overflow-x-auto">
+            <table class="sys-table" aria-label="Cadastrados: Lista de presença">
+                <thead>
+                    <tr>
+                        <th scope="col">Código</th>
+                        <th scope="col">Nome</th>
+                        <th scope="col">Projeto</th>
+                        <th scope="col">Curso</th>
+                        <th scope="col">Estudantes</th>
+                        <th scope="col">Situação</th>
+                        <th scope="col">Etapa atual</th>
+                        <th scope="col">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each listas as lista (lista.enqueteid)}
+                        <tr>
+                            <td>{lista.code}</td>
+                            <td>{lista.name}</td>
+                            <td>{lista.projetonome || SEM_DATA}</td>
+                            <td>{lista.cursonome || SEM_DATA}</td>
+                            <td>{lista.estudantes}</td>
+                            <td>
+                                <span class={lista.arquivado ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
+                                    {lista.arquivado ? 'Arquivada' : 'Em andamento'}
+                                </span>
+                                <div class="sys-muted">Enviada em {dataHora(lista.timecreated)}</div>
+                            </td>
+                            <td>
+                                {#if lista.etapaatual}
+                                    {lista.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
+                                    com {lista.etapaatual.usuario}
+                                {:else}
+                                    Fluxo concluído
+                                {/if}
+                            </td>
+                            <td class="gs-acoes">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    onclick={(e) => aoDetalhar(
+                                        { listapresenca: 'lista', registro: lista }, e.currentTarget as HTMLElement)}>
+                                    Detalhes<span class="sr-only"> {lista.name}</span>
+                                </button>
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    onclick={() => (paraExcluir = lista)}>
+                                    Excluir<span class="sr-only"> {lista.name}</span>
+                                </button>
+                            </td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+        </div>
+    {/if}
+</div>
+
+<DialogoConfirmacao
+    aberto={paraExcluir !== null}
+    titulo="Excluir lista de presença"
+    mensagem={`Excluir a lista "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    textoConfirmar="Excluir"
+    aoConfirmar={excluir}
+    aoCancelar={() => (paraExcluir = null)}
+/>

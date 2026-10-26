@@ -1,6 +1,7 @@
 <script lang="ts">
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
@@ -84,8 +85,8 @@
                     {#each vinculos as v (v.id)}
                         <tr>
                             <td>{v.usuario}</td>
-                            <td>{v.cargos.join(', ') || '—'}</td>
-                            <td>{v.setores.join(', ') || '—'}</td>
+                            <td>{v.cargos.join(', ') || SEM_DATA}</td>
+                            <td>{v.setores.join(', ') || SEM_DATA}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={() => aoEditar(v)}>

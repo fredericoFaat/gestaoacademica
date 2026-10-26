@@ -4,12 +4,7 @@
     import { aprisionarFoco } from '../lib/foco';
     import type { ConfigApp } from '../lib/mount';
     import ToastStack from '../gestaoservicos/ToastStack.svelte';
-    import CompetenciasForm from './CompetenciasForm.svelte';
-    import ListaCompetencias from './ListaCompetencias.svelte';
-    import DetalheCompetencia from './DetalheCompetencia.svelte';
-    import FuncoesForm from './FuncoesForm.svelte';
-    import ListaFuncoes from './ListaFuncoes.svelte';
-    import DetalheFuncao from './DetalheFuncao.svelte';
+    import UploadMassa from '../gestaoservicos/UploadMassa.svelte';
     import UnidadesForm from './UnidadesForm.svelte';
     import ListaUnidades from './ListaUnidades.svelte';
     import DetalheUnidade from './DetalheUnidade.svelte';
@@ -19,20 +14,19 @@
     import ProjetosForm from './ProjetosForm.svelte';
     import ListaProjetos from './ListaProjetos.svelte';
     import DetalheProjeto from './DetalheProjeto.svelte';
+    import DesignUnidades from './DesignUnidades.svelte';
+    import ArquivoUnidades from './ArquivoUnidades.svelte';
+    import DesignCurriculo from './DesignCurriculo.svelte';
     import CursosForm from './CursosForm.svelte';
     import ListaCursos from './ListaCursos.svelte';
     import DetalheCurso from './DetalheCurso.svelte';
     import type {
-        EntidadeCompetencia,
         EntidadeCurriculo,
         EntidadeCursoAcademico,
-        EntidadeFuncao,
         EntidadeProjeto,
         EntidadeUnidade,
-        RegistroCompetencia,
         RegistroCurriculo,
         RegistroCursoAcademico,
-        RegistroFuncao,
         RegistroPedagogico,
         RegistroProjeto,
         RegistroUnidade,
@@ -40,17 +34,17 @@
 
     let { config }: { config: ConfigApp } = $props();
 
-    type Fluxo = 'competencias' | 'funcoes' | 'unidades' | 'curriculos' | 'projetos' | 'cursos';
-    type Secao = 'novo' | 'cadastrados';
-    type Etapa = EntidadeCompetencia | EntidadeFuncao | EntidadeUnidade | EntidadeCurriculo
+    type Fluxo = 'unidades' | 'curriculos' | 'cursos';
+    type Secao = 'novo' | 'cadastrados' | 'upload' | 'design' | 'arquivo';
+    type Etapa = EntidadeUnidade | EntidadeCurriculo
         | EntidadeProjeto | EntidadeCursoAcademico;
     type Passo = { valor: Etapa; rotulo: string };
 
     let drawerAberto = $state(false);
     let secaoAtiva = $state<Secao>('novo');
     // Cada atalho abre o seu fluxo na primeira etapa.
-    let fluxo = $state<Fluxo>('competencias');
-    let etapa = $state<Etapa>('tipo');
+    let fluxo = $state<Fluxo>('unidades');
+    let etapa = $state<Etapa>('tipo_uc');
     let editando = $state<RegistroPedagogico | null>(null);
     // Contador de mudanças: cada salvar ou excluir recarrega a lista.
     let versao = $state(0);
@@ -61,20 +55,12 @@
     // Detalhe somente leitura elevado ao App, independente do drawer (§12).
     let detalhe = $state<{ registro: RegistroPedagogico; gatilho: HTMLElement | null } | null>(null);
 
-    const PASSOS_COMPETENCIAS: Passo[] = [
-        { valor: 'tipo', rotulo: 'Tipo de competência' },
-        { valor: 'competencia', rotulo: 'Competência' },
-        { valor: 'perfil', rotulo: 'Perfil' },
-    ];
-    const PASSOS_FUNCOES: Passo[] = [
-        { valor: 'funcao', rotulo: 'Função operacional' },
-        { valor: 'contexto', rotulo: 'Contexto de emprego' },
-    ];
     const PASSOS_UNIDADES: Passo[] = [
         { valor: 'tipo_uc', rotulo: 'Tipo de unidade curricular' },
         { valor: 'unidade', rotulo: 'Unidade curricular' },
         { valor: 'ementa', rotulo: 'Ementa' },
-        { valor: 'elemento', rotulo: 'Elemento curricular' },
+        { valor: 'tipo_conteudo', rotulo: 'Tipo de conteúdo de aprendizagem' },
+        { valor: 'elemento', rotulo: 'Conteúdo de aprendizagem' },
     ];
     const PASSOS_CURRICULOS: Passo[] = [
         { valor: 'modulo', rotulo: 'Tipo de módulo' },
@@ -85,37 +71,56 @@
         { valor: 'avaliacao_tipo', rotulo: 'Tipo de avaliação' },
         { valor: 'avaliacao', rotulo: 'Avaliação' },
     ];
-    const PASSOS_PROJETOS: Passo[] = [
-        { valor: 'projeto', rotulo: 'Projeto pedagógico' },
-        { valor: 'projeto_vinculo', rotulo: 'Vínculos' },
-    ];
+    // Rótulos do fluxo de unidades: mapas em vez de cadeia de ternários, como nos
+    // demais fluxos. O título muda por etapa e por seção (Novo x Cadastrados).
+    const CADASTRADOS_UNIDADES: Record<EntidadeUnidade, string> = {
+        tipo_uc: 'Tipos de unidade curricular cadastrados',
+        unidade: 'Unidades curriculares cadastradas',
+        ementa: 'Ementas cadastradas',
+        tipo_conteudo: 'Tipos de conteúdo de aprendizagem cadastrados',
+        elemento: 'Conteúdos de aprendizagem cadastrados',
+    };
+    const NOVO_UNIDADES: Record<EntidadeUnidade, string> = {
+        tipo_uc: 'Novo tipo de unidade curricular',
+        unidade: 'Nova unidade curricular',
+        ementa: 'Nova ementa',
+        tipo_conteudo: 'Novo tipo de conteúdo de aprendizagem',
+        elemento: 'Novo conteúdo de aprendizagem',
+    };
     const PASSOS_CURSOS: Passo[] = [
         { valor: 'curso_tipo', rotulo: 'Tipo de curso' },
-        { valor: 'curso', rotulo: 'Curso acadêmico' },
-        { valor: 'curso_vinculo', rotulo: 'Vínculos' },
+        { valor: 'curso', rotulo: 'Curso' },
+        { valor: 'projeto', rotulo: 'Projeto pedagógico' },
+        { valor: 'curso_vinculo', rotulo: 'Vínculo' },
     ];
     let passos = $derived(
         fluxo === 'curriculos' ? PASSOS_CURRICULOS
-            : fluxo === 'projetos' ? PASSOS_PROJETOS
-                : fluxo === 'cursos' ? PASSOS_CURSOS
-                    : fluxo === 'unidades' ? PASSOS_UNIDADES
-                        : fluxo === 'funcoes' ? PASSOS_FUNCOES : PASSOS_COMPETENCIAS,
+            : fluxo === 'cursos' ? PASSOS_CURSOS : PASSOS_UNIDADES,
     );
     let indice = $derived(passos.findIndex((passo) => passo.valor === etapa));
     let titulo = $derived.by(() => {
-        if (fluxo === 'projetos') {
-            if (secaoAtiva === 'cadastrados') {
-                return etapa === 'projeto'
-                    ? 'Cadastrados: projeto pedagógico' : 'Cadastrados: vínculos do projeto pedagógico';
-            }
-            return etapa === 'projeto'
-                ? 'Novo projeto pedagógico de curso' : 'Novos vínculos do projeto pedagógico';
+        if (secaoAtiva === 'upload') {
+            return 'Upload em massa: unidade curricular';
+        }
+        // A seção Design tem etapas próprias: o título não pode seguir a etapa
+        // do formulário, que fica escondida nesse modo.
+        if (secaoAtiva === 'arquivo') {
+            return 'Arquivo: unidade curricular';
+        }
+        if (secaoAtiva === 'design') {
+            const nomes: Record<Fluxo, string> = {
+                unidades: 'unidade curricular',
+                curriculos: 'currículo',
+                cursos: 'cursos e projetos pedagógicos',
+            };
+            return `Design: ${nomes[fluxo]}`;
         }
         if (fluxo === 'cursos') {
             const nomes: Record<EntidadeCursoAcademico, string> = {
                 curso_tipo: 'tipo de curso acadêmico',
                 curso: 'curso acadêmico',
-                curso_vinculo: 'vínculos do curso acadêmico',
+                projeto: 'projeto pedagógico de curso',
+                curso_vinculo: 'vínculo do curso acadêmico',
             };
             const nome = nomes[etapa as EntidadeCursoAcademico] ?? '';
             return secaoAtiva === 'cadastrados' ? `Cadastrados: ${nome}` : `Novo: ${nome}`;
@@ -137,28 +142,11 @@
             }
             return plural ? `Novo ${nome}` : `Novo: ${nome}`;
         }
+        const chave = etapa as EntidadeUnidade;
         if (secaoAtiva === 'cadastrados') {
-            if (fluxo === 'funcoes') {
-                return etapa === 'contexto' ? 'Contextos de emprego cadastrados' : 'Funções operacionais cadastradas';
-            }
-            if (fluxo === 'unidades') {
-                return etapa === 'tipo_uc' ? 'Tipos de unidade curricular cadastrados'
-                    : etapa === 'unidade' ? 'Unidades curriculares cadastradas'
-                        : etapa === 'ementa' ? 'Ementas cadastradas' : 'Elementos curriculares cadastrados';
-            }
-            return etapa === 'tipo' ? 'Tipos de competência cadastrados'
-                : etapa === 'perfil' ? 'Perfis cadastrados' : 'Competências cadastradas';
+            return CADASTRADOS_UNIDADES[chave] ?? '';
         }
-        if (fluxo === 'funcoes') {
-            return etapa === 'contexto' ? 'Novo contexto de emprego' : 'Nova função operacional';
-        }
-        if (fluxo === 'unidades') {
-            return etapa === 'tipo_uc' ? 'Novo tipo de unidade curricular'
-                : etapa === 'unidade' ? 'Nova unidade curricular'
-                    : etapa === 'ementa' ? 'Nova ementa' : 'Novo elemento curricular';
-        }
-        return etapa === 'tipo' ? 'Novo tipo de competência'
-            : etapa === 'perfil' ? 'Novo perfil' : 'Nova competência';
+        return NOVO_UNIDADES[chave] ?? '';
     });
 
     /** Abre o drawer no fluxo escolhido e move o foco para o painel. */
@@ -166,11 +154,8 @@
         gatilho = evento.currentTarget as HTMLElement;
         fluxo = fluxoEscolhido;
         secaoAtiva = 'novo';
-        etapa = fluxoEscolhido === 'funcoes' ? 'funcao'
-            : fluxoEscolhido === 'unidades' ? 'tipo_uc'
-                : fluxoEscolhido === 'curriculos' ? 'modulo'
-                    : fluxoEscolhido === 'projetos' ? 'projeto'
-                        : fluxoEscolhido === 'cursos' ? 'curso_tipo' : 'tipo';
+        etapa = fluxoEscolhido === 'unidades' ? 'tipo_uc'
+            : fluxoEscolhido === 'curriculos' ? 'modulo' : 'curso_tipo';
         editando = null;
         drawerAberto = true;
         await tick();
@@ -206,21 +191,18 @@
         registro: RegistroPedagogico,
         etapaDestino?: EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico,
     ): void {
-        if (registro.entidade === 'funcao' || registro.entidade === 'contexto') {
-            fluxo = 'funcoes';
-        } else if (registro.entidade === 'tipo_uc' || registro.entidade === 'unidade'
-            || registro.entidade === 'ementa' || registro.entidade === 'elemento') {
+        if (registro.entidade === 'tipo_uc' || registro.entidade === 'unidade'
+            || registro.entidade === 'ementa' || registro.entidade === 'tipo_conteudo'
+            || registro.entidade === 'elemento') {
             fluxo = 'unidades';
         } else if (registro.entidade === 'modulo' || registro.entidade === 'periodo'
             || registro.entidade === 'curriculo' || registro.entidade === 'vinculo'
             || registro.entidade === 'avaliacao_tipo' || registro.entidade === 'avaliacao') {
             fluxo = 'curriculos';
         } else if (registro.entidade === 'projeto') {
-            fluxo = 'projetos';
-        } else if (registro.entidade === 'curso_tipo' || registro.entidade === 'curso') {
             fluxo = 'cursos';
         } else {
-            fluxo = 'competencias';
+            fluxo = 'cursos';
         }
         etapa = etapaDestino ?? registro.entidade;
         editando = registro;
@@ -252,7 +234,7 @@
     }
 
     /**
-     * Abre, a partir do detalhe da ementa, o detalhe de um elemento curricular.
+     * Abre, a partir do detalhe da ementa, o detalhe de um conteúdo de aprendizagem.
      * O foco de retorno continua sendo o gatilho que abriu a ementa.
      */
     async function abrirElemento(id: number): Promise<void> {
@@ -298,22 +280,6 @@
 <div class="gs-app">
     <div class="sys-card-atalho gs-atalhos">
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-            onclick={(evento) => abrir(evento, 'competencias')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
-                <path d="m9 12 2 2 4-4" />
-            </svg>
-            <span>Novas competências e perfis</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-            onclick={(evento) => abrir(evento, 'funcoes')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-                <rect width="20" height="14" x="2" y="6" rx="2" />
-            </svg>
-            <span>Novas funções e contextos</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
             onclick={(evento) => abrir(evento, 'unidades')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M12 7v14" />
@@ -330,15 +296,6 @@
             <span>Novo currículo</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-            onclick={(evento) => abrir(evento, 'projetos')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
-                <path d="M14 2v5a1 1 0 0 0 1 1h5" />
-                <path d="m9 15 2 2 4-4" />
-            </svg>
-            <span>Novo projeto pedagógico</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
             onclick={(evento) => abrir(evento, 'cursos')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M14 21v-3a2 2 0 0 0-4 0v3" />
@@ -348,7 +305,7 @@
                 <path d="M6 4.933V21" />
                 <circle cx="12" cy="9" r="2" />
             </svg>
-            <span>Novo curso acadêmico</span>
+            <span>Novos cursos e projetos pedagógicos</span>
         </button>
     </div>
 </div>
@@ -357,7 +314,8 @@
 
 {#if drawerAberto}
     <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
-    <div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-ped-drawer-titulo"
+    <div class="sys-drawer" class:gs-drawer-design={secaoAtiva === 'design'}
+        role="dialog" aria-modal="true" aria-labelledby="gs-ped-drawer-titulo"
         tabindex="-1" bind:this={painel}>
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
@@ -384,59 +342,114 @@
                         <path d="M8 5h13" /><path d="M8 12h13" /><path d="M8 19h13" />
                     </svg>
                 </button>
+                {#if fluxo === 'unidades'}
+                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        class:gs-menu-ativo={secaoAtiva === 'upload'} aria-label="Upload em massa"
+                        data-dica="Upload em massa"
+                        aria-current={secaoAtiva === 'upload' ? 'page' : undefined}
+                        onclick={() => (secaoAtiva = 'upload')}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M12 3v12" /><path d="m17 8-5-5-5 5" />
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        </svg>
+                    </button>
+                {/if}
+                <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={secaoAtiva === 'design'} aria-label="Design"
+                    data-dica="Design" aria-current={secaoAtiva === 'design' ? 'page' : undefined}
+                    onclick={() => (secaoAtiva = 'design')}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z" />
+                        <path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18" />
+                        <path d="m2.3 2.3 7.286 7.286" />
+                        <circle cx="11" cy="11" r="2" />
+                    </svg>
+                </button>
+                {#if fluxo === 'unidades'}
+                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        class:gs-menu-ativo={secaoAtiva === 'arquivo'} aria-label="Arquivo"
+                        data-dica="Arquivo" aria-current={secaoAtiva === 'arquivo' ? 'page' : undefined}
+                        onclick={() => (secaoAtiva = 'arquivo')}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <rect width="20" height="5" x="2" y="3" rx="1" />
+                            <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+                            <path d="M10 12h4" />
+                        </svg>
+                    </button>
+                {/if}
             </nav>
 
             <div class="gs-conteudo">
-                <div class="gs-passos">
-                    <ul class="sys-steps gs-steps gs-tipos" aria-label="Etapas do cadastro">
-                        {#each passos as passo, i (passo.valor)}
-                            <li class="sys-step" class:sys-step-primary={i <= indice}>
-                                <button type="button" class="gs-step-btn"
-                                    aria-current={etapa === passo.valor ? 'step' : undefined}
-                                    onclick={() => irPara(passo.valor)}>
-                                    {passo.rotulo}
+                {#if secaoAtiva !== 'design' && secaoAtiva !== 'arquivo'}
+                    <div class="gs-passos">
+                        <ul class="sys-steps gs-steps gs-tipos" aria-label="Etapas do cadastro">
+                            {#each passos as passo, i (passo.valor)}
+                                <li class="sys-step" class:sys-step-primary={i <= indice}>
+                                    <button type="button" class="gs-step-btn"
+                                        aria-current={etapa === passo.valor ? 'step' : undefined}
+                                        onclick={() => irPara(passo.valor)}>
+                                        {passo.rotulo}
+                                    </button>
+                                </li>
+                            {/each}
+                        </ul>
+
+                        <div class="gs-nav-passos">
+                            {#if indice > 0}
+                                <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
+                            {/if}
+                            {#if indice >= 0 && indice < passos.length - 1}
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary" onclick={proximo}>
+                                    Próximo
                                 </button>
-                            </li>
-                        {/each}
-                    </ul>
-
-                    <div class="gs-nav-passos">
-                        {#if indice > 0}
-                            <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
-                        {/if}
-                        {#if indice >= 0 && indice < passos.length - 1}
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-primary" onclick={proximo}>
-                                Próximo
-                            </button>
-                        {/if}
+                            {/if}
+                        </div>
                     </div>
-                </div>
+                {/if}
 
-                {#if secaoAtiva === 'novo'}
+                {#if secaoAtiva === 'design'}
+                    {#if fluxo === 'unidades'}
+                        <DesignUnidades {config} aoSalvo={salvo} />
+                    {:else if fluxo === 'curriculos'}
+                        <DesignCurriculo {config} aoSalvo={salvo} />
+                    {:else}
+                        <p class="sys-vazio">Em construção</p>
+                    {/if}
+                {:else if secaoAtiva === 'arquivo'}
+                    {#if fluxo === 'unidades'}
+                        <ArquivoUnidades {config} aoSalvo={salvo} />
+                    {:else}
+                        <p class="sys-vazio">Em construção</p>
+                    {/if}
+                {:else if secaoAtiva === 'upload'}
+                    {#if fluxo === 'unidades'}
+                        <p class="sys-muted">
+                            Envie um arquivo CSV com as linhas da etapa escolhida. O código das cinco
+                            etapas é gerado pelo sistema: a coluna <code>codigo</code> é só referência.
+                            Importe na ordem do currículo — tipo, unidade, ementa, tipo de conteúdo e elemento.
+                        </p>
+                        <UploadMassa {config} entidade={etapa as EntidadeUnidade} aoImportado={salvo} />
+                    {:else}
+                        <p class="sys-vazio">Em construção</p>
+                    {/if}
+                {:else if secaoAtiva === 'novo'}
                     {#key `${fluxo}-${etapa}-${editando?.id ?? 0}`}
                         {#if fluxo === 'curriculos'}
                             <CurriculosForm {config} entidade={etapa as EntidadeCurriculo}
                                 registro={editando as RegistroCurriculo | null}
                                 aoSalvo={salvo} aoCancelar={cancelarEdicao} />
-                        {:else if fluxo === 'projetos'}
-                            <ProjetosForm {config} entidade={etapa as EntidadeProjeto}
-                                registro={editando as RegistroProjeto | null}
-                                aoSalvo={salvo} aoCancelar={cancelarEdicao} />
                         {:else if fluxo === 'cursos'}
-                            <CursosForm {config} entidade={etapa as EntidadeCursoAcademico}
-                                registro={editando as RegistroCursoAcademico | null}
-                                aoSalvo={salvo} aoCancelar={cancelarEdicao} />
-                        {:else if fluxo === 'funcoes'}
-                            <FuncoesForm {config} entidade={etapa as EntidadeFuncao}
-                                registro={editando as RegistroFuncao | null}
-                                aoSalvo={salvo} aoCancelar={cancelarEdicao} />
-                        {:else if fluxo === 'unidades'}
+                            {#if etapa === 'projeto'}
+                                <ProjetosForm {config} registro={editando as RegistroProjeto | null}
+                                    aoSalvo={salvo} aoCancelar={cancelarEdicao} />
+                            {:else}
+                                <CursosForm {config} entidade={etapa as EntidadeCursoAcademico}
+                                    registro={editando as RegistroCursoAcademico | null}
+                                    aoSalvo={salvo} aoCancelar={cancelarEdicao} />
+                            {/if}
+                        {:else}
                             <UnidadesForm {config} entidade={etapa as EntidadeUnidade}
                                 registro={editando as RegistroUnidade | null}
-                                aoSalvo={salvo} aoCancelar={cancelarEdicao} />
-                        {:else}
-                            <CompetenciasForm {config} entidade={etapa as EntidadeCompetencia}
-                                registro={editando as RegistroCompetencia | null}
                                 aoSalvo={salvo} aoCancelar={cancelarEdicao} />
                         {/if}
                     {/key}
@@ -444,20 +457,16 @@
                     {#if fluxo === 'curriculos'}
                         <ListaCurriculos {config} entidade={etapa as EntidadeCurriculo} versao={versao}
                             aoEditar={editar} aoErro={erro} aoSucesso={sucesso} aoDetalhar={abrirDetalhe} />
-                    {:else if fluxo === 'projetos'}
-                        <ListaProjetos {config} entidade={etapa as EntidadeProjeto} versao={versao}
-                            aoEditar={editar} aoErro={erro} aoSucesso={sucesso} aoDetalhar={abrirDetalhe} />
                     {:else if fluxo === 'cursos'}
-                        <ListaCursos {config} entidade={etapa as EntidadeCursoAcademico} versao={versao}
-                            aoEditar={editar} aoErro={erro} aoSucesso={sucesso} aoDetalhar={abrirDetalhe} />
-                    {:else if fluxo === 'funcoes'}
-                        <ListaFuncoes {config} entidade={etapa as EntidadeFuncao} versao={versao}
-                            aoEditar={editar} aoErro={erro} aoSucesso={sucesso} aoDetalhar={abrirDetalhe} />
-                    {:else if fluxo === 'unidades'}
-                        <ListaUnidades {config} entidade={etapa as EntidadeUnidade} versao={versao}
-                            aoEditar={editar} aoErro={erro} aoSucesso={sucesso} aoDetalhar={abrirDetalhe} />
+                        {#if etapa === 'projeto'}
+                            <ListaProjetos {config} versao={versao}
+                                aoEditar={editar} aoErro={erro} aoSucesso={sucesso} aoDetalhar={abrirDetalhe} />
+                        {:else}
+                            <ListaCursos {config} entidade={etapa as EntidadeCursoAcademico} versao={versao}
+                                aoEditar={editar} aoErro={erro} aoSucesso={sucesso} aoDetalhar={abrirDetalhe} />
+                        {/if}
                     {:else}
-                        <ListaCompetencias {config} entidade={etapa as EntidadeCompetencia} versao={versao}
+                        <ListaUnidades {config} entidade={etapa as EntidadeUnidade} versao={versao}
                             aoEditar={editar} aoErro={erro} aoSucesso={sucesso} aoDetalhar={abrirDetalhe} />
                     {/if}
                 {/if}
@@ -469,19 +478,17 @@
 {#if detalhe}
     {#if detalhe.registro.entidade === 'projeto'}
         <DetalheProjeto registro={detalhe.registro} aoFechar={fecharDetalhe} />
-    {:else if detalhe.registro.entidade === 'curso_tipo' || detalhe.registro.entidade === 'curso'}
+    {:else if detalhe.registro.entidade === 'curso_tipo' || detalhe.registro.entidade === 'curso'
+        || detalhe.registro.entidade === 'curso_vinculo'}
         <DetalheCurso registro={detalhe.registro} aoFechar={fecharDetalhe} />
     {:else if detalhe.registro.entidade === 'modulo' || detalhe.registro.entidade === 'periodo'
         || detalhe.registro.entidade === 'curriculo' || detalhe.registro.entidade === 'vinculo'
         || detalhe.registro.entidade === 'avaliacao_tipo' || detalhe.registro.entidade === 'avaliacao'}
         <DetalheCurriculo registro={detalhe.registro} aoFechar={fecharDetalhe} />
-    {:else if detalhe.registro.entidade === 'funcao' || detalhe.registro.entidade === 'contexto'}
-        <DetalheFuncao registro={detalhe.registro} aoFechar={fecharDetalhe} />
     {:else if detalhe.registro.entidade === 'tipo_uc' || detalhe.registro.entidade === 'unidade'
-        || detalhe.registro.entidade === 'ementa' || detalhe.registro.entidade === 'elemento'}
+        || detalhe.registro.entidade === 'ementa' || detalhe.registro.entidade === 'tipo_conteudo'
+        || detalhe.registro.entidade === 'elemento'}
         <DetalheUnidade registro={detalhe.registro} aoFechar={fecharDetalhe}
             aoAbrirElemento={abrirElemento} />
-    {:else}
-        <DetalheCompetencia registro={detalhe.registro} aoFechar={fecharDetalhe} />
     {/if}
 {/if}

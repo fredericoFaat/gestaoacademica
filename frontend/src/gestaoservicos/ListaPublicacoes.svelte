@@ -1,0 +1,139 @@
+<script lang="ts">
+    import { untrack } from 'svelte';
+    import { operationApi } from '../lib/api';
+    import type { ConfigApp } from '../lib/mount';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import BotaoExportar from './BotaoExportar.svelte';
+    import { SEM_DATA, dataCurta as data } from '../lib/datas';
+    import type { DadosDetalhe, Publicacao } from './types';
+
+    let {
+        config,
+        versao = 0,
+        aoErro,
+        aoSucesso,
+        aoDetalhar,
+    }: {
+        config: ConfigApp;
+        versao?: number;
+        aoErro: (mensagem: string) => void;
+        aoSucesso: (mensagem: string) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
+    } = $props();
+
+    let publicacoes = $state<Publicacao[]>([]);
+    let carregando = $state(true);
+    let paraExcluir = $state<Publicacao | null>(null);
+
+    /** Carrega as publicações encaminhadas, com modelo, tipo e etapa atual. */
+    async function carregar(): Promise<void> {
+        carregando = true;
+        const r = await operationApi<{ publicacoes: Publicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_listar');
+        carregando = false;
+        if (r.ok) {
+            publicacoes = r.publicacoes;
+        } else {
+            aoErro(r.error);
+        }
+    }
+
+    $effect(() => {
+        void versao;
+        untrack(carregar);
+    });
+
+    /** Exclui a publicação com os valores e o rastro do fluxo. */
+    async function excluir(): Promise<void> {
+        if (!paraExcluir) return;
+        const alvo = paraExcluir;
+        paraExcluir = null;
+        const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_excluir', {
+            entidade: 'publicacao',
+            id: alvo.id,
+        });
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
+        // pelo $effect: chamar carregar() aqui repetiria a requisição.
+        aoSucesso('Publicação excluída.');
+    }
+
+    /** Etapa atual da publicação, na forma “Análise com Fulano”. */
+    function etapa(item: Publicacao): string {
+        if (!item.etapaatual) return 'Fluxo concluído';
+        return `${item.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'} com ${item.etapaatual.usuario}`;
+    }
+</script>
+
+<div aria-busy={carregando}>
+    <BotaoExportar {config} entidade="publicacao" {aoErro} />
+    {#if carregando}
+        <p class="sys-muted" role="status">Carregando…</p>
+    {:else if publicacoes.length === 0}
+        <p class="sys-vazio">Nenhuma publicação encaminhada.</p>
+    {:else}
+        <div class="overflow-x-auto">
+            <table class="sys-table" aria-label="Cadastrados: Publicação">
+                <thead>
+                    <tr>
+                        <th scope="col">Código</th>
+                        <th scope="col">Modelo</th>
+                        <th scope="col">Texto</th>
+                        <th scope="col">Tipo</th>
+                        <th scope="col">Enviada em</th>
+                        <th scope="col">Etapa atual</th>
+                        <th scope="col">Situação</th>
+                        <th scope="col">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each publicacoes as item (item.id)}
+                        <tr>
+                            <td>{item.code}</td>
+                            <td>{item.modelonome || item.name}</td>
+                            <td class="gs-post-texto" title={item.texto}>{item.texto || SEM_DATA}</td>
+                            <td>{item.tipo || SEM_DATA}</td>
+                            <td>{data(item.timecreated)}</td>
+                            <td>{etapa(item)}</td>
+                            <td>
+                                <span class={item.arquivado ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
+                                    {item.arquivado ? 'Arquivada' : 'Em fluxo'}
+                                </span>
+                            </td>
+                            <td class="gs-acoes">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    onclick={(e) => aoDetalhar({ publicacao: 'publicacao', registro: item }, e.currentTarget as HTMLElement)}>
+                                    Detalhes<span class="sr-only"> {item.code}</span>
+                                </button>
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    onclick={() => (paraExcluir = item)}>
+                                    Excluir<span class="sr-only"> {item.code}</span>
+                                </button>
+                            </td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+        </div>
+    {/if}
+</div>
+
+<DialogoConfirmacao
+    aberto={paraExcluir !== null}
+    titulo="Excluir publicação"
+    mensagem={`Excluir a publicação "${paraExcluir?.code ?? ''}"? As etapas, as caixas e os pareceres do fluxo são removidos junto. A ação será registrada no histórico de auditoria.`}
+    textoConfirmar="Excluir"
+    aoConfirmar={excluir}
+    aoCancelar={() => (paraExcluir = null)}
+/>
+
+<style>
+    .gs-post-texto {
+        max-width: 22rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+</style>

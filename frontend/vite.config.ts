@@ -9,6 +9,7 @@ const entries: Record<string, string> = {
     caixas: 'src/caixas/main.ts',
     gestaoservicos: 'src/gestaoservicos/main.ts',
     gestaopedagogica: 'src/gestaopedagogica/main.ts',
+    corpodocente: 'src/corpodocente/main.ts',
     arquivo: 'src/arquivo/main.ts',
     relatorios: 'src/relatorios/main.ts',
     analises: 'src/analises/main.ts',
@@ -25,6 +26,12 @@ export default defineConfig(({ mode }) => {
 
     return {
         plugins: [svelte(), tailwindcss()],
+        // build.lib desliga a substituição automática de process.env.NODE_ENV: sem
+        // isto, guardas de desenvolvimento de dependências (Svelte Flow) chegam ao
+        // navegador e estouram `process is not defined` (AGENTS.md §2).
+        define: {
+            'process.env.NODE_ENV': JSON.stringify(mode === 'development' ? 'development' : 'production'),
+        },
         build: {
             outDir: fileURLToPath(new URL('../amd/build', import.meta.url)),
             emptyOutDir: false,
