@@ -32,12 +32,13 @@ $section = menu::SECTION_CAIXAS;
 page::set_up($section);
 
 // CSS e bundle precisam ser registrados antes de $OUTPUT->header().
+// Analisar e Arquivar não navegam mais para as seções Análise e Arquivo: a
+// própria Caixa monta o app da seção no registro da linha, então não há URL
+// de destino na configuração.
 $config = [
     'section' => $section,
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
-    'analisesUrl' => menu::url(menu::SECTION_ANALISES)->out(false),
-    'arquivoUrl' => menu::url(menu::SECTION_ARQUIVO)->out(false),
     'textoVazio' => get_string('empty_' . $section, 'local_gestaoacademica'),
 ];
 if (shell::is_built('caixas')) {

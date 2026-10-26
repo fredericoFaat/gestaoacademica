@@ -33,6 +33,9 @@ class relatorios {
     /** Limite de respostas devolvidas por consulta para a tela não travar. */
     public const LIMITE = 200;
 
+    /** Teto de respostas da exportação em CSV (a matriz precisa das enquetes inteiras). */
+    public const LIMITE_EXPORTACAO = 5000;
+
     /**
      * Lista as respostas registradas, da mais recente para a mais antiga.
      *
@@ -41,9 +44,43 @@ class relatorios {
      * @return array
      */
     public static function listar(int $limite = self::LIMITE, ?int $enqueteid = null): array {
+        return self::respostas($limite, $enqueteid === null ? [] : [$enqueteid]);
+    }
+
+    /**
+     * Respostas das enquetes escolhidas, para a exportação em CSV.
+     *
+     * A exportação não usa o limite da tela: o arquivo precisa de todas as
+     * respostas das enquetes selecionadas (mesmo modelo), até um teto que evita
+     * esgotar a memória do servidor.
+     *
+     * @param int[] $enqueteids
+     * @return array
+     */
+    public static function listar_para_exportacao(array $enqueteids): array {
+        $ids = comum::ids_array($enqueteids);
+        if (!$ids) {
+            return [];
+        }
+        return self::respostas(self::LIMITE_EXPORTACAO, $ids);
+    }
+
+    /**
+     * Respostas filtradas por enquete(s), no formato público da API.
+     *
+     * @param int $limite
+     * @param int[] $enqueteids vazio lista todas as enquetes
+     * @return array
+     */
+    private static function respostas(int $limite, array $enqueteids): array {
         global $DB;
 
-        $filtro = $enqueteid === null ? '' : ' WHERE r.enqueteid = :enqueteid';
+        $params = [];
+        $filtro = '';
+        if ($enqueteids) {
+            [$insql, $params] = $DB->get_in_or_equal($enqueteids, SQL_PARAMS_NAMED, 'resp');
+            $filtro = " WHERE r.enqueteid $insql";
+        }
         $sql = "SELECT r.id, r.enqueteid, r.userid, r.respostas, r.timecreated,
                        e.name AS enquetename, e.code AS enquetecode, e.anonima,
                        t.name AS tiponame, m.name AS modeloname, m.perguntas
@@ -54,7 +91,6 @@ class relatorios {
                 . $filtro . "
               ORDER BY r.timecreated DESC, r.id DESC";
 
-        $params = $enqueteid === null ? [] : ['enqueteid' => $enqueteid];
         $registros = $DB->get_records_sql($sql, $params, 0, $limite);
         $nomes = usuarios::nomes_por_ids(array_map(static fn($registro) => (int) $registro->userid, $registros));
         $removido = get_string('usuario_removido', 'local_gestaoacademica');
@@ -128,7 +164,7 @@ class relatorios {
         }
 
         $sql = "SELECT e.id, e.name, e.code, e.anonima, e.groupids, e.datainicio, e.datafim, e.arquivadaem,
-                       e.timecreated, t.name AS tiponame, m.name AS modeloname
+                       e.timecreated, e.modeloid, t.name AS tiponame, m.name AS modeloname
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_enquete_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid
@@ -148,24 +184,46 @@ class relatorios {
         }
         $respondidos = $DB->get_records_sql_menu($sqlrespostas . ' GROUP BY enqueteid', $paramsrespostas);
         $snapshots = self::snapshots_dos_grupos($enquetes);
+        // O andamento do fluxo alimenta as colunas de progresso e tempo na etapa.
+        $fluxos = tarefas::fluxo_por_enquetes(array_map(
+            static fn($item): int => (int) $item->id,
+            $enquetes
+        ));
 
         $saida = [];
         foreach ($enquetes as $enquete) {
             $enviados = self::contar_enviados(comum::ids_array($enquete->groupids), $snapshots);
             $totalrespostas = (int) ($respondidos[(int) $enquete->id] ?? 0);
+            $id = (int) $enquete->id;
+            $etapas = $fluxos[$id]['etapas'] ?? [];
+            $arquivadaem = (int) $enquete->arquivadaem;
+            $conclusoes = array_values(array_filter(
+                array_map(static fn(array $etapa): int => (int) $etapa['timeconcluida'], $etapas),
+                static fn(int $tempo): bool => $tempo > 0
+            ));
+            $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
             $saida[] = [
-                'id' => (int) $enquete->id,
+                'id' => $id,
                 'name' => $enquete->name,
                 'code' => $enquete->code,
                 'anonima' => (bool) $enquete->anonima,
                 'tipo' => $enquete->tiponame,
+                'modeloid' => (int) $enquete->modeloid,
                 'modelo' => $enquete->modeloname,
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
                 // Datas usadas pelos filtros de período e pelos gráficos por mês.
                 'timecreated' => (int) $enquete->timecreated,
-                'arquivadaem' => (int) $enquete->arquivadaem,
-                'arquivada' => (int) $enquete->arquivadaem > 0,
+                'arquivadaem' => $arquivadaem,
+                'arquivada' => $arquivadaem > 0,
+                'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $enquete->timecreated,
+                'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
+                'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                'etapastotal' => count($etapas),
+                'etapasconcluidas' => count(array_filter(
+                    $etapas,
+                    static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
+                )),
                 'enviados' => $enviados,
                 'respondidos' => $totalrespostas,
                 // Pode haver resposta de quem saiu do grupo depois: o pendente não fica negativo.
@@ -242,8 +300,13 @@ class relatorios {
     }
 
     /**
-     * Resumo das listas de presença: tipo, quantidade de eventos, estudantes
-     * e etapa atual do fluxo — a mesma leitura da Caixa/Análise/Arquivo.
+     * Resumo das listas de presença: tipo, quantidade de eventos, estudantes e
+     * o andamento do fluxo (etapas concluídas, etapa atual e tempos) — a mesma
+     * leitura da Caixa/Análise/Arquivo.
+     *
+     * Os tempos alimentam o progresso e o tempo na etapa das colunas da tabela:
+     * `etapaemt` é o início da etapa atual (última conclusão ou criação) e
+     * `timeconcluido` o fim do fluxo (arquivamento ou última conclusão).
      *
      * @return array
      */
@@ -281,6 +344,13 @@ class relatorios {
         $saida = [];
         foreach ($listas as $lista) {
             $id = (int) $lista->id;
+            $etapas = $fluxos[$id]['etapas'] ?? [];
+            $arquivadaem = (int) $lista->arquivadaem;
+            $conclusoes = array_values(array_filter(
+                array_map(static fn(array $etapa): int => (int) $etapa['timeconcluida'], $etapas),
+                static fn(int $tempo): bool => $tempo > 0
+            ));
+            $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
             $saida[] = [
                 'id' => $id,
                 'name' => (string) $lista->name,
@@ -288,10 +358,18 @@ class relatorios {
                 'description' => (string) ($lista->description ?? ''),
                 'tipo' => (string) $lista->tiponame,
                 'timecreated' => (int) $lista->timecreated,
-                'arquivada' => (int) $lista->arquivadaem > 0,
+                'arquivada' => $arquivadaem > 0,
+                'arquivadaem' => $arquivadaem,
+                'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $lista->timecreated,
+                'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'eventos' => (int) ($eventos[$id] ?? 0),
                 'estudantes' => (int) ($alunos[$id] ?? 0),
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                'etapastotal' => count($etapas),
+                'etapasconcluidas' => count(array_filter(
+                    $etapas,
+                    static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
+                )),
                 'pareceres' => $pareceres[$id] ?? [],
             ];
         }
@@ -300,7 +378,12 @@ class relatorios {
     }
 
     /**
-     * Resumo das publicações: tipo, modelo, texto renderizado e situação.
+     * Resumo das publicações: tipo, modelo, texto renderizado, situação e o
+     * andamento do fluxo (etapas concluídas, etapa atual e tempos).
+     *
+     * Os tempos alimentam o progresso e o tempo na etapa das colunas da tabela:
+     * `etapaemt` é o início da etapa atual (última conclusão ou criação) e
+     * `timeconcluido` o fim do fluxo (arquivamento ou última conclusão).
      *
      * @return array
      */
@@ -326,6 +409,13 @@ class relatorios {
         $saida = [];
         foreach ($publicacoes as $publicacao) {
             $id = (int) $publicacao->id;
+            $etapas = $fluxos[$id]['etapas'] ?? [];
+            $arquivadaem = (int) $publicacao->arquivadaem;
+            $conclusoes = array_values(array_filter(
+                array_map(static fn(array $etapa): int => (int) $etapa['timeconcluida'], $etapas),
+                static fn(int $tempo): bool => $tempo > 0
+            ));
+            $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
             $saida[] = [
                 'id' => $id,
                 'name' => (string) $publicacao->name,
@@ -334,8 +424,16 @@ class relatorios {
                 'tipo' => (string) $publicacao->tiponame,
                 'texto' => (string) ($publicacao->texto ?? ''),
                 'timecreated' => (int) $publicacao->timecreated,
-                'arquivada' => (int) $publicacao->arquivadaem > 0,
+                'arquivada' => $arquivadaem > 0,
+                'arquivadaem' => $arquivadaem,
+                'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $publicacao->timecreated,
+                'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                'etapastotal' => count($etapas),
+                'etapasconcluidas' => count(array_filter(
+                    $etapas,
+                    static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
+                )),
                 'pareceres' => $pareceres[$id] ?? [],
             ];
         }
@@ -628,5 +726,676 @@ class relatorios {
             return '';
         }
         return trim((string) $valor);
+    }
+
+    /**
+     * Resumo das programações: a entidade final do fluxo, com a agenda, o tipo de
+     * agenda, o modelo de horário, os dias, os eventos e as unidades curriculares.
+     *
+     * Dias, eventos e unidades saem em consultas por lote (sem consulta por
+     * programação) e alimentam as colunas da tabela e os gráficos da tela.
+     *
+     * @return array
+     */
+    public static function resumo_programacao(): array {
+        global $DB;
+
+        $sql = "SELECT p.id, p.agendaid, p.modeloid, p.timecreated, p.timemodified,
+                       a.name AS agendanome, a.code AS agendacode,
+                       t.id AS tipoid, t.name AS tiponome,
+                       m.name AS modelonome, m.code AS modelocode
+                  FROM {" . programacao::TABELA_PROGRAMACAO . "} p
+                  JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
+                  JOIN {" . programacao::TABELA_TIPO . "} t ON t.id = a.tipoid
+                  JOIN {" . programacao::TABELA_MODELO . "} m ON m.id = p.modeloid
+              ORDER BY a.name ASC, p.id ASC";
+        $programacoes = $DB->get_records_sql($sql);
+        if (!$programacoes) {
+            return [];
+        }
+
+        $dados = self::dados_das_programacoes(array_map(
+            static fn($item): int => (int) $item->id,
+            $programacoes
+        ));
+
+        $saida = [];
+        foreach ($programacoes as $programa) {
+            $id = (int) $programa->id;
+            $dias = $dados['dias'][$id] ?? [];
+            $eventos = $dados['eventos'][$id] ?? [];
+            // Nomes distintos das unidades usadas por esta programação.
+            $unidades = [];
+            foreach (array_keys($dados['unidades'][$id] ?? []) as $unidadeid) {
+                $nome = $dados['nomes'][(int) $unidadeid] ?? '';
+                if ($nome !== '') {
+                    $unidades[$nome] = true;
+                }
+            }
+            ksort($dias);
+            $saida[] = [
+                'id' => $id,
+                'agendaid' => (int) $programa->agendaid,
+                'agendanome' => (string) $programa->agendanome,
+                'agendacode' => (string) $programa->agendacode,
+                'tipoid' => (int) $programa->tipoid,
+                'tiponome' => (string) $programa->tiponome,
+                'modeloid' => (int) $programa->modeloid,
+                'modelonome' => (string) $programa->modelonome,
+                'modelocode' => (string) $programa->modelocode,
+                'timecreated' => (int) $programa->timecreated,
+                'timemodified' => (int) $programa->timemodified,
+                'totaldias' => count($dias),
+                'totaleventos' => count($eventos),
+                'totalunidades' => count($unidades),
+                'unidades' => array_keys($unidades),
+                'primeirodia' => $dias ? (int) array_key_first($dias) : 0,
+                'ultimodia' => $dias ? (int) array_key_last($dias) : 0,
+                'dias' => array_map(
+                    static fn(int $data, int $total): array => ['data' => $data, 'eventos' => $total],
+                    array_keys($dias),
+                    array_values($dias)
+                ),
+            ];
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Detalhe somente leitura de uma programação: agenda, modelo, dias com os
+     * eventos e as unidades curriculares, além das métricas do período.
+     *
+     * @param int $programacaoid
+     * @return array
+     */
+    public static function detalhar_programacao(int $programacaoid): array {
+        global $DB;
+
+        if ($programacaoid <= 0) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $sql = "SELECT p.id, p.agendaid, p.modeloid, p.timecreated, p.timemodified,
+                       a.name AS agendanome, a.code AS agendacode,
+                       t.name AS tiponome,
+                       m.name AS modelonome, m.code AS modelocode
+                  FROM {" . programacao::TABELA_PROGRAMACAO . "} p
+                  JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
+                  JOIN {" . programacao::TABELA_TIPO . "} t ON t.id = a.tipoid
+                  JOIN {" . programacao::TABELA_MODELO . "} m ON m.id = p.modeloid
+                 WHERE p.id = :id";
+        $registro = $DB->get_record_sql($sql, ['id' => $programacaoid]);
+        if (!$registro) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+
+        $dados = self::dados_das_programacoes([$programacaoid]);
+        $eventosPorDia = [];
+        $minutos = 0;
+        $totaleventos = 0;
+        foreach ($dados['eventos'][$programacaoid] ?? [] as $evento) {
+            $eventosPorDia[(int) $evento['data']][] = $evento;
+            $minutos += max(0, self::minutos_do_horario($evento['endtime'])
+                - self::minutos_do_horario($evento['starttime']));
+            $totaleventos++;
+        }
+
+        $datas = array_keys($dados['dias'][$programacaoid] ?? []);
+        sort($datas);
+        $dias = [];
+        foreach ($datas as $data) {
+            $dias[] = [
+                'data' => (int) $data,
+                'eventos' => $eventosPorDia[(int) $data] ?? [],
+            ];
+        }
+
+        $unidades = [];
+        foreach (($dados['unidades'][$programacaoid] ?? []) as $unidadeid => $total) {
+            $unidades[] = [
+                'id' => (int) $unidadeid,
+                'nome' => $dados['nomes'][(int) $unidadeid] ?? ('#' . (int) $unidadeid),
+                'eventos' => (int) $total,
+            ];
+        }
+        usort($unidades, static fn(array $a, array $b): int =>
+            $b['eventos'] <=> $a['eventos'] ?: strcmp($a['nome'], $b['nome']));
+
+        return [
+            'id' => (int) $registro->id,
+            'agenda' => [
+                'id' => (int) $registro->agendaid,
+                'name' => (string) $registro->agendanome,
+                'code' => (string) $registro->agendacode,
+                'tipo' => (string) $registro->tiponome,
+            ],
+            'modelo' => [
+                'id' => (int) $registro->modeloid,
+                'name' => (string) $registro->modelonome,
+                'code' => (string) $registro->modelocode,
+            ],
+            'timecreated' => (int) $registro->timecreated,
+            'timemodified' => (int) $registro->timemodified,
+            'dias' => $dias,
+            'unidades' => $unidades,
+            'metricas' => [
+                'dias' => count($dias),
+                'eventos' => $totaleventos,
+                'unidades' => count($unidades),
+                'cargahoras' => round($minutos / 60, 1),
+                'mediaeventos' => $dias ? round($totaleventos / count($dias), 1) : 0,
+            ],
+        ];
+    }
+
+    /**
+     * Dias, eventos e unidades de um conjunto de programações, em três consultas.
+     *
+     * @param int[] $ids
+     * @return array{dias: array, eventos: array, unidades: array, nomes: array}
+     */
+    private static function dados_das_programacoes(array $ids): array {
+        global $DB;
+
+        $ids = comum::ids_array($ids);
+        $saida = ['dias' => [], 'eventos' => [], 'unidades' => [], 'nomes' => []];
+        if (!$ids) {
+            return $saida;
+        }
+
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'prg');
+        $dias = $DB->get_records_sql(
+            "SELECT d.id, d.programacaoid, d.data
+               FROM {" . programacao::TABELA_DIA . "} d
+              WHERE d.programacaoid $insql
+           ORDER BY d.data ASC",
+            $params
+        );
+        $eventos = $DB->get_records_sql(
+            "SELECT e.id, e.diaid, d.programacaoid, d.data, e.name, e.starttime, e.endtime,
+                    e.unidadeids, e.sortorder
+               FROM {" . programacao::TABELA_EVENTO . "} e
+               JOIN {" . programacao::TABELA_DIA . "} d ON d.id = e.diaid
+              WHERE d.programacaoid $insql
+           ORDER BY d.data ASC, e.sortorder ASC, e.id ASC",
+            $params
+        );
+
+        // Nomes das unidades citadas, numa consulta só; ids removidos ficam sem nome.
+        $usadas = [];
+        foreach ($eventos as $evento) {
+            foreach (comum::ids_array($evento->unidadeids) as $unidadeid) {
+                $usadas[$unidadeid] = true;
+            }
+        }
+        if ($usadas) {
+            foreach ($DB->get_records_list(unidades::TABELA_UNIDADE, 'id', array_keys($usadas), '', 'id, name') as $unidade) {
+                $saida['nomes'][(int) $unidade->id] = (string) $unidade->name;
+            }
+        }
+
+        foreach ($dias as $dia) {
+            $saida['dias'][(int) $dia->programacaoid][(int) $dia->data] = 0;
+        }
+        foreach ($eventos as $evento) {
+            $programacaoid = (int) $evento->programacaoid;
+            $data = (int) $evento->data;
+            $unidadeids = comum::ids_array($evento->unidadeids);
+            $saida['dias'][$programacaoid][$data] = ($saida['dias'][$programacaoid][$data] ?? 0) + 1;
+            foreach ($unidadeids as $unidadeid) {
+                $saida['unidades'][$programacaoid][$unidadeid] = ($saida['unidades'][$programacaoid][$unidadeid] ?? 0) + 1;
+            }
+            $saida['eventos'][$programacaoid][] = [
+                'id' => (int) $evento->id,
+                'data' => $data,
+                'name' => (string) $evento->name,
+                'starttime' => (string) $evento->starttime,
+                'endtime' => (string) $evento->endtime,
+                'unidadeids' => $unidadeids,
+                'unidades' => array_values(array_filter(array_map(
+                    static fn(int $id): ?string => $saida['nomes'][$id] ?? null,
+                    $unidadeids
+                ))),
+            ];
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Converte um horário HH:MM em minutos desde a meia-noite.
+     *
+     * @param string $hora
+     * @return int
+     */
+    private static function minutos_do_horario(string $hora): int {
+        $partes = explode(':', $hora);
+        return ((int) ($partes[0] ?? 0)) * 60 + ((int) ($partes[1] ?? 0));
+    }
+
+    /**
+     * Resumo dos cursos acadêmicos, com o vínculo, o projeto pedagógico e o
+     * currículo já resolvidos.
+     *
+     * Um curso pode ter mais de um vínculo: a lista usa o mais recente (maior
+     * id) e informa a quantidade, para a tela não esconder o dado. Sem vínculo,
+     * o curso continua na lista com a situação `sem`.
+     *
+     * @return array
+     */
+    public static function resumo_cursos(): array {
+        global $DB;
+
+        $registros = $DB->get_records(cursos::TABELA_CURSO, null, 'name ASC, id ASC');
+        if (!$registros) {
+            return [];
+        }
+
+        $tipos = $DB->get_records_menu(cursos::TABELA_TIPO, null, '', 'id, name');
+        $vinculos = self::vinculos_dos_cursos();
+        $totais = self::totais_dos_curriculos(array_map(
+            static fn(array $item): int => $item['curriculoid'],
+            array_filter($vinculos, static fn(array $item): bool => $item['curriculoid'] > 0)
+        ));
+
+        $saida = [];
+        foreach ($registros as $registro) {
+            $id = (int) $registro->id;
+            $vinculo = $vinculos[$id] ?? null;
+            $totaisDoVinculo = $vinculo && $vinculo['curriculoid'] > 0
+                ? ($totais[$vinculo['curriculoid']] ?? ['unidades' => 0, 'carga' => 0])
+                : ['unidades' => 0, 'carga' => 0];
+            $saida[] = [
+                'id' => $id,
+                'name' => (string) $registro->name,
+                'code' => (string) $registro->code,
+                'description' => (string) ($registro->description ?? ''),
+                'tipoid' => (int) ($registro->tipoid ?? 0),
+                'tiponome' => (string) ($tipos[(int) ($registro->tipoid ?? 0)] ?? ''),
+                'timecreated' => (int) $registro->timecreated,
+                'timemodified' => (int) $registro->timemodified,
+                'vinculoid' => $vinculo['id'] ?? 0,
+                'totalvinculos' => $vinculo['total'] ?? 0,
+                'projetoid' => $vinculo['projetoid'] ?? 0,
+                'projetonome' => $vinculo['projetonome'] ?? '',
+                'curriculoid' => $vinculo['curriculoid'] ?? 0,
+                'curriculonome' => $vinculo['curriculonome'] ?? '',
+                'curriculodatainicio' => $vinculo['curriculodatainicio'] ?? 0,
+                'perfilid' => $vinculo['perfilid'] ?? 0,
+                'perfilnome' => $vinculo['perfilnome'] ?? '',
+                'turmaids' => $vinculo['turmaids'] ?? [],
+                'turmas' => $vinculo['turmas'] ?? [],
+                'especialidadeids' => $vinculo['especialidadeids'] ?? [],
+                'especialidades' => $vinculo['especialidades'] ?? [],
+                'totalunidades' => $totaisDoVinculo['unidades'],
+                'cargahorariatotal' => $totaisDoVinculo['carga'],
+                'situacaovinculo' => $vinculo['situacao'] ?? 'sem',
+            ];
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Detalhe somente leitura do curso acadêmico: vínculo, projeto pedagógico,
+     * currículo com as unidades (ementas, conteúdos e competências), avaliações,
+     * perfil de egresso, turmas e especialidades.
+     *
+     * Tudo sai em consultas por lote — nenhuma consulta por unidade curricular.
+     *
+     * @param int $cursoid
+     * @return array
+     */
+    public static function detalhar_curso(int $cursoid): array {
+        global $DB;
+
+        if ($cursoid <= 0) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $registro = $DB->get_record(cursos::TABELA_CURSO, ['id' => $cursoid]);
+        if (!$registro) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+
+        $vinculos = self::vinculos_dos_cursos();
+        $vinculo = $vinculos[$cursoid] ?? null;
+        $projeto = null;
+        $curriculo = null;
+        $perfil = null;
+        if ($vinculo && $vinculo['projetoid'] > 0) {
+            $registroProjeto = $DB->get_record(projetos::TABELA, ['id' => $vinculo['projetoid']]);
+            if ($registroProjeto) {
+                $projeto = [
+                    'id' => (int) $registroProjeto->id,
+                    'name' => (string) $registroProjeto->name,
+                    'code' => (string) $registroProjeto->code,
+                    'description' => (string) ($registroProjeto->description ?? ''),
+                ];
+            }
+        }
+        if ($vinculo && $vinculo['curriculoid'] > 0) {
+            $registroCurriculo = $DB->get_record(curriculos::TABELA_CURRICULO, ['id' => $vinculo['curriculoid']]);
+            if ($registroCurriculo) {
+                $curriculo = [
+                    'id' => (int) $registroCurriculo->id,
+                    'name' => (string) $registroCurriculo->name,
+                    'code' => (string) $registroCurriculo->code,
+                    'description' => (string) ($registroCurriculo->description ?? ''),
+                    'datainicio' => (int) ($registroCurriculo->datainicio ?? 0),
+                ];
+            }
+        }
+        if ($vinculo && $vinculo['perfilid'] > 0) {
+            $registroPerfil = $DB->get_record(competencias::TABELA_PERFIL, ['id' => $vinculo['perfilid']]);
+            if ($registroPerfil) {
+                $perfil = [
+                    'id' => (int) $registroPerfil->id,
+                    'name' => (string) $registroPerfil->name,
+                    'code' => (string) $registroPerfil->code,
+                    'description' => (string) ($registroPerfil->description ?? ''),
+                ];
+            }
+        }
+
+        $vinculosuc = $curriculo ? self::unidades_do_curriculo($curriculo['id']) : [];
+        $avaliacoes = $curriculo
+            ? self::avaliacoes_do_curriculo($curriculo['id'], array_column($vinculosuc, 'unidadecurricularid'))
+            : [];
+
+        return [
+            'id' => (int) $registro->id,
+            'name' => (string) $registro->name,
+            'code' => (string) $registro->code,
+            'description' => (string) ($registro->description ?? ''),
+            'tiponome' => $vinculo['tiponome'] ?? (string) $DB->get_field(cursos::TABELA_TIPO, 'name',
+                ['id' => (int) ($registro->tipoid ?? 0)], IGNORE_MISSING),
+            'timecreated' => (int) $registro->timecreated,
+            'timemodified' => (int) $registro->timemodified,
+            'totalvinculos' => $vinculo['total'] ?? 0,
+            'situacaovinculo' => $vinculo['situacao'] ?? 'sem',
+            'projeto' => $projeto,
+            'curriculo' => $curriculo,
+            'perfil' => $perfil,
+            'turmas' => $vinculo['turmas'] ?? [],
+            'especialidades' => $vinculo['especialidades'] ?? [],
+            'vinculosuc' => $vinculosuc,
+            'avaliacoes' => $avaliacoes,
+            'totalunidades' => count($vinculosuc),
+            'cargahorariatotal' => array_sum(array_column($vinculosuc, 'cargahoraria')),
+            'totalavaliacoes' => count($avaliacoes),
+        ];
+    }
+
+    /**
+     * Vínculo mais recente de cada curso, com os nomes das referências.
+     *
+     * @return array cursoid => vínculo
+     */
+    private static function vinculos_dos_cursos(): array {
+        global $DB;
+
+        $registros = $DB->get_records(cursos::TABELA_VINCULO, null, 'cursoid ASC, id DESC');
+        if (!$registros) {
+            return [];
+        }
+        $mapas = [
+            'projetos' => $DB->get_records_menu(projetos::TABELA, null, '', 'id, name'),
+            'curriculos' => $DB->get_records_menu(curriculos::TABELA_CURRICULO, null, '', 'id, name'),
+            'perfis' => $DB->get_records_menu(competencias::TABELA_PERFIL, null, '', 'id, name'),
+            'turmas' => $DB->get_records_menu('local_gestaoacademica_turma', null, '', 'id, name'),
+            'especialidades' => $DB->get_records_menu(especialidades::TABELA_ESPECIALIDADE, null, '', 'id, name'),
+        ];
+        // get_records_menu só devolve duas colunas: a data do currículo vem à parte.
+        $datas = $DB->get_records_menu(curriculos::TABELA_CURRICULO, null, '', 'id, datainicio');
+        $tipos = $DB->get_records_menu(cursos::TABELA_TIPO, null, '', 'id, name');
+        $tiposDosCursos = $DB->get_records_menu(cursos::TABELA_CURSO, null, '', 'id, tipoid');
+
+        $saida = [];
+        foreach ($registros as $registro) {
+            $cursoid = (int) $registro->cursoid;
+            $total = ($saida[$cursoid]['total'] ?? 0) + 1;
+            if (isset($saida[$cursoid])) {
+                $saida[$cursoid]['total'] = $total;
+                continue;
+            }
+            $turmaids = comum::ids_array($registro->turmaids);
+            $especialidadeids = comum::ids_array($registro->especialidadeids);
+            $turmas = self::nomes_das_listas($turmaids, $mapas['turmas']);
+            $especialidades = self::nomes_das_listas($especialidadeids, $mapas['especialidades']);
+            $projetoid = (int) $registro->projetoid;
+            $curriculoid = (int) $registro->curriculoid;
+            $perfilid = (int) $registro->perfilid;
+            $completo = $projetoid > 0 && $curriculoid > 0 && $perfilid > 0 && $turmas && $especialidades;
+            $saida[$cursoid] = [
+                'id' => (int) $registro->id,
+                'total' => $total,
+                'projetoid' => $projetoid,
+                'projetonome' => (string) ($mapas['projetos'][$projetoid] ?? ''),
+                'curriculoid' => $curriculoid,
+                'curriculonome' => (string) ($mapas['curriculos'][$curriculoid] ?? ''),
+                'curriculodatainicio' => (int) ($datas[$curriculoid] ?? 0),
+                'perfilid' => $perfilid,
+                'perfilnome' => (string) ($mapas['perfis'][$perfilid] ?? ''),
+                'turmaids' => $turmaids,
+                'turmas' => $turmas,
+                'especialidadeids' => $especialidadeids,
+                'especialidades' => $especialidades,
+                'situacao' => $completo ? 'completo' : 'parcial',
+                'tiponome' => (string) ($tipos[(int) ($tiposDosCursos[$cursoid] ?? 0)] ?? ''),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Quantidade de unidades e carga horária somada de cada currículo.
+     *
+     * @param int[] $curriculoids
+     * @return array curriculoid => ['unidades' => int, 'carga' => int]
+     */
+    private static function totais_dos_curriculos(array $curriculoids): array {
+        global $DB;
+
+        $curriculoids = comum::ids_array($curriculoids);
+        if (!$curriculoids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($curriculoids, SQL_PARAMS_NAMED, 'cur');
+        $sql = "SELECT v.curriculoid, COUNT(1) AS unidades, COALESCE(SUM(v.cargahoraria), 0) AS carga
+                  FROM {" . curriculos::TABELA_VINCULO . "} v
+                 WHERE v.curriculoid $insql
+              GROUP BY v.curriculoid";
+        $saida = [];
+        foreach ($DB->get_records_sql($sql, $params) as $item) {
+            $saida[(int) $item->curriculoid] = [
+                'unidades' => (int) $item->unidades,
+                'carga' => (int) $item->carga,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Unidades curriculares do currículo com módulo, período, carga,
+     * pré-requisitos, cursos do Moodle, ementas, conteúdos e competências.
+     *
+     * @param int $curriculoid
+     * @return array
+     */
+    private static function unidades_do_curriculo(int $curriculoid): array {
+        global $DB;
+
+        $registros = $DB->get_records(curriculos::TABELA_VINCULO, ['curriculoid' => $curriculoid],
+            'periodotipoid ASC, modulotipoid ASC, id ASC');
+        if (!$registros) {
+            return [];
+        }
+
+        $unidades = $DB->get_records(unidades::TABELA_UNIDADE, null, '', 'id, name, code, tipoid');
+        $tipos = $DB->get_records_menu(unidades::TABELA_TIPO, null, '', 'id, name');
+        $modulos = $DB->get_records_menu(curriculos::TABELA_MODULO, null, '', 'id, name');
+        $periodos = $DB->get_records_menu(curriculos::TABELA_PERIODO, null, '', 'id, name');
+        $cursosMoodle = $DB->get_records_menu('course', null, '', 'id, fullname');
+        // Ementas e conteúdos em lote: uma consulta por tabela para o curso inteiro.
+        $ementas = $DB->get_records(unidades::TABELA_EMENTA, null, 'name ASC, id ASC',
+            'id, name, unidadecurricularids');
+        $ementasDaUnidade = [];
+        $ementaidsUsados = [];
+        foreach ($ementas as $ementa) {
+            foreach (comum::ids_array($ementa->unidadecurricularids) as $unidadeid) {
+                $ementasDaUnidade[$unidadeid][] = (string) $ementa->name;
+                $ementaidsUsados[(int) $ementa->id] = true;
+            }
+        }
+        $elementos = $DB->get_records(unidades::TABELA_ELEMENTO, null, 'name ASC, id ASC',
+            'id, name, ementaids, competenciaids');
+        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
+        $conteudosDaEmenta = [];
+        foreach ($elementos as $elemento) {
+            foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
+                if (!isset($ementaidsUsados[$ementaid])) {
+                    continue;
+                }
+                $conteudosDaEmenta[$ementaid]['conteudos'][] = (string) $elemento->name;
+                foreach (comum::ids_array($elemento->competenciaids) as $competenciaid) {
+                    if (isset($competencias[$competenciaid])) {
+                        $conteudosDaEmenta[$ementaid]['competencias'][(string) $competencias[$competenciaid]] = true;
+                    }
+                }
+            }
+        }
+
+        $saida = [];
+        foreach ($registros as $registro) {
+            $unidadeid = (int) $registro->unidadecurricularid;
+            $unidade = $unidades[$unidadeid] ?? null;
+            $courseids = comum::ids_array($registro->courseids);
+            $prerequisitoids = comum::ids_array($registro->prerequisitoids);
+            $ementasDaUc = $ementasDaUnidade[$unidadeid] ?? [];
+            $conteudos = [];
+            $competenciasDaUc = [];
+            foreach ($ementas as $ementa) {
+                if (!in_array((string) $ementa->name, $ementasDaUc, true)) {
+                    continue;
+                }
+                $dadosDaEmenta = $conteudosDaEmenta[(int) $ementa->id] ?? [];
+                $conteudos = array_merge($conteudos, $dadosDaEmenta['conteudos'] ?? []);
+                $competenciasDaUc += $dadosDaEmenta['competencias'] ?? [];
+            }
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'unidadecurricularid' => $unidadeid,
+                'unidadecurricularnome' => (string) ($unidade->name ?? ''),
+                'unidadecode' => (string) ($unidade->code ?? ''),
+                'tiponome' => (string) ($tipos[(int) ($unidade->tipoid ?? 0)] ?? ''),
+                'cargahoraria' => (int) $registro->cargahoraria,
+                'modulotipoid' => (int) $registro->modulotipoid,
+                'modulonome' => (string) ($modulos[(int) $registro->modulotipoid] ?? ''),
+                'periodotipoid' => (int) $registro->periodotipoid,
+                'periodonome' => (string) ($periodos[(int) $registro->periodotipoid] ?? ''),
+                'courseids' => $courseids,
+                'cursos' => self::nomes_das_listas($courseids, $cursosMoodle),
+                'prerequisitoids' => $prerequisitoids,
+                'prerequisitos' => self::nomes_das_listas($prerequisitoids, array_map(
+                    static fn(\stdClass $item): string => (string) $item->name, $unidades
+                )),
+                'ementas' => array_values(array_unique($ementasDaUc)),
+                'conteudos' => array_values(array_unique($conteudos)),
+                'competencias' => array_keys($competenciasDaUc),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Avaliações ligadas às unidades curriculares do currículo.
+     *
+     * @param int $curriculoid
+     * @param int[] $unidadeids unidades do currículo
+     * @return array
+     */
+    private static function avaliacoes_do_curriculo(int $curriculoid, array $unidadeids): array {
+        global $DB;
+
+        $unidadeids = comum::ids_array($unidadeids);
+        if (!$unidadeids) {
+            return [];
+        }
+        $unidades = $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, name');
+        $tipos = $DB->get_records_menu(curriculos::TABELA_AVALIACAO_TIPO, null, '', 'id, name');
+        $cursosPorUnidade = [];
+        foreach ($DB->get_records(curriculos::TABELA_VINCULO, ['curriculoid' => $curriculoid], '',
+            'id, unidadecurricularid, courseids') as $registro) {
+            $cursosPorUnidade[(int) $registro->unidadecurricularid] = comum::ids_array($registro->courseids);
+        }
+
+        $saida = [];
+        foreach ($DB->get_records(curriculos::TABELA_AVALIACAO, null, 'name ASC, id ASC') as $registro) {
+            $ids = comum::ids_array($registro->unidadecurricularids);
+            if (!array_intersect($ids, $unidadeids)) {
+                continue;
+            }
+            $courseids = [];
+            foreach ($ids as $unidadeid) {
+                foreach ($cursosPorUnidade[$unidadeid] ?? [] as $courseid) {
+                    $courseids[$courseid] = $courseid;
+                }
+            }
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'name' => (string) $registro->name,
+                'code' => (string) $registro->code,
+                'description' => (string) ($registro->description ?? ''),
+                'tipos' => self::nomes_das_listas(comum::ids_array($registro->avaliacaotipoids), $tipos),
+                'unidades' => self::nomes_das_listas($ids, $unidades),
+                'quizzes' => self::quizzes_dos_ids(comum::ids_array($registro->quizids)),
+                'courseids' => array_values($courseids),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Nomes dos quizzes escolhidos ("curso · quiz"), na ordem dos ids.
+     *
+     * @param int[] $ids
+     * @return string[]
+     */
+    private static function quizzes_dos_ids(array $ids): array {
+        global $DB;
+
+        $ids = comum::ids_array($ids);
+        if (!$ids || !$DB->get_manager()->table_exists('quiz')) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'qzcurs');
+        $registros = $DB->get_records_sql(
+            "SELECT q.id, q.name, c.fullname
+               FROM {quiz} q
+               JOIN {course} c ON c.id = q.course
+              WHERE q.id $insql",
+            $params
+        );
+        $saida = [];
+        foreach ($ids as $id) {
+            if (isset($registros[$id])) {
+                $saida[] = $registros[$id]->fullname . ' · ' . $registros[$id]->name;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Nomes na ordem dos ids gravados, sem ids removidos.
+     *
+     * @param int[] $ids
+     * @param array $nomes id => nome
+     * @return string[]
+     */
+    private static function nomes_das_listas(array $ids, array $nomes): array {
+        return array_values(array_filter(array_map(
+            static fn(int $id): ?string => $nomes[$id] ?? null,
+            $ids
+        )));
     }
 }

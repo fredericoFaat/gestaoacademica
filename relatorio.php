@@ -31,13 +31,26 @@ use local_gestaoacademica\local\shell;
 $section = menu::SECTION_RELATORIOS;
 page::set_up($section);
 
+// O Dashboard aponta para o relatório de cada modalidade com ?modo=...: a
+// lista abaixo é a única fonte aceita, para o parâmetro não abrir outra tela.
+$modos = ['enquete', 'informe', 'lista_presenca', 'publicacao', 'programacao', 'curso'];
+$modoconfigurado = optional_param('modo', '', PARAM_ALPHAEXT);
+
 // CSS e bundle precisam ser registrados antes de $OUTPUT->header().
 $config = [
     'section' => $section,
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
     'textoVazio' => get_string('empty_' . $section, 'local_gestaoacademica'),
+    // Card do Dashboard: a página é a mesma, então os atalhos dele voltam para
+    // cá com ?modo=... e o Relatório abre a modalidade pedida.
+    'relatoriosUrl' => menu::url($section)->out(false),
 ];
+// Sem o parâmetro a página segue abrindo na grade de cartões; com ele, o app
+// já entra na modalidade pedida.
+if (in_array($modoconfigurado, $modos, true)) {
+    $config['modoInicial'] = $modoconfigurado;
+}
 if (shell::is_built('relatorios')) {
     shell::require_css('relatorios');
     shell::mount('relatorios', $config);

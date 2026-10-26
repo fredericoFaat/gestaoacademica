@@ -9,7 +9,6 @@ const entries: Record<string, string> = {
     caixas: 'src/caixas/main.ts',
     gestaoservicos: 'src/gestaoservicos/main.ts',
     gestaopedagogica: 'src/gestaopedagogica/main.ts',
-    corpodocente: 'src/corpodocente/main.ts',
     arquivo: 'src/arquivo/main.ts',
     relatorios: 'src/relatorios/main.ts',
     analises: 'src/analises/main.ts',

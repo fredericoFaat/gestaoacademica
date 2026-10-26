@@ -6,10 +6,10 @@
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
 
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
-        { valor: 'texto', rotulo: 'Texto' },
         { valor: 'usuarios', rotulo: 'Lista de usuários' },
         { valor: 'cargos', rotulo: 'Lista de cargos' },
         { valor: 'unidades', rotulo: 'Lista de unidades curriculares' },
+        { valor: 'acoes', rotulo: 'Lista de ações' },
         { valor: 'data', rotulo: 'Data' },
     ];
 
@@ -91,7 +91,7 @@
      */
     function analisarTemplate(): void {
         slots = tokensDoTemplate().map((token) =>
-            slots.find((slot) => slot.token === token) ?? { token, tipo: 'texto' },
+            slots.find((slot) => slot.token === token) ?? { token, tipo: 'acoes' },
         );
     }
 
@@ -209,11 +209,8 @@
                 oninput={(evento) => { template = evento.currentTarget.value; analisarTemplate(); }}></textarea>
             <p class="sys-muted">
                 Use tokens como <code>{'{{usuarios}}'}</code>, <code>{'{{cargos}}'}</code>,
-                <code>{'{{unidades}}'}</code>, <code>{'{{texto}}'}</code> e
-                <code>{'{{data}}'}</code>. As listas são pareadas pelo índice: com
-                Frederico e José em <code>{'{{usuarios}}'}</code>, docente e chefe em
-                <code>{'{{cargos}}'}</code> e as unidades em <code>{'{{unidades}}'}</code>,
-                o texto sai “Frederico … docente na unidade X, José … chefe na unidade Y”.
+                <code>{'{{unidades}}'}</code>, <code>{'{{acoes}}'}</code> e
+                <code>{'{{data}}'}</code>. As listas são pareadas pelo índice.
                 Publicações com <code>{'{{unidades}}'}</code> e <code>{'{{data}}'}</code>
                 alimentam a lista de presença: a data é o término da vigência.
             </p>
@@ -238,9 +235,9 @@
                         {/each}
                     </ol>
                     <p class="sys-muted">
-                        Cada token vira um campo no preenchimento. Listas de usuários, de cargos
-                        e de unidades curriculares precisam ter o mesmo número de itens para o
-                        pareamento; texto e data se repetem em todas as frases.
+                        Cada token vira um campo no preenchimento. Listas de usuários, de cargos,
+                        de ações e de unidades curriculares precisam ter o mesmo número de itens
+                        para o pareamento; a data se repete em todas as frases.
                     </p>
                 </fieldset>
             {/if}

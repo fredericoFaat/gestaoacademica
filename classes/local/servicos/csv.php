@@ -31,7 +31,7 @@ namespace local_gestaoacademica\local\servicos;
 class csv {
     /** Entidades aceitas no CSV, na ordem em que aparecem nas telas. */
     public const ENTIDADES = [
-        'grupo', 'turma', 'subturma', 'tipo', 'modelo', 'enquete', 'cargo', 'setor', 'vinculo',
+        'grupo', 'turma', 'subturma', 'tipo', 'modelo', 'enquete', 'cargo', 'setor', 'acao', 'vinculo',
         'tipo_uc', 'unidade', 'ementa', 'tipo_conteudo', 'elemento',
         'informe_tipo', 'informe', 'quadro', 'especialidade', 'competencia_tipo', 'competencia',
         'perfil', 'funcao_cognitiva_tipo', 'funcao_cognitiva', 'funcao', 'contexto',
@@ -49,6 +49,8 @@ class csv {
         'enquete' => ['tipo', 'nome', 'codigo', 'tipocodigo', 'modelocodigo', 'grupos', 'datainicio', 'datafim', 'anonima'],
         'cargo' => ['tipo', 'nome', 'codigo', 'descricao'],
         'setor' => ['tipo', 'nome', 'codigo', 'descricao'],
+        // Ação tem a sigla no CSV: é um campo do cadastro, como nos demais itens.
+        'acao' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao'],
         'vinculo' => ['tipo', 'usuario', 'cargos', 'setores'],
         // Currículo: o código das cinco etapas é automático e serve só de referência.
         'tipo_uc' => ['tipo', 'nome', 'codigo', 'descricao'],
@@ -89,6 +91,7 @@ class csv {
         'modelo' => 'TMEQ',
         'cargo' => 'CRGO',
         'setor' => 'STOR',
+        'acao' => 'ACAO',
         'tipo_uc' => 'TUCR',
         'unidade' => 'UCLR',
         'ementa' => 'EMTA',
@@ -221,6 +224,7 @@ class csv {
                     'enquete' => enquetes::salvar_enquete($linha, $userid),
                     'cargo' => estrutura::salvar_item(estrutura::TABELA_CARGO, $linha, $userid),
                     'setor' => estrutura::salvar_item(estrutura::TABELA_SETOR, $linha, $userid),
+                    'acao' => estrutura::salvar_item(estrutura::TABELA_ACAO, $linha, $userid),
                     'vinculo' => estrutura::salvar_vinculo($linha, $userid),
                     'tipo_uc' => unidades::salvar_tipo($linha, $userid),
                     'unidade' => unidades::salvar_unidade($linha, $userid),
@@ -762,10 +766,17 @@ class csv {
             return $linhas;
         }
 
-        // Cargo e setor têm a mesma forma: nome, código e descrição.
-        $tabela = $entidade === 'cargo' ? estrutura::TABELA_CARGO : estrutura::TABELA_SETOR;
+        // Setor e cargo têm a mesma forma: nome, código e descrição. A ação leva
+        // também a sigla, que é campo do cadastro dela.
+        $tabelasEstrutura = [
+            'cargo' => estrutura::TABELA_CARGO,
+            'acao' => estrutura::TABELA_ACAO,
+        ];
+        $tabela = $tabelasEstrutura[$entidade] ?? estrutura::TABELA_SETOR;
         foreach (estrutura::listar($tabela) as $item) {
-            $linhas[] = [$entidade, $item->name, $item->code, $item->description];
+            $linhas[] = $entidade === 'acao'
+                ? [$entidade, $item->name, $item->code, (string) ($item->sigla ?? ''), $item->description]
+                : [$entidade, $item->name, $item->code, $item->description];
         }
         return $linhas;
     }
@@ -886,6 +897,7 @@ class csv {
             ],
             'cargo' => [$entidade, 'Cargo exemplo', $codigo, 'Descrição de exemplo'],
             'setor' => [$entidade, 'Setor exemplo', $codigo, 'Descrição de exemplo'],
+            'acao' => [$entidade, 'Ação exemplo', $codigo, 'ACAO', 'Descrição de exemplo'],
             'publicacao_tipo' => [$entidade, 'Tipo de publicação exemplo', $codigo, 'Descrição de exemplo',
                 'analise:' . $eu . '|arquivamento:' . $eu],
             'publicacao_modelo' => [

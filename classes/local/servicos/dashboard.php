@@ -1,0 +1,539 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace local_gestaoacademica\local\servicos;
+
+defined('MOODLE_INTERNAL') || die();
+
+/**
+ * Painel executivo da gestão acadêmica.
+ *
+ * A Dashboard não substitui os relatórios: ela resume o que já existe e aponta
+ * para eles. Por isso a agregação reaproveita os mesmos `relatorios::resumo_*`
+ * das telas de Relatório — assim os números do painel e do relatório não podem
+ * divergir — e só faz consultas próprias onde o resumo não traz o dado (a
+ * distribuição de presença, por exemplo).
+ *
+ * Tudo sai em uma única resposta (`dashboard_resumo`) para a página abrir com
+ * uma requisição só; o frontend não volta ao servidor para cada gráfico.
+ *
+ * @package    local_gestaoacademica
+ * @copyright  2026
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class dashboard {
+    /** Período padrão do painel, em dias. */
+    public const DIAS_PADRAO = 30;
+
+    /** Períodos aceitos pelo seletor da tela (0 = tudo). */
+    public const PERIODOS = [7, 30, 90, 365, 0];
+
+    /** Meses das séries temporais dos gráficos. */
+    private const SERIE_MESES = 6;
+
+    /** Cursos no gráfico de carga horária. */
+    private const TOP_CURSOS = 8;
+
+    /** Linhas da tabela curta de fluxos pendentes. */
+    private const LIMITE_FLUXOS = 8;
+
+    /** Dias na mesma etapa para o registro contar como parado. */
+    private const DIAS_PARADO = 14;
+
+    /** Taxa de resposta abaixo da qual a enquete vira alerta (%). */
+    private const TAXA_BAIXA = 30;
+
+    /** Ausências a partir das quais a lista vira alerta (%). */
+    private const AUSENCIA_ALTA = 30;
+
+    /**
+     * Resumo consolidado de todas as áreas do plugin.
+     *
+     * @param int $dias período em dias (0 = todo o histórico)
+     * @return array
+     */
+    public static function resumo(int $dias = self::DIAS_PADRAO): array {
+        $dias = in_array($dias, self::PERIODOS, true) ? $dias : self::DIAS_PADRAO;
+        $fim = time();
+        $inicio = $dias > 0 ? $fim - $dias * DAYSECS : 0;
+
+        $enquetes = relatorios::resumo_enquetes();
+        $informes = relatorios::resumo_informes();
+        $listas = relatorios::resumo_listas();
+        $publicacoes = relatorios::resumo_publicacoes();
+        $programacoes = relatorios::resumo_programacao();
+        $cursos = relatorios::resumo_cursos();
+
+        $presenca = self::presenca($inicio);
+
+        // Fluxos abertos (informe, publicação e lista) numa lista única, já
+        // ordenada pelo tempo parado na etapa atual.
+        $pendentes = self::fluxos_pendentes($informes, $publicacoes, $listas, $fim);
+
+        $kpis = self::kpis($enquetes, $informes, $listas, $publicacoes, $programacoes, $cursos,
+            $presenca, $pendentes, $inicio, $fim);
+
+        return [
+            'periodo' => [
+                'dias' => $dias,
+                'inicio' => $inicio,
+                'fim' => $fim,
+            ],
+            'kpis' => $kpis,
+            'volumeModalidade' => self::volume_modalidade($enquetes, $informes, $publicacoes, $listas, $fim),
+            'taxaEnqueteSerie' => self::taxa_enquete_serie($enquetes, $fim),
+            'fluxosPorEtapa' => self::fluxos_por_etapa($pendentes),
+            'fluxosPendentes' => array_slice($pendentes, 0, self::LIMITE_FLUXOS),
+            'cargaCursos' => self::carga_cursos($cursos),
+            'eventosDiaSemana' => self::eventos_dia_semana($programacoes, $inicio, $fim),
+            'presenca' => [
+                'presentes' => $presenca['presentes'],
+                'ausentes' => $presenca['ausentes'],
+                'comMotivo' => $presenca['comMotivo'],
+                'total' => $presenca['total'],
+            ],
+            'alertas' => self::alertas($enquetes, $listas, $cursos, $programacoes, $presenca,
+                $pendentes, $inicio, $fim),
+        ];
+    }
+
+    /**
+     * Números do topo do painel.
+     *
+     * Enquetes, informes e fluxos pendentes são o estado atual; publicações,
+     * listas, programações e pareceres são o que entrou no período escolhido.
+     *
+     * @param array $enquetes
+     * @param array $informes
+     * @param array $listas
+     * @param array $publicacoes
+     * @param array $programacoes
+     * @param array $cursos
+     * @param array $presenca
+     * @param array $pendentes
+     * @param int $inicio
+     * @param int $fim
+     * @return array
+     */
+    private static function kpis(array $enquetes, array $informes, array $listas, array $publicacoes,
+            array $programacoes, array $cursos, array $presenca, array $pendentes,
+            int $inicio, int $fim): array {
+        global $DB;
+
+        $ativas = array_values(array_filter($enquetes, static function (array $enquete) use ($fim): bool {
+            if ($enquete['arquivada']) {
+                return false;
+            }
+            return $enquete['datafim'] <= 0 || $enquete['datafim'] >= $fim;
+        }));
+
+        $periodo = static function (int $timecreated) use ($inicio, $fim): bool {
+            return $inicio === 0 || ($timecreated >= $inicio && $timecreated <= $fim);
+        };
+
+        $pareceres = $inicio > 0
+            ? $DB->count_records_select('local_gestaoacademica_parecer', 'timemodified >= :inicio', ['inicio' => $inicio])
+            : $DB->count_records('local_gestaoacademica_parecer');
+
+        return [
+            'enquetesAtivas' => count($ativas),
+            'taxaMediaEnquete' => $ativas
+                ? (int) round(array_sum(array_column($ativas, 'taxa')) / count($ativas))
+                : 0,
+            'informesAndamento' => count(array_filter($informes, static fn(array $item): bool => !$item['arquivada'])),
+            'publicacoes' => count(array_filter($publicacoes, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
+            'listas' => count(array_filter($listas, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
+            'programacoes' => count(array_filter($programacoes, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
+            'cursosVinculados' => count(array_filter($cursos, static fn(array $item): bool => $item['situacaovinculo'] === 'completo')),
+            'fluxosPendentes' => count($pendentes),
+            'pareceresPeriodo' => $pareceres,
+            'taxaPresenca' => $presenca['total'] > 0
+                ? (int) round(($presenca['presentes'] / $presenca['total']) * 100)
+                : 0,
+        ];
+    }
+
+    /**
+     * Presença das listas do período, por situação do estudante.
+     *
+     * Uma consulta agrupada resolve o total e o recorte por lista usado nos
+     * alertas, sem ler aluno por aluno na tela.
+     *
+     * @param int $inicio início do período (0 = tudo)
+     * @return array{presentes:int,ausentes:int,comMotivo:int,total:int,porLista:array}
+     */
+    private static function presenca(int $inicio): array {
+        global $DB;
+
+        $params = ['modalidade' => listas_presenca::MODALIDADE];
+        $filtro = '';
+        if ($inicio > 0) {
+            $filtro = ' AND e.timecreated >= :inicio';
+            $params['inicio'] = $inicio;
+        }
+        $sql = "SELECT l.enqueteid, a.presenca, a.motivoid, COUNT(a.id) AS total
+                  FROM {" . listas_presenca::TABELA_ALUNO . "} a
+                  JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.id = a.listaid
+                  JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = l.enqueteid
+                 WHERE e.modalidade = :modalidade" . $filtro . "
+              GROUP BY l.enqueteid, a.presenca, a.motivoid";
+
+        $saida = ['presentes' => 0, 'ausentes' => 0, 'comMotivo' => 0, 'total' => 0, 'porLista' => []];
+        // Recordset e não get_records_sql: a primeira coluna é o id da enquete, e
+        // get_records_sql devolveria uma linha só por enquete, perdendo as
+        // demais presenças do GROUP BY (presentes e ausentes do mesmo id).
+        $registros = $DB->get_recordset_sql($sql, $params);
+        foreach ($registros as $registro) {
+            $enqueteid = (int) $registro->enqueteid;
+            $total = (int) $registro->total;
+            $saida['porLista'][$enqueteid] ??= ['presentes' => 0, 'ausentes' => 0];
+            if ($registro->presenca === 'P') {
+                $saida['presentes'] += $total;
+                $saida['porLista'][$enqueteid]['presentes'] += $total;
+            } else {
+                $saida['ausentes'] += $total;
+                $saida['porLista'][$enqueteid]['ausentes'] += $total;
+                if ((int) $registro->motivoid > 0) {
+                    $saida['comMotivo'] += $total;
+                }
+            }
+            $saida['total'] += $total;
+        }
+        $registros->close();
+        return $saida;
+    }
+
+    /**
+     * Informes, publicações e listas ainda no fluxo, do mais parado ao mais novo.
+     *
+     * @param array $informes
+     * @param array $publicacoes
+     * @param array $listas
+     * @param int $agora
+     * @return array
+     */
+    private static function fluxos_pendentes(array $informes, array $publicacoes, array $listas, int $agora): array {
+        $saida = [];
+        $origens = [
+            informes::MODALIDADE => $informes,
+            publicacoes::MODALIDADE => $publicacoes,
+            listas_presenca::MODALIDADE => $listas,
+        ];
+        foreach ($origens as $modalidade => $itens) {
+            foreach ($itens as $item) {
+                if ($item['arquivada']) {
+                    continue;
+                }
+                $etapaemt = (int) $item['etapaemt'];
+                $saida[] = [
+                    'id' => (int) $item['id'],
+                    'nome' => (string) $item['name'],
+                    'codigo' => (string) $item['code'],
+                    'modalidade' => $modalidade,
+                    'etapaordem' => (int) ($item['etapaatual']['ordem'] ?? 0),
+                    'etapatipo' => (string) ($item['etapaatual']['tipo'] ?? ''),
+                    'responsavel' => (string) ($item['etapaatual']['usuario'] ?? ''),
+                    'etapaemt' => $etapaemt,
+                    'tempo' => max(0, (int) floor(($agora - $etapaemt) / DAYSECS)),
+                ];
+            }
+        }
+        usort($saida, static function (array $a, array $b): int {
+            return $b['tempo'] <=> $a['tempo'] ?: strcmp($a['nome'], $b['nome']);
+        });
+        return $saida;
+    }
+
+    /**
+     * Quantos fluxos abertos há em cada etapa, para o gráfico de barras.
+     *
+     * @param array $pendentes
+     * @return array
+     */
+    private static function fluxos_por_etapa(array $pendentes): array {
+        $etapas = [];
+        foreach ($pendentes as $item) {
+            $chave = $item['etapaordem'] . '|' . $item['etapatipo'];
+            $etapas[$chave] ??= [
+                'ordem' => $item['etapaordem'],
+                'tipo' => $item['etapatipo'],
+                'total' => 0,
+            ];
+            $etapas[$chave]['total']++;
+        }
+        $etapas = array_values($etapas);
+        usort($etapas, static function (array $a, array $b): int {
+            return $a['ordem'] <=> $b['ordem'] ?: strcmp($a['tipo'], $b['tipo']);
+        });
+        return $etapas;
+    }
+
+    /**
+     * Início dos últimos meses, do mais antigo para o atual.
+     *
+     * Usa o fuso do usuário para o mês bater com o calendário de quem olha a
+     * tela, não com o UTC do servidor.
+     *
+     * @param int $agora
+     * @return array<int, array{inicio:int, fim:int}>
+     */
+    private static function meses(int $agora): array {
+        $fuso = \core_date::get_user_timezone_object();
+        $base = new \DateTime('@' . $agora);
+        $base->setTimezone($fuso);
+        $base->modify('first day of this month');
+        $base->setTime(0, 0, 0);
+
+        $meses = [];
+        for ($deslocamento = self::SERIE_MESES - 1; $deslocamento >= 0; $deslocamento--) {
+            $inicio = clone $base;
+            $inicio->modify('-' . $deslocamento . ' months');
+            $fim = clone $inicio;
+            $fim->modify('+1 month');
+            $meses[] = [
+                'inicio' => $inicio->getTimestamp(),
+                'fim' => $fim->getTimestamp(),
+            ];
+        }
+        return $meses;
+    }
+
+    /**
+     * Registros criados por mês e por modalidade (colunas empilhadas).
+     *
+     * @param array $enquetes
+     * @param array $informes
+     * @param array $publicacoes
+     * @param array $listas
+     * @param int $agora
+     * @return array
+     */
+    private static function volume_modalidade(array $enquetes, array $informes, array $publicacoes,
+            array $listas, int $agora): array {
+        $modalidades = ['enquete', 'informe', 'publicacao', 'lista_presenca'];
+        $conjuntos = [
+            'enquete' => $enquetes,
+            'informe' => $informes,
+            'publicacao' => $publicacoes,
+            'lista_presenca' => $listas,
+        ];
+
+        $saida = [];
+        foreach (self::meses($agora) as $mes) {
+            $totais = [];
+            foreach ($modalidades as $modalidade) {
+                $totais[$modalidade] = count(array_filter($conjuntos[$modalidade],
+                    static fn(array $item): bool => (int) $item['timecreated'] >= $mes['inicio']
+                        && (int) $item['timecreated'] < $mes['fim']));
+            }
+            $saida[] = ['mes' => $mes['inicio'], 'totais' => $totais];
+        }
+        return ['modalidades' => $modalidades, 'meses' => $saida];
+    }
+
+    /**
+     * Enviados e respondidos das enquetes criadas em cada mês.
+     *
+     * A taxa é calculada no frontend a partir destes totais. O agrupamento é
+     * pelo mês de criação da enquete: não há série histórica de respostas por
+     * dia na tabela, e inventar uma seria pior que assumir a data da enquete.
+     *
+     * @param array $enquetes
+     * @param int $agora
+     * @return array
+     */
+    private static function taxa_enquete_serie(array $enquetes, int $agora): array {
+        $saida = [];
+        foreach (self::meses($agora) as $mes) {
+            $enviados = 0;
+            $respondidos = 0;
+            foreach ($enquetes as $enquete) {
+                $criada = (int) $enquete['timecreated'];
+                if ($criada >= $mes['inicio'] && $criada < $mes['fim']) {
+                    $enviados += (int) $enquete['enviados'];
+                    $respondidos += (int) $enquete['respondidos'];
+                }
+            }
+            $saida[] = ['mes' => $mes['inicio'], 'enviados' => $enviados, 'respondidos' => $respondidos];
+        }
+        return $saida;
+    }
+
+    /**
+     * Cursos com maior carga horária no currículo (top 8).
+     *
+     * @param array $cursos
+     * @return array
+     */
+    private static function carga_cursos(array $cursos): array {
+        $lista = array_values(array_filter($cursos, static fn(array $curso): bool => (int) $curso['cargahorariatotal'] > 0));
+        usort($lista, static function (array $a, array $b): int {
+            return $b['cargahorariatotal'] <=> $a['cargahorariatotal'] ?: strcmp($a['name'], $b['name']);
+        });
+        return array_map(static fn(array $curso): array => [
+            'nome' => (string) $curso['name'],
+            'carga' => (int) $curso['cargahorariatotal'],
+            'unidades' => (int) $curso['totalunidades'],
+        ], array_slice($lista, 0, self::TOP_CURSOS));
+    }
+
+    /**
+     * Eventos de programação por dia da semana (0 = domingo).
+     *
+     * @param array $programacoes
+     * @param int $inicio
+     * @param int $fim
+     * @return array
+     */
+    private static function eventos_dia_semana(array $programacoes, int $inicio, int $fim): array {
+        $totais = array_fill(0, 7, 0);
+        $fuso = \core_date::get_user_timezone_object();
+        foreach ($programacoes as $programacao) {
+            foreach ($programacao['dias'] as $dia) {
+                $data = (int) $dia['data'];
+                if ($inicio > 0 && ($data < $inicio || $data > $fim)) {
+                    continue;
+                }
+                $semana = (int) (new \DateTime('@' . $data))->setTimezone($fuso)->format('w');
+                $totais[$semana] += (int) $dia['eventos'];
+            }
+        }
+        $saida = [];
+        foreach ($totais as $dia => $total) {
+            $saida[] = ['dia' => $dia, 'total' => $total];
+        }
+        return $saida;
+    }
+
+    /**
+     * Alertas do painel.
+     *
+     * Cada alerta vai como dado estruturado (`chave`, `valor`, `referencia`):
+     * o texto fica no frontend, junto dos demais rótulos da tela.
+     *
+     * @param array $enquetes
+     * @param array $listas
+     * @param array $cursos
+     * @param array $programacoes
+     * @param array $presenca
+     * @param array $pendentes
+     * @param int $inicio
+     * @param int $fim
+     * @return array
+     */
+    private static function alertas(array $enquetes, array $listas, array $cursos, array $programacoes,
+            array $presenca, array $pendentes, int $inicio, int $fim): array {
+        $alertas = [];
+
+        // Enquetes abertas com taxa de resposta baixa.
+        $baixas = array_values(array_filter($enquetes, static function (array $enquete) use ($fim): bool {
+            if ($enquete['arquivada'] || ($enquete['datafim'] > 0 && $enquete['datafim'] < $fim)) {
+                return false;
+            }
+            return (int) $enquete['enviados'] > 0 && (int) $enquete['taxa'] < self::TAXA_BAIXA;
+        }));
+        if ($baixas) {
+            usort($baixas, static fn(array $a, array $b): int => $a['taxa'] <=> $b['taxa']);
+            $alertas[] = [
+                'nivel' => 'alto',
+                'chave' => 'enquete_taxa',
+                'valor' => count($baixas),
+                'referencia' => (string) $baixas[0]['name'],
+                'taxa' => (int) $baixas[0]['taxa'],
+            ];
+        }
+
+        // Fluxos parados na mesma etapa.
+        $parados = array_values(array_filter($pendentes,
+            static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO));
+        if ($parados) {
+            $alertas[] = [
+                'nivel' => 'medio',
+                'chave' => 'fluxo_parado',
+                'valor' => count($parados),
+                'referencia' => (string) $parados[0]['nome'],
+                'dias' => (int) $parados[0]['tempo'],
+            ];
+        }
+
+        // Listas de presença com muitas ausências.
+        $ausentes = [];
+        foreach ($listas as $lista) {
+            $id = (int) $lista['id'];
+            if ($inicio > 0 && (int) $lista['timecreated'] < $inicio) {
+                continue;
+            }
+            $contagem = $presenca['porLista'][$id] ?? null;
+            if (!$contagem) {
+                continue;
+            }
+            $total = $contagem['presentes'] + $contagem['ausentes'];
+            if ($total > 0 && (int) round(($contagem['ausentes'] / $total) * 100) >= self::AUSENCIA_ALTA) {
+                $ausentes[] = [
+                    'nome' => (string) $lista['name'],
+                    'percentual' => (int) round(($contagem['ausentes'] / $total) * 100),
+                ];
+            }
+        }
+        if ($ausentes) {
+            usort($ausentes, static fn(array $a, array $b): int => $b['percentual'] <=> $a['percentual']);
+            $alertas[] = [
+                'nivel' => 'medio',
+                'chave' => 'lista_ausencias',
+                'valor' => count($ausentes),
+                'referencia' => (string) $ausentes[0]['nome'],
+                'percentual' => (int) $ausentes[0]['percentual'],
+            ];
+        }
+
+        // Cursos sem vínculo completo (PPC, currículo, perfil e turmas).
+        $semvinculo = count(array_filter($cursos,
+            static fn(array $curso): bool => $curso['situacaovinculo'] !== 'completo'));
+        if ($semvinculo > 0) {
+            $alertas[] = [
+                'nivel' => 'medio',
+                'chave' => 'curso_vinculo',
+                'valor' => $semvinculo,
+            ];
+        }
+
+        // Programações sem nenhum dia no mês corrente.
+        $iniciomes = (int) (new \DateTime('first day of this month 00:00:00',
+            \core_date::get_user_timezone_object()))->getTimestamp();
+        $vaziames = 0;
+        foreach ($programacoes as $programacao) {
+            $temmes = false;
+            foreach ($programacao['dias'] as $dia) {
+                if ((int) $dia['data'] >= $iniciomes && (int) $dia['data'] <= $fim) {
+                    $temmes = true;
+                    break;
+                }
+            }
+            if (!$temmes) {
+                $vaziames++;
+            }
+        }
+        if ($vaziames > 0) {
+            $alertas[] = [
+                'nivel' => 'baixo',
+                'chave' => 'programacao_vazia',
+                'valor' => $vaziames,
+            ];
+        }
+
+        return $alertas;
+    }
+}

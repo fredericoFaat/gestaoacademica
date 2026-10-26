@@ -23,9 +23,10 @@
     let tipos = $state<TipoPublicacao[]>([]);
     let usuarios = $state<Opcao[]>([]);
     let cargos = $state<Opcao[]>([]);
+    let acoes = $state<Opcao[]>([]);
     let unidades = $state<Opcao[]>([]);
     let modeloid = $state(0);
-    // Texto e data guardam um valor por token. As listas (usuários, cargos e
+    // A data guarda um valor por token. As listas (usuários, cargos, ações e
     // unidades) formam linhas: cada linha tem um id de cada slot de lista e a
     // frase é renderizada uma vez por linha, do mesmo jeito no servidor.
     // As chaves são criadas antes do primeiro render (ver prepararPreenchimento).
@@ -49,7 +50,7 @@
     }
 
     /** Opções carregadas, na forma que os utilitários de publicação esperam. */
-    let opcoesDasListas = $derived({ usuarios, cargos, unidades });
+    let opcoesDasListas = $derived({ usuarios, cargos, acoes, unidades });
 
     /** Opções do select conforme o tipo do slot. */
     function opcoesDoSlot(slot: SlotPublicacao): Opcao[] {
@@ -78,15 +79,17 @@
         prepararPreenchimento(modelos.find((item) => item.id === modeloid) ?? null);
     }
 
-    /** Carrega modelos, tipos (prévia do fluxo), usuários, cargos e unidades. */
+    /** Carrega modelos, tipos (prévia do fluxo), usuários, cargos, ações e unidades. */
     onMount(async () => {
         const [p, u, e, n] = await Promise.all([
             operationApi<{ modelos: ModeloPublicacao[]; tipos: TipoPublicacao[] }>(
                 config.apiUrl, config.sesskey, 'publicacao_listar'),
             operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios'),
-            operationApi<{ cargos: { id: number; name: string; code: string }[] }>(
-                config.apiUrl, config.sesskey, 'estrutura_listar'),
+            operationApi<{
+                cargos: { id: number; name: string; code: string }[];
+                acoes: { id: number; name: string; code: string }[];
+            }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
             operationApi<{ unidades: { id: number; name: string; code: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar'),
         ]);
@@ -103,6 +106,7 @@
         }
         if (e.ok) {
             cargos = e.cargos.map((cargo) => ({ id: cargo.id, nome: cargo.name }));
+            acoes = e.acoes.map((acao) => ({ id: acao.id, nome: acao.name }));
         }
         if (n.ok) {
             unidades = n.unidades.map((unidade) => ({ id: unidade.id, nome: unidade.name }));
@@ -130,8 +134,8 @@
     /**
      * Valida as linhas e os campos antes de abrir a confirmação.
      *
-     * Cada linha precisa de uma opção em todos os slots de lista; texto e data
-     * são obrigatórios. A repetição de pessoa, cargo ou unidade entre linhas é
+     * Cada linha precisa de uma opção em todos os slots de lista; a data é
+     * obrigatória. A repetição de pessoa, cargo, ação ou unidade entre linhas é
      * permitida.
      */
     function pedirConfirmacao(evento: SubmitEvent): void {
@@ -228,9 +232,9 @@
                     <div class="gs-pub-linhas">
                         <p class="sys-label" id="gs-pub-linhas-rotulo">Linhas da publicação *</p>
                         <p class="sys-muted">
-                            Cada linha vira uma frase com o nome, o cargo e a unidade escolhidos nela.
-                            A mesma pessoa, o mesmo cargo ou a mesma unidade podem aparecer em mais de
-                            uma linha.
+                            Cada linha vira uma frase com o nome, o cargo, a ação e a unidade escolhidos
+                            nela. A mesma pessoa, o mesmo cargo, a mesma ação ou a mesma unidade podem
+                            aparecer em mais de uma linha.
                         </p>
                         <div class="overflow-x-auto">
                             <table class="sys-table" aria-labelledby="gs-pub-linhas-rotulo">

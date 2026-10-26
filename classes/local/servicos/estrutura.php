@@ -17,9 +17,11 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Porta de escrita da estrutura organizacional: setor, cargo e vínculo (AGENTS.md §16).
+ * Porta de escrita da estrutura organizacional: setor, cargo, ação e vínculo (AGENTS.md §16).
  *
- * O cargo daqui é a origem do filtro por cargo dos tipos de enquete.
+ * O cargo daqui é a origem do filtro por cargo dos tipos de enquete. A ação é um
+ * cadastro próprio (nome, sigla, código editável e descrição), mostrado no lugar do
+ * vínculo na Gestão de serviços; o vínculo continua existindo para os dados antigos.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -30,6 +32,8 @@ class estrutura {
     public const TABELA_SETOR = 'local_gestaoacademica_setor';
     /** Tabela de cargos. */
     public const TABELA_CARGO = 'local_gestaoacademica_cargo';
+    /** Tabela de ações da estrutura. */
+    public const TABELA_ACAO = 'local_gestaoacademica_acao';
     /** Tabela de vínculos usuário-cargo-setor. */
     public const TABELA_VINCULO = 'local_gestaoacademica_vinculo';
 
@@ -37,6 +41,8 @@ class estrutura {
     public const PREFIXO_SETOR = 'STOR';
     /** Prefixo do código automático do cargo. */
     public const PREFIXO_CARGO = 'CRGO';
+    /** Prefixo do código automático da ação. */
+    public const PREFIXO_ACAO = 'ACAO';
 
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
@@ -50,9 +56,11 @@ class estrutura {
     }
 
     /**
-     * Valida e grava um setor ou um cargo (mesma forma: nome, código, descrição).
+     * Valida e grava um setor, cargo ou ação (mesma forma: nome, código, sigla e
+     * descrição). Na ação o código é automático na criação, mas pode ser editado
+     * depois; nos demais ele é preservado na edição.
      *
-     * @param string $tabela TABELA_SETOR ou TABELA_CARGO
+     * @param string $tabela TABELA_SETOR, TABELA_CARGO ou TABELA_ACAO
      * @param array $dados name, code, description, id
      * @param int $userid
      * @return int
@@ -68,7 +76,8 @@ class estrutura {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         // Edição: o código já gravado é preservado e a numeração não avança (§6).
-        $codigo = $id > 0
+        // A ação é a exceção: o código nasce automático, mas a tela permite editá-lo.
+        $codigo = $id > 0 && $tabela !== self::TABELA_ACAO
             ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
             : trim((string) ($dados['code'] ?? ''));
         if ($codigo === '') {
@@ -179,9 +188,9 @@ class estrutura {
     }
 
     /**
-     * Detalhe somente leitura de um setor, cargo ou vínculo (AGENTS.md §12).
+     * Detalhe somente leitura de um setor, cargo, ação ou vínculo (AGENTS.md §12).
      *
-     * @param string $entidade setor, cargo ou vinculo
+     * @param string $entidade setor, cargo, acao ou vinculo
      * @param int $id
      * @return array
      */
@@ -190,7 +199,7 @@ class estrutura {
         if ($id <= 0) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        if ($entidade === 'setor' || $entidade === 'cargo') {
+        if ($entidade === 'setor' || $entidade === 'cargo' || $entidade === 'acao') {
             $registro = $DB->get_record(self::tabela_item($entidade), ['id' => $id], '*', MUST_EXIST);
             return [
                 'id' => (int) $registro->id,
@@ -228,9 +237,9 @@ class estrutura {
     }
 
     /**
-     * Exclui um setor, cargo ou vínculo. Setor/cargo saem também dos vínculos ativos.
+     * Exclui um setor, cargo, ação ou vínculo. Setor/cargo saem também dos vínculos ativos.
      *
-     * @param string $entidade setor, cargo ou vinculo
+     * @param string $entidade setor, cargo, acao ou vinculo
      * @param int $id
      * @param int $userid quem excluiu
      */
@@ -241,6 +250,11 @@ class estrutura {
         }
         if ($entidade === 'vinculo') {
             $DB->delete_records(self::TABELA_VINCULO, ['id' => $id]);
+            return;
+        }
+        if ($entidade === 'acao') {
+            // Ação não é citada em outros cadastros: basta apagar o registro.
+            $DB->delete_records(self::TABELA_ACAO, ['id' => $id]);
             return;
         }
         if ($entidade !== 'setor' && $entidade !== 'cargo') {
@@ -267,7 +281,7 @@ class estrutura {
     /**
      * Retorna a tabela do item da estrutura.
      *
-     * @param string $entidade setor ou cargo
+     * @param string $entidade setor, cargo ou acao
      * @return string
      */
     private static function tabela_item(string $entidade): string {
@@ -276,6 +290,9 @@ class estrutura {
         }
         if ($entidade === 'cargo') {
             return self::TABELA_CARGO;
+        }
+        if ($entidade === 'acao') {
+            return self::TABELA_ACAO;
         }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
     }

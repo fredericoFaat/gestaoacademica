@@ -121,19 +121,32 @@
         }
     }
 
-    onMount(async () => {
-        const [u, c, g, t] = await Promise.all([
-            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios'),
-            operationApi<{ coortes: Coorte[] }>(config.apiUrl, config.sesskey, 'coortes'),
-            // O gestor devolve as linhas do banco (colunas name/code), então convertemos
-            // para Opcao (id/nome) antes de entregar ao MultiSelect.
+    /**
+     * Recarrega os grupos e as turmas oferecidos nos vínculos.
+     *
+     * O formulário troca de etapa sem desmontar: sem esta recarga o grupo criado
+     * agora não aparecia na seleção de grupos da turma (e a turma criada não
+     * aparecia na subturma) até fechar e reabrir o drawer.
+     */
+    async function carregarVinculos(): Promise<void> {
+        // O gestor devolve as linhas do banco (colunas name/code), então convertemos
+        // para Opcao (id/nome) antes de entregar ao MultiSelect.
+        const [g, t] = await Promise.all([
             operationApi<{ registros: { id: number; name: string }[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'grupo' }),
             operationApi<{ registros: { id: number; name: string }[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'turma' }),
         ]);
-        if (u.ok) usuarios = u.usuarios;
-        if (c.ok) coortes = c.coortes;
         if (g.ok) grupos = g.registros.map((r) => ({ id: r.id, nome: r.name }));
         if (t.ok) turmas = t.registros.map((r) => ({ id: r.id, nome: r.name }));
+    }
+
+    onMount(async () => {
+        const [u, c] = await Promise.all([
+            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios'),
+            operationApi<{ coortes: Coorte[] }>(config.apiUrl, config.sesskey, 'coortes'),
+            carregarVinculos(),
+        ]);
+        if (u.ok) usuarios = u.usuarios;
+        if (c.ok) coortes = c.coortes;
         await atualizarCodigo();
     });
 
@@ -205,6 +218,8 @@
             return;
         }
         aoSalvo();
+        // O cadastro recém-criado precisa entrar na seleção da próxima etapa.
+        await carregarVinculos();
         limpar();
     }
 

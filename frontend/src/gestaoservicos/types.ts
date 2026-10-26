@@ -6,7 +6,7 @@ export type TipoCadastro = 'grupo' | 'turma' | 'subturma';
  */
 export type EntidadeCsv =
     | TipoCadastro
-    | 'tipo' | 'modelo' | 'enquete' | 'cargo' | 'setor' | 'vinculo'
+    | 'tipo' | 'modelo' | 'enquete' | 'cargo' | 'setor' | 'acao' | 'vinculo'
     | 'tipo_uc' | 'unidade' | 'ementa' | 'tipo_conteudo' | 'elemento'
     | 'informe_tipo' | 'informe'
     | 'quadro' | 'especialidade'
@@ -61,38 +61,22 @@ export interface DetalheCoorte {
     usuarios: { id: number; nome: string; email: string }[];
 }
 
-export type EntidadeEstrutura = 'setor' | 'cargo' | 'vinculo';
+export type EntidadeEstrutura = 'setor' | 'cargo' | 'acao';
 
-/** Setor/cargo da estrutura organizacional. */
+/** Setor, cargo ou ação da estrutura organizacional. */
 export interface ItemEstrutura {
     id: number;
     name: string;
     code: string;
-    /** Sigla do setor/cargo, opcional e com até 8 caracteres. */
+    /** Sigla do setor, cargo ou ação, opcional e com até 8 caracteres. */
     sigla?: string;
     description: string;
     timecreated?: number;
     timemodified?: number;
 }
 
-/** Vínculo usuário-cargo-setor, com ids e nomes resolvidos pelo backend. */
-export interface VinculoEstrutura {
-    id: number;
-    userid: number;
-    usuario: string;
-    email?: string;
-    cargoids: number[];
-    setorids: number[];
-    cargos: string[];
-    setores: string[];
-    timecreated?: number;
-    timemodified?: number;
-}
-
 /** Registro em edição na estrutura: o formulário recebe a entidade e o item completo. */
-export type RegistroEstrutura =
-    | { entidade: 'setor' | 'cargo'; item: ItemEstrutura }
-    | { entidade: 'vinculo'; vinculo: VinculoEstrutura };
+export type RegistroEstrutura = { entidade: EntidadeEstrutura; item: ItemEstrutura };
 
 /** Resposta de estrutura_detalhar para o drawer somente leitura. */
 export interface DetalheEstrutura {
@@ -288,6 +272,8 @@ export interface ItemQuadro {
     id: number;
     name: string;
     code: string;
+    /** Sigla do quadro, opcional e com até 8 caracteres. */
+    sigla?: string;
     description: string;
     timecreated?: number;
     timemodified?: number;
@@ -310,6 +296,7 @@ export interface DetalheEspecialidade {
     entidade: EntidadeEspecialidade;
     name: string;
     code: string;
+    sigla?: string;
     description?: string;
     quadroids?: number[];
     quadros?: string[];
@@ -558,7 +545,7 @@ export interface DetalheProgramacao {
 export type EntidadePublicacao = 'tipo' | 'modelo' | 'publicacao';
 
 /** Tipo de campo configurável no modelo de publicação. */
-export type TipoCampoPublicacao = 'texto' | 'usuarios' | 'cargos' | 'unidades' | 'data';
+export type TipoCampoPublicacao = 'acoes' | 'usuarios' | 'cargos' | 'unidades' | 'data';
 
 /** Slot tipado do template de publicação (token {{...}} e tipo). */
 export interface SlotPublicacao {

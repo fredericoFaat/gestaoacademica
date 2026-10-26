@@ -203,7 +203,7 @@
         // informe encaminhado (IFME) grava a entidade 'informe'.
         if (inf) return inf === 'informe' ? 'informe' : 'informe_tipo';
         if (enq) return enq === 'enquete' ? 'enquete' : `enquete_${enq}`;
-        if (ent) return ent === 'vinculo' ? 'estrutura_vinculo' : ent;
+        if (ent) return ent;
         return t ?? '';
     }
 
@@ -234,53 +234,18 @@
         {:else if !detalhe}
             <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
         {:else if estrutura}
-            {#if estrutura.entidade === 'vinculo'}
-                <dl>
-                    <dt>Usuário</dt>
-                    <dd>{estrutura.usuario || SEM_DATA}</dd>
-                    <dt>E-mail</dt>
-                    <dd>{estrutura.email || SEM_DATA}</dd>
-                    <dt>Criado em</dt>
-                    <dd>{data(estrutura.timecreated)}</dd>
-                    <dt>Atualizado em</dt>
-                    <dd>{data(estrutura.timemodified)}</dd>
-                </dl>
-
-                <h3 class="gs-detalhe-titulo">Cargos</h3>
-                {#if (estrutura.cargos ?? []).length === 0}
-                    <p class="gs-detalhe-vazio">Nenhum cargo.</p>
-                {:else}
-                    <ul class="gs-detalhe-membros" aria-label="Cargos do vínculo">
-                        {#each estrutura.cargos ?? [] as cargo}
-                            <li>{cargo}</li>
-                        {/each}
-                    </ul>
-                {/if}
-
-                <h3 class="gs-detalhe-titulo">Setores</h3>
-                {#if (estrutura.setores ?? []).length === 0}
-                    <p class="gs-detalhe-vazio">Nenhum setor.</p>
-                {:else}
-                    <ul class="gs-detalhe-membros" aria-label="Setores do vínculo">
-                        {#each estrutura.setores ?? [] as setor}
-                            <li>{setor}</li>
-                        {/each}
-                    </ul>
-                {/if}
-            {:else}
-                <dl>
-                    <dt>Código</dt>
-                    <dd>{estrutura.code || SEM_DATA}</dd>
-                    <dt>Sigla</dt>
-                    <dd>{estrutura.sigla || SEM_DATA}</dd>
-                    <dt>Descrição</dt>
-                    <dd>{estrutura.description || SEM_DATA}</dd>
-                    <dt>Criado em</dt>
-                    <dd>{data(estrutura.timecreated)}</dd>
-                    <dt>Atualizado em</dt>
-                    <dd>{data(estrutura.timemodified)}</dd>
-                </dl>
-            {/if}
+            <dl>
+                <dt>Código</dt>
+                <dd>{estrutura.code || SEM_DATA}</dd>
+                <dt>Sigla</dt>
+                <dd>{estrutura.sigla || SEM_DATA}</dd>
+                <dt>Descrição</dt>
+                <dd>{estrutura.description || SEM_DATA}</dd>
+                <dt>Criado em</dt>
+                <dd>{data(estrutura.timecreated)}</dd>
+                <dt>Atualizado em</dt>
+                <dd>{data(estrutura.timemodified)}</dd>
+            </dl>
         {:else if itemEnquete}
             <dl>
                 <dt>Código</dt>
@@ -509,7 +474,7 @@
                             <li>
                                 <p class="gs-detalhe-pergunta">{`{{${slot.token}}}`}</p>
                                 <p class="gs-detalhe-meta">
-                                    Tipo: {slot.tipo === 'texto' ? 'Texto'
+                                    Tipo: {slot.tipo === 'acoes' ? 'Lista de ações'
                                         : slot.tipo === 'usuarios' ? 'Lista de usuários'
                                         : slot.tipo === 'cargos' ? 'Lista de cargos'
                                         : slot.tipo === 'unidades' ? 'Lista de unidades curriculares' : 'Data'}
@@ -531,7 +496,7 @@
                             <li>
                                 <p class="gs-detalhe-pergunta">{`{{${campo.rotulo}}}`}</p>
                                 <p class="gs-detalhe-meta">
-                                    Tipo: {campo.tipo === 'texto' ? 'Texto'
+                                    Tipo: {campo.tipo === 'acoes' ? 'Lista de ações'
                                         : campo.tipo === 'usuarios' ? 'Lista de usuários'
                                         : campo.tipo === 'cargos' ? 'Lista de cargos'
                                         : campo.tipo === 'unidades' ? 'Lista de unidades curriculares' : 'Data'}
@@ -682,6 +647,8 @@
             <dl>
                 <dt>Código</dt>
                 <dd>{itemEspecialidade.code || SEM_DATA}</dd>
+                <dt>Sigla</dt>
+                <dd>{itemEspecialidade.sigla || SEM_DATA}</dd>
                 <dt>Descrição</dt>
                 <dd>{itemEspecialidade.description || SEM_DATA}</dd>
                 <dt>Criado em</dt>

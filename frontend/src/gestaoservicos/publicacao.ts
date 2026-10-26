@@ -3,8 +3,8 @@
  *
  * O formulário de envio da publicação (`PublicacaoForm`) e a seção **Acesso**
  * (`AcessoPublicacao`) montam o mesmo contrato de `publicacao_salvar`: um valor
- * por token do modelo, com as listas (usuários, cargos e unidades) pareadas por
- * linha. A prévia precisa renderizar exatamente como o servidor
+ * por token do modelo, com as listas (usuários, cargos, ações e unidades) pareadas
+ * por linha. A prévia precisa renderizar exatamente como o servidor
  * (`publicacoes::renderizar()`), por isso a regra vive aqui e não é copiada em
  * cada tela.
  */
@@ -13,25 +13,28 @@ import type { ModeloPublicacao, Opcao, SlotPublicacao } from './types';
 /** Uma linha da publicação: um id por slot de lista. */
 export type LinhaPublicacao = Record<string, number>;
 
-/** Texto e data por token (vazio quando o token é de lista). */
+/** Data por token (vazio quando o token é de lista). */
 export type TextosPublicacao = Record<string, string>;
 
 /** Opções carregadas do Moodle, por tipo de slot de lista. */
 export interface OpcoesPublicacao {
     usuarios: Opcao[];
     cargos: Opcao[];
+    acoes: Opcao[];
     unidades: Opcao[];
 }
 
-/** Slot cujo preenchimento é uma lista pareada por linha (não texto/data). */
+/** Slot cujo preenchimento é uma lista pareada por linha (não data). */
 export function ehSlotLista(slot: SlotPublicacao): boolean {
-    return slot.tipo === 'usuarios' || slot.tipo === 'cargos' || slot.tipo === 'unidades';
+    return slot.tipo === 'usuarios' || slot.tipo === 'cargos' || slot.tipo === 'acoes'
+        || slot.tipo === 'unidades';
 }
 
 /** Opções do select conforme o tipo do slot. */
 export function opcoesDaLista(slot: SlotPublicacao, opcoes: OpcoesPublicacao): Opcao[] {
     if (slot.tipo === 'usuarios') return opcoes.usuarios;
     if (slot.tipo === 'cargos') return opcoes.cargos;
+    if (slot.tipo === 'acoes') return opcoes.acoes;
     return opcoes.unidades;
 }
 
@@ -61,7 +64,7 @@ export function preenchimentoInicial(modelo: ModeloPublicacao | null): {
     return { textos, linhas: listas.length > 0 ? [linhaVazia(listas)] : [] };
 }
 
-/** Nome exibido de um usuário, cargo ou unidade escolhido na linha. */
+/** Nome exibido de um usuário, cargo, ação ou unidade escolhido na linha. */
 export function nomeDaOpcao(slot: SlotPublicacao, id: number, opcoes: OpcoesPublicacao): string {
     const opcao = opcoesDaLista(slot, opcoes).find((item) => item.id === id);
     return opcao ? opcao.nome.split(' · ')[0] : '';
@@ -100,7 +103,7 @@ export function validarPreenchimento(
 
 /**
  * Prévia do texto, com a mesma regra do servidor: uma frase por linha, com os
- * valores daquela linha, e texto/data repetidos em todas as frases.
+ * valores daquela linha, e data repetida em todas as frases.
  */
 export function previaDoTexto(
     modelo: ModeloPublicacao | null,

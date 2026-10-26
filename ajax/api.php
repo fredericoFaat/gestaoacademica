@@ -38,6 +38,7 @@ use local_gestaoacademica\local\servicos\caixas;
 use local_gestaoacademica\local\servicos\classificador;
 use local_gestaoacademica\local\servicos\competencias;
 use local_gestaoacademica\local\servicos\cursos;
+use local_gestaoacademica\local\servicos\dashboard;
 use local_gestaoacademica\local\servicos\curriculos;
 use local_gestaoacademica\local\servicos\enquetes;
 use local_gestaoacademica\local\servicos\especialidades;
@@ -166,10 +167,18 @@ $operacoes = [
     'enquete_salvar' => capabilities::MANAGE,
     'enquete_excluir' => capabilities::MANAGE,
     'enquete_proximo_codigo' => capabilities::VIEW,
+    // Painel executivo: lê os mesmos resumos do Relatório.
+    'dashboard_resumo' => capabilities::VIEW,
     'relatorio_listar' => capabilities::VIEW,
     // O detalhe traz respostas e pareceres: exige a mesma leitura da lista.
     'relatorio_detalhar' => capabilities::VIEW,
     'relatorio_registro' => capabilities::VIEW,
+    // Programação: detalhe somente leitura dos dias, eventos e unidades.
+    'relatorio_programacao' => capabilities::VIEW,
+    // Curso acadêmico: vínculo, PPC, currículo, unidades, avaliações e perfil.
+    'relatorio_curso' => capabilities::VIEW,
+    // Respostas das enquetes selecionadas, para a exportação em CSV.
+    'relatorio_respostas' => capabilities::VIEW,
     'estrutura_listar' => capabilities::VIEW,
     'estrutura_detalhar' => capabilities::VIEW,
     'estrutura_salvar' => capabilities::MANAGE,
@@ -394,6 +403,9 @@ try {
         case 'enquete_listar':
             // Tipos e modelos alimentam os dropdowns; enquetes, a lista de Cadastrados de enquete.
             gestaoacademica_api_responder(['ok' => true, 'tipos' => enquetes::listar_tipos(), 'modelos' => enquetes::listar_modelos(), 'enquetes' => enquetes::listar_enquetes()]);
+        case 'dashboard_resumo':
+            // KPIs, séries e alertas das áreas: uma resposta só para a página abrir de uma vez.
+            gestaoacademica_api_responder(['ok' => true] + dashboard::resumo((int) ($payload['dias'] ?? dashboard::DIAS_PADRAO)));
         case 'relatorio_listar':
             // Relatório: somente leitura, não entra na trilha de auditoria (§10).
             $pareceres = relatorios::pareceres_por_enquete();
@@ -407,16 +419,33 @@ try {
             gestaoacademica_api_responder(['ok' => true, 'respostas' => relatorios::listar(), 'enquetes' => $resumo,
                 'informes' => relatorios::resumo_informes(),
                 'listas' => relatorios::resumo_listas(),
-                'publicacoes' => relatorios::resumo_publicacoes()]);
+                'publicacoes' => relatorios::resumo_publicacoes(),
+                'programacoes' => relatorios::resumo_programacao(),
+                'cursos' => relatorios::resumo_cursos()]);
         case 'relatorio_detalhar':
             // Resultado consolidado da enquete: estatísticas, gráficos e pareceres (somente leitura).
             gestaoacademica_api_responder(['ok' => true, 'relatorio' => relatorios::detalhar(
                 (int) ($payload['enqueteid'] ?? 0)
             )]);
+        case 'relatorio_respostas':
+            // Exportação das enquetes escolhidas (mesmo modelo): matriz de perguntas e respostas.
+            gestaoacademica_api_responder(['ok' => true, 'respostas' => relatorios::listar_para_exportacao(
+                (array) ($payload['enqueteids'] ?? [])
+            )]);
         case 'relatorio_registro':
             // Relatório de lista de presença e de publicação: detalhe somente leitura.
             gestaoacademica_api_responder(['ok' => true, 'registro' => relatorios::detalhar_registro(
                 (int) ($payload['enqueteid'] ?? 0)
+            )]);
+        case 'relatorio_programacao':
+            // Programação: dias, eventos e unidades curriculares, somente leitura.
+            gestaoacademica_api_responder(['ok' => true, 'programacao' => relatorios::detalhar_programacao(
+                (int) ($payload['programacaoid'] ?? 0)
+            )]);
+        case 'relatorio_curso':
+            // Curso acadêmico: vínculo, PPC, currículo, unidades e avaliações, somente leitura.
+            gestaoacademica_api_responder(['ok' => true, 'curso' => relatorios::detalhar_curso(
+                (int) ($payload['cursoid'] ?? 0)
             )]);
         case 'parecer_salvar':
             $enqueteParecer = (int) ($payload['enqueteid'] ?? 0);
@@ -445,7 +474,7 @@ try {
                 $modelo ? enquetes::PREFIXO_MODELO : enquetes::PREFIXO_TIPO
             )]);
         case 'estrutura_listar':
-            gestaoacademica_api_responder(['ok' => true, 'setores' => estrutura::listar(estrutura::TABELA_SETOR), 'cargos' => estrutura::listar(estrutura::TABELA_CARGO), 'vinculos' => estrutura::listar_vinculos()]);
+            gestaoacademica_api_responder(['ok' => true, 'setores' => estrutura::listar(estrutura::TABELA_SETOR), 'cargos' => estrutura::listar(estrutura::TABELA_CARGO), 'acoes' => estrutura::listar(estrutura::TABELA_ACAO), 'vinculos' => estrutura::listar_vinculos()]);
         case 'estrutura_detalhar':
             gestaoacademica_api_responder(['ok' => true, 'registro' => estrutura::detalhar((string) ($payload['entidade'] ?? ''), (int) ($payload['id'] ?? 0))]);
         case 'estrutura_excluir':
@@ -456,17 +485,31 @@ try {
                 'Exclusão de ' . $entidadeExcluida . ' #' . $idExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'estrutura_proximo_codigo':
-            $cargo = ($payload['entidade'] ?? '') === 'cargo';
+            // Setor, cargo e ação usam o mesmo código automático (prefixo + 4 números).
+            $codigos = [
+                'cargo' => [estrutura::TABELA_CARGO, estrutura::PREFIXO_CARGO],
+                'acao' => [estrutura::TABELA_ACAO, estrutura::PREFIXO_ACAO],
+            ];
+            [$tabelaCodigo, $prefixoCodigo] = $codigos[(string) ($payload['entidade'] ?? '')]
+                ?? [estrutura::TABELA_SETOR, estrutura::PREFIXO_SETOR];
             gestaoacademica_api_responder(['ok' => true, 'codigo' => estrutura::proximo_codigo(
-                $cargo ? estrutura::TABELA_CARGO : estrutura::TABELA_SETOR,
-                $cargo ? estrutura::PREFIXO_CARGO : estrutura::PREFIXO_SETOR
+                $tabelaCodigo, $prefixoCodigo
             )]);
         case 'estrutura_salvar':
-            $entidadeSalva = ($payload['entidade'] ?? '') === 'cargo' ? 'cargo' : 'setor';
-            $tabela = $entidadeSalva === 'cargo' ? estrutura::TABELA_CARGO : estrutura::TABELA_SETOR;
-            $id = estrutura::salvar_item($tabela, $payload, (int) $USER->id);
+            $tabelasEstrutura = [
+                'setor' => estrutura::TABELA_SETOR,
+                'cargo' => estrutura::TABELA_CARGO,
+                'acao' => estrutura::TABELA_ACAO,
+            ];
+            $entidadeSalva = (string) ($payload['entidade'] ?? '');
+            if (!isset($tabelasEstrutura[$entidadeSalva])) {
+                throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+            }
+            $id = estrutura::salvar_item($tabelasEstrutura[$entidadeSalva], $payload, (int) $USER->id);
+            // Rótulo com acento no histórico (a chave da entidade fica sem acento).
+            $rotulosEstrutura = ['setor' => 'Setor', 'cargo' => 'Cargo', 'acao' => 'Ação'];
             gestaoacademica_api_auditar('estrutura_salvar', $entidadeSalva, $id,
-                ucfirst($entidadeSalva) . ' salvo: ' . (string) ($payload['name'] ?? ''), $payload);
+                $rotulosEstrutura[$entidadeSalva] . ' salvo: ' . (string) ($payload['name'] ?? ''), $payload);
             gestaoacademica_api_responder(['ok' => true, 'id' => $id]);
         case 'estrutura_vinculo':
             $id = estrutura::salvar_vinculo($payload, (int) $USER->id);

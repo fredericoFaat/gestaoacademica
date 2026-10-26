@@ -672,5 +672,108 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026102647, 'local', 'gestaoacademica');
     }
 
+    if ($oldversion < 2026102656) {
+        // Fluxo de tarefas, parecer e auditoria: estas tabelas e os campos de
+        // arquivamento da enquete estavam no install.xml sem passo de upgrade, então
+        // uma instalação já existente subia sem elas. Como a navegação consulta as
+        // tarefas do usuário em toda página (capabilities::can_analyse/can_archive),
+        // a ausência da tabela derrubava até telas do núcleo com
+        // "Erro ao ler a base de dados". Só cria o que falta; o install.xml continua
+        // sendo a fonte do schema.
+        foreach ([
+            'local_gestaoacademica_enquete_tarefa',
+            'local_gestaoacademica_enquete_etapa',
+            'local_gestaoacademica_parecer',
+            'local_gestaoacademica_auditoria',
+        ] as $tabelaNova) {
+            $tabela = new \xmldb_table($tabelaNova);
+            if (!$dbman->table_exists($tabela)) {
+                $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', $tabelaNova);
+            }
+        }
+
+        $tabelaEnquete = new \xmldb_table('local_gestaoacademica_enquete');
+        foreach (['arquivadaem', 'arquivadapor'] as $nomeCampo) {
+            $campo = new \xmldb_field($nomeCampo, XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            if (!$dbman->field_exists($tabelaEnquete, $campo)) {
+                $dbman->add_field($tabelaEnquete, $campo);
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026102656, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102663) {
+        // Ação da estrutura organizacional: cadastro próprio com nome, sigla, código
+        // editável e descrição, no lugar do passo Vínculo da Gestão de serviços.
+        // Cria só o que falta; o install.xml continua sendo a fonte do schema.
+        $tabelaAcao = new \xmldb_table('local_gestaoacademica_acao');
+        if (!$dbman->table_exists($tabelaAcao)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_acao');
+        }
+
+        upgrade_plugin_savepoint(true, 2026102663, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102665) {
+        // Sigla de quadro e de especialidade (até 8 caracteres), como nos demais
+        // cadastros da estrutura. Só adiciona o campo que falta; o install.xml
+        // continua sendo a fonte do schema.
+        foreach (['local_gestaoacademica_quadro', 'local_gestaoacademica_especialidade'] as $tabelaComSigla) {
+            $tabela = new \xmldb_table($tabelaComSigla);
+            $campo = new \xmldb_field('sigla', XMLDB_TYPE_CHAR, '8', null, XMLDB_NOTNULL, null, '');
+            if (!$dbman->field_exists($tabela, $campo)) {
+                $dbman->add_field($tabela, $campo);
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026102665, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102668) {
+        // Modelos de publicação: o slot de texto livre deu lugar ao slot de ações
+        // (`acoes`), uma lista pareada por índice com as ações cadastradas em
+        // "Novos setores, cargos e ações". Reescreve o token e o tipo dos modelos
+        // já gravados: sem isso o template antigo ficaria com {{texto}} e o slot
+        // não existiria mais no formulário de publicação.
+        $modelos = $DB->get_records('local_gestaoacademica_publicacao_modelo', null, 'id ASC', 'id, template, slots');
+        foreach ($modelos as $modelo) {
+            $slots = json_decode((string) $modelo->slots, true);
+            $slots = is_array($slots) ? $slots : [];
+            $novosSlots = [];
+            $mudou = false;
+            foreach ($slots as $slot) {
+                $token = (string) ($slot['token'] ?? '');
+                $tipo = (string) ($slot['tipo'] ?? '');
+                if ($token === 'texto') {
+                    $token = 'acoes';
+                    $mudou = true;
+                }
+                if ($tipo === 'texto') {
+                    $tipo = 'acoes';
+                    $mudou = true;
+                }
+                $novosSlots[] = ['token' => $token, 'tipo' => $tipo];
+            }
+            $template = (string) $modelo->template;
+            $templateNovo = preg_replace('/\{\{\s*texto\s*\}\}/u', '{{acoes}}', $template);
+            if ($templateNovo !== $template) {
+                $template = $templateNovo;
+                $mudou = true;
+            }
+            if (!$mudou) {
+                continue;
+            }
+            $DB->update_record('local_gestaoacademica_publicacao_modelo', (object) [
+                'id' => (int) $modelo->id,
+                'template' => $template,
+                'slots' => json_encode($novosSlots, JSON_UNESCAPED_UNICODE),
+                'timemodified' => time(),
+            ]);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102668, 'local', 'gestaoacademica');
+    }
+
     return true;
 }

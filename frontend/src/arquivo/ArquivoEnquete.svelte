@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { tick } from 'svelte';
+    import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import { aprisionarFoco } from '../lib/foco';
     import type { ConfigApp } from '../lib/mount';
@@ -12,7 +12,19 @@
     import { passosDoFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
 
-    let { config }: { config: ConfigApp } = $props();
+    /**
+     * Modo embutido: a Caixa abre o arquivamento sem sair da página (§1).
+     *
+     * Sem os atalhos (o anfitrião tem os próprios), abrindo direto em
+     * `modoInicial`; ao fechar o drawer, avisa o anfitrião por `aoFechar` em vez
+     * de devolver o foco a um botão daqui (não existe).
+     */
+    let { config, embutido = false, modoInicial = null, aoFechar = null }: {
+        config: ConfigApp;
+        embutido?: boolean;
+        modoInicial?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | null;
+        aoFechar?: (() => void) | null;
+    } = $props();
 
     type Etapa = {
         id: number;
@@ -159,8 +171,9 @@
     }
 
     /** Abre o drawer no atalho escolhido, guarda o gatilho e move o foco para o painel. */
-    async function abrir(evento: MouseEvent, modoEscolhido: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca'): Promise<void> {
-        gatilho = evento.currentTarget as HTMLElement;
+    async function abrir(evento: MouseEvent | null, modoEscolhido: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca'): Promise<void> {
+        // Embutido na Caixa não há atalho daqui para receber o foco de volta.
+        gatilho = evento ? evento.currentTarget as HTMLElement : null;
         modo = modoEscolhido;
         secaoAtiva = 'pendentes';
         aberto = true;
@@ -173,6 +186,12 @@
     async function fechar(): Promise<void> {
         aberto = false;
         await tick();
+        // Embutido na Caixa: fechar a lista devolve a página ao anfitrião, que
+        // desmonta o arquivo e devolve o foco ao botão Arquivar (§17).
+        if (embutido) {
+            aoFechar?.();
+            return;
+        }
         // Com o detalhe aberto, o foco vai para ele em vez de voltar ao botão da
         // página: o painel da direita permanece na tela e continua utilizável.
         if (historico) {
@@ -272,10 +291,17 @@
         }
     }
 
+    // Embutido na Caixa: abre o drawer da modalidade pedida, sem os atalhos.
+    onMount(async () => {
+        if (embutido && modoInicial) {
+            await abrir(null, modoInicial);
+        }
+    });
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
 
+{#if !embutido}
 <div class="gs-app">
     <div class="sys-card-atalho gs-atalhos">
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
@@ -309,6 +335,7 @@
         </button>
     </div>
 </div>
+{/if}
 
 {#if aberto}
     <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>

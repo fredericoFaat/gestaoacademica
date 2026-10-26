@@ -20,7 +20,7 @@ namespace local_gestaoacademica\local\servicos;
  * Publicações: template com tokens, post renderizado e boletim.
  *
  * O modelo guarda uma frase com tokens `{{...}}` e o tipo de cada slot. O autor
- * preenche os slots; os slots de lista (usuários, cargos e unidades
+ * preenche os slots; os slots de lista (usuários, cargos, ações e unidades
  * curriculares) formam **linhas**: cada linha tem um valor de cada slot de lista
  * e a frase é renderizada uma vez por linha. O sistema grava o texto e o JSON dos
  * valores no post e entrega o post no boletim de todos os usuários pela caixa
@@ -58,8 +58,8 @@ class publicacoes {
     /** Tabela dos posts: texto renderizado e JSON dos valores. */
     public const TABELA_POST = 'local_gestaoacademica_publicacao_post';
 
-    /** Slot de texto livre. */
-    public const TEXTO = 'texto';
+    /** Slot com uma lista de ações cadastradas na estrutura organizacional. */
+    public const ACOES = 'acoes';
 
     /** Slot com uma lista de usuários do Moodle. */
     public const USUARIOS = 'usuarios';
@@ -74,7 +74,7 @@ class publicacoes {
     public const DATA = 'data';
 
     /** Tipos de slot aceitos no modelo. */
-    public const TIPOS_SLOT = [self::TEXTO, self::USUARIOS, self::CARGOS, self::UNIDADES, self::DATA];
+    public const TIPOS_SLOT = [self::ACOES, self::USUARIOS, self::CARGOS, self::UNIDADES, self::DATA];
 
     /** Padrão dos tokens do template: {{nome}}. */
     public const PADRAO_TOKEN = '/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/u';
@@ -538,8 +538,8 @@ class publicacoes {
         return $saida;
     }
 
-    /** Cache em memória dos nomes citados nos slots: usuários, cargos e unidades. */
-    private static array $nomes = ['usuarios' => [], 'cargos' => [], 'unidades' => []];
+    /** Cache em memória dos nomes citados nos slots: usuários, cargos, ações e unidades. */
+    private static array $nomes = ['usuarios' => [], 'cargos' => [], 'acoes' => [], 'unidades' => []];
 
     /**
      * Nomes de usuários, cargos ou unidades curriculares, resolvidos em lote.
@@ -559,6 +559,7 @@ class publicacoes {
             $tabela = match ($tipo) {
                 self::USUARIOS => 'user',
                 self::CARGOS => estrutura::TABELA_CARGO,
+                self::ACOES => estrutura::TABELA_ACAO,
                 default => unidades::TABELA_UNIDADE,
             };
             $menu = $DB->get_records_select_menu(
@@ -592,7 +593,15 @@ class publicacoes {
      * @return string
      */
     private static function formatar_valor(string $tipo, $valor): string {
-        if ($tipo === self::USUARIOS || $tipo === self::CARGOS || $tipo === self::UNIDADES) {
+        if ($tipo === self::ACOES) {
+            // Publicações anteriores a este slot podem ter texto livre gravado
+            // sob o token antigo: mostra o valor em vez de perder a informação.
+            if (is_string($valor) && $valor !== '' && !preg_match('/^[\[\d]/', $valor)) {
+                return $valor;
+            }
+        }
+        if ($tipo === self::USUARIOS || $tipo === self::CARGOS || $tipo === self::ACOES
+                || $tipo === self::UNIDADES) {
             $ids = comum::ids_lista($valor);
             if (!$ids) {
                 return '';
@@ -694,6 +703,15 @@ class publicacoes {
                 comum::validar_ids($ids, unidades::TABELA_UNIDADE, 'erro_publicacao_unidade_invalida');
                 $saida[$token] = $ids;
                 $tamanhos[$token] = count($ids);
+            } else if ($slot['tipo'] === self::ACOES) {
+                $ids = comum::ids_lista($bruto);
+                if (!$ids) {
+                    throw new \moodle_exception('erro_publicacao_slot_obrigatorio',
+                        'local_gestaoacademica', '', $token);
+                }
+                comum::validar_ids($ids, estrutura::TABELA_ACAO, 'erro_publicacao_acao_invalida');
+                $saida[$token] = $ids;
+                $tamanhos[$token] = count($ids);
             } else if ($slot['tipo'] === self::DATA) {
                 $ts = self::timestamp_data((string) $bruto);
                 if ($ts === null || $ts <= 0) {
@@ -734,7 +752,7 @@ class publicacoes {
             $token = $slot['token'];
             $valor = $valores[$token] ?? '';
             if ($slot['tipo'] === self::USUARIOS || $slot['tipo'] === self::CARGOS
-                    || $slot['tipo'] === self::UNIDADES) {
+                    || $slot['tipo'] === self::ACOES || $slot['tipo'] === self::UNIDADES) {
                 $nomes = self::nomes_de($slot['tipo'], comum::ids_lista($valor));
                 $formatados[$token] = $nomes;
                 $linhas = max(1, count($nomes));
@@ -1033,7 +1051,7 @@ class publicacoes {
         global $DB;
         $modelo = $item['modelo'];
         $valores = $item['valores'];
-        $tokens = [self::USUARIOS => [], self::CARGOS => [], self::UNIDADES => []];
+        $tokens = [self::USUARIOS => [], self::CARGOS => [], self::ACOES => [], self::UNIDADES => []];
         foreach ($modelo['slots'] as $slot) {
             if (isset($tokens[$slot['tipo']])) {
                 $tokens[$slot['tipo']][] = $slot['token'];

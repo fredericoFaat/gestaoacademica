@@ -10,6 +10,10 @@
     import { passosDoFluxo, type EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
     import type { DetalheListaPresenca, MotivoListaPresenca } from '../gestaoservicos/types';
+    // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
+    // correspondente sem sair da página (§1).
+    import AnalisesEnquete from '../analises/AnalisesEnquete.svelte';
+    import ArquivoEnquete from '../arquivo/ArquivoEnquete.svelte';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -135,6 +139,37 @@
     let dialogoResposta: HTMLDialogElement | undefined = $state();
     // Guarda quem abriu o painel para devolver o foco ao fechar (§17).
     let gatilho: HTMLElement | null = null;
+
+    // Registro que o anfitrião pediu para analisar ou arquivar: com o alvo
+    // definido, o app da seção é montado embutido e abre direto no registro.
+    let analiseAlvo = $state<{ modo: Modalidade; enqueteid: number } | null>(null);
+    let arquivoAlvo = $state<Modalidade | null>(null);
+    let analiseGatilho: HTMLElement | null = null;
+    let arquivoGatilho: HTMLElement | null = null;
+
+    /** Botão Analisar: abre o drawer da Análise no registro da linha. */
+    function abrirAnalise(evento: MouseEvent, item: Item): void {
+        analiseGatilho = evento.currentTarget as HTMLElement;
+        analiseAlvo = { modo: item.modalidade ?? 'enquete', enqueteid: item.enqueteid };
+    }
+
+    /** Fechar a análise desmonta o app embutido e devolve o foco ao botão. */
+    function fecharAnalise(): void {
+        analiseAlvo = null;
+        void tick().then(() => analiseGatilho?.focus());
+    }
+
+    /** Botão Arquivar: abre o drawer do Arquivo na modalidade da linha. */
+    function abrirArquivo(evento: MouseEvent, item: Item): void {
+        arquivoGatilho = evento.currentTarget as HTMLElement;
+        arquivoAlvo = item.modalidade ?? 'enquete';
+    }
+
+    /** Fechar o arquivo desmonta o app embutido e devolve o foco ao botão. */
+    function fecharArquivo(): void {
+        arquivoAlvo = null;
+        void tick().then(() => arquivoGatilho?.focus());
+    }
 
     /** Carrega as duas caixas do usuário da sessão. */
     async function carregar(): Promise<void> {
@@ -546,16 +581,18 @@
                     {:else if item.arquivamento && cx === 'entrada'}
                         <span class="sys-badge sys-badge-warning"
                             title="Enquete analisada: esta entrada é para o arquivamento.">Para arquivo</span>
-                        <a class="sys-btn sys-btn-primary sys-btn-sm" href={String(config.arquivoUrl)}>
+                        <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
+                            onclick={(evento) => abrirArquivo(evento, item)}>
                             Arquivar<span class="sr-only"> {item.name}</span>
-                        </a>
+                        </button>
                     {:else if cx === 'entrada'}
                         {#if item.paraAnalisar || item.analise}
                             <span class="sys-badge sys-badge-info"
                                 title="Enquete respondida: esta entrada é para a sua análise.">Aguardando análise</span>
-                            <a class="sys-btn sys-btn-primary sys-btn-sm" href={String(config.analisesUrl)}>
+                            <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
+                                onclick={(evento) => abrirAnalise(evento, item)}>
                                 Analisar<span class="sr-only"> {item.name}</span>
-                            </a>
+                            </button>
                         {:else}
                             {#if item.situacao !== 'aberta'}
                                 <span class={item.situacao === 'aguardando'
@@ -815,6 +852,25 @@
 
 {#if carregandoEnquete}
     <p class="sr-only" role="status">Carregando enquete…</p>
+{/if}
+
+<!-- Análise e arquivamento sem sair da Caixa: o app da seção é montado aqui,
+     sem os atalhos dele, já aberto no registro que o usuário clicou. -->
+{#if analiseAlvo}
+    <AnalisesEnquete
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+        embutido
+        modoInicial={analiseAlvo.modo}
+        registroInicial={analiseAlvo.enqueteid}
+        aoFechar={fecharAnalise} />
+{/if}
+
+{#if arquivoAlvo}
+    <ArquivoEnquete
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+        embutido
+        modoInicial={arquivoAlvo}
+        aoFechar={fecharArquivo} />
 {/if}
 
 <ToastStack bind:this={toasts} />

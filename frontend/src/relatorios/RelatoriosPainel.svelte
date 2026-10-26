@@ -8,7 +8,7 @@
      * impressão/PDF e trilha de auditoria. Arquivar e excluir continuam nas seções
      * próprias (Arquivo e Gestão de serviços).
      */
-    import { tick } from 'svelte';
+    import { onMount, tick, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { baixarCsv } from '../lib/csv';
@@ -19,14 +19,21 @@
     import { passosDoFluxo } from '../lib/fluxo';
     import ToastStack from '../gestaoservicos/ToastStack.svelte';
     import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
-    import { SEM_DATA, dataCurta, dataHora as data } from '../lib/datas';
+    import { SEM_DATA, dataCurta, dataHora as data, mesAno } from '../lib/datas';
+    import CalendarioMes from '../lib/CalendarioMes.svelte';
+    // O Dashboard saiu da seção própria e virou card desta página, abaixo do
+    // divisor que separa os atalhos (acima) do painel (abaixo) — AGENTS.md §1.
+    import DashboardPainel from './dashboard/App.svelte';
+    import { DIAS_SEMANA, chave, inicioDoMes, mesAnterior as mesAnteriorDe, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
 
     let { config }: { config: ConfigApp } = $props();
 
     type Secao = 'relatorios' | 'respostas';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
-    type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'publicacao';
+    type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'publicacao' | 'programacao' | 'curso';
+    /** Seções internas do detalhe do curso acadêmico. */
+    type SecaoCurso = 'resumo' | 'projeto' | 'curriculo' | 'unidades' | 'avaliacoes' | 'perfil' | 'mapa';
 
     interface ItemResposta {
         ordem: number;
@@ -58,6 +65,7 @@
         code: string;
         anonima: boolean;
         tipo: string;
+        modeloid: number;
         modelo: string;
         datainicio: number;
         datafim: number;
@@ -66,6 +74,12 @@
         /** Data do arquivamento (0 enquanto o fluxo não termina). */
         arquivadaem: number;
         arquivada: boolean;
+        /** Fim do fluxo e início da etapa atual, para o tempo na etapa da tabela. */
+        timeconcluido: number;
+        etapaemt: number;
+        etapaatual: EtapaInforme | null;
+        etapastotal: number;
+        etapasconcluidas: number;
         enviados: number;
         respondidos: number;
         pendentes: number;
@@ -148,7 +162,7 @@
         arquivo?: { nome: string; tamanho: number; url: string } | null;
     }
 
-    /** Linha do relatório de listas de presença: eventos, estudantes e etapa atual. */
+    /** Linha do relatório de listas de presença: eventos, estudantes e fluxo. */
     interface ResumoLista {
         id: number;
         name: string;
@@ -157,13 +171,19 @@
         tipo: string;
         timecreated: number;
         arquivada: boolean;
+        /** Fim do fluxo (arquivamento ou última conclusão) e início da etapa atual. */
+        arquivadaem: number;
+        etapaemt: number;
+        timeconcluido: number;
         eventos: number;
         estudantes: number;
         etapaatual: EtapaInforme | null;
+        etapastotal: number;
+        etapasconcluidas: number;
         pareceres?: Parecer[];
     }
 
-    /** Linha do relatório de publicações: texto renderizado e situação. */
+    /** Linha do relatório de publicações: texto renderizado, fluxo e situação. */
     interface ResumoPublicacao {
         id: number;
         name: string;
@@ -173,7 +193,13 @@
         texto: string;
         timecreated: number;
         arquivada: boolean;
+        /** Fim do fluxo (arquivamento ou última conclusão) e início da etapa atual. */
+        arquivadaem: number;
+        etapaemt: number;
+        timeconcluido: number;
         etapaatual: EtapaInforme | null;
+        etapastotal: number;
+        etapasconcluidas: number;
         pareceres?: Parecer[];
     }
 
@@ -225,6 +251,145 @@
         arquivo?: { nome: string; tamanho: number; url: string } | null;
     }
 
+    /** Linha do relatório de programação: a entidade final, com agenda, modelo, dias e eventos. */
+    interface ResumoProgramacao {
+        id: number;
+        agendaid: number;
+        agendanome: string;
+        agendacode: string;
+        tipoid: number;
+        tiponome: string;
+        modeloid: number;
+        modelonome: string;
+        modelocode: string;
+        timecreated: number;
+        timemodified: number;
+        totaldias: number;
+        totaleventos: number;
+        totalunidades: number;
+        /** Nomes distintos das unidades curriculares usadas nos eventos. */
+        unidades: string[];
+        primeirodia: number;
+        ultimodia: number;
+        /** Dias programados com a quantidade de eventos, para os gráficos. */
+        dias: { data: number; eventos: number }[];
+    }
+
+    /** Evento de um dia da programação no detalhe (somente leitura). */
+    interface EventoProgramacaoRelatorio {
+        id: number;
+        data: number;
+        name: string;
+        starttime: string;
+        endtime: string;
+        unidadeids: number[];
+        unidades: string[];
+    }
+
+    /** Detalhe da programação: dias com eventos, unidades e métricas. */
+    interface DetalheProgramacaoRelatorio {
+        id: number;
+        agenda: { id: number; name: string; code: string; tipo: string };
+        modelo: { id: number; name: string; code: string };
+        timecreated: number;
+        timemodified: number;
+        dias: { data: number; eventos: EventoProgramacaoRelatorio[] }[];
+        unidades: { id: number; nome: string; eventos: number }[];
+        metricas: {
+            dias: number;
+            eventos: number;
+            unidades: number;
+            cargahoras: number;
+            mediaeventos: number;
+        };
+    }
+
+    /** Situação do vínculo do curso na lista: completo, parcial ou sem vínculo. */
+    type SituacaoVinculo = 'completo' | 'parcial' | 'sem';
+
+    /** Linha do relatório de cursos: o curso com o vínculo mais recente resolvido. */
+    interface ResumoCurso {
+        id: number;
+        name: string;
+        code: string;
+        description: string;
+        tipoid: number;
+        tiponome: string;
+        timecreated: number;
+        timemodified: number;
+        vinculoid: number;
+        /** Quantos vínculos o curso tem; a lista usa o mais recente. */
+        totalvinculos: number;
+        projetoid: number;
+        projetonome: string;
+        curriculoid: number;
+        curriculonome: string;
+        curriculodatainicio: number;
+        perfilid: number;
+        perfilnome: string;
+        turmaids: number[];
+        turmas: string[];
+        especialidadeids: number[];
+        especialidades: string[];
+        totalunidades: number;
+        cargahorariatotal: number;
+        situacaovinculo: SituacaoVinculo;
+    }
+
+    /** Unidade curricular dentro do currículo do curso, com o detalhe pedagógico. */
+    interface UnidadeDoCurso {
+        id: number;
+        unidadecurricularid: number;
+        unidadecurricularnome: string;
+        unidadecode: string;
+        tiponome: string;
+        cargahoraria: number;
+        modulonome: string;
+        periodonome: string;
+        courseids: number[];
+        cursos: string[];
+        prerequisitoids: number[];
+        prerequisitos: string[];
+        ementas: string[];
+        conteudos: string[];
+        competencias: string[];
+    }
+
+    /** Avaliação ligada às unidades do currículo. */
+    interface AvaliacaoDoCurso {
+        id: number;
+        name: string;
+        code: string;
+        description: string;
+        tipos: string[];
+        unidades: string[];
+        quizzes: string[];
+        courseids: number[];
+    }
+
+    /** Detalhe somente leitura do curso acadêmico. */
+    interface DetalheCursoRelatorio {
+        id: number;
+        name: string;
+        code: string;
+        description: string;
+        tiponome: string;
+        timecreated: number;
+        timemodified: number;
+        totalvinculos: number;
+        situacaovinculo: SituacaoVinculo;
+        projeto: { id: number; name: string; code: string; description: string } | null;
+        curriculo: { id: number; name: string; code: string; description: string; datainicio: number } | null;
+        perfil: { id: number; name: string; code: string; description: string } | null;
+        turmas: string[];
+        especialidades: string[];
+        vinculosuc: UnidadeDoCurso[];
+        avaliacoes: AvaliacaoDoCurso[];
+        totalunidades: number;
+        cargahorariatotal: number;
+        totalavaliacoes: number;
+    }
+
     interface RegistroAuditoria {
         id: number;
         action: string;
@@ -245,6 +410,9 @@
     };
 
     let textoVazio = $derived(String(config.textoVazio ?? ''));
+    // URL da própria página: os atalhos do Dashboard abrem a modalidade com
+    // ?modo=..., que o PHP valida antes de entregar a configuração.
+    let relatoriosUrl = $derived(String(config.relatoriosUrl ?? ''));
 
     let secaoAtiva = $state<Secao>('relatorios');
     let aberto = $state(false);
@@ -259,6 +427,8 @@
     let informes = $state<ResumoInforme[]>([]);
     let listas = $state<ResumoLista[]>([]);
     let publicacoes = $state<ResumoPublicacao[]>([]);
+    let programacoes = $state<ResumoProgramacao[]>([]);
+    let cursos = $state<ResumoCurso[]>([]);
     let filtro = $state<Filtro>('todas');
     /** Tipo do registro dentro do modo ativo (enquete, informe, lista ou publicação). */
     let filtroTipo = $state('todos');
@@ -268,14 +438,66 @@
     let filtroAnexo = $state<'todos' | 'com' | 'sem'>('todos');
     let filtroEtapa = $state('todas');
     let buscaInforme = $state('');
+    /** Filtros próprios do relatório de publicações: período, texto, etapa e busca. */
+    let filtroPublicacaoInicio = $state('');
+    let filtroPublicacaoFim = $state('');
+    let filtroPublicacaoTexto = $state<'todos' | 'com' | 'sem'>('todos');
+    let filtroPublicacaoEtapa = $state('todas');
+    let buscaPublicacao = $state('');
+    /** Filtros próprios do relatório de listas de presença: período, mínimos, etapa e busca. */
+    let filtroListaInicio = $state('');
+    let filtroListaFim = $state('');
+    let filtroListaEtapa = $state('todas');
+    let filtroListaEstudantes = $state(0);
+    let filtroListaEventos = $state(0);
+    let buscaLista = $state('');
+    /** Filtro de presença e busca dos estudantes no detalhe da lista. */
+    let filtroPresenca = $state<'todos' | 'presente' | 'ausente' | 'motivo'>('todos');
+    let buscaAluno = $state('');
+    /** Filtros próprios do relatório de programação: agenda, modelo, período e busca. */
+    let filtroProgramacaoAgenda = $state(0);
+    let filtroProgramacaoModelo = $state(0);
+    let filtroProgramacaoInicio = $state('');
+    let filtroProgramacaoFim = $state('');
+    let buscaProgramacao = $state('');
+    /** Filtros próprios do relatório de cursos: tipo, vínculo, projeto, currículo e busca. */
+    let filtroCursoVinculo = $state<'todos' | SituacaoVinculo>('todos');
+    let filtroCursoProjeto = $state(0);
+    let filtroCursoCurriculo = $state(0);
+    let buscaCurso = $state('');
+    /** Detalhe do curso no drawer da direita e a seção interna aberta. */
+    let cursoAbertoId = $state<number | null>(null);
+    let cursoDetalhe = $state<DetalheCursoRelatorio | null>(null);
+    let carregandoCurso = $state(false);
+    let erroCurso = $state('');
+    let secaoCurso = $state<SecaoCurso>('resumo');
+    /** Unidade curricular expandida na seção Unidades. */
+    let unidadeCursoAberta = $state<number | null>(null);
+    /** Detalhe da programação no drawer da direita. */
+    let programacaoAbertaId = $state<number | null>(null);
+    let programacaoDetalhe = $state<DetalheProgramacaoRelatorio | null>(null);
+    let carregandoProgramacao = $state(false);
+    let erroProgramacao = $state('');
+    /** Mês visível no calendário do detalhe e dia escolhido nele. */
+    let referenciaProgramacao = $state<Date>(inicioDoMes(new Date()));
+    let diaProgramacao = $state<number | null>(null);
     /** Filtros próprios do relatório de enquetes: janela, anônima, taxa e busca. */
     let filtroEnqueteInicio = $state('');
     let filtroEnqueteFim = $state('');
     let filtroAnonima = $state<'todas' | 'sim' | 'nao'>('todas');
     let filtroTaxaMin = $state(0);
+    /** Modelo da enquete: o CSV de várias enquetes só funciona com o mesmo modelo. */
+    let filtroEnqueteModelo = $state(0);
     let buscaEnquete = $state('');
-    /** Atalho que abriu o drawer: cada modalidade tem o seu relatório. */
-    let modo = $state<Modo>('enquete');
+    /** Enquetes marcadas para a exportação em CSV (mesmo modelo). */
+    let enquetesSelecionadas = $state<number[]>([]);
+    /**
+     * Atalho que abriu o drawer: cada modalidade tem o seu relatório.
+     *
+     * O Dashboard chega com ?modo=... na página, e a primeira renderização já
+     * abre a modalidade pedida (o valor vem validado pelo PHP).
+     */
+    let modo = $state<Modo>(untrack(() => (config.modoInicial as Modo) ?? 'enquete'));
 
     let enqueteAbertaId = $state<number | null>(null);
     let relatorio = $state<Relatorio | null>(null);
@@ -354,9 +576,9 @@
         return inicio === null ? null : inicio + DIA_SEGUNDOS - 1;
     }
 
-    /** Identificador da etapa atual, usado pelo filtro de etapa do informe. */
-    function chaveEtapa(informe: ResumoInforme): string {
-        return informe.etapaatual ? `etapa-${informe.etapaatual.ordem}-${informe.etapaatual.tipo}` : 'concluido';
+    /** Identificador da etapa atual, usado pelos filtros de etapa. */
+    function chaveEtapa(item: { etapaatual: EtapaInforme | null }): string {
+        return item.etapaatual ? `etapa-${item.etapaatual.ordem}-${item.etapaatual.tipo}` : 'concluido';
     }
 
     /** Nome legível da etapa do fluxo. */
@@ -367,12 +589,12 @@
         return `Etapa ${etapa.ordem} · ${etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}`;
     }
 
-    /** Percentual de etapas concluídas no fluxo do informe. */
-    function percentualConcluido(informe: ResumoInforme): number {
-        if (!informe.etapastotal) {
+    /** Percentual de etapas concluídas no fluxo do registro. */
+    function percentualConcluido(item: { etapastotal: number; etapasconcluidas: number }): number {
+        if (!item.etapastotal) {
             return 0;
         }
-        return Math.min(100, Math.round((informe.etapasconcluidas / informe.etapastotal) * 100));
+        return Math.min(100, Math.round((item.etapasconcluidas / item.etapastotal) * 100));
     }
 
     /** Filtros do relatório de informe: período, anexo, etapa atual e busca. */
@@ -407,9 +629,12 @@
         return true;
     }
 
-    /** Filtros do relatório de enquetes: janela, anônima, taxa mínima e busca. */
+    /** Filtros do relatório de enquetes: janela, modelo, anônima, taxa mínima e busca. */
     function passaFiltrosEnquete(enquete: ResumoEnquete): boolean {
         if (!passaNosFiltros(enquete)) {
+            return false;
+        }
+        if (filtroEnqueteModelo > 0 && enquete.modeloid !== filtroEnqueteModelo) {
             return false;
         }
         // O período filtra pela janela da enquete (datainicio); enquete sem janela
@@ -441,32 +666,241 @@
         return true;
     }
 
+    /**
+     * Texto da publicação sem marcação, para a busca e a prévia da tabela.
+     *
+     * O texto gravado é o template renderizado (texto puro, sem HTML), mas a
+     * normalização evita linhas gigantes na tabela quando houver quebras.
+     */
+    function textoSemTags(texto: string): string {
+        return texto.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    /** Filtros do relatório de publicações: período, texto preenchido, etapa e busca. */
+    function passaFiltrosPublicacao(publicacao: ResumoPublicacao): boolean {
+        if (!passaNosFiltros(publicacao)) {
+            return false;
+        }
+        const inicio = inicioDoDia(filtroPublicacaoInicio);
+        const fim = fimDoDia(filtroPublicacaoFim);
+        if (inicio !== null && publicacao.timecreated < inicio) {
+            return false;
+        }
+        if (fim !== null && publicacao.timecreated > fim) {
+            return false;
+        }
+        const temTexto = textoSemTags(publicacao.texto) !== '';
+        if (filtroPublicacaoTexto === 'com' && !temTexto) {
+            return false;
+        }
+        if (filtroPublicacaoTexto === 'sem' && temTexto) {
+            return false;
+        }
+        if (filtroPublicacaoEtapa !== 'todas' && chaveEtapa(publicacao) !== filtroPublicacaoEtapa) {
+            return false;
+        }
+        const termo = buscaPublicacao.trim().toLowerCase();
+        if (termo) {
+            const alvo = [publicacao.name, publicacao.code, publicacao.description,
+                publicacao.tipo, textoSemTags(publicacao.texto)].join(' ').toLowerCase();
+            if (!alvo.includes(termo)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Filtros do relatório de listas: período, mínimos de estudantes/eventos, etapa e busca. */
+    function passaFiltrosLista(lista: ResumoLista): boolean {
+        if (!passaNosFiltros(lista)) {
+            return false;
+        }
+        const inicio = inicioDoDia(filtroListaInicio);
+        const fim = fimDoDia(filtroListaFim);
+        if (inicio !== null && lista.timecreated < inicio) {
+            return false;
+        }
+        if (fim !== null && lista.timecreated > fim) {
+            return false;
+        }
+        if ((filtroListaEstudantes ?? 0) > 0 && lista.estudantes < filtroListaEstudantes) {
+            return false;
+        }
+        if ((filtroListaEventos ?? 0) > 0 && lista.eventos < filtroListaEventos) {
+            return false;
+        }
+        if (filtroListaEtapa !== 'todas' && chaveEtapa(lista) !== filtroListaEtapa) {
+            return false;
+        }
+        const termo = buscaLista.trim().toLowerCase();
+        if (termo) {
+            const alvo = [lista.name, lista.code, lista.description, lista.tipo].join(' ').toLowerCase();
+            if (!alvo.includes(termo)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     let filtradasEnquetes = $derived(resumo.filter(passaFiltrosEnquete));
     let filtradasInformes = $derived(informes.filter(passaFiltrosInforme));
-    let filtradasListas = $derived(listas.filter(passaNosFiltros));
-    let filtradasPublicacoes = $derived(publicacoes.filter(passaNosFiltros));
+    let filtradasListas = $derived(listas.filter(passaFiltrosLista));
+    let filtradasPublicacoes = $derived(publicacoes.filter(passaFiltrosPublicacao));
+    let filtradasProgramacoes = $derived(programacoes.filter(passaFiltrosProgramacao));
+    let filtradasCursos = $derived(cursos.filter(passaFiltrosCurso));
+
+    /**
+     * Filtros do relatório de cursos: tipo (compartilhado com os outros modos),
+     * situação do vínculo, projeto pedagógico, currículo e busca por nome,
+     * código, turma ou especialidade.
+     */
+    function passaFiltrosCurso(curso: ResumoCurso): boolean {
+        if (filtroTipo !== 'todos' && curso.tiponome !== filtroTipo) {
+            return false;
+        }
+        if (filtroCursoVinculo !== 'todos' && curso.situacaovinculo !== filtroCursoVinculo) {
+            return false;
+        }
+        if (filtroCursoProjeto > 0 && curso.projetoid !== filtroCursoProjeto) {
+            return false;
+        }
+        if (filtroCursoCurriculo > 0 && curso.curriculoid !== filtroCursoCurriculo) {
+            return false;
+        }
+        const termo = buscaCurso.trim().toLowerCase();
+        if (termo) {
+            const alvo = [
+                curso.name,
+                curso.code,
+                curso.tiponome,
+                curso.projetonome,
+                curso.curriculonome,
+                ...curso.turmas,
+                ...curso.especialidades,
+            ].join(' ').toLowerCase();
+            if (!alvo.includes(termo)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Projetos e currículos presentes na lista, para os dropdowns do relatório de cursos. */
+    let projetosDosCursos = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const curso of cursos) {
+            if (curso.projetoid > 0) {
+                mapa.set(curso.projetoid, curso.projetonome);
+            }
+        }
+        return [...mapa.entries()]
+            .map(([id, nome]) => ({ id, nome }))
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    });
+    let curriculosDosCursos = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const curso of cursos) {
+            if (curso.curriculoid > 0) {
+                mapa.set(curso.curriculoid, curso.curriculonome);
+            }
+        }
+        return [...mapa.entries()]
+            .map(([id, nome]) => ({ id, nome }))
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    });
+
+    /**
+     * Filtros do relatório de programação: tipo de agenda, agenda, modelo,
+     * período coberto e busca (agenda, modelo ou unidade curricular).
+     *
+     * O período compara a cobertura da programação (primeiro → último dia);
+     * sem dias gravados, vale a data de criação.
+     */
+    function passaFiltrosProgramacao(programacao: ResumoProgramacao): boolean {
+        if (filtroTipo !== 'todos' && programacao.tiponome !== filtroTipo) {
+            return false;
+        }
+        if (filtroProgramacaoAgenda > 0 && programacao.agendaid !== filtroProgramacaoAgenda) {
+            return false;
+        }
+        if (filtroProgramacaoModelo > 0 && programacao.modeloid !== filtroProgramacaoModelo) {
+            return false;
+        }
+        const inicio = inicioDoDia(filtroProgramacaoInicio);
+        const fim = fimDoDia(filtroProgramacaoFim);
+        if (inicio !== null || fim !== null) {
+            const primeiro = programacao.primeirodia || programacao.timecreated;
+            const ultimo = programacao.ultimodia || programacao.timecreated;
+            if (inicio !== null && ultimo < inicio) {
+                return false;
+            }
+            if (fim !== null && primeiro > fim) {
+                return false;
+            }
+        }
+        const termo = buscaProgramacao.trim().toLowerCase();
+        if (termo) {
+            const alvo = [
+                programacao.agendanome,
+                programacao.agendacode,
+                programacao.tiponome,
+                programacao.modelonome,
+                programacao.modelocode,
+                ...programacao.unidades,
+            ].join(' ').toLowerCase();
+            if (!alvo.includes(termo)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Agendas e modelos para os dropdowns do relatório de programação. */
+    let agendasDaProgramacao = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const programacao of programacoes) {
+            mapa.set(programacao.agendaid, programacao.agendanome);
+        }
+        return [...mapa.entries()]
+            .map(([id, nome]) => ({ id, nome }))
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    });
+    let modelosDaProgramacao = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const programacao of programacoes) {
+            mapa.set(programacao.modeloid, programacao.modelonome);
+        }
+        return [...mapa.entries()]
+            .map(([id, nome]) => ({ id, nome }))
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    });
 
     /** Tipos disponíveis no modo ativo, para o filtro de tipo. */
     let tiposDoModo = $derived.by(() => {
         const itens = modo === 'enquete' ? resumo
             : modo === 'informe' ? informes
                 : modo === 'lista_presenca' ? listas
-                    : publicacoes;
+                    : modo === 'publicacao' ? publicacoes
+                        : modo === 'programacao' ? programacoes.map((item) => ({ ...item, tipo: item.tiponome }))
+                            : cursos.map((item) => ({ ...item, tipo: item.tiponome }));
         return [...new Set(itens.map((item) => item.tipo).filter(Boolean))].sort();
     });
-    /** Etapas presentes nos informes, para o filtro de etapa atual. */
-    let etapasDosInformes = $derived.by(() => {
+    /** Etapas presentes numa lista, para o filtro de etapa atual. */
+    function etapasDisponiveis(itens: { etapaatual: EtapaInforme | null }[]): { valor: string; rotulo: string }[] {
         const mapa = new Map<string, string>();
-        for (const informe of informes) {
-            const chave = chaveEtapa(informe);
+        for (const item of itens) {
+            const chave = chaveEtapa(item);
             if (!mapa.has(chave)) {
-                mapa.set(chave, nomeEtapa(informe.etapaatual));
+                mapa.set(chave, nomeEtapa(item.etapaatual));
             }
         }
         return [...mapa.entries()]
             .map(([valor, rotulo]) => ({ valor, rotulo }))
             .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
-    });
+    }
+    let etapasDosInformes = $derived(etapasDisponiveis(informes));
+    let etapasDasPublicacoes = $derived(etapasDisponiveis(publicacoes));
+    let etapasDasListas = $derived(etapasDisponiveis(listas));
 
     /** Paleta dos gráficos: só tokens do tema, sem hex solto no componente. */
     const PALETA_GRAFICO = [
@@ -572,12 +1006,658 @@
             .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
     });
 
+    /** Indicadores do relatório de listas de presença, sobre a lista filtrada. */
+    let kpisLista = $derived.by(() => {
+        const lista = filtradasListas;
+        const arquivadas = lista.filter((item) => item.arquivada).length;
+        return {
+            total: lista.length,
+            andamento: lista.length - arquivadas,
+            arquivadas,
+            estudantes: lista.reduce((soma, item) => soma + item.estudantes, 0),
+            eventos: lista.reduce((soma, item) => soma + item.eventos, 0),
+            progresso: lista.length
+                ? Math.round(lista.reduce((soma, item) => soma + percentualConcluido(item), 0) / lista.length)
+                : 0,
+        };
+    });
+
+    let fatiasTipoLista = $derived.by((): FatiaGrafico[] => {
+        const mapa = new Map<string, number>();
+        for (const lista of filtradasListas) {
+            const rotulo = lista.tipo || 'Sem tipo';
+            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+        }
+        return [...mapa.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
+    });
+
+    let fatiasSituacaoLista = $derived.by((): FatiaGrafico[] => [
+        { rotulo: 'Em andamento', total: kpisLista.andamento, cor: PALETA_GRAFICO[0] },
+        { rotulo: 'Arquivadas', total: kpisLista.arquivadas, cor: PALETA_GRAFICO[1] },
+    ].filter((fatia) => fatia.total > 0));
+
+    /** Listas criadas nos seis últimos meses. */
+    let volumeListas = $derived.by(() => {
+        const hoje = new Date();
+        const meses: { rotulo: string; total: number }[] = [];
+        for (let deslocamento = 5; deslocamento >= 0; deslocamento--) {
+            const referencia = new Date(hoje.getFullYear(), hoje.getMonth() - deslocamento, 1);
+            const inicio = Math.floor(referencia.getTime() / 1000);
+            const seguinte = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 1);
+            const fim = Math.floor(seguinte.getTime() / 1000);
+            meses.push({
+                rotulo: MESES_CURTOS[referencia.getMonth()],
+                total: filtradasListas.filter((lista) =>
+                    lista.timecreated >= inicio && lista.timecreated < fim).length,
+            });
+        }
+        return meses;
+    });
+    let maiorVolumeListas = $derived(Math.max(1, ...volumeListas.map((mes) => mes.total)));
+
+    /** Progresso médio do fluxo por tipo de lista. */
+    let progressoPorTipoLista = $derived.by(() => {
+        const mapa = new Map<string, { soma: number; total: number }>();
+        for (const lista of filtradasListas) {
+            const chave = lista.tipo || 'Sem tipo';
+            const atual = mapa.get(chave) ?? { soma: 0, total: 0 };
+            mapa.set(chave, { soma: atual.soma + percentualConcluido(lista), total: atual.total + 1 });
+        }
+        return [...mapa.entries()]
+            .map(([rotulo, dados]) => ({ rotulo, valor: Math.round(dados.soma / dados.total) }))
+            .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+    });
+
+    /** Indicadores do relatório de programação, sempre sobre a lista filtrada. */
+    let kpisProgramacao = $derived.by(() => {
+        const lista = filtradasProgramacoes;
+        return {
+            programacoes: lista.length,
+            agendas: new Set(lista.map((item) => item.agendaid)).size,
+            modelos: new Set(lista.map((item) => item.modeloid)).size,
+            dias: lista.reduce((soma, item) => soma + item.totaldias, 0),
+            eventos: lista.reduce((soma, item) => soma + item.totaleventos, 0),
+            unidades: new Set(lista.flatMap((item) => item.unidades)).size,
+        };
+    });
+
+    let fatiasTipoProgramacao = $derived.by((): FatiaGrafico[] => {
+        const mapa = new Map<string, number>();
+        for (const programacao of filtradasProgramacoes) {
+            const rotulo = programacao.tiponome || 'Sem tipo';
+            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+        }
+        return [...mapa.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
+    });
+
+    /** Dias programados nos seis últimos meses (a data de cada dia da programação). */
+    let volumeProgramacao = $derived.by(() => {
+        const hoje = new Date();
+        const meses: { rotulo: string; total: number }[] = [];
+        for (let deslocamento = 5; deslocamento >= 0; deslocamento--) {
+            const referencia = new Date(hoje.getFullYear(), hoje.getMonth() - deslocamento, 1);
+            const inicio = Math.floor(referencia.getTime() / 1000);
+            const seguinte = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 1);
+            const fim = Math.floor(seguinte.getTime() / 1000);
+            let total = 0;
+            for (const programacao of filtradasProgramacoes) {
+                for (const dia of programacao.dias) {
+                    if (dia.data >= inicio && dia.data < fim) {
+                        total++;
+                    }
+                }
+            }
+            meses.push({ rotulo: MESES_CURTOS[referencia.getMonth()], total });
+        }
+        return meses;
+    });
+    let maiorVolumeProgramacao = $derived(Math.max(1, ...volumeProgramacao.map((mes) => mes.total)));
+
+    /** Eventos por dia da semana, somando os eventos de cada dia programado. */
+    let eventosPorDiaSemana = $derived.by(() => {
+        const total = DIAS_SEMANA.map((rotulo) => ({ rotulo, total: 0 }));
+        for (const programacao of filtradasProgramacoes) {
+            for (const dia of programacao.dias) {
+                const indice = new Date(dia.data * 1000).getDay();
+                total[indice].total += dia.eventos;
+            }
+        }
+        return total;
+    });
+    let maiorDiaSemana = $derived(Math.max(1, ...eventosPorDiaSemana.map((dia) => dia.total)));
+
+    /** Unidades curriculares mais usadas nas programações filtradas. */
+    let unidadesMaisProgramadas = $derived.by(() => {
+        const mapa = new Map<string, number>();
+        for (const programacao of filtradasProgramacoes) {
+            for (const unidade of programacao.unidades) {
+                mapa.set(unidade, (mapa.get(unidade) ?? 0) + 1);
+            }
+        }
+        return [...mapa.entries()]
+            .map(([rotulo, total]) => ({ rotulo, total }))
+            .sort((a, b) => b.total - a.total || a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
+            .slice(0, 8);
+    });
+    let maiorUnidadeProgramada = $derived(Math.max(1, ...unidadesMaisProgramadas.map((item) => item.total)));
+
+    /** Filtros da programação que mudam a mensagem de lista vazia. */
+    let filtrosProgramacaoAtivos = $derived(
+        filtroTipo !== 'todos' || filtroProgramacaoAgenda > 0 || filtroProgramacaoModelo > 0
+            || filtroProgramacaoInicio !== '' || filtroProgramacaoFim !== '' || buscaProgramacao.trim() !== '',
+    );
+    let textoVazioProgramacao = $derived(
+        filtrosProgramacaoAtivos
+            ? 'Nenhuma programação com os filtros selecionados.'
+            : 'Nenhuma programação cadastrada.',
+    );
+
+    /** Calendário e dias do detalhe da programação. */
+    let celulasProgramacao = $derived(montarCalendario(referenciaProgramacao));
+    let rotuloMesProgramacao = $derived(mesAno(referenciaProgramacao));
+    let diasProgramacaoPorData = $derived.by(() => {
+        const mapa = new Map<number, { data: number; eventos: EventoProgramacaoRelatorio[] }>();
+        for (const dia of programacaoDetalhe?.dias ?? []) {
+            mapa.set(dia.data, dia);
+        }
+        return mapa;
+    });
+    let diasDetalheProgramacao = $derived(
+        diaProgramacao === null
+            ? (programacaoDetalhe?.dias ?? [])
+            : (programacaoDetalhe?.dias ?? []).filter((dia) => dia.data === diaProgramacao),
+    );
+    let maiorUnidadeDetalhe = $derived(
+        Math.max(1, ...(programacaoDetalhe?.unidades ?? []).map((unidade) => unidade.eventos)),
+    );
+
+    /** Indicadores do relatório de cursos, sempre sobre a lista filtrada. */
+    let kpisCurso = $derived.by(() => {
+        const lista = filtradasCursos;
+        return {
+            cursos: lista.length,
+            comVinculo: lista.filter((item) => item.situacaovinculo === 'completo').length,
+            projetos: new Set(lista.filter((item) => item.projetoid > 0).map((item) => item.projetoid)).size,
+            curriculos: new Set(lista.filter((item) => item.curriculoid > 0).map((item) => item.curriculoid)).size,
+            unidades: lista.reduce((soma, item) => soma + item.totalunidades, 0),
+            carga: lista.reduce((soma, item) => soma + item.cargahorariatotal, 0),
+        };
+    });
+
+    let fatiasTipoCurso = $derived.by((): FatiaGrafico[] => {
+        const mapa = new Map<string, number>();
+        for (const curso of filtradasCursos) {
+            const rotulo = curso.tiponome || 'Sem tipo';
+            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+        }
+        return [...mapa.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
+    });
+
+    /** Cobertura do vínculo: completo, parcial ou sem vínculo. */
+    let fatiasVinculoCurso = $derived.by((): FatiaGrafico[] => {
+        const contar = (situacao: SituacaoVinculo): number =>
+            filtradasCursos.filter((curso) => curso.situacaovinculo === situacao).length;
+        return [
+            { rotulo: 'Completo', total: contar('completo'), cor: PALETA_GRAFICO[0] },
+            { rotulo: 'Parcial', total: contar('parcial'), cor: PALETA_GRAFICO[1] },
+            { rotulo: 'Sem vínculo', total: contar('sem'), cor: PALETA_GRAFICO[2] },
+        ].filter((fatia) => fatia.total > 0);
+    });
+
+    /** Carga horária total dos currículos, do maior para o menor (top 8). */
+    let cargaPorCurso = $derived.by(() => [...filtradasCursos]
+        .filter((curso) => curso.cargahorariatotal > 0)
+        .sort((a, b) => b.cargahorariatotal - a.cargahorariatotal
+            || a.name.localeCompare(b.name, 'pt-BR'))
+        .slice(0, 8)
+        .map((curso) => ({ rotulo: curso.name, total: curso.cargahorariatotal })));
+    let maiorCargaCurso = $derived(Math.max(1, ...cargaPorCurso.map((curso) => curso.total)));
+
+    /** Filtros do curso que mudam a mensagem de lista vazia. */
+    let filtrosCursoAtivos = $derived(
+        filtroTipo !== 'todos' || filtroCursoVinculo !== 'todos' || filtroCursoProjeto > 0
+            || filtroCursoCurriculo > 0 || buscaCurso.trim() !== '',
+    );
+    let textoVazioCurso = $derived(
+        filtrosCursoAtivos
+            ? 'Nenhum curso com os filtros selecionados.'
+            : 'Nenhum curso acadêmico cadastrado.',
+    );
+
+    /** Rótulo e classe da situação do vínculo, usados na tabela e no detalhe. */
+    function rotuloVinculo(situacao: SituacaoVinculo): string {
+        return situacao === 'completo' ? 'Completo' : situacao === 'parcial' ? 'Parcial' : 'Sem vínculo';
+    }
+    /** Nomes distintos, sem vazios, na ordem em que aparecem. */
+    function unicos(valores: string[]): string[] {
+        return [...new Set(valores.filter((valor) => valor !== ''))];
+    }
+    function classeVinculo(situacao: SituacaoVinculo): string {
+        return situacao === 'completo'
+            ? 'sys-badge sys-badge-success'
+            : situacao === 'parcial'
+                ? 'sys-badge sys-badge-warning'
+                : 'sys-badge sys-badge-ghost';
+    }
+
+    /** Seções internas do detalhe do curso, na ordem de leitura. */
+    const SECOES_CURSO: { valor: SecaoCurso; rotulo: string }[] = [
+        { valor: 'resumo', rotulo: 'Resumo' },
+        { valor: 'projeto', rotulo: 'Projeto' },
+        { valor: 'curriculo', rotulo: 'Currículo' },
+        { valor: 'unidades', rotulo: 'Unidades' },
+        { valor: 'avaliacoes', rotulo: 'Avaliações' },
+        { valor: 'perfil', rotulo: 'Perfil e vínculos' },
+        { valor: 'mapa', rotulo: 'Mapa curricular' },
+    ];
+
+    /**
+     * Carrega o detalhe somente leitura de um curso acadêmico.
+     *
+     * @param cursoid
+     * @param silencioso atualização automática: sem estado de carregamento nem erro
+     */
+    async function carregarCursoDetalhe(cursoid: number, silencioso = false): Promise<void> {
+        if (!silencioso) {
+            carregandoCurso = true;
+            erroCurso = '';
+        }
+        try {
+            const resposta = await operationApi<{ curso: DetalheCursoRelatorio }>(
+                config.apiUrl,
+                config.sesskey,
+                'relatorio_curso',
+                { cursoid },
+            );
+            if (!resposta.ok) {
+                if (!silencioso) {
+                    erroCurso = resposta.error;
+                }
+                return;
+            }
+            if (cursoAbertoId === cursoid) {
+                cursoDetalhe = resposta.curso;
+            }
+        } catch {
+            if (!silencioso) {
+                erroCurso = 'Não foi possível carregar o detalhe do curso.';
+            }
+        } finally {
+            if (!silencioso) {
+                carregandoCurso = false;
+            }
+        }
+    }
+
+    /** Abre o detalhe do curso no drawer da direita, na seção Resumo. */
+    async function abrirCurso(cursoid: number, evento: MouseEvent): Promise<void> {
+        detalheGatilho = evento.currentTarget as HTMLElement;
+        detalheId = null;
+        enqueteAbertaId = null;
+        informeAbertoId = null;
+        registroAbertoId = null;
+        programacaoAbertaId = null;
+        cursoAbertoId = cursoid;
+        cursoDetalhe = null;
+        secaoCurso = 'resumo';
+        unidadeCursoAberta = null;
+        await carregarCursoDetalhe(cursoid);
+        await tick();
+        painelDetalhe?.focus();
+    }
+
+    /** Exporta o resumo filtrado dos cursos, com o mesmo recorte da tabela. */
+    function exportarCursosCsv(): void {
+        const linhas: string[][] = [[
+            'Curso acadêmico', 'Código', 'Tipo', 'Projeto pedagógico', 'Currículo',
+            'Início do currículo', 'Unidades', 'Carga horária', 'Turmas', 'Especialidades',
+            'Situação do vínculo', 'Vínculos', 'Criado em',
+        ]];
+        for (const curso of filtradasCursos) {
+            linhas.push([
+                curso.name,
+                curso.code,
+                curso.tiponome,
+                curso.projetonome,
+                curso.curriculonome,
+                curso.curriculodatainicio ? dataCurta(curso.curriculodatainicio) : '',
+                String(curso.totalunidades),
+                String(curso.cargahorariatotal),
+                curso.turmas.join(' | '),
+                curso.especialidades.join(' | '),
+                rotuloVinculo(curso.situacaovinculo),
+                String(curso.totalvinculos),
+                data(curso.timecreated),
+            ]);
+        }
+        baixarCsv('relatorio-cursos.csv', linhas);
+    }
+
+    /** Exporta o currículo aberto: uma unidade por linha, com as listas associadas. */
+    function exportarCursoDetalheCsv(): void {
+        if (!cursoDetalhe) {
+            return;
+        }
+        const linhas: string[][] = [[
+            'Unidade curricular', 'Código', 'Tipo', 'Módulo', 'Período', 'Carga horária',
+            'Pré-requisitos', 'Cursos Moodle', 'Ementas', 'Conteúdos', 'Competências',
+        ]];
+        for (const unidade of cursoDetalhe.vinculosuc) {
+            linhas.push([
+                unidade.unidadecurricularnome,
+                unidade.unidadecode,
+                unidade.tiponome,
+                unidade.modulonome,
+                unidade.periodonome,
+                String(unidade.cargahoraria),
+                unidade.prerequisitos.join(' | '),
+                unidade.cursos.join(' | '),
+                unidade.ementas.join(' | '),
+                unidade.conteudos.join(' | '),
+                unidade.competencias.join(' | '),
+            ]);
+        }
+        baixarCsv(`relatorio-curso-${cursoDetalhe.code.toLowerCase()}.csv`, linhas);
+    }
+
+    function mesAnteriorProgramacao(): void {
+        referenciaProgramacao = mesAnteriorDe(referenciaProgramacao);
+    }
+
+    function mesSeguinteProgramacao(): void {
+        referenciaProgramacao = mesSeguinteDe(referenciaProgramacao);
+    }
+
+    /** Clique no dia do calendário filtra a lista de dias; clicar de novo limpa. */
+    function alternarDiaProgramacao(data: number): void {
+        diaProgramacao = diaProgramacao === data ? null : data;
+    }
+
+    /** Nome acessível do dia: data e eventos programados. */
+    function rotuloDiaProgramacao(celula: Celula): string {
+        const dia = diasProgramacaoPorData.get(celula.data);
+        return `${dataCurta(celula.data)}${dia ? `, ${dia.eventos.length} evento(s)` : ''}`;
+    }
+
+    /**
+     * Carrega o detalhe somente leitura de uma programação.
+     *
+     * @param programacaoid
+     * @param silencioso atualização automática: sem estado de carregamento nem erro
+     */
+    async function carregarProgramacaoDetalhe(programacaoid: number, silencioso = false): Promise<void> {
+        if (!silencioso) {
+            carregandoProgramacao = true;
+            erroProgramacao = '';
+        }
+        try {
+            const resposta = await operationApi<{ programacao: DetalheProgramacaoRelatorio }>(
+                config.apiUrl,
+                config.sesskey,
+                'relatorio_programacao',
+                { programacaoid },
+            );
+            if (!resposta.ok) {
+                if (!silencioso) {
+                    erroProgramacao = resposta.error;
+                }
+                return;
+            }
+            if (programacaoAbertaId === programacaoid) {
+                programacaoDetalhe = resposta.programacao;
+            }
+        } catch {
+            if (!silencioso) {
+                erroProgramacao = 'Não foi possível carregar o detalhe da programação.';
+            }
+        } finally {
+            if (!silencioso) {
+                carregandoProgramacao = false;
+            }
+        }
+    }
+
+    /** Abre o detalhe da programação no drawer da direita. */
+    async function abrirProgramacao(programacaoid: number, evento: MouseEvent): Promise<void> {
+        detalheGatilho = evento.currentTarget as HTMLElement;
+        detalheId = null;
+        enqueteAbertaId = null;
+        informeAbertoId = null;
+        registroAbertoId = null;
+        programacaoAbertaId = programacaoid;
+        programacaoDetalhe = null;
+        diaProgramacao = null;
+        await carregarProgramacaoDetalhe(programacaoid);
+        // O await recarrega o estado: o cast mantém o tipo do detalhe já carregado.
+        const carregado = programacaoDetalhe as DetalheProgramacaoRelatorio | null;
+        const primeiro = carregado?.dias[0]?.data;
+        referenciaProgramacao = inicioDoMes(new Date((primeiro ?? Math.floor(Date.now() / 1000)) * 1000));
+        await tick();
+        painelDetalhe?.focus();
+    }
+
+    /** Exporta a lista filtrada de programações, com o mesmo recorte da tabela. */
+    function exportarProgramacoesCsv(): void {
+        const linhas: string[][] = [[
+            'Programação', 'Código da agenda', 'Tipo de agenda', 'Modelo', 'Código do modelo',
+            'Dias programados', 'Eventos', 'Unidades', 'Primeiro dia', 'Último dia', 'Criada em',
+            'Unidades curriculares',
+        ]];
+        for (const programacao of filtradasProgramacoes) {
+            linhas.push([
+                programacao.agendanome,
+                programacao.agendacode,
+                programacao.tiponome,
+                programacao.modelonome,
+                programacao.modelocode,
+                String(programacao.totaldias),
+                String(programacao.totaleventos),
+                String(programacao.totalunidades),
+                programacao.primeirodia ? dataCurta(programacao.primeirodia) : '',
+                programacao.ultimodia ? dataCurta(programacao.ultimodia) : '',
+                data(programacao.timecreated),
+                programacao.unidades.join(' | '),
+            ]);
+        }
+        baixarCsv('relatorio-programacoes.csv', linhas);
+    }
+
+    /** Exporta o detalhe aberto em CSV: um evento por linha, com data e unidades. */
+    function exportarProgramacaoDetalheCsv(): void {
+        if (!programacaoDetalhe) {
+            return;
+        }
+        const linhas: string[][] = [['Data', 'Início', 'Término', 'Evento', 'Unidades curriculares']];
+        for (const dia of programacaoDetalhe.dias) {
+            for (const evento of dia.eventos) {
+                linhas.push([
+                    dataCurta(dia.data),
+                    evento.starttime,
+                    evento.endtime,
+                    evento.name,
+                    evento.unidades.join(' | '),
+                ]);
+            }
+        }
+        baixarCsv(`relatorio-programacao-${programacaoDetalhe.agenda.code.toLowerCase()}.csv`, linhas);
+    }
+
+    /** Filtros da lista que mudam a mensagem de lista vazia. */
+    let filtrosListaAtivos = $derived(
+        filtro !== 'todas' || filtroTipo !== 'todos' || filtroListaInicio !== '' || filtroListaFim !== ''
+            || filtroListaEtapa !== 'todas' || (filtroListaEstudantes ?? 0) > 0
+            || (filtroListaEventos ?? 0) > 0 || buscaLista.trim() !== '',
+    );
+
+    let textoVazioListas = $derived(
+        filtrosListaAtivos
+            ? 'Nenhuma lista de presença com os filtros selecionados.'
+            : filtro === 'arquivadas'
+              ? 'Nenhuma lista de presença arquivada.'
+              : filtro === 'ativas'
+                ? 'Nenhuma lista de presença em andamento.'
+                : 'Nenhuma lista de presença cadastrada.',
+    );
+
+    /** Indicadores do relatório de publicações, sempre sobre a lista filtrada. */
+    let kpisPublicacao = $derived.by(() => {
+        const lista = filtradasPublicacoes;
+        const arquivadas = lista.filter((publicacao) => publicacao.arquivada);
+        const totalPareceres = lista.reduce((soma, publicacao) => soma + (publicacao.pareceres ?? []).length, 0);
+        const tempos = lista
+            .filter((publicacao) => publicacao.arquivada || publicacao.timeconcluido > 0)
+            .map((publicacao) => diasEntre(publicacao.timecreated,
+                publicacao.arquivada ? publicacao.arquivadaem : publicacao.timeconcluido));
+        const mediatempo = media(tempos);
+        return {
+            total: lista.length,
+            andamento: lista.length - arquivadas.length,
+            arquivadas: arquivadas.length,
+            // Pareceres médios: uma casa decimal, como o pedido do relatório.
+            pareceresMedios: lista.length ? Math.round((totalPareceres / lista.length) * 10) / 10 : 0,
+            tempoMedio: mediatempo === null ? null : Math.round(mediatempo),
+            progresso: lista.length
+                ? Math.round(lista.reduce((soma, publicacao) => soma + percentualConcluido(publicacao), 0) / lista.length)
+                : 0,
+        };
+    });
+
+    let fatiasTipoPublicacao = $derived.by((): FatiaGrafico[] => {
+        const mapa = new Map<string, number>();
+        for (const publicacao of filtradasPublicacoes) {
+            const rotulo = publicacao.tipo || 'Sem tipo';
+            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+        }
+        return [...mapa.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
+    });
+
+    let fatiasSituacaoPublicacao = $derived.by((): FatiaGrafico[] => [
+        { rotulo: 'Em andamento', total: kpisPublicacao.andamento, cor: PALETA_GRAFICO[0] },
+        { rotulo: 'Arquivadas', total: kpisPublicacao.arquivadas, cor: PALETA_GRAFICO[1] },
+    ].filter((fatia) => fatia.total > 0));
+
+    /** Publicações criadas nos seis últimos meses. */
+    let volumePublicacoes = $derived.by(() => {
+        const hoje = new Date();
+        const meses: { rotulo: string; total: number }[] = [];
+        for (let deslocamento = 5; deslocamento >= 0; deslocamento--) {
+            const referencia = new Date(hoje.getFullYear(), hoje.getMonth() - deslocamento, 1);
+            const inicio = Math.floor(referencia.getTime() / 1000);
+            const seguinte = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 1);
+            const fim = Math.floor(seguinte.getTime() / 1000);
+            meses.push({
+                rotulo: MESES_CURTOS[referencia.getMonth()],
+                total: filtradasPublicacoes.filter((publicacao) =>
+                    publicacao.timecreated >= inicio && publicacao.timecreated < fim).length,
+            });
+        }
+        return meses;
+    });
+    let maiorVolumePublicacoes = $derived(Math.max(1, ...volumePublicacoes.map((mes) => mes.total)));
+
+    /** Tempo médio até o arquivamento por tipo (só publicações arquivadas). */
+    let tempoPorTipoPublicacao = $derived.by(() => {
+        const mapa = new Map<string, number[]>();
+        for (const publicacao of filtradasPublicacoes.filter((item) => item.arquivada)) {
+            const chave = publicacao.tipo || 'Sem tipo';
+            mapa.set(chave, [...(mapa.get(chave) ?? []), diasEntre(publicacao.timecreated, publicacao.arquivadaem)]);
+        }
+        return [...mapa.entries()]
+            .map(([rotulo, dias]) => ({ rotulo, valor: Math.round(media(dias) ?? 0) }))
+            .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+    });
+    let maiorTempoPublicacao = $derived(Math.max(1, ...tempoPorTipoPublicacao.map((item) => item.valor)));
+
+    /** Filtros da publicação que mudam a mensagem de lista vazia. */
+    let filtrosPublicacaoAtivos = $derived(
+        filtro !== 'todas' || filtroTipo !== 'todos' || filtroPublicacaoInicio !== '' || filtroPublicacaoFim !== ''
+            || filtroPublicacaoTexto !== 'todos' || filtroPublicacaoEtapa !== 'todas' || buscaPublicacao.trim() !== '',
+    );
+
+    let textoVazioPublicacoes = $derived(
+        filtrosPublicacaoAtivos
+            ? 'Nenhuma publicação com os filtros selecionados.'
+            : filtro === 'arquivadas'
+              ? 'Nenhuma publicação arquivada.'
+              : filtro === 'ativas'
+                ? 'Nenhuma publicação em andamento.'
+                : 'Nenhuma publicação cadastrada.',
+    );
+
+    /** Estudantes da lista aberta após o filtro de presença e a busca. */
+    let alunosFiltrados = $derived.by(() => {
+        const alunos = registro?.lista?.alunos ?? [];
+        const termo = buscaAluno.trim().toLowerCase();
+        return alunos.filter((aluno) => {
+            const presente = aluno.presenca === 'P';
+            if (filtroPresenca === 'presente' && !presente) {
+                return false;
+            }
+            if (filtroPresenca === 'ausente' && presente) {
+                return false;
+            }
+            if (filtroPresenca === 'motivo' && (presente || aluno.motivo.trim() === '')) {
+                return false;
+            }
+            if (!termo) {
+                return true;
+            }
+            return `${aluno.nome} ${aluno.email}`.toLowerCase().includes(termo);
+        });
+    });
+
+    /** Estilo dos botões de filtro de presença (ativo em azul, inativo em contorno). */
+    function classeFiltroPresenca(valor: typeof filtroPresenca): string {
+        return filtroPresenca === valor
+            ? 'sys-btn sys-btn-xs sys-btn-primary'
+            : 'sys-btn sys-btn-xs sys-btn-outline';
+    }
+
+    /**
+     * Presença da lista aberta. O modelo só grava presente/ausente; o motivo é
+     * a justificativa da ausência, então "com motivo" é o recorte que a tela
+     * chama de justificado.
+     */
+    let statsPresenca = $derived.by(() => {
+        const alunos = registro?.lista?.alunos ?? [];
+        const presentes = alunos.filter((aluno) => aluno.presenca === 'P').length;
+        const ausentes = alunos.filter((aluno) => aluno.presenca !== 'P');
+        const comMotivo = ausentes.filter((aluno) => aluno.motivo.trim() !== '').length;
+        return {
+            total: alunos.length,
+            presentes,
+            ausentes: ausentes.length,
+            comMotivo,
+            semMotivo: ausentes.length - comMotivo,
+            taxa: alunos.length ? Math.round((presentes / alunos.length) * 100) : 0,
+        };
+    });
+
+    let fatiasPresenca = $derived.by((): FatiaGrafico[] => [
+        { rotulo: 'Presentes', total: statsPresenca.presentes, cor: PALETA_GRAFICO[0] },
+        { rotulo: 'Ausentes com motivo', total: statsPresenca.comMotivo, cor: PALETA_GRAFICO[1] },
+        { rotulo: 'Ausentes sem motivo', total: statsPresenca.semMotivo, cor: PALETA_GRAFICO[2] },
+    ].filter((fatia) => fatia.total > 0));
+
     /** Indicadores do relatório de enquetes, sempre sobre a lista filtrada. */
     let kpisEnquete = $derived.by(() => {
         const lista = filtradasEnquetes;
         const arquivadas = lista.filter((enquete) => enquete.arquivada).length;
         const respondidos = lista.reduce((soma, enquete) => soma + enquete.respondidos, 0);
         const enviados = lista.reduce((soma, enquete) => soma + enquete.enviados, 0);
+        // Tempo no fluxo: da criação ao arquivamento, como nos outros relatórios.
+        const tempos = lista
+            .filter((enquete) => enquete.arquivada && enquete.arquivadaem > 0)
+            .map((enquete) => diasEntre(enquete.timecreated, enquete.arquivadaem));
+        const mediatempo = media(tempos);
         return {
             total: lista.length,
             andamento: lista.length - arquivadas,
@@ -590,6 +1670,7 @@
             taxaGeral: enviados ? Math.round((respondidos / enviados) * 100) : 0,
             respondidos,
             enviados,
+            tempoMedio: mediatempo === null ? null : Math.round(mediatempo),
         };
     });
 
@@ -638,8 +1719,74 @@
     /** Filtros da enquete que mudam a mensagem de lista vazia. */
     let filtrosEnqueteAtivos = $derived(
         filtro !== 'todas' || filtroTipo !== 'todos' || filtroEnqueteInicio !== '' || filtroEnqueteFim !== ''
-            || filtroAnonima !== 'todas' || filtroTaxaMin > 0 || buscaEnquete.trim() !== '',
+            || filtroEnqueteModelo > 0 || filtroAnonima !== 'todas' || filtroTaxaMin > 0
+            || buscaEnquete.trim() !== '',
     );
+
+    /** Modelos das enquetes carregadas, para o filtro de modelo. */
+    let modelosDasEnquetes = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const enquete of resumo) {
+            if (enquete.modeloid > 0) {
+                mapa.set(enquete.modeloid, enquete.modelo);
+            }
+        }
+        return [...mapa.entries()]
+            .map(([id, nome]) => ({ id, nome }))
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    });
+
+    /** Modelo da seleção: depois da primeira marca, só entra enquete do mesmo modelo. */
+    let modeloDaSelecao = $derived(
+        resumo.find((enquete) => enquete.id === enquetesSelecionadas[0])?.modeloid ?? 0,
+    );
+
+    /** Marca ou desmarca uma enquete; trocar de modelo recomeça a seleção. */
+    function alternarEnquete(id: number): void {
+        if (enquetesSelecionadas.includes(id)) {
+            enquetesSelecionadas = enquetesSelecionadas.filter((item) => item !== id);
+            return;
+        }
+        const alvo = resumo.find((enquete) => enquete.id === id);
+        if (!alvo) {
+            return;
+        }
+        if (modeloDaSelecao > 0 && alvo.modeloid !== modeloDaSelecao) {
+            enquetesSelecionadas = [id];
+            return;
+        }
+        enquetesSelecionadas = [...enquetesSelecionadas, id];
+    }
+
+    /**
+     * Marca todas as enquetes filtradas (do mesmo modelo) ou limpa a seleção.
+     *
+     * "Todas" respeita o modelo da seleção atual (ou o da primeira enquete
+     * filtrada), porque o CSV matriz só fecha com enquetes de um modelo.
+     */
+    let enquetesMarcaTodas = $derived.by(() => {
+        const modelo = modeloDaSelecao || (filtradasEnquetes[0]?.modeloid ?? 0);
+        return filtradasEnquetes.filter((enquete) => modelo === 0 || enquete.modeloid === modelo);
+    });
+
+    function alternarTodasEnquetes(): void {
+        const ids = enquetesMarcaTodas.map((enquete) => enquete.id);
+        const todasMarcadas = ids.length > 0 && ids.every((id) => enquetesSelecionadas.includes(id));
+        enquetesSelecionadas = todasMarcadas ? [] : ids;
+    }
+
+    let todasEnquetesMarcadas = $derived(
+        enquetesMarcaTodas.length > 0
+            && enquetesMarcaTodas.every((enquete) => enquetesSelecionadas.includes(enquete.id)),
+    );
+    let enquetesDaExportacao = $derived.by(() => {
+        const base = enquetesSelecionadas.length > 0
+            ? resumo.filter((enquete) => enquetesSelecionadas.includes(enquete.id))
+            : filtradasEnquetes;
+        // A matriz do CSV exige um modelo só: a primeira enquete define as colunas.
+        const modelo = base[0]?.modeloid ?? 0;
+        return modelo === 0 ? base : base.filter((enquete) => enquete.modeloid === modelo);
+    });
 
     let textoVazioEnquetes = $derived(
         filtrosEnqueteAtivos
@@ -670,12 +1817,18 @@
             }));
     }
 
-    /** Métricas de tempo do fluxo do informe aberto no detalhe. */
-    let metricasInforme = $derived.by(() => {
-        const dados = relatorioInforme;
-        if (!dados) {
-            return null;
-        }
+    /**
+     * Métricas de tempo de um fluxo: dias por etapa, etapa mais demorada e total.
+     *
+     * Quando o registro está arquivado sem data de arquivamento disponível, o
+     * fim do fluxo é a última conclusão das etapas.
+     */
+    function metricasDoFluxo(dados: {
+        timecreated: number;
+        arquivada: boolean;
+        arquivadaem?: number;
+        etapas: EtapaInforme[];
+    }) {
         let anterior = dados.timecreated;
         const linhas = dados.etapas.map((etapa) => {
             const concluida = etapa.timeconcluida > 0;
@@ -685,24 +1838,49 @@
             return { ordem: etapa.ordem, rotulo: nomeEtapa(etapa), usuario: etapa.usuario, dias, concluida };
         });
         const concluidas = linhas.filter((linha) => linha.concluida);
+        // Só a última etapa pode estar aberta: é ela que conta o tempo em curso.
+        const emCurso = [...linhas].reverse().find((linha) => !linha.concluida) ?? null;
         const maisDemorada = concluidas.length
             ? concluidas.reduce((maior, linha) => (linha.dias > maior.dias ? linha : maior))
             : null;
         const mediatetapa = media(concluidas.map((linha) => linha.dias));
         const maiorDia = Math.max(1, ...linhas.map((linha) => linha.dias));
-        const totaldias = diasEntre(dados.timecreated,
-            dados.arquivadaem ? dados.arquivadaem : Math.floor(Date.now() / 1000));
+        const ultimaconclusao = dados.etapas.reduce((maior, etapa) => Math.max(maior, etapa.timeconcluida), 0);
+        const fim = dados.arquivadaem && dados.arquivadaem > 0
+            ? dados.arquivadaem
+            : dados.arquivada && ultimaconclusao > 0 ? ultimaconclusao : Math.floor(Date.now() / 1000);
+        const totaldias = diasEntre(dados.timecreated, fim);
         return {
             linhas,
             maiorDia,
             totaldias,
             maisDemorada,
             mediaEtapa: mediatetapa === null ? null : Math.round(mediatetapa),
+            diasEtapaAtual: emCurso ? emCurso.dias : null,
             progresso: dados.etapas.length
                 ? Math.round((concluidas.length / dados.etapas.length) * 100)
                 : 0,
         };
-    });
+    }
+
+    /** Métricas de tempo do fluxo do informe aberto no detalhe. */
+    let metricasInforme = $derived(relatorioInforme
+        ? metricasDoFluxo({
+            timecreated: relatorioInforme.timecreated,
+            arquivada: relatorioInforme.arquivado,
+            arquivadaem: relatorioInforme.arquivadaem,
+            etapas: relatorioInforme.etapas,
+        })
+        : null);
+
+    /** Métricas de tempo do fluxo da lista de presença/publicação aberta. */
+    let metricasRegistro = $derived(registro
+        ? metricasDoFluxo({
+            timecreated: registro.enquete.timecreated,
+            arquivada: registro.enquete.arquivada,
+            etapas: registro.etapas,
+        })
+        : null);
 
     /** Filtros do informe que mudam a mensagem de lista vazia. */
     let filtrosInformeAtivos = $derived(
@@ -723,14 +1901,20 @@
     let tituloDoModo = $derived(modo === 'informe' ? 'Relatório de informe'
         : modo === 'lista_presenca' ? 'Relatório de lista de presença'
             : modo === 'publicacao' ? 'Relatório de publicação'
-                : 'Relatório de enquetes');
+                : modo === 'programacao' ? 'Relatório de programação'
+                    : modo === 'curso' ? 'Relatório de cursos'
+                        : 'Relatório de enquetes');
     let descricaoDoModo = $derived(modo === 'informe'
         ? 'Informes existentes, fluxo e pareceres registrados.'
         : modo === 'lista_presenca'
             ? 'Listas de presença, eventos, estudantes e pareceres registrados.'
             : modo === 'publicacao'
                 ? 'Publicações, texto renderizado, fluxo e pareceres registrados.'
-                : 'Respostas consolidadas, gráficos e pareceres das enquetes.');
+                : modo === 'programacao'
+                    ? 'Programações, agendas, modelos, dias e eventos com as unidades curriculares.'
+                    : modo === 'curso'
+                        ? 'Cursos acadêmicos, projeto pedagógico, currículo, unidades e avaliações.'
+                        : 'Respostas consolidadas, gráficos e pareceres das enquetes.');
     let enqueteSelecionada = $derived(resumo.find((item) => item.id === enqueteAbertaId) ?? null);
     let detalhe = $derived(respostas.find((item) => item.id === detalheId) ?? null);
     let passosInforme = $derived(relatorioInforme
@@ -787,6 +1971,8 @@
                 informes: ResumoInforme[];
                 listas: ResumoLista[];
                 publicacoes: ResumoPublicacao[];
+                programacoes: ResumoProgramacao[];
+                cursos: ResumoCurso[];
             }>(
                 config.apiUrl,
                 config.sesskey,
@@ -803,6 +1989,8 @@
             const novosInformes = resposta.informes ?? [];
             const novasListas = resposta.listas ?? [];
             const novasPublicacoes = resposta.publicacoes ?? [];
+            const novasProgramacoes = resposta.programacoes ?? [];
+            const novosCursos = resposta.cursos ?? [];
             // Só troca o estado quando algo mudou: evita re-render e perda de foco a cada ciclo.
             if (JSON.stringify(novasRespostas) !== JSON.stringify(respostas)) {
                 respostas = novasRespostas;
@@ -819,6 +2007,12 @@
             if (JSON.stringify(novasPublicacoes) !== JSON.stringify(publicacoes)) {
                 publicacoes = novasPublicacoes;
             }
+            if (JSON.stringify(novasProgramacoes) !== JSON.stringify(programacoes)) {
+                programacoes = novasProgramacoes;
+            }
+            if (JSON.stringify(novosCursos) !== JSON.stringify(cursos)) {
+                cursos = novosCursos;
+            }
             if (enqueteAbertaId !== null && !novoResumo.some((item) => item.id === enqueteAbertaId)) {
                 void fecharDetalhe();
                 return;
@@ -829,6 +2023,15 @@
             }
             if (registroAbertoId !== null && ![...novasListas, ...novasPublicacoes]
                 .some((item) => item.id === registroAbertoId)) {
+                void fecharDetalhe();
+                return;
+            }
+            if (programacaoAbertaId !== null
+                && !novasProgramacoes.some((item) => item.id === programacaoAbertaId)) {
+                void fecharDetalhe();
+                return;
+            }
+            if (cursoAbertoId !== null && !novosCursos.some((item) => item.id === cursoAbertoId)) {
                 void fecharDetalhe();
                 return;
             }
@@ -848,7 +2051,7 @@
      */
     async function atualizarAutomaticamente(): Promise<void> {
         const ativo = aberto || enqueteAbertaId !== null || informeAbertoId !== null
-            || registroAbertoId !== null;
+            || registroAbertoId !== null || programacaoAbertaId !== null || cursoAbertoId !== null;
         if (!ativo || document.visibilityState !== 'visible') {
             return;
         }
@@ -877,6 +2080,14 @@
                         modo === 'lista_presenca' ? 'lista_presenca' : 'publicacao'),
                 ]);
             }
+            const programacaoid = programacaoAbertaId;
+            if (programacaoid !== null) {
+                await carregarProgramacaoDetalhe(programacaoid, true);
+            }
+            const cursoid = cursoAbertoId;
+            if (cursoid !== null) {
+                await carregarCursoDetalhe(cursoid, true);
+            }
         } finally {
             atualizandoAutomatico = false;
         }
@@ -886,7 +2097,8 @@
     // servidor é consultado periodicamente e ao voltar para a aba. O timer morre
     // com o componente/fechamento, para não consultar a API em segundo plano.
     $effect(() => {
-        const ativo = aberto || enqueteAbertaId !== null || informeAbertoId !== null;
+        const ativo = aberto || enqueteAbertaId !== null || informeAbertoId !== null
+            || programacaoAbertaId !== null || cursoAbertoId !== null;
         if (!ativo) {
             return;
         }
@@ -905,12 +2117,24 @@
         };
     });
 
+    // Atalho do Dashboard (?modo=...): a página já abre com o relatório da
+    // modalidade escolhida, em vez de parar na grade de cartões.
+    onMount(() => {
+        if (!config.modoInicial) {
+            return;
+        }
+        aberto = true;
+        void carregar();
+        void tick().then(() => painel?.focus());
+    });
+
     /** Abre o drawer esquerdo no relatório escolhido e move o foco para o painel. */
     async function abrir(evento: MouseEvent, modoEscolhido: Modo): Promise<void> {
         gatilho = evento.currentTarget as HTMLElement;
         // Sempre reabre na primeira seção, como no drawer do Arquivo.
         modo = modoEscolhido;
         filtroTipo = 'todos';
+        enquetesSelecionadas = [];
         secaoAtiva = 'relatorios';
         aberto = true;
         void carregar();
@@ -936,6 +2160,11 @@
         enqueteAbertaId = null;
         informeAbertoId = null;
         registroAbertoId = null;
+        programacaoAbertaId = null;
+        cursoAbertoId = null;
+        cursoDetalhe = null;
+        secaoCurso = 'resumo';
+        unidadeCursoAberta = null;
         limparResultados();
         await tick();
         if (alvo?.isConnected) {
@@ -963,7 +2192,7 @@
             return;
         }
         if (detalheId !== null || enqueteAbertaId !== null || informeAbertoId !== null
-            || registroAbertoId !== null) {
+            || registroAbertoId !== null || programacaoAbertaId !== null || cursoAbertoId !== null) {
             evento.preventDefault();
             void fecharDetalhe();
             return;
@@ -1057,10 +2286,18 @@
         erroInforme = '';
         registro = null;
         erroRegistro = '';
+        // O detalhe da programação é independente das outras modalidades.
+        programacaoAbertaId = null;
+        programacaoDetalhe = null;
+        erroProgramacao = '';
+        diaProgramacao = null;
         erroParecer = '';
         textoParecer = '';
         auditoria = [];
         confirmandoParecer = false;
+        // Filtro de presença e busca são do registro aberto: não vazam para o próximo.
+        filtroPresenca = 'todos';
+        buscaAluno = '';
     }
 
     /**
@@ -1280,6 +2517,145 @@
         baixarCsv(`relatorio-${registro.enquete.code.toLowerCase()}.csv`, linhas);
     }
 
+    /**
+     * Exporta as enquetes selecionadas (ou a lista filtrada) numa matriz CSV:
+     * **uma coluna por pergunta e uma linha por resposta**.
+     *
+     * A matriz só fecha com enquetes do mesmo modelo, por isso a seleção trava
+     * no modelo da primeira marca. As respostas vêm da API sem o limite da tela:
+     * o arquivo precisa das enquetes inteiras.
+     */
+    async function exportarEnquetesCsv(): Promise<void> {
+        const enquetes = enquetesDaExportacao;
+        const ids = enquetes.map((enquete) => enquete.id);
+        if (!ids.length) {
+            return;
+        }
+        const resposta = await operationApi<{ respostas: Resposta[] }>(
+            config.apiUrl,
+            config.sesskey,
+            'relatorio_respostas',
+            { enqueteids: ids },
+        );
+        if (!resposta.ok) {
+            toasts?.mostrar('error', resposta.error);
+            return;
+        }
+        const respostasExportar = resposta.respostas ?? [];
+        // Colunas na ordem das perguntas do modelo (a primeira resposta já traz
+        // todos os enunciados; as demais confirmam a mesma ordem).
+        const colunas = new Map<number, string>();
+        for (const item of respostasExportar) {
+            for (const pergunta of item.itens) {
+                if (!colunas.has(pergunta.ordem)) {
+                    colunas.set(pergunta.ordem, pergunta.enunciado);
+                }
+            }
+        }
+        const ordens = [...colunas.keys()].sort((a, b) => a - b);
+        const linhas: string[][] = [[
+            'Enquete', 'Código', 'Modelo', 'Respondente', 'Data',
+            ...ordens.map((ordem) => `${ordem}. ${colunas.get(ordem) ?? ''}`),
+        ]];
+        for (const item of respostasExportar) {
+            const porOrdem = new Map(item.itens.map((pergunta) => [pergunta.ordem, pergunta.resposta]));
+            linhas.push([
+                item.enquete.name,
+                item.enquete.code,
+                item.modelo,
+                item.anonima ? 'Anônima' : item.usuario,
+                data(item.timecreated),
+                ...ordens.map((ordem) => porOrdem.get(ordem) ?? ''),
+            ]);
+        }
+        baixarCsv('relatorio-enquetes.csv', linhas);
+        toasts?.mostrar('success', `CSV gerado com ${respostasExportar.length} resposta(s) de ${enquetes.length} enquete(s).`);
+    }
+
+    /**
+     * Exporta a lista filtrada de informes em CSV.
+     *
+     * Progresso, tempo na etapa e situação usam os mesmos helpers da tabela,
+     * para o arquivo não divergir do que o relatório mostra.
+     */
+    function exportarInformesCsv(): void {
+        const linhas: string[][] = [[
+            'Informe', 'Código', 'Tipo', 'Recebido em', 'Descrição', 'Etapa atual', 'Etapas concluídas',
+            'Total de etapas', 'Progresso (%)', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Anexo',
+        ]];
+        const agora = Math.floor(Date.now() / 1000);
+        for (const informe of filtradasInformes) {
+            linhas.push([
+                informe.name,
+                informe.code,
+                informe.tipo,
+                data(informe.timecreated),
+                informe.description,
+                nomeEtapa(informe.etapaatual),
+                String(informe.etapasconcluidas),
+                String(informe.etapastotal),
+                String(percentualConcluido(informe)),
+                informe.arquivada || informe.etapaatual === null
+                    ? ''
+                    : String(diasEntre(informe.etapaemt, agora)),
+                informe.arquivada ? 'Arquivado' : 'Em andamento',
+                String((informe.pareceres ?? []).length),
+                informe.arquivo?.nome ?? '',
+            ]);
+        }
+        baixarCsv('relatorio-informes.csv', linhas);
+    }
+
+    /**
+     * Exporta em CSV só os estudantes visíveis no detalhe (filtro de presença e
+     * busca), para a planilha bater com a tabela da tela.
+     */
+    function exportarEstudantesCsv(): void {
+        if (!registro?.lista) {
+            return;
+        }
+        const linhas: string[][] = [['Estudante', 'E-mail', 'Presença', 'Motivo']];
+        for (const aluno of alunosFiltrados) {
+            linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente', aluno.motivo]);
+        }
+        baixarCsv(`lista-presenca-${registro.enquete.code.toLowerCase()}-estudantes.csv`, linhas);
+    }
+
+    /**
+     * Exporta a lista filtrada de publicações em CSV.
+     *
+     * As colunas repetem a tabela do relatório (inclusive progresso e tempo na
+     * etapa) e o texto vai sem marcação, para a planilha não quebrar em várias
+     * linhas. A exportação respeita o filtro da tela: o que está na tabela é o
+     * que sai no arquivo.
+     */
+    function exportarPublicacoesCsv(): void {
+        const linhas: string[][] = [[
+            'Publicação', 'Código', 'Tipo', 'Criada em', 'Etapa atual', 'Etapas concluídas',
+            'Total de etapas', 'Progresso (%)', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Texto',
+        ]];
+        const agora = Math.floor(Date.now() / 1000);
+        for (const publicacao of filtradasPublicacoes) {
+            linhas.push([
+                publicacao.name,
+                publicacao.code,
+                publicacao.tipo,
+                data(publicacao.timecreated),
+                nomeEtapa(publicacao.etapaatual),
+                String(publicacao.etapasconcluidas),
+                String(publicacao.etapastotal),
+                String(percentualConcluido(publicacao)),
+                publicacao.arquivada || publicacao.etapaatual === null
+                    ? ''
+                    : String(diasEntre(publicacao.etapaemt, agora)),
+                publicacao.arquivada ? 'Arquivada' : 'Em andamento',
+                String((publicacao.pareceres ?? []).length),
+                textoSemTags(publicacao.texto),
+            ]);
+        }
+        baixarCsv('relatorio-publicacoes.csv', linhas);
+    }
+
     /** Abre o detalhe de uma resposta no mesmo drawer da direita. */
     async function abrirDetalhe(id: number, evento: MouseEvent): Promise<void> {
         detalheGatilho = evento.currentTarget as HTMLElement;
@@ -1419,7 +2795,43 @@
             </svg>
             <span>Relatório de lista de presença</span>
         </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+            onclick={(evento) => abrir(evento, 'programacao')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect width="18" height="18" x="3" y="4" rx="2" />
+                <path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" />
+                <path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" />
+                <path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />
+            </svg>
+            <span>Relatório de programação</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+            onclick={(evento) => abrir(evento, 'curso')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+                <path d="M22 10v6" />
+                <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
+            </svg>
+            <span>Relatório de cursos</span>
+        </button>
     </div>
+
+    <!-- O Dashboard fica abaixo do divisor: os atalhos abrem os relatórios
+         detalhados, o card resume os mesmos dados no mesmo lugar. -->
+    <hr class="gs-divisor" />
+
+    <section class="sys-card" aria-labelledby="gs-dashboard-titulo">
+        <div class="sys-card-body">
+            <h2 class="sys-card-title" id="gs-dashboard-titulo">Dashboard</h2>
+            <p class="sys-card-texto">Painel executivo com indicadores, gráficos, atalhos, fluxos pendentes e alertas.</p>
+            <DashboardPainel config={{
+                section: config.section,
+                sesskey: config.sesskey,
+                apiUrl: config.apiUrl,
+                relatoriosUrl,
+            }} />
+        </div>
+    </section>
 </section>
 
 {#if aberto}
@@ -1464,9 +2876,12 @@
 
             <div class="gs-conteudo gs-relatorio">
                 {#if secaoAtiva === 'relatorios'}
-                    <div class="gs-barra" class:gs-barra-ampla={modo === 'informe' || modo === 'enquete'}>
+                    <div class="gs-barra"
+                        class:gs-barra-ampla={modo === 'informe' || modo === 'enquete'
+                            || modo === 'publicacao' || modo === 'lista_presenca'
+                            || modo === 'programacao' || modo === 'curso'}>
                         <label class="gs-filtro">
-                            <span>Tipo</span>
+                            <span>{modo === 'curso' ? 'Tipo de curso' : 'Tipo'}</span>
                             <select class="sys-select sys-select-sm" bind:value={filtroTipo}>
                                 <option value="todos">Todos os tipos</option>
                                 {#each tiposDoModo as tipo (tipo)}
@@ -1474,14 +2889,85 @@
                                 {/each}
                             </select>
                         </label>
-                        <label class="gs-filtro">
-                            <span>Situação</span>
-                            <select class="sys-select sys-select-sm" bind:value={filtro}>
-                                <option value="todas">Todas</option>
-                                <option value="ativas">Ativas</option>
-                                <option value="arquivadas">Arquivadas</option>
-                            </select>
-                        </label>
+                        {#if modo !== 'programacao' && modo !== 'curso'}
+                            <label class="gs-filtro">
+                                <span>Situação</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtro}>
+                                    <option value="todas">Todas</option>
+                                    <option value="ativas">Ativas</option>
+                                    <option value="arquivadas">Arquivadas</option>
+                                </select>
+                            </label>
+                        {/if}
+                        {#if modo === 'programacao'}
+                            <label class="gs-filtro">
+                                <span>Agenda</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroProgramacaoAgenda}>
+                                    <option value={0}>Todas</option>
+                                    {#each agendasDaProgramacao as agenda (agenda.id)}
+                                        <option value={agenda.id}>{agenda.nome}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Modelo</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroProgramacaoModelo}>
+                                    <option value={0}>Todos</option>
+                                    {#each modelosDaProgramacao as modelo (modelo.id)}
+                                        <option value={modelo.id}>{modelo.nome}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Período</span>
+                                <span class="gs-barra-datas">
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Programado a partir de"
+                                        bind:value={filtroProgramacaoInicio} />
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Programado até"
+                                        bind:value={filtroProgramacaoFim} />
+                                </span>
+                            </label>
+                            <label class="gs-filtro gs-filtro-busca">
+                                <span>Buscar</span>
+                                <input type="search" class="sys-input sys-input-sm"
+                                    placeholder="Agenda, modelo ou unidade" bind:value={buscaProgramacao} />
+                            </label>
+                        {/if}
+                        {#if modo === 'curso'}
+                            <label class="gs-filtro">
+                                <span>Vínculo</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroCursoVinculo}>
+                                    <option value="todos">Todos</option>
+                                    <option value="completo">Com vínculo completo</option>
+                                    <option value="parcial">Vínculo parcial</option>
+                                    <option value="sem">Sem vínculo</option>
+                                </select>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Projeto pedagógico</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroCursoProjeto}>
+                                    <option value={0}>Todos</option>
+                                    {#each projetosDosCursos as projeto (projeto.id)}
+                                        <option value={projeto.id}>{projeto.nome}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Currículo</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroCursoCurriculo}>
+                                    <option value={0}>Todos</option>
+                                    {#each curriculosDosCursos as curriculo (curriculo.id)}
+                                        <option value={curriculo.id}>{curriculo.nome}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro gs-filtro-busca">
+                                <span>Buscar</span>
+                                <input type="search" class="sys-input sys-input-sm"
+                                    placeholder="Nome, código, turma ou especialidade"
+                                    bind:value={buscaCurso} />
+                            </label>
+                        {/if}
                         {#if modo === 'enquete'}
                             <label class="gs-filtro">
                                 <span>Período</span>
@@ -1491,6 +2977,15 @@
                                     <input type="date" class="sys-input sys-input-sm" aria-label="Iniciadas até"
                                         bind:value={filtroEnqueteFim} />
                                 </span>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Modelo</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroEnqueteModelo}>
+                                    <option value={0}>Todos</option>
+                                    {#each modelosDasEnquetes as modelo (modelo.id)}
+                                        <option value={modelo.id}>{modelo.nome}</option>
+                                    {/each}
+                                </select>
                             </label>
                             <label class="gs-filtro">
                                 <span>Anônima</span>
@@ -1548,6 +3043,74 @@
                                     placeholder="Nome, código ou descrição" bind:value={buscaInforme} />
                             </label>
                         {/if}
+                        {#if modo === 'publicacao'}
+                            <label class="gs-filtro">
+                                <span>Período</span>
+                                <span class="gs-barra-datas">
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criadas a partir de"
+                                        bind:value={filtroPublicacaoInicio} />
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criadas até"
+                                        bind:value={filtroPublicacaoFim} />
+                                </span>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Texto</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroPublicacaoTexto}>
+                                    <option value="todos">Todas</option>
+                                    <option value="com">Com texto</option>
+                                    <option value="sem">Sem texto</option>
+                                </select>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Etapa atual</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroPublicacaoEtapa}>
+                                    <option value="todas">Todas as etapas</option>
+                                    {#each etapasDasPublicacoes as etapa (etapa.valor)}
+                                        <option value={etapa.valor}>{etapa.rotulo}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro gs-filtro-busca">
+                                <span>Buscar</span>
+                                <input type="search" class="sys-input sys-input-sm"
+                                    placeholder="Nome, código ou trecho do texto" bind:value={buscaPublicacao} />
+                            </label>
+                        {/if}
+                        {#if modo === 'lista_presenca'}
+                            <label class="gs-filtro">
+                                <span>Período</span>
+                                <span class="gs-barra-datas">
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criadas a partir de"
+                                        bind:value={filtroListaInicio} />
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criadas até"
+                                        bind:value={filtroListaFim} />
+                                </span>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Etapa atual</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroListaEtapa}>
+                                    <option value="todas">Todas as etapas</option>
+                                    {#each etapasDasListas as etapa (etapa.valor)}
+                                        <option value={etapa.valor}>{etapa.rotulo}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro gs-filtro-numero">
+                                <span>Estudantes (mín.)</span>
+                                <input type="number" min="0" step="1" class="sys-input sys-input-sm"
+                                    aria-label="Mínimo de estudantes" bind:value={filtroListaEstudantes} />
+                            </label>
+                            <label class="gs-filtro gs-filtro-numero">
+                                <span>Eventos (mín.)</span>
+                                <input type="number" min="0" step="1" class="sys-input sys-input-sm"
+                                    aria-label="Mínimo de eventos" bind:value={filtroListaEventos} />
+                            </label>
+                            <label class="gs-filtro gs-filtro-busca">
+                                <span>Buscar</span>
+                                <input type="search" class="sys-input sys-input-sm"
+                                    placeholder="Nome, código ou descrição" bind:value={buscaLista} />
+                            </label>
+                        {/if}
                     </div>
 
                     {#if erro}
@@ -1591,6 +3154,15 @@
                                     <p class="gs-kpi-rotulo">Respostas totais</p>
                                     <p class="gs-kpi-valor">{kpisEnquete.respondidos}</p>
                                     <p class="sys-muted gs-kpi-nota">de {kpisEnquete.enviados} encaminhamentos</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
+                                    <p class="gs-kpi-valor">
+                                        {kpisEnquete.tempoMedio === null ? SEM_DATA : `${kpisEnquete.tempoMedio} d`}
+                                    </p>
+                                    <p class="sys-muted gs-kpi-nota">Da criação ao arquivamento</p>
                                 </div>
                             </article>
                         </section>
@@ -1836,7 +3408,567 @@
                         </div>
                     {/if}
 
+                    {#if modo === 'publicacao'}
+                        <section class="gs-kpis" aria-label="Indicadores das publicações">
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Total de publicações</p>
+                                    <p class="gs-kpi-valor">{kpisPublicacao.total}</p>
+                                    <p class="sys-muted gs-kpi-nota">{kpisPublicacao.progresso}% do fluxo concluído</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Em andamento</p>
+                                    <p class="gs-kpi-valor">{kpisPublicacao.andamento}</p>
+                                    <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Arquivadas</p>
+                                    <p class="gs-kpi-valor">{kpisPublicacao.arquivadas}</p>
+                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Pareceres médios</p>
+                                    <p class="gs-kpi-valor">{kpisPublicacao.pareceresMedios}</p>
+                                    <p class="sys-muted gs-kpi-nota">Por publicação</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
+                                    <p class="gs-kpi-valor">
+                                        {kpisPublicacao.tempoMedio === null ? SEM_DATA : `${kpisPublicacao.tempoMedio} d`}
+                                    </p>
+                                    <p class="sys-muted gs-kpi-nota">Da criação à última conclusão</p>
+                                </div>
+                            </article>
+                        </section>
+
+                        <div class="gs-graficos">
+                            <section class="sys-card gs-grafico" aria-label="Publicações por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Por tipo</h3>
+                                    {#if fatiasTipoPublicacao.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasTipoPublicacao)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisPublicacao.total}</strong>
+                                                    <span class="sys-muted">publicações</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasTipoPublicacao as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma publicação para exibir.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Publicações por situação">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Situação</h3>
+                                    {#if fatiasSituacaoPublicacao.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasSituacaoPublicacao)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisPublicacao.andamento}</strong>
+                                                    <span class="sys-muted">em andamento</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasSituacaoPublicacao as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma publicação para exibir.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Volume mensal de publicações">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Volume mensal</h3>
+                                    <ul class="gs-colunas">
+                                        {#each volumePublicacoes as mes (mes.rotulo)}
+                                            <li>
+                                                <span class="gs-coluna-trilho">
+                                                    <span class="gs-coluna"
+                                                        style:height={`${Math.round((mes.total / maiorVolumePublicacoes) * 100)}%`}>
+                                                    </span>
+                                                </span>
+                                                <span class="gs-coluna-total">{mes.total}</span>
+                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Tempo médio até o arquivamento por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Tempo até o arquivamento</h3>
+                                    {#if tempoPorTipoPublicacao.length}
+                                        <ul class="gs-barras">
+                                            {#each tempoPorTipoPublicacao as tipo (tipo.rotulo)}
+                                                <li>
+                                                    <span class="gs-barra-rotulo">{tipo.rotulo}</span>
+                                                    <span class="gs-barra-trilho" aria-hidden="true">
+                                                        <span class="gs-barra-preenchida"
+                                                            style:width={`${Math.round((tipo.valor / maiorTempoPublicacao) * 100)}%`}>
+                                                        </span>
+                                                    </span>
+                                                    <span class="gs-barra-total">{rotuloDias(tipo.valor)}</span>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                        <p class="sys-muted gs-grafico-nota">Média por tipo, só publicações arquivadas.</p>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma publicação arquivada.</p>
+                                    {/if}
+                                </div>
+                            </section>
+                        </div>
+                    {/if}
+
+                    {#if modo === 'lista_presenca'}
+                        <section class="gs-kpis" aria-label="Indicadores das listas de presença">
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Total de listas</p>
+                                    <p class="gs-kpi-valor">{kpisLista.total}</p>
+                                    <p class="sys-muted gs-kpi-nota">{kpisLista.progresso}% do fluxo concluído</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Em andamento</p>
+                                    <p class="gs-kpi-valor">{kpisLista.andamento}</p>
+                                    <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Arquivadas</p>
+                                    <p class="gs-kpi-valor">{kpisLista.arquivadas}</p>
+                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Estudantes</p>
+                                    <p class="gs-kpi-valor">{kpisLista.estudantes}</p>
+                                    <p class="sys-muted gs-kpi-nota">Somados nas listas do filtro</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Eventos</p>
+                                    <p class="gs-kpi-valor">{kpisLista.eventos}</p>
+                                    <p class="sys-muted gs-kpi-nota">Somados nas listas do filtro</p>
+                                </div>
+                            </article>
+                        </section>
+
+                        <div class="gs-graficos">
+                            <section class="sys-card gs-grafico" aria-label="Listas de presença por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Por tipo</h3>
+                                    {#if fatiasTipoLista.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasTipoLista)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisLista.total}</strong>
+                                                    <span class="sys-muted">listas</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasTipoLista as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma lista para exibir.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Listas de presença por situação">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Situação</h3>
+                                    {#if fatiasSituacaoLista.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasSituacaoLista)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisLista.andamento}</strong>
+                                                    <span class="sys-muted">em andamento</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasSituacaoLista as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma lista para exibir.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Volume mensal de listas de presença">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Volume mensal</h3>
+                                    <ul class="gs-colunas">
+                                        {#each volumeListas as mes (mes.rotulo)}
+                                            <li>
+                                                <span class="gs-coluna-trilho">
+                                                    <span class="gs-coluna"
+                                                        style:height={`${Math.round((mes.total / maiorVolumeListas) * 100)}%`}>
+                                                    </span>
+                                                </span>
+                                                <span class="gs-coluna-total">{mes.total}</span>
+                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Progresso médio do fluxo por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
+                                    {#if progressoPorTipoLista.length}
+                                        <ul class="gs-barras">
+                                            {#each progressoPorTipoLista as tipo (tipo.rotulo)}
+                                                <li>
+                                                    <span class="gs-barra-rotulo">{tipo.rotulo}</span>
+                                                    <span class="gs-barra-trilho" aria-hidden="true">
+                                                        <span class="gs-barra-preenchida"
+                                                            style:width={`${tipo.valor}%`}></span>
+                                                    </span>
+                                                    <span class="gs-barra-total">{tipo.valor}%</span>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma lista para exibir.</p>
+                                    {/if}
+                                    <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
+                                </div>
+                            </section>
+                        </div>
+                    {/if}
+
+                    {#if modo === 'programacao'}
+                        <section class="gs-kpis" aria-label="Indicadores das programações">
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Programações</p>
+                                    <p class="gs-kpi-valor">{kpisProgramacao.programacoes}</p>
+                                    <p class="sys-muted gs-kpi-nota">Na seleção filtrada</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Agendas</p>
+                                    <p class="gs-kpi-valor">{kpisProgramacao.agendas}</p>
+                                    <p class="sys-muted gs-kpi-nota">Distintas na seleção</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Modelos de horário</p>
+                                    <p class="gs-kpi-valor">{kpisProgramacao.modelos}</p>
+                                    <p class="sys-muted gs-kpi-nota">Base das programações</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Dias programados</p>
+                                    <p class="gs-kpi-valor">{kpisProgramacao.dias}</p>
+                                    <p class="sys-muted gs-kpi-nota">Somados nas programações</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Eventos</p>
+                                    <p class="gs-kpi-valor">{kpisProgramacao.eventos}</p>
+                                    <p class="sys-muted gs-kpi-nota">Soma em todos os dias</p>
+                                </div>
+                            </article>
+                        </section>
+
+                        <div class="gs-graficos">
+                            <section class="sys-card gs-grafico" aria-label="Programações por tipo de agenda">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Por tipo de agenda</h3>
+                                    {#if fatiasTipoProgramacao.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasTipoProgramacao)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisProgramacao.programacoes}</strong>
+                                                    <span class="sys-muted">programações</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasTipoProgramacao as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma programação para exibir.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Dias programados por mês">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Dias programados por mês</h3>
+                                    <ul class="gs-colunas">
+                                        {#each volumeProgramacao as mes (mes.rotulo)}
+                                            <li>
+                                                <span class="gs-coluna-trilho">
+                                                    <span class="gs-coluna"
+                                                        style:height={`${Math.round((mes.total / maiorVolumeProgramacao) * 100)}%`}>
+                                                    </span>
+                                                </span>
+                                                <span class="gs-coluna-total">{mes.total}</span>
+                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Eventos por dia da semana">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Eventos por dia da semana</h3>
+                                    <ul class="gs-colunas">
+                                        {#each eventosPorDiaSemana as dia (dia.rotulo)}
+                                            <li>
+                                                <span class="gs-coluna-trilho">
+                                                    <span class="gs-coluna"
+                                                        style:height={`${Math.round((dia.total / maiorDiaSemana) * 100)}%`}>
+                                                    </span>
+                                                </span>
+                                                <span class="gs-coluna-total">{dia.total}</span>
+                                                <span class="gs-coluna-rotulo">{dia.rotulo}</span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                    <p class="sys-muted gs-grafico-nota">Eventos dos dias programados.</p>
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Unidades curriculares mais programadas">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Unidades mais programadas</h3>
+                                    {#if unidadesMaisProgramadas.length}
+                                        <ul class="gs-barras">
+                                            {#each unidadesMaisProgramadas as unidade (unidade.rotulo)}
+                                                <li>
+                                                    <span class="gs-barra-rotulo">{unidade.rotulo}</span>
+                                                    <span class="gs-barra-trilho" aria-hidden="true">
+                                                        <span class="gs-barra-preenchida"
+                                                            style:width={largura(unidade.total, maiorUnidadeProgramada)}>
+                                                        </span>
+                                                    </span>
+                                                    <span class="gs-barra-total">{unidade.total}</span>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma unidade curricular nos eventos.</p>
+                                    {/if}
+                                    <p class="sys-muted gs-grafico-nota">Programações que usam cada unidade.</p>
+                                </div>
+                            </section>
+                        </div>
+                    {/if}
+
+                    {#if modo === 'curso'}
+                        <section class="gs-kpis" aria-label="Indicadores dos cursos acadêmicos">
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Cursos acadêmicos</p>
+                                    <p class="gs-kpi-valor">{kpisCurso.cursos}</p>
+                                    <p class="sys-muted gs-kpi-nota">Na seleção filtrada</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Com vínculo completo</p>
+                                    <p class="gs-kpi-valor">{kpisCurso.comVinculo}</p>
+                                    <p class="sys-muted gs-kpi-nota">PPC, currículo, perfil e vínculos</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Projetos pedagógicos</p>
+                                    <p class="gs-kpi-valor">{kpisCurso.projetos}</p>
+                                    <p class="sys-muted gs-kpi-nota">Distintos na seleção</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Currículos vinculados</p>
+                                    <p class="gs-kpi-valor">{kpisCurso.curriculos}</p>
+                                    <p class="sys-muted gs-kpi-nota">Um por vínculo do curso</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Unidades no total</p>
+                                    <p class="gs-kpi-valor">{kpisCurso.unidades}</p>
+                                    <p class="sys-muted gs-kpi-nota">{kpisCurso.carga} h somadas</p>
+                                </div>
+                            </article>
+                        </section>
+
+                        <div class="gs-graficos">
+                            <section class="sys-card gs-grafico" aria-label="Cursos por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Cursos por tipo</h3>
+                                    {#if fatiasTipoCurso.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasTipoCurso)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisCurso.cursos}</strong>
+                                                    <span class="sys-muted">cursos</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasTipoCurso as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhum curso para exibir.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Cobertura do vínculo do curso">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Cobertura de vínculo</h3>
+                                    {#if fatiasVinculoCurso.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasVinculoCurso)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisCurso.comVinculo}</strong>
+                                                    <span class="sys-muted">completos</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasVinculoCurso as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhum curso para exibir.</p>
+                                    {/if}
+                                    <p class="sys-muted gs-grafico-nota">PPC, currículo, perfil, turmas e especialidades.</p>
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Carga horária total por curso">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Carga horária por curso</h3>
+                                    {#if cargaPorCurso.length}
+                                        <ul class="gs-barras">
+                                            {#each cargaPorCurso as curso (curso.rotulo)}
+                                                <li>
+                                                    <span class="gs-barra-rotulo">{curso.rotulo}</span>
+                                                    <span class="gs-barra-trilho" aria-hidden="true">
+                                                        <span class="gs-barra-preenchida"
+                                                            style:width={largura(curso.total, maiorCargaCurso)}>
+                                                        </span>
+                                                    </span>
+                                                    <span class="gs-barra-total">{curso.total} h</span>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma carga horária no currículo.</p>
+                                    {/if}
+                                    <p class="sys-muted gs-grafico-nota">Soma das cargas dos vínculos do currículo.</p>
+                                </div>
+                            </section>
+                        </div>
+                    {/if}
+
                     {#if modo === 'enquete'}
+                        {#if filtradasEnquetes.length}
+                            <div class="gs-acoes gs-acoes-impressao">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    onclick={alternarTodasEnquetes}>
+                                    {todasEnquetesMarcadas
+                                        ? 'Limpar seleção'
+                                        : `Selecionar todas (${enquetesMarcaTodas.length})`}
+                                </button>
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    onclick={exportarEnquetesCsv}>
+                                    Exportar CSV ({enquetesDaExportacao.length})
+                                </button>
+                            </div>
+                            <p class="sys-muted gs-enquetes-nota">
+                                O CSV sai com uma coluna por pergunta e uma linha por resposta. A seleção
+                                aceita apenas enquetes do mesmo modelo; sem seleção, exporta a lista filtrada.
+                            </p>
+                        {/if}
                         {#if !filtradasEnquetes.length}
                             <p class="sys-vazio">{textoVazioEnquetes}</p>
                         {:else}
@@ -1844,13 +3976,16 @@
                                 <table class="sys-table">
                                     <thead>
                                         <tr>
+                                            <th scope="col"><span class="gs-oculto">Selecionar</span></th>
                                             <th scope="col">Enquete</th>
                                             <th scope="col">Período</th>
-                                            <th scope="col">Progresso</th>
+                                            <th scope="col">Respostas</th>
                                             <th scope="col" class="gs-numero">Enviados</th>
                                             <th scope="col" class="gs-numero">Respondidos</th>
                                             <th scope="col" class="gs-numero">Pendentes</th>
                                             <th scope="col" class="gs-numero">Taxa</th>
+                                            <th scope="col">Progresso do fluxo</th>
+                                            <th scope="col">Tempo na etapa</th>
                                             <th scope="col">Situação</th>
                                             <th scope="col"><span class="gs-oculto">Ações</span></th>
                                         </tr>
@@ -1858,6 +3993,15 @@
                                     <tbody>
                                         {#each filtradasEnquetes as enquete (enquete.id)}
                                             <tr class:gs-linha-ativa={enqueteAbertaId === enquete.id}>
+                                                <td>
+                                                    <input type="checkbox" class="sys-checkbox"
+                                                        aria-label={`Selecionar ${enquete.name}`}
+                                                        checked={enquetesSelecionadas.includes(enquete.id)}
+                                                        disabled={modeloDaSelecao > 0
+                                                            && enquete.modeloid !== modeloDaSelecao
+                                                            && !enquetesSelecionadas.includes(enquete.id)}
+                                                        onchange={() => alternarEnquete(enquete.id)} />
+                                                </td>
                                                 <td>
                                                     <strong>{enquete.name}</strong>
                                                     <div class="gs-relatorio-meta">
@@ -1896,6 +4040,33 @@
                                                     <span class={classeTaxa(enquete.taxa)}>{enquete.taxa}%</span>
                                                 </td>
                                                 <td>
+                                                    <div class="gs-progresso">
+                                                        <div class="gs-progresso-topo">
+                                                            <span>{nomeEtapa(enquete.etapaatual)}</span>
+                                                            <span>{percentualConcluido(enquete)}%</span>
+                                                        </div>
+                                                        <span class="gs-barra-trilho" aria-hidden="true">
+                                                            <span class="gs-barra-preenchida"
+                                                                style:width={`${percentualConcluido(enquete)}%`}></span>
+                                                        </span>
+                                                        <span class="gs-relatorio-meta">
+                                                            {enquete.etapasconcluidas} de {enquete.etapastotal} etapas concluídas
+                                                            {#if enquete.etapaatual}
+                                                                · com {enquete.etapaatual.usuario
+                                                                    || `Usuário #${enquete.etapaatual.userid}`}
+                                                            {/if}
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    {#if enquete.arquivada || enquete.etapaatual === null}
+                                                        <span class="sys-muted">{SEM_DATA}</span>
+                                                    {:else}
+                                                        {rotuloDias(diasEntre(enquete.etapaemt,
+                                                            Math.floor(Date.now() / 1000)))}
+                                                    {/if}
+                                                </td>
+                                                <td>
                                                     <span class={enquete.arquivada
                                                         ? 'sys-badge sys-badge-success'
                                                         : 'sys-badge sys-badge-info'}>
@@ -1916,6 +4087,14 @@
                             </div>
                         {/if}
                     {:else if modo === 'informe'}
+                        {#if filtradasInformes.length}
+                            <div class="gs-acoes gs-acoes-impressao">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    onclick={exportarInformesCsv}>
+                                    Exportar CSV ({filtradasInformes.length})
+                                </button>
+                            </div>
+                        {/if}
                         {#if !filtradasInformes.length}
                             <p class="sys-vazio">{textoVazioInformes}</p>
                         {:else}
@@ -2007,7 +4186,7 @@
                         {/if}
                     {:else if modo === 'lista_presenca'}
                         {#if !filtradasListas.length}
-                            <p class="sys-vazio">Nenhuma lista de presença com os filtros selecionados.</p>
+                            <p class="sys-vazio">{textoVazioListas}</p>
                         {:else}
                             <div class="gs-relatorio-tabela">
                                 <table class="sys-table">
@@ -2017,7 +4196,8 @@
                                             <th scope="col">Criada em</th>
                                             <th scope="col" class="gs-numero">Eventos</th>
                                             <th scope="col" class="gs-numero">Estudantes</th>
-                                            <th scope="col">Etapa atual</th>
+                                            <th scope="col">Progresso do fluxo</th>
+                                            <th scope="col">Tempo na etapa</th>
                                             <th scope="col">Situação</th>
                                             <th scope="col"><span class="gs-oculto">Ações</span></th>
                                         </tr>
@@ -2039,16 +4219,30 @@
                                                 <td class="gs-numero">{lista.eventos}</td>
                                                 <td class="gs-numero">{lista.estudantes}</td>
                                                 <td>
-                                                    {#if lista.etapaatual}
-                                                        <span class="sys-badge sys-badge-info">
-                                                            Etapa {lista.etapaatual.ordem}
-                                                        </span>
-                                                        <div class="gs-relatorio-meta">
-                                                            {lista.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                                            com {lista.etapaatual.usuario || `Usuário #${lista.etapaatual.userid}`}
+                                                    <div class="gs-progresso">
+                                                        <div class="gs-progresso-topo">
+                                                            <span>{nomeEtapa(lista.etapaatual)}</span>
+                                                            <span>{percentualConcluido(lista)}%</span>
                                                         </div>
+                                                        <span class="gs-barra-trilho" aria-hidden="true">
+                                                            <span class="gs-barra-preenchida"
+                                                                style:width={`${percentualConcluido(lista)}%`}></span>
+                                                        </span>
+                                                        <span class="gs-relatorio-meta">
+                                                            {lista.etapasconcluidas} de {lista.etapastotal} etapas concluídas
+                                                            {#if lista.etapaatual}
+                                                                · com {lista.etapaatual.usuario
+                                                                    || `Usuário #${lista.etapaatual.userid}`}
+                                                            {/if}
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    {#if lista.arquivada || lista.etapaatual === null}
+                                                        <span class="sys-muted">{SEM_DATA}</span>
                                                     {:else}
-                                                        <span class="sys-badge sys-badge-success">Fluxo concluído</span>
+                                                        {rotuloDias(diasEntre(lista.etapaemt,
+                                                            Math.floor(Date.now() / 1000)))}
                                                     {/if}
                                                 </td>
                                                 <td>
@@ -2071,9 +4265,170 @@
                                 </table>
                             </div>
                         {/if}
+                    {:else if modo === 'programacao'}
+                        {#if filtradasProgramacoes.length}
+                            <div class="gs-acoes gs-acoes-impressao">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    onclick={exportarProgramacoesCsv}>
+                                    Exportar CSV ({filtradasProgramacoes.length})
+                                </button>
+                            </div>
+                        {/if}
+                        {#if !filtradasProgramacoes.length}
+                            <p class="sys-vazio">{textoVazioProgramacao}</p>
+                        {:else}
+                            <div class="gs-relatorio-tabela">
+                                <table class="sys-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Programação</th>
+                                            <th scope="col">Modelo de horário</th>
+                                            <th scope="col" class="gs-numero">Dias</th>
+                                            <th scope="col" class="gs-numero">Eventos</th>
+                                            <th scope="col" class="gs-numero">Unidades</th>
+                                            <th scope="col">Período coberto</th>
+                                            <th scope="col">Criada em</th>
+                                            <th scope="col"><span class="gs-oculto">Ações</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {#each filtradasProgramacoes as programacao (programacao.id)}
+                                            <tr class:gs-linha-ativa={programacaoAbertaId === programacao.id}>
+                                                <td>
+                                                    <strong>{programacao.agendanome}</strong>
+                                                    <div class="gs-relatorio-meta">
+                                                        <span>{programacao.agendacode}</span>
+                                                        <span>{programacao.tiponome || 'Sem tipo'}</span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    {programacao.modelonome}
+                                                    <div class="gs-relatorio-meta">{programacao.modelocode}</div>
+                                                </td>
+                                                <td class="gs-numero">{programacao.totaldias}</td>
+                                                <td class="gs-numero">{programacao.totaleventos}</td>
+                                                <td class="gs-numero">{programacao.totalunidades}</td>
+                                                <td>
+                                                    {#if programacao.primeirodia && programacao.ultimodia}
+                                                        {dataCurta(programacao.primeirodia)} a
+                                                        {dataCurta(programacao.ultimodia)}
+                                                    {:else}
+                                                        <span class="sys-muted">{SEM_DATA}</span>
+                                                    {/if}
+                                                </td>
+                                                <td>{data(programacao.timecreated)}</td>
+                                                <td>
+                                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                                        aria-haspopup="dialog"
+                                                        onclick={(evento) => abrirProgramacao(programacao.id, evento)}>
+                                                        Detalhes<span class="gs-oculto"> {programacao.agendanome}</span>
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        {/each}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {/if}
+                    {:else if modo === 'curso'}
+                        {#if filtradasCursos.length}
+                            <div class="gs-acoes gs-acoes-impressao">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    onclick={exportarCursosCsv}>
+                                    Exportar CSV ({filtradasCursos.length})
+                                </button>
+                            </div>
+                        {/if}
+                        {#if !filtradasCursos.length}
+                            <p class="sys-vazio">{textoVazioCurso}</p>
+                        {:else}
+                            <div class="gs-relatorio-tabela">
+                                <table class="sys-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Curso acadêmico</th>
+                                            <th scope="col">Projeto pedagógico</th>
+                                            <th scope="col">Currículo</th>
+                                            <th scope="col" class="gs-numero">Unidades</th>
+                                            <th scope="col" class="gs-numero">Carga</th>
+                                            <th scope="col">Turmas e especialidades</th>
+                                            <th scope="col">Vínculo</th>
+                                            <th scope="col"><span class="gs-oculto">Ações</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {#each filtradasCursos as curso (curso.id)}
+                                            <tr class:gs-linha-ativa={cursoAbertoId === curso.id}>
+                                                <td>
+                                                    <strong>{curso.name}</strong>
+                                                    <div class="gs-relatorio-meta">
+                                                        <span>{curso.code}</span>
+                                                        <span>{curso.tiponome || 'Sem tipo'}</span>
+                                                        {#if curso.totalvinculos > 1}
+                                                            <span>{curso.totalvinculos} vínculos</span>
+                                                        {/if}
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    {#if curso.projetonome}
+                                                        {curso.projetonome}
+                                                    {:else}
+                                                        <span class="sys-muted">—</span>
+                                                    {/if}
+                                                </td>
+                                                <td>
+                                                    {#if curso.curriculonome}
+                                                        {curso.curriculonome}
+                                                        {#if curso.curriculodatainicio}
+                                                            <div class="gs-relatorio-meta">
+                                                                Início em {dataCurta(curso.curriculodatainicio)}
+                                                            </div>
+                                                        {/if}
+                                                    {:else}
+                                                        <span class="sys-muted">—</span>
+                                                    {/if}
+                                                </td>
+                                                <td class="gs-numero">{curso.totalunidades}</td>
+                                                <td class="gs-numero">{curso.cargahorariatotal} h</td>
+                                                <td>
+                                                    <div class="gs-curso-vinculos">
+                                                        <span class="sys-badge sys-badge-ghost">
+                                                            {curso.turmas.length} turma(s)
+                                                        </span>
+                                                        <span class="sys-badge sys-badge-ghost">
+                                                            {curso.especialidades.length} esp.
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <span class={classeVinculo(curso.situacaovinculo)}>
+                                                        {rotuloVinculo(curso.situacaovinculo)}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                                        aria-haspopup="dialog"
+                                                        onclick={(evento) => abrirCurso(curso.id, evento)}>
+                                                        Detalhes<span class="gs-oculto"> {curso.name}</span>
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        {/each}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {/if}
                     {:else}
+                        {#if filtradasPublicacoes.length}
+                            <div class="gs-acoes gs-acoes-impressao">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    onclick={exportarPublicacoesCsv}>
+                                    Exportar CSV ({filtradasPublicacoes.length})
+                                </button>
+                            </div>
+                        {/if}
                         {#if !filtradasPublicacoes.length}
-                            <p class="sys-vazio">Nenhuma publicação com os filtros selecionados.</p>
+                            <p class="sys-vazio">{textoVazioPublicacoes}</p>
                         {:else}
                             <div class="gs-relatorio-tabela">
                                 <table class="sys-table">
@@ -2081,7 +4436,8 @@
                                         <tr>
                                             <th scope="col">Publicação</th>
                                             <th scope="col">Criada em</th>
-                                            <th scope="col">Etapa atual</th>
+                                            <th scope="col">Progresso do fluxo</th>
+                                            <th scope="col">Tempo na etapa</th>
                                             <th scope="col">Situação</th>
                                             <th scope="col" class="gs-numero">Pareceres</th>
                                             <th scope="col"><span class="gs-oculto">Ações</span></th>
@@ -2096,22 +4452,38 @@
                                                         <span>{publicacao.code}</span>
                                                         <span>{publicacao.name}</span>
                                                     </div>
-                                                    {#if publicacao.texto}
-                                                        <p class="gs-relatorio-meta gs-texto-corte">{publicacao.texto}</p>
+                                                    {#if textoSemTags(publicacao.texto)}
+                                                        <p class="gs-relatorio-meta gs-texto-corte">
+                                                            {textoSemTags(publicacao.texto)}
+                                                        </p>
                                                     {/if}
                                                 </td>
                                                 <td>{data(publicacao.timecreated)}</td>
                                                 <td>
-                                                    {#if publicacao.etapaatual}
-                                                        <span class="sys-badge sys-badge-info">
-                                                            Etapa {publicacao.etapaatual.ordem}
-                                                        </span>
-                                                        <div class="gs-relatorio-meta">
-                                                            {publicacao.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                                            com {publicacao.etapaatual.usuario || `Usuário #${publicacao.etapaatual.userid}`}
+                                                    <div class="gs-progresso">
+                                                        <div class="gs-progresso-topo">
+                                                            <span>{nomeEtapa(publicacao.etapaatual)}</span>
+                                                            <span>{percentualConcluido(publicacao)}%</span>
                                                         </div>
+                                                        <span class="gs-barra-trilho" aria-hidden="true">
+                                                            <span class="gs-barra-preenchida"
+                                                                style:width={`${percentualConcluido(publicacao)}%`}></span>
+                                                        </span>
+                                                        <span class="gs-relatorio-meta">
+                                                            {publicacao.etapasconcluidas} de {publicacao.etapastotal} etapas concluídas
+                                                            {#if publicacao.etapaatual}
+                                                                · com {publicacao.etapaatual.usuario
+                                                                    || `Usuário #${publicacao.etapaatual.userid}`}
+                                                            {/if}
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    {#if publicacao.arquivada || publicacao.etapaatual === null}
+                                                        <span class="sys-muted">{SEM_DATA}</span>
                                                     {:else}
-                                                        <span class="sys-badge sys-badge-success">Fluxo concluído</span>
+                                                        {rotuloDias(diasEntre(publicacao.etapaemt,
+                                                            Math.floor(Date.now() / 1000)))}
                                                     {/if}
                                                 </td>
                                                 <td>
@@ -2193,7 +4565,8 @@
     </div>
 {/if}
 
-{#if detalhe || enqueteAbertaId !== null || informeAbertoId !== null || registroAbertoId !== null}
+{#if detalhe || enqueteAbertaId !== null || informeAbertoId !== null || registroAbertoId !== null
+    || programacaoAbertaId !== null || cursoAbertoId !== null}
         <div class="sys-drawer-direita" role="dialog"
             aria-labelledby={detalhe ? 'gs-relatorio-resposta-titulo' : 'gs-relatorio-detalhe-titulo'}
             tabindex="-1" bind:this={painelDetalhe}>
@@ -2203,6 +4576,27 @@
                         <h2 id="gs-relatorio-resposta-titulo">{detalhe.enquete.name}</h2>
                         <p class="sys-muted">
                             {detalhe.anonima ? 'Anônima' : detalhe.usuario} · {data(detalhe.timecreated)}
+                        </p>
+                    {:else if programacaoAbertaId !== null}
+                        <h2 id="gs-relatorio-detalhe-titulo">{programacaoDetalhe?.agenda.name ?? 'Programação'}</h2>
+                        <p class="sys-muted">
+                            {#if programacaoDetalhe}
+                                {programacaoDetalhe.agenda.code} · {programacaoDetalhe.agenda.tipo}
+                                · {programacaoDetalhe.modelo.name}
+                            {:else}
+                                Detalhes da programação.
+                            {/if}
+                        </p>
+                    {:else if cursoAbertoId !== null}
+                        <h2 id="gs-relatorio-detalhe-titulo">{cursoDetalhe?.name ?? 'Curso acadêmico'}</h2>
+                        <p class="sys-muted">
+                            {#if cursoDetalhe}
+                                {cursoDetalhe.code}
+                                {#if cursoDetalhe.tiponome}· {cursoDetalhe.tiponome}{/if}
+                                {#if cursoDetalhe.curriculo}· {cursoDetalhe.curriculo.name}{/if}
+                            {:else}
+                                Detalhes do curso acadêmico.
+                            {/if}
                         </p>
                     {:else if registroAbertoId !== null}
                         <h2 id="gs-relatorio-detalhe-titulo">{registro?.enquete.name ?? 'Registro'}</h2>
@@ -2254,6 +4648,578 @@
                             </li>
                         {/each}
                     </ol>
+                {:else if programacaoAbertaId !== null}
+                    <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
+                        {#if carregandoProgramacao}
+                            <p class="sys-muted" role="status" aria-busy="true">Carregando programação…</p>
+                        {:else if erroProgramacao}
+                            <div class="sys-alert sys-alert-error" role="alert">{erroProgramacao}</div>
+                        {:else if programacaoDetalhe}
+                            <div class="gs-acoes gs-acoes-impressao">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    onclick={exportarProgramacaoDetalheCsv}>
+                                    Exportar CSV
+                                </button>
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                    Imprimir/PDF
+                                </button>
+                            </div>
+
+                            <section class="gs-kpis" aria-label="Indicadores da programação">
+                                <article class="sys-card">
+                                    <div class="sys-card-body">
+                                        <p class="gs-kpi-rotulo">Dias programados</p>
+                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.dias}</p>
+                                        <p class="sys-muted gs-kpi-nota">No período coberto</p>
+                                    </div>
+                                </article>
+                                <article class="sys-card">
+                                    <div class="sys-card-body">
+                                        <p class="gs-kpi-rotulo">Eventos</p>
+                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.eventos}</p>
+                                        <p class="sys-muted gs-kpi-nota">Somados nos dias</p>
+                                    </div>
+                                </article>
+                                <article class="sys-card">
+                                    <div class="sys-card-body">
+                                        <p class="gs-kpi-rotulo">Unidades</p>
+                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.unidades}</p>
+                                        <p class="sys-muted gs-kpi-nota">Distintas nos eventos</p>
+                                    </div>
+                                </article>
+                                <article class="sys-card">
+                                    <div class="sys-card-body">
+                                        <p class="gs-kpi-rotulo">Carga horária</p>
+                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.cargahoras} h</p>
+                                        <p class="sys-muted gs-kpi-nota">Soma das durações</p>
+                                    </div>
+                                </article>
+                                <article class="sys-card">
+                                    <div class="sys-card-body">
+                                        <p class="gs-kpi-rotulo">Média por dia</p>
+                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.mediaeventos}</p>
+                                        <p class="sys-muted gs-kpi-nota">Eventos por dia programado</p>
+                                    </div>
+                                </article>
+                            </section>
+
+                            <dl class="gs-informe-dados">
+                                <div>
+                                    <dt>Agenda</dt>
+                                    <dd>{programacaoDetalhe.agenda.name}
+                                        <span class="sys-muted">{programacaoDetalhe.agenda.code}</span></dd>
+                                </div>
+                                <div>
+                                    <dt>Tipo de agenda</dt>
+                                    <dd>{programacaoDetalhe.agenda.tipo || SEM_DATA}</dd>
+                                </div>
+                                <div>
+                                    <dt>Modelo de horário</dt>
+                                    <dd>{programacaoDetalhe.modelo.name}
+                                        <span class="sys-muted">{programacaoDetalhe.modelo.code}</span></dd>
+                                </div>
+                                <div>
+                                    <dt>Período coberto</dt>
+                                    <dd>
+                                        {#if programacaoDetalhe.dias.length}
+                                            {dataCurta(programacaoDetalhe.dias[0].data)} a
+                                            {dataCurta(programacaoDetalhe.dias[programacaoDetalhe.dias.length - 1].data)}
+                                        {:else}
+                                            {SEM_DATA}
+                                        {/if}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>Criada em</dt>
+                                    <dd>{data(programacaoDetalhe.timecreated)}</dd>
+                                </div>
+                                <div>
+                                    <dt>Atualizada em</dt>
+                                    <dd>{data(programacaoDetalhe.timemodified)}</dd>
+                                </div>
+                            </dl>
+
+                            {#snippet conteudoDiaProgramacao(celula: Celula, marcado: boolean)}
+                                {@const dia = diasProgramacaoPorData.get(celula.data)}
+                                {#if dia}
+                                    <span class="gs-dia-contagem"
+                                        class:gs-dia-contagem-ativa={marcado}
+                                        aria-hidden="true">{dia.eventos.length}</span>
+                                {/if}
+                            {/snippet}
+
+                            <section class="gs-bloco">
+                                <h4>Calendário</h4>
+                                <CalendarioMes titulo="Dias programados" rotulo={rotuloMesProgramacao}
+                                    celulas={celulasProgramacao} aoAnterior={mesAnteriorProgramacao}
+                                    aoSeguinte={mesSeguinteProgramacao} aoDia={alternarDiaProgramacao}
+                                    rotuloDia={rotuloDiaProgramacao}
+                                    selecionado={(data) => diaProgramacao === data}
+                                    conteudo={conteudoDiaProgramacao} />
+                                <p class="sys-muted">
+                                    Clique em um dia para ver só os eventos dele.
+                                    {#if diaProgramacao !== null}
+                                        <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                            onclick={() => (diaProgramacao = null)}>
+                                            Mostrar todos os dias
+                                        </button>
+                                    {/if}
+                                </p>
+                            </section>
+
+                            <section class="gs-bloco">
+                                <h4>
+                                    {diaProgramacao === null
+                                        ? 'Dias e eventos'
+                                        : `Eventos de ${dataCurta(diaProgramacao)}`}
+                                </h4>
+                                {#if diasDetalheProgramacao.length === 0}
+                                    <p class="sys-vazio">Nenhum dia programado nesta seleção.</p>
+                                {:else}
+                                    {#each diasDetalheProgramacao as dia (dia.data)}
+                                        <article class="gs-programacao-dia">
+                                            <header class="gs-programacao-dia-cabecalho">
+                                                <h5>{dataCurta(dia.data)}</h5>
+                                                <span class="sys-badge sys-badge-ghost">
+                                                    {dia.eventos.length} evento(s)
+                                                </span>
+                                            </header>
+                                            {#if dia.eventos.length === 0}
+                                                <p class="sys-muted">Nenhum evento neste dia.</p>
+                                            {:else}
+                                                <ul class="gs-programacao-eventos">
+                                                    {#each dia.eventos as evento (evento.id)}
+                                                        <li>
+                                                            <span class="gs-programacao-horario">
+                                                                {evento.starttime}–{evento.endtime}
+                                                            </span>
+                                                            <span class="gs-programacao-evento">
+                                                                <strong>{evento.name}</strong>
+                                                                <span class="sys-muted">
+                                                                    {evento.unidades.length
+                                                                        ? evento.unidades.join(' · ')
+                                                                        : 'Sem unidade curricular'}
+                                                                </span>
+                                                            </span>
+                                                        </li>
+                                                    {/each}
+                                                </ul>
+                                            {/if}
+                                        </article>
+                                    {/each}
+                                {/if}
+                            </section>
+
+                            <section class="gs-bloco">
+                                <h4>Unidades curriculares</h4>
+                                {#if programacaoDetalhe.unidades.length === 0}
+                                    <p class="sys-muted">Nenhuma unidade curricular vinculada aos eventos.</p>
+                                {:else}
+                                    <ul class="gs-barras">
+                                        {#each programacaoDetalhe.unidades as unidade (unidade.id)}
+                                            <li>
+                                                <span class="gs-barra-rotulo">{unidade.nome}</span>
+                                                <span class="gs-barra-trilho" aria-hidden="true">
+                                                    <span class="gs-barra-preenchida"
+                                                        style:width={`${Math.round((unidade.eventos / maiorUnidadeDetalhe) * 100)}%`}>
+                                                    </span>
+                                                </span>
+                                                <span class="gs-barra-total">{unidade.eventos}</span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                    <p class="sys-muted gs-grafico-nota">Eventos por unidade curricular.</p>
+                                {/if}
+                            </section>
+                        {/if}
+                    </section>
+                {:else if cursoAbertoId !== null}
+                    <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
+                        {#if carregandoCurso}
+                            <p class="sys-muted" role="status" aria-busy="true">Carregando curso…</p>
+                        {:else if erroCurso}
+                            <div class="sys-alert sys-alert-error" role="alert">{erroCurso}</div>
+                        {:else if cursoDetalhe}
+                            <div class="gs-acoes gs-acoes-impressao">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    onclick={exportarCursoDetalheCsv}>
+                                    Exportar CSV
+                                </button>
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                    Imprimir/PDF
+                                </button>
+                            </div>
+
+                            <nav class="gs-secoes" aria-label="Seções do curso">
+                                {#each SECOES_CURSO as secao (secao.valor)}
+                                    <button type="button"
+                                        class="sys-btn sys-btn-outline sys-btn-sm gs-secao"
+                                        class:gs-secao-ativa={secaoCurso === secao.valor}
+                                        aria-current={secaoCurso === secao.valor ? 'page' : undefined}
+                                        onclick={() => (secaoCurso = secao.valor)}>
+                                        {secao.rotulo}
+                                    </button>
+                                {/each}
+                            </nav>
+
+                            {#if secaoCurso === 'resumo'}
+                                <section class="gs-kpis" aria-label="Indicadores do curso">
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Unidades</p>
+                                            <p class="gs-kpi-valor">{cursoDetalhe.totalunidades}</p>
+                                            <p class="sys-muted gs-kpi-nota">No currículo</p>
+                                        </div>
+                                    </article>
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Carga horária</p>
+                                            <p class="gs-kpi-valor">{cursoDetalhe.cargahorariatotal} h</p>
+                                            <p class="sys-muted gs-kpi-nota">Soma dos vínculos</p>
+                                        </div>
+                                    </article>
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Avaliações</p>
+                                            <p class="gs-kpi-valor">{cursoDetalhe.totalavaliacoes}</p>
+                                            <p class="sys-muted gs-kpi-nota">Ligadas às unidades</p>
+                                        </div>
+                                    </article>
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Turmas</p>
+                                            <p class="gs-kpi-valor">{cursoDetalhe.turmas.length}</p>
+                                            <p class="sys-muted gs-kpi-nota">No vínculo do curso</p>
+                                        </div>
+                                    </article>
+                                </section>
+
+                                <dl class="gs-informe-dados">
+                                    <div>
+                                        <dt>Código</dt>
+                                        <dd>{cursoDetalhe.code}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Tipo</dt>
+                                        <dd>{cursoDetalhe.tiponome || SEM_DATA}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Projeto pedagógico</dt>
+                                        <dd>{cursoDetalhe.projeto?.name || SEM_DATA}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Currículo</dt>
+                                        <dd>{cursoDetalhe.curriculo?.name || SEM_DATA}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Perfil de egresso</dt>
+                                        <dd>{cursoDetalhe.perfil?.name || SEM_DATA}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Situação do vínculo</dt>
+                                        <dd>
+                                            <span class={classeVinculo(cursoDetalhe.situacaovinculo)}>
+                                                {rotuloVinculo(cursoDetalhe.situacaovinculo)}
+                                            </span>
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt>Vínculos</dt>
+                                        <dd>{cursoDetalhe.totalvinculos}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Criado em</dt>
+                                        <dd>{data(cursoDetalhe.timecreated)}</dd>
+                                    </div>
+                                </dl>
+
+                                {#if cursoDetalhe.description}
+                                    <section class="gs-bloco">
+                                        <h4>Sobre o curso</h4>
+                                        <p class="gs-informe-descricao">{cursoDetalhe.description}</p>
+                                    </section>
+                                {/if}
+                            {:else if secaoCurso === 'projeto'}
+                                <section class="gs-bloco">
+                                    <h4>Projeto pedagógico de curso</h4>
+                                    {#if cursoDetalhe.projeto}
+                                        <dl class="gs-informe-dados">
+                                            <div>
+                                                <dt>Nome</dt>
+                                                <dd>{cursoDetalhe.projeto.name}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Código</dt>
+                                                <dd>{cursoDetalhe.projeto.code}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Descrição</dt>
+                                                <dd>{cursoDetalhe.projeto.description || SEM_DATA}</dd>
+                                            </div>
+                                        </dl>
+                                    {:else}
+                                        <p class="sys-vazio">Nenhum projeto pedagógico vinculado.</p>
+                                    {/if}
+                                </section>
+                            {:else if secaoCurso === 'curriculo'}
+                                <section class="gs-bloco">
+                                    <h4>Currículo</h4>
+                                    {#if cursoDetalhe.curriculo}
+                                        <dl class="gs-informe-dados">
+                                            <div>
+                                                <dt>Nome</dt>
+                                                <dd>{cursoDetalhe.curriculo.name}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Código</dt>
+                                                <dd>{cursoDetalhe.curriculo.code}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Início</dt>
+                                                <dd>{cursoDetalhe.curriculo.datainicio
+                                                    ? dataCurta(cursoDetalhe.curriculo.datainicio)
+                                                    : SEM_DATA}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Unidades</dt>
+                                                <dd>{cursoDetalhe.totalunidades}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Carga horária</dt>
+                                                <dd>{cursoDetalhe.cargahorariatotal} h</dd>
+                                            </div>
+                                        </dl>
+
+                                        <h5 class="gs-curso-subtitulo">Estrutura curricular</h5>
+                                        <dl class="gs-informe-dados">
+                                            <div>
+                                                <dt>Módulos</dt>
+                                                <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
+                                                    unidade.modulonome)).join(' · ') || SEM_DATA}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Períodos</dt>
+                                                <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
+                                                    unidade.periodonome)).join(' · ') || SEM_DATA}</dd>
+                                            </div>
+                                        </dl>
+
+                                        {#if cursoDetalhe.curriculo.description}
+                                            <p class="gs-informe-descricao">{cursoDetalhe.curriculo.description}</p>
+                                        {/if}
+                                    {:else}
+                                        <p class="sys-vazio">Nenhum currículo vinculado ao curso.</p>
+                                    {/if}
+                                </section>
+                            {:else if secaoCurso === 'unidades'}
+                                <section class="gs-bloco">
+                                    <h4>Unidades curriculares do currículo</h4>
+                                    {#if !cursoDetalhe.vinculosuc.length}
+                                        <p class="sys-vazio">Nenhuma unidade curricular no currículo.</p>
+                                    {:else}
+                                        <div class="gs-relatorio-tabela">
+                                            <table class="sys-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th scope="col">Unidade curricular</th>
+                                                        <th scope="col">Módulo</th>
+                                                        <th scope="col">Período</th>
+                                                        <th scope="col" class="gs-numero">Carga</th>
+                                                        <th scope="col">Pré-requisitos</th>
+                                                        <th scope="col"><span class="gs-oculto">Detalhes</span></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
+                                                        <tr>
+                                                            <td>
+                                                                <strong>{unidade.unidadecurricularnome}</strong>
+                                                                <div class="gs-relatorio-meta">
+                                                                    <span>{unidade.unidadecode}</span>
+                                                                    {#if unidade.tiponome}<span>{unidade.tiponome}</span>{/if}
+                                                                </div>
+                                                            </td>
+                                                            <td>{unidade.modulonome || SEM_DATA}</td>
+                                                            <td>{unidade.periodonome || SEM_DATA}</td>
+                                                            <td class="gs-numero">{unidade.cargahoraria} h</td>
+                                                            <td>
+                                                                {#if unidade.prerequisitos.length}
+                                                                    <div class="gs-curso-vinculos">
+                                                                        {#each unidade.prerequisitos as prerequisito (prerequisito)}
+                                                                            <span class="sys-badge sys-badge-ghost">{prerequisito}</span>
+                                                                        {/each}
+                                                                    </div>
+                                                                {:else}
+                                                                    <span class="sys-muted">—</span>
+                                                                {/if}
+                                                            </td>
+                                                            <td>
+                                                                <button type="button"
+                                                                    class="sys-btn sys-btn-outline sys-btn-xs"
+                                                                    aria-expanded={unidadeCursoAberta === unidade.id}
+                                                                    onclick={() => (unidadeCursoAberta = unidadeCursoAberta === unidade.id
+                                                                        ? null
+                                                                        : unidade.id)}>
+                                                                    {unidadeCursoAberta === unidade.id ? 'Ocultar' : 'Detalhes'}
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                        {#if unidadeCursoAberta === unidade.id}
+                                                            <tr>
+                                                                <td colspan="6">
+                                                                    <div class="gs-curso-unidade">
+                                                                        <h5>Detalhes da unidade</h5>
+                                                                        <p class="gs-relatorio-meta">
+                                                                            <span>Tipo: {unidade.tiponome || SEM_DATA}</span>
+                                                                            <span>Cursos Moodle: {unidade.cursos.join(', ') || SEM_DATA}</span>
+                                                                        </p>
+                                                                        {#if unidade.ementas.length}
+                                                                            <p class="gs-curso-rotulo">Ementas</p>
+                                                                            <ul class="gs-curso-lista">
+                                                                                {#each unidade.ementas as ementa (ementa)}
+                                                                                    <li>{ementa}</li>
+                                                                                {/each}
+                                                                            </ul>
+                                                                        {/if}
+                                                                        {#if unidade.conteudos.length}
+                                                                            <p class="gs-curso-rotulo">Conteúdos de aprendizagem</p>
+                                                                            <ul class="gs-curso-lista">
+                                                                                {#each unidade.conteudos as conteudo (conteudo)}
+                                                                                    <li>{conteudo}</li>
+                                                                                {/each}
+                                                                            </ul>
+                                                                        {/if}
+                                                                        {#if unidade.competencias.length}
+                                                                            <p class="gs-curso-rotulo">Competências</p>
+                                                                            <div class="gs-curso-vinculos">
+                                                                                {#each unidade.competencias as competencia (competencia)}
+                                                                                    <span class="sys-badge sys-badge-ghost">{competencia}</span>
+                                                                                {/each}
+                                                                            </div>
+                                                                        {/if}
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        {/if}
+                                                    {/each}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    {/if}
+                                </section>
+                            {:else if secaoCurso === 'avaliacoes'}
+                                <section class="gs-bloco">
+                                    <h4>Avaliações do currículo</h4>
+                                    {#if !cursoDetalhe.avaliacoes.length}
+                                        <p class="sys-vazio">Nenhuma avaliação ligada às unidades do currículo.</p>
+                                    {:else}
+                                        {#each cursoDetalhe.avaliacoes as avaliacao (avaliacao.id)}
+                                            <article class="sys-card gs-curso-avaliacao">
+                                                <div class="sys-card-body">
+                                                    <h5>{avaliacao.name}</h5>
+                                                    <p class="gs-relatorio-meta">
+                                                        <span>{avaliacao.code}</span>
+                                                        <span>{avaliacao.tipos.join(', ') || 'Sem tipo'}</span>
+                                                    </p>
+                                                    <p class="gs-curso-linha">
+                                                        <strong>Unidades:</strong>
+                                                        {avaliacao.unidades.join(', ') || SEM_DATA}
+                                                    </p>
+                                                    <p class="gs-curso-linha">
+                                                        <strong>Quizzes:</strong>
+                                                        {avaliacao.quizzes.join(', ') || SEM_DATA}
+                                                    </p>
+                                                </div>
+                                            </article>
+                                        {/each}
+                                    {/if}
+                                </section>
+                            {:else if secaoCurso === 'perfil'}
+                                <section class="gs-bloco">
+                                    <h4>Perfil de egresso</h4>
+                                    {#if cursoDetalhe.perfil}
+                                        <dl class="gs-informe-dados">
+                                            <div>
+                                                <dt>Nome</dt>
+                                                <dd>{cursoDetalhe.perfil.name}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Código</dt>
+                                                <dd>{cursoDetalhe.perfil.code}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Descrição</dt>
+                                                <dd>{cursoDetalhe.perfil.description || SEM_DATA}</dd>
+                                            </div>
+                                        </dl>
+                                    {:else}
+                                        <p class="sys-vazio">Nenhum perfil de egresso vinculado.</p>
+                                    {/if}
+                                </section>
+
+                                <section class="gs-bloco">
+                                    <h4>Turmas</h4>
+                                    {#if cursoDetalhe.turmas.length}
+                                        <div class="gs-curso-vinculos">
+                                            {#each cursoDetalhe.turmas as turma (turma)}
+                                                <span class="sys-badge sys-badge-info">{turma}</span>
+                                            {/each}
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma turma no vínculo.</p>
+                                    {/if}
+                                </section>
+
+                                <section class="gs-bloco">
+                                    <h4>Especialidades</h4>
+                                    {#if cursoDetalhe.especialidades.length}
+                                        <div class="gs-curso-vinculos">
+                                            {#each cursoDetalhe.especialidades as especialidade (especialidade)}
+                                                <span class="sys-badge sys-badge-ghost">{especialidade}</span>
+                                            {/each}
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma especialidade no vínculo.</p>
+                                    {/if}
+                                </section>
+                            {:else}
+                                <section class="gs-bloco">
+                                    <h4>Mapa curricular</h4>
+                                    <p class="sys-muted">
+                                        Cada unidade curricular do currículo e as unidades que precisam ser
+                                        cumpridas antes dela.
+                                    </p>
+                                    {#if !cursoDetalhe.vinculosuc.length}
+                                        <p class="sys-vazio">Nenhuma unidade curricular no currículo.</p>
+                                    {:else}
+                                        <ul class="gs-mapa">
+                                            {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
+                                                <li>
+                                                    <span class="gs-mapa-no">
+                                                        <strong>{unidade.unidadecurricularnome}</strong>
+                                                        <span class="sys-muted">
+                                                            {unidade.periodonome || 'Sem período'}
+                                                            · {unidade.cargahoraria} h
+                                                        </span>
+                                                    </span>
+                                                    <span class="gs-mapa-seta" aria-hidden="true">→</span>
+                                                    <span class="gs-mapa-prerequisitos">
+                                                        {#if unidade.prerequisitos.length}
+                                                            {#each unidade.prerequisitos as prerequisito (prerequisito)}
+                                                                <span class="sys-badge sys-badge-ghost">{prerequisito}</span>
+                                                            {/each}
+                                                        {:else}
+                                                            <span class="sys-muted">Sem pré-requisito</span>
+                                                        {/if}
+                                                    </span>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                    {/if}
+                                </section>
+                            {/if}
+                        {/if}
+                    </section>
                 {:else if registroAbertoId !== null}
                     <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
                         {#if carregandoRegistro}
@@ -2304,7 +5270,11 @@
                                 <section class="gs-bloco">
                                     <h4>Texto da publicação</h4>
                                     <p class="gs-publicacao-texto">{registro.texto || SEM_DATA}</p>
-                                    {#if registro.campos.length}
+                                </section>
+
+                                {#if registro.campos.length}
+                                    <section class="gs-bloco">
+                                        <h4>Campos do modelo</h4>
                                         <dl class="gs-informe-dados">
                                             {#each registro.campos as campo (campo.indice)}
                                                 <div>
@@ -2313,8 +5283,8 @@
                                                 </div>
                                             {/each}
                                         </dl>
-                                    {/if}
-                                </section>
+                                    </section>
+                                {/if}
                             {:else if registro.lista}
                                 <section class="gs-bloco">
                                     <h4>Dados da lista</h4>
@@ -2339,6 +5309,56 @@
                                 </section>
 
                                 <section class="gs-bloco">
+                                    <h4>Presença</h4>
+                                    <dl class="gs-estatisticas">
+                                        <div>
+                                            <dt>Estudantes</dt>
+                                            <dd>{statsPresenca.total}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Presentes</dt>
+                                            <dd>{statsPresenca.presentes}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Ausentes</dt>
+                                            <dd>{statsPresenca.ausentes}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Ausências com motivo</dt>
+                                            <dd>{statsPresenca.comMotivo}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Eventos</dt>
+                                            <dd>{registro.lista.eventos.length}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Taxa de presença</dt>
+                                            <dd>{statsPresenca.taxa}%</dd>
+                                        </div>
+                                    </dl>
+                                    {#if fatiasPresenca.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasPresenca)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{statsPresenca.taxa}%</strong>
+                                                    <span class="sys-muted">presença</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasPresenca as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {/if}
+                                </section>
+
+                                <section class="gs-bloco">
                                     <h4>Eventos</h4>
                                     {#if registro.lista.eventos.length}
                                         <ul class="gs-lista-eventos">
@@ -2359,34 +5379,62 @@
                                 <section class="gs-bloco">
                                     <h4>Estudantes</h4>
                                     {#if registro.lista.alunos.length}
-                                        <div class="gs-relatorio-tabela">
-                                            <table class="sys-table">
-                                                <thead>
-                                                    <tr>
-                                                        <th scope="col">Estudante</th>
-                                                        <th scope="col">E-mail</th>
-                                                        <th scope="col">Presença</th>
-                                                        <th scope="col">Motivo</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {#each registro.lista.alunos as aluno (aluno.userid)}
-                                                        <tr>
-                                                            <td>{aluno.nome}</td>
-                                                            <td>{aluno.email || SEM_DATA}</td>
-                                                            <td>
-                                                                <span class={aluno.presenca === 'P'
-                                                                    ? 'sys-badge sys-badge-success'
-                                                                    : 'sys-badge sys-badge-warning'}>
-                                                                    {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                                                </span>
-                                                            </td>
-                                                            <td>{aluno.motivo || SEM_DATA}</td>
-                                                        </tr>
-                                                    {/each}
-                                                </tbody>
-                                            </table>
+                                        <div class="gs-acoes gs-acoes-impressao">
+                                            <div class="gs-filtros-presenca" role="group"
+                                                aria-label="Filtrar estudantes por presença">
+                                                <button type="button" class={classeFiltroPresenca('todos')}
+                                                    aria-pressed={filtroPresenca === 'todos'}
+                                                    onclick={() => (filtroPresenca = 'todos')}>Todos</button>
+                                                <button type="button" class={classeFiltroPresenca('presente')}
+                                                    aria-pressed={filtroPresenca === 'presente'}
+                                                    onclick={() => (filtroPresenca = 'presente')}>Presentes</button>
+                                                <button type="button" class={classeFiltroPresenca('ausente')}
+                                                    aria-pressed={filtroPresenca === 'ausente'}
+                                                    onclick={() => (filtroPresenca = 'ausente')}>Ausentes</button>
+                                                <button type="button" class={classeFiltroPresenca('motivo')}
+                                                    aria-pressed={filtroPresenca === 'motivo'}
+                                                    onclick={() => (filtroPresenca = 'motivo')}>Com motivo</button>
+                                            </div>
+                                            <input type="search" class="sys-input sys-input-sm"
+                                                placeholder="Buscar estudante ou e-mail"
+                                                aria-label="Buscar estudante ou e-mail" bind:value={buscaAluno} />
+                                            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                                onclick={exportarEstudantesCsv}>
+                                                Exportar CSV ({alunosFiltrados.length})
+                                            </button>
                                         </div>
+                                        {#if alunosFiltrados.length}
+                                            <div class="gs-relatorio-tabela">
+                                                <table class="sys-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th scope="col">Estudante</th>
+                                                            <th scope="col">E-mail</th>
+                                                            <th scope="col">Presença</th>
+                                                            <th scope="col">Motivo</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {#each alunosFiltrados as aluno (aluno.userid)}
+                                                            <tr>
+                                                                <td>{aluno.nome}</td>
+                                                                <td>{aluno.email || SEM_DATA}</td>
+                                                                <td>
+                                                                    <span class={aluno.presenca === 'P'
+                                                                        ? 'sys-badge sys-badge-success'
+                                                                        : 'sys-badge sys-badge-warning'}>
+                                                                        {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                                                    </span>
+                                                                </td>
+                                                                <td>{aluno.motivo || SEM_DATA}</td>
+                                                            </tr>
+                                                        {/each}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        {:else}
+                                            <p class="sys-muted">Nenhum estudante com o filtro selecionado.</p>
+                                        {/if}
                                     {:else}
                                         <p class="sys-muted">Nenhum estudante registrado.</p>
                                     {/if}
@@ -2397,6 +5445,57 @@
                                 rotuloAria="Etapas do fluxo do registro"
                                 descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
                                 vazio="O registro ainda não foi encaminhado." />
+
+                            {#if metricasRegistro && registro.etapas.length}
+                                <section class="gs-bloco">
+                                    <h4>Métricas do fluxo</h4>
+                                    <dl class="gs-estatisticas">
+                                        <div>
+                                            <dt>{registro.enquete.arquivada
+                                                ? 'Tempo até o arquivamento'
+                                                : 'Tempo em andamento'}</dt>
+                                            <dd>{rotuloDias(metricasRegistro.totaldias)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Tempo médio por etapa</dt>
+                                            <dd>{metricasRegistro.mediaEtapa === null
+                                                ? SEM_DATA
+                                                : rotuloDias(metricasRegistro.mediaEtapa)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Etapas concluídas</dt>
+                                            <dd>
+                                                {registro.etapas.filter((etapa) => etapa.timeconcluida > 0).length}
+                                                de {registro.etapas.length}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>Tempo na etapa atual</dt>
+                                            <dd>{metricasRegistro.diasEtapaAtual === null
+                                                ? SEM_DATA
+                                                : rotuloDias(metricasRegistro.diasEtapaAtual)}</dd>
+                                        </div>
+                                    </dl>
+                                    <ul class="gs-barras">
+                                        {#each metricasRegistro.linhas as linha (linha.ordem)}
+                                            <li>
+                                                <span class="gs-barra-rotulo">{linha.rotulo}</span>
+                                                <span class="gs-barra-trilho" aria-hidden="true">
+                                                    <span class="gs-barra-preenchida"
+                                                        style:width={`${Math.round((linha.dias / metricasRegistro.maiorDia) * 100)}%`}>
+                                                    </span>
+                                                </span>
+                                                <span class="gs-barra-total">
+                                                    {rotuloDias(linha.dias)}
+                                                    {#if !linha.concluida}
+                                                        <span class="sys-muted">em curso</span>
+                                                    {/if}
+                                                </span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                </section>
+                            {/if}
 
                             <section class="gs-bloco">
                                 <h4>Pareceres</h4>
@@ -2821,6 +5920,14 @@
 <ToastStack bind:this={toasts} />
 
 <style>
+    /* Divisor entre os atalhos (acima) e o card do Dashboard (abaixo). */
+    .gs-divisor {
+        width: 100%;
+        margin: 0;
+        border: 0;
+        border-top: 1px solid var(--color-base-300);
+    }
+
     .gs-relatorio {
         display: flex;
         flex-direction: column;
@@ -2843,7 +5950,7 @@
         color: var(--sys-muted);
     }
 
-    /* Relatório de informe: a barra tem seis filtros e precisa alinhar à esquerda. */
+    /* Enquete, informe e publicação têm muitos filtros: alinhar à esquerda. */
     .gs-barra-ampla {
         justify-content: flex-start;
     }
@@ -2860,6 +5967,10 @@
     .gs-filtro-busca {
         flex: 1 1 14rem;
         min-width: 12rem;
+    }
+
+    .gs-filtro-numero .sys-input {
+        width: 7rem;
     }
 
     .gs-filtro-busca .sys-input {
@@ -3044,6 +6155,11 @@
         font-size: 0.62rem;
     }
 
+    .gs-enquetes-nota {
+        margin: -0.25rem 0 0.6rem;
+        font-size: 0.78rem;
+    }
+
     .gs-progresso {
         display: flex;
         flex-direction: column;
@@ -3166,8 +6282,17 @@
     .gs-acoes-impressao {
         display: flex;
         flex-wrap: wrap;
+        align-items: center;
         justify-content: flex-end;
         gap: 0.5rem;
+    }
+
+    /* Filtro rápido de presença: um grupo de botões à esquerda da busca. */
+    .gs-filtros-presenca {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        margin-right: auto;
     }
 
     .gs-estatisticas,
@@ -3349,6 +6474,216 @@
     .gs-barra-total {
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
+    }
+
+    /* Contagem de eventos dentro do dia do calendário da programação. */
+    .gs-dia-contagem {
+        position: absolute;
+        top: 0.15rem;
+        right: 0.2rem;
+        min-width: 0.95rem;
+        padding: 0 0.15rem;
+        border-radius: 999px;
+        background: var(--sys-acento);
+        color: var(--sys-texto);
+        font-size: 0.62rem;
+        font-weight: 700;
+        line-height: 0.95rem;
+        text-align: center;
+    }
+
+    .gs-dia-contagem-ativa {
+        background: var(--sys-superficie);
+    }
+
+    .gs-programacao-dia {
+        padding: 0.7rem 0.8rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+        margin-bottom: 0.5rem;
+    }
+
+    .gs-programacao-dia-cabecalho {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.4rem;
+    }
+
+    .gs-programacao-dia-cabecalho h5 {
+        margin: 0;
+        font-size: 0.85rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-programacao-eventos {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+    }
+
+    .gs-programacao-eventos li {
+        display: flex;
+        gap: 0.6rem;
+        align-items: flex-start;
+        padding-left: 0.6rem;
+        border-left: 3px solid color-mix(in oklab, var(--sys-brand) 40%, transparent);
+        font-size: 0.85rem;
+    }
+
+    .gs-programacao-horario {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        color: var(--sys-muted);
+    }
+
+    .gs-programacao-evento {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    /* Seções internas do detalhe do curso: navegação sem abas do Moodle. */
+    .gs-secoes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }
+
+    /* Variantes do daisyUI usam as variáveis do botão: mexer nelas evita
+       perder a cor ativa para a regra do outline. */
+    .gs-secao-ativa {
+        --sys-btn-bg: var(--sys-dark);
+        --sys-btn-fg: var(--color-primary-content);
+        --sys-btn-border: var(--sys-dark);
+        background: var(--sys-dark);
+        border-color: var(--sys-dark);
+        color: var(--color-primary-content);
+    }
+
+    .gs-curso-vinculos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+    }
+
+    .gs-curso-avaliacao {
+        margin-bottom: 0.5rem;
+    }
+
+    .gs-curso-avaliacao h5 {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-curso-linha {
+        margin: 0.25rem 0 0;
+        font-size: 0.85rem;
+    }
+
+    .gs-curso-subtitulo {
+        margin: 0.9rem 0 0.4rem;
+        font-size: 0.85rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-curso-unidade {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        padding: 0.6rem 0.7rem;
+        border-radius: var(--sys-raio);
+        background: color-mix(in oklab, var(--sys-dark) 4%, transparent);
+    }
+
+    .gs-curso-unidade h5 {
+        margin: 0;
+        font-size: 0.85rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-curso-rotulo {
+        margin: 0.3rem 0 0;
+        font-size: 0.78rem;
+        font-weight: 650;
+        color: var(--sys-muted);
+    }
+
+    .gs-curso-lista {
+        margin: 0;
+        padding-left: 1.1rem;
+        font-size: 0.83rem;
+    }
+
+    /* Mapa curricular: unidade → pré-requisitos, sem grafo externo. */
+    .gs-mapa {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+    }
+
+    .gs-mapa li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        gap: 0.5rem;
+        align-items: center;
+        padding: 0.5rem 0.6rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+        font-size: 0.83rem;
+    }
+
+    .gs-mapa-no {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .gs-mapa-no .sys-muted {
+        font-size: 0.72rem;
+    }
+
+    .gs-mapa-seta {
+        color: var(--sys-muted);
+    }
+
+    .gs-mapa-prerequisitos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        justify-content: flex-end;
+    }
+
+    @media (max-width: 600px) {
+        .gs-mapa li {
+            grid-template-columns: 1fr;
+        }
+
+        .gs-mapa-seta {
+            display: none;
+        }
+
+        .gs-mapa-prerequisitos {
+            justify-content: flex-start;
+        }
     }
 
     .gs-textos {

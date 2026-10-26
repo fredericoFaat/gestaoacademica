@@ -5,7 +5,7 @@
     import ListaCadastrados from './ListaCadastrados.svelte';
     import ListaSetores from './ListaSetores.svelte';
     import ListaCargos from './ListaCargos.svelte';
-    import ListaVinculos from './ListaVinculos.svelte';
+    import ListaAcoes from './ListaAcoes.svelte';
     import type { Passo } from './EstruturaForm.svelte';
     import UploadMassa from './UploadMassa.svelte';
     import EstruturaForm from './EstruturaForm.svelte';
@@ -18,6 +18,7 @@
     import AcessoInforme from './AcessoInforme.svelte';
     import AcessoEnquete from './AcessoEnquete.svelte';
     import AcessoPublicacao from './AcessoPublicacao.svelte';
+    import AcessoProgramacao from './AcessoProgramacao.svelte';
     import ListaTiposInforme from './ListaTiposInforme.svelte';
     import ListaInformes from './ListaInformes.svelte';
     import EspecialidadesForm from './EspecialidadesForm.svelte';
@@ -39,13 +40,14 @@
     import ListaPresencaForm from './ListaPresencaForm.svelte';
     import ListaTiposPresenca from './ListaTiposPresenca.svelte';
     import ListaPresencas from './ListaPresencas.svelte';
+    import ClassificadorItens from './ClassificadorItens.svelte';
     import ToastStack from './ToastStack.svelte';
     import DetalhesDrawer from './DetalhesDrawer.svelte';
     import { operationApi } from '../lib/api';
     import { aprisionarFoco } from '../lib/foco';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeFuncao, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, MotivoListaPresenca, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroFuncao, RegistroProgramacao, TipoCadastro, TipoListaPresenca, VinculoEstrutura } from './types';
+    import type { DadosDetalhe, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeFuncao, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, MotivoListaPresenca, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroFuncao, RegistroProgramacao, TipoCadastro, TipoListaPresenca } from './types';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
     type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
@@ -69,7 +71,7 @@
     // Detalhe somente leitura elevado ao App: continua aberto quando o drawer esquerdo fecha,
     // porque não é mais descendente do bloco {#if drawerAberto} (§12).
     let alvoDetalhe = $state<(DadosDetalhe & { gatilho: HTMLElement | null }) | null>(null);
-    // Fluxo da estrutura organizacional: setor, cargo e vínculo, em painel próprio no drawer.
+    // Fluxo da estrutura organizacional: setor, cargo e ação, em painel próprio no drawer.
     let estruturaAberta = $state(false);
     // Registro da estrutura em edição; o formulário recebe a entidade e os campos completos.
     let estruturaEditando = $state<RegistroEstrutura | null>(null);
@@ -79,7 +81,7 @@
     let etapaEnquete = $state<EntidadeEnquete>('tipo');
     // Registro de enquete em edição (tipo, modelo ou enquete): o formulário abre já preenchido.
     let enqueteEditando = $state<DetalheEnquete | null>(null);
-    // Passo da estrutura (Setor, Cargo ou Vínculo): define qual lista aparece em Cadastrados.
+    // Passo da estrutura (Setor, Cargo ou Ação): define qual lista aparece em Cadastrados.
     let passoEstrutura = $state<Passo>('setor');
     // Fluxo de informes: tipo e informe, no mesmo drawer.
     let informeAberto = $state(false);
@@ -119,6 +121,9 @@
     let listaPresencaAberta = $state(false);
     let etapaListaPresenca = $state<EntidadeListaPresenca>('tipo');
     let listaPresencaEditando = $state<TipoListaPresenca | MotivoListaPresenca | null>(null);
+    // Fluxo do classificador de itens avaliativos: tela única, sem etapas, no
+    // mesmo drawer da Gestão de serviços (AGENTS.md §1).
+    let classificadorAberto = $state(false);
 
     // Sidebar de ícones (§12): cada item tem nome em aria-label e tooltip em data-dica.
     type Secao = 'novo' | 'cadastrados' | 'upload' | 'acesso';
@@ -127,7 +132,8 @@
         { valor: 'novo', rotulo: 'Novo' },
         { valor: 'cadastrados', rotulo: 'Cadastrados' },
         { valor: 'upload', rotulo: 'Upload em massa' },
-        // Seção exclusiva dos fluxos de enquete, informe e publicação: formulário alternativo de envio.
+        // Seção exclusiva dos fluxos de enquete, informe, publicação, programação e lista
+        // de presença: formulário alternativo de envio.
         { valor: 'acesso', rotulo: 'Acesso' },
     ];
 
@@ -141,7 +147,7 @@
     const passosEstrutura: ItemPasso[] = [
         { valor: 'setor', rotulo: 'Setor' },
         { valor: 'cargo', rotulo: 'Cargo' },
-        { valor: 'vinculo', rotulo: 'Vínculo' },
+        { valor: 'acao', rotulo: 'Ação' },
     ];
     const passosEnquete: ItemPasso[] = [
         { valor: 'tipo', rotulo: 'Tipo' },
@@ -185,7 +191,8 @@
     ];
 
     let fluxo = $derived(
-        listaPresencaAberta ? 'listapresenca'
+        classificadorAberto ? 'classificador'
+            : listaPresencaAberta ? 'listapresenca'
             : publicacaoAberta ? 'publicacao'
             : programacaoAberta ? 'programacao'
                 : informeAberto ? 'informe'
@@ -247,8 +254,9 @@
     );
 
     /** Abre o drawer e move o foco para o painel depois do render. O modo (grupos ou estrutura) é definido aqui, a cada abertura. */
-    async function abrir(evento: MouseEvent, modo: 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'especialidade' | 'competencia' | 'funcao' | 'programacao' | 'publicacao' | 'listapresenca' = 'grupos'): Promise<void> {
+    async function abrir(evento: MouseEvent, modo: 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'especialidade' | 'competencia' | 'funcao' | 'programacao' | 'publicacao' | 'listapresenca' | 'classificador' = 'grupos'): Promise<void> {
         gatilho = evento.currentTarget as HTMLElement;
+        classificadorAberto = modo === 'classificador';
         estruturaAberta = modo === 'estrutura';
         enqueteAberta = modo === 'enquete';
         informeAberto = modo === 'informe';
@@ -267,9 +275,10 @@
         programacaoEditando = null;
         publicacaoEditando = null;
         listaPresencaEditando = null;
-        if (modo === 'listapresenca') secaoAtiva = 'novo';
-        // A seção Acesso só existe nos fluxos de enquete, informe e publicação: não pode ficar ativa ao trocar de fluxo.
-        if (modo !== 'informe' && modo !== 'enquete' && modo !== 'publicacao' && secaoAtiva === 'acesso') {
+        // A seção Acesso só existe nos fluxos de enquete, informe, publicação,
+        // programação e lista de presença: não pode ficar ativa ao trocar de fluxo.
+        if (modo !== 'informe' && modo !== 'enquete' && modo !== 'publicacao' && modo !== 'programacao'
+            && modo !== 'listapresenca' && secaoAtiva === 'acesso') {
             secaoAtiva = 'novo';
         }
         drawerAberto = true;
@@ -280,6 +289,7 @@
     /** Fecha só o drawer esquerdo; o detalhe da direita continua aberto (independente, §12). */
     async function fechar(): Promise<void> {
         drawerAberto = false;
+        classificadorAberto = false;
         estruturaAberta = false;
         enqueteAberta = false;
         informeAberto = false;
@@ -355,12 +365,10 @@
         registroEditando = null;
     }
 
-    /** Abre setor, cargo ou vínculo na etapa correspondente do formulário. */
-    function editarEstrutura(entidade: EntidadeEstrutura, registro: ItemEstrutura | VinculoEstrutura): void {
+    /** Abre setor, cargo ou ação na etapa correspondente do formulário. */
+    function editarEstrutura(entidade: EntidadeEstrutura, item: ItemEstrutura): void {
         passoEstrutura = entidade;
-        estruturaEditando = entidade === 'vinculo'
-            ? { entidade: 'vinculo', vinculo: registro as VinculoEstrutura }
-            : { entidade, item: registro as ItemEstrutura };
+        estruturaEditando = { entidade, item };
         secaoAtiva = 'novo';
     }
 
@@ -493,6 +501,19 @@
 
     function cancelarEdicaoProgramacao(): void {
         programacaoEditando = null;
+    }
+
+    /**
+     * Acesso da programação: abre a Edição de programação da agenda escolhida.
+     *
+     * A programação é única por agenda, então o Acesso não cria outra: entra no
+     * editor com os dias e eventos já gravados (o ProgramacaoCalendario carrega a
+     * programação pelo `agendaid` do registro).
+     */
+    function abrirProgramacaoDaAgenda(agendaid: number): void {
+        programacaoEditando = { id: agendaid, entidade: 'agenda', name: '', agendaid };
+        etapaProgramacao = 'programacao';
+        secaoAtiva = 'novo';
     }
 
     /** Salvar limpa a edição das etapas de cadastro e recarrega as listas. */
@@ -635,6 +656,11 @@
         versaoCadastros++;
         toasts?.mostrar('success', mensagem);
     }
+
+    /** Salvar as relações do classificador só avisa: as listas dele são próprias. */
+    function salvoClassificador(mensagem: string): void {
+        toasts?.mostrar('success', mensagem);
+    }
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
@@ -650,7 +676,7 @@
                 <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
                 <circle cx="9" cy="7" r="4" />
             </svg>
-            <span>Novos grupos e turmas</span>
+            <span>Novos grupos, turmas e subturmas</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'estrutura')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -660,7 +686,7 @@
                 <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
                 <path d="M12 12V8" />
             </svg>
-            <span>Novos setores e cargos</span>
+            <span>Novos setores, cargos e ações</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'especialidade')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -683,6 +709,16 @@
                 <path d="m9 12 2 2 4-4" />
             </svg>
             <span>Novas competências, perfis e funções cognitivas</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={(evento) => abrir(evento, 'classificador')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m3 17 2 2 4-4" />
+                <path d="m3 7 2 2 4-4" />
+                <path d="M13 6h8" />
+                <path d="M13 12h8" />
+                <path d="M13 18h8" />
+            </svg>
+            <span>Classificador de itens avaliativos</span>
         </button>
         </div>
 
@@ -734,17 +770,22 @@
 {#if drawerAberto}
     <!-- O detalhe abre por cima do drawer esquerdo (§12) e não impede o fechamento dele. -->
     <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
-    <div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
+    <!-- O classificador usa o drawer largo: a grade dele (lista + detalhe) não
+         cabe na largura padrão. -->
+    <div class="sys-drawer" class:gs-drawer-design={classificadorAberto} role="dialog" aria-modal="true" aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-drawer-titulo">{listaPresencaAberta ? 'Nova lista de presença' : publicacaoAberta ? 'Nova publicação' : programacaoAberta ? (etapaProgramacao === 'programacao' ? 'Edição de programação' : 'Nova programação') : informeAberto ? (informeEditando && secaoAtiva === 'novo' ? 'Editar informe' : 'Novo informe') : enqueteAberta ? 'Nova enquete' : estruturaAberta ? 'Novos setores e cargos' : especialidadeAberta ? 'Novos quadros e especialidades' : funcaoAberta ? 'Novas funções e contextos' : competenciaAberta ? 'Novas competências, perfis e funções cognitivas' : 'Novos grupos e turmas'}</h2>
+                <h2 id="gs-drawer-titulo">{classificadorAberto ? 'Classificador de itens avaliativos' : listaPresencaAberta ? 'Nova lista de presença' : publicacaoAberta ? 'Nova publicação' : programacaoAberta ? (secaoAtiva === 'acesso' ? 'Abrir programação' : etapaProgramacao === 'programacao' ? 'Edição de programação' : 'Nova programação') : informeAberto ? (informeEditando && secaoAtiva === 'novo' ? 'Editar informe' : 'Novo informe') : enqueteAberta ? 'Nova enquete' : estruturaAberta ? 'Novos setores, cargos e ações' : especialidadeAberta ? 'Novos quadros e especialidades' : funcaoAberta ? 'Novas funções e contextos' : competenciaAberta ? 'Novas competências, perfis e funções cognitivas' : 'Novos grupos, turmas e subturmas'}</h2>
             </div>
             <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
         </div>
-        <div class="sys-drawer-corpo gs-drawer-corpo">
+        <!-- Sem sidebar e sem etapas no classificador: a tela não tem seções
+             (Novo, Cadastrados, Upload) nem passos, e o corpo vira uma coluna. -->
+        <div class="sys-drawer-corpo gs-drawer-corpo" class:gs-drawer-classificador={classificadorAberto}>
+            {#if !classificadorAberto}
             <nav class="gs-menu" aria-label="Seções do cadastro">
                 {#each itensMenu as item (item.valor)}
-                    {#if !(listaPresencaAberta && item.valor === 'upload') && !(item.valor === 'acesso' && !informeAberto && !enqueteAberta && !publicacaoAberta)}
+                    {#if !(listaPresencaAberta && item.valor === 'upload') && !(item.valor === 'acesso' && !informeAberto && !enqueteAberta && !publicacaoAberta && !programacaoAberta && !listaPresencaAberta)}
                     <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
                         class:gs-menu-ativo={secaoAtiva === item.valor}
                         aria-label={item.rotulo} data-dica={item.rotulo}
@@ -765,7 +806,8 @@
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                             </svg>
                         {:else}
-                            <!-- Lucide `key-round`: acesso ao envio do informe, da enquete e da publicação. -->
+                            <!-- Lucide `key-round`: acesso ao envio do informe, da enquete, da publicação,
+                                 da programação e da lista de presença. -->
                             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                                 <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
                                 <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
@@ -775,10 +817,11 @@
                     {/if}
                 {/each}
             </nav>
+            {/if}
 
             <div class="gs-conteudo">
                 <!-- Acesso é um formulário alternativo, não uma etapa: o seletor de etapas fica fora dele. -->
-                {#if !((informeAberto || enqueteAberta || publicacaoAberta) && secaoAtiva === 'acesso')}
+                {#if !classificadorAberto && !((informeAberto || enqueteAberta || publicacaoAberta || programacaoAberta || listaPresencaAberta) && secaoAtiva === 'acesso')}
                 <div class="gs-passos">
                     <ul class="sys-steps gs-steps gs-tipos" aria-label={rotuloEtapas}>
                         {#each passos as p (p.valor)}
@@ -803,7 +846,11 @@
                 </div>
                 {/if}
 
-                {#if listaPresencaAberta && secaoAtiva === 'novo' && etapaListaPresenca === 'tipo'}
+                {#if classificadorAberto}
+                    <ClassificadorItens {config} aoErro={erro} aoSucesso={salvoClassificador} />
+                {:else if listaPresencaAberta && secaoAtiva === 'acesso'}
+                    <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} variante="acesso" />
+                {:else if listaPresencaAberta && secaoAtiva === 'novo' && etapaListaPresenca === 'tipo'}
                     {#key listaPresencaEditando?.id ?? 0}
                         <ListaPresencaTipoForm {config} aoSalvo={salvoListaPresenca} registro={listaPresencaEditando as TipoListaPresenca | null}
                             aoCancelar={cancelarEdicaoListaPresenca} />
@@ -829,6 +876,8 @@
                     <PublicacaoForm {config} aoSalvo={salvoPublicacao} />
                 {:else if publicacaoAberta && secaoAtiva === 'acesso'}
                     <AcessoPublicacao {config} aoSalvo={salvoPublicacao} />
+                {:else if programacaoAberta && secaoAtiva === 'acesso'}
+                    <AcessoProgramacao {config} aoAbrir={abrirProgramacaoDaAgenda} />
                 {:else if enqueteAberta && secaoAtiva === 'acesso'}
                     <AcessoEnquete {config} aoSalvo={sucesso} />
                 {:else if informeAberto && secaoAtiva === 'acesso'}
@@ -912,8 +961,8 @@
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'setor'}
                     <ListaSetores {config} versao={versaoCadastros} aoEditar={(item) => editarEstrutura('setor', item)}
                         aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'vinculo'}
-                    <ListaVinculos {config} versao={versaoCadastros} aoEditar={(vinculo) => editarEstrutura('vinculo', vinculo)}
+                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'acao'}
+                    <ListaAcoes {config} versao={versaoCadastros} aoEditar={(item) => editarEstrutura('acao', item)}
                         aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
                 {:else if secaoAtiva === 'cadastrados' && estruturaAberta}
                     <p class="sys-vazio">Nada para listar neste passo.</p>
@@ -973,5 +1022,9 @@
         margin: 0;
         border: 0;
         border-top: 1px solid var(--color-base-300);
+    }
+    /* O classificador não tem sidebar: o corpo do drawer vira uma coluna só. */
+    .gs-drawer-corpo.gs-drawer-classificador {
+        grid-template-columns: minmax(0, 1fr);
     }
 </style>

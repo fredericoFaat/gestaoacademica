@@ -7,13 +7,25 @@ Padrões obrigatórios para qualquer nova implementação ou alteração no plug
 
 ## 1. Estado atual e escopo
 
-O plugin tem **sete seções implementadas de ponta a ponta**. O que existe hoje:
+O plugin tem **seis seções implementadas de ponta a ponta**. O que existe hoje:
 
 - **Página principal** (`index.php`): grade de cartões das seções, um cartão por
   seção acessível, com título, descrição e o tile quadrado rotulado (7,5rem,
   ícone e nome de ação) que navega para a seção. O item raiz do menu principal
   aponta para ela. O cartão de **Análise** monta o drawer ali mesmo, sem trocar
   de página.
+- **Dashboard** (card do **Relatório**, sem seção própria): painel executivo em
+  **card da página de Relatório**, logo abaixo do divisor que separa os atalhos
+  (acima) do painel (abaixo), com KPIs globais, gráficos (volume por modalidade,
+  taxa de resposta das enquetes, fluxos por etapa, carga horária por curso,
+  eventos por dia da semana e distribuição de presença), atalhos para os
+  relatórios de cada modalidade (`relatorio.php?modo=...`, que já abre a
+  modalidade), tabela curta de fluxos pendentes e alertas. O seletor de período
+  (7/30/90/365 dias ou tudo) e a atualização automática de 30s alimentam-se do
+  endpoint único `dashboard_resumo`, que agrega os mesmos `relatorios::resumo_*`
+  das telas de Relatório. É o único app montado como **filho** de outro
+  (`src/relatorios/dashboard/` dentro de `RelatoriosPainel.svelte`), sem bundle,
+  página ou seção próprios.
 - **Gestão de serviços** (`gestaoservicos`): implementação real com tabelas
   próprias, CRUD de grupos/turmas/subturmas, estrutura organizacional
   (setor/cargo/vínculo), enquetes (tipo/modelo/enquete), informes (tipo/informe
@@ -23,9 +35,14 @@ O plugin tem **sete seções implementadas de ponta a ponta**. O que existe hoje
   FOOP e contexto de emprego CXEP), programação (tipo de agenda TAGD, agenda
   AGDA, modelo de horário MHRO e a programação com dias e eventos) e publicações
   (tipo TPBL, modelo MPBL com template e slots tipados e publicação PBLC), drawer,
-  assistente em etapas, lista de
-  cadastrados, upload/exportação CSV, detalhe somente leitura e APIs
-  assíncronas. O **tipo de
+  assistente em etapas, lista de  cadastrados, upload/exportação CSV, detalhe somente leitura, APIs
+  assíncronas e o **Classificador de itens avaliativos** (banco e categoria de
+  questões do Moodle, lista por todas/pendentes/classificadas, enunciado com
+  alternativas e gabarito e as relações da questão com até **quatro funções
+  cognitivas** e até **quatro conteúdos de aprendizagem** em
+  `local_gestaoacademica_classificador_relacao`, `tiporelacao` =
+  `funcao`/`conteudo`; a seção é **somente leitura sem manage** e não tem CSV).
+  O **tipo de
   enquete**, o **tipo de informe** e o **tipo de publicação** definem a fila de
   tarefas do fluxo (análises em ordem e a tarefa de arquivamento, obrigatória,
   por último), cada uma com um responsável — não há mais cargo, analistas ou
@@ -45,15 +62,6 @@ O plugin tem **sete seções implementadas de ponta a ponta**. O que existe hoje
   exportação CSV e upload em massa próprios, incluindo informes,
   especialidades, competências/perfis, funções/contextos, programação e
   publicações; lista de presença, currículo, cursos e projetos **não** têm CSV.
-- **Corpo docente** (`corpodocente`): um atalho — **Classificador de itens
-  avaliativos** — que abre o drawer largo com o banco e a categoria de questões
-  do Moodle, a lista de questões da categoria (todas/pendentes/classificadas),
-  o enunciado com as alternativas e o gabarito e as relações da questão com até
-  **quatro funções cognitivas** e até **quatro conteúdos de aprendizagem**. As
-  relações ficam em `local_gestaoacademica_classificador_relacao`
-  (`tiporelacao` = `funcao`/`conteudo`); a gravação substitui as duas listas da
-  questão em uma transação e entra na trilha de auditoria. A seção é **somente
-  leitura sem manage**. Não tem CSV (§16).
 - **Caixas** (`caixas`): caixa de entrada/saída por usuário, resposta de
   enquete com validação do modelo, histórico simples de movimentações e **mapa
   do fluxo** no drawer Detalhes (sem pareceres). No topo, logo abaixo do
@@ -74,7 +82,9 @@ O plugin tem **sete seções implementadas de ponta a ponta**. O que existe hoje
   detalhe do Arquivo (§12). `relatorio_listar` devolve `respostas`, `enquetes`,
   `informes`, `listas` e `publicacoes`; o detalhe do informe usa
   `informe_detalhar`, o da lista/publicação usa `relatorio_registro`, e a trilha
-  vem das entidades `informe`, `lista_presenca` e `publicacao`.
+  vem das entidades `informe`, `lista_presenca` e `publicacao`. A página traz
+  ainda o card do **Dashboard** abaixo do divisor dos atalhos (ver o primeiro
+  item desta lista).
 - **Análise** (`analises`): quatro atalhos no cartão da seção — **Análise de
   enquete**, **Análise de informe**, **Análise de publicação** e **Análise de
   lista de presença**. Cada um abre o
@@ -111,8 +121,11 @@ utilitários Tailwind — arquivo próprio, não o `FlowMap.svelte` do divisaode
 - Frontend em **Svelte 5 + TypeScript + Tailwind CSS v4 + daisyUI 5**,
   empacotado pelo Vite em `frontend/`.
 - Uma **entrada de bundle por seção com app** (`frontend/vite.config.ts`,
-  `entries`). Compilar com `npm exec -- vite build --mode <nome>` — **um modo por
-  build**; múltiplas entradas no mesmo build quebram a exportação do `init`.
+  `entries`): são **seis modos** — `caixas`, `gestaoservicos`, `gestaopedagogica`,
+  `arquivo`, `relatorios` e `analises`. Compilar com
+  `npm exec -- vite build --mode <nome>` (ou `npm run build`, que roda os seis em
+  sequência) — **um modo por build**; múltiplas entradas no mesmo build quebram a
+  exportação do `init`.
 - O bundle vira módulo AMD autocontido em `amd/build/<nome>.min.js`
   (+ `<nome>.min.css`), carregado pelo Moodle via `js_call_amd()` com a função
   exportada `init(config)`.
@@ -139,7 +152,7 @@ gestaoacademica/
 ├── version.php                 # component, version, requires
 ├── index.php                   # PÁGINA PRINCIPAL (grade de cartões)
 ├── caixas.php  gestaoservicos.php  gestaocuricular.php
-├── arquivo.php  relatorio.php  analise.php  corpodocente.php   # uma página por seção
+├── arquivo.php  relatorio.php  analise.php   # uma página por seção
 ├── ajax/api.php                # ações assíncronas de todas as seções
 ├── ajax/upload.php             # rascunho do anexo do informe (multipart)
 ├── ajax/arquivo.php            # análise do ODT da unidade curricular (multipart, só lê)
@@ -164,6 +177,7 @@ gestaoacademica/
 │   │                           # projetos.php, cursos.php, tarefas.php,
 │   │                           # programacao.php, publicacoes.php,
 │   │                           # caixas.php, relatorios.php (serviço),
+│   │                           # dashboard.php (painel executivo),
 │   │                           # classificador.php (itens avaliativos)
 │   └── privacy/provider.php    # metadados, exportação e exclusão (§16)
 ├── lang/pt_br/  lang/en/       # strings espelhadas
@@ -179,7 +193,7 @@ gestaoacademica/
 │       ├── gestaopedagogica/   # unidades, currículo e cursos
 │       │   └── mapa/           # design da unidade curricular em Svelte Flow (§12)
 │       ├── relatorios/         # main.ts + app.css + RelatoriosPainel.svelte
-│       ├── corpodocente/       # main.ts + app.css + ClassificadorItens.svelte
+│       │   └── dashboard/      # card do Dashboard: KPIs, gráficos, atalhos, pendentes e alertas
 │       ├── analises/           # main.ts + app.css + AnalisesEnquete + DialogoParecer
 │       └── arquivo/            # main.ts + app.css + ArquivoEnquete.svelte
 └── amd/build/                  # BUNDLES COMPILADOS (versionados)
@@ -216,6 +230,14 @@ gestaoacademica/
 - Menu, cartões da Principal e guardas de rota usam os mesmos helpers
   (`capabilities::can_view()`, `can_analyse()`, `can_archive()`), para que menu
   e página não divirjam.
+- O **Dashboard** não é seção: é um card da página de **Relatório**, abaixo do
+  divisor dos atalhos. Os atalhos dele apontam para
+  `relatorio.php?modo=<enquete|informe|publicacao|lista_presenca|programacao|curso>`;
+  o parâmetro é validado na página e o Relatório já abre na modalidade pedida.
+  Sem o parâmetro, o Relatório continua abrindo na grade de cartões.
+- **O classificador de itens avaliativos é um fluxo da Gestão de serviços**
+  (atalho abaixo do divisor dos cadastros de base, ao lado dos catálogos que ele
+  usa): a seção não tem sidebar nem etapas, e usa o drawer largo.
 
 **Receita para adicionar uma seção**
 
@@ -317,7 +339,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-drawer-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
 | Grade de cartões da tela Principal | `.sys-grade` |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-card-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão de serviços** os atalhos formam dois grupos separados por um divisor horizontal (`.gs-atalhos-duplo` + `.gs-atalhos-grupo` + `hr.gs-atalhos-divisor`): acima ficam **Novos grupos e turmas**, **Nova estrutura organizacional**, **Nova especialidade**, **Novas funções e contextos** e **Novas competências, perfis e funções cognitivas**; abaixo, **Nova enquete**, **Novo informe**, **Nova programação**, **Nova publicação** e **Nova lista de presença** |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-card-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão de serviços** os atalhos formam dois grupos separados por um divisor horizontal (`.gs-atalhos-duplo` + `.gs-atalhos-grupo` + `hr.gs-atalhos-divisor`): acima ficam **Novos grupos e turmas**, **Nova estrutura organizacional**, **Nova especialidade**, **Novas funções e contextos**, **Novas competências, perfis e funções cognitivas** e **Classificador de itens avaliativos**; abaixo, **Nova enquete**, **Novo informe**, **Nova programação**, **Nova publicação** e **Nova lista de presença** |
 | Cartão da Principal com atalho | `.sys-card` > `.sys-card-body` (`h2.sys-card-title`, `p.sys-card-texto` e o atalho de `page::home_shortcut()`: `.sys-card-atalho .gs-atalhos` com o tile `.sys-btn sys-btn-quadrado-rotulo` — ícone acima e o nome de ação da seção abaixo, string `atalho_<seção>`, igual às seções) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-card-atalho .gs-atalhos`, que abre o drawer |
 
@@ -735,6 +757,14 @@ resposta e de trabalho por tarefas:
   resposta da **lista de presença** usa o mesmo modal, com a marcação P/A e o
   motivo do ausente. O modal fecha por **Fechar** e **Esc**, devolve o foco ao
   gatilho; após enviar, muda para a saída e recarrega a lista.
+- **Analisar e Arquivar sem sair da Caixa**: a linha com a etapa atual do
+  usuário (entrada de análise ou de arquivamento) não navega mais para
+  `analise.php`/`arquivo.php` — os botões **Analisar** e **Arquivar** montam o app
+  da seção **embutido** (`embutido`, `modoInicial` e, na análise,
+  `registroInicial`), sem os atalhos dele e já aberto no registro da linha; ao
+  fechar, `aoFechar` desmonta o app e devolve o foco ao botão da Caixa. É o único
+  caso de um bundle importar o app de outra seção (`caixas` importa
+  `analises/AnalisesEnquete.svelte` e `arquivo/ArquivoEnquete.svelte`).
 - **Histórico**: `local_gestaoacademica_movimento` guarda usuário, origem,
   destino, quem executou e quando — registro comum, **sem** a cadeia SHA-256 da
   §10. O drawer da direita (histórico) abre com o **mapa do fluxo** da enquete (etapas,
@@ -882,18 +912,29 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   aparecem em **todas** as seções do menu lateral — **Novo**, **Cadastrados** e
   **Upload em massa**. A barra fica **à direita** e **logo abaixo dos steps**.
   Trocar de seção não esconde os steps; trocar de etapa não troca a seção.
-- **Seção Acesso (enquete, informe e publicação)**: os três fluxos têm o item
-  `acesso` na sidebar (`key-round`), que abre um **formulário alternativo de
-  envio** no lugar das etapas — nunca uma lista de itens recebidos. Nele os
-  steps e a barra Voltar/Próximo ficam escondidos. Cada tela
-  (`AcessoEnquete.svelte`, `AcessoInforme.svelte` e `AcessoPublicacao.svelte`)
-  usa o desenho `.gs-acesso*` de `gestaoservicos/app.css` (hero com ícone,
-  selos, blocos numerados, código gerado no envio e ações Limpar/Encaminhar) e
-  grava pelo mesmo contrato do formulário da etapa (`enquete_salvar`,
-  `informe_salvar` e `publicacao_salvar`), com `DialogoConfirmacao`. As regras de
-  preenchimento da publicação (tokens, linhas pareadas, prévia e payload) ficam
-  em `frontend/src/gestaoservicos/publicacao.ts`, compartilhadas com
-  `PublicacaoForm.svelte` — não recopiar em tela nova.
+- **Fluxo sem sidebar e sem etapas (classificador de itens avaliativos)**: o
+  corpo do drawer vira uma coluna só (`.gs-drawer-classificador`) e o drawer
+  recebe `gs-drawer-design` (largo), porque a grade dele (lista + detalhe) não
+  cabe na largura padrão. O App monta cabeçalho, corpo e toast; a tela cuida só
+  do conteúdo e recebe `aoErro`/`aoSucesso`.
+- **Seção Acesso (enquete, informe, publicação, programação e lista de
+  presença)**: esses fluxos têm o item `acesso` na sidebar (`key-round`), que
+  abre um **formulário alternativo de envio** no lugar das etapas — nunca uma
+  lista de itens recebidos. Nele os steps e a barra Voltar/Próximo ficam
+  escondidos. Cada tela (`AcessoEnquete.svelte`, `AcessoInforme.svelte`,
+  `AcessoPublicacao.svelte`) usa o desenho `.gs-acesso*` de
+  `gestaoservicos/app.css` (hero com ícone, selos, blocos numerados, código
+  gerado no envio e ações Limpar/Encaminhar) e grava pelo mesmo contrato do
+  formulário da etapa (`enquete_salvar`, `informe_salvar` e
+  `publicacao_salvar`), com `DialogoConfirmacao`. As regras de preenchimento da
+  publicação (tokens, linhas pareadas, prévia e payload) ficam em
+  `frontend/src/gestaoservicos/publicacao.ts`, compartilhadas com
+  `PublicacaoForm.svelte` — não recopiar em tela nova. Na **programação** o
+  Acesso escolhe a agenda e entra na Edição de programação dela
+  (`AcessoProgramacao.svelte`; não cria outra programação). Na **lista de
+  presença** é `ListaPresencaForm.svelte` com `variante="acesso"`: o mesmo
+  estado e a mesma gravação (`lista_presenca_salvar`) da etapa Lista, só com a
+  apresentação do Acesso, sem steps e sem listar as listas já cadastradas.
 - **Sidebar do drawer (Gestão curricular)**: as mesmas regras de ícones, com
   três itens em **todos** os fluxos — **Novo** (`+`), **Cadastrados** (lista) e
   **Design** (`pen-tool`, `aria-label`/`data-dica` "Design"). No fluxo de

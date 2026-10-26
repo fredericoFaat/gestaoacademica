@@ -20,6 +20,7 @@
         enquete: 'Enquete',
         cargo: 'Cargo',
         setor: 'Setor',
+        acao: 'Ação',
         vinculo: 'Vínculo',
         tipo_uc: 'Tipo de unidade curricular',
         unidade: 'Unidade curricular',

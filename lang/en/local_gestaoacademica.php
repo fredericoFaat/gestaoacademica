@@ -160,8 +160,6 @@ $string['sec_gestaoservicos'] = 'Service management';
 $string['sec_gestaoservicos_desc'] = 'Academic service management.';
 $string['sec_gestaopedagogica'] = 'Curricular management';
 $string['sec_gestaopedagogica_desc'] = 'Curricular units, curriculum and courses for curricular management.';
-$string['sec_corpodocente'] = 'Teaching staff';
-$string['sec_corpodocente_desc'] = 'Classification of assessment items by cognitive functions and learning contents.';
 $string['sec_relatorios'] = 'Report';
 $string['sec_relatorios_desc'] = 'Consolidated academic management report.';
 $string['sec_analises'] = 'Analysis';
@@ -169,9 +167,8 @@ $string['sec_analises_desc'] = 'Surveys sent for analysis, already answered.';
 $string['analise_enquete'] = 'Survey analysis';
 // Rótulos dos tiles da página principal: os mesmos nomes de ação das seções.
 $string['atalho_caixas'] = 'Answer surveys';
-$string['atalho_gestaoservicos'] = 'New groups and classes';
+$string['atalho_gestaoservicos'] = 'New groups, classes and subgroups';
 $string['atalho_gestaopedagogica'] = 'New curricular unit';
-$string['atalho_corpodocente'] = 'Assessment item classifier';
 $string['atalho_analises'] = 'Survey analysis';
 $string['atalho_arquivo'] = 'Survey archive';
 $string['atalho_relatorios'] = 'Survey report';
@@ -180,7 +177,6 @@ $string['empty_caixas'] = 'No boxes registered.';
 $string['empty_arquivo'] = 'No archived items.';
 $string['empty_gestaoservicos'] = 'No services registered.';
 $string['empty_gestaopedagogica'] = 'No curricular items registered.';
-$string['empty_corpodocente'] = 'No assessment items classified.';
 $string['empty_relatorios'] = 'No report available.';
 $string['empty_analises'] = 'No surveys sent for analysis.';
 
@@ -301,6 +297,7 @@ $string['erro_publicacao_data_invalida'] = 'Enter a valid date in the slot "{$a}
 $string['erro_publicacao_listas_tamanho'] = 'The lists must have the same number of items for pairing.';
 $string['erro_publicacao_usuario_invalido'] = 'One of the selected users does not exist.';
 $string['erro_publicacao_cargo_invalido'] = 'One of the selected positions does not exist.';
+$string['erro_publicacao_acao_invalida'] = 'One of the selected actions does not exist.';
 // Attendance list: type (TLPR), absence reason (MTLP), list (LTPR), events and students.
 $string['erro_lista_presenca_tempo'] = 'Enter the time limit in minutes (greater than zero).';
 $string['erro_lista_presenca_eventos'] = 'Select at least one event for the attendance list.';

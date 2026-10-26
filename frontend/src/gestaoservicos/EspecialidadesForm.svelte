@@ -33,6 +33,8 @@
 
     let nome = $state('');
     let codigo = $state('');
+    // Sigla opcional do quadro/especialidade, com até 8 caracteres.
+    let sigla = $state('');
     let descricao = $state('');
     // Quadros da especialidade: multisseleção com consulta (MultiSelect).
     let quadroids = $state<number[]>([]);
@@ -100,12 +102,14 @@
             // O código do registro em edição não pode ser trocado pelo próximo da etapa.
             geracaoCodigo++;
             codigo = r.item.code;
+            sigla = r.item.sigla ?? '';
             descricao = r.item.description ?? '';
             quadroids = r.entidade === 'especialidade' ? [...r.item.quadroids] : [];
             erro = '';
         } else if (passoAnterior !== atual) {
             idAplicado = 0;
             nome = '';
+            sigla = '';
             descricao = '';
             quadroids = [];
             erro = '';
@@ -157,6 +161,7 @@
             entidade: passo,
             name: nome.trim(),
             code: codigo.trim(),
+            sigla,
             description: descricao,
         };
         if (ehEspecialidade) {
@@ -174,6 +179,7 @@
         }
         aoSalvo(`${ROTULO[passo]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         nome = '';
+        sigla = '';
         descricao = '';
         quadroids = [];
         await atualizarCodigo();
@@ -186,6 +192,7 @@
     function cancelar(): void {
         nome = '';
         codigo = '';
+        sigla = '';
         descricao = '';
         quadroids = [];
         erro = '';
@@ -211,6 +218,10 @@
         <input id="epc-codigo" class="sys-input" type="text" required maxlength="32" readonly
             bind:value={codigo} placeholder={`${PREFIXO[passo]}0001`} />
         <p class="sys-muted">Gerado automaticamente como {PREFIXO[passo]} + 4 números.</p>
+
+        <label class="sys-label" for="epc-sigla">Sigla</label>
+        <input id="epc-sigla" class="sys-input" type="text" maxlength="8"
+            bind:value={sigla} placeholder="Até 8 caracteres" />
 
         <label class="sys-label" for="epc-descricao">Descrição</label>
         <textarea id="epc-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>

@@ -171,6 +171,28 @@
     gap: 0.35rem;
     margin-top: 0.25rem;
 }
+/* Lista de dias selecionados: usada pela Edição de programação e pelo Acesso. */
+.gs-dias-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+.gs-dia-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+}
+.gs-dia-info {
+    display: grid;
+    gap: 0.15rem;
+}
 @media (max-width: 600px) {
     .gs-acesso-hero {
         flex-wrap: wrap;

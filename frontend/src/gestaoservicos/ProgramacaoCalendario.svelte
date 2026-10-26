@@ -755,7 +755,6 @@
         gap: 0.6rem;
         margin-top: 0.4rem;
     }
-    .gs-dias-lista,
     .gs-eventos-dia {
         list-style: none;
         margin: 0;
@@ -763,7 +762,6 @@
         display: grid;
         gap: 0.5rem;
     }
-    .gs-dia-item,
     .gs-evento-dia {
         display: flex;
         flex-wrap: wrap;
@@ -774,7 +772,6 @@
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);
     }
-    .gs-dia-info,
     .gs-evento-dia-info {
         display: grid;
         gap: 0.15rem;

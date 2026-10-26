@@ -18,7 +18,7 @@
         aoDetalhar,
     }: {
         config: ConfigApp;
-        entidade: 'setor' | 'cargo';
+        entidade: 'setor' | 'cargo' | 'acao';
         rotulo: string;
         versao?: number;
         aoEditar: (item: ItemEstrutura) => void;
@@ -26,6 +26,19 @@
         aoSucesso: (mensagem: string) => void;
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Ação é feminino: as mensagens são escritas por entidade para não sair
+    // "Nenhum ação cadastrado" nem "Ação excluído".
+    const textoVazio: Record<'setor' | 'cargo' | 'acao', string> = {
+        setor: 'Nenhum setor cadastrado.',
+        cargo: 'Nenhum cargo cadastrado.',
+        acao: 'Nenhuma ação cadastrada.',
+    };
+    const textoExcluido: Record<'setor' | 'cargo' | 'acao', string> = {
+        setor: 'Setor excluído.',
+        cargo: 'Cargo excluído.',
+        acao: 'Ação excluída.',
+    };
 
     let itens = $state<ItemEstrutura[]>([]);
     let carregando = $state(true);
@@ -35,13 +48,17 @@
     async function carregar(): Promise<void> {
         const minha = ++geracao;
         carregando = true;
-        const r = await operationApi<{ setores: ItemEstrutura[]; cargos: ItemEstrutura[] }>(
+        const r = await operationApi<{
+            setores: ItemEstrutura[];
+            cargos: ItemEstrutura[];
+            acoes: ItemEstrutura[];
+        }>(
             config.apiUrl, config.sesskey, 'estrutura_listar',
         );
         if (minha !== geracao) return;
         carregando = false;
         if (r.ok) {
-            itens = entidade === 'setor' ? r.setores : r.cargos;
+            itens = entidade === 'setor' ? r.setores : entidade === 'cargo' ? r.cargos : r.acoes;
         } else {
             aoErro(r.error);
         }
@@ -56,7 +73,7 @@
             id: alvo.id,
         });
         if (r.ok) {
-            aoSucesso(`${rotulo} excluído.`);
+            aoSucesso(textoExcluido[entidade]);
         } else {
             aoErro(r.error);
         }
@@ -73,7 +90,7 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if itens.length === 0}
-        <p class="sys-vazio">Nenhum {rotulo.toLowerCase()} cadastrado.</p>
+        <p class="sys-vazio">{textoVazio[entidade]}</p>
     {:else}
         <div class="overflow-x-auto">
             <table class="sys-table" aria-label={`Cadastrados: ${rotulo}`}>

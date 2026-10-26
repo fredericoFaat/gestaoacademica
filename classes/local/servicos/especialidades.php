@@ -60,6 +60,7 @@ class especialidades {
                 'id' => (int) $quadro->id,
                 'name' => (string) $quadro->name,
                 'code' => (string) $quadro->code,
+                'sigla' => (string) ($quadro->sigla ?? ''),
                 'description' => (string) ($quadro->description ?? ''),
                 'timecreated' => (int) $quadro->timecreated,
                 'timemodified' => (int) $quadro->timemodified,
@@ -83,6 +84,7 @@ class especialidades {
                 'id' => (int) $especialidade->id,
                 'name' => (string) $especialidade->name,
                 'code' => (string) $especialidade->code,
+                'sigla' => (string) ($especialidade->sigla ?? ''),
                 'description' => (string) ($especialidade->description ?? ''),
                 'quadroids' => $quadroids,
                 'quadros' => array_values(array_filter(array_map(
@@ -109,7 +111,7 @@ class especialidades {
     /**
      * Valida e grava um quadro.
      *
-     * @param array $dados name, code, description, id
+     * @param array $dados name, code, sigla, description, id
      * @param int $userid
      * @return int
      */
@@ -120,7 +122,7 @@ class especialidades {
     /**
      * Valida e grava uma especialidade, com os quadros escolhidos em JSON.
      *
-     * @param array $dados name, code, description, quadroids, id
+     * @param array $dados name, code, sigla, description, quadroids, id
      * @param int $userid
      * @return int
      */
@@ -154,6 +156,7 @@ class especialidades {
             'entidade' => $campo,
             'name' => (string) $registro->name,
             'code' => (string) $registro->code,
+            'sigla' => (string) ($registro->sigla ?? ''),
             'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
@@ -236,6 +239,8 @@ class especialidades {
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
             'code' => \core_text::substr($codigo, 0, 32),
+            // Sigla opcional, com até 8 caracteres (AGENTS.md §6).
+            'sigla' => comum::sigla($dados['sigla'] ?? ''),
             'description' => (string) ($dados['description'] ?? ''),
             'timemodified' => time(),
             'usermodified' => $userid,

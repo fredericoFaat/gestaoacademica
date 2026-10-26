@@ -26,10 +26,19 @@
         code: string;
     }
 
-    let { config, aoSalvo }: {
+    let { config, aoSalvo, variante = 'novo' }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
+        /**
+         * 'novo' é a etapa Lista do assistente; 'acesso' é o formulário
+         * alternativo de envio, numa tela só e no desenho do Acesso (§12).
+         */
+        variante?: 'novo' | 'acesso';
     } = $props();
+
+    // Mesmo formulário, duas apresentações: a etapa do assistente e o Acesso.
+    // O estado e a gravação são únicos para as duas telas não divergirem.
+    let ehAcesso = $derived(variante === 'acesso');
 
     let tipos = $state<TipoListaPresenca[]>([]);
     let agendas = $state<Agenda[]>([]);
@@ -366,8 +375,33 @@
     });
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">Nova: Lista de presença</h3>
+<div class={ehAcesso ? 'gs-acesso' : 'gs-form'}>
+    {#if ehAcesso}
+        <!-- Formulário alternativo de envio (Acesso): uma tela só, sem etapas,
+             no mesmo desenho do Acesso do informe (AGENTS.md §12). -->
+        <header class="gs-acesso-hero">
+            <span class="gs-acesso-icone" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                    <path d="m9 14 2 2 4-4" />
+                </svg>
+            </span>
+            <div class="gs-acesso-chamada">
+                <h3 id="gs-acesso-titulo">Enviar lista de presença</h3>
+                <p class="sys-muted">
+                    Monte a lista dos seus eventos e encaminhe ao responsável pela primeira tarefa.
+                </p>
+            </div>
+            <ul class="gs-acesso-selos" aria-label="Vantagens do envio">
+                <li>Rápido</li>
+                <li>Fácil</li>
+                <li>Seguro</li>
+            </ul>
+        </header>
+    {:else}
+        <h3 class="gs-passo-titulo">Nova: Lista de presença</h3>
+    {/if}
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -383,25 +417,8 @@
             Cadastre um tipo de lista de presença na etapa <strong>Tipo</strong> antes de montar a lista.
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-lp-nome">Nome</label>
-            <input id="gs-lp-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-
-            <label class="sys-label" for="gs-lp-codigo">Código</label>
-            <input id="gs-lp-codigo" class="sys-input" type="text" required maxlength="32" readonly bind:value={codigo} />
-            <p class="sys-muted">Gerado automaticamente como LTPR + 4 números.</p>
-
-            <label class="sys-label" for="gs-lp-tipo">Tipo de lista de presença</label>
-            <select id="gs-lp-tipo" class="sys-select" required bind:value={tipoid}>
-                <option value={0}>Selecione o tipo…</option>
-                {#each tipos as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.name} · {tipo.code} · {tipo.tempolimite} min</option>
-                {/each}
-            </select>
-
-            <label class="sys-label" for="gs-lp-descricao">Descrição</label>
-            <textarea id="gs-lp-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
-
+        <form class={ehAcesso ? 'gs-acesso-form' : 'gs-campos'} onsubmit={pedirConfirmacao}
+            aria-labelledby={ehAcesso ? 'gs-acesso-titulo' : undefined}>
             {#snippet conteudoDia(celula: Celula)}
                 {@const doDia = eventosPorDia.get(celula.data) ?? []}
                 {#if doDia.length > 0}
@@ -420,116 +437,189 @@
                 </select>
             {/snippet}
 
-            {#if carregandoEventos}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando os eventos…</p>
-            {/if}
+            {#snippet blocoDados()}
+                <label class="sys-label" for="gs-lp-nome">Nome</label>
+                <input id="gs-lp-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
 
-            <CalendarioMes titulo="Eventos da programação" rotulo={rotuloMes} {celulas} aoAnterior={mesAnterior}
-                aoSeguinte={mesSeguinte} aoDia={abrirDia} rotuloDia={rotuloDiaPresenca}
-                ferramentas={ferramentasCalendario} conteudo={conteudoDia} />
+                <label class="sys-label" for="gs-lp-codigo">Código</label>
+                <input id="gs-lp-codigo" class="sys-input" type="text" required maxlength="32" readonly bind:value={codigo} />
+                <p class="sys-muted">Gerado automaticamente como LTPR + 4 números.</p>
 
-            {#if selecionados.length > 0}
-                <fieldset class="gs-selecionados">
-                    <legend>Eventos selecionados</legend>
-                    <ul class="gs-eventos-lista">
-                        {#each selecionados as evento (evento.id)}
-                            <li class="gs-evento-item">
-                                <span>
-                                    <strong>{evento.name}</strong>
-                                    <span class="sys-muted">
-                                        {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
-                                        {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
+                <label class="sys-label" for="gs-lp-tipo">Tipo de lista de presença</label>
+                <select id="gs-lp-tipo" class="sys-select" required bind:value={tipoid}>
+                    <option value={0}>Selecione o tipo…</option>
+                    {#each tipos as tipo (tipo.id)}
+                        <option value={tipo.id}>{tipo.name} · {tipo.code} · {tipo.tempolimite} min</option>
+                    {/each}
+                </select>
+
+                <label class="sys-label" for="gs-lp-descricao">Descrição</label>
+                <textarea id="gs-lp-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
+            {/snippet}
+
+            {#snippet blocoEventos()}
+                {#if carregandoEventos}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando os eventos…</p>
+                {/if}
+
+                <CalendarioMes titulo="Eventos da programação" rotulo={rotuloMes} {celulas} aoAnterior={mesAnterior}
+                    aoSeguinte={mesSeguinte} aoDia={abrirDia} rotuloDia={rotuloDiaPresenca}
+                    ferramentas={ferramentasCalendario} conteudo={conteudoDia} />
+
+                {#if selecionados.length > 0}
+                    <fieldset class="gs-selecionados">
+                        <legend>Eventos selecionados</legend>
+                        <ul class="gs-eventos-lista">
+                            {#each selecionados as evento (evento.id)}
+                                <li class="gs-evento-item">
+                                    <span>
+                                        <strong>{evento.name}</strong>
+                                        <span class="sys-muted">
+                                            {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                                            {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
+                                        </span>
                                     </span>
-                                </span>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
-                                    onclick={() => void alternarEvento(evento)}>
-                                    Remover<span class="sr-only"> {evento.name}</span>
-                                </button>
-                            </li>
-                        {/each}
-                    </ul>
-                    <p class="sys-muted">
-                        Tempo limite: até {tipoSelecionado?.tempolimite ?? 0} minuto(s) depois do início do primeiro evento.
-                        {#if !dentroDoPrazo}
-                            <strong>O prazo terminou; remova eventos ou comece uma nova lista no horário permitido.</strong>
-                        {/if}
-                    </p>
-                </fieldset>
-            {/if}
-
-            <label class="sys-label" for="gs-lp-projeto">Projeto pedagógico</label>
-            <select id="gs-lp-projeto" class="sys-select" bind:value={projetoid}
-                disabled={carregandoProjetos || projetos.length === 0}>
-                <option value={0}>Selecione o projeto…</option>
-                {#each projetos as projeto (projeto.id)}
-                    <option value={projeto.id}>{projeto.name} · {projeto.code}</option>
-                {/each}
-            </select>
-            {#if selecionados.length > 0 && projetos.length === 0 && !carregandoProjetos}
-                <p class="sys-muted">Nenhum projeto pedagógico relacionado às unidades curriculares dos eventos.</p>
-            {/if}
-
-            {#if projetoid > 0}
-                <fieldset class="gs-estudantes">
-                    <legend>Estudantes da turma do projeto</legend>
-                    {#if carregandoEstudantes}
-                        <p class="sys-muted" role="status" aria-busy="true">Carregando os estudantes…</p>
-                    {:else if estudantes.length === 0}
-                        <p class="sys-vazio">Nenhum estudante inscrito no curso está na turma do projeto.</p>
-                    {:else}
-                        <ul class="gs-estudantes-lista">
-                            {#each estudantes as estudante (estudante.id)}
-                                <li class="gs-estudante">
-                                    <span class="gs-estudante-nome">
-                                        <strong>{estudante.nome}</strong>
-                                        <span class="sys-muted">{estudante.email}</span>
-                                    </span>
-                                    <!-- Botões (não rádio oculto): o foco não rola o formulário ao
-                                         marcar P/A, que era o salto de tela ao clicar (§17). -->
-                                    <span class="gs-presenca" role="radiogroup" aria-label={`Presença de ${estudante.nome}`}>
-                                        <button type="button" role="radio"
-                                            aria-checked={alunos[estudante.id] === 'P'}
-                                            class="sys-btn sys-btn-outline sys-btn-xs"
-                                            class:gs-presenca-ativo={alunos[estudante.id] === 'P'}
-                                            onclick={() => (alunos = { ...alunos, [estudante.id]: 'P' })}>
-                                            P
-                                        </button>
-                                        <button type="button" role="radio"
-                                            aria-checked={alunos[estudante.id] === 'A'}
-                                            class="sys-btn sys-btn-outline sys-btn-xs"
-                                            class:gs-presenca-ativo={alunos[estudante.id] === 'A'}
-                                            onclick={() => (alunos = { ...alunos, [estudante.id]: 'A' })}>
-                                            A
-                                        </button>
-                                    </span>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => void alternarEvento(evento)}>
+                                        Remover<span class="sr-only"> {evento.name}</span>
+                                    </button>
                                 </li>
                             {/each}
                         </ul>
-                    {/if}
+                        <p class="sys-muted">
+                            Tempo limite: até {tipoSelecionado?.tempolimite ?? 0} minuto(s) depois do início do primeiro evento.
+                            {#if !dentroDoPrazo}
+                                <strong>O prazo terminou; remova eventos ou comece uma nova lista no horário permitido.</strong>
+                            {/if}
+                        </p>
+                    </fieldset>
+                {/if}
+            {/snippet}
+
+            {#snippet blocoEstudantes()}
+                <label class="sys-label" for="gs-lp-projeto">Projeto pedagógico</label>
+                <select id="gs-lp-projeto" class="sys-select" bind:value={projetoid}
+                    disabled={carregandoProjetos || projetos.length === 0}>
+                    <option value={0}>Selecione o projeto…</option>
+                    {#each projetos as projeto (projeto.id)}
+                        <option value={projeto.id}>{projeto.name} · {projeto.code}</option>
+                    {/each}
+                </select>
+                {#if selecionados.length > 0 && projetos.length === 0 && !carregandoProjetos}
+                    <p class="sys-muted">Nenhum projeto pedagógico relacionado às unidades curriculares dos eventos.</p>
+                {/if}
+
+                {#if projetoid > 0}
+                    <fieldset class="gs-estudantes">
+                        <legend>Estudantes da turma do projeto</legend>
+                        {#if carregandoEstudantes}
+                            <p class="sys-muted" role="status" aria-busy="true">Carregando os estudantes…</p>
+                        {:else if estudantes.length === 0}
+                            <p class="sys-vazio">Nenhum estudante inscrito no curso está na turma do projeto.</p>
+                        {:else}
+                            <ul class="gs-estudantes-lista">
+                                {#each estudantes as estudante (estudante.id)}
+                                    <li class="gs-estudante">
+                                        <span class="gs-estudante-nome">
+                                            <strong>{estudante.nome}</strong>
+                                            <span class="sys-muted">{estudante.email}</span>
+                                        </span>
+                                        <!-- Botões (não rádio oculto): o foco não rola o formulário ao
+                                             marcar P/A, que era o salto de tela ao clicar (§17). -->
+                                        <span class="gs-presenca" role="radiogroup" aria-label={`Presença de ${estudante.nome}`}>
+                                            <button type="button" role="radio"
+                                                aria-checked={alunos[estudante.id] === 'P'}
+                                                class="sys-btn sys-btn-outline sys-btn-xs"
+                                                class:gs-presenca-ativo={alunos[estudante.id] === 'P'}
+                                                onclick={() => (alunos = { ...alunos, [estudante.id]: 'P' })}>
+                                                P
+                                            </button>
+                                            <button type="button" role="radio"
+                                                aria-checked={alunos[estudante.id] === 'A'}
+                                                class="sys-btn sys-btn-outline sys-btn-xs"
+                                                class:gs-presenca-ativo={alunos[estudante.id] === 'A'}
+                                                onclick={() => (alunos = { ...alunos, [estudante.id]: 'A' })}>
+                                                A
+                                            </button>
+                                        </span>
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
+                    </fieldset>
+                {/if}
+
+                <label class="sys-label" for="gs-lp-responsavel">Estudante responsável pela primeira tarefa</label>
+                <select id="gs-lp-responsavel" class="sys-select" bind:value={responsavelid}
+                    disabled={estudantes.length === 0}>
+                    <option value={0}>Selecione o estudante…</option>
+                    {#each estudantes as estudante (estudante.id)}
+                        <option value={estudante.id}>{estudante.nome} · {estudante.email}</option>
+                    {/each}
+                </select>
+                <p class="sys-muted">
+                    A lista é a mesma dos estudantes marcados acima: o escolhido substitui o usuário
+                    responsável pela primeira tarefa definido no tipo.
+                </p>
+            {/snippet}
+
+            {#snippet blocoObservacoes()}
+                <label class="sys-label" for="gs-lp-observacoes">Observações do docente</label>
+                <textarea id="gs-lp-observacoes" class="sys-textarea" rows="4" bind:value={observacoes}></textarea>
+            {/snippet}
+
+            {#if ehAcesso}
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da lista
+                    </legend>
+                    {@render blocoDados()}
                 </fieldset>
+
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
+                    </legend>
+                    <p class="sys-muted">
+                        Selecione os eventos das suas unidades como docente; a lista usa o mesmo curso do Moodle.
+                    </p>
+                    {@render blocoEventos()}
+                </fieldset>
+
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Estudantes e presença
+                    </legend>
+                    {@render blocoEstudantes()}
+                </fieldset>
+
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">4</span> Observações do docente
+                    </legend>
+                    {@render blocoObservacoes()}
+                </fieldset>
+
+                <div class="gs-acesso-acoes">
+                    <button type="button" class="sys-btn sys-btn-outline" onclick={() => void reiniciar()}>
+                        Limpar
+                    </button>
+                    <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                        Enviar lista
+                    </button>
+                </div>
+            {:else}
+                {@render blocoDados()}
+                {@render blocoEventos()}
+                {@render blocoEstudantes()}
+                {@render blocoObservacoes()}
+
+                <div class="gs-rodape">
+                    <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                        Encaminhar lista
+                    </button>
+                </div>
             {/if}
-
-            <label class="sys-label" for="gs-lp-responsavel">Estudante responsável pela primeira tarefa</label>
-            <select id="gs-lp-responsavel" class="sys-select" bind:value={responsavelid}
-                disabled={estudantes.length === 0}>
-                <option value={0}>Selecione o estudante…</option>
-                {#each estudantes as estudante (estudante.id)}
-                    <option value={estudante.id}>{estudante.nome} · {estudante.email}</option>
-                {/each}
-            </select>
-            <p class="sys-muted">
-                A lista é a mesma dos estudantes marcados acima: o escolhido substitui o usuário
-                responsável pela primeira tarefa definido no tipo.
-            </p>
-
-            <label class="sys-label" for="gs-lp-observacoes">Observações do docente</label>
-            <textarea id="gs-lp-observacoes" class="sys-textarea" rows="4" bind:value={observacoes}></textarea>
-
-            <div class="gs-rodape">
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
-                    Encaminhar lista
-                </button>
-            </div>
         </form>
     {/if}
 </div>

@@ -160,8 +160,6 @@ $string['sec_gestaoservicos'] = 'Gestão de serviços';
 $string['sec_gestaoservicos_desc'] = 'Gestão de serviços acadêmicos.';
 $string['sec_gestaopedagogica'] = 'Gestão curricular';
 $string['sec_gestaopedagogica_desc'] = 'Unidades curriculares, currículo e cursos da gestão curricular.';
-$string['sec_corpodocente'] = 'Corpo docente';
-$string['sec_corpodocente_desc'] = 'Classificação dos itens avaliativos por funções cognitivas e conteúdos de aprendizagem.';
 $string['sec_relatorios'] = 'Relatório';
 $string['sec_relatorios_desc'] = 'Relatório consolidado da gestão acadêmica.';
 $string['sec_analises'] = 'Análise';
@@ -169,9 +167,8 @@ $string['sec_analises_desc'] = 'Enquetes enviadas para análise, já respondidas
 $string['analise_enquete'] = 'Análise de enquete';
 // Rótulos dos tiles da página principal: os mesmos nomes de ação das seções.
 $string['atalho_caixas'] = 'Responder enquetes';
-$string['atalho_gestaoservicos'] = 'Novos grupos e turmas';
+$string['atalho_gestaoservicos'] = 'Novos grupos, turmas e subturmas';
 $string['atalho_gestaopedagogica'] = 'Nova unidade curricular';
-$string['atalho_corpodocente'] = 'Classificador de itens avaliativos';
 $string['atalho_analises'] = 'Análise de enquete';
 $string['atalho_arquivo'] = 'Arquivo de enquetes';
 $string['atalho_relatorios'] = 'Relatório de enquetes';
@@ -180,7 +177,6 @@ $string['empty_caixas'] = 'Nenhuma caixa cadastrada.';
 $string['empty_arquivo'] = 'Nenhum item arquivado.';
 $string['empty_gestaoservicos'] = 'Nenhum serviço cadastrado.';
 $string['empty_gestaopedagogica'] = 'Nenhum item curricular cadastrado.';
-$string['empty_corpodocente'] = 'Nenhum item avaliativo classificado.';
 $string['empty_relatorios'] = 'Nenhum relatório disponível.';
 $string['empty_analises'] = 'Nenhuma enquete enviada para análise.';
 
@@ -301,6 +297,7 @@ $string['erro_publicacao_data_invalida'] = 'Informe uma data válida no slot "{$
 $string['erro_publicacao_listas_tamanho'] = 'As listas precisam ter o mesmo número de itens para o pareamento.';
 $string['erro_publicacao_usuario_invalido'] = 'Um dos usuários selecionados não existe.';
 $string['erro_publicacao_cargo_invalido'] = 'Um dos cargos selecionados não existe.';
+$string['erro_publicacao_acao_invalida'] = 'Uma das ações selecionadas não existe.';
 // Lista de presença: tipo (TLPR), motivo (MTLP), lista (LTPR), eventos e alunos.
 $string['erro_lista_presenca_tempo'] = 'Informe o tempo limite em minutos (maior que zero).';
 $string['erro_lista_presenca_eventos'] = 'Selecione ao menos um evento para a lista de presença.';

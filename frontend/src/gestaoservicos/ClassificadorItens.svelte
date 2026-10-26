@@ -1,15 +1,21 @@
 <script lang="ts">
-    import { onMount, tick } from 'svelte';
+    import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
-    import { aprisionarFoco } from '../lib/foco';
     import type { ConfigApp } from '../lib/mount';
-    import ToastStack from '../gestaoservicos/ToastStack.svelte';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
 
-    let { config }: { config: ConfigApp } = $props();
-
-    // AGENTS.md §1/§6: a seção Corpo docente tem um único atalho, o classificador.
+    /**
+     * Classificador de itens avaliativos (AGENTS.md §1).
+     *
+     * Seção própria do drawer da Gestão de serviços: o App é quem monta o
+     * cabeçalho, o corpo do drawer e o toast; aqui fica só o conteúdo.
+     */
+    let { config, aoErro, aoSucesso }: {
+        config: ConfigApp;
+        aoErro: (mensagem: string) => void;
+        aoSucesso: (mensagem: string) => void;
+    } = $props();
     interface Categoria {
         id: number;
         name: string;
@@ -58,10 +64,6 @@
 
     let podeGerir = $derived(config.podeGerir === true || config.podeGerir === '1');
 
-    let aberto = $state(false);
-    let painel = $state<HTMLElement | null>(null);
-    let gatilho: HTMLElement | null = null;
-
     let categorias = $state<Categoria[]>([]);
     let questoes = $state<Questao[]>([]);
     let detalhe = $state<Detalhe | null>(null);
@@ -81,8 +83,6 @@
     let maxFuncoes = $state(4);
     let maxConteudos = $state(4);
     let aviso = $state('');
-
-    let toasts: ReturnType<typeof ToastStack> | undefined = $state();
 
     let bancos = $derived.by(() => {
         const mapa = new Map<string, Categoria[]>();
@@ -113,7 +113,7 @@
         const r = await operationApi<{ categorias: Categoria[] }>(
             config.apiUrl, config.sesskey, 'classificador_categorias');
         if (!r.ok) {
-            toasts?.mostrar('error', r.error);
+            aoErro(r.error);
             return;
         }
         categorias = r.categorias ?? [];
@@ -123,7 +123,7 @@
         const r = await operationApi<{ funcoes: Relacao[]; max: number }>(
             config.apiUrl, config.sesskey, 'classificador_funcoes');
         if (!r.ok) {
-            toasts?.mostrar('error', r.error);
+            aoErro(r.error);
             return;
         }
         funcoes = r.funcoes ?? [];
@@ -134,7 +134,7 @@
         const r = await operationApi<{ conteudos: Relacao[]; max: number }>(
             config.apiUrl, config.sesskey, 'classificador_conteudos');
         if (!r.ok) {
-            toasts?.mostrar('error', r.error);
+            aoErro(r.error);
             return;
         }
         conteudos = r.conteudos ?? [];
@@ -161,7 +161,7 @@
             config.apiUrl, config.sesskey, 'classificador_questoes', { categoriaid: categoriaId });
         carregandoQuestoes = false;
         if (!r.ok) {
-            toasts?.mostrar('error', r.error);
+            aoErro(r.error);
             return;
         }
         questoes = r.questoes ?? [];
@@ -197,7 +197,7 @@
         ]);
         carregandoQuestao = false;
         if (!rDetalhe.ok) {
-            toasts?.mostrar('error', rDetalhe.error);
+            aoErro(rDetalhe.error);
             return;
         }
         detalhe = rDetalhe.questao;
@@ -205,7 +205,7 @@
             funcoesSelecionadas = rRelacoes.funcaoids ?? [];
             conteudosSelecionadas = rRelacoes.conteudoids ?? [];
         } else {
-            toasts?.mostrar('error', rRelacoes.error);
+            aoErro(rRelacoes.error);
         }
     }
 
@@ -251,46 +251,13 @@
             });
         salvando = false;
         if (!r.ok) {
-            toasts?.mostrar('error', r.error);
+            aoErro(r.error);
             return;
         }
         funcoesSelecionadas = r.funcaoids ?? [];
         conteudosSelecionadas = r.conteudoids ?? [];
         await recarregarQuestoes();
-        toasts?.mostrar('success', 'Relações salvas.');
-    }
-
-    async function abrir(evento: MouseEvent): Promise<void> {
-        gatilho = evento.currentTarget as HTMLElement;
-        aberto = true;
-        await tick();
-        painel?.focus();
-    }
-
-    async function fechar(): Promise<void> {
-        aberto = false;
-        detalhe = null;
-        questaoId = 0;
-        funcoesSelecionadas = [];
-        conteudosSelecionadas = [];
-        aviso = '';
-        await tick();
-        gatilho?.focus();
-    }
-
-    function aoTeclar(evento: KeyboardEvent): void {
-        // O <dialog> de confirmação tem o próprio Esc e o próprio foco.
-        if (confirmando || !aberto) {
-            return;
-        }
-        if (evento.key === 'Tab') {
-            aprisionarFoco(evento, [painel], painel);
-            return;
-        }
-        if (evento.key === 'Escape') {
-            evento.preventDefault();
-            void fechar();
-        }
+        aoSucesso('Relações salvas.');
     }
 
     function formatarPercentual(percent: number): string {
@@ -299,38 +266,7 @@
     }
 </script>
 
-<svelte:window onkeydown={aoTeclar} />
-
-<ToastStack bind:this={toasts} />
-
-<div class="gs-app">
-    <div class="sys-card-atalho gs-atalhos">
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" onclick={abrir} aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m3 17 2 2 4-4" />
-                <path d="m3 7 2 2 4-4" />
-                <path d="M13 6h8" />
-                <path d="M13 12h8" />
-                <path d="M13 18h8" />
-            </svg>
-            <span>Classificador de itens avaliativos</span>
-        </button>
-    </div>
-</div>
-
-{#if aberto}
-    <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
-    <div class="sys-drawer gs-drawer-design" role="dialog" aria-modal="true"
-        aria-labelledby="gs-classificador-titulo" tabindex="-1" bind:this={painel}>
-        <div class="sys-drawer-cabecalho">
-            <div class="sys-faixa-escura">
-                <h2 id="gs-classificador-titulo">Classificador de itens avaliativos</h2>
-                <p class="sys-muted">Relacione as questões do banco às funções cognitivas e aos conteúdos de aprendizagem.</p>
-            </div>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
-        </div>
-
-        <div class="sys-drawer-corpo gs-classificador-corpo">
+<div class="gs-classificador-corpo">
             <div class="gs-classificador-grade">
                 <div class="gs-classificador-coluna">
                     <div class="gs-classificador-campo">
@@ -582,9 +518,7 @@
                     {/if}
                 </div>
             </div>
-        </div>
-    </div>
-{/if}
+</div>
 
 <DialogoConfirmacao aberto={confirmando}
     titulo="Salvar relações"

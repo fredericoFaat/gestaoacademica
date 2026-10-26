@@ -24,6 +24,7 @@
 
 require_once(__DIR__ . '/../../config.php');
 
+use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
 use local_gestaoacademica\local\shell;
@@ -36,6 +37,9 @@ $config = [
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
     'textoVazio' => get_string('empty_' . $section, 'local_gestaoacademica'),
+    // Classificador de itens avaliativos: sem manage a tela mostra a classificação
+    // atual, sem editar as relações.
+    'podeGerir' => capabilities::can_manage(),
 ];
 if (shell::is_built('gestaoservicos')) {
     shell::require_css('gestaoservicos');

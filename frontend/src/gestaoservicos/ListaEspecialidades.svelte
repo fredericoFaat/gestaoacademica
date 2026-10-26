@@ -94,6 +94,7 @@
                         <tr>
                             <th scope="col">Nome</th>
                             <th scope="col">Código</th>
+                            <th scope="col">Sigla</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
@@ -102,6 +103,7 @@
                             <tr>
                                 <td>{quadro.name}</td>
                                 <td>{quadro.code}</td>
+                                <td>{quadro.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar({ entidade: 'quadro', item: quadro })}>
@@ -135,6 +137,7 @@
                         <tr>
                             <th scope="col">Nome</th>
                             <th scope="col">Código</th>
+                            <th scope="col">Sigla</th>
                             <th scope="col">Quadros</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -144,6 +147,7 @@
                             <tr>
                                 <td>{especialidade.name}</td>
                                 <td>{especialidade.code}</td>
+                                <td>{especialidade.sigla || SEM_DATA}</td>
                                 <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"

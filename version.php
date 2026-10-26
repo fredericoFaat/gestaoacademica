@@ -269,7 +269,68 @@ $plugin->component = 'local_gestaoacademica';
 // situação, filtros de período, anônima, taxa mínima e busca, progresso com faixa
 // semafórica na tabela e indicadores/gráfico por pergunta no detalhe (o resumo e
 // o detalhe da enquete ganharam timecreated e arquivadaem).
-$plugin->version   = 2026102655;
+// Schema: o passo 2026102656 cria as tabelas do fluxo de tarefas (enquete_tarefa,
+// enquete_etapa), o parecer e a auditoria, além dos campos de arquivamento da
+// enquete (arquivadaem, arquivadapor). Sem ele, instalações já existentes subiam
+// com o schema incompleto e a navegação quebrava com "Erro ao ler a base de dados".
+// Programação: a seção Acesso abre um formulário próprio de criação da
+// programação (agenda, modelo de horários, unidades curriculares por evento e dias
+// no calendário, com aviso de substituição quando a agenda já tem programação), no
+// padrão do Acesso do informe.
+// Relatório de publicações: KPIs (total, em andamento, arquivadas, pareceres
+// médios e tempo médio), gráficos por tipo/situação/volume mensal/tempo até o
+// arquivamento, filtros de período, texto, etapa atual e busca, progresso do
+// fluxo e tempo na etapa na tabela e métricas de tempo no detalhe (o resumo
+// ganhou arquivadaem, etapaemt, timeconcluido e as etapas do fluxo).
+// Relatório de enquetes: KPI de tempo médio no fluxo (da criação ao
+// arquivamento), fechando os indicadores no mesmo padrão dos informes e das
+// publicações, e botão Exportar CSV da lista de publicações já filtrada.
+// Relatório de listas de presença: KPIs (total, em andamento, arquivadas,
+// estudantes e eventos somados), gráficos por tipo/situação/volume mensal e
+// progresso médio, filtros de período, etapa atual, mínimos de estudantes e
+// eventos e busca, progresso do fluxo e tempo na etapa na tabela, além da
+// presença no detalhe (presentes, ausentes, ausências com motivo, taxa, donut,
+// filtro por presença, busca de estudante e CSV só dos estudantes visíveis).
+// Relatório de enquetes e de informes: exportação CSV da lista já filtrada,
+// com o mesmo recorte da tabela, e no de enquetes as colunas de progresso do
+// fluxo e tempo na etapa (o resumo das enquetes ganhou as etapas do fluxo).
+// Gestão de serviços: o passo Vínculo de "Novos setores e cargos" dá lugar a
+// Ação (nome, sigla, código automático ACAO + 4 números editável e descrição), e
+// o atalho e o título do drawer passam a "Novos setores, cargos e ações".
+// Programação: o Acesso deixa de criar uma programação nova — escolher a agenda
+// abre a Edição de programação dela com os dias e eventos já gravados, com
+// edição do evento, inclusive das unidades curriculares vinculadas.
+// Lista de presença: a seção Acesso ganha o formulário alternativo de envio
+// (dados, eventos, estudantes e observações numa tela só), no desenho do Acesso
+// do informe, sem etapas e sem receber as listas já cadastradas.
+// Quadros e especialidades: campo sigla (até 8 caracteres) no cadastro, na lista
+// e no detalhe, como nos demais itens da estrutura organizacional.
+// Relatório de programação: atalho próprio no cartão de Relatórios, com KPIs,
+// gráficos (tipo de agenda, dias por mês, eventos por dia da semana e unidades),
+// filtros de tipo/agenda/modelo/período/busca, tabela e detalhe com calendário,
+// dias/eventos, unidades e CSV.
+// Relatório de cursos: atalho próprio com KPIs (cursos, vínculo completo, PPC,
+// currículos e unidades), gráficos (tipo, cobertura do vínculo e carga horária),
+// filtros de tipo/vínculo/projeto/currículo/busca, tabela e detalhe em seções
+// (resumo, PPC, currículo, unidades com ementas/conteúdos/competências,
+// avaliações, perfil/turmas/especialidades e mapa de pré-requisitos).
+// Publicação: o slot de texto livre dá lugar ao slot de ações (`acoes`), uma
+// lista pareada por índice vinda de "Novos setores, cargos e ações", com o
+// upgrade convertendo template e slots dos modelos existentes.
+// Grupos e turmas: a seleção de grupos da turma (e de turmas da subturma) é
+// recarregada depois de salvar, sem precisar reabrir o drawer, e o atalho passa
+// a "Novos grupos, turmas e subturmas".
+// Relatório de enquetes: filtro por modelo, seleção de várias enquetes do mesmo
+// modelo e CSV em matriz (uma coluna por pergunta e uma linha por resposta).
+// Dashboard: nova seção em página cheia, com KPIs, gráficos, atalhos para os
+// relatórios (relatorio.php?modo=...), fluxos pendentes e alertas, alimentada
+// pelo endpoint único dashboard_resumo.
+// Dashboard e classificador de itens avaliativos deixam de ser seções: o painel
+// executivo vira card do Relatório, abaixo do divisor que separa os atalhos
+// dos relatórios do próprio painel, e o classificador passa a ser um fluxo do
+// drawer da Gestão de serviços (sem seção própria). As seções Dashboard e
+// Corpo docente, suas páginas, bundles e strings saem do plugin.
+$plugin->version   = 2026102670;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

@@ -15,7 +15,20 @@
     import { passosDoFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
 
-    let { config }: { config: ConfigApp } = $props();
+    /**
+     * Modo embutido: a Caixa abre a análise sem sair da página (AGENTS.md §1).
+     *
+     * Sem os atalhos (o anfitrião tem os próprios), abrindo direto em
+     * `modoInicial`/`registroInicial`; ao fechar o drawer, avisa o anfitrião por
+     * `aoFechar` em vez de devolver o foco a um botão daqui (não existe).
+     */
+    let { config, embutido = false, modoInicial = null, registroInicial = 0, aoFechar = null }: {
+        config: ConfigApp;
+        embutido?: boolean;
+        modoInicial?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | null;
+        registroInicial?: number;
+        aoFechar?: (() => void) | null;
+    } = $props();
 
     type Analise = {
         enqueteid: number;
@@ -193,8 +206,9 @@
     }
 
     /** Abre o drawer no atalho escolhido e move o foco para o painel. */
-    async function abrir(evento: MouseEvent, modoEscolhido: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca'): Promise<void> {
-        gatilho = evento.currentTarget as HTMLElement;
+    async function abrir(evento: MouseEvent | null, modoEscolhido: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca'): Promise<void> {
+        // Embutido na Caixa não há atalho daqui para receber o foco de volta.
+        gatilho = evento ? evento.currentTarget as HTMLElement : null;
         modo = modoEscolhido;
         secaoAtiva = 'analise';
         aberto = true;
@@ -206,6 +220,12 @@
     async function fechar(): Promise<void> {
         aberto = false;
         await tick();
+        // Embutido na Caixa: fechar a lista devolve a página ao anfitrião, que
+        // desmonta a análise e devolve o foco ao botão Analisar (§17).
+        if (embutido) {
+            aoFechar?.();
+            return;
+        }
         // Com o modal aberto, o foco pertence a ele (top layer).
         if (dialogoAnalise?.open) {
             dialogoAnalise.focus();
@@ -240,8 +260,8 @@
      * Botão Análise: abre o modal central com o que é preciso para analisar (descrição,
      * anexo, usuários do fluxo e a modalidade) e as ações de parecer/conclusão.
      */
-    async function abrirAnalise(evento: MouseEvent, item: Analise): Promise<void> {
-        modalGatilho = evento.currentTarget as HTMLElement;
+    async function abrirAnalise(evento: MouseEvent | null, item: Analise): Promise<void> {
+        modalGatilho = evento ? evento.currentTarget as HTMLElement : null;
         carregandoHistorico = true;
         resultado = null;
         historico = null;
@@ -384,11 +404,24 @@
         return 'Aberta';
     }
 
-    onMount(carregar);
+    onMount(async () => {
+        await carregar();
+        // Embutido na Caixa: abre o drawer no modo pedido e, em seguida, o modal
+        // de análise do registro clicado, sem passar pelos atalhos da seção.
+        if (!embutido || !modoInicial) {
+            return;
+        }
+        await abrir(null, modoInicial);
+        const item = enquetes.find((registro) => registro.enqueteid === registroInicial);
+        if (item) {
+            await abrirAnalise(null, item);
+        }
+    });
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
 
+{#if !embutido}
 <div class="gs-app">
     <div class="sys-card-atalho gs-atalhos">
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
@@ -422,6 +455,7 @@
         </button>
     </div>
 </div>
+{/if}
 
 {#if aberto}
     <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
