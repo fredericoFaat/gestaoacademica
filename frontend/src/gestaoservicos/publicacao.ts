@@ -1,0 +1,158 @@
+/**
+ * Regras compartilhadas do preenchimento de publicação.
+ *
+ * O formulário de envio da publicação (`PublicacaoForm`) e a seção **Acesso**
+ * (`AcessoPublicacao`) montam o mesmo contrato de `publicacao_salvar`: um valor
+ * por token do modelo, com as listas (usuários, cargos e unidades) pareadas por
+ * linha. A prévia precisa renderizar exatamente como o servidor
+ * (`publicacoes::renderizar()`), por isso a regra vive aqui e não é copiada em
+ * cada tela.
+ */
+import type { ModeloPublicacao, Opcao, SlotPublicacao } from './types';
+
+/** Uma linha da publicação: um id por slot de lista. */
+export type LinhaPublicacao = Record<string, number>;
+
+/** Texto e data por token (vazio quando o token é de lista). */
+export type TextosPublicacao = Record<string, string>;
+
+/** Opções carregadas do Moodle, por tipo de slot de lista. */
+export interface OpcoesPublicacao {
+    usuarios: Opcao[];
+    cargos: Opcao[];
+    unidades: Opcao[];
+}
+
+/** Slot cujo preenchimento é uma lista pareada por linha (não texto/data). */
+export function ehSlotLista(slot: SlotPublicacao): boolean {
+    return slot.tipo === 'usuarios' || slot.tipo === 'cargos' || slot.tipo === 'unidades';
+}
+
+/** Opções do select conforme o tipo do slot. */
+export function opcoesDaLista(slot: SlotPublicacao, opcoes: OpcoesPublicacao): Opcao[] {
+    if (slot.tipo === 'usuarios') return opcoes.usuarios;
+    if (slot.tipo === 'cargos') return opcoes.cargos;
+    return opcoes.unidades;
+}
+
+/** Uma linha vazia: um id por slot de lista, ainda sem escolha (0). */
+export function linhaVazia(slots: SlotPublicacao[]): LinhaPublicacao {
+    const linha: LinhaPublicacao = {};
+    for (const slot of slots) {
+        linha[slot.token] = 0;
+    }
+    return linha;
+}
+
+/**
+ * Preenchimento inicial do modelo escolhido: uma chave para cada token (o
+ * template nunca recebe `undefined`) e uma linha em branco quando há listas.
+ */
+export function preenchimentoInicial(modelo: ModeloPublicacao | null): {
+    textos: TextosPublicacao;
+    linhas: LinhaPublicacao[];
+} {
+    const slots = modelo?.slots ?? [];
+    const textos: TextosPublicacao = {};
+    for (const slot of slots) {
+        textos[slot.token] = '';
+    }
+    const listas = slots.filter((slot) => ehSlotLista(slot));
+    return { textos, linhas: listas.length > 0 ? [linhaVazia(listas)] : [] };
+}
+
+/** Nome exibido de um usuário, cargo ou unidade escolhido na linha. */
+export function nomeDaOpcao(slot: SlotPublicacao, id: number, opcoes: OpcoesPublicacao): string {
+    const opcao = opcoesDaLista(slot, opcoes).find((item) => item.id === id);
+    return opcao ? opcao.nome.split(' · ')[0] : '';
+}
+
+/** Converte a data do input (aaaa-mm-dd) para dd/mm/aaaa, como no servidor. */
+export function dataCurtaDoInput(valor: string): string {
+    const partes = valor.split('-');
+    return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : valor;
+}
+
+/** Mensagem do primeiro problema do preenchimento; vazio quando está completo. */
+export function validarPreenchimento(
+    modelo: ModeloPublicacao | null,
+    textos: TextosPublicacao,
+    linhas: LinhaPublicacao[],
+): string {
+    if (!modelo) {
+        return 'Selecione o modelo da publicação.';
+    }
+    const slots = modelo.slots;
+    const listas = slots.filter((slot) => ehSlotLista(slot));
+    if (listas.length > 0 && linhas.length === 0) {
+        return 'Adicione ao menos uma linha para publicar.';
+    }
+    if (listas.some((slot) => linhas.some((linha) => !linha[slot.token]))) {
+        return 'Escolha uma opção em todos os campos de cada linha.';
+    }
+    for (const slot of slots.filter((item) => !ehSlotLista(item))) {
+        if (!(textos[slot.token] ?? '').trim()) {
+            return `Preencha o campo “${slot.token}”.`;
+        }
+    }
+    return '';
+}
+
+/**
+ * Prévia do texto, com a mesma regra do servidor: uma frase por linha, com os
+ * valores daquela linha, e texto/data repetidos em todas as frases.
+ */
+export function previaDoTexto(
+    modelo: ModeloPublicacao | null,
+    textos: TextosPublicacao,
+    linhas: LinhaPublicacao[],
+    opcoes: OpcoesPublicacao,
+): { texto: string; erro: string } {
+    if (!modelo || modelo.slots.length === 0) {
+        return { texto: '', erro: '' };
+    }
+    const listas = modelo.slots.filter((slot) => ehSlotLista(slot));
+    if (listas.length > 0 && linhas.length === 0) {
+        return { texto: '', erro: 'Adicione ao menos uma linha para ver a prévia.' };
+    }
+    if (listas.some((slot) => linhas.some((linha) => !linha[slot.token]))) {
+        return { texto: '', erro: 'Escolha as opções de todas as linhas para ver a prévia.' };
+    }
+    const nomes: Record<string, string[]> = {};
+    for (const slot of listas) {
+        nomes[slot.token] = linhas.map((linha) => nomeDaOpcao(slot, linha[slot.token] ?? 0, opcoes));
+    }
+    const datas = new Set(modelo.slots.filter((slot) => slot.tipo === 'data').map((slot) => slot.token));
+    for (const slot of modelo.slots.filter((item) => !ehSlotLista(item))) {
+        if (!(textos[slot.token] ?? '').trim()) {
+            return { texto: '', erro: `Preencha “${slot.token}” para ver a prévia.` };
+        }
+    }
+    const total = linhas.length > 0 ? linhas.length : 1;
+    const frases: string[] = [];
+    for (let indice = 0; indice < total; indice++) {
+        frases.push(modelo.template.replace(/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g, (_achado, token: string) => {
+            if (nomes[token]) {
+                return nomes[token][indice] ?? '';
+            }
+            const bruto = (textos[token] ?? '').trim();
+            return datas.has(token) ? dataCurtaDoInput(bruto) : bruto;
+        }));
+    }
+    return { texto: frases.join(', ').trim(), erro: '' };
+}
+
+/** Valores por token, no formato que o servidor normaliza e renderiza. */
+export function valoresDoPayload(
+    slots: SlotPublicacao[],
+    textos: TextosPublicacao,
+    linhas: LinhaPublicacao[],
+): Record<string, string | number[]> {
+    const valores: Record<string, string | number[]> = {};
+    for (const slot of slots) {
+        valores[slot.token] = ehSlotLista(slot)
+            ? linhas.map((linha) => linha[slot.token] ?? 0)
+            : (textos[slot.token] ?? '').trim();
+    }
+    return valores;
+}

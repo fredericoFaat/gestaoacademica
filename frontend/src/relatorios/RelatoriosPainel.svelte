@@ -61,6 +61,10 @@
         modelo: string;
         datainicio: number;
         datafim: number;
+        /** Data de criação: base dos KPIs e do volume mensal de respostas. */
+        timecreated: number;
+        /** Data do arquivamento (0 enquanto o fluxo não termina). */
+        arquivadaem: number;
         arquivada: boolean;
         enviados: number;
         respondidos: number;
@@ -102,6 +106,8 @@
             modelo: string;
             datainicio: number;
             datafim: number;
+            timecreated: number;
+            arquivadaem: number;
             arquivada: boolean;
         };
         estatisticas: { enviados: number; respondidos: number; pendentes: number; taxa: number };
@@ -262,6 +268,12 @@
     let filtroAnexo = $state<'todos' | 'com' | 'sem'>('todos');
     let filtroEtapa = $state('todas');
     let buscaInforme = $state('');
+    /** Filtros próprios do relatório de enquetes: janela, anônima, taxa e busca. */
+    let filtroEnqueteInicio = $state('');
+    let filtroEnqueteFim = $state('');
+    let filtroAnonima = $state<'todas' | 'sim' | 'nao'>('todas');
+    let filtroTaxaMin = $state(0);
+    let buscaEnquete = $state('');
     /** Atalho que abriu o drawer: cada modalidade tem o seu relatório. */
     let modo = $state<Modo>('enquete');
 
@@ -395,7 +407,41 @@
         return true;
     }
 
-    let filtradasEnquetes = $derived(resumo.filter(passaNosFiltros));
+    /** Filtros do relatório de enquetes: janela, anônima, taxa mínima e busca. */
+    function passaFiltrosEnquete(enquete: ResumoEnquete): boolean {
+        if (!passaNosFiltros(enquete)) {
+            return false;
+        }
+        // O período filtra pela janela da enquete (datainicio); enquete sem janela
+        // não entra quando o filtro está preenchido.
+        const inicio = inicioDoDia(filtroEnqueteInicio);
+        const fim = fimDoDia(filtroEnqueteFim);
+        if (inicio !== null && (!enquete.datainicio || enquete.datainicio < inicio)) {
+            return false;
+        }
+        if (fim !== null && (!enquete.datainicio || enquete.datainicio > fim)) {
+            return false;
+        }
+        if (filtroAnonima === 'sim' && !enquete.anonima) {
+            return false;
+        }
+        if (filtroAnonima === 'nao' && enquete.anonima) {
+            return false;
+        }
+        if (filtroTaxaMin > 0 && enquete.taxa < filtroTaxaMin) {
+            return false;
+        }
+        const termo = buscaEnquete.trim().toLowerCase();
+        if (termo) {
+            const alvo = [enquete.name, enquete.code, enquete.modelo, enquete.tipo].join(' ').toLowerCase();
+            if (!alvo.includes(termo)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    let filtradasEnquetes = $derived(resumo.filter(passaFiltrosEnquete));
     let filtradasInformes = $derived(informes.filter(passaFiltrosInforme));
     let filtradasListas = $derived(listas.filter(passaNosFiltros));
     let filtradasPublicacoes = $derived(publicacoes.filter(passaNosFiltros));
@@ -525,6 +571,104 @@
             .map(([rotulo, dados]) => ({ rotulo, valor: Math.round(dados.soma / dados.total) }))
             .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
     });
+
+    /** Indicadores do relatório de enquetes, sempre sobre a lista filtrada. */
+    let kpisEnquete = $derived.by(() => {
+        const lista = filtradasEnquetes;
+        const arquivadas = lista.filter((enquete) => enquete.arquivada).length;
+        const respondidos = lista.reduce((soma, enquete) => soma + enquete.respondidos, 0);
+        const enviados = lista.reduce((soma, enquete) => soma + enquete.enviados, 0);
+        return {
+            total: lista.length,
+            andamento: lista.length - arquivadas,
+            arquivadas,
+            // Taxa média: média simples das enquetes, como no KPI do informe.
+            taxaMedia: lista.length
+                ? Math.round(lista.reduce((soma, enquete) => soma + enquete.taxa, 0) / lista.length)
+                : 0,
+            // Taxa consolidada: todas as respostas sobre todos os encaminhamentos.
+            taxaGeral: enviados ? Math.round((respondidos / enviados) * 100) : 0,
+            respondidos,
+            enviados,
+        };
+    });
+
+    /** Taxa de resposta de cada enquete, da maior para a menor (até oito no gráfico). */
+    let taxaPorEnquete = $derived.by(() => [...filtradasEnquetes]
+        .sort((a, b) => b.taxa - a.taxa || a.name.localeCompare(b.name, 'pt-BR'))
+        .slice(0, 8)
+        .map((enquete) => ({ rotulo: enquete.name, valor: enquete.taxa })));
+
+    let fatiasTipoEnquete = $derived.by((): FatiaGrafico[] => {
+        const mapa = new Map<string, number>();
+        for (const enquete of filtradasEnquetes) {
+            const rotulo = enquete.tipo || 'Sem tipo';
+            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+        }
+        return [...mapa.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
+    });
+
+    let fatiasSituacaoEnquete = $derived.by((): FatiaGrafico[] => [
+        { rotulo: 'Em andamento', total: kpisEnquete.andamento, cor: PALETA_GRAFICO[0] },
+        { rotulo: 'Arquivadas', total: kpisEnquete.arquivadas, cor: PALETA_GRAFICO[1] },
+    ].filter((fatia) => fatia.total > 0));
+
+    /** Respostas recebidas nos seis últimos meses, nas enquetes do filtro. */
+    let volumeRespostas = $derived.by(() => {
+        const ids = new Set(filtradasEnquetes.map((enquete) => enquete.id));
+        const hoje = new Date();
+        const meses: { rotulo: string; total: number }[] = [];
+        for (let deslocamento = 5; deslocamento >= 0; deslocamento--) {
+            const referencia = new Date(hoje.getFullYear(), hoje.getMonth() - deslocamento, 1);
+            const inicio = Math.floor(referencia.getTime() / 1000);
+            const seguinte = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 1);
+            const fim = Math.floor(seguinte.getTime() / 1000);
+            meses.push({
+                rotulo: MESES_CURTOS[referencia.getMonth()],
+                total: respostas.filter((resposta) => ids.has(resposta.enquete.id)
+                    && resposta.timecreated >= inicio && resposta.timecreated < fim).length,
+            });
+        }
+        return meses;
+    });
+    let maiorVolumeRespostas = $derived(Math.max(1, ...volumeRespostas.map((mes) => mes.total)));
+
+    /** Filtros da enquete que mudam a mensagem de lista vazia. */
+    let filtrosEnqueteAtivos = $derived(
+        filtro !== 'todas' || filtroTipo !== 'todos' || filtroEnqueteInicio !== '' || filtroEnqueteFim !== ''
+            || filtroAnonima !== 'todas' || filtroTaxaMin > 0 || buscaEnquete.trim() !== '',
+    );
+
+    let textoVazioEnquetes = $derived(
+        filtrosEnqueteAtivos
+            ? 'Nenhuma enquete com os filtros selecionados.'
+            : filtro === 'arquivadas'
+              ? 'Nenhuma enquete arquivada.'
+              : filtro === 'ativas'
+                ? 'Nenhuma enquete em andamento.'
+                : 'Nenhuma enquete cadastrada.',
+    );
+
+    /** Faixa semafórica da taxa de resposta (verde ≥70%, amarelo 40–69%, vermelho <40%). */
+    function classeTaxa(taxa: number): string {
+        if (taxa >= 70) {
+            return 'gs-taxa-alta';
+        }
+        return taxa >= 40 ? 'gs-taxa-media' : 'gs-taxa-baixa';
+    }
+
+    /** Faixas da distribuição de uma pergunta, para o donut do detalhe. */
+    function fatiasDaPergunta(pergunta: PerguntaResultado): FatiaGrafico[] {
+        return pergunta.distribuicao
+            .filter((item) => item.total > 0)
+            .map((item, indice) => ({
+                rotulo: item.rotulo,
+                total: item.total,
+                cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length],
+            }));
+    }
 
     /** Métricas de tempo do fluxo do informe aberto no detalhe. */
     let metricasInforme = $derived.by(() => {
@@ -1320,7 +1464,7 @@
 
             <div class="gs-conteudo gs-relatorio">
                 {#if secaoAtiva === 'relatorios'}
-                    <div class="gs-barra" class:gs-barra-ampla={modo === 'informe'}>
+                    <div class="gs-barra" class:gs-barra-ampla={modo === 'informe' || modo === 'enquete'}>
                         <label class="gs-filtro">
                             <span>Tipo</span>
                             <select class="sys-select sys-select-sm" bind:value={filtroTipo}>
@@ -1338,6 +1482,39 @@
                                 <option value="arquivadas">Arquivadas</option>
                             </select>
                         </label>
+                        {#if modo === 'enquete'}
+                            <label class="gs-filtro">
+                                <span>Período</span>
+                                <span class="gs-barra-datas">
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Iniciadas a partir de"
+                                        bind:value={filtroEnqueteInicio} />
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Iniciadas até"
+                                        bind:value={filtroEnqueteFim} />
+                                </span>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Anônima</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroAnonima}>
+                                    <option value="todas">Todas</option>
+                                    <option value="sim">Sim</option>
+                                    <option value="nao">Não</option>
+                                </select>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Taxa mínima</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroTaxaMin}>
+                                    <option value={0}>Qualquer</option>
+                                    <option value={25}>≥ 25%</option>
+                                    <option value={50}>≥ 50%</option>
+                                    <option value={75}>≥ 75%</option>
+                                </select>
+                            </label>
+                            <label class="gs-filtro gs-filtro-busca">
+                                <span>Buscar</span>
+                                <input type="search" class="sys-input sys-input-sm"
+                                    placeholder="Nome, código ou modelo" bind:value={buscaEnquete} />
+                            </label>
+                        {/if}
                         {#if modo === 'informe'}
                             <label class="gs-filtro">
                                 <span>Período</span>
@@ -1375,6 +1552,152 @@
 
                     {#if erro}
                         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+                    {/if}
+
+                    {#if modo === 'enquete'}
+                        <section class="gs-kpis" aria-label="Indicadores das enquetes">
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Total de enquetes</p>
+                                    <p class="gs-kpi-valor">{kpisEnquete.total}</p>
+                                    <p class="sys-muted gs-kpi-nota">{kpisEnquete.andamento} em andamento</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Em andamento</p>
+                                    <p class="gs-kpi-valor">{kpisEnquete.andamento}</p>
+                                    <p class="sys-muted gs-kpi-nota">Fora do arquivamento</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Arquivadas</p>
+                                    <p class="gs-kpi-valor">{kpisEnquete.arquivadas}</p>
+                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Taxa média de resposta</p>
+                                    <p class="gs-kpi-valor {classeTaxa(kpisEnquete.taxaMedia)}">
+                                        {kpisEnquete.taxaMedia}%
+                                    </p>
+                                    <p class="sys-muted gs-kpi-nota">Consolidada: {kpisEnquete.taxaGeral}%</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Respostas totais</p>
+                                    <p class="gs-kpi-valor">{kpisEnquete.respondidos}</p>
+                                    <p class="sys-muted gs-kpi-nota">de {kpisEnquete.enviados} encaminhamentos</p>
+                                </div>
+                            </article>
+                        </section>
+
+                        <div class="gs-graficos">
+                            <section class="sys-card gs-grafico" aria-label="Taxa de resposta por enquete">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Taxa de resposta por enquete</h3>
+                                    {#if taxaPorEnquete.length}
+                                        <ul class="gs-barras">
+                                            {#each taxaPorEnquete as enquete (enquete.rotulo)}
+                                                <li>
+                                                    <span class="gs-barra-rotulo">{enquete.rotulo}</span>
+                                                    <span class="gs-barra-trilho" aria-hidden="true">
+                                                        <span class="gs-barra-preenchida {classeTaxa(enquete.valor)}"
+                                                            style:width={`${Math.min(100, enquete.valor)}%`}></span>
+                                                    </span>
+                                                    <span class="gs-barra-total {classeTaxa(enquete.valor)}">
+                                                        {enquete.valor}%
+                                                    </span>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                        <p class="sys-muted gs-grafico-nota">
+                                            Até oito enquetes, da maior para a menor taxa.
+                                        </p>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma enquete no filtro atual.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Enquetes por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Enquetes por tipo</h3>
+                                    {#if fatiasTipoEnquete.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasTipoEnquete)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisEnquete.total}</strong>
+                                                    <span class="sys-muted">enquetes</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasTipoEnquete as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma enquete no filtro atual.</p>
+                                    {/if}
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Volume de respostas nos últimos seis meses">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Volume de respostas</h3>
+                                    <ul class="gs-colunas">
+                                        {#each volumeRespostas as mes (mes.rotulo)}
+                                            <li>
+                                                <span class="gs-coluna-trilho">
+                                                    <span class="gs-coluna"
+                                                        style:height={`${Math.round((mes.total / maiorVolumeRespostas) * 100)}%`}></span>
+                                                </span>
+                                                <span class="gs-coluna-total">{mes.total}</span>
+                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
+                                            </li>
+                                        {/each}
+                                    </ul>
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Distribuição das enquetes por situação">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Andamento × arquivadas</h3>
+                                    {#if fatiasSituacaoEnquete.length}
+                                        <div class="gs-donut-area">
+                                            <div class="gs-donut" style:background={gradiente(fatiasSituacaoEnquete)}>
+                                                <span class="gs-donut-centro">
+                                                    <strong>{kpisEnquete.total}</strong>
+                                                    <span class="sys-muted">enquetes</span>
+                                                </span>
+                                            </div>
+                                            <ul class="gs-legenda">
+                                                {#each fatiasSituacaoEnquete as fatia (fatia.rotulo)}
+                                                    <li>
+                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                            aria-hidden="true"></span>
+                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                        <span class="gs-legenda-total">{fatia.total}</span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        </div>
+                                    {:else}
+                                        <p class="sys-muted">Nenhuma enquete no filtro atual.</p>
+                                    {/if}
+                                </div>
+                            </section>
+                        </div>
                     {/if}
 
                     {#if modo === 'informe'}
@@ -1515,7 +1838,7 @@
 
                     {#if modo === 'enquete'}
                         {#if !filtradasEnquetes.length}
-                            <p class="sys-vazio">{textoVazio}</p>
+                            <p class="sys-vazio">{textoVazioEnquetes}</p>
                         {:else}
                             <div class="gs-relatorio-tabela">
                                 <table class="sys-table">
@@ -1523,11 +1846,12 @@
                                         <tr>
                                             <th scope="col">Enquete</th>
                                             <th scope="col">Período</th>
-                                            <th scope="col">Situação</th>
+                                            <th scope="col">Progresso</th>
                                             <th scope="col" class="gs-numero">Enviados</th>
                                             <th scope="col" class="gs-numero">Respondidos</th>
                                             <th scope="col" class="gs-numero">Pendentes</th>
                                             <th scope="col" class="gs-numero">Taxa</th>
+                                            <th scope="col">Situação</th>
                                             <th scope="col"><span class="gs-oculto">Ações</span></th>
                                         </tr>
                                     </thead>
@@ -1549,6 +1873,27 @@
                                                     {:else}
                                                         <span class="sys-muted">Sem janela</span>
                                                     {/if}
+                                                    <div class="gs-relatorio-meta">
+                                                        <span>Criada em {dataCurta(enquete.timecreated)}</span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <div class="gs-progresso">
+                                                        <div class="gs-progresso-topo">
+                                                            <span>{enquete.respondidos} de {enquete.enviados}</span>
+                                                            <span class={classeTaxa(enquete.taxa)}>{enquete.taxa}%</span>
+                                                        </div>
+                                                        <span class="gs-barra-trilho" aria-hidden="true">
+                                                            <span class="gs-barra-preenchida {classeTaxa(enquete.taxa)}"
+                                                                style:width={`${Math.min(100, enquete.taxa)}%`}></span>
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td class="gs-numero">{enquete.enviados}</td>
+                                                <td class="gs-numero">{enquete.respondidos}</td>
+                                                <td class="gs-numero">{enquete.pendentes}</td>
+                                                <td class="gs-numero">
+                                                    <span class={classeTaxa(enquete.taxa)}>{enquete.taxa}%</span>
                                                 </td>
                                                 <td>
                                                     <span class={enquete.arquivada
@@ -1557,10 +1902,6 @@
                                                         {enquete.arquivada ? 'Arquivada' : 'Em andamento'}
                                                     </span>
                                                 </td>
-                                                <td class="gs-numero">{enquete.enviados}</td>
-                                                <td class="gs-numero">{enquete.respondidos}</td>
-                                                <td class="gs-numero">{enquete.pendentes}</td>
-                                                <td class="gs-numero">{enquete.taxa}%</td>
                                                 <td>
                                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                                         aria-haspopup="dialog"
@@ -2266,24 +2607,49 @@
                                 </button>
                             </div>
 
-                            <dl class="gs-estatisticas">
-                                <div>
-                                    <dt>Encaminhados</dt>
-                                    <dd>{relatorio.estatisticas.enviados}</dd>
-                                </div>
-                                <div>
-                                    <dt>Respondidos</dt>
-                                    <dd>{relatorio.estatisticas.respondidos}</dd>
-                                </div>
-                                <div>
-                                    <dt>Pendentes</dt>
-                                    <dd>{relatorio.estatisticas.pendentes}</dd>
-                                </div>
-                                <div>
-                                    <dt>Taxa de resposta</dt>
-                                    <dd>{relatorio.estatisticas.taxa}%</dd>
-                                </div>
-                            </dl>
+                            <p class="sys-muted gs-detalhe-enquete">
+                                Criada em {data(relatorio.enquete.timecreated)}
+                                {#if relatorio.enquete.datainicio || relatorio.enquete.datafim}
+                                    · Janela {dataCurta(relatorio.enquete.datainicio)} a
+                                    {dataCurta(relatorio.enquete.datafim)}
+                                {/if}
+                                {#if relatorio.enquete.arquivadaem}
+                                    · Arquivada em {data(relatorio.enquete.arquivadaem)}
+                                {/if}
+                            </p>
+
+                            <section class="gs-kpis gs-kpis-enquete" aria-label="Indicadores da enquete">
+                                <article class="sys-card">
+                                    <div class="sys-card-body">
+                                        <p class="gs-kpi-rotulo">Encaminhados</p>
+                                        <p class="gs-kpi-valor">{relatorio.estatisticas.enviados}</p>
+                                        <p class="sys-muted gs-kpi-nota">Destinatários dos grupos</p>
+                                    </div>
+                                </article>
+                                <article class="sys-card">
+                                    <div class="sys-card-body">
+                                        <p class="gs-kpi-rotulo">Respondidos</p>
+                                        <p class="gs-kpi-valor">{relatorio.estatisticas.respondidos}</p>
+                                        <p class="sys-muted gs-kpi-nota">Respostas registradas</p>
+                                    </div>
+                                </article>
+                                <article class="sys-card">
+                                    <div class="sys-card-body">
+                                        <p class="gs-kpi-rotulo">Pendentes</p>
+                                        <p class="gs-kpi-valor">{relatorio.estatisticas.pendentes}</p>
+                                        <p class="sys-muted gs-kpi-nota">Ainda não responderam</p>
+                                    </div>
+                                </article>
+                                <article class="sys-card">
+                                    <div class="sys-card-body">
+                                        <p class="gs-kpi-rotulo">Taxa de resposta</p>
+                                        <p class="gs-kpi-valor {classeTaxa(relatorio.estatisticas.taxa)}">
+                                            {relatorio.estatisticas.taxa}%
+                                        </p>
+                                        <p class="sys-muted gs-kpi-nota">Respondidos ÷ encaminhados</p>
+                                    </div>
+                                </article>
+                            </section>
 
                             <section class="gs-bloco">
                                 <h4>Pareceres</h4>
@@ -2357,6 +2723,33 @@
                                                 {:else}
                                                     <p class="sys-muted">Sem respostas para esta pergunta.</p>
                                                 {/if}
+                                            {:else if pergunta.tipo === 'alternativas5' || pergunta.tipo === 'likert5'}
+                                                {#if fatiasDaPergunta(pergunta).length}
+                                                    <div class="gs-donut-area gs-donut-pergunta">
+                                                        <div class="gs-donut"
+                                                            style:background={gradiente(fatiasDaPergunta(pergunta))}>
+                                                            <span class="gs-donut-centro">
+                                                                <strong>{pergunta.total}</strong>
+                                                                <span class="sys-muted">respostas</span>
+                                                            </span>
+                                                        </div>
+                                                        <ul class="gs-legenda">
+                                                            {#each fatiasDaPergunta(pergunta) as fatia (fatia.rotulo)}
+                                                                <li>
+                                                                    <span class="gs-legenda-cor" style:background={fatia.cor}
+                                                                        aria-hidden="true"></span>
+                                                                    <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
+                                                                    <span class="gs-legenda-total">
+                                                                        {fatia.total}
+                                                                        ({percentual(fatia.total, pergunta.total)})
+                                                                    </span>
+                                                                </li>
+                                                            {/each}
+                                                        </ul>
+                                                    </div>
+                                                {:else}
+                                                    <p class="sys-muted">Sem respostas para esta pergunta.</p>
+                                                {/if}
                                             {:else}
                                                 <ul class="gs-barras">
                                                     {#each pergunta.distribuicao as item, indice (indice)}
@@ -2376,6 +2769,9 @@
                                                         </li>
                                                     {/each}
                                                 </ul>
+                                                <p class="sys-muted gs-grafico-nota">
+                                                    Distribuição dos valores respondidos.
+                                                </p>
                                             {/if}
                                         </article>
                                     {/each}
@@ -2662,6 +3058,49 @@
         font-size: 0.72rem;
         font-weight: 600;
         color: var(--sys-texto);
+    }
+
+    /* Faixa semafórica da taxa de resposta: verde, amarelo e vermelho do tema. */
+    .gs-taxa-alta {
+        color: var(--color-success);
+        font-weight: 650;
+    }
+
+    .gs-taxa-media {
+        color: var(--color-warning);
+        font-weight: 650;
+    }
+
+    .gs-taxa-baixa {
+        color: var(--color-error);
+        font-weight: 650;
+    }
+
+    /* A mesma faixa colore o preenchimento da barra de progresso. */
+    .gs-barra-preenchida.gs-taxa-alta {
+        background: var(--color-success);
+    }
+
+    .gs-barra-preenchida.gs-taxa-media {
+        background: var(--color-warning);
+    }
+
+    .gs-barra-preenchida.gs-taxa-baixa {
+        background: var(--color-error);
+    }
+
+    .gs-detalhe-enquete {
+        margin: 0 0 0.75rem;
+        font-size: 0.82rem;
+    }
+
+    /* Indicadores dentro do drawer: cards um pouco mais compactos. */
+    .gs-kpis-enquete .gs-kpi-valor {
+        font-size: 1.35rem;
+    }
+
+    .gs-donut-pergunta {
+        margin-top: 0.5rem;
     }
 
     .gs-anexo-selo {

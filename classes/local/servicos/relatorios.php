@@ -128,7 +128,7 @@ class relatorios {
         }
 
         $sql = "SELECT e.id, e.name, e.code, e.anonima, e.groupids, e.datainicio, e.datafim, e.arquivadaem,
-                       t.name AS tiponame, m.name AS modeloname
+                       e.timecreated, t.name AS tiponame, m.name AS modeloname
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_enquete_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid
@@ -162,6 +162,9 @@ class relatorios {
                 'modelo' => $enquete->modeloname,
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
+                // Datas usadas pelos filtros de período e pelos gráficos por mês.
+                'timecreated' => (int) $enquete->timecreated,
+                'arquivadaem' => (int) $enquete->arquivadaem,
                 'arquivada' => (int) $enquete->arquivadaem > 0,
                 'enviados' => $enviados,
                 'respondidos' => $totalrespostas,
@@ -402,7 +405,7 @@ class relatorios {
         global $DB;
 
         $sql = "SELECT e.id, e.name, e.code, e.anonima, e.groupids, e.datainicio, e.datafim, e.arquivadaem,
-                       t.name AS tiponame, m.name AS modeloname, m.perguntas
+                       e.timecreated, t.name AS tiponame, m.name AS modeloname, m.perguntas
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_enquete_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid
@@ -507,6 +510,8 @@ class relatorios {
                 'modelo' => $enquete->modeloname,
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
+                'timecreated' => (int) $enquete->timecreated,
+                'arquivadaem' => (int) $enquete->arquivadaem,
                 'arquivada' => (int) $enquete->arquivadaem > 0,
             ],
             'estatisticas' => [

@@ -32,7 +32,7 @@ class menu {
     public const SECTION_ARQUIVO = 'arquivo';
     /** Seção Gestão de serviços. */
     public const SECTION_GESTAOSERVICOS = 'gestaoservicos';
-    /** Seção Gestão pedagógica: unidades, currículo e cursos. */
+    /** Seção Gestão curricular: unidades, currículo e cursos. */
     public const SECTION_GESTAOPEDAGOGICA = 'gestaopedagogica';
     /** Seção Corpo docente: classificador de itens avaliativos. */
     public const SECTION_CORPODOCENTE = 'corpodocente';
@@ -44,15 +44,16 @@ class menu {
     /**
      * Nome do arquivo de página quando difere da chave da seção.
      *
-     * As seções `analises` e `relatorios` mantêm a chave interna (strings,
-     * bundle e configuração) e expõem as páginas `analise.php` e
-     * `relatorio.php` na URL.
+     * As seções `analises`, `relatorios` e `gestaopedagogica` mantêm a chave
+     * interna (strings, bundle e configuração) e expõem as páginas
+     * `analise.php`, `relatorio.php` e `gestaocuricular.php` na URL.
      *
      * @var array<string, string>
      */
     private const PAGE_SLUGS = [
         self::SECTION_ANALISES => 'analise',
         self::SECTION_RELATORIOS => 'relatorio',
+        self::SECTION_GESTAOPEDAGOGICA => 'gestaocuricular',
     ];
 
     /**

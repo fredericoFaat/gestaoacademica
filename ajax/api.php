@@ -224,7 +224,7 @@ $operacoes = [
     'unidade_proximo_codigo' => capabilities::VIEW,
     'unidade_salvar' => capabilities::MANAGE,
     'unidade_excluir' => capabilities::MANAGE,
-    // Importação do documento de unidade curricular (tela Arquivo da Gestão pedagógica).
+    // Importação do documento de unidade curricular (tela Arquivo da Gestão curricular).
     'unidade_arquivo_importar' => capabilities::MANAGE,
     'curriculo_listar' => capabilities::VIEW,
     'curriculo_proximo_codigo' => capabilities::VIEW,

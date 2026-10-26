@@ -3,6 +3,15 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { ModeloPublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
+    import {
+        ehSlotLista,
+        linhaVazia,
+        opcoesDaLista,
+        preenchimentoInicial,
+        previaDoTexto,
+        validarPreenchimento,
+        valoresDoPayload as valoresDoPayloadEm,
+    } from './publicacao';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
 
     let { config, aoSalvo }: {
@@ -34,46 +43,32 @@
         modelo ? (tipos.find((tipo) => tipo.id === modelo?.tipoid) ?? null) : null,
     );
 
-    /** Slot cujo preenchimento é uma lista pareada por linha. */
+    /** Slot cujo preenchimento é uma lista pareada por linha (regra em publicacao.ts). */
     function ehLista(slot: SlotPublicacao): boolean {
-        return slot.tipo === 'usuarios' || slot.tipo === 'cargos' || slot.tipo === 'unidades';
+        return ehSlotLista(slot);
     }
+
+    /** Opções carregadas, na forma que os utilitários de publicação esperam. */
+    let opcoesDasListas = $derived({ usuarios, cargos, unidades });
 
     /** Opções do select conforme o tipo do slot. */
     function opcoesDoSlot(slot: SlotPublicacao): Opcao[] {
-        if (slot.tipo === 'usuarios') return usuarios;
-        if (slot.tipo === 'cargos') return cargos;
-        return unidades;
+        return opcoesDaLista(slot, opcoesDasListas);
     }
 
     /** Indica se o token é um slot de data (o valor vai como `aaaa-mm-dd`). */
     function ehData(token: string): boolean {
         return slots.some((slot) => slot.token === token && slot.tipo === 'data');
     }
-
-    /** Uma linha vazia: um id por slot de lista, ainda sem escolha (0). */
-    function linhaVazia(alvo: SlotPublicacao[]): Record<string, number> {
-        const linha: Record<string, number> = {};
-        for (const slot of alvo) {
-            linha[slot.token] = 0;
-        }
-        return linha;
-    }
-
     /**
      * Zera o preenchimento do modelo escolhido, mantendo uma chave para cada
      * token: o texto/data e as linhas nunca chegam `undefined` ao template.
      */
     function prepararPreenchimento(alvo: ModeloPublicacao | null = null): void {
         const escolhido = alvo ?? modelos.find((item) => item.id === modeloid) ?? null;
-        const itens = escolhido?.slots ?? [];
-        const proximosTextos: Record<string, string> = {};
-        for (const slot of itens) {
-            proximosTextos[slot.token] = '';
-        }
-        const listas = itens.filter((slot) => ehLista(slot));
-        textos = proximosTextos;
-        linhas = listas.length > 0 ? [linhaVazia(listas)] : [];
+        const pronto = preenchimentoInicial(escolhido);
+        textos = pronto.textos;
+        linhas = pronto.linhas;
         erro = '';
     }
 
@@ -114,18 +109,6 @@
         }
     });
 
-    /** Nome exibido de um usuário, cargo ou unidade escolhido na linha. */
-    function nomeDaOpcao(slot: SlotPublicacao, id: number): string {
-        const opcao = opcoesDoSlot(slot).find((item) => item.id === id);
-        return opcao ? opcao.nome.split(' · ')[0] : '';
-    }
-
-    /** Converte a data do input (aaaa-mm-dd) para dd/mm/aaaa. */
-    function dataCurtaDoInput(valor: string): string {
-        const partes = valor.split('-');
-        return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : valor;
-    }
-
     /** Acrescenta uma linha em branco (uma por frase a publicar). */
     function adicionarLinha(): void {
         linhas = [...linhas, linhaVazia(slotsLista)];
@@ -137,41 +120,12 @@
     }
 
     /**
-     * Prévia do texto, com a mesma regra do servidor: uma frase por linha, com
-     * os valores daquela linha, e texto/data repetidos em todas as frases.
+     * Prévia do texto, com a regra única de `publicacao.ts` (idêntica à do
+     * servidor): uma frase por linha, com texto/data repetidos.
      */
-    let previa = $derived.by((): { texto: string; erro: string } => {
-        if (!modelo || slots.length === 0) {
-            return { texto: '', erro: '' };
-        }
-        if (slotsLista.length > 0 && linhas.length === 0) {
-            return { texto: '', erro: 'Adicione ao menos uma linha para ver a prévia.' };
-        }
-        if (slotsLista.some((slot) => linhas.some((linha) => !linha[slot.token]))) {
-            return { texto: '', erro: 'Escolha as opções de todas as linhas para ver a prévia.' };
-        }
-        const nomes: Record<string, string[]> = {};
-        for (const slot of slotsLista) {
-            nomes[slot.token] = linhas.map((linha) => nomeDaOpcao(slot, linha[slot.token] ?? 0));
-        }
-        for (const slot of slots.filter((item) => !ehLista(item))) {
-            if (!(textos[slot.token] ?? '').trim()) {
-                return { texto: '', erro: `Preencha “${slot.token}” para ver a prévia.` };
-            }
-        }
-        const total = linhas.length > 0 ? linhas.length : 1;
-        const frases: string[] = [];
-        for (let indice = 0; indice < total; indice++) {
-            frases.push(modelo.template.replace(/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g, (_achado, token: string) => {
-                if (nomes[token]) {
-                    return nomes[token][indice] ?? '';
-                }
-                const bruto = (textos[token] ?? '').trim();
-                return ehData(token) ? dataCurtaDoInput(bruto) : bruto;
-            }));
-        }
-        return { texto: frases.join(', ').trim(), erro: '' };
-    });
+    let previa = $derived.by((): { texto: string; erro: string } =>
+        previaDoTexto(modelo, textos, linhas, opcoesDasListas),
+    );
 
     /**
      * Valida as linhas e os campos antes de abrir a confirmação.
@@ -182,37 +136,16 @@
      */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
-        erro = '';
-        if (!modelo) {
-            erro = 'Selecione o modelo da publicação.';
+        erro = validarPreenchimento(modelo, textos, linhas);
+        if (erro) {
             return;
-        }
-        if (slotsLista.length > 0 && linhas.length === 0) {
-            erro = 'Adicione ao menos uma linha para publicar.';
-            return;
-        }
-        if (slotsLista.some((slot) => linhas.some((linha) => !linha[slot.token]))) {
-            erro = 'Escolha uma opção em todos os campos de cada linha.';
-            return;
-        }
-        for (const slot of slots.filter((item) => !ehLista(item))) {
-            if (!(textos[slot.token] ?? '').trim()) {
-                erro = `Preencha o campo “${slot.token}”.`;
-                return;
-            }
         }
         confirmar = true;
     }
 
     /** Valores por token, no formato que o servidor normaliza e renderiza. */
     function valoresDoPayload(): Record<string, string | number[]> {
-        const valores: Record<string, string | number[]> = {};
-        for (const slot of slots) {
-            valores[slot.token] = ehLista(slot)
-                ? linhas.map((linha) => linha[slot.token] ?? 0)
-                : (textos[slot.token] ?? '').trim();
-        }
-        return valores;
+        return valoresDoPayloadEm(slots, textos, linhas);
     }
 
     /** Encaminha a publicação à primeira tarefa; o post só entra no boletim após arquivar. */
@@ -409,40 +342,6 @@
         justify-content: flex-end;
         gap: 0.6rem;
         margin-top: 0.5rem;
-    }
-    .gs-pub-template {
-        margin: 0;
-        padding: 0.6rem 0.75rem;
-        background: var(--sys-fundo-subtil);
-        border-left: 3px solid var(--sys-acento);
-        border-radius: var(--sys-raio);
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-    }
-    /* Campos de texto e data lado a lado; no mobile (e em drawer estreito) vira
-       uma coluna. 18rem comporta o textarea sem espremer. */
-    .gs-pub-campos {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-        gap: 0.75rem;
-        align-items: start;
-    }
-    .gs-pub-campo,
-    .gs-pub-linhas {
-        display: grid;
-        gap: 0.35rem;
-    }
-    .gs-pub-linhas p {
-        margin: 0;
-    }
-    /* O select dentro da tabela não pode encolher até ficar ilegível. */
-    .gs-pub-select {
-        min-width: 11rem;
-    }
-    .gs-pub-previa {
-        display: grid;
-        gap: 0.35rem;
-        margin-top: 0.25rem;
     }
     .gs-fluxo {
         display: grid;

@@ -342,7 +342,7 @@ class unidades {
         try {
             if ($campo === self::UNIDADE) {
                 self::remover_da_ementa($id, $userid);
-                // O currículo da gestão pedagógica aponta para a mesma unidade:
+                // O currículo da gestão curricular aponta para a mesma unidade:
                 // sem esta limpeza sobram vínculos e pré-requisitos órfãos (§16).
                 curriculos::remover_unidade($id, $userid);
             } else {

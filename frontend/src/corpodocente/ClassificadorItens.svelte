@@ -534,7 +534,7 @@
                                         <p class="sys-muted">Você não tem permissão para alterar as relações desta questão.</p>
                                     {:else if conteudos.length === 0}
                                         <p class="sys-muted">
-                                            Nenhum conteúdo de aprendizagem cadastrado. Cadastre em Gestão pedagógica ›
+                                            Nenhum conteúdo de aprendizagem cadastrado. Cadastre em Gestão curricular ›
                                             Nova unidade curricular › Conteúdo de aprendizagem.
                                         </p>
                                     {:else}

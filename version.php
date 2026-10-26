@@ -103,22 +103,22 @@ $plugin->component = 'local_gestaoacademica';
 // Informe: atalho e etapas na Gestão de serviços, com a fila editável e o anexo.
 // Especialidade: atalho com as etapas Quadro e Especialidade, códigos QADR/ESPC
 // e seleção múltipla de quadros (tabelas quadro e especialidade).
-// Gestão pedagógica: seção própria com o fluxo Tipo de competência (TCMP) e
+// Gestão curricular: seção própria com o fluxo Tipo de competência (TCMP) e
 // Competência (COMP), ligada a um único tipo.
-// Gestão pedagógica: perfil (PEFL) com multiseleção de competências e atalho
+// Gestão curricular: perfil (PEFL) com multiseleção de competências e atalho
 // "Novas competências e perfis".
-// Gestão pedagógica: função operacional (FOOP) e contexto de emprego (CXEP),
+// Gestão curricular: função operacional (FOOP) e contexto de emprego (CXEP),
 // com multiseleção de especialidades e funções.
-// Gestão pedagógica: tipo de unidade curricular (TUCR), unidade (UCLR), ementa
+// Gestão curricular: tipo de unidade curricular (TUCR), unidade (UCLR), ementa
 // (EMTA) e conteúdo de aprendizagem (ELCR), com multiseleção de vínculos.
-// Gestão pedagógica: atalho "Novo currículo" com tipo de módulo (TMOD), tipo de
+// Gestão curricular: atalho "Novo currículo" com tipo de módulo (TMOD), tipo de
 // período (TPER), currículo (CCLO), vínculos por unidade curricular, pré-requisitos,
 // tipo de avaliação (TAVA) e avaliação (AAPR).
-// Gestão pedagógica: atalho "Novo projeto pedagógico" (PPCS) com currículos e
+// Gestão curricular: atalho "Novo projeto pedagógico" (PPCS) com currículos e
 // perfis de egresso em JSON.
-// Gestão pedagógica: atalho "Novo curso acadêmico" com tipo de curso (TCSO) e
+// Gestão curricular: atalho "Novo curso acadêmico" com tipo de curso (TCSO) e
 // curso (CRSO) vinculado a projeto pedagógico, turma e especialidade.
-// Gestão pedagógica: data de início obrigatória no currículo (CCLO) e coluna
+// Gestão curricular: data de início obrigatória no currículo (CCLO) e coluna
 // na lista, ordenada pela data.
 // Código automático preservado na edição em todos os cadastros (a numeração
 // não avança ao editar) e sem sobrescrita por resposta atrasada na tela.
@@ -127,18 +127,18 @@ $plugin->component = 'local_gestaoacademica';
 // Curso acadêmico: escolha do tipo de curso (tipoid) no cadastro do curso.
 // Currículo: índice único (curriculoid, unidadecurricularid) no vínculo, para o
 // banco recusar unidade repetida no mesmo currículo.
-// Gestão pedagógica: Design da unidade curricular vira mapa curricular interativo
+// Gestão curricular: Design da unidade curricular vira mapa curricular interativo
 // (canvas com nós, vínculos e painel de propriedades) no lugar do formulário em etapas.
 // Mapa curricular passa a usar o Svelte Flow (@xyflow/svelte) no canvas.
-// Gestão pedagógica: exportação CSV e upload em massa do currículo (tipo, unidade,
+// Gestão curricular: exportação CSV e upload em massa do currículo (tipo, unidade,
 // ementa e elemento) pelas ações exportar/modelo/previa/importar.
-// Gestão pedagógica: cursos e projetos pedagógicos em um fluxo só, com vínculo
+// Gestão curricular: cursos e projetos pedagógicos em um fluxo só, com vínculo
 // próprio (curso, projeto, currículo, perfil, turmas e especialidades).
-// Competências e perfis saem da Gestão pedagógica e viram atalho da Gestão de
+// Competências e perfis saem da Gestão curricular e viram atalho da Gestão de
 // serviços (tipo de competência, competência e perfil no mesmo drawer).
 // Funções e contextos também migram para a Gestão de serviços, com detalhe
 // próprio (`funcao_detalhar`) e as etapas Função operacional e Contexto.
-// Gestão pedagógica: Design do currículo vira mapa completo (currículo, vínculo,
+// Gestão curricular: Design do currículo vira mapa completo (currículo, vínculo,
 // tipos de módulo/período, pré-requisitos, avaliação e tipo de avaliação).
 // Gestão de serviços: atalho "Nova programação" (tipo de agenda, agenda, modelo
 // de horário e a programação com dias, eventos e unidades curriculares).
@@ -258,7 +258,18 @@ $plugin->component = 'local_gestaoacademica';
 // gráficos por tipo/situação/volume mensal/progresso médio, filtros de período,
 // anexo, etapa atual e busca, progresso e tempo na etapa na tabela e métricas de
 // tempo do fluxo no detalhe (o resumo ganhou arquivadaem, etapaemt e timeconcluido).
-$plugin->version   = 2026102652;
+// Gestão curricular: a seção Gestão pedagógica passa a se chamar Gestão
+// curricular e a página exposta na URL vira gestaocuricular.php (a chave
+// interna `gestaopedagogica`, o bundle e as strings continuam os mesmos).
+// Publicação: a seção Acesso abre o formulário alternativo de envio da
+// publicação (modelo, tokens e linhas pareadas), com as regras de preenchimento
+// em publicacao.ts compartilhadas com Nova publicação.
+// Relatório de enquetes: KPIs (total, em andamento, arquivadas, taxa média e
+// respostas totais), gráficos de taxa por enquete, tipo, volume de respostas e
+// situação, filtros de período, anônima, taxa mínima e busca, progresso com faixa
+// semafórica na tabela e indicadores/gráfico por pergunta no detalhe (o resumo e
+// o detalhe da enquete ganharam timecreated e arquivadaem).
+$plugin->version   = 2026102655;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

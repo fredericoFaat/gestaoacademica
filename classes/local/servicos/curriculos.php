@@ -17,7 +17,7 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Porta de escrita do currículo da gestão pedagógica (AGENTS.md §16).
+ * Porta de escrita do currículo da gestão curricular (AGENTS.md §16).
  *
  * O tipo de módulo (TMOD) e o tipo de período (TPER) são cadastrados primeiro;
  * o currículo (CCLO) recebe as unidades curriculares vinculadas (com carga

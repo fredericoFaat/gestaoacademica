@@ -2,7 +2,7 @@ export type TipoCadastro = 'grupo' | 'turma' | 'subturma';
 
 /**
  * Entidades com arquivo de exemplo, exportação e upload em massa (uma por etapa
- * do drawer). As quatro últimas são as etapas do currículo, na gestão pedagógica.
+ * do drawer). As quatro últimas são as etapas do currículo, na gestão curricular.
  */
 export type EntidadeCsv =
     | TipoCadastro

@@ -1,7 +1,7 @@
 # Currículo — funcionamento e fluxo
 
-Documento de referência do fluxo de **currículo**, da **Gestão pedagógica**
-(`gestaopedagogica.php`). Descreve as sete etapas de cadastro, o mapa de
+Documento de referência do fluxo de **currículo**, da **Gestão curricular**
+(`gestaocuricular.php`). Descreve as sete etapas de cadastro, o mapa de
 **Design de currículo** e as regras de vínculo, pré-requisito e avaliação,
 destacando **como o currículo é montado** e como ele chega aos cursos.
 
@@ -9,7 +9,7 @@ destacando **como o currículo é montado** e como ele chega aos cursos.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão pedagógica → atalho **Novo currículo** (ícone
+- **Página:** Gestão curricular → atalho **Novo currículo** (ícone
   `book-marked`).
 - **Abertura:** o atalho abre o drawer do painel, com o menu de ícones à
   esquerda e o conteúdo à direita.
@@ -161,7 +161,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
         Design do currículo ──► Salvar estrutura (ordem do fluxo)
                    │
                    ▼
-        Vínculo do curso (Gestão pedagógica › Cursos)
+        Vínculo do curso (Gestão curricular › Cursos)
         projeto pedagógico + currículo + perfil de egresso
                    │
                    ▼
@@ -204,9 +204,9 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
 
 | Tela | O que mostra |
 |---|---|
-| **Gestão pedagógica › Cadastrados** | Tipo de módulo, tipo de período, currículo, vínculos, pré-requisitos, tipo de avaliação e avaliação, com edição, detalhe somente leitura e exclusão confirmada. |
-| **Gestão pedagógica › Design** | Mapa completo do currículo, com vínculos, tipos, pré-requisitos e avaliações. |
-| **Gestão pedagógica › Cursos › Vínculo do curso** | Currículo escolhido no vínculo do curso, com projeto pedagógico e perfil de egresso. |
+| **Gestão curricular › Cadastrados** | Tipo de módulo, tipo de período, currículo, vínculos, pré-requisitos, tipo de avaliação e avaliação, com edição, detalhe somente leitura e exclusão confirmada. |
+| **Gestão curricular › Design** | Mapa completo do currículo, com vínculos, tipos, pré-requisitos e avaliações. |
+| **Gestão curricular › Cursos › Vínculo do curso** | Currículo escolhido no vínculo do curso, com projeto pedagógico e perfil de egresso. |
 | **Detalhe do currículo** | Identificação, data de início, vínculos e histórico de auditoria. |
 
 ---

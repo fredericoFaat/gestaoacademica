@@ -30,7 +30,7 @@ O plugin tem **sete seções implementadas de ponta a ponta**. O que existe hoje
   tarefas do fluxo (análises em ordem e a tarefa de arquivamento, obrigatória,
   por último), cada uma com um responsável — não há mais cargo, analistas ou
   arquivistas no tipo.
-- **Gestão pedagógica** (`gestaopedagogica`): três atalhos — **Nova unidade
+- **Gestão curricular** (`gestaopedagogica`): três atalhos — **Nova unidade
   curricular** (tipo TUCR, unidade UCLR, ementa
   EMTA, tipo de conteúdo de aprendizagem TCAP e conteúdo de aprendizagem ELCR,
   com a seção **Arquivo** que importa o documento padrão `.odt` da unidade),
@@ -138,7 +138,7 @@ utilitários Tailwind — arquivo próprio, não o `FlowMap.svelte` do divisaode
 gestaoacademica/
 ├── version.php                 # component, version, requires
 ├── index.php                   # PÁGINA PRINCIPAL (grade de cartões)
-├── caixas.php  gestaoservicos.php  gestaopedagogica.php
+├── caixas.php  gestaoservicos.php  gestaocuricular.php
 ├── arquivo.php  relatorio.php  analise.php  corpodocente.php   # uma página por seção
 ├── ajax/api.php                # ações assíncronas de todas as seções
 ├── ajax/upload.php             # rascunho do anexo do informe (multipart)
@@ -410,7 +410,7 @@ o plugin mantém o SVG inline (§3), e só os ícones usados entram no bundle.
 | Cadastrados | `list` |
 | Caixas | `inbox` |
 | Gestão de serviços | `layout-grid` |
-| Gestão pedagógica | `graduation-cap` |
+| Gestão curricular | `graduation-cap` |
 | Novas competências, perfis e funções cognitivas | `badge-check` |
 | Novas funções e contextos | `briefcase` |
 | Nova programação | `calendar-days` |
@@ -430,7 +430,7 @@ o plugin mantém o SVG inline (§3), e só os ícones usados entram no bundle.
   `briefcase` (Novas funções e contextos), `calendar-days`
   (Nova programação), `megaphone` (Nova publicação, em
   `lib/IconePublicacao.svelte`) e `clipboard-check` (Nova lista de presença).
-- A **Gestão pedagógica** tem três atalhos com ícone próprio: `book-open`
+- A **Gestão curricular** tem três atalhos com ícone próprio: `book-open`
   (Nova unidade curricular), `book-marked` (Novo currículo) e `school`
   (Novos cursos e projetos pedagógicos).
   O cartão da Principal mantém `graduation-cap` (no `page::home_icon()`,
@@ -882,7 +882,19 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   aparecem em **todas** as seções do menu lateral — **Novo**, **Cadastrados** e
   **Upload em massa**. A barra fica **à direita** e **logo abaixo dos steps**.
   Trocar de seção não esconde os steps; trocar de etapa não troca a seção.
-- **Sidebar do drawer (Gestão pedagógica)**: as mesmas regras de ícones, com
+- **Seção Acesso (enquete, informe e publicação)**: os três fluxos têm o item
+  `acesso` na sidebar (`key-round`), que abre um **formulário alternativo de
+  envio** no lugar das etapas — nunca uma lista de itens recebidos. Nele os
+  steps e a barra Voltar/Próximo ficam escondidos. Cada tela
+  (`AcessoEnquete.svelte`, `AcessoInforme.svelte` e `AcessoPublicacao.svelte`)
+  usa o desenho `.gs-acesso*` de `gestaoservicos/app.css` (hero com ícone,
+  selos, blocos numerados, código gerado no envio e ações Limpar/Encaminhar) e
+  grava pelo mesmo contrato do formulário da etapa (`enquete_salvar`,
+  `informe_salvar` e `publicacao_salvar`), com `DialogoConfirmacao`. As regras de
+  preenchimento da publicação (tokens, linhas pareadas, prévia e payload) ficam
+  em `frontend/src/gestaoservicos/publicacao.ts`, compartilhadas com
+  `PublicacaoForm.svelte` — não recopiar em tela nova.
+- **Sidebar do drawer (Gestão curricular)**: as mesmas regras de ícones, com
   três itens em **todos** os fluxos — **Novo** (`+`), **Cadastrados** (lista) e
   **Design** (`pen-tool`, `aria-label`/`data-dica` "Design"). No fluxo de
   **unidade curricular** entram mais dois itens, só nele: **Upload em massa**
@@ -1630,7 +1642,7 @@ aceitam nome ou `Nome#id`. O vínculo é único por usuário: importar de novo o
 mesmo username atualiza cargos e setores.
 
 **Tipo de unidade curricular** (etapa Tipo de unidade curricular, na Gestão
-pedagógica):
+curricular):
 
 ```csv
 tipo;nome;codigo;descricao
@@ -1860,7 +1872,7 @@ etapa — coluna a mais ou a menos recusa o arquivo; `Nome#id` desambigua nomes
 repetidos. Cada arquivo contém **uma única entidade** — linhas de outra etapa
 viram erro de prévia.
 
-### Gestão pedagógica
+### Gestão curricular
 
 #### Unidades e currículo
 
@@ -1892,7 +1904,7 @@ viram erro de prévia.
   excluir uma ementa a remove do JSON dos conteúdos de aprendizagem. O tipo de
   unidade em uso é recusado, e o tipo de conteúdo em uso por qualquer conteúdo
   de aprendizagem também (`erro_tipo_conteudo_em_uso`).
-- A seção é `gestaopedagogica` (`gestaopedagogica.php`), liberada por
+- A seção é `gestaopedagogica` (`gestaocuricular.php`), liberada por
   `local/gestaoacademica:view`/`:manage`. A página tem três
   atalhos, cada um com o seu fluxo no mesmo drawer (§12): **Nova unidade
   curricular** (Tipo de unidade, Unidade com tipo em dropdown único, Ementa com

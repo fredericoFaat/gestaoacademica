@@ -1,7 +1,7 @@
 # Unidade curricular — funcionamento e fluxo
 
 Documento de referência do fluxo de **unidades curriculares**, da **Gestão
-pedagógica** (`gestaopedagogica.php`). Descreve as cinco etapas de cadastro, o
+curricular** (`gestaocuricular.php`). Descreve as cinco etapas de cadastro, o
 mapa do **Design** e a importação do documento padrão na seção **Arquivo**,
 destacando **como uma unidade curricular é montada** e reaproveitada pelo
 currículo.
@@ -10,7 +10,7 @@ currículo.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão pedagógica → atalho **Nova unidade curricular** (ícone
+- **Página:** Gestão curricular → atalho **Nova unidade curricular** (ícone
   `book-open`).
 - **Abertura:** o atalho abre o drawer do painel, com o menu de ícones à
   esquerda e o conteúdo à direita.

@@ -285,7 +285,7 @@ export interface OpcaoVinculo {
     code: string;
 }
 
-/** Registro de qualquer etapa da Gestão pedagógica, para edição e detalhe. */
+/** Registro de qualquer etapa da Gestão curricular, para edição e detalhe. */
 export type RegistroPedagogico =
     | RegistroUnidade
     | RegistroCurriculo

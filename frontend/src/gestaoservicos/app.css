@@ -110,35 +110,6 @@
     padding-left: 1.2rem;
     font-size: 0.875rem;
 }
-.gs-acesso-perguntas {
-    display: grid;
-    gap: 0.85rem;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-.gs-acesso-pergunta {
-    display: grid;
-    gap: 0.35rem;
-    margin: 0;
-    padding: 0.75rem;
-    border: 1px solid var(--color-base-300);
-    border-radius: var(--sys-raio);
-}
-.gs-acesso-pergunta legend {
-    padding: 0 0.35rem;
-    font-weight: 650;
-    color: var(--sys-texto);
-}
-.gs-acesso-alternativas {
-    display: grid;
-    gap: 0.3rem;
-}
-.gs-acesso-alternativa {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
 .gs-acesso-datas {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
@@ -162,6 +133,43 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.6rem;
+}
+/* Preenchimento de publicação (Nova publicação e Acesso): o template, os campos
+   por token, a tabela de linhas pareadas e a prévia. As classes ficam aqui
+   porque as duas telas desenham o mesmo bloco. */
+.gs-pub-template {
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    background: var(--sys-fundo-subtil);
+    border-left: 3px solid var(--sys-acento);
+    border-radius: var(--sys-raio);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+/* Campos de texto e data lado a lado; no mobile (e em drawer estreito) vira
+   uma coluna. 18rem comporta o textarea sem espremer. */
+.gs-pub-campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 0.75rem;
+    align-items: start;
+}
+.gs-pub-campo,
+.gs-pub-linhas {
+    display: grid;
+    gap: 0.35rem;
+}
+.gs-pub-linhas p {
+    margin: 0;
+}
+/* O select dentro da tabela não pode encolher até ficar ilegível. */
+.gs-pub-select {
+    min-width: 11rem;
+}
+.gs-pub-previa {
+    display: grid;
+    gap: 0.35rem;
+    margin-top: 0.25rem;
 }
 @media (max-width: 600px) {
     .gs-acesso-hero {

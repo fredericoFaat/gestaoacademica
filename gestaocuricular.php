@@ -15,7 +15,10 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Seção Gestão pedagógica da gestão acadêmica.
+ * Seção Gestão curricular da gestão acadêmica.
+ *
+ * A chave interna continua `gestaopedagogica` (bundle, strings e configuração);
+ * a página exposta na URL é esta, `gestaocuricular.php` (AGENTS.md §4).
  *
  * @package    local_gestaoacademica
  * @copyright  2026

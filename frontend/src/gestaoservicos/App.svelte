@@ -17,6 +17,7 @@
     import InformeForm from './InformeForm.svelte';
     import AcessoInforme from './AcessoInforme.svelte';
     import AcessoEnquete from './AcessoEnquete.svelte';
+    import AcessoPublicacao from './AcessoPublicacao.svelte';
     import ListaTiposInforme from './ListaTiposInforme.svelte';
     import ListaInformes from './ListaInformes.svelte';
     import EspecialidadesForm from './EspecialidadesForm.svelte';
@@ -126,7 +127,7 @@
         { valor: 'novo', rotulo: 'Novo' },
         { valor: 'cadastrados', rotulo: 'Cadastrados' },
         { valor: 'upload', rotulo: 'Upload em massa' },
-        // Seção exclusiva dos fluxos de enquete e de informe: envio/ resposta pelo formulário alternativo.
+        // Seção exclusiva dos fluxos de enquete, informe e publicação: formulário alternativo de envio.
         { valor: 'acesso', rotulo: 'Acesso' },
     ];
 
@@ -267,8 +268,10 @@
         publicacaoEditando = null;
         listaPresencaEditando = null;
         if (modo === 'listapresenca') secaoAtiva = 'novo';
-        // A seção Acesso só existe nos fluxos de enquete e de informe: não pode ficar ativa ao trocar de fluxo.
-        if (modo !== 'informe' && modo !== 'enquete' && secaoAtiva === 'acesso') secaoAtiva = 'novo';
+        // A seção Acesso só existe nos fluxos de enquete, informe e publicação: não pode ficar ativa ao trocar de fluxo.
+        if (modo !== 'informe' && modo !== 'enquete' && modo !== 'publicacao' && secaoAtiva === 'acesso') {
+            secaoAtiva = 'novo';
+        }
         drawerAberto = true;
         await tick();
         painel?.focus();
@@ -741,7 +744,7 @@
         <div class="sys-drawer-corpo gs-drawer-corpo">
             <nav class="gs-menu" aria-label="Seções do cadastro">
                 {#each itensMenu as item (item.valor)}
-                    {#if !(listaPresencaAberta && item.valor === 'upload') && !(item.valor === 'acesso' && !informeAberto && !enqueteAberta)}
+                    {#if !(listaPresencaAberta && item.valor === 'upload') && !(item.valor === 'acesso' && !informeAberto && !enqueteAberta && !publicacaoAberta)}
                     <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
                         class:gs-menu-ativo={secaoAtiva === item.valor}
                         aria-label={item.rotulo} data-dica={item.rotulo}
@@ -762,7 +765,7 @@
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                             </svg>
                         {:else}
-                            <!-- Lucide `key-round`: acesso ao envio do informe e à resposta da enquete. -->
+                            <!-- Lucide `key-round`: acesso ao envio do informe, da enquete e da publicação. -->
                             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                                 <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
                                 <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
@@ -774,8 +777,8 @@
             </nav>
 
             <div class="gs-conteudo">
-                <!-- Acesso é um guia, não uma etapa: o seletor de etapas fica fora dele. -->
-                {#if !((informeAberto || enqueteAberta) && secaoAtiva === 'acesso')}
+                <!-- Acesso é um formulário alternativo, não uma etapa: o seletor de etapas fica fora dele. -->
+                {#if !((informeAberto || enqueteAberta || publicacaoAberta) && secaoAtiva === 'acesso')}
                 <div class="gs-passos">
                     <ul class="sys-steps gs-steps gs-tipos" aria-label={rotuloEtapas}>
                         {#each passos as p (p.valor)}
@@ -824,6 +827,8 @@
                     {/key}
                 {:else if publicacaoAberta && secaoAtiva === 'novo'}
                     <PublicacaoForm {config} aoSalvo={salvoPublicacao} />
+                {:else if publicacaoAberta && secaoAtiva === 'acesso'}
+                    <AcessoPublicacao {config} aoSalvo={salvoPublicacao} />
                 {:else if enqueteAberta && secaoAtiva === 'acesso'}
                     <AcessoEnquete {config} aoSalvo={sucesso} />
                 {:else if informeAberto && secaoAtiva === 'acesso'}
