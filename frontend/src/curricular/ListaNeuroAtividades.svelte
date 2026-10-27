@@ -1,0 +1,122 @@
+<script lang="ts">
+    // Atividades para a neuroaprendizagem cadastradas: a lista da seção
+    // "Cadastradas" da sidebar, com edição e exclusão confirmada (§8 e §12).
+    import { untrack } from 'svelte';
+    import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
+    import type { ConfigApp } from '../lib/mount';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import type { RegistroNeuroAtividade } from '../gestao/types';
+
+    let {
+        config,
+        versao = 0,
+        aoEditar,
+        aoErro,
+        aoSucesso,
+    }: {
+        config: ConfigApp;
+        versao?: number;
+        aoEditar: (registro: RegistroNeuroAtividade) => void;
+        aoErro: (mensagem: string) => void;
+        aoSucesso: (mensagem: string) => void;
+    } = $props();
+
+    let atividades = $state<RegistroNeuroAtividade[]>([]);
+    let carregando = $state(true);
+    let paraExcluir = $state<RegistroNeuroAtividade | null>(null);
+    let geracao = 0;
+
+    /** Carrega as atividades cadastradas, com os nomes resolvidos pelo backend. */
+    async function carregar(): Promise<void> {
+        const minha = ++geracao;
+        carregando = true;
+        const r = await operationApi<{ atividades: RegistroNeuroAtividade[] }>(
+            config.apiUrl, config.sesskey, 'neuro_atividade_listar',
+        );
+        if (minha !== geracao) return;
+        carregando = false;
+        if (r.ok) {
+            atividades = r.atividades;
+        } else {
+            aoErro(r.error);
+        }
+    }
+
+    async function excluir(): Promise<void> {
+        const alvo = paraExcluir;
+        paraExcluir = null;
+        if (!alvo) return;
+        const r = await operationApi(config.apiUrl, config.sesskey, 'neuro_atividade_excluir', { id: alvo.id });
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
+        // pelo $effect: chamar carregar() aqui repetiria a requisição.
+        aoSucesso('Atividades de neuroaprendizagem excluídas.');
+    }
+
+    /** Nomes das atividades escolhidas, separados por vírgula. */
+    function nomes(itens: { id: number; nome: string }[]): string {
+        return itens.length ? itens.map((item) => item.nome).join(', ') : SEM_DATA;
+    }
+
+    $effect(() => {
+        void versao;
+        untrack(carregar);
+    });
+</script>
+
+<div aria-busy={carregando}>
+    {#if carregando}
+        <p class="sys-muted" role="status">Carregando…</p>
+    {:else if atividades.length === 0}
+        <p class="sys-vazio">Nenhuma atividade de neuroaprendizagem cadastrada.</p>
+    {:else}
+        <div class="overflow-x-auto">
+            <table class="sys-table" aria-label="Atividades de neuroaprendizagem cadastradas">
+                <thead>
+                    <tr>
+                        <th scope="col">Unidade curricular</th>
+                        <th scope="col">Curso do Moodle</th>
+                        <th scope="col">Quizzes</th>
+                        <th scope="col">Lessons</th>
+                        <th scope="col"><span class="sys-muted">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each atividades as atividade (atividade.id)}
+                        <tr>
+                            <td>{atividade.unidadenome || SEM_DATA}</td>
+                            <td>{atividade.cursonome || SEM_DATA}</td>
+                            <td>{nomes(atividade.quizzes)}</td>
+                            <td>{nomes(atividade.lessons)}</td>
+                            <td class="gs-acoes">
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    onclick={() => aoEditar(atividade)}>
+                                    Editar<span class="sr-only"> {atividade.unidadenome}</span>
+                                </button>
+                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    onclick={() => (paraExcluir = atividade)}>
+                                    Excluir<span class="sr-only"> {atividade.unidadenome}</span>
+                                </button>
+                            </td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+        </div>
+    {/if}
+</div>
+
+<DialogoConfirmacao
+    aberto={paraExcluir !== null}
+    titulo="Excluir atividades de neuroaprendizagem"
+    mensagem={paraExcluir
+        ? `Excluir as atividades de "${paraExcluir.unidadenome}" em "${paraExcluir.cursonome}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
+        : ''}
+    textoConfirmar="Excluir"
+    aoConfirmar={excluir}
+    aoCancelar={() => (paraExcluir = null)}
+/>
