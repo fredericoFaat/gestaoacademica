@@ -470,7 +470,30 @@ $plugin->component = 'local_gestaoacademica';
 // A nova enquete passa a escolher subturmas (em vez de grupos) e a permitir
 // retirar e acrescentar destinatários: as colunas `subturmaids` e `userids`
 // guardam o snapshot das subturmas e a lista final de quem recebe.
-$plugin->version   = 2026102806;
+// Modelo de enquete: o questionário passa a ter **páginas** (a pergunta leva a
+// página no JSON `perguntas`) e o novo tipo de pergunta **Rótulo**, um texto de
+// apoio que não pede resposta e não tem alternativas.
+// Tipo de fluxo: o cadastro passa a marcar as **modalidades** que o tipo atende
+// (Enquete, Informe, Publicação, Lista de presença e Diário de instrução) em
+// `modalidades` (JSON), no lugar da coluna única `modalidade`; os dropdowns de
+// cada fluxo só oferecem os tipos da sua modalidade. O **tipo de legenda** (TLEQ)
+// perde a sigla — a etapa ficou com nome, código e descrição.
+//
+// O **modelo de informe** (MINF) também perde a sigla e ganha descrição (textarea);
+// os campos do informe passam a escolher o tipo do campo (textarea ou input) e o
+// modelo vira entidade de CSV (exportação e upload em massa).
+// As etapas **Motivo de ausência**, **Lista de presença**, **Modelo de informe**,
+// **Informe**, **Modelo de enquete**, **Enquete**, **Tipo de agenda**, **Agenda**,
+// **Modelo de horário**, **Edição de programação**, **Modelo de publicação** e
+// **Publicação** levam a lista de cadastrados no fim do próprio formulário Novo:
+// a seção **Cadastrados** deixa de existir nesses fluxos (exportação, detalhe,
+// edição e exclusão ficam sob o formulário).
+//
+// A **metodologia didática** (MTDD) grava o passo a passo por uma allow-list de
+// tags e atributos (servidor e tela, com a mesma lista), avisa na prévia o que
+// foi removido e ganha **Detalhes** somente leitura com o passo a passo
+// renderizado, além do histórico de auditoria do registro.
+$plugin->version   = 2026102819; // Metodologia didática: passo a passo filtrado (allow-list) e detalhe somente leitura
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';
