@@ -493,7 +493,11 @@ $plugin->component = 'local_gestaoacademica';
 // tags e atributos (servidor e tela, com a mesma lista), avisa na prévia o que
 // foi removido e ganha **Detalhes** somente leitura com o passo a passo
 // renderizado, além do histórico de auditoria do registro.
-$plugin->version   = 2026102819; // Metodologia didática: passo a passo filtrado (allow-list) e detalhe somente leitura
+//
+// O **diário de instrução** também leva os diários cadastrados no fim da etapa
+// Fato observado: a seção **Cadastrados** deixa de existir no fluxo (só a gestão
+// curricular a mantém).
+$plugin->version   = 2026102820; // Diário de instrução: cadastrados no fim do Fato observado
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

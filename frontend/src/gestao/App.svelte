@@ -30,7 +30,6 @@
     import ListaPresencaForm from './ListaPresencaForm.svelte';
     // Diário de instrução: a lista de presença com fatos observados por estudante.
     import DiarioForm from './DiarioForm.svelte';
-    import ListaDiarios from './ListaDiarios.svelte';
     import DetalheDiario from './DetalheDiario.svelte';
     import DetalheMetodologia from './DetalheMetodologia.svelte';
     import ClassificadorItens from './ClassificadorItens.svelte';
@@ -1199,12 +1198,11 @@
             return listaPresencaAberta || informeAberto || enqueteAberta || publicacaoAberta
                 || programacaoAberta;
         }
-        // Quase todas as etapas levam os cadastrados no fim do próprio formulário
-        // Novo e por isso não têm seção Cadastrados: os serviços, os cadastros de
-        // base e os curriculares (tratado acima). Só o diário de instrução, que não
-        // tem formulário de edição, mantém a lista em seção própria.
+        // Todos os fluxos de serviços e de cadastros de base levam os cadastrados no
+        // fim do próprio formulário Novo e por isso não têm seção Cadastrados: a
+        // seção só existe na gestão curricular (tratada acima).
         if (valor === 'cadastrados') {
-            return fluxo === 'diario';
+            return false;
         }
         return true;
     }
@@ -1624,7 +1622,8 @@
                             aoEditar={editarMetodologia} aoDetalhar={abrirDetalheMetodologia} />
                     {/key}
                 {:else if diarioAberto && secaoAtiva === 'novo'}
-                    <DiarioForm {config} etapa={etapaDiario} aoSalvo={salvoDiario} aoErro={erro} />
+                    <DiarioForm {config} etapa={etapaDiario} aoSalvo={salvoDiario} aoErro={erro}
+                        versao={versaoCadastros} aoDetalhar={abrirDetalheDiario} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo' && etapaListaPresenca === 'motivo'}
                     <ListaPresencaMotivoForm {config} aoSalvo={salvoListaPresenca} aoErro={erro}
                         {aoDetalhar} />
@@ -1725,9 +1724,6 @@
                     <FormularioCadastro {config} aoSalvo={salvo} aoCancelar={cancelarEdicao} bind:tipoAtivo
                         registro={registroEditando} aoErro={erro}
                         aoEditar={(cadastro) => editar(cadastro, tipoAtivo)} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && diarioAberto}
-                    <ListaDiarios {config} versao={versaoCadastros} aoErro={erro} aoSucesso={salvoDiario}
-                        aoDetalhar={abrirDetalheDiario} />
                 {:else}
                     <UploadMassa {config} entidade={passoUpload} aoImportado={sucesso} />
                 {/if}

@@ -1211,7 +1211,9 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   segunda escolhe o **curso do Moodle**, carrega os estudantes e, para cada um,
   pede a **observação** (textarea) e o **multiselect dos fatos observados**
   (`MultiSelect`). O formulário é `frontend/src/gestao/DiarioForm.svelte`, único
-  para as duas etapas (o componente fica montado e só troca o markup).
+  para as duas etapas (o componente fica montado e só troca o markup), e a etapa
+  **Fato observado** leva no fim a lista dos diários cadastrados — o fluxo não
+  tem seção Cadastrados (§13).
 - **Tabelas**: usa as da lista de presença (`_lista_presenca` com `diario = 1`,
   `_lista_presenca_aluno` com `observacao` e `fatolegendaids`, etapas, caixas e
   pareceres) e `local_gestaoacademica_diario_fato` (listaid, tipolegendaid,
@@ -1240,8 +1242,8 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   o formulário, e sem `manage` só o registro novo é aceito), `diario_listar` e
   `diario_detalhar` (`view`) e `diario_excluir` (`manage`), com auditoria
   (`diario_salvar`/`diario_excluir`, entidade `diario`, só o resumo na trilha).
-- **Telas**: `ListaDiarios.svelte` (Cadastrados, com Detalhes e Excluir
-  confirmado) e `DetalheDiario.svelte` (drawer da direita, não modal: descrição,
+- **Telas**: `ListaDiarios.svelte` (no fim da etapa Fato observado, com Detalhes e
+  Excluir confirmado) e `DetalheDiario.svelte` (drawer da direita, não modal: descrição,
   fatos observados, etapas do fluxo e cada estudante com observação e fatos), com
   o Esc em camadas no App como no detalhe curricular.
 - **Privacidade**: `local_gestaoacademica_diario_fato` entra em
@@ -1616,14 +1618,14 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   fluxo/check-list/legenda, grupos/turmas/subturmas, estrutura (setor,
   ocupação, ação, perfil ocupacional e contexto),
   quadros/especialidades/certificações, competências/perfis/funções
-  cognitivas e metodologia didática. A seção **Cadastrados** some nesses fluxos (`secaoVisivel`, que
-  só a mantém em `diario` e na gestão curricular, tratada antes da regra) e
+  cognitivas, metodologia didática e diário de instrução (na etapa Fato
+  observado). A seção **Cadastrados** some nesses fluxos (`secaoVisivel`, que
+  só a mantém na gestão curricular, tratada antes da regra) e
   abrir o drawer com ela ativa volta para **Novo**, tanto ao trocar de etapa
   (`irParaPasso`) quanto ao trocar de fluxo (`abrir`). Os formulários recebem
   `aoErro`, `aoEditar` (e `aoDetalhar` onde a lista tem detalhe) do App e
-  recarregam por uma `versao` local depois de salvar ou excluir. O **diário de
-  instrução** (sem formulário de edição) e os fluxos **curriculares** mantêm a
-  lista em seção própria.
+  recarregam por uma `versao` local depois de salvar ou excluir. Só os fluxos
+  **curriculares** mantêm a lista em seção própria.
 - **Tipo de fluxo em cada Novo modelo**: o dropdown só lista os tipos da
   **modalidade do fluxo** — `enquete_listar` já devolve apenas os de Enquete,
   `informe_modelo_texto`/`fluxo_tipo_listar` os de Informe, o modelo de

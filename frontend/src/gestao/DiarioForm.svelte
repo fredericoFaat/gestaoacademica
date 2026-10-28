@@ -17,8 +17,9 @@
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaDiarios from './ListaDiarios.svelte';
     import MultiSelect from './MultiSelect.svelte';
-    import type { EntidadeDiario, Opcao, RegistroLegenda, TipoFluxo } from './types';
+    import type { DiarioResumo, EntidadeDiario, Opcao, RegistroLegenda, TipoFluxo } from './types';
 
     interface Curso {
         id: number;
@@ -33,13 +34,17 @@
         username: string;
     }
 
-    let { config, etapa, aoSalvo, aoErro }: {
+    let { config, etapa, aoSalvo, aoErro, aoDetalhar, versao = 0 }: {
         config: ConfigApp;
         /** Etapa ativa do assistente: Fato observado ou Diário de instrução. */
         etapa: EntidadeDiario;
         aoSalvo: (mensagem: string) => void;
         /** Erro da exportação CSV da etapa (§16). */
         aoErro: (mensagem: string) => void;
+        /** Detalhe somente leitura dos diários cadastrados (elevado ao App, §12). */
+        aoDetalhar: (registro: DiarioResumo, gatilho: HTMLElement) => void;
+        /** Versão dos cadastros: recarrega a lista embutida depois de gravar ou excluir. */
+        versao?: number;
     } = $props();
 
     // A etapa Fato observado escolhe o tipo de legenda (as legendas dele viram os
@@ -332,6 +337,18 @@
             </div>
             {/if}
         </form>
+    {/if}
+
+    {#if ehFato && !carregando}
+        <!-- Diários cadastrados: a tabela da antiga seção Cadastrados, no fim da
+             etapa Fato observado, com exportação, detalhe e exclusão. O diário não
+             tem edição e a seção Cadastrados não existe para este fluxo (§13). -->
+        <section class="gs-cadastrados-embutidos" aria-label="Diários de instrução cadastrados">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Diários de instrução cadastrados</h4>
+            <ListaDiarios {config} {versao} aoErro={aoErro} aoSucesso={aoSalvo}
+                {aoDetalhar} />
+        </section>
     {/if}
 </div>
 
