@@ -916,6 +916,19 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
  * Etapas do fluxo do diário de instrução: os fatos observados (as legendas do
  * tipo de legenda escolhido) e o diário montado.
  */
+/** Metodologia didática (MTDD): cadastro simples com o passo a passo em HTML. */
+export interface Metodologia {
+    id: number;
+    name: string;
+    code: string;
+    sigla: string;
+    description: string;
+    /** Passo a passo da metodologia, em HTML (mostrado com prévia na tela). */
+    passos: string;
+    timecreated?: number;
+    timemodified?: number;
+}
+
 export type EntidadeDiario = 'fato' | 'diario';
 
 /** Fato observado do diário, copiado da legenda escolhida. */

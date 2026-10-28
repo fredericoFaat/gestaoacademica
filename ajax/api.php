@@ -51,6 +51,7 @@ use local_gestaoacademica\local\servicos\gestor;
 use local_gestaoacademica\local\servicos\informes;
 use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
+use local_gestaoacademica\local\servicos\metodologias;
 use local_gestaoacademica\local\servicos\neuro;
 use local_gestaoacademica\local\servicos\neuro_atividades;
 use local_gestaoacademica\local\servicos\programacao;
@@ -244,6 +245,12 @@ $operacoes = [
     'legenda_proximo_codigo' => capabilities::VIEW,
     'legenda_salvar' => capabilities::MANAGE,
     'legenda_excluir' => capabilities::MANAGE,
+    // Nova metodologia didática: cadastro simples com o passo a passo em HTML.
+    'metodologia_listar' => capabilities::VIEW,
+    'metodologia_detalhar' => capabilities::VIEW,
+    'metodologia_proximo_codigo' => capabilities::VIEW,
+    'metodologia_salvar' => capabilities::MANAGE,
+    'metodologia_excluir' => capabilities::MANAGE,
     'competencia_listar' => capabilities::VIEW,
     'competencia_detalhar' => capabilities::VIEW,
     'competencia_proximo_codigo' => capabilities::VIEW,
@@ -774,6 +781,30 @@ try {
             gestaoacademica_api_auditar('legenda_excluir',
                 $campoLegenda === 'legenda' ? 'legenda' : 'legenda_tipo', $idLegendaExcluido,
                 'Exclusão de ' . $campoLegenda . ' #' . $idLegendaExcluido . '.');
+            gestaoacademica_api_responder(['ok' => true]);
+        case 'metodologia_listar':
+            gestaoacademica_api_responder(['ok' => true, 'registros' => metodologias::listar()]);
+        case 'metodologia_detalhar':
+            gestaoacademica_api_responder(['ok' => true, 'registro' => metodologias::detalhar(
+                (int) ($payload['id'] ?? 0)
+            )]);
+        case 'metodologia_proximo_codigo':
+            gestaoacademica_api_responder(['ok' => true, 'codigo' => metodologias::proximo_codigo()]);
+        case 'metodologia_salvar':
+            // O passo a passo é gravado já filtrado pela allow-list do serviço: a
+            // trilha e a resposta levam o mesmo conteúdo, para a tela mostrar o que
+            // ficou no banco em vez do que foi digitado.
+            $payload['passos'] = metodologias::sanitizar_passos((string) ($payload['passos'] ?? ''));
+            $idMetodologia = metodologias::salvar($payload, (int) $USER->id);
+            gestaoacademica_api_auditar('metodologia_salvar', 'metodologia', $idMetodologia,
+                'Metodologia didática salva: ' . (string) ($payload['name'] ?? ''), $payload);
+            gestaoacademica_api_responder(['ok' => true, 'id' => $idMetodologia,
+                'passos' => $payload['passos']]);
+        case 'metodologia_excluir':
+            $idMetodologiaExcluida = (int) ($payload['id'] ?? 0);
+            metodologias::excluir($idMetodologiaExcluida, (int) $USER->id);
+            gestaoacademica_api_auditar('metodologia_excluir', 'metodologia', $idMetodologiaExcluida,
+                'Exclusão da metodologia didática #' . $idMetodologiaExcluida . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'competencia_listar':
             // Tipos, competências e tipos de função alimentam os seletores; as listas

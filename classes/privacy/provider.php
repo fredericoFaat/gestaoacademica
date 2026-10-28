@@ -64,6 +64,7 @@ class provider implements
         'local_gestaoacademica_informe_modelo_texto',
         'local_gestaoacademica_legenda_tipo',
         'local_gestaoacademica_legenda',
+        'local_gestaoacademica_metodologia_didatica',
         'local_gestaoacademica_publicacao_post',
         'local_gestaoacademica_enquete',
         'local_gestaoacademica_setor',
@@ -270,6 +271,17 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_legenda'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_metodologia_didatica',
+            [
+                'name' => 'privacy:metadata:local_gestaoacademica_metodologia_didatica',
+                'description' => 'privacy:metadata:local_gestaoacademica_metodologia_didatica:descricao',
+                'passos' => 'privacy:metadata:local_gestaoacademica_metodologia_didatica:passos',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_metodologia_didatica'
         );
 
         $collection->add_database_table(

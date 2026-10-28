@@ -34,6 +34,8 @@
         lista_presenca_salvar: 'Tipo, motivo ou lista de presença salvos',
         lista_presenca_excluir: 'Tipo, motivo ou lista de presença excluídos',
         lista_presenca_motivos: 'Motivos dos ausentes informados',
+        metodologia_salvar: 'Metodologia didática salva',
+        metodologia_excluir: 'Metodologia didática excluída',
     };
 </script>
 

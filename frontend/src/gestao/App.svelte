@@ -2,52 +2,37 @@
     import { tick } from 'svelte';
     import type { ConfigApp } from '../lib/mount';
     import FormularioCadastro from './FormularioCadastro.svelte';
-    import ListaCadastrados from './ListaCadastrados.svelte';
-    import ListaSetores from './ListaSetores.svelte';
-    import ListaOcupacoes from './ListaOcupacoes.svelte';
-    import ListaAcoes from './ListaAcoes.svelte';
     import type { Passo } from './EstruturaForm.svelte';
     import UploadMassa from './UploadMassa.svelte';
     import EstruturaForm from './EstruturaForm.svelte';
     import EnquetesForm from './EnquetesForm.svelte';
-    import ListaModelosEnquete from './ListaModelosEnquete.svelte';
-    import ListaEnquetes from './ListaEnquetes.svelte';
     import InformeTipoForm from './InformeTipoForm.svelte';
     import ModeloChecklistInformeForm from './ModeloChecklistInformeForm.svelte';
     import LegendaForm from './LegendaForm.svelte';
-    import ListaLegendas from './ListaLegendas.svelte';
+    // Nova metodologia didática: cadastro com o passo a passo em HTML.
+    import MetodologiaForm from './MetodologiaForm.svelte';
     import InformeForm from './InformeForm.svelte';
     import InformeModeloForm from './InformeModeloForm.svelte';
-    import ListaModelosInforme from './ListaModelosInforme.svelte';
+
     import AcessoInforme from './AcessoInforme.svelte';
     import AcessoEnquete from './AcessoEnquete.svelte';
     import AcessoPublicacao from './AcessoPublicacao.svelte';
     import AcessoProgramacao from './AcessoProgramacao.svelte';
-    import ListaTiposInforme from './ListaTiposInforme.svelte';
-    import ListaModelosChecklistInforme from './ListaModelosChecklistInforme.svelte';
-    import ListaInformes from './ListaInformes.svelte';
+
     import EspecialidadesForm from './EspecialidadesForm.svelte';
-    import ListaEspecialidades from './ListaEspecialidades.svelte';
     import CompetenciasForm from './CompetenciasForm.svelte';
-    import ListaCompetencias from './ListaCompetencias.svelte';
     import PerfilOcupacionalForm from './PerfilOcupacionalForm.svelte';
-    import ListaPerfisOcupacionais from './ListaPerfisOcupacionais.svelte';
     import ContextoForm from './ContextoForm.svelte';
-    import ListaContextos from './ListaContextos.svelte';
     import ProgramacaoForm from './ProgramacaoForm.svelte';
-    import ListaProgramacao from './ListaProgramacao.svelte';
     import PublicacaoModeloForm from './PublicacaoModeloForm.svelte';
     import PublicacaoForm from './PublicacaoForm.svelte';
-    import ListaModelosPublicacao from './ListaModelosPublicacao.svelte';
-    import ListaPublicacoes from './ListaPublicacoes.svelte';
     import ListaPresencaMotivoForm from './ListaPresencaMotivoForm.svelte';
     import ListaPresencaForm from './ListaPresencaForm.svelte';
-    import ListaMotivosPresenca from './ListaMotivosPresenca.svelte';
-    import ListaPresencas from './ListaPresencas.svelte';
     // Diário de instrução: a lista de presença com fatos observados por estudante.
     import DiarioForm from './DiarioForm.svelte';
     import ListaDiarios from './ListaDiarios.svelte';
     import DetalheDiario from './DetalheDiario.svelte';
+    import DetalheMetodologia from './DetalheMetodologia.svelte';
     import ClassificadorItens from './ClassificadorItens.svelte';
     // Itens avaliativos e neuroaprendizagem ficam na pasta curricular, junto das
     // telas que eles alimentam (unidades curriculares e avaliação da aprendizagem).
@@ -89,13 +74,13 @@
     import { aprisionarFoco } from '../lib/foco';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, ModeloChecklistInforme, ModeloInforme, MotivoListaPresenca, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
+    import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, Metodologia, ModeloChecklistInforme, ModeloInforme, MotivoListaPresenca, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
     type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
         | EntidadeCompetencia | EntidadeProgramacao | EntidadePublicacao
         | EntidadeListaPresenca | EntidadeDiario | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico
-        | EntidadeUnidade | PassoLegenda;
+        | EntidadeUnidade | PassoLegenda | 'metodologia';
     /**
      * Etapas de legenda do atalho do tipo de fluxo. O valor do passo tem nome
      * próprio porque `tipo` já é o tipo de fluxo; o serviço recebe a entidade dele
@@ -108,7 +93,8 @@
     type EtapaCurricular = EntidadeUnidade | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico;
     /** Fluxo aberto no drawer: um por atalho da tela. */
     type Fluxo = 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'informefluxo' | 'especialidade'
-        | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'itens' | FluxoCurricular;
+        | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'metodologia' | 'itens'
+        | FluxoCurricular;
     type Modo = Exclude<Fluxo, 'itens'> | 'itens';
 
     let { config }: { config: ConfigApp } = $props();
@@ -199,6 +185,13 @@
     let etapaDiario = $state<EntidadeDiario>('fato');
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
     let detalheDiario = $state<{ registro: DiarioResumo; gatilho: HTMLElement | null } | null>(null);
+    // Fluxo da nova metodologia didática: cadastro simples, com a lista no fim
+    // do próprio formulário.
+    let metodologiaAberta = $state(false);
+    // Metodologia em edição, vinda da lista embutida.
+    let metodologiaEditando = $state<Metodologia | null>(null);
+    // Metodologia no detalhe somente leitura, elevada ao App como o diário.
+    let detalheMetodologia = $state<{ registro: Metodologia; gatilho: HTMLElement | null } | null>(null);
     // Fluxo de itens avaliativos e neuroaprendizagem: a sidebar tem duas seções —
     // o classificador de itens (como estava) e as atividades de neuroaprendizagem.
     let itensAberto = $state(false);
@@ -296,6 +289,10 @@
         { valor: 'fato', rotulo: 'Fato observado' },
         { valor: 'diario', rotulo: 'Diário de instrução' },
     ];
+    // A metodologia didática tem um passo só: o cadastro inteiro.
+    const passosMetodologia: ItemPasso[] = [
+        { valor: 'metodologia', rotulo: 'Nova metodologia didática' },
+    ];
     const passosUnidades: ItemPasso[] = [
         { valor: 'tipo_uc', rotulo: 'Tipo de unidade curricular' },
         { valor: 'unidade', rotulo: 'Unidade curricular' },
@@ -359,7 +356,8 @@
     let fluxo: Fluxo = $derived(
         itensAberto ? 'itens'
             : fluxoCurricular ?? (
-                diarioAberto ? 'diario'
+                metodologiaAberta ? 'metodologia'
+                    : diarioAberto ? 'diario'
                     : listaPresencaAberta ? 'listapresenca'
                     : publicacaoAberta ? 'publicacao'
                     : programacaoAberta ? 'programacao'
@@ -371,7 +369,8 @@
                                         : competenciaAberta ? 'competencia' : 'grupos'),
     );
     let passos: ItemPasso[] = $derived(
-        fluxo === 'diario' ? passosDiario
+        fluxo === 'metodologia' ? passosMetodologia
+            : fluxo === 'diario' ? passosDiario
             : fluxoCurricular === 'unidades' ? passosUnidades
             : fluxoCurricular === 'curriculos' ? passosCurriculos
                 : fluxoCurricular === 'cursos' ? passosCursos
@@ -387,7 +386,8 @@
                                                     : fluxo === 'competencia' ? passosCompetencia : passosGrupos,
     );
     let passoAtual: PassoFluxo = $derived(
-        fluxo === 'diario' ? etapaDiario
+        fluxo === 'metodologia' ? 'metodologia'
+            : fluxo === 'diario' ? etapaDiario
             : fluxoCurricular ? etapaCurricular
             : fluxo === 'listapresenca' ? etapaListaPresenca
                 : fluxo === 'publicacao' ? etapaPublicacao
@@ -401,7 +401,8 @@
     );
     let indicePasso = $derived(passos.findIndex((p) => p.valor === passoAtual));
     let rotuloEtapas = $derived(
-        fluxo === 'diario' ? 'Etapas do diário de instrução'
+        fluxo === 'metodologia' ? 'Etapa da metodologia didática'
+            : fluxo === 'diario' ? 'Etapas do diário de instrução'
             : fluxoCurricular === 'unidades' ? 'Etapas da unidade curricular'
             : fluxoCurricular === 'curriculos' ? 'Etapas do currículo'
                 : fluxoCurricular === 'cursos' ? 'Etapas de cursos e projetos pedagógicos'
@@ -453,20 +454,20 @@
                 ? (CADASTRADOS_UNIDADES[chave] ?? '')
                 : (NOVO_UNIDADES[chave] ?? '');
         }
-        return diarioAberto ? 'Novo diário de instrução'
+        return metodologiaAberta ? 'Nova metodologia didática'
+            : diarioAberto ? 'Novo diário de instrução'
             : listaPresencaAberta ? 'Nova lista de presença'
             : publicacaoAberta ? 'Nova publicação'
                 : programacaoAberta ? (secaoAtiva === 'acesso' ? 'Abrir programação'
-                    : etapaProgramacao === 'programacao' ? 'Edição de programação' : 'Nova programação')
+                    : etapaProgramacao === 'programacao' ? 'Novo: Edição de programação' : 'Nova programação')
                     : informeFluxoAberto
-                        ? (secaoAtiva === 'cadastrados' ? 'Cadastrados: tipo de fluxo, check-list e legenda'
-                            : 'Novo tipo de fluxo, check-list e legenda')
+                        ? 'Novo tipo de fluxo, check-list e legenda'
                     : informeAberto
-                        ? (secaoAtiva === 'cadastrados'
-                            ? (etapaInforme === 'modelo' ? 'Cadastrados: modelo de informe' : 'Cadastrados: informe')
-                            : etapaInforme === 'modelo'
-                                ? (informeModeloTextoEditando ? 'Editar: Modelo de informe' : 'Novo: Modelo de informe')
-                                : (informeEditando && secaoAtiva === 'novo' ? 'Editar informe' : 'Novo informe'))
+                        // As duas etapas levam os cadastrados no fim do próprio
+                        // formulário: o título é sempre o do Novo/Editar.
+                        ? (etapaInforme === 'modelo'
+                            ? (informeModeloTextoEditando ? 'Editar: Modelo de informe' : 'Novo: Modelo de informe')
+                            : (informeEditando ? 'Editar informe' : 'Novo informe'))
                         : enqueteAberta ? 'Nova enquete'
                             : estruturaAberta ? 'Novos setores, ocupações, ações, perfil ocupacional e contextos'
                                 : especialidadeAberta ? 'Novos quadros, especialidades e certificações'
@@ -522,6 +523,7 @@
         listaPresencaAberta = modo === 'listapresenca';
         diarioAberto = modo === 'diario';
         etapaDiario = 'fato';
+        metodologiaAberta = modo === 'metodologia';
         estruturaEditando = null;
         perfilOcupacionalEditando = null;
         contextoEditando = null;
@@ -536,6 +538,7 @@
         programacaoEditando = null;
         publicacaoEditando = null;
         neuroEditando = null;
+        metodologiaEditando = null;
         curricularEditando = null;
         if (fluxoCurricular !== null) {
             // Cada atalho abre o fluxo na sua primeira etapa.
@@ -578,6 +581,7 @@
         listaPresencaAberta = false;
         diarioAberto = false;
         etapaDiario = 'fato';
+        metodologiaAberta = false;
         fluxoCurricular = null;
         estruturaEditando = null;
         perfilOcupacionalEditando = null;
@@ -593,6 +597,7 @@
         programacaoEditando = null;
         publicacaoEditando = null;
         neuroEditando = null;
+        metodologiaEditando = null;
         curricularEditando = null;
         await tick();
         gatilho?.focus();
@@ -649,6 +654,23 @@
         }
     }
 
+    /** Abre o detalhe somente leitura da metodologia, guardando o botão que o abriu. */
+    function abrirDetalheMetodologia(registro: Metodologia, gatilhoDetalhe: HTMLElement): void {
+        detalheMetodologia = { registro, gatilho: gatilhoDetalhe };
+    }
+
+    /** Fecha o detalhe da metodologia e devolve o foco ao botão "Detalhes". */
+    async function fecharDetalheMetodologia(): Promise<void> {
+        const alvo = detalheMetodologia?.gatilho ?? null;
+        detalheMetodologia = null;
+        await tick();
+        if (alvo?.isConnected) {
+            alvo.focus();
+        } else {
+            gatilho?.focus();
+        }
+    }
+
     /**
      * Abre, a partir do detalhe da ementa, o detalhe de um conteúdo de aprendizagem.
      * O foco de retorno continua sendo o gatilho que abriu a ementa.
@@ -678,6 +700,10 @@
         }
         if (evento.key !== 'Escape' || !drawerAberto) return;
         // O detalhe da direita sai antes do drawer esquerdo (Esc em camadas, §12).
+        if (detalheMetodologia !== null) {
+            void fecharDetalheMetodologia();
+            return;
+        }
         if (detalheDiario !== null) {
             void fecharDetalheDiario();
             return;
@@ -789,6 +815,16 @@
 
     function cancelarEdicaoLegenda(): void {
         legendaEditando = null;
+    }
+
+    /** Abre a metodologia didática escolhida na lista, já preenchida para edição. */
+    function editarMetodologia(registro: Metodologia): void {
+        metodologiaEditando = registro;
+        secaoAtiva = 'novo';
+    }
+
+    function cancelarEdicaoMetodologia(): void {
+        metodologiaEditando = null;
     }
 
     /** Abre o modelo de informe (áreas de texto) na etapa Modelo, já preenchido. */
@@ -1015,6 +1051,10 @@
 
     /** Troca a etapa ativa sem mudar a seção (Novo, Cadastrados ou Upload). */
     function irParaPasso(valor: PassoFluxo): void {
+        if (fluxo === 'metodologia') {
+            // A metodologia didática tem uma etapa só: clicar nela não troca nada.
+            return;
+        }
         if (fluxoCurricular !== null) {
             if (valor !== etapaCurricular) {
                 curricularEditando = null;
@@ -1101,6 +1141,11 @@
 
     /** Salvar as relações do classificador só avisa: as listas dele são próprias. */
     function salvoClassificador(mensagem: string): void {
+        toasts?.mostrar('success', mensagem);
+    }
+
+    /** Salvar a metodologia avisa pelo toast: a lista embutida recarrega sozinha. */
+    function salvoMetodologia(mensagem: string): void {
         toasts?.mostrar('success', mensagem);
     }
 
@@ -1250,6 +1295,16 @@
                 <rect width="8" height="8" x="13" y="13" rx="2" />
             </svg>
             <span>Novo tipo de fluxo, check-list e legenda</span>
+        </button>
+        <!-- Metodologia didática: cadastro de apoio ao planejamento. Ícone Lucide
+             `lightbulb`. -->
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'metodologia')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .3 2.2 1.5 3.5.8.8 1.3 1.5 1.5 2.5" />
+                <path d="M9 18h6" />
+                <path d="M10 22h4" />
+            </svg>
+            <span>Nova metodologia didática</span>
         </button>
         </div>
 
@@ -1543,19 +1598,27 @@
                     {/if}
                 {:else if listaPresencaAberta && secaoAtiva === 'acesso'}
                     <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} variante="acesso" />
+                {:else if metodologiaAberta && secaoAtiva === 'novo'}
+                    {#key metodologiaEditando?.id ?? 0}
+                        <MetodologiaForm {config} aoSalvo={salvoMetodologia} aoErro={erro}
+                            registro={metodologiaEditando} aoCancelar={cancelarEdicaoMetodologia}
+                            aoEditar={editarMetodologia} aoDetalhar={abrirDetalheMetodologia} />
+                    {/key}
                 {:else if diarioAberto && secaoAtiva === 'novo'}
-                    <DiarioForm {config} etapa={etapaDiario} aoSalvo={salvoDiario} />
+                    <DiarioForm {config} etapa={etapaDiario} aoSalvo={salvoDiario} aoErro={erro} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo' && etapaListaPresenca === 'motivo'}
-                    <ListaPresencaMotivoForm {config} aoSalvo={salvoListaPresenca} />
+                    <ListaPresencaMotivoForm {config} aoSalvo={salvoListaPresenca} aoErro={erro}
+                        {aoDetalhar} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
-                    <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} />
+                    <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} aoErro={erro} {aoDetalhar} />
                 {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modelo'}
                     {#key publicacaoEditando?.id ?? 0}
                         <PublicacaoModeloForm {config} aoSalvo={salvoPublicacao} registro={publicacaoEditando}
-                            aoCancelar={cancelarEdicaoPublicacao} />
+                            aoCancelar={cancelarEdicaoPublicacao} aoErro={erro} {aoDetalhar}
+                            aoEditar={(id) => editarPublicacao('modelo', id)} />
                     {/key}
                 {:else if publicacaoAberta && secaoAtiva === 'novo'}
-                    <PublicacaoForm {config} aoSalvo={salvoPublicacao} />
+                    <PublicacaoForm {config} aoSalvo={salvoPublicacao} aoErro={erro} {aoDetalhar} />
                 {:else if publicacaoAberta && secaoAtiva === 'acesso'}
                     <AcessoPublicacao {config} aoSalvo={salvoPublicacao} />
                 {:else if programacaoAberta && secaoAtiva === 'acesso'}
@@ -1715,6 +1778,12 @@
 <!-- Detalhe somente leitura do diário de instrução, elevado ao App como o curricular. -->
 {#if detalheDiario}
     <DetalheDiario {config} registro={detalheDiario.registro} aoFechar={fecharDetalheDiario} />
+{/if}
+
+<!-- Detalhe somente leitura da metodologia didática, com o passo a passo renderizado. -->
+{#if detalheMetodologia}
+    <DetalheMetodologia {config} registro={detalheMetodologia.registro}
+        aoFechar={fecharDetalheMetodologia} />
 {/if}
 
 <!-- Detalhe somente leitura da gestão curricular, elevado ao App como o da gestão. -->
