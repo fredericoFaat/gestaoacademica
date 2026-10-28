@@ -95,7 +95,7 @@ class publicacoes {
      * @return array
      */
     public static function listar_tipos(): array {
-        return informes::listar_tipos();
+        return enquetes::listar_tipos('publicacao');
     }
 
     /**
@@ -192,7 +192,7 @@ class publicacoes {
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_modelo_publicacao_tipo_obrigatorio', 'local_gestaoacademica');
         }
-        if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== informes::MODALIDADE) {
+        if (!enquetes::tipo_atende($tipoid, 'publicacao')) {
             throw new \moodle_exception('erro_modelo_publicacao_tipo_invalido', 'local_gestaoacademica');
         }
         $template = trim((string) ($dados['template'] ?? ''));

@@ -80,8 +80,12 @@ class csv {
             'competencias', 'tiposconteudo'],
         // Informes: o informe não tem nome próprio; a descrição é obrigatória. O
         // modelo de check-list é opcional e o snapshot dos itens vai em `checklist`.
-        'fluxo_tipo' => ['tipo', 'nome', 'codigo', 'descricao', 'tarefas'],
+        'fluxo_tipo' => ['tipo', 'nome', 'codigo', 'descricao', 'modalidades', 'tarefas'],
         'informe_modelo' => ['tipo', 'nome', 'codigo', 'descricao', 'itens'],
+        // Modelo de informe (MINF): o tipo de fluxo vem em `tipocodigo` e os campos
+        // do formulário vão em `campos`, um JSON de lista com `nome` e `tipo`
+        // (`texto` = textarea, `input` = linha única).
+        'informe_modelo_texto' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo', 'campos'],
         'informe' => ['tipo', 'codigo', 'tipocodigo', 'modelocodigo', 'descricao', 'checklist'],
         // Especialidades, competências, funções e programação.
         'quadro' => ['tipo', 'nome', 'codigo', 'descricao'],
@@ -577,14 +581,15 @@ class csv {
         }
 
         if ($entidade === 'fluxo_tipo') {
-            foreach (informes::listar_tipos() as $tipo) {
+            // Todos os tipos, com as modalidades que cada um atende.
+            foreach (enquetes::listar_tipos() as $tipo) {
                 $tarefas = [];
                 foreach ($tipo->tarefas as $tarefa) {
                     $username = $DB->get_field('user', 'username', ['id' => (int) $tarefa['userid']]);
                     $tarefas[] = $tarefa['tipo'] . ':' . $username;
                 }
                 $linhas[] = [$entidade, $tipo->name, $tipo->code, (string) $tipo->description,
-                    implode('|', $tarefas)];
+                    implode('|', $tipo->modalidades), implode('|', $tarefas)];
             }
             return $linhas;
         }
@@ -1183,9 +1188,7 @@ class csv {
                 'Modelo de enquete exemplo',
                 $codigo,
                 'Descrição de exemplo',
-                (string) ($DB->get_field_select(enquetes::TABELA_TIPO, 'code',
-                    "modalidade = :modalidade", ['modalidade' => informes::MODALIDADE], IGNORE_MULTIPLE)
-                    ?: 'TIFM9001'),
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'TIFM9001', 'enquete'),
                 json_encode([['tipo' => 'escala10', 'enunciado' => 'Como você avalia o atendimento?']], JSON_UNESCAPED_UNICODE),
             ],
             'enquete' => [
@@ -1207,9 +1210,7 @@ class csv {
                 'Modelo de publicação exemplo',
                 $codigo,
                 'Descrição de exemplo',
-                (string) ($DB->get_field_select(enquetes::TABELA_TIPO, 'code',
-                    "modalidade = :modalidade", ['modalidade' => informes::MODALIDADE], IGNORE_MULTIPLE)
-                    ?: 'TIFM9001'),
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'TIFM9001', 'publicacao'),
                 '{{usuarios}} foi designado para {{ocupacoes}}',
                 json_encode([
                     ['token' => 'usuarios', 'tipo' => publicacoes::USUARIOS],
@@ -1308,7 +1309,7 @@ class csv {
                 self::token_ou_exemplo(unidades::TABELA_TIPO_CONTEUDO, 'TCAP9001'),
             ],
             'fluxo_tipo' => [$entidade, 'Tipo de fluxo exemplo', $codigo, 'Descrição de exemplo',
-                'analise:' . $eu . '|arquivamento:' . $eu],
+                implode('|', enquetes::MODALIDADES), 'analise:' . $eu . '|arquivamento:' . $eu],
             'informe_modelo' => [
                 $entidade,
                 'Modelo de check-list exemplo',
@@ -1651,12 +1652,56 @@ class csv {
      */
     private static function preparar_tipo(array $linha): array {
         $fila = self::tarefas_do_csv((string) $linha['tarefas']);
+        $modalidades = self::modalidades_do_csv((string) $linha['modalidades']);
         return ['dados' => [
             'name' => $linha['nome'],
             'code' => $linha['codigo'],
             'description' => $linha['descricao'],
+            'modalidades' => $modalidades['modalidades'],
             'tarefas' => $fila['tarefas'],
-        ], 'erros' => $fila['erros']];
+        ], 'erros' => array_merge($fila['erros'], $modalidades['erros'])];
+    }
+
+    /**
+     * Modalidades do tipo de fluxo, separadas por `|` e escritas por nome ou código.
+     *
+     * A importação sempre cria o tipo: sem ao menos uma modalidade ele não
+     * apareceria em dropdown nenhum, então a linha é recusada (§11).
+     *
+     * @param string $valor
+     * @return array ['modalidades' => string[], 'erros' => string[]]
+     */
+    private static function modalidades_do_csv(string $valor): array {
+        $mapa = [
+            'enquete' => 'enquete',
+            'informe' => 'informe',
+            'publicacao' => 'publicacao',
+            'publicação' => 'publicacao',
+            'lista_presenca' => 'lista_presenca',
+            'lista de presenca' => 'lista_presenca',
+            'lista de presença' => 'lista_presenca',
+            'diario' => 'diario',
+            'diário' => 'diario',
+            'diario de instrucao' => 'diario',
+            'diário de instrução' => 'diario',
+        ];
+        $modalidades = [];
+        $erros = [];
+        foreach (array_filter(array_map('trim', explode('|', $valor)), 'strlen') as $token) {
+            $codigo = $mapa[\core_text::strtolower($token)] ?? '';
+            if ($codigo === '') {
+                $erros[] = 'Modalidade inválida: ' . $token
+                    . ' (use enquete, informe, publicacao, lista_presenca ou diario).';
+                continue;
+            }
+            if (!in_array($codigo, $modalidades, true)) {
+                $modalidades[] = $codigo;
+            }
+        }
+        if (!$modalidades && !$erros) {
+            $erros[] = 'Informe ao menos uma modalidade do tipo de fluxo.';
+        }
+        return ['modalidades' => $modalidades, 'erros' => $erros];
     }
 
     /**
@@ -2814,12 +2859,13 @@ class csv {
      * @return int
      */
     private static function id_por_token_modalidade(string $tabela, string $token, string $modalidade): int {
-        global $DB;
         $id = self::id_por_token($tabela, $token);
-        if ($id <= 0) {
-            return 0;
+        if ($id <= 0 || $tabela !== enquetes::TABELA_TIPO) {
+            return $id;
         }
-        return (string) $DB->get_field($tabela, 'modalidade', ['id' => $id]) === $modalidade ? $id : 0;
+        // O tipo de fluxo atende várias modalidades: o token vale quando a lista dele
+        // inclui o fluxo que está importando.
+        return enquetes::tipo_atende($id, $modalidade) ? $id : 0;
     }
 
     /**
@@ -2858,8 +2904,12 @@ class csv {
      */
     private static function codigo_ou_exemplo_modalidade(string $tabela, string $exemplo, string $modalidade): string {
         global $DB;
-        $codigo = (string) $DB->get_field_select($tabela, 'code', 'modalidade = :modalidade',
-            ['modalidade' => $modalidade], IGNORE_MULTIPLE);
+        if ($tabela === enquetes::TABELA_TIPO) {
+            // Primeiro tipo que atende a modalidade: o exemplo precisa ser reimportável.
+            $tipos = enquetes::listar_tipos($modalidade);
+            return $tipos ? (string) reset($tipos)->code : $exemplo;
+        }
+        $codigo = (string) $DB->get_field_select($tabela, 'code', '1 = 1', [], IGNORE_MULTIPLE);
         return $codigo !== '' ? $codigo : $exemplo;
     }
 

@@ -89,7 +89,7 @@ class listas_presenca {
      */
     public static function listar(): array {
         return [
-            'tipos' => informes::listar_tipos(),
+            'tipos' => enquetes::listar_tipos(self::MODALIDADE),
             'motivos' => self::listar_motivos(),
             'listas' => self::listar_listas(),
             'tempolimite' => self::tempo_limite(),
@@ -739,7 +739,9 @@ class listas_presenca {
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_lista_presenca_tipo_obrigatorio', 'local_gestaoacademica');
         }
-        comum::validar_ids([$tipoid], enquetes::TABELA_TIPO, 'erro_lista_presenca_tipo_invalido');
+        if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
+            throw new \moodle_exception('erro_lista_presenca_tipo_invalido', 'local_gestaoacademica');
+        }
         // O tempo limite é configurado na etapa Motivo de ausência e a lista grava
         // o snapshot dele na gravação.
         $tempolimite = self::tempo_limite();

@@ -179,6 +179,7 @@ $string['erro_parecer_obrigatorio'] = 'Escreva o parecer antes de concluir a an�
 $string['erro_tipo_em_uso'] = 'Este tipo está em uso por uma enquete e não pode ser excluído.';
 $string['erro_modelo_enquete_tipo_obrigatorio'] = 'Escolha o tipo de fluxo do modelo: é ele que define as tarefas da enquete.';
 $string['erro_modelo_enquete_tipo_invalido'] = 'O tipo de fluxo escolhido não existe mais. Atualize a lista e tente de novo.';
+$string['erro_tipo_fluxo_sem_modalidade'] = 'Marque ao menos uma modalidade do tipo de fluxo: ele só aparece nos fluxos marcados.';
 $string['erro_modelo_sem_tipo_fluxo'] = 'Este modelo não tem tipo de fluxo. Edite o modelo e escolha um tipo de fluxo antes de encaminhar a enquete.';
 $string['erro_modelo_em_uso'] = 'Este modelo está em uso por uma enquete e não pode ser excluído.';
 $string['erro_vinculo_duplicado'] = 'Já existe um vínculo para este usuário.';

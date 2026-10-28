@@ -812,6 +812,8 @@ export interface TipoFluxo {
     name: string;
     code: string;
     description?: string;
+    /** Modalidades que o tipo atende (enquete, informe, publicacao, lista_presenca, diario). */
+    modalidades?: string[];
     tarefas?: TarefaEnquete[];
     timecreated?: number;
     timemodified?: number;

@@ -67,7 +67,8 @@ class diarios {
      * @return array
      */
     public static function tipos_fluxo(): array {
-        return informes::listar_tipos();
+        // O diário tem modalidade própria: só os tipos marcados para ele aparecem.
+        return enquetes::listar_tipos('diario');
     }
 
     /**
@@ -236,7 +237,9 @@ class diarios {
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_diario_tipo_fluxo_obrigatorio', 'local_gestaoacademica');
         }
-        comum::validar_ids([$tipoid], enquetes::TABELA_TIPO, 'erro_diario_tipo_fluxo_invalido');
+        if (!enquetes::tipo_atende($tipoid, 'diario')) {
+            throw new \moodle_exception('erro_diario_tipo_fluxo_invalido', 'local_gestaoacademica');
+        }
 
         $tipolegendaid = (int) ($dados['tipolegendaid'] ?? 0);
         if ($tipolegendaid <= 0) {

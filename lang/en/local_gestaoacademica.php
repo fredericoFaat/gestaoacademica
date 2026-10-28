@@ -179,6 +179,7 @@ $string['erro_parecer_obrigatorio'] = 'Write the opinion before completing the a
 $string['erro_tipo_em_uso'] = 'This type is used by a survey and cannot be deleted.';
 $string['erro_modelo_enquete_tipo_obrigatorio'] = 'Select the flow type of the template: it defines the survey tasks.';
 $string['erro_modelo_enquete_tipo_invalido'] = 'The selected flow type no longer exists. Refresh the list and try again.';
+$string['erro_tipo_fluxo_sem_modalidade'] = 'Select at least one modality for the flow type: it only appears in the selected flows.';
 $string['erro_modelo_sem_tipo_fluxo'] = 'This template has no flow type. Edit the template and select a flow type before forwarding the survey.';
 $string['erro_modelo_em_uso'] = 'This template is used by a survey and cannot be deleted.';
 $string['erro_vinculo_duplicado'] = 'A link already exists for this user.';

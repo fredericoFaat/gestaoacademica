@@ -413,7 +413,10 @@ try {
             gestaoacademica_api_auditar('excluir', $tipo, $idExcluido, 'Exclusão de ' . $tipo . ' #' . $idExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'fluxo_tipo_listar':
-            gestaoacademica_api_responder(['ok' => true, 'tipos' => informes::listar_tipos()]);
+            // Sem `modalidade` a resposta é a lista de Cadastrados (todos os tipos);
+            // com ela, só os tipos que aquele fluxo pode escolher.
+            gestaoacademica_api_responder(['ok' => true,
+                'tipos' => enquetes::listar_tipos((string) ($payload['modalidade'] ?? ''))]);
         case 'fluxo_tipo_salvar':
             $idTipoInforme = informes::salvar_tipo($payload, (int) $USER->id);
             gestaoacademica_api_auditar('fluxo_tipo_salvar', 'fluxo_tipo', $idTipoInforme,
@@ -545,8 +548,10 @@ try {
             gestaoacademica_api_responder(['ok' => true] + $relacoesClassificadas);
         case 'enquete_listar':
             // Os **tipos de fluxo** e os modelos alimentam os dropdowns (o modelo escolhe
-            // o tipo de fluxo); enquetes, a lista de Cadastrados de enquete.
-            gestaoacademica_api_responder(['ok' => true, 'tipos' => informes::listar_tipos(), 'modelos' => enquetes::listar_modelos(), 'enquetes' => enquetes::listar_enquetes()]);
+            // o tipo de fluxo); enquetes, a lista de Cadastrados de enquete. Só os tipos
+            // marcados para **Enquete**: cada Novo modelo oferece apenas a sua modalidade.
+            gestaoacademica_api_responder(['ok' => true, 'tipos' => enquetes::listar_tipos('enquete'),
+                'modelos' => enquetes::listar_modelos(), 'enquetes' => enquetes::listar_enquetes()]);
         case 'dashboard_resumo':
             // KPIs, séries e alertas das áreas: uma resposta só para a página abrir de uma vez.
             gestaoacademica_api_responder(['ok' => true] + dashboard::resumo((int) ($payload['dias'] ?? dashboard::DIAS_PADRAO)));

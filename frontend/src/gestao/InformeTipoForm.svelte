@@ -2,26 +2,40 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { TarefaEnquete, TarefaFila, TipoFluxo, Usuario } from './types';
+    import type { DadosDetalhe, TarefaEnquete, TarefaFila, TipoFluxo, Usuario } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FilaTarefas from './FilaTarefas.svelte';
+    import ListaTiposInforme from './ListaTiposInforme.svelte';
+    import { MODALIDADES } from './modalidades';
 
     let {
         config,
         aoSalvo,
         registro = null,
         aoCancelar,
+        aoErro,
+        aoEditar,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         /** Tipo em edição carregado pela lista; nulo cria um novo. */
         registro?: TipoFluxo | null;
         aoCancelar?: () => void;
+        /** Erro, edição e detalhe da lista embutida de tipos cadastrados. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (id: number) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de salvar ou excluir um tipo.
+    let versaoListas = $state(0);
 
     let nome = $state('');
     let codigo = $state('');
     let descricao = $state('');
+    // Modalidades marcadas: o tipo só aparece nos fluxos escolhidos aqui.
+    let modalidades = $state<string[]>([]);
     let usuarios = $state<Usuario[]>([]);
     let tarefas = $state<TarefaFila[]>([]);
     let carregando = $state(true);
@@ -49,6 +63,7 @@
             nome = registro.name;
             codigo = registro.code;
             descricao = registro.description ?? '';
+            modalidades = [...(registro.modalidades ?? [])];
             tarefas = (registro.tarefas ?? []).map((tarefa: TarefaEnquete) => ({
                 tipo: tarefa.tipo,
                 userid: Number(tarefa.userid),
@@ -64,6 +79,10 @@
         erro = '';
         if (!nome.trim() || !codigo.trim()) {
             erro = 'Preencha o nome e o código do tipo de fluxo.';
+            return;
+        }
+        if (!modalidades.length) {
+            erro = 'Marque ao menos uma modalidade: o tipo só aparece nos fluxos marcados.';
             return;
         }
         if (!tarefas.some((tarefa) => tarefa.tipo === 'analise')) {
@@ -91,6 +110,7 @@
             name: nome.trim(),
             code: codigo.trim(),
             description: descricao,
+            modalidades,
             tarefas,
         });
         salvando = false;
@@ -99,16 +119,24 @@
             return;
         }
         aoSalvo('Tipo de fluxo salvo.');
+        versaoListas++;
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo TIFM para não tentar gravar o mesmo código de novo.
         if (!registro) {
             nome = '';
             descricao = '';
+            modalidades = [];
             tarefas = [];
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
                 'informe_proximo_codigo', { campo: 'tipo' });
             codigo = c.ok ? c.codigo : '';
         }
+    }
+
+    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 </script>
 
@@ -135,6 +163,21 @@
             <label class="sys-label" for="gs-it-descricao">Descrição</label>
             <textarea id="gs-it-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
 
+            <!-- O tipo é um só, mas só aparece nos fluxos marcados aqui (§11). -->
+            <fieldset class="gs-modalidades">
+                <legend>Modalidades</legend>
+                {#each MODALIDADES as modalidade (modalidade.valor)}
+                    <label class="gs-modalidade">
+                        <input type="checkbox" value={modalidade.valor} bind:group={modalidades} />
+                        {modalidade.rotulo}
+                    </label>
+                {/each}
+                <p class="sys-muted">
+                    O tipo só é oferecido nos fluxos marcados. Sem nenhum marcado ele não aparece em
+                    dropdown nenhum.
+                </p>
+            </fieldset>
+
             <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
 
             <div class="gs-rodape">
@@ -146,6 +189,15 @@
                 </button>
             </div>
         </form>
+
+        <!-- Tipos cadastrados: a tabela da antiga seção Cadastrados, no fim da
+             etapa, com exportação, edição, detalhe e exclusão. -->
+        <section class="gs-cadastrados-embutidos" aria-label="Tipos de fluxo cadastrados">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Tipos de fluxo cadastrados</h4>
+            <ListaTiposInforme {config} versao={versaoListas} {aoEditar} {aoErro}
+                aoSucesso={excluiu} {aoDetalhar} />
+        </section>
     {/if}
 </div>
 
@@ -157,4 +209,5 @@
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 />
+
 

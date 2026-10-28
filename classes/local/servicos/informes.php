@@ -195,11 +195,15 @@ class informes {
         $modelos = $DB->get_records(self::TABELA_MODELO_TEXTO, null, 'name ASC, id ASC');
         // O tipo de fluxo do modelo define o fluxo do informe: a lista leva o nome
         // dele para as telas que herdam o tipo (Informe e Acesso) e para Cadastrados.
-        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, ['modalidade' => self::MODALIDADE], '', 'id, name');
+        // Só os tipos que atendem o informe: o restante fica nos outros fluxos.
+        $tipos = [];
+        foreach (enquetes::listar_tipos(self::MODALIDADE) as $tipo) {
+            $tipos[(int) $tipo->id] = (string) $tipo->name;
+        }
         return array_values(array_map(static fn($modelo): array => [
             'id' => (int) $modelo->id,
             'name' => (string) $modelo->name,
-            'sigla' => (string) ($modelo->sigla ?? ''),
+            'description' => (string) ($modelo->description ?? ''),
             'code' => (string) $modelo->code,
             'areas' => self::decodificar_areas($modelo->areas ?? ''),
             'tipoid' => (int) ($modelo->tipoid ?? 0),
@@ -236,15 +240,19 @@ class informes {
         }
         // O tipo precisa ser um tipo de fluxo da modalidade informe: id de enquete,
         // de publicação, de lista de presença ou de registro excluído não entra.
-        if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== self::MODALIDADE) {
+        if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
             throw new \moodle_exception('erro_modelo_informe_tipo_invalido', 'local_gestaoacademica');
         }
-        $sigla = trim((string) ($dados['sigla'] ?? ''));
-        if (\core_text::strlen($sigla) > self::MAX_SIGLA_MODELO) {
-            throw new \moodle_exception('erro_modelo_informe_sigla', 'local_gestaoacademica',
-                '', self::MAX_SIGLA_MODELO);
-        }
+        // A sigla saiu do cadastro: o modelo é identificado pelo nome e tem uma
+        // descrição livre, como os demais cadastros de nome, código e descrição.
+        $descricao = \core_text::substr(trim((string) ($dados['description'] ?? '')), 0,
+            self::MAX_DESCRICAO_MODELO);
         $areas = self::normalizar_areas($dados['areas'] ?? []);
+        // Modelo sem campo nenhum não tem o que reproduzir no informe: a mesma regra
+        // da tela e da importação CSV.
+        if (!$areas) {
+            throw new \moodle_exception('erro_modelo_informe_campos', 'local_gestaoacademica');
+        }
         $agora = time();
 
         if ($id > 0) {
@@ -513,7 +521,8 @@ class informes {
      * @return int
      */
     public static function salvar_tipo(array $dados, int $userid): int {
-        return enquetes::salvar_tipo($dados, $userid, self::MODALIDADE);
+        // As modalidades do tipo vêm das caixas de seleção do próprio cadastro.
+        return enquetes::salvar_tipo($dados, $userid);
     }
 
     /**
@@ -522,10 +531,8 @@ class informes {
      * @param int $id
      */
     public static function excluir_tipo(int $id): void {
-        global $DB;
-        if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $id]) !== self::MODALIDADE) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
+        // A exclusão é do cadastro do tipo, que agora atende várias modalidades:
+        // o próprio `enquetes::excluir()` recusa o tipo já usado por uma enquete.
         enquetes::excluir('tipo', $id);
     }
 
@@ -658,12 +665,12 @@ class informes {
         // vem do próprio payload.
         if ($informemodelotextoid > 0) {
             $tipoid = (int) $DB->get_field(self::TABELA_MODELO_TEXTO, 'tipoid', ['id' => $informemodelotextoid]);
-            if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== self::MODALIDADE) {
+            if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
                 throw new \moodle_exception('erro_modelo_informe_tipo_invalido', 'local_gestaoacademica');
             }
         } else {
             $tipoid = (int) ($dados['tipoid'] ?? 0);
-            if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== self::MODALIDADE) {
+            if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
                 throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
             }
         }

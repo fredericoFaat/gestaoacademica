@@ -35,12 +35,25 @@ class enquetes {
     /** Tabela de respostas (usada ao sincronizar as caixas de análise). */
     public const TABELA_RESPOSTA = 'local_gestaoacademica_resposta';
 
+    /**
+     * Modalidades que um tipo de fluxo pode atender, na ordem da tela.
+     *
+     * O tipo de fluxo é cadastrado uma vez e marcado para os fluxos em que pode
+     * ser escolhido; o dropdown de cada fluxo recebe só os tipos da sua modalidade.
+     */
+    public const MODALIDADES = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
+
     /** Prefixo do código automático por entidade. */
     public const PREFIXO_TIPO = 'TENQ';
     /** Prefixo do código automático do modelo. */
     public const PREFIXO_MODELO = 'TMEQ';
 
-    /** Tipos de pergunta aceitos e o número de alternativas fixas de cada um. */
+    /**
+     * Tipos de pergunta aceitos e o número de alternativas fixas de cada um.
+     *
+     * `rotulo` é o texto de apoio do questionário: aparece para o respondente e
+     * não pede resposta (por isso não tem alternativas).
+     */
     public const TIPOS_PERGUNTA = [
         'curta' => 0,
         'longa' => 0,
@@ -90,14 +103,73 @@ class enquetes {
      * @param string $modalidade enquete ou informe
      * @return array
      */
-    public static function listar_tipos(string $modalidade = 'enquete'): array {
+    public static function listar_tipos(string $modalidade = ''): array {
         global $DB;
-        $tipos = array_values($DB->get_records(self::TABELA_TIPO, ['modalidade' => $modalidade], 'name', '*'));
-        // O fluxo vai junto: a tela da nova enquete mostra a fila do tipo escolhido.
-        foreach ($tipos as $tipo) {
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_TIPO, null, 'name ASC, id ASC') as $tipo) {
+            $tipo->modalidades = self::modalidades_do_tipo($tipo->modalidades ?? '');
+            // Sem modalidade a lista é a de Cadastrados: todos os tipos.
+            if ($modalidade !== '' && !in_array($modalidade, $tipo->modalidades, true)) {
+                continue;
+            }
+            // O fluxo vai junto: a tela da nova enquete mostra a fila do tipo escolhido.
             $tipo->tarefas = tarefas::listar_tarefas((int) $tipo->id);
+            $saida[] = $tipo;
         }
-        return $tipos;
+        return $saida;
+    }
+
+    /**
+     * Modalidades gravadas no tipo de fluxo.
+     *
+     * Tipo anterior às caixas de seleção (sem `modalidades`) atende todos os
+     * fluxos: era assim que os dropdowns o ofereciam.
+     *
+     * @param mixed $conteudo JSON gravado
+     * @return string[]
+     */
+    public static function modalidades_do_tipo($conteudo): array {
+        $lista = json_decode((string) $conteudo, true);
+        if (!is_array($lista)) {
+            return self::MODALIDADES;
+        }
+        $saida = [];
+        foreach ($lista as $modalidade) {
+            $valor = (string) $modalidade;
+            if (in_array($valor, self::MODALIDADES, true) && !in_array($valor, $saida, true)) {
+                $saida[] = $valor;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Normaliza a lista de modalidades recebida do cliente (lista ou JSON).
+     *
+     * @param mixed $valor
+     * @return string[]
+     */
+    public static function normalizar_modalidades($valor): array {
+        if (is_array($valor)) {
+            $valor = json_encode(array_values($valor));
+        }
+        return self::modalidades_do_tipo($valor ?? '');
+    }
+
+    /**
+     * O tipo de fluxo atende a modalidade?
+     *
+     * @param int $tipoid
+     * @param string $modalidade
+     * @return bool
+     */
+    public static function tipo_atende(int $tipoid, string $modalidade): bool {
+        global $DB;
+        $gravadas = $DB->get_field(self::TABELA_TIPO, 'modalidades', ['id' => $tipoid]);
+        if ($gravadas === false) {
+            return false;
+        }
+        return in_array($modalidade, self::modalidades_do_tipo($gravadas), true);
     }
 
     /**
@@ -151,6 +223,8 @@ class enquetes {
         if ($entidade === 'tipo') {
             // A fila do tipo, na ordem em que as enquetes vão percorrê-la.
             $saida['tarefas'] = tarefas::listar_tarefas((int) $registro->id);
+            // As modalidades do tipo, para o detalhe somente leitura.
+            $saida['modalidades'] = self::modalidades_do_tipo($registro->modalidades ?? '');
             // A tela avisa que mudar a fila não altera as enquetes já encaminhadas.
             $saida['enquetes'] = $DB->count_records(self::TABELA_ENQUETE, ['tipoid' => (int) $registro->id]);
         } else if ($entidade === 'modelo') {
@@ -296,11 +370,16 @@ class enquetes {
      * @param int $userid
      * @return int
      */
-    public static function salvar_tipo(array $dados, int $userid, string $modalidade = 'enquete'): int {
+    public static function salvar_tipo(array $dados, int $userid): int {
         global $DB;
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum.
         [$registro, $id] = comum::registro_cadastro(self::TABELA_TIPO, $dados, $userid);
-        $registro->modalidade = $modalidade;
+        // Um tipo sem modalidade não apareceria em dropdown nenhum.
+        $modalidades = self::normalizar_modalidades($dados['modalidades'] ?? []);
+        if (!$modalidades) {
+            throw new \moodle_exception('erro_tipo_fluxo_sem_modalidade', 'local_gestaoacademica');
+        }
+        $registro->modalidades = json_encode($modalidades);
         $fila = tarefas::normalizar($dados['tarefas'] ?? []);
 
         $transacao = $DB->start_delegated_transaction();
@@ -330,7 +409,7 @@ class enquetes {
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_modelo_enquete_tipo_obrigatorio', 'local_gestaoacademica');
         }
-        if ($DB->get_field(self::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== informes::MODALIDADE) {
+        if (!self::tipo_atende($tipoid, 'enquete')) {
             throw new \moodle_exception('erro_modelo_enquete_tipo_invalido', 'local_gestaoacademica');
         }
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum;

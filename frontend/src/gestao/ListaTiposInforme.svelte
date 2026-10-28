@@ -5,9 +5,10 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import BotaoExportar from './BotaoExportar.svelte';
+    import { rotulosModalidades } from './modalidades';
     import type { DadosDetalhe, TarefaEnquete } from './types';
 
-    type Tipo = { id: number; name: string; code: string; tarefas?: TarefaEnquete[] };
+    type Tipo = { id: number; name: string; code: string; modalidades?: string[]; tarefas?: TarefaEnquete[] };
 
     let {
         config,
@@ -81,6 +82,7 @@
                     <tr>
                         <th scope="col">Nome</th>
                         <th scope="col">Código</th>
+                        <th scope="col">Modalidades</th>
                         <th scope="col">Tarefas</th>
                         <th scope="col">Ações</th>
                     </tr>
@@ -90,6 +92,7 @@
                         <tr>
                             <td>{t.name}</td>
                             <td>{t.code}</td>
+                            <td>{rotulosModalidades(t.modalidades) || SEM_DATA}</td>
                             <td>{fila(t)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"

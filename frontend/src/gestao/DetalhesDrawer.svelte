@@ -4,6 +4,7 @@
     import type { ConfigApp } from '../lib/mount';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import ChecklistInforme from './ChecklistInforme.svelte';
+    import { rotulosModalidades } from './modalidades';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo } from '../lib/fluxo';
     import type {
@@ -289,6 +290,9 @@
             {/if}
 
             {#if itemTipoFluxo}
+                <h3 class="gs-detalhe-titulo">Modalidades</h3>
+                <p>{rotulosModalidades(itemTipoFluxo.modalidades) || SEM_DATA}</p>
+
                 <h3 class="gs-detalhe-titulo">Tarefas do fluxo</h3>
                 {#if (itemTipoFluxo.tarefas ?? []).length === 0}
                     <p class="gs-detalhe-vazio">Nenhuma tarefa definida.</p>
