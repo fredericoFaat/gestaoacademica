@@ -485,11 +485,16 @@
             : fluxo === 'publicacao'
             ? (etapaPublicacao === 'modelo' ? 'publicacao_modelo' : 'publicacao')
             : fluxo === 'informefluxo'
-                ? (etapaInformeFluxo === 'tipo' ? 'fluxo_tipo' : 'informe_modelo')
-            // A etapa Modelo de informe não tem CSV: a seção Upload em massa fica
-            // escondida nela (secaoVisivel) e este valor nunca chega à tela.
+                ? (etapaInformeFluxo === 'tipo' ? 'fluxo_tipo'
+                    : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modelo')
+            // Diário de instrução: a etapa Fato observado importa as legendas do tipo
+            // de legenda e a etapa Diário importa o registro entregue ao fluxo.
+            : fluxo === 'diario'
+                ? (etapaDiario === 'fato' ? 'legenda' : 'diario')
+            // O Novo informe tem as duas etapas em csv::ENTIDADES: o modelo (MINF) e
+            // o informe (IFME), cada uma com o seu arquivo.
             : fluxo === 'informe'
-                ? 'informe'
+                ? (etapaInforme === 'modelo' ? 'informe_modelo_texto' : 'informe')
                 : fluxo === 'competencia'
                     ? (etapaCompetencia === 'tipo' ? 'competencia_tipo' : etapaCompetencia)
                     : fluxo === 'programacao'

@@ -20,7 +20,12 @@ export type EntidadeCsv =
     | 'curriculo_modulo_tipo' | 'curriculo_periodo_tipo' | 'curriculo' | 'curriculo_vinculo'
     | 'curriculo_prerequisito' | 'curriculo_avaliacao_tipo' | 'curriculo_avaliacao'
     | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
-    | 'lista_presenca_tipo' | 'lista_presenca_motivo' | 'lista_presenca';
+    | 'lista_presenca_tipo' | 'lista_presenca_motivo' | 'lista_presenca'
+    // Diário de instrução: a etapa Fato observado tem as legendas e a etapa Diário
+    // tem o registro entregue ao fluxo.
+    | 'legenda' | 'diario'
+    // Metodologia didática: cadastro único, com o passo a passo em HTML.
+    | 'metodologia';
 
 /**
  * Curso do Moodle vinculado à unidade curricular (dropdown da neuroaprendizagem

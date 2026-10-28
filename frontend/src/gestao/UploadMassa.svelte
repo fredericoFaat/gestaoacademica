@@ -29,6 +29,7 @@
         elemento: 'Conteúdo de aprendizagem',
         fluxo_tipo: 'Tipo de fluxo',
         informe_modelo: 'Modelo de check-list',
+        informe_modelo_texto: 'Modelo de informe',
         informe: 'Informe',
         quadro: 'Quadro',
         especialidade: 'Especialidade',
@@ -60,6 +61,9 @@
         lista_presenca_tipo: 'Tipo de lista de presença',
         lista_presenca_motivo: 'Motivo de ausência',
         lista_presenca: 'Lista de presença',
+        legenda: 'Fato observado (legenda)',
+        diario: 'Diário de instrução',
+        metodologia: 'Metodologia didática',
     };
 
     type Erro = { linha: number; erro: string };

@@ -54,6 +54,13 @@ class csv {
         // Lista de presença: motivo de ausência e a lista entregue às caixas. O tipo
         // saiu da UI (é um tipo de fluxo) e não tem entidade própria.
         'lista_presenca_motivo', 'lista_presenca',
+        // Diário de instrução: a etapa **Fato observado** tem as legendas do tipo
+        // escolhido (é delas que saem os fatos observados) e a etapa **Diário de
+        // instrução** tem o registro entregue ao fluxo.
+        'legenda', 'diario',
+        // Metodologia didática: cadastro único (nome, sigla, código, descrição e o
+        // passo a passo em HTML).
+        'metodologia',
     ];
 
     /** Cabeçalho de cada entidade (nomes normalizados: sem acento, espaço ou sublinhado). */
@@ -137,6 +144,16 @@ class csv {
         // A lista não tem campo Nome: o código (gerado na gravação) é o rótulo.
         'lista_presenca' => ['tipo', 'codigo', 'tipocodigo', 'projetocodigo', 'responsavel',
             'observacoes', 'eventos', 'presencas'],
+        // Fato observado: a legenda do tipo de legenda, que vira fato no diário.
+        'legenda' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao', 'tipocodigo'],
+        // Diário de instrução: também não tem nome (o código DINT é o rótulo).
+        // `alunos` é um JSON com `usuario`, `observacao` e `fatos` (códigos das
+        // legendas marcadas no estudante), como as presenças da lista.
+        'diario' => ['tipo', 'codigo', 'tipocodigo', 'tipolegendacodigo', 'curso', 'descricao',
+            'alunos'],
+        // Metodologia didática: o código é editável no cadastro, então a coluna
+        // carrega o código do registro; vazia, o serviço gera o próximo MTDD.
+        'metodologia' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao', 'passos'],
     ];
 
     /** Prefixo do código de exemplo por entidade com código próprio. */
@@ -181,12 +198,16 @@ class csv {
         'projeto' => 'PPCS',
         'lista_presenca_motivo' => 'MTLP',
         'lista_presenca' => 'LTPR',
+        'legenda' => 'LEGD',
+        'diario' => 'DINT',
+        'metodologia' => 'MTDD',
     ];
 
     /** Entidades cujo código é gerado pelo sistema: a coluna é só referência. */
     private const CODIGO_AUTOMATICO = [
         'vinculo', 'enquete', 'tipo_uc', 'unidade', 'ementa', 'tipo_conteudo', 'elemento',
-        'fluxo_tipo', 'informe_modelo', 'quadro', 'especialidade', 'certificacao', 'competencia_tipo', 'competencia',
+        'fluxo_tipo', 'informe_modelo', 'informe_modelo_texto', 'quadro', 'especialidade',
+        'certificacao', 'competencia_tipo', 'competencia',
         'perfil', 'funcao_cognitiva_tipo', 'funcao_cognitiva', 'perfil_ocupacional', 'contexto',
         'agenda_tipo', 'agenda', 'horario_modelo', 'publicacao_modelo',
         'publicacao',
@@ -196,6 +217,9 @@ class csv {
         'curriculo_prerequisito', 'curriculo_avaliacao_tipo', 'curriculo_avaliacao',
         'curso_tipo', 'curso', 'projeto', 'curso_vinculo',
         'lista_presenca_motivo', 'lista_presenca',
+        // Legenda (LEGD) e diário (DINT): o código é gerado pelo serviço e a
+        // coluna do arquivo é só referência.
+        'legenda', 'diario',
     ];
 
     /**
@@ -338,6 +362,9 @@ class csv {
                     'curso_vinculo' => cursos::salvar_vinculo($linha, $userid),
                     'lista_presenca_motivo' => listas_presenca::salvar_motivo($linha, $userid),
                     'lista_presenca' => listas_presenca::salvar_lista($linha, $userid),
+                    'legenda' => legendas::salvar($linha, $userid),
+                    'diario' => diarios::salvar($linha, $userid),
+                    'metodologia' => metodologias::salvar($linha, $userid),
                 };
                 $importados++;
             } catch (\moodle_exception $e) {
@@ -1089,6 +1116,73 @@ class csv {
             return $linhas;
         }
 
+        if ($entidade === 'legenda') {
+            foreach (legendas::listar('legenda') as $legenda) {
+                $linhas[] = [
+                    $entidade,
+                    $legenda['name'],
+                    $legenda['code'],
+                    (string) ($legenda['sigla'] ?? ''),
+                    $legenda['description'],
+                    self::codigo_registro(legendas::TABELA_TIPO, (int) $legenda['tipoid']),
+                ];
+            }
+            return $linhas;
+        }
+
+        if ($entidade === 'diario') {
+            foreach (diarios::listar() as $resumo) {
+                $detalhe = diarios::detalhar((int) $resumo['id']);
+                // Os fatos do diário são o snapshot das legendas do tipo: o código
+                // do fato é o da legenda que o originou.
+                $codigos = [];
+                $tipolegendaid = 0;
+                foreach ($detalhe['fatos'] as $fato) {
+                    $tipolegendaid = $tipolegendaid ?: (int) $fato['tipolegendaid'];
+                    $codigos[(int) $fato['legendaid']] = (string) $fato['code'];
+                }
+                $alunos = [];
+                foreach ($detalhe['alunos'] as $aluno) {
+                    $marcados = [];
+                    foreach ($aluno['fatolegendaids'] as $legendaid) {
+                        if (isset($codigos[$legendaid])) {
+                            $marcados[] = $codigos[$legendaid];
+                        }
+                    }
+                    $alunos[] = [
+                        'usuario' => (string) $DB->get_field('user', 'username',
+                            ['id' => (int) $aluno['userid']]),
+                        'observacao' => (string) $aluno['observacao'],
+                        'fatos' => $marcados,
+                    ];
+                }
+                $linhas[] = [
+                    $entidade,
+                    (string) $detalhe['code'],
+                    self::codigo_registro(enquetes::TABELA_TIPO, (int) $detalhe['tipoid']),
+                    self::codigo_registro(legendas::TABELA_TIPO, $tipolegendaid),
+                    self::token_curso((int) $detalhe['cursoid']),
+                    (string) $detalhe['description'],
+                    json_encode($alunos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                ];
+            }
+            return $linhas;
+        }
+
+        if ($entidade === 'metodologia') {
+            foreach (metodologias::listar() as $metodologia) {
+                $linhas[] = [
+                    $entidade,
+                    $metodologia['name'],
+                    $metodologia['code'],
+                    (string) ($metodologia['sigla'] ?? ''),
+                    $metodologia['description'],
+                    (string) ($metodologia['passos'] ?? ''),
+                ];
+            }
+            return $linhas;
+        }
+
         // Setor e ocupação têm a mesma forma: nome, código e descrição. A ação leva
         // também a sigla, que é campo do cadastro dela.
         $tabelasEstrutura = [
@@ -1292,10 +1386,37 @@ class csv {
                 self::token_ou_exemplo(especialidades::TABELA_ESPECIALIDADE, 'ESPC9001'),
             ],
             'lista_presenca_motivo' => [$entidade, 'Motivo de ausência exemplo', $codigo, 'MOT', 'Descrição de exemplo'],
+            'legenda' => [
+                $entidade,
+                'Fato observado exemplo',
+                $codigo,
+                'FAT',
+                'Descrição de exemplo',
+                self::codigo_ou_exemplo(legendas::TABELA_TIPO, 'TLEQ9001'),
+            ],
+            'diario' => [
+                $entidade,
+                'DINT9001',
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'TIFM9001', 'diario'),
+                self::codigo_ou_exemplo(legendas::TABELA_TIPO, 'TLEQ9001'),
+                (string) ($DB->get_field_select('course', 'fullname', 'id > 1', [], IGNORE_MULTIPLE)
+                    ?: 'Curso exemplo'),
+                'Descrição de exemplo',
+                json_encode([['usuario' => $eu, 'observacao' => '', 'fatos' => []]],
+                    JSON_UNESCAPED_UNICODE),
+            ],
+            'metodologia' => [
+                $entidade,
+                'Metodologia didática exemplo',
+                $codigo,
+                'MTD',
+                'Descrição de exemplo',
+                '<ol><li>Primeiro passo</li><li>Segundo passo</li></ol>',
+            ],
             'lista_presenca' => [
                 $entidade,
                 'LTPR9001',
-                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'TIFM9001', informes::MODALIDADE),
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'TIFM9001', 'lista_presenca'),
                 self::codigo_ou_exemplo(projetos::TABELA, 'PPCS9001'),
                 $eu,
                 '',
@@ -1586,12 +1707,15 @@ class csv {
         // o código é o rótulo do registro (§11) — sem esta isenção a coluna `nome`,
         // que nem existe no cabeçalho dela, recusava todo arquivo da etapa.
         if (!in_array($entidade, ['vinculo', 'informe', 'programacao', 'publicacao',
-                'curriculo_vinculo', 'curso_vinculo', 'curriculo_prerequisito', 'lista_presenca'], true)
+                'curriculo_vinculo', 'curso_vinculo', 'curriculo_prerequisito', 'lista_presenca',
+                'diario'], true)
                 && $linha['nome'] === '') {
             return ['dados' => [], 'erros' => ['Informe o nome.']];
         }
         // Enquete tem código automático: a coluna é informativa e não é exigida na importação.
-        if (!in_array($entidade, self::CODIGO_AUTOMATICO, true)
+        // A metodologia didática também não exige: vazia, o serviço gera o próximo MTDD
+        // (preenchida, o código digitado é o que fica — o campo é editável na tela).
+        if ($entidade !== 'metodologia' && !in_array($entidade, self::CODIGO_AUTOMATICO, true)
                 && $entidade !== 'programacao' && $linha['codigo'] === '') {
             return ['dados' => [], 'erros' => ['Informe o código.']];
         }
@@ -1648,6 +1772,9 @@ class csv {
             'curso_vinculo' => self::preparar_curso_vinculo($linha),
             'lista_presenca_motivo' => self::preparar_motivo_lista_presenca($linha),
             'lista_presenca' => self::preparar_lista_presenca($linha),
+            'legenda' => self::preparar_legenda($linha),
+            'diario' => self::preparar_diario($linha),
+            'metodologia' => self::preparar_metodologia($linha),
             default => $entidade === 'programacao'
                 ? self::preparar_programacao($linha)
                 : self::preparar_vinculo($linha),
@@ -2053,6 +2180,8 @@ class csv {
             'agenda' => programacao::proximo_codigo(programacao::AGENDA),
             'horario_modelo' => programacao::proximo_codigo(programacao::MODELO),
             'publicacao_modelo' => publicacoes::proximo_codigo(),
+            'legenda' => legendas::proximo_codigo('legenda'),
+            'diario' => diarios::proximo_codigo(),
             default => '',
         };
     }
@@ -2867,6 +2996,160 @@ class csv {
             'observacoes' => (string) ($linha['observacoes'] ?? ''),
             'eventos' => $eventoids,
             'alunos' => $alunos,
+        ], 'erros' => []];
+    }
+
+    /**
+     * Legenda do tipo de legenda (etapa Fato observado do diário).
+     *
+     * A legenda é o cadastro que vira fato observado; o tipo vem em `tipocodigo`
+     * e a sigla é opcional, de até 8 caracteres, como no formulário (§6).
+     *
+     * @param array $linha
+     * @return array
+     */
+    private static function preparar_legenda(array $linha): array {
+        $erros = [];
+        $tipoid = self::id_por_token(legendas::TABELA_TIPO, (string) $linha['tipocodigo']);
+        if (!$tipoid) {
+            $erros[] = 'Tipo de legenda não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)');
+        }
+        $sigla = trim((string) ($linha['sigla'] ?? ''));
+        if ($sigla !== '' && \core_text::strlen($sigla) > 8) {
+            $erros[] = 'A sigla deve ter no máximo 8 caracteres.';
+        }
+        if ($erros) {
+            return ['dados' => [], 'erros' => $erros];
+        }
+        return ['dados' => [
+            'entidade' => 'legenda',
+            'name' => $linha['nome'],
+            'code' => $linha['codigo'],
+            'sigla' => $sigla,
+            'description' => $linha['descricao'],
+            'tipoid' => $tipoid,
+        ], 'erros' => []];
+    }
+
+    /**
+     * Diário de instrução: tipo de fluxo, tipo de legenda, curso e estudantes.
+     *
+     * `alunos` é um JSON de lista com `usuario`, `observacao` e `fatos` — os
+     * códigos das legendas marcadas no estudante (ou a lista separada por `|`).
+     * Como no formulário, todos os estudantes do curso precisam estar no arquivo:
+     * a falta de um deles é recusada pelo próprio serviço do diário.
+     *
+     * @param array $linha
+     * @return array
+     */
+    private static function preparar_diario(array $linha): array {
+        $erros = [];
+        $tipoid = self::id_por_token_modalidade(enquetes::TABELA_TIPO,
+            (string) $linha['tipocodigo'], 'diario');
+        if (!$tipoid) {
+            $erros[] = 'Tipo de fluxo não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)');
+        }
+        $tipolegendaid = self::id_por_token(legendas::TABELA_TIPO,
+            (string) $linha['tipolegendacodigo']);
+        if (!$tipolegendaid) {
+            $erros[] = 'Tipo de legenda não encontrado: '
+                . ($linha['tipolegendacodigo'] ?: '(vazio)');
+        }
+        $cursos = self::resolver_ids((string) $linha['curso'], 'course', 'fullname', false);
+        foreach ($cursos['nao_encontrados'] as $token) {
+            $erros[] = 'Curso não encontrado: ' . $token;
+        }
+        $cursoid = (int) ($cursos['ids'][0] ?? 0);
+        if (!$cursoid && !$cursos['nao_encontrados']) {
+            $erros[] = 'Informe o curso do Moodle.';
+        }
+
+        // Os fatos observados são as legendas do tipo escolhido: o código da legenda
+        // vale como código do fato e só as legendas do tipo entram.
+        $porcodigo = [];
+        $legendaids = [];
+        if ($tipolegendaid) {
+            foreach (legendas::listar('legenda') as $legenda) {
+                if ((int) $legenda['tipoid'] !== $tipolegendaid) {
+                    continue;
+                }
+                $porcodigo[(string) $legenda['code']] = (int) $legenda['id'];
+                $legendaids[] = (int) $legenda['id'];
+            }
+            if (!$legendaids) {
+                $erros[] = 'O tipo de legenda escolhido não tem legendas cadastradas.';
+            }
+        }
+
+        $lista = json_decode((string) $linha['alunos'], true);
+        if (!is_array($lista) || !$lista) {
+            $erros[] = 'Estudantes inválidos: informe um JSON de lista com usuario, observacao e fatos.';
+            $lista = [];
+        }
+        $alunos = [];
+        foreach ($lista as $aluno) {
+            if (!is_array($aluno)) {
+                $erros[] = 'Estudante inválido: cada item precisa de usuario, observacao e fatos.';
+                continue;
+            }
+            $username = trim((string) ($aluno['usuario'] ?? ''));
+            $userid = self::usuario_por_token($username);
+            if (!$userid) {
+                $erros[] = 'Estudante não encontrado: ' . ($username ?: '(vazio)');
+                continue;
+            }
+            $fatos = $aluno['fatos'] ?? [];
+            if (is_string($fatos)) {
+                $fatos = array_filter(array_map('trim', explode('|', $fatos)), 'strlen');
+            }
+            $fatosids = [];
+            foreach ((array) $fatos as $codigo) {
+                $codigo = trim((string) $codigo);
+                if ($codigo === '') {
+                    continue;
+                }
+                if (!isset($porcodigo[$codigo])) {
+                    $erros[] = 'Fato observado não encontrado no tipo de legenda: ' . $codigo;
+                    continue;
+                }
+                $fatosids[] = $porcodigo[$codigo];
+            }
+            $alunos[] = [
+                'userid' => $userid,
+                'observacao' => (string) ($aluno['observacao'] ?? ''),
+                'fatolegendaids' => $fatosids,
+            ];
+        }
+
+        if ($erros) {
+            return ['dados' => [], 'erros' => $erros];
+        }
+        return ['dados' => [
+            // O código enviado é só referência: a gravação gera o próximo DINT.
+            'code' => $linha['codigo'],
+            'tipoid' => $tipoid,
+            'tipolegendaid' => $tipolegendaid,
+            'legendaids' => $legendaids,
+            'cursoid' => $cursoid,
+            'description' => (string) ($linha['descricao'] ?? ''),
+            'alunos' => $alunos,
+        ], 'erros' => []];
+    }
+
+    /**
+     * Metodologia didática: nome, sigla, código (pode vir vazio), descrição e o
+     * passo a passo em HTML, que são os campos do formulário da Gestão.
+     *
+     * @param array $linha
+     * @return array
+     */
+    private static function preparar_metodologia(array $linha): array {
+        return ['dados' => [
+            'name' => $linha['nome'],
+            'code' => (string) ($linha['codigo'] ?? ''),
+            'sigla' => (string) ($linha['sigla'] ?? ''),
+            'description' => (string) ($linha['descricao'] ?? ''),
+            'passos' => (string) ($linha['passos'] ?? ''),
         ], 'erros' => []];
     }
 
