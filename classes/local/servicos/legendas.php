@@ -19,9 +19,10 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita do tipo de legenda (TLEQ) e da legenda (LEGD) (AGENTS.md §11).
  *
- * O tipo de legenda é um cadastro simples (nome, sigla, código e descrição). A
- * legenda pertence a um tipo de legenda — o mesmo desenho da competência com o
- * tipo de competência: guarda o `tipoid` e recusa id inexistente.
+ * O tipo de legenda é um cadastro simples (nome, código e descrição) — a sigla
+ * saiu da etapa. A legenda pertence a um tipo de legenda — o mesmo desenho da
+ * competência com o tipo de competência: guarda o `tipoid` e recusa id
+ * inexistente — e mantém a sigla, que é o rótulo curto usado no diário.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -73,12 +74,13 @@ class legendas {
                 'entidade' => $campo,
                 'name' => (string) $registro->name,
                 'code' => (string) $registro->code,
-                'sigla' => (string) ($registro->sigla ?? ''),
                 'description' => (string) ($registro->description ?? ''),
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
             ];
             if ($campo === 'legenda') {
+                // A sigla é da legenda: o tipo de legenda não tem mais o campo.
+                $item['sigla'] = (string) ($registro->sigla ?? '');
                 $tipoid = (int) ($registro->tipoid ?? 0);
                 $item['tipoid'] = $tipoid;
                 $item['tiponome'] = (string) ($tipos[$tipoid] ?? '');
@@ -103,8 +105,8 @@ class legendas {
         // O código é gerado pelo servidor (a etapa não é importável por CSV): o
         // prefixo passado ao comum faz a numeração nascer no backend (§6).
         if ($campo === 'tipo') {
-            return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO,
-                ['sigla' => true]);
+            // O tipo de legenda não tem sigla: a etapa ficou com nome, código e descrição.
+            return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO);
         }
         $tipoid = (int) ($dados['tipoid'] ?? 0);
         if ($tipoid <= 0) {
@@ -136,12 +138,12 @@ class legendas {
             'entidade' => $campo,
             'name' => (string) $registro->name,
             'code' => (string) $registro->code,
-            'sigla' => (string) ($registro->sigla ?? ''),
             'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
         if ($campo === 'legenda') {
+            $saida['sigla'] = (string) ($registro->sigla ?? '');
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
             $saida['tiponome'] = (string) ($DB->get_field(self::TABELA_TIPO, 'name',
                 ['id' => (int) ($registro->tipoid ?? 0)]) ?: '');

@@ -200,7 +200,8 @@ export interface RegistroLegenda {
     entidade: EntidadeLegenda;
     name: string;
     code: string;
-    sigla: string;
+    /** Sigla da legenda; o tipo de legenda não tem o campo. */
+    sigla?: string;
     description: string;
     /** Legenda: tipo de legenda a que pertence. */
     tipoid?: number;

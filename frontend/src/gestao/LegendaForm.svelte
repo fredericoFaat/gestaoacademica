@@ -3,14 +3,17 @@
      * Etapas Tipo de legenda e Legenda do atalho "Novo tipo de fluxo, check-list e
      * legenda" (§11).
      *
-     * O tipo é um cadastro simples (nome, sigla, código e descrição); a legenda
-     * tem os mesmos campos e escolhe o tipo de legenda em dropdown de seleção única.
+     * O tipo é um cadastro simples (nome, código e descrição) — a sigla saiu da
+     * etapa; a legenda tem os mesmos campos, mais a sigla e o tipo de legenda em
+     * dropdown de seleção única.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { EntidadeLegenda, RegistroLegenda } from './types';
+    import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaLegendas from './ListaLegendas.svelte';
     import SeletorUnico from './SeletorUnico.svelte';
 
     let {
@@ -19,6 +22,8 @@
         aoSalvo,
         registro = null,
         aoCancelar,
+        aoErro,
+        aoEditar,
     }: {
         config: ConfigApp;
         /** Etapa ativa: o tipo de legenda ou a legenda. */
@@ -27,9 +32,15 @@
         /** Registro em edição carregado pela lista; nulo cria um novo. */
         registro?: RegistroLegenda | null;
         aoCancelar?: () => void;
+        /** Erro e edição da lista embutida da etapa. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (registro: RegistroLegenda) => void;
     } = $props();
 
-    /** Sigla opcional, com o mesmo limite dos demais cadastros (§6). */
+    // Recarrega a lista embutida depois de salvar ou excluir um registro.
+    let versaoListas = $state(0);
+
+    /** Sigla opcional da legenda, com o mesmo limite dos demais cadastros (§6). */
     const MAX_SIGLA = 8;
 
     let nome = $state('');
@@ -84,7 +95,7 @@
             erro = ehLegenda ? 'Preencha o nome da legenda.' : 'Preencha o nome do tipo de legenda.';
             return;
         }
-        if (sigla.trim().length > MAX_SIGLA) {
+        if (ehLegenda && sigla.trim().length > MAX_SIGLA) {
             erro = `A sigla deve ter no máximo ${MAX_SIGLA} caracteres.`;
             return;
         }
@@ -104,7 +115,8 @@
             entidade,
             id: registro?.id ?? 0,
             name: nome.trim(),
-            sigla: sigla.trim(),
+            // O tipo de legenda não tem sigla: o campo só existe na legenda.
+            sigla: ehLegenda ? sigla.trim() : '',
             code: codigo.trim(),
             description: descricao,
             tipoid,
@@ -115,6 +127,7 @@
             return;
         }
         aoSalvo(ehLegenda ? 'Legenda salva.' : 'Tipo de legenda salvo.');
+        versaoListas++;
         if (registro) {
             return;
         }
@@ -126,6 +139,12 @@
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'legenda_proximo_codigo', { campo: entidade });
         codigo = c.ok ? c.codigo : '';
+    }
+
+    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 </script>
 
@@ -148,10 +167,12 @@
             <input id={`gs-lg-nome-${entidade}`} class="sys-input" type="text" required maxlength="255"
                 bind:value={nome} />
 
-            <label class="sys-label" for={`gs-lg-sigla-${entidade}`}>Sigla</label>
-            <input id={`gs-lg-sigla-${entidade}`} class="sys-input" type="text" maxlength={MAX_SIGLA}
-                bind:value={sigla} />
-            <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
+            {#if ehLegenda}
+                <label class="sys-label" for={`gs-lg-sigla-${entidade}`}>Sigla</label>
+                <input id={`gs-lg-sigla-${entidade}`} class="sys-input" type="text" maxlength={MAX_SIGLA}
+                    bind:value={sigla} />
+                <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
+            {/if}
 
             <label class="sys-label" for={`gs-lg-codigo-${entidade}`}>Código</label>
             <input id={`gs-lg-codigo-${entidade}`} class="sys-input" type="text" required maxlength="32" readonly
@@ -179,6 +200,22 @@
                 </button>
             </div>
         </form>
+
+        <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no
+             fim do próprio formulário, com exportação, edição e exclusão. A legenda
+             é entidade de CSV (§16); o tipo de legenda não tem arquivo. -->
+        <section class="gs-cadastrados-embutidos"
+            aria-label={ehLegenda ? 'Legendas cadastradas' : 'Tipos de legenda cadastrados'}>
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">
+                {ehLegenda ? 'Legendas cadastradas' : 'Tipos de legenda cadastrados'}
+            </h4>
+            {#if ehLegenda}
+                <BotaoExportar {config} entidade="legenda" {aoErro} />
+            {/if}
+            <ListaLegendas {config} {entidade} versao={versaoListas} {aoEditar} {aoErro}
+                aoSucesso={excluiu} />
+        </section>
     {/if}
 </div>
 

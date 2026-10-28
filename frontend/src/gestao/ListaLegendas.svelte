@@ -82,8 +82,8 @@
                     <tr>
                         <th scope="col">Nome</th>
                         <th scope="col">Código</th>
-                        <th scope="col">Sigla</th>
                         {#if ehLegenda}
+                            <th scope="col">Sigla</th>
                             <th scope="col">Tipo de legenda</th>
                         {/if}
                         <th scope="col">Descrição</th>
@@ -95,8 +95,8 @@
                         <tr>
                             <td>{registro.name}</td>
                             <td>{registro.code}</td>
-                            <td>{registro.sigla || SEM_DATA}</td>
                             {#if ehLegenda}
+                                <td>{registro.sigla || SEM_DATA}</td>
                                 <td>{registro.tiponome || SEM_DATA}</td>
                             {/if}
                             <td>{registro.description || SEM_DATA}</td>
