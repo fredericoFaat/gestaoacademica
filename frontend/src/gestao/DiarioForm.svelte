@@ -15,6 +15,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import MultiSelect from './MultiSelect.svelte';
     import type { EntidadeDiario, Opcao, RegistroLegenda, TipoFluxo } from './types';
@@ -32,11 +33,13 @@
         username: string;
     }
 
-    let { config, etapa, aoSalvo }: {
+    let { config, etapa, aoSalvo, aoErro }: {
         config: ConfigApp;
         /** Etapa ativa do assistente: Fato observado ou Diário de instrução. */
         etapa: EntidadeDiario;
         aoSalvo: (mensagem: string) => void;
+        /** Erro da exportação CSV da etapa (§16). */
+        aoErro: (mensagem: string) => void;
     } = $props();
 
     // A etapa Fato observado escolhe o tipo de legenda (as legendas dele viram os
@@ -315,6 +318,12 @@
 
             {/if}
 
+            <!-- Exportação da etapa (§16): as legendas do tipo na etapa Fato
+                 observado e os diários encaminhados na etapa Diário de instrução. -->
+            <div class="gs-exportar">
+                <BotaoExportar {config} entidade={ehFato ? 'legenda' : 'diario'} {aoErro} />
+            </div>
+
             {#if !ehFato}
             <div class="gs-rodape">
                 <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
@@ -369,5 +378,10 @@
     }
     .gs-estudante-diario .gs-estudante-nome {
         display: grid;
+    }
+    /* Exportar CSV da etapa: botão à direita, como nos cadastrados da lista. */
+    .gs-exportar {
+        display: flex;
+        justify-content: flex-end;
     }
 </style>
