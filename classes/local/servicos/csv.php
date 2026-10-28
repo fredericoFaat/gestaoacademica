@@ -35,7 +35,8 @@ class csv {
     public const ENTIDADES = [
         'grupo', 'turma', 'subturma', 'modelo', 'enquete', 'ocupacao', 'setor', 'acao', 'vinculo',
         'tipo_uc', 'unidade', 'ementa', 'tipo_conteudo', 'elemento',
-        'fluxo_tipo', 'informe_modelo', 'informe', 'quadro', 'especialidade', 'certificacao', 'competencia_tipo', 'competencia',
+        'fluxo_tipo', 'informe_modelo', 'informe_modelo_texto', 'informe', 'quadro', 'especialidade',
+        'certificacao', 'competencia_tipo', 'competencia',
         'perfil', 'funcao_cognitiva_tipo', 'funcao_cognitiva',
         // Estrutura organizacional: a ocupação, o perfil ocupacional (ocupação +
         // competências + certificações) e o contexto de emprego (ocupações +
@@ -154,6 +155,7 @@ class csv {
         'elemento' => 'ELCR',
         'fluxo_tipo' => 'TIFM',
         'informe_modelo' => 'MCLS',
+        'informe_modelo_texto' => 'MINF',
         'informe' => 'IFME',
         'quadro' => 'QADR',
         'especialidade' => 'ESPC',
@@ -304,6 +306,7 @@ class csv {
                     'elemento' => unidades::salvar_elemento($linha, $userid),
                     'fluxo_tipo' => informes::salvar_tipo($linha, $userid),
                     'informe_modelo' => informes::salvar_modelo($linha, $userid),
+                    'informe_modelo_texto' => informes::salvar_modelo_texto($linha, $userid),
                     'informe' => informes::salvar($linha, $userid),
                     'quadro' => especialidades::salvar_quadro($linha, $userid),
                     'especialidade' => especialidades::salvar_especialidade($linha, $userid),
@@ -602,6 +605,25 @@ class csv {
                     $modelo['code'],
                     $modelo['description'],
                     json_encode($modelo['itens'], JSON_UNESCAPED_UNICODE),
+                ];
+            }
+            return $linhas;
+        }
+
+        if ($entidade === 'informe_modelo_texto') {
+            // O `tipocodigo` é o código do **tipo de fluxo** do modelo e `campos`
+            // repete a lista do formulário, na ordem, com o tipo de cada campo.
+            foreach (informes::listar_modelos_texto() as $modelo) {
+                $linhas[] = [
+                    $entidade,
+                    $modelo['name'],
+                    $modelo['code'],
+                    $modelo['description'],
+                    self::codigo_registro(enquetes::TABELA_TIPO, (int) ($modelo['tipoid'] ?? 0)),
+                    json_encode(array_map(static fn(array $area): array => [
+                        'nome' => $area['nome'],
+                        'tipo' => $area['tipo'] ?? 'texto',
+                    ], $modelo['areas']), JSON_UNESCAPED_UNICODE),
                 ];
             }
             return $linhas;
@@ -1317,11 +1339,18 @@ class csv {
                 'Descrição de exemplo',
                 '[{"ordem": 1, "texto": "Documentação anexada"}]',
             ],
+            'informe_modelo_texto' => [
+                $entidade,
+                'Modelo de informe exemplo',
+                $codigo,
+                'Descrição de exemplo',
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'TIFM9001', 'informe'),
+                '[{"nome": "Relato", "tipo": "texto"}, {"nome": "Responsável", "tipo": "input"}]',
+            ],
             'informe' => [
                 $entidade,
                 'IFME9001',
-                (string) ($DB->get_field_select(enquetes::TABELA_TIPO, 'code',
-                    "modalidade = :modalidade", ['modalidade' => 'informe'], IGNORE_MULTIPLE) ?: 'TIFM9001'),
+                self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'TIFM9001', 'informe'),
                 '',
                 'Descrição de exemplo',
                 '',
@@ -1592,6 +1621,7 @@ class csv {
             'elemento' => self::preparar_elemento($linha),
             'fluxo_tipo' => self::preparar_tipo($linha),
             'informe_modelo' => self::preparar_simples_itens($linha),
+            'informe_modelo_texto' => self::preparar_modelo_informe_texto($linha),
             'informe' => self::preparar_informe($linha),
             'quadro' => self::preparar_simples($linha),
             'certificacao' => self::preparar_certificacao($linha),
@@ -1777,6 +1807,62 @@ class csv {
     }
 
     /**
+     * Modelo de informe (MINF): tipo de fluxo por código e campos em JSON.
+     *
+     * Cada campo do informe tem `nome` e `tipo` (`texto` para a textarea e `input`
+     * para a linha única), como no formulário. O tipo ausente vira `texto`, o
+     * mesmo padrão dos modelos cadastrados antes de o tipo existir.
+     *
+     * @param array $linha
+     * @return array
+     */
+    private static function preparar_modelo_informe_texto(array $linha): array {
+        $erros = [];
+        $tipoid = self::id_por_token_modalidade(enquetes::TABELA_TIPO,
+            (string) $linha['tipocodigo'], informes::MODALIDADE);
+        if (!$tipoid) {
+            $erros[] = 'Tipo de fluxo não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)');
+        }
+        $areas = [];
+        $bruto = trim((string) $linha['campos']);
+        if ($bruto === '') {
+            $erros[] = 'Informe ao menos um campo do informe.';
+        } else {
+            $campos = json_decode($bruto, true);
+            if (!is_array($campos)) {
+                $erros[] = 'Campos inválidos: informe um JSON de lista com nome e tipo, como '
+                    . '[{"nome":"Relato","tipo":"texto"}].';
+            } else {
+                foreach ($campos as $campo) {
+                    $nome = trim((string) (is_array($campo) ? ($campo['nome'] ?? '') : $campo));
+                    if ($nome === '') {
+                        continue;
+                    }
+                    $tipo = \core_text::strtolower(trim((string) (is_array($campo) ? ($campo['tipo'] ?? '') : '')));
+                    if ($tipo === '') {
+                        $tipo = 'texto';
+                    }
+                    if (!in_array($tipo, informes::TIPOS_CAMPO, true)) {
+                        $erros[] = 'Tipo de campo inválido em "' . $nome . '": use texto ou input.';
+                        continue;
+                    }
+                    $areas[] = ['nome' => $nome, 'tipo' => $tipo];
+                }
+                if (!$areas && !$erros) {
+                    $erros[] = 'Informe ao menos um campo do informe.';
+                }
+            }
+        }
+        return ['dados' => [
+            'name' => $linha['nome'],
+            'code' => $linha['codigo'],
+            'description' => $linha['descricao'],
+            'tipoid' => $tipoid,
+            'areas' => $areas,
+        ], 'erros' => $erros];
+    }
+
+    /**
      * Enquete: tipo e modelo por código, subturmas por nome/id, usuários extras
      * acrescentados, datas e anonimato.
      *
@@ -1951,6 +2037,7 @@ class csv {
         return match ($entidade) {
             'fluxo_tipo' => informes::proximo_codigo('tipo'),
             'informe_modelo' => informes::proximo_codigo('modelo'),
+            'informe_modelo_texto' => informes::proximo_codigo('modelotexto'),
             'quadro' => especialidades::proximo_codigo('quadro'),
             'especialidade' => especialidades::proximo_codigo('especialidade'),
             'certificacao' => especialidades::proximo_codigo('certificacao'),

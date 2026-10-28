@@ -2,43 +2,60 @@
     /**
      * Etapa Modelo de informe do fluxo de informes (§11).
      *
-     * O modelo define o **tipo de fluxo** (a fila de tarefas do informe) e as áreas
-     * de texto que o formulário do informe reproduz. As áreas são copiadas para o
-     * informe no encaminhamento (snapshot), então editar o modelo depois não muda os
-     * informes já enviados.
+     * O modelo define o **tipo de fluxo** (a fila de tarefas do informe) e os
+     * **campos do informe** que o formulário reproduz. Cada campo escolhe o tipo,
+     * como no modelo de enquete: `texto` (textarea) ou `input` (linha única). Os
+     * campos são copiados para o informe no encaminhamento (snapshot), então
+     * editar o modelo depois não muda os informes já enviados.
+     *
+     * Os modelos já cadastrados ficam no fim desta mesma etapa (a seção Cadastrados
+     * não existe para ela), com exportação, edição e exclusão.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { ModeloInforme, TarefaEnquete } from './types';
+    import type { ModeloInforme, TarefaEnquete, TipoCampoInforme } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaModelosInforme from './ListaModelosInforme.svelte';
 
     type TipoInforme = { id: number; name: string; code: string; tarefas: TarefaEnquete[] };
+    type CampoNovo = { nome: string; tipo: TipoCampoInforme };
 
     let {
         config,
         aoSalvo,
         registro = null,
         aoCancelar,
+        aoErro,
+        aoEditar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         /** Modelo em edição carregado pela lista; nulo cria um novo. */
         registro?: ModeloInforme | null;
         aoCancelar?: () => void;
+        /** Erro e edição vindos da lista embutida de modelos cadastrados. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (modelo: ModeloInforme) => void;
     } = $props();
 
-    /** Sigla do modelo: máximo de 5 caracteres, como o backend valida. */
-    const MAX_SIGLA = 5;
+    // Recarrega a lista embutida depois de salvar ou excluir um modelo.
+    let versaoModelos = $state(0);
+
+    /** Tipos de campo oferecidos na linha, na ordem do seletor. */
+    const TIPOS: { valor: TipoCampoInforme; rotulo: string }[] = [
+        { valor: 'texto', rotulo: 'Texto (textarea)' },
+        { valor: 'input', rotulo: 'Linha (input)' },
+    ];
 
     let nome = $state('');
-    let sigla = $state('');
+    let descricao = $state('');
     let codigo = $state('');
     // Tipo de fluxo do modelo: define a fila de tarefas do informe que usar o modelo.
     let tipoid = $state(0);
     let tipos = $state<TipoInforme[]>([]);
-    // Uma linha por área de texto; a ordem da lista é a ordem do formulário.
-    let areas = $state<string[]>(['']);
+    // Uma linha por campo do informe; a ordem da lista é a ordem do formulário.
+    let campos = $state<CampoNovo[]>([{ nome: '', tipo: 'texto' }]);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -48,8 +65,9 @@
 
     /** Carrega os tipos de fluxo e, na criação, o próximo código MINF. */
     onMount(async () => {
+        // O modelo de informe só escolhe tipo de fluxo da modalidade informe.
         const t = await operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey,
-            'fluxo_tipo_listar');
+            'fluxo_tipo_listar', { modalidade: 'informe' });
         if (t.ok) {
             tipos = t.tipos;
         } else {
@@ -57,10 +75,12 @@
         }
         if (registro) {
             nome = registro.name;
-            sigla = registro.sigla ?? '';
+            descricao = registro.description ?? '';
             codigo = registro.code;
             tipoid = registro.tipoid ?? 0;
-            areas = registro.areas.length ? registro.areas.map((area) => area.nome) : [''];
+            campos = registro.areas.length
+                ? registro.areas.map((area) => ({ nome: area.nome, tipo: area.tipo ?? 'texto' }))
+                : [{ nome: '', tipo: 'texto' }];
             carregando = false;
             return;
         }
@@ -74,15 +94,15 @@
         }
     });
 
-    function adicionarArea(): void {
-        areas = [...areas, ''];
+    function adicionarCampo(): void {
+        campos = [...campos, { nome: '', tipo: 'texto' }];
     }
 
-    function removerArea(indice: number): void {
-        areas = areas.filter((_, atual) => atual !== indice);
+    function removerCampo(indice: number): void {
+        campos = campos.filter((_, atual) => atual !== indice);
     }
 
-    /** Valida nome, sigla, código, tipo de fluxo e áreas antes da confirmação. */
+    /** Valida nome, código, tipo de fluxo e campos antes da confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
@@ -94,36 +114,41 @@
             erro = 'Escolha o tipo de fluxo do modelo.';
             return;
         }
-        if (sigla.trim().length > MAX_SIGLA) {
-            erro = `A sigla deve ter no máximo ${MAX_SIGLA} caracteres.`;
-            return;
-        }
-        if (areas.some((area) => area.trim() === '')) {
-            erro = 'Preencha o nome de todas as áreas de texto ou remova a linha em branco.';
+        if (campos.some((campo) => campo.nome.trim() === '')) {
+            erro = 'Preencha o nome de todos os campos do informe ou remova a linha em branco.';
             return;
         }
         confirmar = true;
     }
 
-    /** Grava o modelo; a API revalida o tipo de fluxo, a sigla e as áreas. */
+    /** Exclusão na lista embutida: recarrega os modelos e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoModelos++;
+        aoSalvo(mensagem);
+    }
+
+    /** Grava o modelo; a API revalida o tipo de fluxo, a descrição e os campos. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
         erro = '';
-        const lista = areas.map((area) => area.trim()).filter((area) => area !== '');
+        const lista = campos
+            .map((campo) => ({ nome: campo.nome.trim(), tipo: campo.tipo }))
+            .filter((campo) => campo.nome !== '');
         const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modelo_texto_salvar', {
             id: registro?.id ?? 0,
             name: nome.trim(),
-            sigla: sigla.trim(),
+            description: descricao,
             code: codigo.trim(),
             tipoid,
-            areas: lista.map((areaNome) => ({ nome: areaNome })),
+            areas: lista,
         });
         salvando = false;
         if (!r.ok) {
             erro = r.error;
             return;
         }
+        versaoModelos++;
         aoSalvo('Modelo de informe salvo.');
         if (registro) {
             return;
@@ -132,8 +157,8 @@
         // próximo MINF para não tentar gravar o mesmo código de novo. O tipo de fluxo
         // fica escolhido, porque é comum cadastrar vários modelos para o mesmo fluxo.
         nome = '';
-        sigla = '';
-        areas = [''];
+        descricao = '';
+        campos = [{ nome: '', tipo: 'texto' }];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'informe_proximo_codigo', { campo: 'modelotexto' });
         codigo = c.ok ? c.codigo : '';
@@ -155,10 +180,10 @@
             <input id="gs-im-nome" class="sys-input" type="text" required maxlength="255"
                 bind:value={nome} />
 
-            <label class="sys-label" for="gs-im-sigla">Sigla</label>
-            <input id="gs-im-sigla" class="sys-input" type="text" maxlength={MAX_SIGLA}
-                bind:value={sigla} />
-            <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
+            <label class="sys-label" for="gs-im-descricao">Descrição</label>
+            <textarea id="gs-im-descricao" class="sys-textarea" rows="4" maxlength="1000"
+                bind:value={descricao}></textarea>
+            <p class="sys-muted">Opcional. Explica para que serve o modelo e quando usá-lo.</p>
 
             <label class="sys-label" for="gs-im-codigo">Código</label>
             <input id="gs-im-codigo" class="sys-input" type="text" required maxlength="32" readonly
@@ -194,22 +219,33 @@
             {/if}
 
             <fieldset class="gs-itens">
-                <legend>Áreas de texto</legend>
-                {#each areas as area, indice (indice)}
+                <legend>Campos do informe</legend>
+                <p class="sys-muted">
+                    Cada campo vira uma pergunta do formulário do informe, na ordem abaixo. O tipo escolhe como ele
+                    aparece: <strong>Texto</strong> abre uma caixa de várias linhas (textarea) e <strong>Linha</strong>
+                    abre um campo de uma linha (input).
+                </p>
+                {#each campos as campo, indice (indice)}
                     <div class="gs-item-linha">
                         <span class="sys-muted gs-item-numero">{indice + 1}.</span>
                         <input class="sys-input gs-item-campo" type="text" required maxlength="100"
-                            placeholder="Nome da área de texto"
-                            aria-label={`Nome da área de texto ${indice + 1}`} bind:value={areas[indice]} />
+                            placeholder="Nome do campo do informe"
+                            aria-label={`Nome do campo do informe ${indice + 1}`} bind:value={campos[indice].nome} />
+                        <select class="sys-select gs-item-tipo"
+                            aria-label={`Tipo do campo ${indice + 1}`} bind:value={campos[indice].tipo}>
+                            {#each TIPOS as tipo (tipo.valor)}
+                                <option value={tipo.valor}>{tipo.rotulo}</option>
+                            {/each}
+                        </select>
                         <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
-                            disabled={areas.length <= 1} onclick={() => removerArea(indice)}>
-                            Remover<span class="sr-only"> a área {indice + 1}</span>
+                            disabled={campos.length <= 1} onclick={() => removerCampo(indice)}>
+                            Remover<span class="sr-only"> o campo {indice + 1}</span>
                         </button>
                     </div>
                 {/each}
                 <div class="gs-rodape">
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionarArea}>
-                        Acrescentar área de texto
+                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionarCampo}>
+                        Acrescentar campo do informe
                     </button>
                 </div>
             </fieldset>
@@ -223,13 +259,22 @@
                 </button>
             </div>
         </form>
+
+        <!-- Modelos cadastrados: a tabela da antiga seção Cadastrados, no fim da
+             etapa, com exportação, edição e exclusão. -->
+        <section class="gs-cadastrados-embutidos" aria-label="Modelos de informe cadastrados">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Modelos de informe cadastrados</h4>
+            <ListaModelosInforme {config} versao={versaoModelos} {aoEditar} {aoErro}
+                aoSucesso={excluiu} />
+        </section>
     {/if}
 </div>
 
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modelo de informe"
-    mensagem={`Salvar o modelo "${nome.trim()}" com ${areas.filter((area) => area.trim() !== '').length} área(s) de texto? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar o modelo "${nome.trim()}" com ${campos.filter((campo) => campo.nome.trim() !== '').length} campo(s) do informe? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
@@ -249,6 +294,7 @@
     }
     .gs-item-linha {
         display: flex;
+        flex-wrap: wrap;
         gap: 0.5rem;
         align-items: center;
     }
@@ -257,7 +303,11 @@
         text-align: right;
     }
     .gs-item-campo {
-        flex: 1 1 auto;
+        flex: 1 1 12rem;
+    }
+    .gs-item-tipo {
+        flex: 0 0 auto;
+        width: auto;
     }
     .gs-rodape {
         display: flex;

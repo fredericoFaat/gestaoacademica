@@ -452,7 +452,7 @@ try {
             gestaoacademica_api_auditar('informe_modelo_texto_salvar', 'informe_modelo_texto', $idModeloTexto,
                 'Modelo de informe salvo: ' . (string) ($payload['name'] ?? ''), [
                     'name' => (string) ($payload['name'] ?? ''),
-                    'sigla' => (string) ($payload['sigla'] ?? ''),
+                    'description' => (string) ($payload['description'] ?? ''),
                     'areas' => count(is_array($payload['areas'] ?? null) ? $payload['areas'] : []),
                 ]);
             gestaoacademica_api_responder(['ok' => true, 'id' => $idModeloTexto]);

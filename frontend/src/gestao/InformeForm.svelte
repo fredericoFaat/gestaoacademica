@@ -59,7 +59,9 @@
     /** Carrega os tipos, os modelos de informe e, na criação, o próximo código IFME. */
     onMount(async () => {
         const [t, m, c] = await Promise.all([
-            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar'),
+            // Só os tipos que atendem o informe (§11).
+            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar',
+                { modalidade: 'informe' }),
             operationApi<{ modelos: ModeloInforme[] }>(config.apiUrl, config.sesskey, 'informe_modelo_texto_listar'),
             registro
                 ? Promise.resolve(null)
@@ -98,6 +100,8 @@
         campos = (modelo?.areas ?? []).map((area) => ({
             ordem: area.ordem,
             nome: area.nome,
+            // O tipo vem do modelo e define o desenho do campo (input ou textarea).
+            tipo: area.tipo ?? 'texto',
             valor: anteriores.get(area.nome) ?? '',
         }));
     }
@@ -174,7 +178,7 @@
         <p class="sys-vazio">
             Nenhum modelo de informe cadastrado. Cadastre um modelo na etapa
             <strong>Modelo de informe</strong> — ele traz o <strong>tipo de fluxo</strong>
-            (quem analisa e arquiva) e as áreas de texto do formulário.
+            (quem analisa e arquiva) e os campos do formulário.
         </p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
@@ -189,10 +193,10 @@
                 <span class="sys-label">Modelo de check-list</span>
                 <p>{registro.modelonome || 'Sem check-list'}</p>
                 <span class="sys-label">Modelo de informe</span>
-                <p>{registro.modelotextonome || 'Sem áreas de texto'}</p>
+                <p>{registro.modelotextonome || 'Sem campos do informe'}</p>
                 <p class="sys-muted">
                     O tipo, o fluxo, a check-list e o modelo não mudam depois do encaminhamento: o informe já percorre
-                    a fila copiada do tipo e as áreas copiadas do modelo escolhido.
+                    a fila copiada do tipo e os campos copiados do modelo escolhido.
                 </p>
             {:else}
                 <label class="sys-label" for="gs-if-modelo">Modelo de informe</label>
@@ -202,13 +206,13 @@
                     <option value={0}>Selecione o modelo…</option>
                     {#each modelos as modelo (modelo.id)}
                         <option value={modelo.id}>
-                            {modelo.name}{modelo.sigla ? ` (${modelo.sigla})` : ''} · {modelo.code}{modelo.tiponome ? ` · ${modelo.tiponome}` : ''}
+                            {modelo.name} · {modelo.code}{modelo.tiponome ? ` · ${modelo.tiponome}` : ''}
                         </option>
                     {/each}
                 </select>
                 <p class="sys-muted">
-                    O modelo define o <strong>tipo de fluxo</strong> do informe — quem analisa e arquiva — e as áreas
-                    de texto do formulário.
+                    O modelo define o <strong>tipo de fluxo</strong> do informe — quem analisa e arquiva — e os
+                    campos do formulário.
                 </p>
                 {#if modeloSelecionado && !modeloSelecionado.tipoid}
                     <div class="sys-alert sys-alert-error" role="alert">
@@ -225,11 +229,16 @@
 
             {#if campos.length > 0}
                 <fieldset class="gs-campos-modelo">
-                    <legend>Áreas de texto do modelo {modeloSelecionado?.name ?? registro?.modelotextonome ?? ''}</legend>
+                    <legend>Campos do informe do modelo {modeloSelecionado?.name ?? registro?.modelotextonome ?? ''}</legend>
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-if-area-${indice}`}>{campo.nome}</label>
-                        <textarea id={`gs-if-area-${indice}`} class="sys-textarea" rows="4"
-                            bind:value={campos[indice].valor}></textarea>
+                        {#if campo.tipo === 'input'}
+                            <input id={`gs-if-area-${indice}`} class="sys-input" type="text" maxlength="255"
+                                bind:value={campos[indice].valor} />
+                        {:else}
+                            <textarea id={`gs-if-area-${indice}`} class="sys-textarea" rows="4"
+                                bind:value={campos[indice].valor}></textarea>
+                        {/if}
                     {/each}
                 </fieldset>
             {/if}

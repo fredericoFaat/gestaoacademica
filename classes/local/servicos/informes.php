@@ -31,10 +31,11 @@ use local_gestaoacademica\local\capabilities;
  * check-list.
  *
  * O **modelo de informe** (MINF) é outro cadastro: define o **tipo de fluxo**
- * (a fila de tarefas) e as áreas de texto do formulário. O informe copia as
- * áreas com o valor preenchido (snapshot em `campos`), então editar o modelo
- * não altera os informes já encaminhados. Como o tipo vem do modelo escolhido,
- * a etapa Informe e o Acesso não oferecem o tipo (§11).
+ * (a fila de tarefas) e os **campos do informe**, cada um como textarea (`texto`)
+ * ou linha única (`input`). O informe copia os campos com o valor preenchido
+ * (snapshot em `campos`, com o tipo), então editar o modelo não altera os
+ * informes já encaminhados. Como o tipo vem do modelo escolhido, a etapa
+ * Informe e o Acesso não oferecem o tipo (§11).
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -57,10 +58,15 @@ class informes {
     public const TABELA_MODELO_TEXTO = 'local_gestaoacademica_informe_modelo_texto';
     /** Limite de caracteres do texto de um item da check-list. */
     public const MAX_ITEM = 500;
-    /** Limite de caracteres da sigla do modelo de informe. */
-    public const MAX_SIGLA_MODELO = 5;
-    /** Limite de caracteres do nome de uma área de texto. */
+    /** Limite de caracteres da descrição do modelo de informe. */
+    public const MAX_DESCRICAO_MODELO = 1000;
+    /** Limite de caracteres do nome de um campo do informe. */
     public const MAX_AREA = 100;
+    /**
+     * Tipos de campo do informe, como no modelo de enquete: `texto` é a textarea e
+     * `input` é a linha única. O tipo é do **campo**, não do valor preenchido.
+     */
+    public const TIPOS_CAMPO = ['texto', 'input'];
     /** Área de arquivos do anexo. */
     public const FILEAREA = 'informe';
     /** Tamanho máximo do anexo (10 MB). */
@@ -223,7 +229,7 @@ class informes {
      * troca do tipo na edição vale só para os próximos informes — os já
      * encaminhados mantêm o snapshot do fluxo.
      *
-     * @param array $dados id (0 cria), name, sigla, code, areas, tipoid
+     * @param array $dados id (0 cria), name, description, code, areas, tipoid
      * @param int $userid
      * @return int id do modelo
      */
@@ -260,7 +266,7 @@ class informes {
             $DB->update_record(self::TABELA_MODELO_TEXTO, (object) [
                 'id' => $id,
                 'name' => \core_text::substr($nome, 0, 255),
-                'sigla' => $sigla === '' ? null : \core_text::substr($sigla, 0, 8),
+                'description' => $descricao === '' ? null : $descricao,
                 // O código gravado é o do registro: o enviado pelo cliente é ignorado.
                 'code' => (string) $atual->code,
                 'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
@@ -278,7 +284,7 @@ class informes {
         comum::garantir_codigo_unico(self::TABELA_MODELO_TEXTO, $codigo);
         return (int) $DB->insert_record(self::TABELA_MODELO_TEXTO, (object) [
             'name' => \core_text::substr($nome, 0, 255),
-            'sigla' => $sigla === '' ? null : \core_text::substr($sigla, 0, 8),
+            'description' => $descricao === '' ? null : $descricao,
             'code' => \core_text::substr($codigo, 0, 32),
             'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
             'tipoid' => $tipoid,
@@ -331,11 +337,15 @@ class informes {
     }
 
     /**
-     * Normaliza as áreas recebidas no cadastro do modelo (lista de nomes ou de
-     * objetos {nome}); linha sem nome é ignorada.
+     * Normaliza as áreas (campos do informe) recebidas no cadastro do modelo.
+     *
+     * Aceita a lista de nomes (importação legada), a de objetos {nome} e a de
+     * objetos {nome, tipo}. O tipo desconhecido cai em `texto`, que é o campo de
+     * várias linhas — o mesmo comportamento dos modelos cadastrados antes do
+     * tipo existir. Linha sem nome é ignorada.
      *
      * @param mixed $areas
-     * @return array<int, array{ordem: int, nome: string}>
+     * @return array<int, array{ordem: int, nome: string, tipo: string}>
      */
     private static function normalizar_areas($areas): array {
         $saida = [];
@@ -347,9 +357,11 @@ class informes {
             if (in_array($nome, array_column($saida, 'nome'), true)) {
                 continue;
             }
+            $tipo = is_array($area) ? strtolower(trim((string) ($area['tipo'] ?? ''))) : '';
             $saida[] = [
                 'ordem' => count($saida) + 1,
                 'nome' => \core_text::substr($nome, 0, self::MAX_AREA),
+                'tipo' => in_array($tipo, self::TIPOS_CAMPO, true) ? $tipo : 'texto',
             ];
         }
         return $saida;
@@ -359,7 +371,7 @@ class informes {
      * Lê a coluna `areas` de um modelo, devolvendo só o que é válido.
      *
      * @param mixed $conteudo JSON gravado
-     * @return array<int, array{ordem: int, nome: string}>
+     * @return array<int, array{ordem: int, nome: string, tipo: string}>
      */
     private static function decodificar_areas($conteudo): array {
         $areas = json_decode((string) $conteudo, true);
@@ -376,8 +388,8 @@ class informes {
      * textos (importação) alinhada à ordem das áreas. Área sem valor entra vazia.
      *
      * @param mixed $campos
-     * @param array $areas áreas do modelo
-     * @return array<int, array{ordem: int, nome: string, valor: string}>
+     * @param array $areas campos do modelo
+     * @return array<int, array{ordem: int, nome: string, tipo: string, valor: string}>
      */
     private static function normalizar_campos($campos, array $areas): array {
         if (!$areas) {
@@ -405,6 +417,9 @@ class informes {
             $saida[] = [
                 'ordem' => $area['ordem'],
                 'nome' => $area['nome'],
+                // O tipo vem do modelo e fica no snapshot: o informe gravado continua
+                // mostrando input/textarea mesmo que o modelo mude depois.
+                'tipo' => $area['tipo'] ?? 'texto',
                 'valor' => $porNome[$area['nome']] ?? '',
             ];
         }
@@ -415,7 +430,7 @@ class informes {
      * Lê a coluna `campos` do informe, no formato do snapshot.
      *
      * @param mixed $conteudo JSON gravado
-     * @return array<int, array{ordem: int, nome: string, valor: string}>
+     * @return array<int, array{ordem: int, nome: string, tipo: string, valor: string}>
      */
     public static function decodificar_campos($conteudo): array {
         $campos = json_decode((string) $conteudo, true);
@@ -431,9 +446,11 @@ class informes {
             if ($nome === '') {
                 continue;
             }
+            $tipo = strtolower(trim((string) ($campo['tipo'] ?? '')));
             $saida[] = [
                 'ordem' => count($saida) + 1,
                 'nome' => $nome,
+                'tipo' => in_array($tipo, self::TIPOS_CAMPO, true) ? $tipo : 'texto',
                 'valor' => (string) ($campo['valor'] ?? ''),
             ];
         }

@@ -10,7 +10,7 @@ export type EntidadeCsv =
     | TipoCadastro
     | 'tipo' | 'modelo' | 'enquete' | 'ocupacao' | 'setor' | 'acao' | 'vinculo'
     | 'tipo_uc' | 'unidade' | 'ementa' | 'tipo_conteudo' | 'elemento'
-    | 'fluxo_tipo' | 'informe_modelo' | 'informe'
+    | 'fluxo_tipo' | 'informe_modelo' | 'informe_modelo_texto' | 'informe'
     | 'quadro' | 'especialidade' | 'certificacao'
     | 'competencia_tipo' | 'competencia' | 'perfil'
     | 'funcao_cognitiva_tipo' | 'funcao_cognitiva'
@@ -205,19 +205,27 @@ export interface RegistroLegenda {
 }
 
 /** Área de texto de um modelo de informe (nome do campo do formulário). */
+/**
+ * Tipo do campo do informe: `texto` é a textarea (várias linhas) e `input` a
+ * linha única, como na escolha do tipo de pergunta do modelo de enquete.
+ */
+export type TipoCampoInforme = 'texto' | 'input';
+
 export interface AreaModeloInforme {
     ordem: number;
     nome: string;
+    /** Ausente nos modelos antigos: sem tipo, o campo é `texto`. */
+    tipo?: TipoCampoInforme;
 }
 
 /**
- * Modelo de informe (MINF + 4 dígitos): o tipo de fluxo e as áreas de texto do
- * formulário.
+ * Modelo de informe (MINF + 4 dígitos): o tipo de fluxo e os campos do
+ * formulário (cada um como textarea ou input).
  */
 export interface ModeloInforme {
     id: number;
     name: string;
-    sigla: string;
+    description: string;
     code: string;
     areas: AreaModeloInforme[];
     /** Tipo de fluxo do modelo: define a fila de tarefas do informe. */
@@ -227,10 +235,12 @@ export interface ModeloInforme {
     timemodified?: number;
 }
 
-/** Área do modelo já preenchida no informe (snapshot gravado). */
+/** Campo do modelo já preenchido no informe (snapshot gravado). */
 export interface CampoInforme {
     ordem: number;
     nome: string;
+    /** Tipo copiado do modelo: define input ou textarea na tela do informe. */
+    tipo?: TipoCampoInforme;
     valor: string;
 }
 

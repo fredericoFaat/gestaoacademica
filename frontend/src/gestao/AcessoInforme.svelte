@@ -56,7 +56,8 @@
     /** Modelos de informe, modelos de check-list e, para o novo registro, o código IFME. */
     onMount(async () => {
         const [t, mt, m, c] = await Promise.all([
-            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar'),
+            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar',
+                { modalidade: 'informe' }),
             operationApi<{ modelos: ModeloInforme[] }>(config.apiUrl, config.sesskey, 'informe_modelo_texto_listar'),
             operationApi<{ modelos: ModeloChecklistInforme[] }>(config.apiUrl, config.sesskey, 'informe_modelo_listar'),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' }),
@@ -86,6 +87,8 @@
         campos = (modelo?.areas ?? []).map((area) => ({
             ordem: area.ordem,
             nome: area.nome,
+            // O tipo vem do modelo e define o desenho do campo (input ou textarea).
+            tipo: area.tipo ?? 'texto',
             valor: anteriores.get(area.nome) ?? '',
         }));
     }
@@ -189,8 +192,8 @@
                     <span class="gs-acesso-numero" aria-hidden="true">1</span> Modelo de informe
                 </legend>
                 <p class="sys-muted">
-                    Escolha o modelo: ele define o tipo de fluxo do informe — quem analisa e arquiva — e as áreas
-                    de texto que você preenche abaixo.
+                    Escolha o modelo: ele define o tipo de fluxo do informe — quem analisa e arquiva — e os
+                    campos do informe que você preenche abaixo.
                 </p>
                 <select id="gs-acesso-modelo-texto" class="sys-select" required aria-label="Modelo de informe"
                     value={informemodelotextoid}
@@ -198,7 +201,7 @@
                     <option value={0}>Selecione o modelo…</option>
                     {#each modelosTexto as modelo (modelo.id)}
                         <option value={modelo.id}>
-                            {modelo.name}{modelo.sigla ? ` (${modelo.sigla})` : ''} · {modelo.code}{modelo.tiponome ? ` · ${modelo.tiponome}` : ''}
+                            {modelo.name} · {modelo.code}{modelo.tiponome ? ` · ${modelo.tiponome}` : ''}
                         </option>
                     {/each}
                 </select>
@@ -265,12 +268,17 @@
 
                 {#if campos.length > 0}
                     <p class="gs-acesso-fluxo-titulo">
-                        Áreas de texto do modelo {modeloTextoSelecionado?.name ?? ''}
+                        Campos do informe do modelo {modeloTextoSelecionado?.name ?? ''}
                     </p>
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-acesso-area-${indice}`}>{campo.nome}</label>
-                        <textarea id={`gs-acesso-area-${indice}`} class="sys-textarea" rows="4"
-                            bind:value={campos[indice].valor}></textarea>
+                        {#if campo.tipo === 'input'}
+                            <input id={`gs-acesso-area-${indice}`} class="sys-input" type="text" maxlength="255"
+                                bind:value={campos[indice].valor} />
+                        {:else}
+                            <textarea id={`gs-acesso-area-${indice}`} class="sys-textarea" rows="4"
+                                bind:value={campos[indice].valor}></textarea>
+                        {/if}
                     {/each}
                 {/if}
             </fieldset>

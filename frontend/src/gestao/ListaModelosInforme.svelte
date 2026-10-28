@@ -2,15 +2,16 @@
     /**
      * Cadastrados da etapa Modelo de informe (§11).
      *
-     * Mesmo desenho das demais listas, sem CSV: o modelo é o tipo de fluxo (a fila
-     * do informe) e as áreas de texto do formulário, e não é entidade de
-     * `csv::ENTIDADES`. Editar abre a etapa com o registro carregado; Excluir pede
-     * confirmação e a API recusa modelo em uso.
+     * Mesmo desenho das demais listas, com **Exportar CSV**: o modelo é o tipo de
+     * fluxo (a fila do informe), a descrição e os campos do formulário. Editar abre
+     * a etapa com o registro carregado; Excluir pede confirmação e a API recusa
+     * modelo em uso.
      */
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
+    import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import type { ModeloInforme } from './types';
 
@@ -66,6 +67,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade="informe_modelo_texto" {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if modelos.length === 0}
@@ -76,10 +78,10 @@
                 <thead>
                     <tr>
                         <th scope="col">Nome</th>
-                        <th scope="col">Sigla</th>
+                        <th scope="col">Descrição</th>
                         <th scope="col">Código</th>
                         <th scope="col">Tipo de fluxo</th>
-                        <th scope="col">Áreas de texto</th>
+                        <th scope="col">Campos do informe</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
@@ -87,14 +89,16 @@
                     {#each modelos as modelo (modelo.id)}
                         <tr>
                             <td>{modelo.name}</td>
-                            <td>{modelo.sigla || SEM_DATA}</td>
+                            <td>{modelo.description || SEM_DATA}</td>
                             <td>{modelo.code}</td>
                             <td>{modelo.tiponome || SEM_DATA}</td>
                             <td>
                                 {#if modelo.areas.length}
-                                    {modelo.areas.map((area) => area.nome).join(' · ')}
+                                    {modelo.areas
+                                        .map((area) => `${area.nome} (${(area.tipo ?? 'texto') === 'input' ? 'linha' : 'texto'})`)
+                                        .join(' · ')}
                                 {:else}
-                                    <span class="sys-muted">Nenhuma área</span>
+                                    <span class="sys-muted">Nenhum campo</span>
                                 {/if}
                             </td>
                             <td class="gs-acoes">
