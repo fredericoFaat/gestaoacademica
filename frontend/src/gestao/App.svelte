@@ -239,7 +239,7 @@
     // A enquete não tem etapa de tipo: o modelo escolhe um tipo de fluxo, que
     // define a fila de tarefas.
     const passosEnquete: ItemPasso[] = [
-        { valor: 'modelo', rotulo: 'Modelo' },
+        { valor: 'modelo', rotulo: 'Modelo de enquete' },
         { valor: 'enquete', rotulo: 'Enquete' },
     ];
     const passosInforme: ItemPasso[] = [
@@ -565,6 +565,11 @@
             if (!podeVer) {
                 secaoAtiva = 'acesso';
             }
+            // A seção do fluxo anterior pode não existir neste: nas etapas que embutem
+            // as listas no fim do Novo não há Cadastrados, então abre em Novo.
+            if (!secaoVisivel(secaoAtiva)) {
+                secaoAtiva = podeVer ? 'novo' : 'acesso';
+            }
         }
         drawerAberto = true;
         await tick();
@@ -722,10 +727,10 @@
         void fechar();
     }
 
-    function salvo(): void {
+    function salvo(mensagem = 'Cadastro salvo.'): void {
         registroEditando = null;
         versaoCadastros++;
-        toasts?.mostrar('success', 'Cadastro salvo.');
+        toasts?.mostrar('success', mensagem);
     }
 
     /** Abre o registro na aba Novo, no tipo dele, com os vínculos carregados pelo formulário. */
@@ -1122,6 +1127,13 @@
         } else {
             tipoAtivo = valor as TipoCadastro;
         }
+        // A seção ativa pode não existir na etapa escolhida: as etapas que embutem
+        // as listas no fim do Novo (motivo, lista de presença, modelo e informe) não
+        // têm Cadastrados, então a seção volta para Novo em vez de mostrar a lista
+        // da etapa anterior.
+        if (!secaoVisivel(secaoAtiva)) {
+            secaoAtiva = 'novo';
+        }
     }
 
     function proximo(): void {
@@ -1175,22 +1187,24 @@
             return false;
         }
         if (valor === 'upload') {
-            // O diário de instrução não é entidade de CSV: sem upload em massa.
-            if (fluxo === 'diario') {
-                return false;
-            }
-            // Todos os fluxos de serviços têm as suas etapas em csv::ENTIDADES,
-            // inclusive a lista de presença. As exceções são a etapa Modelo de informe
-            // (áreas de texto) e as duas etapas de legenda, que não são entidade de CSV.
-            if (fluxo === 'informe' && etapaInforme === 'modelo') {
-                return false;
-            }
-            return !(fluxo === 'informefluxo'
-                && (etapaInformeFluxo === 'legenda_tipo' || etapaInformeFluxo === 'legenda'));
+            // Todas as etapas dos serviços estão em csv::ENTIDADES — inclusive a lista
+            // de presença, o modelo de informe (MINF), o diário de instrução (as
+            // legendas do Fato observado e o próprio diário), a legenda do tipo de
+            // fluxo e a metodologia didática. A única exceção é a etapa **Tipo de
+            // legenda**, que não tem entidade: o tipo é cadastrado no formulário, não
+            // no arquivo.
+            return !(fluxo === 'informefluxo' && etapaInformeFluxo === 'legenda_tipo');
         }
         if (valor === 'acesso') {
             return listaPresencaAberta || informeAberto || enqueteAberta || publicacaoAberta
                 || programacaoAberta;
+        }
+        // Quase todas as etapas levam os cadastrados no fim do próprio formulário
+        // Novo e por isso não têm seção Cadastrados: os serviços, os cadastros de
+        // base e os curriculares (tratado acima). Só o diário de instrução, que não
+        // tem formulário de edição, mantém a lista em seção própria.
+        if (valor === 'cadastrados') {
+            return fluxo === 'diario';
         }
         return true;
     }
@@ -1635,134 +1649,85 @@
                 {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'tipo'}
                     {#key informeTipoEditando?.id ?? 0}
                         <InformeTipoForm {config} aoSalvo={salvoInforme} registro={informeTipoEditando}
-                            aoCancelar={cancelarEdicaoInformeTipo} />
+                            aoCancelar={cancelarEdicaoInformeTipo} aoErro={erro}
+                            aoEditar={editarTipoInforme} {aoDetalhar} />
                     {/key}
                 {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'modelo'}
                     {#key informeModeloEditando?.id ?? 0}
                         <ModeloChecklistInformeForm {config} aoSalvo={salvoInforme}
-                            registro={informeModeloEditando} aoCancelar={cancelarEdicaoModeloInforme} />
+                            registro={informeModeloEditando} aoCancelar={cancelarEdicaoModeloInforme}
+                            aoErro={erro} aoEditar={editarModeloInforme} />
                     {/key}
                 {:else if informeFluxoAberto && secaoAtiva === 'novo'}
                     {#key `${etapaInformeFluxo}-${legendaEditando?.id ?? 0}`}
                         <LegendaForm {config} entidade={etapaInformeFluxo === 'legenda' ? 'legenda' : 'tipo'}
                             registro={legendaEditando} aoSalvo={salvoInforme}
-                            aoCancelar={cancelarEdicaoLegenda} />
+                            aoCancelar={cancelarEdicaoLegenda} aoErro={erro}
+                            aoEditar={editarLegenda} />
                     {/key}
                 {:else if informeAberto && secaoAtiva === 'novo' && etapaInforme === 'modelo'}
                     {#key informeModeloTextoEditando?.id ?? 0}
                         <InformeModeloForm {config} aoSalvo={salvoInforme} registro={informeModeloTextoEditando}
-                            aoCancelar={cancelarEdicaoInformeModelo} />
+                            aoCancelar={cancelarEdicaoInformeModelo} aoErro={erro}
+                            aoEditar={editarInformeModelo} />
                     {/key}
                 {:else if informeAberto && secaoAtiva === 'novo'}
                     {#key informeEditando?.id ?? 0}
                         <InformeForm {config} aoSalvo={salvoInforme} registro={informeEditando}
-                            aoCancelar={cancelarEdicaoInforme} />
+                            aoCancelar={cancelarEdicaoInforme} aoErro={erro} aoEditar={editarInforme} />
                     {/key}
                 {:else if enqueteAberta && secaoAtiva === 'novo'}
                     <EnquetesForm {config} aoSalvo={sucesso} bind:entidade={etapaEnquete}
-                        registro={enqueteEditando} aoCancelar={cancelarEdicaoEnquete} />
+                        registro={enqueteEditando} aoCancelar={cancelarEdicaoEnquete} aoErro={erro}
+                        {aoDetalhar} aoEditar={editarEnquete} />
                 {:else if estruturaAberta && secaoAtiva === 'novo' && passoEstrutura === 'perfil_ocupacional'}
                     {#key perfilOcupacionalEditando?.id ?? 0}
                         <PerfilOcupacionalForm {config} registro={perfilOcupacionalEditando}
-                            aoSalvo={salvoPerfilOcupacional} aoCancelar={cancelarEdicaoPerfilOcupacional} />
+                            aoSalvo={salvoPerfilOcupacional} aoCancelar={cancelarEdicaoPerfilOcupacional}
+                            aoErro={erro} aoEditar={editarPerfilOcupacional}
+                            aoDetalhar={(entidade, registro, gatilhoDetalhe) => aoDetalhar({ entidade, registro }, gatilhoDetalhe)} />
                     {/key}
                 {:else if estruturaAberta && secaoAtiva === 'novo' && passoEstrutura === 'contexto'}
                     {#key contextoEditando?.id ?? 0}
                         <ContextoForm {config} registro={contextoEditando}
-                            aoSalvo={salvoContexto} aoCancelar={cancelarEdicaoContexto} />
+                            aoSalvo={salvoContexto} aoCancelar={cancelarEdicaoContexto}
+                            aoErro={erro} aoEditar={editarContexto}
+                            aoDetalhar={(entidade, registro, gatilhoDetalhe) => aoDetalhar({ entidade, registro }, gatilhoDetalhe)} />
                     {/key}
                 {:else if estruturaAberta && secaoAtiva === 'novo'}
                     <EstruturaForm {config} aoSalvo={salvoEstrutura} bind:passo={passoEstrutura}
-                        registro={estruturaEditando} aoCancelar={cancelarEdicaoEstrutura} />
+                        registro={estruturaEditando} aoCancelar={cancelarEdicaoEstrutura}
+                        aoErro={erro} aoEditar={(item) => editarEstrutura(passoEstrutura, item)}
+                        {aoDetalhar} />
                 {:else if especialidadeAberta && secaoAtiva === 'novo'}
                     <EspecialidadesForm {config} aoSalvo={salvoEspecialidade} bind:passo={passoEspecialidade}
-                        registro={especialidadeEditando} aoCancelar={cancelarEdicaoEspecialidade} />
+                        registro={especialidadeEditando} aoCancelar={cancelarEdicaoEspecialidade}
+                        aoErro={erro} aoEditar={editarEspecialidade} {aoDetalhar} />
                 {:else if competenciaAberta && secaoAtiva === 'novo'}
                     {#key `${etapaCompetencia}-${competenciaEditando?.id ?? 0}`}
                         <CompetenciasForm {config} entidade={etapaCompetencia}
                             registro={competenciaEditando} aoSalvo={salvoCompetencia}
-                            aoCancelar={cancelarEdicaoCompetencia} />
+                            aoCancelar={cancelarEdicaoCompetencia} aoErro={erro}
+                            aoEditar={editarCompetencia}
+                            aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
+                                { competencia: registro.entidade, registro }, gatilhoDetalhe)} />
                     {/key}
                 {:else if programacaoAberta && secaoAtiva === 'novo'}
                     {#key `${etapaProgramacao}-${programacaoEditando?.id ?? 0}`}
                         <ProgramacaoForm {config} entidade={etapaProgramacao}
                             registro={programacaoEditando} aoSalvo={salvoProgramacao}
-                            aoCancelar={cancelarEdicaoProgramacao} />
+                            aoCancelar={cancelarEdicaoProgramacao} aoErro={erro}
+                            aoEditar={(registro) => editarProgramacao(registro.entidade, registro.id)}
+                            aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
+                                { programacao: registro.entidade, registro }, gatilhoDetalhe)} />
                     {/key}
                 {:else if secaoAtiva === 'novo'}
-                    <FormularioCadastro {config} aoSalvo={salvo} aoCancelar={cancelarEdicao} bind:tipoAtivo registro={registroEditando} />
+                    <FormularioCadastro {config} aoSalvo={salvo} aoCancelar={cancelarEdicao} bind:tipoAtivo
+                        registro={registroEditando} aoErro={erro}
+                        aoEditar={(cadastro) => editar(cadastro, tipoAtivo)} {aoDetalhar} />
                 {:else if secaoAtiva === 'cadastrados' && diarioAberto}
                     <ListaDiarios {config} versao={versaoCadastros} aoErro={erro} aoSucesso={salvoDiario}
                         aoDetalhar={abrirDetalheDiario} />
-                {:else if secaoAtiva === 'cadastrados' && listaPresencaAberta && etapaListaPresenca === 'motivo'}
-                    <ListaMotivosPresenca {config} versao={versaoCadastros}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && listaPresencaAberta}
-                    <ListaPresencas {config} versao={versaoCadastros}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && publicacaoAberta && etapaPublicacao === 'modelo'}
-                    <ListaModelosPublicacao {config} versao={versaoCadastros}
-                        aoEditar={(id) => editarPublicacao('modelo', id)}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && publicacaoAberta}
-                    <ListaPublicacoes {config} versao={versaoCadastros}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && informeFluxoAberto && etapaInformeFluxo === 'tipo'}
-                    <ListaTiposInforme {config} versao={versaoCadastros} aoEditar={editarTipoInforme}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && informeFluxoAberto && etapaInformeFluxo === 'modelo'}
-                    <ListaModelosChecklistInforme {config} versao={versaoCadastros}
-                        aoEditar={editarModeloInforme} aoErro={erro} aoSucesso={sucesso} />
-                {:else if secaoAtiva === 'cadastrados' && informeFluxoAberto}
-                    <ListaLegendas {config} entidade={etapaInformeFluxo === 'legenda' ? 'legenda' : 'tipo'}
-                        versao={versaoCadastros} aoEditar={editarLegenda} aoErro={erro} aoSucesso={sucesso} />
-                {:else if secaoAtiva === 'cadastrados' && informeAberto && etapaInforme === 'modelo'}
-                    <ListaModelosInforme {config} versao={versaoCadastros} aoEditar={editarInformeModelo}
-                        aoErro={erro} aoSucesso={sucesso} />
-                {:else if secaoAtiva === 'cadastrados' && informeAberto}
-                    <ListaInformes {config} versao={versaoCadastros} aoErro={erro} aoSucesso={sucesso}
-                        aoEditar={editarInforme} />
-                {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'modelo'}
-                    <ListaModelosEnquete {config} versao={versaoCadastros} aoEditar={(id) => editarEnquete('modelo', id)}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && enqueteAberta && etapaEnquete === 'enquete'}
-                    <ListaEnquetes {config} versao={versaoCadastros} aoEditar={(id) => editarEnquete('enquete', id)}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'ocupacao'}
-                    <ListaOcupacoes {config} versao={versaoCadastros} aoEditar={(item) => editarEstrutura('ocupacao', item)}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'perfil_ocupacional'}
-                    <ListaPerfisOcupacionais {config} versao={versaoCadastros} aoEditar={editarPerfilOcupacional}
-                        aoErro={erro} aoSucesso={sucesso}
-                        aoDetalhar={(entidade, registro, gatilhoDetalhe) => aoDetalhar({ entidade, registro }, gatilhoDetalhe)} />
-                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'contexto'}
-                    <ListaContextos {config} versao={versaoCadastros} aoEditar={editarContexto}
-                        aoErro={erro} aoSucesso={sucesso}
-                        aoDetalhar={(entidade, registro, gatilhoDetalhe) => aoDetalhar({ entidade, registro }, gatilhoDetalhe)} />
-                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'setor'}
-                    <ListaSetores {config} versao={versaoCadastros} aoEditar={(item) => editarEstrutura('setor', item)}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && estruturaAberta && passoEstrutura === 'acao'}
-                    <ListaAcoes {config} versao={versaoCadastros} aoEditar={(item) => editarEstrutura('acao', item)}
-                        aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && estruturaAberta}
-                    <p class="sys-vazio">Nada para listar neste passo.</p>
-                {:else if secaoAtiva === 'cadastrados' && especialidadeAberta}
-                    <ListaEspecialidades {config} entidade={passoEspecialidade} versao={versaoCadastros}
-                        aoEditar={editarEspecialidade} aoErro={erro} aoSucesso={sucesso} {aoDetalhar} />
-                {:else if secaoAtiva === 'cadastrados' && competenciaAberta}
-                    <ListaCompetencias {config} entidade={etapaCompetencia} versao={versaoCadastros}
-                        aoEditar={editarCompetencia} aoErro={erro} aoSucesso={sucesso}
-                        aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
-                            { competencia: registro.entidade, registro }, gatilhoDetalhe)} />
-                {:else if secaoAtiva === 'cadastrados' && programacaoAberta}
-                    <ListaProgramacao {config} entidade={etapaProgramacao} versao={versaoCadastros}
-                        aoEditar={(registro) => editarProgramacao(registro.entidade, registro.id)}
-                        aoErro={erro} aoSucesso={sucesso}
-                        aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
-                            { programacao: registro.entidade, registro }, gatilhoDetalhe)} />
-                {:else if secaoAtiva === 'cadastrados'}
-                    <ListaCadastrados {config} tipo={tipoAtivo} aoEditar={(r) => editar(r, tipoAtivo)} aoErro={erro} aoSucesso={sucesso} versao={versaoCadastros} {aoDetalhar} />
                 {:else}
                     <UploadMassa {config} entidade={passoUpload} aoImportado={sucesso} />
                 {/if}

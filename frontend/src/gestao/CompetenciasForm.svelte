@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaCompetencias from './ListaCompetencias.svelte';
     import MultiSelect from './MultiSelect.svelte';
     import SeletorUnico from './SeletorUnico.svelte';
     import type {
@@ -20,6 +21,9 @@
         registro = null,
         aoSalvo,
         aoCancelar,
+        aoErro,
+        aoEditar,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         entidade: EntidadeCompetencia;
@@ -27,7 +31,23 @@
         registro?: RegistroCompetencia | null;
         aoSalvo: (mensagem: string) => void;
         aoCancelar?: () => void;
+        /** Erro, edição e detalhe da lista embutida da etapa. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (registro: RegistroCompetencia) => void;
+        aoDetalhar: (registro: RegistroCompetencia, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Títulos da lista embutida, um por etapa.
+    const TITULO_LISTA: Record<EntidadeCompetencia, string> = {
+        tipo: 'Tipos de competência cadastrados',
+        competencia: 'Competências cadastradas',
+        perfil: 'Perfis cadastrados',
+        funcao_cognitiva_tipo: 'Tipos de função cadastrados',
+        funcao_cognitiva: 'Funções cognitivas cadastradas',
+    };
+
+    // Recarrega a lista embutida depois de salvar ou excluir um registro.
+    let versaoListas = $state(0);
 
     const PREFIXO: Record<EntidadeCompetencia, string> = {
         tipo: 'TCMP',
@@ -199,6 +219,7 @@
             return;
         }
         aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
+        versaoListas++;
         if (!eraEdicao) {
             nome = '';
             descricao = '';
@@ -220,6 +241,12 @@
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
+    }
+
+    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 </script>
 
@@ -295,6 +322,15 @@
                 </button>
             </div>
         </form>
+
+        <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
+             do próprio formulário, com exportação, edição, detalhe e exclusão. -->
+        <section class="gs-cadastrados-embutidos" aria-label={TITULO_LISTA[entidade]}>
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">{TITULO_LISTA[entidade]}</h4>
+            <ListaCompetencias {config} {entidade} versao={versaoListas} {aoEditar} {aoErro}
+                aoSucesso={excluiu} {aoDetalhar} />
+        </section>
     {/if}
 </div>
 

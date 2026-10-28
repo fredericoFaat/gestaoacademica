@@ -4,6 +4,8 @@
     import type { ConfigApp } from '../lib/mount';
     import type { DetalhePublicacao, SlotPublicacao, TipoCampoPublicacao, TipoPublicacao } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaModelosPublicacao from './ListaModelosPublicacao.svelte';
+    import type { DadosDetalhe } from './types';
 
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
         { valor: 'usuarios', rotulo: 'Lista de usuários' },
@@ -21,13 +23,29 @@
         aoSalvo,
         registro = null,
         aoCancelar,
+        aoErro,
+        aoEditar,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         /** Modelo em edição carregado pela lista; nulo cria um novo. */
         registro?: DetalhePublicacao | null;
         aoCancelar?: () => void;
+        /** Erro, edição e detalhe da lista embutida de modelos cadastrados (§13). */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (id: number) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de criar, editar ou excluir um modelo.
+    let versaoListas = $state(0);
+
+    /** Excluir/criar recarrega a lista embutida e avisa pelo toast do app. */
+    function sucessoLista(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
+    }
 
     let nome = $state('');
     let codigo = $state('');
@@ -147,7 +165,7 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Modelo de publicação salvo.');
+        sucessoLista('Modelo de publicação salvo.');
         // Na criação o componente continua montado: limpa o formulário e busca o
         // próximo MPBL para não tentar gravar o mesmo código de novo.
         if (!registro) {
@@ -286,6 +304,15 @@
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 />
+
+<!-- Modelos cadastrados: a tabela da antiga seção Cadastrados, no fim da etapa,
+     com Exportar CSV, Detalhes, Editar e Excluir. -->
+<section class="gs-cadastrados-embutidos" aria-label="Modelos de publicação cadastrados">
+    <hr class="gs-divisor" />
+    <h4 class="gs-passo-subtitulo">Modelos de publicação cadastrados</h4>
+    <ListaModelosPublicacao {config} versao={versaoListas}
+        {aoEditar} {aoErro} aoSucesso={sucessoLista} {aoDetalhar} />
+</section>
 
 <style>
     .gs-template {

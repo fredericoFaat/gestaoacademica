@@ -3,22 +3,37 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaPerfisOcupacionais from './ListaPerfisOcupacionais.svelte';
     import MultiSelect from './MultiSelect.svelte';
     import SeletorUnico from './SeletorUnico.svelte';
-    import type { PerfilOcupacional, RegistroPerfilOcupacional } from './types';
+    import type {
+        EntidadeEstrutura,
+        PerfilOcupacional,
+        RegistroPerfilOcupacional,
+    } from './types';
 
     let {
         config,
         registro = null,
         aoSalvo,
         aoCancelar,
+        aoErro,
+        aoEditar,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         /** Perfil ocupacional em edição; nulo cria um novo. */
         registro?: RegistroPerfilOcupacional | null;
         aoSalvo: (mensagem: string) => void;
         aoCancelar?: () => void;
+        /** Erro, edição e detalhe da lista embutida de perfis cadastrados. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (registro: RegistroPerfilOcupacional) => void;
+        aoDetalhar: (entidade: EntidadeEstrutura, registro: PerfilOcupacional, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de salvar ou excluir um perfil.
+    let versaoListas = $state(0);
 
     const PREFIXO = 'POCU';
     const ROTULO = 'Perfil ocupacional';
@@ -168,6 +183,7 @@
             return;
         }
         aoSalvo(`${ROTULO} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
+        versaoListas++;
         if (!eraEdicao) {
             nome = '';
             sigla = '';
@@ -191,6 +207,12 @@
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
+    }
+
+    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 </script>
 
@@ -245,6 +267,15 @@
                 </button>
             </div>
         </form>
+
+        <!-- Perfis cadastrados: a tabela da antiga seção Cadastrados, no fim do
+             próprio formulário, com exportação, edição, detalhe e exclusão. -->
+        <section class="gs-cadastrados-embutidos" aria-label="Perfis ocupacionais cadastrados">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Perfis ocupacionais cadastrados</h4>
+            <ListaPerfisOcupacionais {config} versao={versaoListas} {aoEditar} {aoErro}
+                aoSucesso={excluiu} {aoDetalhar} />
+        </section>
     {/if}
 </div>
 

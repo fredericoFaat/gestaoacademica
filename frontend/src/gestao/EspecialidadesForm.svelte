@@ -4,15 +4,24 @@
     import type { ConfigApp } from '../lib/mount';
     import MultiSelect from './MultiSelect.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { EntidadeEspecialidade, Opcao, RegistroEspecialidade } from './types';
+    import ListaEspecialidades from './ListaEspecialidades.svelte';
+    import type {
+        DadosDetalhe,
+        EntidadeEspecialidade,
+        Opcao,
+        RegistroEspecialidade,
+    } from './types';
 
-    // O passo fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
+    // O passo fica no App (bindable) e define a etapa do formulário e a lista.
     let {
         config,
         aoSalvo,
         passo = $bindable('quadro'),
         registro = null,
         aoCancelar,
+        aoErro,
+        aoEditar,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
@@ -20,7 +29,21 @@
         /** Quadro ou especialidade em edição vindo da lista; nulo cria um novo. */
         registro?: RegistroEspecialidade | null;
         aoCancelar?: () => void;
+        /** Erro, edição e detalhe da lista embutida da etapa. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (registro: RegistroEspecialidade) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Títulos da lista embutida, uma por etapa.
+    const TITULO_LISTA: Record<EntidadeEspecialidade, string> = {
+        quadro: 'Quadros cadastrados',
+        especialidade: 'Especialidades cadastradas',
+        certificacao: 'Certificações cadastradas',
+    };
+
+    // Recarrega a lista embutida depois de salvar ou excluir um registro.
+    let versaoListas = $state(0);
 
     const ROTULO: Record<EntidadeEspecialidade, string> = {
         quadro: 'Quadro',
@@ -180,6 +203,7 @@
             return;
         }
         aoSalvo(`${ROTULO[passo]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
+        versaoListas++;
         nome = '';
         sigla = '';
         descricao = '';
@@ -200,6 +224,12 @@
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
+    }
+
+    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 </script>
 
@@ -246,6 +276,15 @@
             </button>
         </div>
     </form>
+
+    <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
+         do próprio formulário, com exportação, edição, detalhe e exclusão. -->
+    <section class="gs-cadastrados-embutidos" aria-label={TITULO_LISTA[passo]}>
+        <hr class="gs-divisor" />
+        <h4 class="gs-passo-subtitulo">{TITULO_LISTA[passo]}</h4>
+        <ListaEspecialidades {config} entidade={passo} versao={versaoListas}
+            {aoEditar} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
+    </section>
 </div>
 
 <DialogoConfirmacao

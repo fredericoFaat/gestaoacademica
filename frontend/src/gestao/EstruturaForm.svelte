@@ -3,22 +3,35 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { RegistroEstrutura } from './types';
+    import ListaAcoes from './ListaAcoes.svelte';
+    import ListaOcupacoes from './ListaOcupacoes.svelte';
+    import ListaSetores from './ListaSetores.svelte';
+    import type { DadosDetalhe, ItemEstrutura, RegistroEstrutura } from './types';
 
-    // O passo fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
+    // O passo fica no App (bindable) e define a etapa do formulário e a lista.
     let {
         config,
         aoSalvo,
         passo = $bindable('setor'),
         registro = null,
         aoCancelar = undefined,
+        aoErro,
+        aoEditar,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         passo?: Passo;
         registro?: RegistroEstrutura | null;
         aoCancelar?: () => void;
+        /** Erro, edição e detalhe da lista embutida da etapa. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (item: ItemEstrutura) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de salvar ou excluir um registro.
+    let versaoListas = $state(0);
 
     // Setor, ocupação e ação têm a mesma forma: nome, código, sigla e descrição
     // (AGENTS.md §16). O perfil ocupacional e o contexto de emprego têm telas
@@ -36,6 +49,12 @@
         setor: 'Setor salvo.',
         ocupacao: 'Ocupação salva.',
         acao: 'Ação salva.',
+    };
+    // Título e nome acessível da lista embutida de cada etapa.
+    const tituloLista: Record<Item, string> = {
+        setor: 'Setores cadastrados',
+        ocupacao: 'Ocupações cadastradas',
+        acao: 'Ações cadastradas',
     };
 
     let nome = $state('');
@@ -145,10 +164,17 @@
             return;
         }
         aoSalvo(mensagemSalvo[item]);
+        versaoListas++;
         nome = '';
         sigla = '';
         descricao = '';
         void atualizarCodigo();
+    }
+
+    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 </script>
 
@@ -189,6 +215,23 @@
             <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>Salvar</button>
         </div>
     </form>
+
+    <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
+         do próprio formulário, com exportação, edição, detalhe e exclusão. -->
+    <section class="gs-cadastrados-embutidos" aria-label={tituloLista[item]}>
+        <hr class="gs-divisor" />
+        <h4 class="gs-passo-subtitulo">{tituloLista[item]}</h4>
+        {#if item === 'setor'}
+            <ListaSetores {config} versao={versaoListas} {aoEditar} {aoErro}
+                aoSucesso={excluiu} {aoDetalhar} />
+        {:else if item === 'ocupacao'}
+            <ListaOcupacoes {config} versao={versaoListas} {aoEditar} {aoErro}
+                aoSucesso={excluiu} {aoDetalhar} />
+        {:else}
+            <ListaAcoes {config} versao={versaoListas} {aoEditar} {aoErro}
+                aoSucesso={excluiu} {aoDetalhar} />
+        {/if}
+    </section>
 </div>
 
 <DialogoConfirmacao

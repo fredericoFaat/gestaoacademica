@@ -10,19 +10,28 @@
     import type { ConfigApp } from '../lib/mount';
     import type { ModeloChecklistInforme } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaModelosChecklistInforme from './ListaModelosChecklistInforme.svelte';
 
     let {
         config,
         aoSalvo,
         registro = null,
         aoCancelar,
+        aoErro,
+        aoEditar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         /** Modelo em edição carregado pela lista; nulo cria um novo. */
         registro?: ModeloChecklistInforme | null;
         aoCancelar?: () => void;
+        /** Erro e edição da lista embutida de modelos cadastrados. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (modelo: ModeloChecklistInforme) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de salvar ou excluir um modelo.
+    let versaoListas = $state(0);
 
     let nome = $state('');
     let codigo = $state('');
@@ -102,6 +111,7 @@
             return;
         }
         aoSalvo('Modelo de check-list salvo.');
+        versaoListas++;
         if (registro) {
             return;
         }
@@ -113,6 +123,12 @@
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'informe_proximo_codigo', { campo: 'modelo' });
         codigo = c.ok ? c.codigo : '';
+    }
+
+    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 </script>
 
@@ -169,6 +185,15 @@
                 </button>
             </div>
         </form>
+
+        <!-- Modelos cadastrados: a tabela da antiga seção Cadastrados, no fim da
+             etapa, com exportação, edição e exclusão. -->
+        <section class="gs-cadastrados-embutidos" aria-label="Modelos de check-list cadastrados">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Modelos de check-list cadastrados</h4>
+            <ListaModelosChecklistInforme {config} versao={versaoListas} {aoEditar} {aoErro}
+                aoSucesso={excluiu} />
+        </section>
     {/if}
 </div>
 

@@ -7,17 +7,27 @@
      * e o serviço guarda a origem (`legendaid`) para não duplicar na reimportação.
      * O **tempo limite** da lista também fica aqui, desde que o tipo de lista de
      * presença saiu do fluxo.
+     *
+     * Os motivos já cadastrados ficam no fim desta mesma etapa (a seção
+     * Cadastrados não existe para ela): a tabela de `ListaMotivosPresenca` traz a
+     * exportação, o detalhe e a exclusão sem trocar de seção.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { MotivoListaPresenca, RegistroLegenda } from './types';
+    import type { DadosDetalhe, MotivoListaPresenca, RegistroLegenda } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaMotivosPresenca from './ListaMotivosPresenca.svelte';
 
-    let { config, aoSalvo }: {
+    let { config, aoSalvo, aoErro, aoDetalhar }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
+        aoErro: (mensagem: string) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de criar ou excluir um motivo.
+    let versaoMotivos = $state(0);
 
     let tiposLegenda = $state<RegistroLegenda[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
@@ -124,11 +134,18 @@
             motivos = lista.motivos ?? [];
             tempolimite = Number(lista.tempolimite ?? 0);
         }
+        versaoMotivos++;
+    }
+
+    /** Exclusão na lista embutida: recarrega os motivos e mantém os selos em dia. */
+    function excluiu(mensagem: string): void {
+        versaoMotivos++;
+        aoSalvo(mensagem);
     }
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">Motivo de ausência</h3>
+    <h3 class="gs-passo-titulo">Novo: Motivo de ausência</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -181,26 +198,21 @@
                 Minutos para montar a lista depois do início do primeiro evento dela.
             </p>
 
-            {#if motivos.length > 0}
-                <section class="gs-motivos" aria-label="Motivos de ausência cadastrados">
-                    <p class="sys-label">Motivos cadastrados ({motivos.length})</p>
-                    <ul class="gs-motivos-lista">
-                        {#each motivos as motivo (motivo.id)}
-                            <li>
-                                <strong>{motivo.name}</strong>
-                                <span class="sys-muted">{motivo.sigla} · {motivo.code}</span>
-                            </li>
-                        {/each}
-                    </ul>
-                </section>
-            {/if}
-
             <div class="gs-rodape">
                 <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>
         </form>
+
+        <!-- Motivos cadastrados: a tabela da antiga seção Cadastrados, no fim da
+             etapa, para consultar, exportar, abrir o detalhe e excluir sem sair. -->
+        <section class="gs-cadastrados-embutidos" aria-label="Motivos de ausência cadastrados">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Motivos cadastrados</h4>
+            <ListaMotivosPresenca {config} versao={versaoMotivos} aoErro={aoErro} aoSucesso={excluiu}
+                {aoDetalhar} />
+        </section>
     {/if}
 </div>
 
@@ -238,15 +250,5 @@
     .gs-legenda-codigo {
         font-size: 0.8125rem;
         color: var(--sys-muted);
-    }
-    .gs-motivos {
-        display: grid;
-        gap: 0.35rem;
-    }
-    .gs-motivos-lista {
-        display: grid;
-        gap: 0.2rem;
-        margin: 0;
-        padding-left: 1.25rem;
     }
 </style>

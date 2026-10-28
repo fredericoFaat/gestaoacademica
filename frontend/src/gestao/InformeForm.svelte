@@ -6,6 +6,9 @@
      * selecionado (`informemodelotextoid`), que carrega o tipo e as áreas de texto.
      * A tela só mostra o fluxo do tipo do modelo, para conferência — o servidor
      * deriva o tipo do modelo na gravação.
+     *
+     * Os informes já encaminhados ficam no fim desta mesma etapa (a seção
+     * Cadastrados não existe para ela), com exportação, edição e exclusão.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -13,6 +16,7 @@
     import type { ConfigApp } from '../lib/mount';
     import type { CampoInforme, InformeResumo, ModeloInforme, TarefaEnquete } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaInformes from './ListaInformes.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
 
@@ -23,13 +27,21 @@
         aoSalvo,
         registro = null,
         aoCancelar,
+        aoErro,
+        aoEditar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         /** Informe em edição carregado pela lista; nulo encaminha um novo. */
         registro?: InformeResumo | null;
         aoCancelar?: () => void;
+        /** Erro e edição vindos da lista embutida de informes cadastrados. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (informe: InformeResumo) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de encaminhar ou excluir um informe.
+    let versaoInformes = $state(0);
 
     let tipos = $state<TipoInforme[]>([]);
     let modelos = $state<ModeloInforme[]>([]);
@@ -148,11 +160,19 @@
         }
         if (registro) {
             // A lista recarrega pelo App (§12); o formulário volta ao modo de criação.
+            versaoInformes++;
             aoSalvo('Informe atualizado.');
             return;
         }
+        versaoInformes++;
         aoSalvo('Informe encaminhado para a primeira análise do tipo.');
         await reiniciar();
+    }
+
+    /** Exclusão na lista embutida: recarrega os informes e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoInformes++;
+        aoSalvo(mensagem);
     }
 
     /** Deixa o formulário pronto para o próximo informe. */
@@ -285,6 +305,15 @@
                 </button>
             </div>
         </form>
+
+        <!-- Informes cadastrados: a tabela da antiga seção Cadastrados, no fim da
+             etapa, com exportação, edição e exclusão. -->
+        <section class="gs-cadastrados-embutidos" aria-label="Informes cadastrados">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Informes cadastrados</h4>
+            <ListaInformes {config} versao={versaoInformes} {aoEditar} {aoErro}
+                aoSucesso={excluiu} />
+        </section>
     {/if}
 </div>
 

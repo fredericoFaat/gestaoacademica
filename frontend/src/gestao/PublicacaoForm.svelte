@@ -13,12 +13,31 @@
         valoresDoPayload as valoresDoPayloadEm,
     } from './publicacao';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaPublicacoes from './ListaPublicacoes.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
+    import type { DadosDetalhe } from './types';
 
-    let { config, aoSalvo }: {
+    let {
+        config,
+        aoSalvo,
+        aoErro,
+        aoDetalhar,
+    }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
+        /** Erro e detalhe da lista embutida de publicações cadastradas (§13). */
+        aoErro: (mensagem: string) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de encaminhar ou excluir uma publicação.
+    let versaoListas = $state(0);
+
+    /** Encaminhar/excluir recarrega a lista embutida e avisa pelo toast do app. */
+    function sucessoLista(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
+    }
 
     let modelos = $state<ModeloPublicacao[]>([]);
     let tipos = $state<TipoPublicacao[]>([]);
@@ -172,7 +191,7 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Publicação encaminhada para a primeira tarefa do fluxo.');
+        sucessoLista('Publicação encaminhada para a primeira tarefa do fluxo.');
         // O componente continua montado: limpa o preenchimento para a próxima publicação.
         informemodeloid = 0;
         prepararPreenchimento();
@@ -180,7 +199,7 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">Nova: Publicação</h3>
+    <h3 class="gs-passo-titulo">Novo: Publicação</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -343,4 +362,12 @@
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 />
+
+<!-- Publicações cadastradas: a tabela da antiga seção Cadastrados, no fim da
+     etapa, com Exportar CSV, Detalhes e Excluir. -->
+<section class="gs-cadastrados-embutidos" aria-label="Publicações cadastradas">
+    <hr class="gs-divisor" />
+    <h4 class="gs-passo-subtitulo">Publicações cadastradas</h4>
+    <ListaPublicacoes {config} versao={versaoListas} {aoErro} aoSucesso={sucessoLista} {aoDetalhar} />
+</section>
 

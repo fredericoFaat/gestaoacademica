@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaProgramacao from './ListaProgramacao.svelte';
     import ProgramacaoCalendario from './ProgramacaoCalendario.svelte';
     import type {
         Agenda,
@@ -20,13 +21,23 @@
         registro = null,
         aoSalvo,
         aoCancelar,
+        aoErro,
+        aoEditar,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         entidade: EntidadeProgramacao;
         registro?: RegistroProgramacao | DetalheProgramacao | null;
         aoSalvo: (mensagem: string) => void;
         aoCancelar?: () => void;
+        /** Erro, edição e detalhe da lista embutida de cadastrados (§13). */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (registro: RegistroProgramacao) => void;
+        aoDetalhar: (registro: RegistroProgramacao, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de criar, editar ou excluir um registro.
+    let versaoListas = $state(0);
 
     const PREFIXO: Record<string, string> = { tipo: 'TAGD', agenda: 'AGDA', modelo: 'MHRO' };
     const ROTULO: Record<EntidadeProgramacao, string> = {
@@ -34,6 +45,21 @@
         agenda: 'Agenda',
         modelo: 'Modelo de horário',
         programacao: 'Programação',
+    };
+
+    // Título da etapa: a de programação é a edição do calendário da agenda, não um
+    // cadastro novo chamado "Programação".
+    const TITULO: Record<EntidadeProgramacao, string> = {
+        ...ROTULO,
+        programacao: 'Edição de programação',
+    };
+
+    // Título do bloco de cadastrados que fica no fim de cada etapa.
+    const LISTA: Record<EntidadeProgramacao, string> = {
+        tipo: 'Tipos de agenda cadastrados',
+        agenda: 'Agendas cadastradas',
+        modelo: 'Modelos de horário cadastrados',
+        programacao: 'Programações cadastradas',
     };
 
     let nome = $state('');
@@ -177,6 +203,8 @@
             erro = r.error;
             return;
         }
+        // A lista embutida no fim da etapa recarrega sem trocar de tela.
+        versaoListas++;
         aoSalvo(`${ROTULO[entidade]} ${editando ? 'atualizado' : 'criado'}.`);
         if (!editando) {
             nome = '';
@@ -185,6 +213,12 @@
             if (ehAgenda) tipoid = 0;
             await atualizarCodigo();
         }
+    }
+
+    /** Excluir/criar recarrega a lista embutida e avisa pelo toast do app. */
+    function sucessoLista(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 
     function cancelar(): void {
@@ -198,10 +232,11 @@
 </script>
 
 {#if entidade === 'programacao'}
-    <ProgramacaoCalendario {config} registro={registro as DetalheProgramacao | null} {aoSalvo} />
+    <ProgramacaoCalendario {config} registro={registro as DetalheProgramacao | null}
+        aoSalvo={sucessoLista} />
 {:else}
     <div class="gs-form">
-        <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO[entidade]}` : `Novo: ${ROTULO[entidade]}`}</h3>
+        <h3 class="gs-passo-titulo">{editando ? `Editar: ${TITULO[entidade]}` : `Novo: ${TITULO[entidade]}`}</h3>
 
         {#if erro}
             <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -289,6 +324,15 @@
             : `Criar o registro "${nome}" com o código ${codigo}?`}
         textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmar = false)} />
 {/if}
+
+<!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim do
+     próprio formulário, com Exportar CSV, Detalhes, Editar e Excluir. -->
+<section class="gs-cadastrados-embutidos" aria-label={LISTA[entidade]}>
+    <hr class="gs-divisor" />
+    <h4 class="gs-passo-subtitulo">{LISTA[entidade]}</h4>
+    <ListaProgramacao {config} {entidade} versao={versaoListas}
+        {aoEditar} {aoErro} aoSucesso={sucessoLista} {aoDetalhar} />
+</section>
 
 <style>
     .gs-eventos-modelo {

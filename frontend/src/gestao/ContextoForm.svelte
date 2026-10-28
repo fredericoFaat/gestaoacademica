@@ -3,21 +3,32 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaContextos from './ListaContextos.svelte';
     import MultiSelect from './MultiSelect.svelte';
-    import type { RegistroContexto } from './types';
+    import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from './types';
 
     let {
         config,
         registro = null,
         aoSalvo,
         aoCancelar,
+        aoErro,
+        aoEditar,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         /** Contexto em edição; nulo cria um novo. */
         registro?: RegistroContexto | null;
         aoSalvo: (mensagem: string) => void;
         aoCancelar?: () => void;
+        /** Erro, edição e detalhe da lista embutida de contextos cadastrados. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (registro: RegistroContexto) => void;
+        aoDetalhar: (entidade: EntidadeEstrutura, registro: ContextoEmprego, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de salvar ou excluir um contexto.
+    let versaoListas = $state(0);
 
     const PREFIXO = 'CXEP';
     const ROTULO = 'Contexto de emprego';
@@ -145,6 +156,7 @@
             return;
         }
         aoSalvo(`${ROTULO} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
+        versaoListas++;
         if (!eraEdicao) {
             nome = '';
             sigla = '';
@@ -166,6 +178,12 @@
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
+    }
+
+    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 </script>
 
@@ -217,6 +235,15 @@
                 </button>
             </div>
         </form>
+
+        <!-- Contextos cadastrados: a tabela da antiga seção Cadastrados, no fim do
+             próprio formulário, com exportação, edição, detalhe e exclusão. -->
+        <section class="gs-cadastrados-embutidos" aria-label="Contextos de emprego cadastrados">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Contextos de emprego cadastrados</h4>
+            <ListaContextos {config} versao={versaoListas} {aoEditar} {aoErro}
+                aoSucesso={excluiu} {aoDetalhar} />
+        </section>
     {/if}
 </div>
 

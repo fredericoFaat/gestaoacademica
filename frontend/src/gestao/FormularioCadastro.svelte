@@ -4,7 +4,16 @@
     import type { ConfigApp } from '../lib/mount';
     import MultiSelect from './MultiSelect.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { Coorte, DetalheRegistro, Opcao, Registro, TipoCadastro, Usuario } from './types';
+    import ListaCadastrados from './ListaCadastrados.svelte';
+    import type {
+        Coorte,
+        DadosDetalhe,
+        DetalheRegistro,
+        Opcao,
+        Registro,
+        TipoCadastro,
+        Usuario,
+    } from './types';
 
     let {
         config,
@@ -12,13 +21,23 @@
         aoCancelar = undefined,
         tipoAtivo = $bindable('grupo'),
         registro = null,
+        aoErro,
+        aoEditar,
+        aoDetalhar,
     }: {
         config: ConfigApp;
-        aoSalvo: () => void;
+        aoSalvo: (mensagem?: string) => void;
         aoCancelar?: () => void;
         tipoAtivo?: TipoCadastro;
         registro?: Registro | null;
+        /** Erro, edição e detalhe da lista embutida de cadastrados. */
+        aoErro: (mensagem: string) => void;
+        aoEditar: (registro: Registro) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
+
+    // Recarrega a lista embutida depois de salvar ou excluir um registro.
+    let versaoListas = $state(0);
 
     // Ao receber um registro para edição, busca o detalhe completo (com vínculos)
     // e preenche todos os campos, para salvar sem perder usuários, coortes, grupos ou turmas.
@@ -69,6 +88,12 @@
         grupo: 'GRPO',
         turma: 'TRMA',
         subturma: 'STMA',
+    };
+    // Título da lista embutida de cada tipo.
+    const LISTA: Record<TipoCadastro, string> = {
+        grupo: 'Grupos cadastrados',
+        turma: 'Turmas cadastradas',
+        subturma: 'Subturmas cadastradas',
     };
 
     let nome = $state('');
@@ -218,9 +243,16 @@
             return;
         }
         aoSalvo();
+        versaoListas++;
         // O cadastro recém-criado precisa entrar na seleção da próxima etapa.
         await carregarVinculos();
         limpar();
+    }
+
+    /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 
     function limpar(): void {
@@ -294,6 +326,15 @@
             </div>
         </div>
     </form>
+
+    <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
+         do próprio formulário, com exportação, edição, detalhe e exclusão. -->
+    <section class="gs-cadastrados-embutidos" aria-label={LISTA[tipoAtivo]}>
+        <hr class="gs-divisor" />
+        <h4 class="gs-passo-subtitulo">{LISTA[tipoAtivo]}</h4>
+        <ListaCadastrados {config} tipo={tipoAtivo} versao={versaoListas}
+            {aoEditar} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
+    </section>
 </div>
 
 <DialogoConfirmacao

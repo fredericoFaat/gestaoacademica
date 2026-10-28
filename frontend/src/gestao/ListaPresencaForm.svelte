@@ -6,8 +6,10 @@
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaPresencas from './ListaPresencas.svelte';
     import type {
         Agenda,
+        DadosDetalhe,
         ListaPresencaAluno,
         ListaPresencaEventoMoodle,
         TipoFluxo,
@@ -26,7 +28,13 @@
         code: string;
     }
 
-    let { config, aoSalvo, variante = 'novo' }: {
+    let {
+        config,
+        aoSalvo,
+        variante = 'novo',
+        aoErro = () => {},
+        aoDetalhar = () => {},
+    }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         /**
@@ -34,11 +42,16 @@
          * alternativo de envio, numa tela só e no desenho do Acesso (§12).
          */
         variante?: 'novo' | 'acesso';
+        /** Erro da lista embutida de listas cadastradas (etapa, não Acesso). */
+        aoErro?: (mensagem: string) => void;
+        aoDetalhar?: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
     // Mesmo formulário, duas apresentações: a etapa do assistente e o Acesso.
     // O estado e a gravação são únicos para as duas telas não divergirem.
     let ehAcesso = $derived(variante === 'acesso');
+    // Recarrega as listas cadastradas no fim da etapa depois de encaminhar ou excluir.
+    let versaoListas = $state(0);
 
     // Tipos de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
     // formulário escolhe o tipo de fluxo e a fila vem dele.
@@ -321,8 +334,15 @@
             erro = r.error;
             return;
         }
+        versaoListas++;
         aoSalvo('Lista de presença encaminhada ao responsável pela primeira tarefa.');
         reiniciar();
+    }
+
+    /** Exclusão na lista embutida: atualiza as listas e avisa pelo toast. */
+    function excluiu(mensagem: string): void {
+        versaoListas++;
+        aoSalvo(mensagem);
     }
 
     async function reiniciar(): Promise<void> {
@@ -403,7 +423,7 @@
             </ul>
         </header>
     {:else}
-        <h3 class="gs-passo-titulo">Nova: Lista de presença</h3>
+        <h3 class="gs-passo-titulo">Novo: Lista de presença</h3>
     {/if}
 
     {#if erro}
@@ -631,6 +651,17 @@
                 </div>
             {/if}
         </form>
+
+        {#if !ehAcesso}
+            <!-- Listas cadastradas: a tabela da antiga seção Cadastrados, no fim da
+                 etapa, para consultar, exportar, abrir o detalhe e excluir. -->
+            <section class="gs-cadastrados-embutidos" aria-label="Listas de presença cadastradas">
+                <hr class="gs-divisor" />
+                <h4 class="gs-passo-subtitulo">Listas de presença cadastradas</h4>
+                <ListaPresencas {config} versao={versaoListas} aoErro={aoErro} aoSucesso={excluiu}
+                    {aoDetalhar} />
+            </section>
+        {/if}
     {/if}
 </div>
 

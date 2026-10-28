@@ -2,9 +2,11 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { DetalheEnquete, SubturmaOpcao, Usuario } from './types';
+    import type { DadosDetalhe, DetalheEnquete, SubturmaOpcao, Usuario } from './types';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import ListaEnquetes from './ListaEnquetes.svelte';
+    import ListaModelosEnquete from './ListaModelosEnquete.svelte';
 
     // A etapa fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
     // As etapas e a navegação Voltar/Próximo ficam no shell do drawer.
@@ -19,6 +21,9 @@
         entidade = $bindable('modelo'),
         registro = null,
         aoCancelar,
+        aoErro,
+        aoDetalhar,
+        aoEditar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
@@ -26,10 +31,17 @@
         /** Registro em edição carregado pela lista (Editar); nulo cria um novo. */
         registro?: DetalheEnquete | null;
         aoCancelar?: () => void;
+        /** Erro, detalhe e edição vindos da lista embutida de cadastrados. */
+        aoErro: (mensagem: string) => void;
+        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
+        aoEditar: (entidade: Entidade, id: number) => void;
     } = $props();
 
+    // Recarrega a lista embutida depois de salvar ou excluir um cadastro.
+    let versaoListas = $state(0);
+
     // Modelo: nome, código TMEQ e perguntas. Perguntas têm tipo e enunciado; alternativas só nos tipos que pedem.
-    type TipoPergunta = 'curta' | 'longa' | 'alternativas5' | 'numerica' | 'escala10' | 'likert5';
+    type TipoPergunta = 'curta' | 'longa' | 'alternativas5' | 'numerica' | 'escala10' | 'likert5' | 'rotulo';
     const rotulosPergunta: Record<TipoPergunta, string> = {
         curta: 'Resposta curta',
         longa: 'Resposta longa',
@@ -452,6 +464,7 @@
             erro = r.error;
             return;
         }
+        versaoListas++;
         aoSalvo(editando ? 'Enquete atualizada.' : 'Enquete encaminhada.');
         tituloEnquete = '';
         subturmaids = [];
@@ -541,6 +554,15 @@
                 </button>
             </div>
         </form>
+
+        <!-- Enquetes cadastradas: a tabela da antiga seção Cadastrados, no fim da
+             etapa, com exportação, detalhe, edição e exclusão. -->
+        <section class="gs-cadastrados-embutidos" aria-label="Enquetes cadastradas">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Enquetes cadastradas</h4>
+            <ListaEnquetes {config} versao={versaoListas}
+                aoEditar={(id) => aoEditar('enquete', id)} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
+        </section>
     {/if}
 
     {#if entidade === 'modelo'}
