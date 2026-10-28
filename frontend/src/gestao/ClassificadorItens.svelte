@@ -356,8 +356,8 @@
                             </p>
                         </header>
 
-                        <section class="gs-classificador-secao">
-                            <h4>Funções cognitivas relacionadas</h4>
+                        <fieldset class="gs-fluxo">
+                            <legend>Funções cognitivas relacionadas</legend>
                             {#if funcoesRelacionadas.length === 0}
                                 <p class="gs-classificador-item-meta">Nenhuma função cognitiva relacionada.</p>
                             {:else}
@@ -369,10 +369,10 @@
                                     {/each}
                                 </ul>
                             {/if}
-                        </section>
+                        </fieldset>
 
-                        <section class="gs-classificador-secao">
-                            <h4>Conteúdos de aprendizagem relacionados</h4>
+                        <fieldset class="gs-fluxo">
+                            <legend>Conteúdos de aprendizagem relacionados</legend>
                             {#if conteudosRelacionados.length === 0}
                                 <p class="gs-classificador-item-meta">Nenhum conteúdo de aprendizagem relacionado.</p>
                             {:else}
@@ -384,15 +384,15 @@
                                     {/each}
                                 </ul>
                             {/if}
-                        </section>
+                        </fieldset>
 
-                        <section class="gs-classificador-secao">
-                            <h4>Enunciado</h4>
+                        <fieldset class="gs-fluxo">
+                            <legend>Enunciado</legend>
                             <div class="gs-classificador-conteudo">{@html detalhe.questiontext}</div>
-                        </section>
+                        </fieldset>
 
-                        <section class="gs-classificador-secao">
-                            <h4>Alternativas</h4>
+                        <fieldset class="gs-fluxo">
+                            <legend>Alternativas</legend>
                             {#if detalhe.answers.length === 0}
                                 <p class="gs-classificador-item-meta">Esta questão não possui alternativas.</p>
                             {:else}
@@ -417,7 +417,7 @@
                                     </p>
                                 {/if}
                             {/if}
-                        </section>
+                        </fieldset>
 
                         <div class="gs-classificador-editores">
                             <section class="sys-card">
@@ -656,18 +656,6 @@
         margin: 0.15rem 0 0;
         font-size: 0.8rem;
         color: var(--sys-muted);
-    }
-
-    .gs-classificador-secao {
-        display: grid;
-        gap: 0.4rem;
-    }
-
-    .gs-classificador-secao h4 {
-        margin: 0;
-        font-size: 0.95rem;
-        font-weight: 650;
-        color: var(--sys-texto);
     }
 
     .gs-classificador-lista-badges {

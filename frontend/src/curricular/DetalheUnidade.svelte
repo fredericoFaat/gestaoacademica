@@ -70,6 +70,9 @@
                 <dd>{registro.competencias.length > 0 ? registro.competencias.join(', ') : SEM_DATA}</dd>
                 <dt>Tipos de conteúdo de aprendizagem</dt>
                 <dd>{registro.tiposconteudo.length > 0 ? registro.tiposconteudo.join(', ') : SEM_DATA}</dd>
+                <dt>Natureza (Te/Pr)</dt>
+                <dd>{registro.teoria && registro.pratica ? 'Te/Pr'
+                    : registro.teoria ? 'Te' : registro.pratica ? 'Pr' : SEM_DATA}</dd>
             {/if}
             <dt>Descrição</dt>
             <dd>{registro.description || SEM_DATA}</dd>

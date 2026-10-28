@@ -7,7 +7,7 @@
 
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
         { valor: 'usuarios', rotulo: 'Lista de usuários' },
-        { valor: 'cargos', rotulo: 'Lista de cargos' },
+        { valor: 'ocupacoes', rotulo: 'Lista de ocupações' },
         { valor: 'unidades', rotulo: 'Lista de unidades curriculares' },
         { valor: 'acoes', rotulo: 'Lista de ações' },
         { valor: 'data', rotulo: 'Data' },
@@ -45,7 +45,7 @@
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
 
-    /** Carrega os tipos de publicação e, na criação, o próximo código MPBL. */
+    /** Carrega os tipos de fluxo e, na criação, o próximo código MPBL. */
     onMount(async () => {
         const [t, c] = await Promise.all([
             operationApi<{ tipos: TipoPublicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_listar'),
@@ -110,7 +110,7 @@
             return;
         }
         if (!tipoid) {
-            erro = 'Selecione o tipo da publicação: é a fila de tarefas que recebe as publicações do modelo.';
+            erro = 'Selecione o tipo de fluxo: é a fila de tarefas que recebe as publicações do modelo.';
             return;
         }
         if (!template.trim()) {
@@ -185,17 +185,22 @@
                 bind:value={codigo} />
             <p class="sys-muted">Gerado automaticamente como MPBL + 4 números.</p>
 
-            <label class="sys-label" for="gs-pm-tipo">Tipo de publicação</label>
+            <label class="sys-label" for="gs-pm-tipo">Tipo de fluxo</label>
             <select id="gs-pm-tipo" class="sys-select" required bind:value={tipoid}>
-                <option value={0}>Selecione o tipo…</option>
+                <option value={0}>Selecione o tipo de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
                 {/each}
             </select>
+            <p class="sys-muted">
+                O tipo de fluxo define a fila de tarefas da publicação e é cadastrado em
+                <strong>Novo tipo de fluxo, check-list e legenda</strong>.
+            </p>
             {#if tipos.length === 0}
                 <p class="sys-muted">
-                    Nenhum tipo cadastrado. Cadastre o tipo na etapa <strong>Tipo</strong>: é ele que
-                    define as tarefas do fluxo.
+                    Nenhum tipo de fluxo cadastrado. Cadastre-o em
+                    <strong>Novo tipo de fluxo, check-list e legenda</strong>: é ele que define as
+                    tarefas do fluxo.
                 </p>
             {/if}
 
@@ -204,11 +209,11 @@
 
             <label class="sys-label" for="gs-pm-template">Template</label>
             <textarea id="gs-pm-template" class="sys-textarea gs-template" rows="4"
-                placeholder={'{{usuarios}} foi designado para {{cargos}}'}
+                placeholder={'{{usuarios}} foi designado para {{ocupacoes}}'}
                 value={template}
                 oninput={(evento) => { template = evento.currentTarget.value; analisarTemplate(); }}></textarea>
             <p class="sys-muted">
-                Use tokens como <code>{'{{usuarios}}'}</code>, <code>{'{{cargos}}'}</code>,
+                Use tokens como <code>{'{{usuarios}}'}</code>, <code>{'{{ocupacoes}}'}</code>,
                 <code>{'{{unidades}}'}</code>, <code>{'{{acoes}}'}</code> e
                 <code>{'{{data}}'}</code>. As listas são pareadas pelo índice.
                 Publicações com <code>{'{{unidades}}'}</code> e <code>{'{{data}}'}</code>
@@ -235,7 +240,7 @@
                         {/each}
                     </ol>
                     <p class="sys-muted">
-                        Cada token vira um campo no preenchimento. Listas de usuários, de cargos,
+                        Cada token vira um campo no preenchimento. Listas de usuários, de ocupações,
                         de ações e de unidades curriculares precisam ter o mesmo número de itens
                         para o pareamento; a data se repete em todas as frases.
                     </p>
@@ -283,31 +288,17 @@
 />
 
 <style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
     .gs-template {
         font-family: var(--sys-fonte-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
     }
-    .gs-slots,
-    .gs-fluxo {
+    .gs-slots {
         display: grid;
         gap: 0.5rem;
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);
         padding: 0.75rem;
     }
-    .gs-slots legend,
-    .gs-fluxo legend {
+    .gs-slots legend {
         font-weight: 650;
         padding: 0 0.35rem;
     }
@@ -330,10 +321,5 @@
     }
     .gs-slot-tipo {
         flex: 0 1 14rem;
-    }
-    .gs-fluxo-lista {
-        margin: 0;
-        padding-left: 1.2rem;
-        font-size: 0.875rem;
     }
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { Auditoria } from '../gestaoservicos/types';
+    import type { Auditoria } from '../gestao/types';
     import { SEM_DATA, dataCurta as data } from './datas';
 
     let { registros }: { registros: Auditoria[] } = $props();
@@ -17,8 +17,8 @@
         caixa_responder: 'Enquete respondida',
         parecer_salvar: 'Parecer registrado',
         etapa_concluir: 'Etapa do fluxo concluída',
-        informe_tipo_salvar: 'Tipo de informe salvo',
-        informe_tipo_excluir: 'Tipo de informe excluído',
+        fluxo_tipo_salvar: 'Tipo de fluxo salvo',
+        fluxo_tipo_excluir: 'Tipo de fluxo excluído',
         informe_salvar: 'Informe encaminhado ou atualizado',
         informe_excluir: 'Informe excluído',
         especialidade_salvar: 'Quadro ou especialidade salvo',
@@ -27,8 +27,6 @@
         competencia_excluir: 'Tipo de competência ou competência excluída',
         perfil_salvar: 'Perfil salvo',
         perfil_excluir: 'Perfil excluído',
-        funcao_salvar: 'Função operacional ou contexto salvo',
-        funcao_excluir: 'Função operacional ou contexto excluído',
         programacao_salvar: 'Programação salva',
         programacao_excluir: 'Programação excluída',
         publicacao_salvar: 'Tipo, modelo ou publicação salvos',

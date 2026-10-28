@@ -74,6 +74,16 @@ class curriculos {
     /** Etapa da avaliação. */
     public const AVALIACAO = 'avaliacao';
 
+    /** Tabela e prefixo de cada etapa; o vínculo não tem código (AGENTS.md §16). */
+    private const MAPA = [
+        self::MODULO => [self::TABELA_MODULO, self::PREFIXO_MODULO],
+        self::PERIODO => [self::TABELA_PERIODO, self::PREFIXO_PERIODO],
+        self::CURRICULO => [self::TABELA_CURRICULO, self::PREFIXO_CURRICULO],
+        self::VINCULO => [self::TABELA_VINCULO, null],
+        self::AVALIACAO_TIPO => [self::TABELA_AVALIACAO_TIPO, self::PREFIXO_AVALIACAO_TIPO],
+        self::AVALIACAO => [self::TABELA_AVALIACAO, self::PREFIXO_AVALIACAO],
+    ];
+
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
      *
@@ -111,7 +121,7 @@ class curriculos {
      * @return int
      */
     public static function salvar_modulo(array $dados, int $userid): int {
-        return self::salvar_registro(self::TABELA_MODULO, $dados, self::MODULO, $userid);
+        return comum::salvar_cadastro(self::TABELA_MODULO, $dados, $userid, self::PREFIXO_MODULO);
     }
 
     /**
@@ -122,7 +132,7 @@ class curriculos {
      * @return int
      */
     public static function salvar_periodo(array $dados, int $userid): int {
-        return self::salvar_registro(self::TABELA_PERIODO, $dados, self::PERIODO, $userid);
+        return comum::salvar_cadastro(self::TABELA_PERIODO, $dados, $userid, self::PREFIXO_PERIODO);
     }
 
     /**
@@ -133,7 +143,7 @@ class curriculos {
      * @return int
      */
     public static function salvar_avaliacao_tipo(array $dados, int $userid): int {
-        return self::salvar_registro(self::TABELA_AVALIACAO_TIPO, $dados, self::AVALIACAO_TIPO, $userid);
+        return comum::salvar_cadastro(self::TABELA_AVALIACAO_TIPO, $dados, $userid, self::PREFIXO_AVALIACAO_TIPO);
     }
 
     /**
@@ -148,7 +158,9 @@ class curriculos {
      */
     public static function salvar_curriculo(array $dados, int $userid): int {
         $extras = ['datainicio' => self::data_timestamp((string) ($dados['datainicio'] ?? ''))];
-        return self::salvar_registro(self::TABELA_CURRICULO, $dados, self::CURRICULO, $userid, $extras);
+        return comum::salvar_cadastro(self::TABELA_CURRICULO, $dados, $userid, self::PREFIXO_CURRICULO, [
+            'extras' => $extras,
+        ]);
     }
 
     /**
@@ -221,10 +233,12 @@ class curriculos {
             }
             comum::validar_ids($quizids, 'quiz', 'erro_avaliacao_quiz_invalido');
         }
-        return self::salvar_registro(self::TABELA_AVALIACAO, $dados, self::AVALIACAO, $userid, [
-            'unidadecurricularids' => json_encode($unidadeids),
-            'avaliacaotipoids' => json_encode($tipoids),
-            'quizids' => json_encode($quizids),
+        return comum::salvar_cadastro(self::TABELA_AVALIACAO, $dados, $userid, self::PREFIXO_AVALIACAO, [
+            'extras' => [
+                'unidadecurricularids' => json_encode($unidadeids),
+                'avaliacaotipoids' => json_encode($tipoids),
+                'quizids' => json_encode($quizids),
+            ],
         ]);
     }
 
@@ -740,53 +754,6 @@ class curriculos {
     }
 
     /**
-     * Grava name/description validando nome e código.
-     *
-     * O código nunca vem do cliente: na criação é o próximo prefixo + 4 dígitos
-     * e, na edição, o código já gravado é preservado (AGENTS.md §6).
-     *
-     * @param string $tabela
-     * @param array $dados name, description, id
-     * @param string $campo
-     * @param int $userid
-     * @param array $extras campos adicionais
-     * @return int
-     */
-    private static function salvar_registro(string $tabela, array $dados, string $campo, int $userid, array $extras = []): int {
-        global $DB;
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        $id = (int) ($dados['id'] ?? 0);
-        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        $codigo = $id > 0
-            ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
-            : self::proximo_codigo($campo);
-        comum::garantir_codigo_unico($tabela, $codigo, $id);
-
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
-            'description' => (string) ($dados['description'] ?? ''),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ];
-        foreach ($extras as $chave => $valor) {
-            $registro->{$chave} = $valor;
-        }
-        if ($id > 0) {
-            $registro->id = $id;
-            $DB->update_record($tabela, $registro);
-            return $id;
-        }
-        $registro->timecreated = time();
-        return (int) $DB->insert_record($tabela, $registro);
-    }
-
-    /**
      * Um tipo de avaliação está em uso por alguma avaliação?
      *
      * @param int $tipoid
@@ -864,15 +831,7 @@ class curriculos {
      * @return string
      */
     private static function tabela(string $campo): string {
-        return match ($campo) {
-            self::MODULO => self::TABELA_MODULO,
-            self::PERIODO => self::TABELA_PERIODO,
-            self::CURRICULO => self::TABELA_CURRICULO,
-            self::VINCULO => self::TABELA_VINCULO,
-            self::AVALIACAO_TIPO => self::TABELA_AVALIACAO_TIPO,
-            self::AVALIACAO => self::TABELA_AVALIACAO,
-            default => throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica'),
-        };
+        return comum::tabela_do_campo(self::MAPA, $campo);
     }
 
     /**
@@ -882,13 +841,6 @@ class curriculos {
      * @return string
      */
     private static function prefixo(string $campo): string {
-        return match ($campo) {
-            self::MODULO => self::PREFIXO_MODULO,
-            self::PERIODO => self::PREFIXO_PERIODO,
-            self::CURRICULO => self::PREFIXO_CURRICULO,
-            self::AVALIACAO_TIPO => self::PREFIXO_AVALIACAO_TIPO,
-            self::AVALIACAO => self::PREFIXO_AVALIACAO,
-            default => throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica'),
-        };
+        return comum::prefixo_do_campo(self::MAPA, $campo);
     }
 }

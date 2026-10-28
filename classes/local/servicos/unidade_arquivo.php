@@ -187,6 +187,13 @@ class unidade_arquivo {
                     if (self::chave((string) ($bloco['ementa'] ?? '')) !== self::chave($nome)) {
                         continue;
                     }
+                    // O bloco sem a coluna Te/Pr não tem como classificar os
+                    // conteúdos: um erro no bloco já bloqueia (não repete a
+                    // pendência em cada linha do documento).
+                    $temMarcacao = !empty($bloco['tem_marcacao']);
+                    if (!$temMarcacao) {
+                        $pendencias[] = self::pendencia('erro', 'arquivo_erro_tabela_sem_te_pr');
+                    }
                     foreach ($bloco['conteudos'] ?? [] as $linha) {
                         $texto = trim((string) ($linha['texto'] ?? ''));
                         if ($texto === '') {
@@ -228,6 +235,15 @@ class unidade_arquivo {
                             continue;
                         }
                         $vistos[$chave] = true;
+                        $teoria = !empty($linha['teoria']);
+                        $pratica = !empty($linha['pratica']);
+                        if ($temMarcacao && !$teoria && !$pratica) {
+                            $pendencias[] = self::pendencia(
+                                'erro',
+                                'arquivo_erro_conteudo_sem_te_pr',
+                                $texto
+                            );
+                        }
                         $conteudos[] = [
                             'texto' => $texto,
                             'tipocodigo' => $codigotipo,
@@ -236,6 +252,8 @@ class unidade_arquivo {
                             'competenciascodigos' => array_values((array) ($linha['competenciascodigos'] ?? [])),
                             'competenciaids' => array_map(static fn($c): int => (int) $c->id, $competencias),
                             'competencias' => array_map(static fn($c): string => (string) $c->name, $competencias),
+                            'teoria' => $teoria,
+                            'pratica' => $pratica,
                             'existente' => isset($elementos[$chave]),
                         ];
                     }
@@ -391,6 +409,8 @@ class unidade_arquivo {
                             'ementaids' => [$ementaid],
                             'tipoconteudoids' => $conteudo['tipoid'] > 0 ? [$conteudo['tipoid']] : [],
                             'competenciaids' => $conteudo['competenciaids'],
+                            'teoria' => !empty($conteudo['teoria']),
+                            'pratica' => !empty($conteudo['pratica']),
                         ], $userid);
                         $criados['conteudos']++;
                     }
@@ -577,6 +597,7 @@ class unidade_arquivo {
     private static function extrair_bloco(array $linhas): array {
         $titulo = '';
         $cabecalho = -1;
+        $colunas = ['texto' => 0, 'tipo' => 1, 'competencia' => 2, 'marcacao' => -1];
         foreach ($linhas as $indice => $linha) {
             $ehCabecalho = false;
             foreach ($linha as $celula) {
@@ -587,6 +608,7 @@ class unidade_arquivo {
             }
             if ($ehCabecalho) {
                 $cabecalho = $indice;
+                $colunas = self::colunas_do_bloco($linha);
                 break;
             }
             if ($titulo === '') {
@@ -600,7 +622,7 @@ class unidade_arquivo {
             }
         }
         if ($cabecalho < 0) {
-            return ['ementa' => self::sem_numeracao($titulo), 'conteudos' => []];
+            return ['ementa' => self::sem_numeracao($titulo), 'conteudos' => [], 'tem_marcacao' => false];
         }
 
         $conteudos = [];
@@ -608,17 +630,88 @@ class unidade_arquivo {
             if ($indice <= $cabecalho) {
                 continue;
             }
-            $texto = self::normalizar(implode(' ', $linha[0] ?? []));
+            $texto = self::normalizar(implode(' ', $linha[$colunas['texto']] ?? []));
             if ($texto === '') {
                 continue;
             }
+            // Te/Pr: a coluna do documento diz se o conteúdo é teórico, prático
+            // ou os dois. Sem a coluna (ou sem marcação) a linha fica sem
+            // natureza e o resolver aponta a pendência de erro.
+            $marcacao = $colunas['marcacao'] >= 0
+                ? self::marcacao_te_pr(implode(' ', $linha[$colunas['marcacao']] ?? []))
+                : ['teoria' => false, 'pratica' => false];
             $conteudos[] = [
                 'texto' => $texto,
-                'tipocodigo' => self::codigo(implode(' ', $linha[1] ?? [])),
-                'competenciascodigos' => self::codigos(implode(' ', $linha[2] ?? [])),
+                'tipocodigo' => self::codigo(implode(' ', $linha[$colunas['tipo']] ?? [])),
+                'competenciascodigos' => self::codigos(implode(' ', $linha[$colunas['competencia']] ?? [])),
+                'teoria' => $marcacao['teoria'],
+                'pratica' => $marcacao['pratica'],
             ];
         }
-        return ['ementa' => self::sem_numeracao($titulo), 'conteudos' => $conteudos];
+        return [
+            'ementa' => self::sem_numeracao($titulo),
+            'conteudos' => $conteudos,
+            'tem_marcacao' => $colunas['marcacao'] >= 0,
+        ];
+    }
+
+    /**
+     * Índice de cada coluna no cabeçalho do bloco B.
+     *
+     * O documento do plano tem quatro colunas — conteúdo, código do tipo de
+     * conteúdo, código da competência e **Te/Pr**. O cabeçalho é lido por nome
+     * para a tela aceitar a coluna Te/Pr em qualquer posição; sem os rótulos
+     * usuais, vale a ordem antiga (0, 1, 2) e nenhuma coluna de marcação.
+     *
+     * @param array $linha células da linha de cabeçalho
+     * @return array{texto: int, tipo: int, competencia: int, marcacao: int}
+     */
+    private static function colunas_do_bloco(array $linha): array {
+        $colunas = ['texto' => 0, 'tipo' => 1, 'competencia' => 2, 'marcacao' => -1];
+        $conteudo = -1;
+        foreach ($linha as $indice => $celula) {
+            $rotulo = self::rotulo($celula);
+            if (str_contains($rotulo, 'tipodeconteudo')) {
+                $colunas['tipo'] = $indice;
+            } else if (str_contains($rotulo, 'competencia')) {
+                $colunas['competencia'] = $indice;
+            } else if (str_contains($rotulo, 'tepr') || str_contains($rotulo, 'teoria')
+                || str_contains($rotulo, 'pratica')) {
+                $colunas['marcacao'] = $indice;
+            } else if (str_contains($rotulo, 'conteudo')) {
+                $conteudo = $indice;
+            }
+        }
+        if ($conteudo >= 0) {
+            $colunas['texto'] = $conteudo;
+        }
+        return $colunas;
+    }
+
+    /**
+     * Lê a marcação Te/Pr da célula: Te, Pr ou os dois (Te/Pr, "Te e Pr"...).
+     *
+     * @param string $texto
+     * @return array{teoria: bool, pratica: bool}
+     */
+    private static function marcacao_te_pr(string $texto): array {
+        $texto = self::minusculas(self::normalizar($texto));
+        $texto = strtr($texto, [
+            'á' => 'a', 'ã' => 'a', 'â' => 'a', 'à' => 'a',
+            'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o',
+            'ú' => 'u', 'ç' => 'c',
+        ]);
+        $partes = preg_split('/[^a-z]+/', $texto, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $marcacao = ['teoria' => false, 'pratica' => false];
+        foreach ($partes as $parte) {
+            if (in_array($parte, ['te', 'teoria', 'teorica', 'teoricas', 'teorico', 'teoricos'], true)) {
+                $marcacao['teoria'] = true;
+            }
+            if (in_array($parte, ['pr', 'pratica', 'praticas', 'pratico', 'praticos'], true)) {
+                $marcacao['pratica'] = true;
+            }
+        }
+        return $marcacao;
     }
 
     /**

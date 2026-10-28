@@ -133,10 +133,12 @@
                                         onclick={() => aoEditar(tipo)}>
                                         Editar<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = tipo)}>
                                         Excluir<span class="sr-only"> {tipo.name}</span>
@@ -175,10 +177,12 @@
                                         onclick={() => aoEditar(perfil)}>
                                         Editar<span class="sr-only"> {perfil.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(perfil, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {perfil.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = perfil)}>
                                         Excluir<span class="sr-only"> {perfil.name}</span>
@@ -213,10 +217,12 @@
                                         onclick={() => aoEditar(tipo)}>
                                         Editar<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = tipo)}>
                                         Excluir<span class="sr-only"> {tipo.name}</span>
@@ -255,10 +261,12 @@
                                         onclick={() => aoEditar(funcao)}>
                                         Editar<span class="sr-only"> {funcao.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(funcao, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {funcao.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = funcao)}>
                                         Excluir<span class="sr-only"> {funcao.name}</span>
@@ -297,10 +305,12 @@
                                         onclick={() => aoEditar(competencia)}>
                                         Editar<span class="sr-only"> {competencia.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(competencia, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {competencia.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = competencia)}>
                                         Excluir<span class="sr-only"> {competencia.name}</span>

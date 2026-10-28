@@ -5,6 +5,7 @@
     import BotaoExportar from './BotaoExportar.svelte';
     import type { DadosDetalhe, PerguntaModelo } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import { SEM_DATA } from '../lib/datas';
 
     let {
         config,
@@ -22,7 +23,7 @@
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
-    type Linha = { id: number; name: string; code: string; perguntas: PerguntaModelo[] };
+    type Linha = { id: number; name: string; code: string; tiponome?: string; perguntas: PerguntaModelo[] };
     let modelos = $state<Linha[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<{ id: number; name: string } | null>(null);
@@ -71,6 +72,7 @@
                     <tr>
                         <th scope="col">Nome</th>
                         <th scope="col">Código</th>
+                        <th scope="col">Tipo de fluxo</th>
                         <th scope="col">Perguntas</th>
                         <th scope="col">Ações</th>
                     </tr>
@@ -80,16 +82,19 @@
                         <tr>
                             <td>{m.name}</td>
                             <td>{m.code}</td>
+                            <td>{m.tiponome || SEM_DATA}</td>
                             <td>{(m.perguntas ?? []).length}</td>
                             <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(m.id)}>
                                         Editar<span class="sr-only"> {m.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar({ enquete: 'modelo', registro: m }, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {m.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = m)}>
                                         Excluir<span class="sr-only"> {m.name}</span>

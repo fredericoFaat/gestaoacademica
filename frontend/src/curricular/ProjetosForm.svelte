@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import type { RegistroProjeto } from './types';
 
     let {
@@ -43,11 +43,16 @@
         carregando = false;
     });
 
+    /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
+    let geracaoCodigo = 0;
+
     /** Código automático do projeto (PPCS + 4 números crescentes). */
     async function atualizarCodigo(): Promise<void> {
+        const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(
             config.apiUrl, config.sesskey, 'projeto_proximo_codigo',
         );
+        if (minha !== geracaoCodigo) return;
         if (r.ok) {
             codigo = r.codigo;
         } else {
@@ -156,17 +161,3 @@
     aoCancelar={() => (confirmar = false)}
 />
 
-<style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
-</style>

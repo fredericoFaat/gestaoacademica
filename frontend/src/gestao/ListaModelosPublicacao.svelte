@@ -68,7 +68,7 @@
         const rotulos: Record<string, string> = {
             texto: 'Texto',
             usuarios: 'Usuários',
-            cargos: 'Cargos',
+            ocupacoes: 'Ocupações',
             unidades: 'Unidades curriculares',
             data: 'Data',
         };
@@ -91,7 +91,7 @@
                     <tr>
                         <th scope="col">Nome</th>
                         <th scope="col">Código</th>
-                        <th scope="col">Tipo</th>
+                        <th scope="col">Tipo de fluxo</th>
                         <th scope="col">Template</th>
                         <th scope="col">Slots</th>
                         <th scope="col">Ações</th>
@@ -110,10 +110,12 @@
                                     onclick={() => aoEditar(m.id)}>
                                     Editar<span class="sr-only"> {m.name}</span>
                                 </button>
+                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                     onclick={(e) => aoDetalhar({ publicacao: 'modelo', registro: m }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {m.name}</span>
                                 </button>
+                                {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = m)}>
                                     Excluir<span class="sr-only"> {m.name}</span>

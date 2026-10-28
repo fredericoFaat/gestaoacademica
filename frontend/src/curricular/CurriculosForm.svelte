@@ -2,9 +2,9 @@
     import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
-    import MultiSelect from '../gestaoservicos/MultiSelect.svelte';
-    import type { Opcao } from '../gestaoservicos/types';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import MultiSelect from '../gestao/MultiSelect.svelte';
+    import type { Opcao } from '../gestao/types';
     import type {
         Curriculo,
         CursoMoodle,
@@ -653,18 +653,6 @@
 />
 
 <style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
     .gs-vinculos-cabecalho {
         display: flex;
         flex-wrap: wrap;

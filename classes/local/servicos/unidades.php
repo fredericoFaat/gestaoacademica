@@ -64,6 +64,15 @@ class unidades {
     /** Etapa do tipo de conteúdo de aprendizagem. */
     public const TIPO_CONTEUDO = 'tipo_conteudo';
 
+    /** Tabela e prefixo de cada etapa (AGENTS.md §16). */
+    private const MAPA = [
+        self::TIPO => [self::TABELA_TIPO, self::PREFIXO_TIPO],
+        self::UNIDADE => [self::TABELA_UNIDADE, self::PREFIXO_UNIDADE],
+        self::EMENTA => [self::TABELA_EMENTA, self::PREFIXO_EMENTA],
+        self::ELEMENTO => [self::TABELA_ELEMENTO, self::PREFIXO_ELEMENTO],
+        self::TIPO_CONTEUDO => [self::TABELA_TIPO_CONTEUDO, self::PREFIXO_TIPO_CONTEUDO],
+    ];
+
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
      *
@@ -212,7 +221,7 @@ class unidades {
      * @return int
      */
     public static function salvar_tipo(array $dados, int $userid): int {
-        return self::salvar_registro(self::TABELA_TIPO, $dados, $userid);
+        return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO);
     }
 
     /**
@@ -223,7 +232,7 @@ class unidades {
      * @return int
      */
     public static function salvar_tipo_conteudo(array $dados, int $userid): int {
-        return self::salvar_registro(self::TABELA_TIPO_CONTEUDO, $dados, $userid);
+        return comum::salvar_cadastro(self::TABELA_TIPO_CONTEUDO, $dados, $userid, self::PREFIXO_TIPO_CONTEUDO);
     }
 
     /**
@@ -242,7 +251,9 @@ class unidades {
         if (!$DB->record_exists(self::TABELA_TIPO, ['id' => $tipoid])) {
             throw new \moodle_exception('erro_uc_tipo_invalido', 'local_gestaoacademica');
         }
-        return self::salvar_registro(self::TABELA_UNIDADE, $dados, $userid, ['tipoid' => $tipoid]);
+        return comum::salvar_cadastro(self::TABELA_UNIDADE, $dados, $userid, self::PREFIXO_UNIDADE, [
+            'extras' => ['tipoid' => $tipoid],
+        ]);
     }
 
     /**
@@ -258,8 +269,8 @@ class unidades {
             throw new \moodle_exception('erro_ementa_unidade_obrigatoria', 'local_gestaoacademica');
         }
         comum::validar_ids($ids, self::TABELA_UNIDADE, 'erro_ementa_unidade_invalida');
-        return self::salvar_registro(self::TABELA_EMENTA, $dados, $userid, [
-            'unidadecurricularids' => json_encode($ids),
+        return comum::salvar_cadastro(self::TABELA_EMENTA, $dados, $userid, self::PREFIXO_EMENTA, [
+            'extras' => ['unidadecurricularids' => json_encode($ids)],
         ]);
     }
 
@@ -270,9 +281,11 @@ class unidades {
      * As competências são **opcionais**: o plano de aprendizagem em ODT declara
      * conteúdos sem competência relacionada, e a importação precisa gravar o
      * conteúdo exatamente como está no documento. A ementa e o tipo de conteúdo
-     * continuam obrigatórios.
+     * continuam obrigatórios, e o conteúdo precisa ser marcado como **Te**
+     * (teoria) e/ou **Pr** (prática) — o mesmo campo que o documento e o CSV
+     * trazem.
      *
-     * @param array $dados name, description, ementaids, competenciaids, tipoconteudoids, id
+     * @param array $dados name, description, ementaids, competenciaids, tipoconteudoids, teoria, pratica, id
      * @param int $userid
      * @return int
      */
@@ -280,19 +293,30 @@ class unidades {
         $ementaids = comum::ids_array($dados['ementaids'] ?? []);
         $competenciaids = comum::ids_array($dados['competenciaids'] ?? []);
         $tipoconteudoids = comum::ids_array($dados['tipoconteudoids'] ?? []);
+        // Te e Pr são independentes, mas ao menos um precisa estar marcado: o
+        // conteúdo que não é teórico nem prático não tem lugar no plano.
+        $teoria = !empty($dados['teoria']) ? 1 : 0;
+        $pratica = !empty($dados['pratica']) ? 1 : 0;
         if (!$ementaids) {
             throw new \moodle_exception('erro_elemento_ementa_obrigatoria', 'local_gestaoacademica');
         }
         if (!$tipoconteudoids) {
             throw new \moodle_exception('erro_elemento_tipo_conteudo_obrigatorio', 'local_gestaoacademica');
         }
+        if (!$teoria && !$pratica) {
+            throw new \moodle_exception('erro_elemento_teoria_pratica', 'local_gestaoacademica');
+        }
         comum::validar_ids($ementaids, self::TABELA_EMENTA, 'erro_elemento_ementa_invalida');
         comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_elemento_competencia_invalida');
         comum::validar_ids($tipoconteudoids, self::TABELA_TIPO_CONTEUDO, 'erro_elemento_tipo_conteudo_invalido');
-        return self::salvar_registro(self::TABELA_ELEMENTO, $dados, $userid, [
-            'ementaids' => json_encode($ementaids),
-            'competenciaids' => json_encode($competenciaids),
-            'tipoconteudoids' => json_encode($tipoconteudoids),
+        return comum::salvar_cadastro(self::TABELA_ELEMENTO, $dados, $userid, self::PREFIXO_ELEMENTO, [
+            'extras' => [
+                'ementaids' => json_encode($ementaids),
+                'competenciaids' => json_encode($competenciaids),
+                'tipoconteudoids' => json_encode($tipoconteudoids),
+                'teoria' => $teoria,
+                'pratica' => $pratica,
+            ],
         ]);
     }
 
@@ -366,52 +390,6 @@ class unidades {
      */
     public static function remover_competencia(int $competenciaid, int $userid): void {
         comum::remover_id_json(self::TABELA_ELEMENTO, 'competenciaids', $competenciaid, $userid);
-    }
-
-    /**
-     * Grava name/description validando nome e referência.
-     *
-     * O código nunca vem do cliente: na criação é o próximo prefixo + 4
-     * dígitos e, na edição, o código já gravado é preservado.
-     *
-     * @param string $tabela
-     * @param array $dados name, description, id
-     * @param int $userid
-     * @param array $extras campos adicionais
-     * @return int
-     */
-    private static function salvar_registro(string $tabela, array $dados, int $userid, array $extras = []): int {
-        global $DB;
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        $id = (int) ($dados['id'] ?? 0);
-        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        $codigo = $id > 0
-            ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
-            : self::proximo_codigo(self::campo_da_tabela($tabela));
-        comum::garantir_codigo_unico($tabela, $codigo, $id);
-
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
-            'description' => (string) ($dados['description'] ?? ''),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ];
-        foreach ($extras as $campo => $valor) {
-            $registro->{$campo} = $valor;
-        }
-        if ($id > 0) {
-            $registro->id = $id;
-            $DB->update_record($tabela, $registro);
-            return $id;
-        }
-        $registro->timecreated = time();
-        return (int) $DB->insert_record($tabela, $registro);
     }
 
     /**
@@ -522,6 +500,9 @@ class unidades {
             // Conteúdos anteriores a esta coluna não têm tipo gravado.
             $saida['tipoconteudoids'] = comum::ids_array($registro->tipoconteudoids ?? '[]');
             $saida['tiposconteudo'] = [];
+            // Te/Pr: o que a lista e o formulário mostram; 0/0 só em registro antigo.
+            $saida['teoria'] = !empty($registro->teoria);
+            $saida['pratica'] = !empty($registro->pratica);
         }
         return $saida;
     }
@@ -547,41 +528,7 @@ class unidades {
      * @return string
      */
     private static function tabela(string $campo): string {
-        if ($campo === self::TIPO) {
-            return self::TABELA_TIPO;
-        }
-        if ($campo === self::UNIDADE) {
-            return self::TABELA_UNIDADE;
-        }
-        if ($campo === self::EMENTA) {
-            return self::TABELA_EMENTA;
-        }
-        if ($campo === self::ELEMENTO) {
-            return self::TABELA_ELEMENTO;
-        }
-        if ($campo === self::TIPO_CONTEUDO) {
-            return self::TABELA_TIPO_CONTEUDO;
-        }
-        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
-    }
-
-    /**
-     * Campo (tipo_uc|unidade|ementa|elemento|tipo_conteudo) da tabela informada.
-     *
-     * @param string $tabela
-     * @return string
-     */
-    private static function campo_da_tabela(string $tabela): string {
-        if ($tabela === self::TABELA_TIPO) {
-            return self::TIPO;
-        }
-        if ($tabela === self::TABELA_UNIDADE) {
-            return self::UNIDADE;
-        }
-        if ($tabela === self::TABELA_EMENTA) {
-            return self::EMENTA;
-        }
-        return $tabela === self::TABELA_TIPO_CONTEUDO ? self::TIPO_CONTEUDO : self::ELEMENTO;
+        return comum::tabela_do_campo(self::MAPA, $campo);
     }
 
     /**
@@ -591,22 +538,7 @@ class unidades {
      * @return string
      */
     private static function prefixo(string $campo): string {
-        if ($campo === self::TIPO) {
-            return self::PREFIXO_TIPO;
-        }
-        if ($campo === self::UNIDADE) {
-            return self::PREFIXO_UNIDADE;
-        }
-        if ($campo === self::EMENTA) {
-            return self::PREFIXO_EMENTA;
-        }
-        if ($campo === self::ELEMENTO) {
-            return self::PREFIXO_ELEMENTO;
-        }
-        if ($campo === self::TIPO_CONTEUDO) {
-            return self::PREFIXO_TIPO_CONTEUDO;
-        }
-        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+        return comum::prefixo_do_campo(self::MAPA, $campo);
     }
 
     /**

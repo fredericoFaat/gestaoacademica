@@ -3,8 +3,11 @@
     import { operationApi } from '../lib/api';
     import { aprisionarFoco } from '../lib/foco';
     import type { ConfigApp } from '../lib/mount';
-    import ToastStack from '../gestaoservicos/ToastStack.svelte';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import ToastStack from '../gestao/ToastStack.svelte';
+    import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
+    import { linhaSecundaria } from '../lib/registros';
+    import type { ItemChecklistInforme } from '../gestao/types';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
@@ -19,11 +22,24 @@
      * `modoInicial`; ao fechar o drawer, avisa o anfitrião por `aoFechar` em vez
      * de devolver o foco a um botão daqui (não existe).
      */
-    let { config, embutido = false, modoInicial = null, aoFechar = null }: {
+    let { config, embutido = false, naPagina = false, modoInicial = null, aoFechar = null,
+        aoAtualizar = null }: {
         config: ConfigApp;
         embutido?: boolean;
+        /**
+         * Embutido na página do Relatório detalhado (§1): em vez do drawer, o app
+         * sai dentro da página, com as seções em abas, sem fundo, Fechar nem foco
+         * preso. A modalidade acompanha `modoInicial` quando a sidebar do
+         * Relatório troca de seção.
+         */
+        naPagina?: boolean;
         modoInicial?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | null;
         aoFechar?: (() => void) | null;
+        /**
+         * Embutido na Caixa: avisa o anfitrião depois de arquivar, para ele
+         * recarregar entrada/saída sem esperar a página ser recarregada.
+         */
+        aoAtualizar?: (() => void) | null;
     } = $props();
 
     type Etapa = {
@@ -72,6 +88,9 @@
         };
         arquivadapor: string;
         arquivo?: { nome: string; tamanho: number; url: string } | null;
+        /** Informe: check-list do snapshot e a marcação do responsável pela etapa. */
+        checklist?: ItemChecklistInforme[];
+        podechecklist?: boolean;
         /** Publicação: texto renderizado e slots preenchidos (não há respostas). */
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
@@ -204,7 +223,9 @@
     function aoTeclar(evento: KeyboardEvent): void {
         // O <dialog> de confirmação tem o próprio Esc: não fecha as camadas por trás.
         if (confirmando) return;
-        if (aberto && evento.key === 'Tab') {
+        // Na página não há camada para prender nem para fechar com Esc: só o
+        // detalhe da direita, quando estiver aberto.
+        if (aberto && !naPagina && evento.key === 'Tab') {
             aprisionarFoco(evento, [painel, document.querySelector<HTMLElement>('.sys-drawer-direita')], painel);
             return;
         }
@@ -213,7 +234,7 @@
         if (historico) {
             evento.preventDefault();
             void fecharDetalhe();
-        } else if (aberto) {
+        } else if (aberto && !naPagina) {
             evento.preventDefault();
             void fechar();
         }
@@ -286,6 +307,8 @@
                 await fecharDetalhe();
             }
             toasts?.mostrar('success', 'Registro arquivado.');
+            // O registro saiu da entrada e virou "Arquivada" na saída da Caixa.
+            aoAtualizar?.();
         } else {
             toasts?.mostrar('error', r.error);
         }
@@ -296,6 +319,22 @@
         if (embutido && modoInicial) {
             await abrir(null, modoInicial);
         }
+    });
+
+    // Embutido na página: nada de drawer — carrega a lista e segue a modalidade
+    // escolhida na sidebar do Relatório.
+    onMount(() => {
+        if (naPagina) {
+            void carregar();
+        }
+    });
+
+    $effect(() => {
+        if (!naPagina || !modoInicial || modoInicial === modo) {
+            return;
+        }
+        modo = modoInicial;
+        secaoAtiva = 'pendentes';
     });
 </script>
 
@@ -337,9 +376,17 @@
 </div>
 {/if}
 
-{#if aberto}
-    <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
-    <div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-arquivo-titulo" tabindex="-1" bind:this={painel}>
+{#if aberto || naPagina}
+    {#if !naPagina}
+        <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
+    {/if}
+    <!-- Na página o painel não é uma camada: sem papel de diálogo, sem Fechar e
+         sem foco preso — a navegação do Relatório continua disponível. -->
+    <div class={naPagina ? 'gs-na-pagina' : 'sys-drawer'}
+        {...(naPagina ? {} : { role: 'dialog', 'aria-modal': 'true',
+            'aria-labelledby': 'gs-arquivo-titulo', tabindex: -1 })}
+        bind:this={painel}>
+        {#if !naPagina}
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-arquivo-titulo">{ehInforme ? 'Arquivo de informe'
@@ -357,7 +404,23 @@
             </div>
             <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
         </div>
-        <div class="sys-drawer-corpo gs-drawer-corpo">
+        {/if}
+        <div class={naPagina ? 'gs-na-pagina' : 'sys-drawer-corpo gs-drawer-corpo'}>
+            {#if naPagina}
+                <!-- Na página as duas seções são abas, não itens da sidebar (§1). -->
+                <div class="gs-abas" role="group" aria-label="Seções do arquivo">
+                    <button type="button" class="sys-btn sys-btn-sm"
+                        class:sys-btn-primary={secaoAtiva === 'pendentes'}
+                        class:sys-btn-outline={secaoAtiva !== 'pendentes'}
+                        aria-pressed={secaoAtiva === 'pendentes'}
+                        onclick={() => (secaoAtiva = 'pendentes')}>Pendentes</button>
+                    <button type="button" class="sys-btn sys-btn-sm"
+                        class:sys-btn-primary={secaoAtiva === 'arquivadas'}
+                        class:sys-btn-outline={secaoAtiva !== 'arquivadas'}
+                        aria-pressed={secaoAtiva === 'arquivadas'}
+                        onclick={() => (secaoAtiva = 'arquivadas')}>Arquivadas</button>
+                </div>
+            {:else}
             <nav class="gs-menu" aria-label="Seções do arquivo">
                 <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
                     class:gs-menu-ativo={secaoAtiva === 'pendentes'}
@@ -379,6 +442,7 @@
                     </svg>
                 </button>
             </nav>
+            {/if}
 
             <div class="gs-conteudo gs-relatorio">
                 {#if carregando}
@@ -403,15 +467,16 @@
                                             {item.name}
                                             {#if item.modalidade === 'lista_presenca'}
                                                 <span class="sys-badge sys-badge-info">Lista de presença</span>
-                                                <div class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</div>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code, item.description)}</div>
                                             {:else if item.modalidade === 'informe'}
                                                 <span class="sys-badge sys-badge-info">Informe</span>
-                                                <div class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</div>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code, item.description)}</div>
                                             {:else if item.modalidade === 'publicacao'}
                                                 <span class="sys-badge sys-badge-info">Publicação</span>
-                                                <div class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</div>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code, item.description)}</div>
                                             {:else}
-                                                <div class="sys-muted">{item.code} · {data(item.datainicio)} a {data(item.datafim)}</div>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code,
+                                                    `${data(item.datainicio)} a ${data(item.datafim)}`)}</div>
                                             {/if}
                                             <div class="gs-fluxo-resumo">
                                                 {#if item.etapaatual}
@@ -442,11 +507,13 @@
                                             </span>
                                         </td>
                                         <td class="gs-acoes">
+                                            {#if config.podeGerir === true}
                                             <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                                 disabled={carregandoHistorico}
                                                 onclick={(evento) => verDetalhes(evento, item)}>
                                                 Detalhes<span class="sr-only"> {item.name}</span>
                                             </button>
+                                            {/if}
                                             {#if item.podearquivar}
                                                 <button
                                                     type="button"
@@ -475,13 +542,17 @@
             <div class="sys-faixa-escura">
                 <h2 id="gs-arquivo-detalhe-titulo">{historico.enquete.name}</h2>
                 {#if resultado?.enquete.modalidade === 'lista_presenca'}
-                    <p class="sys-muted">{historico.enquete.code} · Lista de presença</p>
+                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.code,
+                        'Lista de presença')}</p>
                 {:else if resultado?.enquete.modalidade === 'informe'}
-                    <p class="sys-muted">{historico.enquete.code} · Informe</p>
+                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.code,
+                        'Informe')}</p>
                 {:else if resultado?.enquete.modalidade === 'publicacao'}
-                    <p class="sys-muted">{historico.enquete.code} · Publicação</p>
+                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.code,
+                        'Publicação')}</p>
                 {:else}
-                    <p class="sys-muted">{historico.enquete.code} · {historico.enquete.anonima ? 'Anônima' : 'Identificada'}</p>
+                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.code,
+                        historico.enquete.anonima ? 'Anônima' : 'Identificada')}</p>
                 {/if}
             </div>
             <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDetalhe}>Fechar</button>
@@ -541,6 +612,19 @@
                     <p class="sys-muted">Fluxo concluído{resultado.arquivadapor ? ` — arquivado por ${resultado.arquivadapor}` : ''}.</p>
                 {/if}
 
+                {#snippet checklistDoFluxo(atual: NonNullable<typeof resultado>)}
+                    <!-- A check-list fecha na análise: no arquivamento ela é só leitura (§11). -->
+                    <section aria-labelledby="gs-arquivo-checklist-titulo">
+                        <h4 id="gs-arquivo-checklist-titulo">Check-list</h4>
+                        <ChecklistInforme {config} enqueteid={atual.enquete.id}
+                            itens={atual.checklist ?? []} podeMarcar={atual.podechecklist ?? false}
+                            aoErro={(mensagem) => toasts?.mostrar('error', mensagem)}
+                            aoAtualizar={(itens) => {
+                                if (resultado) resultado = { ...resultado, checklist: itens };
+                            }} />
+                    </section>
+                {/snippet}
+
                 {#if resultado.enquete.modalidade === 'lista_presenca'}
                     <section aria-labelledby="gs-arquivo-lista-titulo">
                         <h4 id="gs-arquivo-lista-titulo">Lista de presença</h4>
@@ -575,6 +659,8 @@
                             </ul>
                         {/if}
                     </section>
+                {:else if resultado.enquete.modalidade === 'informe'}
+                    {@render checklistDoFluxo(resultado)}
                 {:else if resultado.enquete.modalidade === 'publicacao'}
                     <section aria-labelledby="gs-arquivo-conteudo-titulo">
                         <h4 id="gs-arquivo-conteudo-titulo">Conteúdo publicado</h4>
@@ -592,6 +678,7 @@
                             </dl>
                         {/if}
                     </section>
+                    {@render checklistDoFluxo(resultado)}
                 {/if}
 
                 <section aria-labelledby="gs-arquivo-pareceres-titulo">
@@ -631,11 +718,6 @@
         padding: 0;
         display: grid;
         gap: 0.25rem;
-    }
-    .gs-relatorio {
-        display: grid;
-        gap: 0.75rem;
-        align-content: start;
     }
     .gs-relatorio-texto {
         margin: 0;

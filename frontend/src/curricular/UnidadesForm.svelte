@@ -2,9 +2,9 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
-    import MultiSelect from '../gestaoservicos/MultiSelect.svelte';
-    import type { Competencia, Opcao } from '../gestaoservicos/types';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import MultiSelect from '../gestao/MultiSelect.svelte';
+    import type { Competencia, Opcao } from '../gestao/types';
     import type {
         Ementa,
         EntidadeUnidade,
@@ -52,6 +52,9 @@
     let ementaids = $state<number[]>([]);
     let competenciaids = $state<number[]>([]);
     let tipoconteudoids = $state<number[]>([]);
+    // Te/Pr: a natureza do conteúdo de aprendizagem (ao menos uma marcada).
+    let teoria = $state(false);
+    let pratica = $state(false);
     let tipos = $state<TipoUnidadeCurricular[]>([]);
     let unidades = $state<UnidadeCurricular[]>([]);
     let ementas = $state<Ementa[]>([]);
@@ -130,17 +133,24 @@
                 ementaids = [...registro.ementaids];
                 competenciaids = [...registro.competenciaids];
                 tipoconteudoids = [...registro.tipoconteudoids];
+                teoria = registro.teoria;
+                pratica = registro.pratica;
             }
             return;
         }
         await atualizarCodigo();
     });
 
+    /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
+    let geracaoCodigo = 0;
+
     /** Código automático da etapa ativa (TUCR/UCLR/EMTA/TCAP/ELCR + 4 números). */
     async function atualizarCodigo(): Promise<void> {
+        const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(
             config.apiUrl, config.sesskey, 'unidade_proximo_codigo', { campo: entidade },
         );
+        if (minha !== geracaoCodigo) return;
         if (r.ok) {
             codigo = r.codigo;
         } else {
@@ -178,6 +188,10 @@
             erro = 'Selecione ao menos um tipo de conteúdo de aprendizagem.';
             return;
         }
+        if (ehElemento && !teoria && !pratica) {
+            erro = 'Marque Te (teoria) e/ou Pr (prática) do conteúdo de aprendizagem.';
+            return;
+        }
         confirmar = true;
     }
 
@@ -202,6 +216,8 @@
             dados.ementaids = ementaids;
             dados.competenciaids = competenciaids;
             dados.tipoconteudoids = tipoconteudoids;
+            dados.teoria = teoria;
+            dados.pratica = pratica;
         }
         if (registro?.entidade === entidade) {
             dados.id = registro.id;
@@ -222,6 +238,8 @@
             ementaids = [];
             competenciaids = [];
             tipoconteudoids = [];
+            teoria = false;
+            pratica = false;
             await atualizarCodigo();
         }
     }
@@ -236,6 +254,8 @@
         ementaids = [];
         competenciaids = [];
         tipoconteudoids = [];
+        teoria = false;
+        pratica = false;
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
@@ -304,6 +324,19 @@
                     bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
                 <MultiSelect rotulo="Tipos de conteúdo de aprendizagem" opcoes={opcoesTiposConteudo}
                     bind:selecionados={tipoconteudoids} textoVazio="Nenhum tipo de conteúdo cadastrado." />
+
+                <fieldset class="gs-te-pr">
+                    <legend class="sys-label">Natureza do conteúdo</legend>
+                    <label class="gs-te-pr-opcao">
+                        <input type="checkbox" class="sys-checkbox" bind:checked={teoria} />
+                        Te (teoria)
+                    </label>
+                    <label class="gs-te-pr-opcao">
+                        <input type="checkbox" class="sys-checkbox" bind:checked={pratica} />
+                        Pr (prática)
+                    </label>
+                </fieldset>
+                <p class="sys-muted">Marque Te e/ou Pr: ao menos uma natureza é obrigatória.</p>
             {/if}
 
             <div class="gs-rodape">
@@ -318,6 +351,29 @@
     {/if}
 </div>
 
+<style>
+    /* Te/Pr: duas caixas lado a lado, no mesmo padrão dos demais campos. */
+    .gs-te-pr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+    .gs-te-pr .sys-label {
+        flex-basis: 100%;
+        margin: 0;
+    }
+    .gs-te-pr-opcao {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        cursor: pointer;
+    }
+</style>
+
 <DialogoConfirmacao
     aberto={confirmar}
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[entidade].toLowerCase()}`}
@@ -329,17 +385,3 @@
     aoCancelar={() => (confirmar = false)}
 />
 
-<style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
-</style>

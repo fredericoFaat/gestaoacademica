@@ -1,7 +1,7 @@
 # Programação — funcionamento e fluxo
 
-Documento de referência da **programação**, da **Gestão de serviços**
-(`gestaoservicos.php`). Descreve as quatro etapas de cadastro, as regras de
+Documento de referência da **programação**, da **Gestão**
+(`gestao.php`). Descreve as quatro etapas de cadastro, as regras de
 horário e a montagem do calendário, destacando **como a programação é
 construída e reaproveitada** pela lista de presença.
 
@@ -9,7 +9,7 @@ construída e reaproveitada** pela lista de presença.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão de serviços → atalho **Nova programação** (ícone
+- **Página:** Gestão → atalho **Nova programação** (ícone
   `calendar-days`).
 - **Abertura:** o atalho abre o drawer do painel (`Nova programação`), com o
   menu de ícones à esquerda e o conteúdo à direita.
@@ -30,7 +30,7 @@ dos seus eventos.
 | Ícone | Seção | O que faz |
 |---|---|---|
 | `+` | **Novo** | Formulário em etapas: Tipo de agenda, Agenda, Modelo de horário e Edição de programação |
-| lista | **Cadastrados** | Lista tipos de agenda, agendas, modelos e programações, com **Editar**, **Detalhes** e **Excluir** |
+| lista | **Cadastrados** | Lista tipos de agenda, agendas, modelos e programações, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
 | upload | **Upload em massa** | Modelo, prévia e importação CSV das etapas `agenda_tipo`, `agenda`, `horario_modelo` e `programacao` |
 
 O seletor de etapas aparece no **Novo**, em **Cadastrados** e em **Upload em
@@ -159,8 +159,9 @@ Calendário da agenda  ──►  listas de presença (eventos_do_mes)
 
 | Tela | O que mostra |
 |---|---|
-| **Gestão de serviços › Cadastrados** | Tipo de agenda, agenda, modelo de horário e programação, com edição, detalhe somente leitura e exclusão confirmada. |
-| **Gestão de serviços › Nova lista de presença** | Calendário do mês com os eventos da programação, que alimentam a lista. |
+| **Gestão › Cadastrados** | Tipo de agenda, agenda, modelo de horário e programação, com edição, detalhe somente leitura e exclusão confirmada. |
+| **Edição de programação** | Calendário do mês com o **dia atual** marcado, os dias selecionados e a contagem de eventos de cada dia. |
+| **Gestão › Nova lista de presença** | Calendário do mês com os eventos da programação, que alimentam a lista. |
 | **Detalhe da programação** | Agenda, modelo, dias, eventos e unidades curriculares, além do histórico de auditoria. |
 
 ---
@@ -168,7 +169,9 @@ Calendário da agenda  ──►  listas de presença (eventos_do_mes)
 ## 9. Contrato técnico
 
 - **Serviço:** `classes/local/servicos/programacao.php` (tipo, agenda, modelo,
-  programação, dias, eventos, eventos do Moodle e exclusões).
+  programação, dias, eventos e exclusões). O calendário da programação mostra
+  **só** os dias e eventos gravados na programação: os eventos do calendário do
+  Moodle não são exibidos na grade.
 - **Tabelas:** `local_gestaoacademica_agenda_tipo`,
   `_agenda` (`tipoid`), `_horario_modelo`, `_horario_modelo_evento`,
   `_programacao` (única por agenda), `_programacao_dia` (único por programação
@@ -176,8 +179,7 @@ Calendário da agenda  ──►  listas de presença (eventos_do_mes)
   no formato `HH:MM`.
 - **Ações da API:** `programacao_listar`, `programacao_detalhar`,
   `programacao_proximo_codigo`, `programacao_salvar`,
-  `programacao_por_agenda`, `programacao_eventos` (eventos do Moodle) e
-  `programacao_excluir`.
+  `programacao_por_agenda` e `programacao_excluir`.
 - **CSV por etapa:** `agenda_tipo`, `agenda` (`tipocodigo`),
   `horario_modelo` (`eventos` em JSON com `name`, `starttime` e `endtime`) e
   `programacao` (`agendacodigo`, `modelocodigo` e `dias` em JSON com `data` e

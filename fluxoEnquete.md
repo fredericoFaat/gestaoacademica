@@ -1,7 +1,7 @@
 # Enquete — funcionamento e fluxo
 
-Documento de referência da **enquete**, da **Gestão de serviços**
-(`gestaoservicos.php`). Descreve as etapas de cadastro, o que cada uma grava e,
+Documento de referência da **enquete**, da **Gestão**
+(`gestao.php`). Descreve as etapas de cadastro, o que cada uma grava e,
 principalmente, **como a enquete caminha pelo fluxo de tarefas** desde o
 encaminhamento até o arquivamento.
 
@@ -9,7 +9,7 @@ encaminhamento até o arquivamento.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão de serviços → atalho **Nova enquete** (ícone
+- **Página:** Gestão → atalho **Nova enquete** (ícone
   `clipboard-list`).
 - **Abertura:** o atalho abre o drawer do painel (`Nova enquete`), com o menu
   de ícones à esquerda e o conteúdo à direita.
@@ -21,7 +21,7 @@ encaminhamento até o arquivamento.
 - **Quem responde:** os usuários do **snapshot dos grupos** escolhidos no
   encaminhamento.
 - **Quem analisa e quem arquiva:** definido na **fila de tarefas do tipo**, não
-  por cargo. Cada tarefa aponta um usuário responsável.
+  pela ocupação do usuário. Cada tarefa aponta um usuário responsável.
 
 A enquete é a modalidade original do fluxo de tarefas do plugin. Informe,
 publicação e lista de presença reusam as mesmas tabelas com outra
@@ -34,7 +34,7 @@ publicação e lista de presença reusam as mesmas tabelas com outra
 | Ícone | Seção | O que faz |
 |---|---|---|
 | `+` | **Novo** | Formulário em etapas: Tipo, Modelo e Enquete |
-| lista | **Cadastrados** | Lista tipos, modelos e enquetes, com **Editar**, **Detalhes** e **Excluir** |
+| lista | **Cadastrados** | Lista tipos, modelos e enquetes, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
 | upload | **Upload em massa** | Modelo, prévia e importação CSV das etapas `tipo`, `modelo` e `enquete` |
 
 O seletor de etapas (`Tipo` → `Modelo` → `Enquete`) aparece no **Novo**, em
@@ -98,7 +98,10 @@ Cadastra o questionário que a enquete aplica.
   (`erro_enquete_nao_aberta`) e depois do fim também (`erro_enquete_fechada`).
 - **Grupos:** a lista de ids é um **snapshot JSON** no momento do
   encaminhamento. Os destinatários são os usuários do snapshot de cada grupo;
-  as coortes do grupo não entram na entrega.
+  as coortes do grupo não entram na entrega. Cada grupo escolhido mostra ali
+  mesmo, sem "Ver membros" recolhido, o nome, o código, a descrição, o total de
+  membros e a **lista dos usuários do grupo** — quem encaminha precisa ver para
+  quem a enquete vai.
 - **Prévia do fluxo:** a tela mostra a fila do tipo escolhido (análises na
   ordem + arquivamento), com os responsáveis.
 - **Confirmação:** o envio passa pelo `DialogoConfirmacao` (§8/§9) antes da
@@ -205,11 +208,11 @@ arquivadaem / arquivadapor  ──►  fluxo encerrado
 
 | Tela | O que mostra |
 |---|---|
-| **Caixas** | Caixa de entrada (responder / trabalho da análise) e caixa de saída (o que o usuário respondeu ou concluiu), em uma linha por enquete. O **Detalhes** abre o histórico com o mapa do fluxo, sem pareceres. |
-| **Análise** | Todas as enquetes em que o usuário tem **alguma** etapa de análise — atual, futura ou já concluída por ele —, separadas em “Em análise” e “Analisadas”. O botão **Análise** abre o modal com os resultados, os usuários do envio e os pareceres; **Detalhes** abre o drawer à direita com o fluxo e o histórico. |
+| **Caixas** | Caixa de entrada (responder / trabalho da análise) e caixa de saída (o que o usuário respondeu ou concluiu), em uma linha por enquete, identificada pelo título e período — o **código** não aparece (nem no detalhe, nem no modal de resposta). O **Detalhes** (histórico com o mapa do fluxo, sem pareceres) é da gestão: sem `manage` o botão não aparece. |
+| **Análise** | Todas as enquetes em que o usuário tem **alguma** etapa de análise — atual, futura ou já concluída por ele —, separadas em “Em análise” e “Analisadas”. O botão **Análise** abre o modal com os resultados, os usuários do envio e os pareceres; **Detalhes** (só com `manage`) abre o drawer à direita com o fluxo e o histórico. |
 | **Arquivo** | Enquetes cuja etapa de arquivamento atual é do usuário, separadas em pendentes e arquivadas, com finalização. |
-| **Relatório** | Relatório de enquetes: filtro por tipo e situação, resumo (enviados, respondidos, pendentes e taxa), respostas obtidas, estatísticas e gráficos por questão, CSV, impressão e auditoria. |
-| **Gestão de serviços › Cadastrados** | Tipo, modelo e enquete cadastrados, com edição, detalhe somente leitura e exclusão confirmada. |
+| **Relatório** | Relatório de enquetes em **modal central**: filtro por tipo e situação, resumo (enviados, respondidos, pendentes e taxa) e respostas obtidas; o resultado consolidado (estatísticas, gráficos por questão, CSV, impressão e auditoria) abre no drawer da direita, pelo botão **Detalhes** — que só aparece com `manage`. |
+| **Gestão › Cadastrados** | Tipo, modelo e enquete cadastrados, com edição, detalhe somente leitura e exclusão confirmada. |
 
 A **lista de presença** tem atalhos próprios de Análise e Arquivo — não aparece
 nas listas de enquete —, mas o responsável pela primeira tarefa recebe a lista
@@ -223,7 +226,9 @@ na Caixa para marcar as presenças.
   `tarefas.php` (fila e snapshot das etapas), `caixas.php` (entrega, resposta,
   etapa e arquivamento), `relatorios.php` (resultados) e `csv.php` (importação e
   exportação).
-- **Tabelas:** `local_gestaoacademica_enquete_tipo`,
+- **Tabelas:** `local_gestaoacademica_fluxo_tipo` (o tipo de enquete; a tabela é
+  compartilhada com os tipos de fluxo, publicação e lista de presença, separados
+  por `modalidade`),
   `_enquete_modelo`, `_enquete`, `_enquete_tarefa`, `_enquete_etapa`,
   `_caixa`, `_movimento`, `_resposta` e `_parecer`. Perguntas, respostas e a
   lista de grupos são JSON.

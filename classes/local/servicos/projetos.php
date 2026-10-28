@@ -72,30 +72,11 @@ class projetos {
      * @return int
      */
     public static function salvar_projeto(array $dados, int $userid): int {
-        global $DB;
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        $id = (int) ($dados['id'] ?? 0);
-        if ($id > 0 && !$DB->record_exists(self::TABELA, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => self::codigo($id),
-            'description' => (string) ($dados['description'] ?? ''),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ];
-        if ($id > 0) {
-            $registro->id = $id;
-            $DB->update_record(self::TABELA, $registro);
-            return $id;
-        }
-        $registro->timecreated = time();
-        return (int) $DB->insert_record(self::TABELA, $registro);
+        // O código é sempre do servidor; a rotina comum preserva o gravado na
+        // edição e gera o próximo PPCS no cadastro novo (§6).
+        return comum::salvar_cadastro(self::TABELA, $dados, $userid, self::PREFIXO, [
+            'validar_codigo' => false,
+        ]);
     }
 
     /**
@@ -119,19 +100,6 @@ class projetos {
             $transacao->rollback($e);
             throw $e;
         }
-    }
-
-    /**
-     * Código do registro: o gravado na edição, o próximo na criação.
-     *
-     * @param int $id
-     * @return string
-     */
-    private static function codigo(int $id): string {
-        global $DB;
-        return $id > 0
-            ? (string) $DB->get_field(self::TABELA, 'code', ['id' => $id], MUST_EXIST)
-            : self::proximo_codigo();
     }
 
     /**

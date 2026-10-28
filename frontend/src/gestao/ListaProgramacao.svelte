@@ -121,10 +121,12 @@
                                         onclick={() => aoEditar(tipo)}>
                                         Editar<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = tipo)}>
                                         Excluir<span class="sr-only"> {tipo.name}</span>
@@ -166,10 +168,12 @@
                                         onclick={() => aoEditar(agenda)}>
                                         Editar<span class="sr-only"> {agenda.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(agenda, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {agenda.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = agenda)}>
                                         Excluir<span class="sr-only"> {agenda.name}</span>
@@ -208,10 +212,12 @@
                                         onclick={() => aoEditar(modelo)}>
                                         Editar<span class="sr-only"> {modelo.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(modelo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {modelo.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = modelo)}>
                                         Excluir<span class="sr-only"> {modelo.name}</span>
@@ -254,10 +260,12 @@
                                         onclick={() => aoEditar(programacao)}>
                                         Editar<span class="sr-only"> {programacao.agendanome}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(programacao, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {programacao.agendanome}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = programacao)}>
                                         Excluir<span class="sr-only"> {programacao.agendanome}</span>

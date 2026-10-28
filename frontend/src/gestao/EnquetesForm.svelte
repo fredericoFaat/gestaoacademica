@@ -2,20 +2,21 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { Coorte, DetalheEnquete, Usuario } from './types';
-    import MultiSelect from './MultiSelect.svelte';
+    import type { DetalheEnquete, SubturmaOpcao, Usuario } from './types';
+    import DestinatariosEnquete from './DestinatariosEnquete.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
 
     // A etapa fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
     // As etapas e a navegação Voltar/Próximo ficam no shell do drawer.
-    type Entidade = 'tipo' | 'modelo' | 'enquete';
-    /** Tarefa da fila do tipo: análise (em ordem) ou arquivamento (sempre a última). */
+    /** Etapas do drawer: o modelo escolhe o tipo de fluxo e a enquete herda dele. */
+    type Entidade = 'modelo' | 'enquete';
+    /** Tarefa da fila do tipo de fluxo: análise (em ordem) ou arquivamento (a última). */
     type TipoTarefa = 'analise' | 'arquivamento';
     type Tarefa = { tipo: TipoTarefa; userid: number };
     let {
         config,
         aoSalvo,
-        entidade = $bindable('tipo'),
+        entidade = $bindable('modelo'),
         registro = null,
         aoCancelar,
     }: {
@@ -42,106 +43,87 @@
     let descricaoModelo = $state('');
     let perguntas = $state<{ tipo: TipoPergunta; enunciado: string; alternativas: string[] }[]>([]);
     let tipoNova = $state<TipoPergunta>('curta');
+    // Tipo de fluxo do modelo: define a fila de tarefas da enquete encaminhada.
+    let tipoFluxoModeloId = $state(0);
 
-    // Enquete: tipo e modelo (dropdowns, 1 seleção), título, grupos (multiseleção) e datas.
-    let tiposLista = $state<{ id: number; name: string; tarefas: Tarefa[] }[]>([]);
-    let modelosLista = $state<{ id: number; name: string }[]>([]);
-    let gruposLista = $state<{ id: number; nome: string }[]>([]);
-    // Detalhes dos grupos selecionados: membros e coortes vêm do snapshot gravado no cadastro do grupo.
-    type InfoGrupo = {
-        name: string;
-        code: string;
-        description: string;
-        userids: number[];
-        cohortids: number[];
-    };
-    let gruposInfo = $state<Record<number, InfoGrupo>>({});
-    let coortesLista = $state<Coorte[]>([]);
-    let tipoEnqueteId = $state(0);
+    // Enquete: modelo (dropdown, 1 seleção), título, subturmas (multiseleção) e datas.
+    let tiposLista = $state<{ id: number; name: string; code: string; tarefas: Tarefa[] }[]>([]);
+    let modelosLista = $state<{ id: number; name: string; tipoid: number }[]>([]);
+    // Subturmas com os usuários do snapshot: a tela mostra e ajusta os destinatários.
+    let subturmasLista = $state<SubturmaOpcao[]>([]);
     let modeloId = $state(0);
     let tituloEnquete = $state('');
-    let gruposSelecionados = $state<number[]>([]);
+    let subturmaids = $state<number[]>([]);
+    /** Usuários da subturma retirados e usuários acrescentados na tela. */
+    let removidos = $state<number[]>([]);
+    let adicionados = $state<number[]>([]);
     let dataInicio = $state('');
     let dataFim = $state('');
     let anonima = $state(false);
     let assinaturaAberta = $state(false);
 
-    // Tipo de enquete: a fila de tarefas substitui o cargo e as listas de analistas/arquivistas.
-    let nomeTipo = $state('');
-    let codigoTipo = $state('');
-    let descricaoTipo = $state('');
+    // A lista de usuários vem do Moodle para mostrar o responsável de cada tarefa
+    // do tipo de fluxo na prévia e os destinatários escolhidos.
     let usuarios = $state<Usuario[]>([]);
-    let tarefas = $state<Tarefa[]>([]);
-    let tipoNovaTarefa = $state<TipoTarefa>('analise');
-    // Enquetes já encaminhadas com o tipo e a fila como está gravada, para avisar
-    // que a alteração vale só para as próximas (as atuais mantêm o snapshot).
-    let enquetesDoTipo = $state(0);
-    let filaOriginal = $state('');
 
     let erro = $state('');
     let salvando = $state(false);
-    // Confirmações do Salvar (§8) para modelo e tipo; a enquete já confirma em assinaturaAberta.
+    // Confirmação do Salvar do modelo (§8); a enquete já confirma em assinaturaAberta.
     let confirmacaoModelo = $state(false);
-    let confirmacaoTipo = $state(false);
 
     onMount(async () => {
-        const [u, c] = await Promise.all([
-            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios'),
-            operationApi<{ coortes: Coorte[] }>(config.apiUrl, config.sesskey, 'coortes'),
-        ]);
+        const u = await operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios');
         if (u.ok) {
             // Sem esta lista os selects de responsável pelas tarefas ficariam vazios.
             usuarios = u.usuarios.map((x) => ({ ...x, id: Number(x.id) }));
         }
-        if (c.ok) {
-            // Nomes das coortes dos grupos selecionados no passo Enquete.
-            coortesLista = c.coortes.map((x) => ({ ...x, id: Number(x.id) }));
-        }
-        await atualizarCodigo();
         await atualizarCodigoModelo();
         await carregarDropdownsEnquete();
     });
 
     /**
-     * Tipos, modelos e grupos para os dropdowns da enquete.
+     * Tipos, modelos e subturmas para os dropdowns da enquete.
      *
-     * Roda no onMount e de novo ao entrar na etapa Enquete, porque o tipo ou o
-     * modelo podem ter acabado de ser criados nas etapas anteriores do drawer.
+     * Roda no onMount e de novo ao entrar na etapa Enquete, porque o tipo, o
+     * modelo ou a subturma podem ter acabado de ser criados no drawer.
      */
     async function carregarDropdownsEnquete(reaplicar = true): Promise<void> {
-        const [en, gr] = await Promise.all([
+        const [en, sub] = await Promise.all([
             operationApi<{
-                tipos: { id: number; name: string; tarefas?: { tipo: string; userid: number }[] }[];
-                modelos: { id: number; name: string }[];
+                tipos: { id: number; name: string; code: string; tarefas?: { tipo: string; userid: number }[] }[];
+                modelos: { id: number; name: string; tipoid: number }[];
             }>(
                 config.apiUrl, config.sesskey, 'enquete_listar',
             ),
             operationApi<{
-                registros: { id: number; name: string; code: string; description: string; userids: string; cohortids: string }[];
-            }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'grupo' }),
+                registros: { id: number; name: string; userids: string }[];
+            }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'subturma' }),
         ]);
         if (en.ok) {
-            // A fila do tipo vem junto: a nova enquete mostra a prévia do fluxo.
+            // A fila do tipo de fluxo vem junto: o modelo e a nova enquete mostram
+            // a prévia do fluxo do tipo escolhido.
             tiposLista = en.tipos.map((t) => ({
                 id: Number(t.id),
                 name: t.name,
+                code: t.code,
                 tarefas: (t.tarefas ?? []).map((tarefa) => ({
                     tipo: tarefa.tipo === 'arquivamento' ? 'arquivamento' : 'analise',
                     userid: Number(tarefa.userid),
                 })),
             }));
-            modelosLista = en.modelos.map((m) => ({ id: Number(m.id), name: m.name }));
+            modelosLista = en.modelos.map((m) => ({
+                id: Number(m.id),
+                name: m.name,
+                tipoid: Number(m.tipoid ?? 0),
+            }));
         }
-        if (gr.ok) {
-            gruposLista = gr.registros.map((g) => ({ id: Number(g.id), nome: g.name }));
-            // Guarda os vínculos de cada grupo para mostrar os detalhes sem outra ida ao servidor.
-            gruposInfo = Object.fromEntries(gr.registros.map((g) => [Number(g.id), {
-                name: g.name,
-                code: g.code ?? '',
-                description: g.description ?? '',
-                userids: idsDoJson(g.userids),
-                cohortids: idsDoJson(g.cohortids),
-            }]));
+        if (sub.ok) {
+            // O snapshot de cada subturma já traz quem ela leva para a enquete.
+            subturmasLista = sub.registros.map((subturma) => ({
+                id: Number(subturma.id),
+                nome: subturma.name,
+                userids: idsDoJson(subturma.userids),
+            }));
         }
         // Os selects só aceitam o valor depois que as opções existem: reaplica a edição aqui.
         if (reaplicar && registro) aplicarRegistro(registro);
@@ -161,7 +143,7 @@
         void carregarDropdownsEnquete(false);
     });
 
-    /** Converte o JSON de ids gravado no grupo em lista de números. */
+    /** Converte um campo JSON de ids (subturma/userids) em lista de números. */
     function idsDoJson(valor?: string): number[] {
         try {
             const lista = JSON.parse(valor ?? '[]');
@@ -176,13 +158,17 @@
         return usuarios.find((u) => u.id === id)?.nome ?? `Usuário #${id}`;
     }
 
-    /** Nome da coorte usando a lista já carregada no onMount. */
-    function nomeCoorte(id: number): string {
-        return coortesLista.find((c) => c.id === id)?.nome ?? `Coorte #${id}`;
+    /** Usuários (união) das subturmas escolhidas, na ordem dos snapshots. */
+    function usuariosDeSubturmas(ids: number[]): number[] {
+        const uniao: number[] = [];
+        for (const subturma of subturmasLista) {
+            if (!ids.includes(subturma.id)) continue;
+            for (const uid of subturma.userids) {
+                if (!uniao.includes(uid)) uniao.push(uid);
+            }
+        }
+        return uniao;
     }
-
-    // Detalhes dos grupos marcados, na ordem da seleção.
-    const gruposDetalhados = $derived(gruposSelecionados.map((id) => ({ id, info: gruposInfo[id] ?? null })));
 
     /** Converte timestamp em aaaa-mm-dd no fuso do navegador (valor de input type=date). */
     function paraInputData(ts?: number): string {
@@ -196,26 +182,13 @@
     /** Preenche a etapa atual com o registro vindo da lista (Editar). */
     function aplicarRegistro(r: DetalheEnquete): void {
         erro = '';
-        if (r.entidade === 'tipo') {
-            nomeTipo = r.name ?? '';
-            // O código do registro em edição não pode ser trocado pelo próximo da etapa.
-            geracaoCodigoTipo++;
-            codigoTipo = r.code ?? '';
-            descricaoTipo = r.description ?? '';
-            tarefas = (r.tarefas ?? []).map((tarefa) => ({
-                tipo: tarefa.tipo === 'arquivamento' ? 'arquivamento' : 'analise',
-                userid: Number(tarefa.userid),
-            }));
-            enquetesDoTipo = Number(r.enquetes ?? 0);
-            filaOriginal = JSON.stringify(tarefas);
-            return;
-        }
         if (r.entidade === 'modelo') {
             nomeModelo = r.name ?? '';
             // O código do registro em edição não pode ser trocado pelo próximo da etapa.
             geracaoCodigoModelo++;
             codigoModelo = r.code ?? '';
             descricaoModelo = r.description ?? '';
+            tipoFluxoModeloId = Number(r.tipoid ?? 0);
             perguntas = (r.perguntas ?? []).map((p) => ({
                 tipo: p.tipo as TipoPergunta,
                 enunciado: p.enunciado,
@@ -224,9 +197,14 @@
             return;
         }
         tituloEnquete = r.name ?? '';
-        tipoEnqueteId = Number(r.tipoid ?? 0);
         modeloId = Number(r.modeloid ?? 0);
-        gruposSelecionados = (r.groupids ?? []).map(Number);
+        subturmaids = (r.subturmaids ?? []).map(Number);
+        // O gravado é a lista final: a diferença para os usuários da subturma
+        // reconstrói o que foi removido e o que foi acrescentado.
+        const finais = (r.userids ?? []).map(Number);
+        const daSubturma = usuariosDeSubturmas(subturmaids);
+        removidos = daSubturma.filter((uid) => !finais.includes(uid));
+        adicionados = finais.filter((uid) => !daSubturma.includes(uid));
         dataInicio = paraInputData(r.datainicio);
         dataFim = paraInputData(r.datafim);
         anonima = Boolean(r.anonima);
@@ -245,24 +223,18 @@
     function cancelar(): void {
         erro = '';
         idAplicado = 0;
-        if (entidade === 'tipo') {
-            nomeTipo = '';
-            descricaoTipo = '';
-            tarefas = [];
-            tipoNovaTarefa = 'analise';
-            enquetesDoTipo = 0;
-            filaOriginal = '';
-            void atualizarCodigo();
-        } else if (entidade === 'modelo') {
+        if (entidade === 'modelo') {
             nomeModelo = '';
             descricaoModelo = '';
+            tipoFluxoModeloId = 0;
             perguntas = [];
             void atualizarCodigoModelo();
         } else {
             tituloEnquete = '';
-            tipoEnqueteId = 0;
             modeloId = 0;
-            gruposSelecionados = [];
+            subturmaids = [];
+            removidos = [];
+            adicionados = [];
             dataInicio = '';
             dataFim = '';
             anonima = false;
@@ -270,47 +242,20 @@
         aoCancelar?.();
     }
 
-    /** Fila válida: pelo menos uma análise, uma de arquivamento e responsável em todas. */
-    const tarefasValidas = $derived(
-        tarefas.length > 0
-        && tarefas.some((tarefa) => tarefa.tipo === 'analise')
-        && tarefas.filter((tarefa) => tarefa.tipo === 'arquivamento').length === 1
-        && tarefas.every((tarefa) => tarefa.userid > 0),
+    /** Tipo de fluxo do modelo em edição ou sendo criado. */
+    const tipoFluxoDoModelo = $derived(tiposLista.find((tipo) => tipo.id === tipoFluxoModeloId) ?? null);
+
+    /** Modelo escolhido na etapa Enquete; o tipo de fluxo dele define a fila. */
+    const modeloSelecionado = $derived(modelosLista.find((m) => m.id === modeloId) ?? null);
+
+    /** Fila do tipo de fluxo do modelo escolhido, para a prévia do fluxo. */
+    const fluxoSelecionado = $derived(
+        tiposLista.find((tipo) => tipo.id === (modeloSelecionado?.tipoid ?? 0))?.tarefas ?? [],
     );
-    /** Depois do arquivamento a fila está fechada: nada entra depois dele. */
-    const temArquivamento = $derived(tarefas.some((tarefa) => tarefa.tipo === 'arquivamento'));
-    /** O arquivamento é a última tarefa: precisa de ao menos uma análise antes dele. */
-    const temAnalise = $derived(tarefas.some((tarefa) => tarefa.tipo === 'analise'));
-    /** A fila mudou em relação à que está gravada no tipo. */
-    const filaAlterada = $derived(!!registro && entidade === 'tipo' && JSON.stringify(tarefas) !== filaOriginal);
-
-    /** Fila do tipo escolhido, para a prévia do fluxo na nova enquete. */
-    const fluxoSelecionado = $derived(tiposLista.find((tipo) => tipo.id === tipoEnqueteId)?.tarefas ?? []);
-
-    /** Adiciona uma tarefa ao fim da fila (o arquivamento encerra a fila). */
-    function adicionarTarefa(): void {
-        if (temArquivamento) return;
-        // O arquivamento encerra a fila: exigir uma análise antes evita uma fila sem começo.
-        if (tipoNovaTarefa === 'arquivamento' && !temAnalise) return;
-        tarefas = [...tarefas, { tipo: tipoNovaTarefa, userid: 0 }];
-    }
-
-    function removerTarefa(indice: number): void {
-        tarefas = tarefas.filter((_, i) => i !== indice);
-    }
 
     // Respostas atrasadas do próximo código não podem sobrescrever o código
-    // do tipo/modelo que está sendo editado.
-    let geracaoCodigoTipo = 0;
+    // do modelo que está sendo editado.
     let geracaoCodigoModelo = 0;
-
-    /** Código automático TENQ, editável pelo usuário. */
-    async function atualizarCodigo(): Promise<void> {
-        const minha = ++geracaoCodigoTipo;
-        const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'enquete_proximo_codigo', { entidade: 'tipo' });
-        if (minha !== geracaoCodigoTipo) return;
-        if (r.ok) codigoTipo = r.codigo;
-    }
 
     /** Adiciona uma pergunta do tipo escolhido. Alternativas fixas vêm do backend; as de 5 alternativas começam vazias. */
     function adicionarPergunta(): void {
@@ -331,6 +276,10 @@
 
     async function salvarModelo(): Promise<void> {
         erro = '';
+        if (!tipoFluxoModeloId) {
+            erro = 'Escolha o tipo de fluxo do modelo: é ele que define as tarefas da enquete.';
+            return;
+        }
         salvando = true;
         const editando = registro?.entidade === 'modelo';
         const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_salvar', {
@@ -339,6 +288,7 @@
             name: nomeModelo,
             code: codigoModelo,
             description: descricaoModelo,
+            tipoid: tipoFluxoModeloId,
             perguntas,
         });
         salvando = false;
@@ -349,6 +299,7 @@
         aoSalvo(editando ? 'Modelo de enquete atualizado.' : 'Modelo de enquete salvo.');
         nomeModelo = '';
         descricaoModelo = '';
+        tipoFluxoModeloId = 0;
         perguntas = [];
         await atualizarCodigoModelo();
     }
@@ -369,9 +320,10 @@
             entidade: 'enquete',
             ...(editando ? { id: registro!.id } : {}),
             name: tituloEnquete,
-            tipoid: tipoEnqueteId,
             modeloid: modeloId,
-            groupids: gruposSelecionados,
+            subturmaids,
+            removidos,
+            adicionados,
             datainicio: dataInicio,
             datafim: dataFim,
             anonima,
@@ -383,7 +335,9 @@
         }
         aoSalvo(editando ? 'Enquete atualizada.' : 'Enquete encaminhada.');
         tituloEnquete = '';
-        gruposSelecionados = [];
+        subturmaids = [];
+        removidos = [];
+        adicionados = [];
         dataInicio = '';
         dataFim = '';
         anonima = false;
@@ -397,50 +351,14 @@
         if (r.ok) codigoModelo = r.codigo;
     }
 
-    /** Abre a confirmação do tipo antes de gravar. */
-    function pedirConfirmacaoTipo(evento: SubmitEvent): void {
-        evento.preventDefault();
-        if (salvando) return;
-        confirmacaoTipo = true;
-    }
-
-    async function salvarTipo(): Promise<void> {
-        erro = '';
-        salvando = true;
-        const editando = registro?.entidade === 'tipo';
-        const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_salvar', {
-            entidade: 'tipo',
-            ...(editando ? { id: registro!.id } : {}),
-            name: nomeTipo,
-            code: codigoTipo,
-            description: descricaoTipo,
-            tarefas: tarefas.map((tarefa) => ({ tipo: tarefa.tipo, userid: tarefa.userid })),
-        });
-        salvando = false;
-        if (!r.ok) {
-            erro = r.error;
-            return;
-        }
-        aoSalvo(editando ? 'Tipo de enquete atualizado.' : 'Tipo de enquete salvo.');
-        nomeTipo = '';
-        descricaoTipo = '';
-        tarefas = [];
-        tipoNovaTarefa = 'analise';
-        enquetesDoTipo = 0;
-        filaOriginal = '';
-        await atualizarCodigo();
-    }
-
 </script>
 
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
         {#if entidade === 'enquete'}
             {registro ? 'Editar enquete' : 'Nova enquete'}
-        {:else if entidade === 'modelo'}
-            {registro ? 'Editar modelo' : 'Novo: Modelo'}
         {:else}
-            {registro ? 'Editar tipo' : 'Novo: Tipo'}
+            {registro ? 'Editar modelo' : 'Novo: Modelo'}
         {/if}
     </h3>
 
@@ -450,17 +368,21 @@
 
     {#if entidade === 'enquete'}
         <form class="gs-campos" onsubmit={pedirAssinatura}>
-            <label class="sys-label" for="enq-tipo-sel">Tipo</label>
-            <select id="enq-tipo-sel" class="sys-select" required bind:value={tipoEnqueteId} disabled={!!registro}>
-                <option value={0} disabled>Escolha um tipo</option>
-                {#each tiposLista as t (t.id)}
-                    <option value={t.id}>{t.name}</option>
+            <label class="sys-label" for="enq-modelo-sel">Modelo</label>
+            <select id="enq-modelo-sel" class="sys-select" required bind:value={modeloId} disabled={!!registro}>
+                <option value={0} disabled>Escolha um modelo</option>
+                {#each modelosLista as m (m.id)}
+                    <option value={m.id}>{m.name}</option>
                 {/each}
             </select>
+            <p class="sys-muted">
+                O <strong>tipo de fluxo</strong> da enquete vem do modelo escolhido — é ele que
+                define quem analisa e quem arquiva.
+            </p>
 
             {#if fluxoSelecionado.length}
-                <section class="gs-fluxo" aria-label="Fluxo definido pelo tipo de enquete">
-                    <p class="sys-label">Fluxo do tipo</p>
+                <section class="gs-fluxo" aria-label="Fluxo definido pelo tipo de fluxo do modelo">
+                    <p class="sys-label">Fluxo do tipo de fluxo do modelo</p>
                     <ol class="gs-tarefas-lista">
                         {#each fluxoSelecionado as tarefa, i (i)}
                             <li class="gs-tarefa">
@@ -473,65 +395,15 @@
                 </section>
             {/if}
 
-            <label class="sys-label" for="enq-modelo-sel">Modelo</label>
-            <select id="enq-modelo-sel" class="sys-select" required bind:value={modeloId} disabled={!!registro}>
-                <option value={0} disabled>Escolha um modelo</option>
-                {#each modelosLista as m (m.id)}
-                    <option value={m.id}>{m.name}</option>
-                {/each}
-            </select>
-
             {#if registro}
-                <p class="sys-muted">Tipo, modelo, título e grupos não mudam depois do encaminhamento; ajuste apenas as datas e a identificação.</p>
+                <p class="sys-muted">Modelo, título e destinatários não mudam depois do encaminhamento; ajuste apenas as datas e a identificação.</p>
             {/if}
 
             <label class="sys-label" for="enq-titulo">Título</label>
             <input id="enq-titulo" class="sys-input" type="text" required bind:value={tituloEnquete} disabled={!!registro} />
 
-            <MultiSelect rotulo="Grupos" opcoes={gruposLista} bind:selecionados={gruposSelecionados}
-                textoVazio="Nenhum grupo cadastrado." desabilitado={!!registro} />
-
-            {#if gruposSelecionados.length}
-                <section class="gs-grupos-detalhe" aria-label="Detalhes dos grupos selecionados">
-                    <p class="sys-label gs-grupos-titulo">Grupos selecionados ({gruposSelecionados.length})</p>
-                    <ul class="gs-grupos-lista">
-                        {#each gruposDetalhados as grupo (grupo.id)}
-                            <li class="gs-grupo-card">
-                                <div class="gs-grupo-topo">
-                                    <strong>{grupo.info?.name ?? `Grupo #${grupo.id}`}</strong>
-                                    {#if grupo.info?.code}<code class="gs-grupo-codigo">{grupo.info.code}</code>{/if}
-                                </div>
-                                {#if grupo.info?.description}
-                                    <p class="gs-grupo-descricao">{grupo.info.description}</p>
-                                {/if}
-                                <p class="gs-grupo-resumo">
-                                    {grupo.info?.userids.length ?? 0} membro(s) · {grupo.info?.cohortids.length ?? 0} coorte(s)
-                                </p>
-                                {#if grupo.info && grupo.info.userids.length > 0}
-                                    <details class="gs-grupo-detalhes">
-                                        <summary>Ver membros</summary>
-                                        <ul class="gs-grupo-nomes">
-                                            {#each grupo.info.userids as uid (uid)}
-                                                <li>{nomeUsuario(uid)}</li>
-                                            {/each}
-                                        </ul>
-                                    </details>
-                                {/if}
-                                {#if grupo.info && grupo.info.cohortids.length > 0}
-                                    <details class="gs-grupo-detalhes">
-                                        <summary>Ver coortes</summary>
-                                        <ul class="gs-grupo-nomes">
-                                            {#each grupo.info.cohortids as cid (cid)}
-                                                <li>{nomeCoorte(cid)}</li>
-                                            {/each}
-                                        </ul>
-                                    </details>
-                                {/if}
-                            </li>
-                        {/each}
-                    </ul>
-                </section>
-            {/if}
+            <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
+                bind:subturmaids bind:removidos bind:adicionados desabilitado={!!registro} />
 
             <label class="sys-label" for="enq-inicio">Data de abertura</label>
             <input id="enq-inicio" class="sys-input" type="date" required bind:value={dataInicio} />
@@ -561,6 +433,32 @@
             <input id="enq-modelo-codigo" class="sys-input" type="text" required readonly bind:value={codigoModelo}
                 placeholder="TMEQ0001" />
 
+            <label class="sys-label" for="enq-modelo-tipo">Tipo de fluxo</label>
+            <select id="enq-modelo-tipo" class="sys-select" required bind:value={tipoFluxoModeloId}>
+                <option value={0} disabled>Escolha o tipo de fluxo</option>
+                {#each tiposLista as tipo (tipo.id)}
+                    <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                {/each}
+            </select>
+            <p class="sys-muted">
+                O tipo de fluxo define as tarefas da enquete e é cadastrado em
+                <strong>Novo tipo de fluxo, check-list e legenda</strong>.
+            </p>
+            {#if tipoFluxoDoModelo}
+                <section class="gs-fluxo" aria-label="Fluxo definido pelo tipo de fluxo escolhido">
+                    <p class="sys-label">Fluxo do tipo de fluxo</p>
+                    <ol class="gs-tarefas-lista">
+                        {#each tipoFluxoDoModelo.tarefas as tarefa, i (i)}
+                            <li class="gs-tarefa">
+                                <span class="sys-badge sys-badge-ghost">{i + 1}</span>
+                                <span class="gs-tarefa-tipo">{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</span>
+                                <span class="sys-muted">{nomeUsuario(tarefa.userid)}</span>
+                            </li>
+                        {/each}
+                    </ol>
+                </section>
+            {/if}
+
             <label class="sys-label" for="enq-modelo-descricao">Descrição</label>
             <textarea id="enq-modelo-descricao" class="sys-textarea" rows="3" bind:value={descricaoModelo}></textarea>
 
@@ -578,7 +476,11 @@
                         {:else if p.tipo === 'escala10'}
                             <p class="sys-muted">Alternativas: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 (escolha única).</p>
                         {:else if p.tipo === 'likert5'}
-                            <p class="sys-muted">Alternativas: Discordo totalmente · Discordo parcialmente · Nem concordo nem discordo · Concordo parcialmente · Concordo totalmente (escolha única).</p>
+                            <p class="sys-muted">
+                                Alternativas (escolha única, com os pesos do relatório): Discordo totalmente (peso 5) ·
+                                Discordo parcialmente (peso 4) · Nem concordo nem discordo (peso 3) ·
+                                Concordo parcialmente (peso 2) · Concordo totalmente (peso 1).
+                            </p>
                         {/if}
                         <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm" onclick={() => removerPergunta(i)}>Remover pergunta</button>
                     </fieldset>
@@ -603,85 +505,12 @@
         </form>
     {/if}
 
-    {#if entidade === 'tipo'}
-        <form class="gs-campos" onsubmit={pedirConfirmacaoTipo}>
-            <label class="sys-label" for="enq-tipo-nome">Nome</label>
-            <input id="enq-tipo-nome" class="sys-input" type="text" required bind:value={nomeTipo} />
-
-            <label class="sys-label" for="enq-tipo-codigo">Código</label>
-            <input id="enq-tipo-codigo" class="sys-input" type="text" required readonly bind:value={codigoTipo}
-                placeholder="TENQ0001" />
-
-            <label class="sys-label" for="enq-tipo-descricao">Descrição</label>
-            <textarea id="enq-tipo-descricao" class="sys-textarea" rows="3" bind:value={descricaoTipo}></textarea>
-
-            <section class="gs-tarefas" aria-labelledby="gs-tarefas-titulo">
-                <p class="sys-label" id="gs-tarefas-titulo">Tarefas do fluxo</p>
-                {#if tarefas.length === 0}
-                    <p class="sys-muted">Nenhuma tarefa. Adicione ao menos uma análise e a tarefa de arquivamento.</p>
-                {:else}
-                    <ol class="gs-tarefas-lista">
-                        {#each tarefas as tarefa, i (i)}
-                            <li class="gs-tarefa">
-                                <span class="sys-badge sys-badge-ghost">{i + 1}</span>
-                                <span class="gs-tarefa-tipo">{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</span>
-                                <select class="sys-select" aria-label={`Responsável pela tarefa ${i + 1}`}
-                                    required bind:value={tarefa.userid}>
-                                    <option value={0} disabled>Responsável</option>
-                                    {#each usuarios as u (u.id)}
-                                        <option value={u.id}>{u.nome}</option>
-                                    {/each}
-                                </select>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
-                                    onclick={() => removerTarefa(i)}>Remover</button>
-                            </li>
-                        {/each}
-                    </ol>
-                {/if}
-                <div class="gs-rodape">
-                    <select class="sys-select" aria-label="Tipo da nova tarefa" bind:value={tipoNovaTarefa}
-                        disabled={temArquivamento}>
-                        <option value="analise">Análise</option>
-                        <option value="arquivamento" disabled={!temAnalise}>Arquivamento</option>
-                    </select>
-                    <button type="button" class="sys-btn sys-btn-outline" disabled={temArquivamento}
-                        onclick={adicionarTarefa}>Adicionar tarefa</button>
-                </div>
-                <p class="sys-muted">
-                    Podem existir uma ou mais análises, na ordem exibida, e exatamente um arquivamento.
-                </p>
-            </section>
-
-            {#if registro && enquetesDoTipo > 0}
-                <div class="sys-alert sys-alert-warning" role="status">
-                    <p>
-                        Este tipo já foi usado por {enquetesDoTipo}
-                        {enquetesDoTipo === 1 ? 'enquete' : 'enquetes'}.
-                        {#if filaAlterada}
-                            <strong>A fila foi alterada:</strong> as enquetes já encaminhadas mantêm o fluxo
-                            do momento do encaminhamento; a nova fila vale só para as próximas.
-                        {:else}
-                            Alterar as tarefas vale só para as próximas enquetes: as já encaminhadas
-                            mantêm o fluxo atual.
-                        {/if}
-                    </p>
-                </div>
-            {/if}
-
-            <div class="gs-rodape">
-                {#if registro}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
-                {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando || !tarefasValidas} aria-busy={salvando}>Salvar</button>
-            </div>
-        </form>
-    {/if}
 </div>
 
 <DialogoConfirmacao
     aberto={assinaturaAberta}
     titulo="Encaminhar enquete"
-    mensagem="Confirmar o encaminhamento desta enquete aos grupos escolhidos?"
+    mensagem="Confirmar o encaminhamento desta enquete aos destinatários escolhidos?"
     textoConfirmar="Encaminhar"
     aoConfirmar={confirmarEnquete}
     aoCancelar={() => (assinaturaAberta = false)}
@@ -699,26 +528,27 @@
     aoCancelar={() => (confirmacaoModelo = false)}
 />
 
-<DialogoConfirmacao
-    aberto={confirmacaoTipo}
-    titulo="Salvar tipo de enquete"
-    mensagem={`Confirmar o cadastro do tipo "${nomeTipo}"? A gravação será registrada no histórico de auditoria.`}
-    textoConfirmar="Salvar"
-    aoConfirmar={() => {
-        confirmacaoTipo = false;
-        void salvarTipo();
-    }}
-    aoCancelar={() => (confirmacaoTipo = false)}
-/>
-
 <style>
     .gs-form {
         display: grid;
         gap: 1rem;
     }
-    .gs-campos {
+    /* Perguntas do modelo: uma pilha de blocos e cada pergunta no padrão do
+       formulário de resposta (fieldset com borda e legenda). */
+    .gs-perguntas {
         display: grid;
         gap: 0.6rem;
+    }
+    .gs-pergunta {
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        padding: 0.75rem;
+        display: grid;
+        gap: 0.5rem;
+    }
+    .gs-pergunta legend {
+        font-weight: 650;
+        padding: 0 0.35rem;
     }
     .gs-rodape {
         display: flex;
@@ -727,10 +557,6 @@
         flex-wrap: wrap;
     }
     /* Fila de tarefas do tipo e prévia do fluxo na enquete. */
-    .gs-tarefas {
-        display: grid;
-        gap: 0.5rem;
-    }
     .gs-tarefas-lista {
         display: grid;
         gap: 0.4rem;
@@ -747,56 +573,5 @@
     .gs-tarefa-tipo {
         min-width: 7.5rem;
         font-weight: 600;
-    }
-    .gs-tarefa .sys-select {
-        flex: 1 1 12rem;
-        min-width: 10rem;
-    }
-    /* Detalhes dos grupos marcados: leitura rápida sem sair do passo Enquete. */
-    .gs-grupos-detalhe {
-        display: grid;
-        gap: 0.5rem;
-    }
-    .gs-grupos-titulo {
-        margin: 0;
-    }
-    .gs-grupos-lista {
-        display: grid;
-        gap: 0.5rem;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-    }
-    .gs-grupo-card {
-        display: grid;
-        gap: 0.25rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: 0.5rem;
-        padding: 0.75rem;
-    }
-    .gs-grupo-topo {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 0.5rem;
-    }
-    .gs-grupo-codigo {
-        font-size: 0.8125rem;
-        color: var(--sys-muted);
-    }
-    .gs-grupo-descricao,
-    .gs-grupo-resumo {
-        margin: 0;
-        font-size: 0.8125rem;
-        color: var(--sys-muted);
-    }
-    .gs-grupo-detalhes summary {
-        cursor: pointer;
-        font-size: 0.8125rem;
-    }
-    .gs-grupo-nomes {
-        margin: 0.25rem 0 0;
-        padding-left: 1.25rem;
-        font-size: 0.8125rem;
     }
 </style>

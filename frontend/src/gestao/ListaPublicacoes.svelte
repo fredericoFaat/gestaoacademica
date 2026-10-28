@@ -81,7 +81,9 @@
                         <th scope="col">Código</th>
                         <th scope="col">Modelo</th>
                         <th scope="col">Texto</th>
-                        <th scope="col">Tipo</th>
+                        <th scope="col">Tipo de fluxo</th>
+                        <th scope="col">Modelo de check-list</th>
+                        <th scope="col">Check-list</th>
                         <th scope="col">Enviada em</th>
                         <th scope="col">Etapa atual</th>
                         <th scope="col">Situação</th>
@@ -95,6 +97,21 @@
                             <td>{item.modelonome || item.name}</td>
                             <td class="gs-post-texto" title={item.texto}>{item.texto || SEM_DATA}</td>
                             <td>{item.tipo || SEM_DATA}</td>
+                            <td>
+                                {#if item.checklistmodelonome}
+                                    {item.checklistmodelonome}
+                                {:else}
+                                    <span class="sys-muted">{SEM_DATA}</span>
+                                {/if}
+                            </td>
+                            <!-- Andamento dos itens do snapshot, como a coluna do relatório (§11). -->
+                            <td>
+                                {#if (item.checklist ?? []).length > 0}
+                                    {(item.checklist ?? []).filter((ponto) => ponto.cumprido).length} de {(item.checklist ?? []).length}
+                                {:else}
+                                    <span class="sys-muted">{SEM_DATA}</span>
+                                {/if}
+                            </td>
                             <td>{data(item.timecreated)}</td>
                             <td>{etapa(item)}</td>
                             <td>
@@ -103,10 +120,12 @@
                                 </span>
                             </td>
                             <td class="gs-acoes">
+                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                     onclick={(e) => aoDetalhar({ publicacao: 'publicacao', registro: item }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {item.code}</span>
                                 </button>
+                                {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = item)}>
                                     Excluir<span class="sr-only"> {item.code}</span>

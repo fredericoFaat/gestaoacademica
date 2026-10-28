@@ -66,7 +66,7 @@ class comum {
      * `ids_array()` deduplica porque a maioria das colunas JSON é um conjunto de
      * escolhas do multiselect. Na publicação, porém, a lista é pareada por índice
      * com as demais listas (uma linha da frase por posição): duas linhas podem
-     * citar o mesmo cargo ou a mesma unidade, então a posição — não o valor — é a
+     * citar a mesma ocupação ou a mesma unidade, então a posição — não o valor — é a
      * chave. Usar `ids_array()` ali apagaria a segunda linha ou desalinharia o
      * pareamento.
      *
@@ -143,6 +143,132 @@ class comum {
         if ($duplicado && (int) $duplicado->id !== $id) {
             throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
         }
+    }
+
+    /**
+     * Tabela da etapa de um serviço, a partir do mapa declarado por ele.
+     *
+     * Cada serviço declara `MAPA` (campo => [tabela, prefixo]) e delega a
+     * validação para cá: a mesma cadeia de `if` (e a mesma mensagem de erro)
+     * estava copiada em sete serviços (AGENTS.md §16).
+     *
+     * @param array<string, array{0: string, 1: ?string}> $mapa campo => [tabela, prefixo]
+     * @param string $campo
+     * @return string
+     */
+    public static function tabela_do_campo(array $mapa, string $campo): string {
+        if (!isset($mapa[$campo])) {
+            throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+        }
+        return $mapa[$campo][0];
+    }
+
+    /**
+     * Prefixo do código automático da etapa de um serviço.
+     *
+     * O prefixo é `null` na etapa sem código automático (o vínculo, por
+     * exemplo): pedir o código dela é erro, não string vazia.
+     *
+     * @param array<string, array{0: string, 1: ?string}> $mapa campo => [tabela, prefixo]
+     * @param string $campo
+     * @return string
+     */
+    public static function prefixo_do_campo(array $mapa, string $campo): string {
+        if (!isset($mapa[$campo]) || $mapa[$campo][1] === null) {
+            throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+        }
+        return $mapa[$campo][1];
+    }
+
+    /**
+     * Prepara o registro de um cadastro simples: valida nome, confere o id na
+     * edição, resolve o código e aplica os campos comuns.
+     *
+     * Era o mesmo `salvar_registro()` copiado em vários serviços. A regra fica
+     * aqui em um só lugar: na edição o código já gravado é preservado e a
+     * numeração não avança (§6); no cadastro novo o código vem do servidor
+     * quando há prefixo e do cliente quando a entidade é importável por CSV (a
+     * importação precisa dele). Quem grava de forma própria (grupos, tipos do
+     * fluxo) usa este método e acrescenta os campos extras antes de escrever.
+     *
+     * @param string $tabela
+     * @param array $dados name, code, description, id
+     * @param int $userid
+     * @param string $prefixo prefixo do código automático; '' aceita o código do cliente
+     * @param array $opcoes 'codigo_do_cliente_na_edicao' => bool (aceita o código do
+     *                      payload também na edição), 'validar_codigo' => bool
+     *                      (false deixa o teste de código duplicado para o chamador)
+     * @return array{0: \stdClass, 1: int} registro sem id e o id da edição (0 no cadastro novo)
+     */
+    public static function registro_cadastro(string $tabela, array $dados, int $userid, string $prefixo = '',
+            array $opcoes = []): array {
+        global $DB;
+
+        $nome = trim((string) ($dados['name'] ?? ''));
+        if ($nome === '') {
+            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
+        }
+        $id = (int) ($dados['id'] ?? 0);
+        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+
+        if ($id > 0 && empty($opcoes['codigo_do_cliente_na_edicao'])) {
+            $codigo = (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST);
+        } else if ($id <= 0 && $prefixo !== '') {
+            $codigo = self::proximo_codigo($tabela, $prefixo);
+        } else {
+            $codigo = trim((string) ($dados['code'] ?? ''));
+        }
+        if ($codigo === '') {
+            throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
+        }
+        if (!isset($opcoes['validar_codigo']) || $opcoes['validar_codigo']) {
+            self::garantir_codigo_unico($tabela, $codigo, $id);
+        }
+
+        return [(object) [
+            'name' => \core_text::substr($nome, 0, 255),
+            'code' => \core_text::substr($codigo, 0, 32),
+            'description' => (string) ($dados['description'] ?? ''),
+            'timemodified' => time(),
+            'usermodified' => $userid,
+        ], $id];
+    }
+
+    /**
+     * Grava um cadastro simples: nome, código, sigla (opcional) e descrição.
+     *
+     * A preparação (nome, código e unicidade) vem de `registro_cadastro()`; aqui
+     * ficam a sigla, os campos extras de cada serviço e a escrita.
+     *
+     * @param string $tabela
+     * @param array $dados name, code, description, sigla, id
+     * @param int $userid
+     * @param string $prefixo prefixo do código automático; '' aceita o código do cliente
+     * @param array $opcoes 'sigla' => bool (normaliza a sigla do payload),
+     *                      'extras' => array campo => valor gravado junto,
+     *                      além das opções de `registro_cadastro()`
+     * @return int
+     */
+    public static function salvar_cadastro(string $tabela, array $dados, int $userid, string $prefixo = '',
+            array $opcoes = []): int {
+        global $DB;
+        [$registro, $id] = self::registro_cadastro($tabela, $dados, $userid, $prefixo, $opcoes);
+
+        if (!empty($opcoes['sigla'])) {
+            $registro->sigla = self::sigla($dados['sigla'] ?? '');
+        }
+        foreach ($opcoes['extras'] ?? [] as $campo => $valor) {
+            $registro->{$campo} = $valor;
+        }
+        if ($id > 0) {
+            $registro->id = $id;
+            $DB->update_record($tabela, $registro);
+            return $id;
+        }
+        $registro->timecreated = time();
+        return (int) $DB->insert_record($tabela, $registro);
     }
 
     /**

@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { DetalheEnquete, TarefaEnquete, TarefaFila, Usuario } from './types';
+    import type { TarefaEnquete, TarefaFila, TipoFluxo, Usuario } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FilaTarefas from './FilaTarefas.svelte';
 
@@ -15,7 +15,7 @@
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         /** Tipo em edição carregado pela lista; nulo cria um novo. */
-        registro?: DetalheEnquete | null;
+        registro?: TipoFluxo | null;
         aoCancelar?: () => void;
     } = $props();
 
@@ -63,7 +63,7 @@
         evento.preventDefault();
         erro = '';
         if (!nome.trim() || !codigo.trim()) {
-            erro = 'Preencha o nome e o código do tipo de informe.';
+            erro = 'Preencha o nome e o código do tipo de fluxo.';
             return;
         }
         if (!tarefas.some((tarefa) => tarefa.tipo === 'analise')) {
@@ -86,7 +86,7 @@
         confirmar = false;
         salvando = true;
         erro = '';
-        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_tipo_salvar', {
+        const r = await operationApi(config.apiUrl, config.sesskey, 'fluxo_tipo_salvar', {
             id: registro?.id,
             name: nome.trim(),
             code: codigo.trim(),
@@ -98,7 +98,7 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Tipo de informe salvo.');
+        aoSalvo('Tipo de fluxo salvo.');
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo TIFM para não tentar gravar o mesmo código de novo.
         if (!registro) {
@@ -113,7 +113,7 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Tipo de informe' : 'Novo: Tipo de informe'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Tipo de fluxo' : 'Novo: Tipo de fluxo'}</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -151,24 +151,10 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar tipo de informe"
+    titulo="Salvar tipo de fluxo"
     mensagem={`Salvar o tipo "${nome.trim()}" com ${tarefas.length} tarefa(s) no fluxo? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 />
 
-<style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
-</style>

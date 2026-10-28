@@ -52,6 +52,13 @@ class cursos {
     /** Tabela das turmas, da Gestão de serviços. */
     private const TABELA_TURMA = 'local_gestaoacademica_turma';
 
+    /** Tabela e prefixo de cada etapa; o vínculo não tem código (AGENTS.md §16). */
+    private const MAPA = [
+        self::TIPO => [self::TABELA_TIPO, self::PREFIXO_TIPO],
+        self::CURSO => [self::TABELA_CURSO, self::PREFIXO_CURSO],
+        self::VINCULO => [self::TABELA_VINCULO, null],
+    ];
+
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
      *
@@ -101,7 +108,7 @@ class cursos {
      * @return int
      */
     public static function salvar_tipo(array $dados, int $userid): int {
-        return self::salvar_registro(self::TABELA_TIPO, $dados, self::TIPO, $userid);
+        return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO);
     }
 
     /**
@@ -124,7 +131,9 @@ class cursos {
             }
             $extras['tipoid'] = $tipoid;
         }
-        return self::salvar_registro(self::TABELA_CURSO, $dados, self::CURSO, $userid, $extras);
+        return comum::salvar_cadastro(self::TABELA_CURSO, $dados, $userid, self::PREFIXO_CURSO, [
+            'extras' => $extras,
+        ]);
     }
 
     /**
@@ -337,53 +346,6 @@ class cursos {
     }
 
     /**
-     * Grava name/description validando nome e código.
-     *
-     * O código nunca vem do cliente: na criação é o próximo prefixo + 4 dígitos
-     * e, na edição, o código já gravado é preservado (AGENTS.md §6).
-     *
-     * @param string $tabela
-     * @param array $dados name, description, id
-     * @param string $campo curso_tipo|curso
-     * @param int $userid
-     * @param array $extras campos adicionais
-     * @return int
-     */
-    private static function salvar_registro(string $tabela, array $dados, string $campo, int $userid, array $extras = []): int {
-        global $DB;
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        $id = (int) ($dados['id'] ?? 0);
-        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        $codigo = $id > 0
-            ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
-            : self::proximo_codigo($campo);
-        comum::garantir_codigo_unico($tabela, $codigo, $id);
-
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
-            'description' => (string) ($dados['description'] ?? ''),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ];
-        foreach ($extras as $chave => $valor) {
-            $registro->{$chave} = $valor;
-        }
-        if ($id > 0) {
-            $registro->id = $id;
-            $DB->update_record($tabela, $registro);
-            return $id;
-        }
-        $registro->timecreated = time();
-        return (int) $DB->insert_record($tabela, $registro);
-    }
-
-    /**
      * Opções (id, name, code) de uma tabela de referência, na ordem do nome.
      *
      * @param string $tabela
@@ -488,16 +450,7 @@ class cursos {
      * @return string
      */
     private static function tabela(string $campo): string {
-        if ($campo === self::TIPO) {
-            return self::TABELA_TIPO;
-        }
-        if ($campo === self::CURSO) {
-            return self::TABELA_CURSO;
-        }
-        if ($campo === self::VINCULO) {
-            return self::TABELA_VINCULO;
-        }
-        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+        return comum::tabela_do_campo(self::MAPA, $campo);
     }
 
     /**
@@ -507,12 +460,6 @@ class cursos {
      * @return string
      */
     private static function prefixo(string $campo): string {
-        if ($campo === self::TIPO) {
-            return self::PREFIXO_TIPO;
-        }
-        if ($campo === self::CURSO) {
-            return self::PREFIXO_CURSO;
-        }
-        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+        return comum::prefixo_do_campo(self::MAPA, $campo);
     }
 }

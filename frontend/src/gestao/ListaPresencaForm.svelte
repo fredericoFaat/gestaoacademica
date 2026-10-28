@@ -10,7 +10,7 @@
         Agenda,
         ListaPresencaAluno,
         ListaPresencaEventoMoodle,
-        TipoListaPresenca,
+        TipoFluxo,
     } from './types';
 
     interface Estudante {
@@ -40,9 +40,14 @@
     // O estado e a gravação são únicos para as duas telas não divergirem.
     let ehAcesso = $derived(variante === 'acesso');
 
-    let tipos = $state<TipoListaPresenca[]>([]);
+    // Tipos de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
+    // formulário escolhe o tipo de fluxo e a fila vem dele.
+    let tipos = $state<TipoFluxo[]>([]);
+    // Tempo limite configurado na etapa Motivo de ausência (o backend grava o
+    // snapshot na lista).
+    let tempolimite = $state(0);
     let agendas = $state<Agenda[]>([]);
-    let nome = $state('');
+    // A lista não tem campo Nome: o registro é identificado pelo código (§11).
     let codigo = $state('');
     let descricao = $state('');
     let tipoid = $state(0);
@@ -70,6 +75,9 @@
     let requisicaoEventos = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
+    let filaTipo = $derived((tipoSelecionado?.tarefas ?? []).map((tarefa) =>
+        `${tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}: ${tarefa.usuario ?? `Usuário #${tarefa.userid}`}`));
+    let tempoLimite = $derived(tempolimite);
     let celulas = $derived(montarCalendario(referencia));
     let rotuloMes = $derived(mesAno(referencia));
     let eventosPorDia = $derived.by(() => {
@@ -103,7 +111,7 @@
             const inicio = inicioDoEvento(evento);
             return menor === 0 || inicio < menor ? inicio : menor;
         }, 0);
-        return primeiro + tipoSelecionado.tempolimite * 60;
+        return primeiro + tempoLimite * 60;
     });
     let dentroDoPrazo = $derived(horarioLimite === 0 || Date.now() / 1000 < horarioLimite);
 
@@ -218,7 +226,7 @@
             const inicio = inicioDoEvento(item);
             return menor === 0 || inicio < menor ? inicio : menor;
         }, 0);
-        return Date.now() / 1000 < primeiro + tipoSelecionado.tempolimite * 60;
+        return Date.now() / 1000 < primeiro + tempoLimite * 60;
     }
 
     async function alternarEvento(evento: ListaPresencaEventoMoodle): Promise<void> {
@@ -259,10 +267,6 @@
         evento.preventDefault();
         erro = '';
         aviso = '';
-        if (!nome.trim()) {
-            erro = 'Informe o nome da lista de presença.';
-            return;
-        }
         if (!tipoid) {
             erro = 'Selecione o tipo da lista de presença.';
             return;
@@ -300,7 +304,6 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'lista_presenca_salvar', {
             entidade: 'lista',
-            name: nome.trim(),
             code: codigo.trim(),
             description: descricao,
             tipoid,
@@ -323,7 +326,6 @@
     }
 
     async function reiniciar(): Promise<void> {
-        nome = '';
         descricao = '';
         observacoes = '';
         selecionados = [];
@@ -340,7 +342,7 @@
 
     onMount(async () => {
         const [lista, prog, codigoLista] = await Promise.all([
-            operationApi<{ tipos: TipoListaPresenca[] }>(config.apiUrl, config.sesskey, 'lista_presenca_listar'),
+            operationApi<{ tipos: TipoFluxo[]; tempolimite: number }>(config.apiUrl, config.sesskey, 'lista_presenca_listar'),
             operationApi<{ agendas: Agenda[] }>(config.apiUrl, config.sesskey, 'programacao_listar'),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
                 'lista_presenca_proximo_codigo', { campo: 'lista' }),
@@ -350,6 +352,7 @@
             erro = lista.error;
         } else {
             tipos = lista.tipos;
+            tempolimite = Number(lista.tempolimite ?? 0);
         }
         if (prog.ok) {
             agendas = prog.agendas;
@@ -414,7 +417,12 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if tipos.length === 0}
         <p class="sys-vazio">
-            Cadastre um tipo de lista de presença na etapa <strong>Tipo</strong> antes de montar a lista.
+            Cadastre um <strong>tipo de fluxo</strong> em <strong>Novo tipo de fluxo, check-list e
+            legenda</strong> antes de montar a lista.
+        </p>
+    {:else if tempoLimite <= 0}
+        <p class="sys-vazio">
+            Defina o <strong>tempo limite</strong> na etapa <strong>Motivo</strong> antes de montar a lista.
         </p>
     {:else}
         <form class={ehAcesso ? 'gs-acesso-form' : 'gs-campos'} onsubmit={pedirConfirmacao}
@@ -438,20 +446,22 @@
             {/snippet}
 
             {#snippet blocoDados()}
-                <label class="sys-label" for="gs-lp-nome">Nome</label>
-                <input id="gs-lp-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
+                {#if !ehAcesso}
+                    <label class="sys-label" for="gs-lp-codigo">Código</label>
+                    <input id="gs-lp-codigo" class="sys-input" type="text" required maxlength="32" readonly bind:value={codigo} />
+                    <p class="sys-muted">Gerado automaticamente como LTPR + 4 números.</p>
+                {/if}
 
-                <label class="sys-label" for="gs-lp-codigo">Código</label>
-                <input id="gs-lp-codigo" class="sys-input" type="text" required maxlength="32" readonly bind:value={codigo} />
-                <p class="sys-muted">Gerado automaticamente como LTPR + 4 números.</p>
-
-                <label class="sys-label" for="gs-lp-tipo">Tipo de lista de presença</label>
+                <label class="sys-label" for="gs-lp-tipo">Tipo de fluxo</label>
                 <select id="gs-lp-tipo" class="sys-select" required bind:value={tipoid}>
-                    <option value={0}>Selecione o tipo…</option>
+                    <option value={0}>Selecione o tipo de fluxo…</option>
                     {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.name} · {tipo.code} · {tipo.tempolimite} min</option>
+                        <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
                     {/each}
                 </select>
+                {#if filaTipo.length > 0}
+                    <p class="sys-muted">Fluxo: {filaTipo.join(' → ')}</p>
+                {/if}
 
                 <label class="sys-label" for="gs-lp-descricao">Descrição</label>
                 <textarea id="gs-lp-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
@@ -487,7 +497,7 @@
                             {/each}
                         </ul>
                         <p class="sys-muted">
-                            Tempo limite: até {tipoSelecionado?.tempolimite ?? 0} minuto(s) depois do início do primeiro evento.
+                            Tempo limite: até {tempoLimite} minuto(s) depois do início do primeiro evento.
                             {#if !dentroDoPrazo}
                                 <strong>O prazo terminou; remova eventos ou comece uma nova lista no horário permitido.</strong>
                             {/if}
@@ -663,18 +673,13 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar lista de presença"
-    mensagem={`Registrar a lista "${nome.trim()}" com ${selecionados.length} evento(s) e ${estudantes.length} estudante(s), encaminhando-a ao responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.name ?? '—'}" com ${selecionados.length} evento(s) e ${estudantes.length} estudante(s), encaminhando-a ao responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 />
 
 <style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
     .gs-dia-marca {
         position: absolute;
         right: 0.3rem;
@@ -754,12 +759,5 @@
     }
     .gs-modal-largo {
         width: min(680px, calc(100vw - 2rem));
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
     }
 </style>

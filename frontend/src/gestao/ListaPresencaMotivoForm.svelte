@@ -1,100 +1,134 @@
 <script lang="ts">
+    /**
+     * Etapa Motivo de ausência da lista de presença (§11).
+     *
+     * O motivo não é digitado: o usuário escolhe o **tipo de legenda** e marca as
+     * legendas dele. Cada legenda vira um motivo, copiando nome, sigla e código,
+     * e o serviço guarda a origem (`legendaid`) para não duplicar na reimportação.
+     * O **tempo limite** da lista também fica aqui, desde que o tipo de lista de
+     * presença saiu do fluxo.
+     */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { MotivoListaPresenca } from './types';
+    import type { MotivoListaPresenca, RegistroLegenda } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
 
-    let {
-        config,
-        aoSalvo,
-        registro = null,
-        aoCancelar,
-    }: {
+    let { config, aoSalvo }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
-        registro?: MotivoListaPresenca | null;
-        aoCancelar?: () => void;
     } = $props();
 
-    let nome = $state('');
-    let sigla = $state('');
-    let codigo = $state('');
-    let descricao = $state('');
+    let tiposLegenda = $state<RegistroLegenda[]>([]);
+    let legendas = $state<RegistroLegenda[]>([]);
+    let motivos = $state<MotivoListaPresenca[]>([]);
+    let tipolegendaid = $state(0);
+    // Legendas marcadas para virar motivo, na ordem em que aparecem.
+    let marcadas = $state<number[]>([]);
+    let tempolimite = $state(0);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
 
-    /** Na criação, busca o próximo MTLP; na edição, usa o código já gravado. */
+    /** Legendas do tipo escolhido, na ordem do nome. */
+    let legendasDoTipo = $derived(
+        legendas.filter((legenda) => legenda.tipoid === tipolegendaid),
+    );
+    /** Ids de legendas que já geraram um motivo (a reimportação não duplica). */
+    let jaCriadas = $derived(
+        new Set(motivos.map((motivo) => Number(motivo.legendaid ?? 0)).filter((id) => id > 0)),
+    );
+
+    /** Carrega os tipos de legenda, as legendas, os motivos e o tempo limite. */
     onMount(async () => {
-        if (registro) {
-            nome = registro.name;
-            sigla = registro.sigla;
-            codigo = registro.code;
-            descricao = registro.description ?? '';
-            carregando = false;
-            return;
-        }
-        const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'lista_presenca_proximo_codigo', { campo: 'motivo' });
+        const [t, l, lista] = await Promise.all([
+            operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
+                'legenda_listar', { entidade: 'tipo' }),
+            operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
+                'legenda_listar', { entidade: 'legenda' }),
+            operationApi<{ motivos: MotivoListaPresenca[]; tempolimite: number }>(
+                config.apiUrl, config.sesskey, 'lista_presenca_listar'),
+        ]);
         carregando = false;
-        if (c.ok) {
-            codigo = c.codigo;
+        if (t.ok) {
+            tiposLegenda = t.registros;
         } else {
-            erro = c.error;
+            erro = t.error;
+        }
+        if (l.ok) {
+            legendas = l.registros;
+        }
+        if (lista.ok) {
+            motivos = lista.motivos ?? [];
+            tempolimite = Number(lista.tempolimite ?? 0);
         }
     });
 
+    /** Ao escolher o tipo, carrega as legendas dele já marcadas. */
+    function selecionarTipo(): void {
+        erro = '';
+        marcadas = legendasDoTipo.map((legenda) => legenda.id);
+    }
+
+    /** Alterna a legenda marcada. */
+    function alternar(id: number): void {
+        marcadas = marcadas.includes(id)
+            ? marcadas.filter((valor) => valor !== id)
+            : [...marcadas, id];
+    }
+
+    /** Valida tipo, legendas e tempo limite antes de abrir a confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!nome.trim()) {
-            erro = 'Informe o nome do motivo de ausência.';
+        if (!tipolegendaid) {
+            erro = 'Escolha o tipo de legenda para carregar as legendas.';
             return;
         }
-        if (!sigla.trim()) {
-            erro = 'Informe a sigla do motivo de ausência.';
+        if (marcadas.length === 0) {
+            erro = 'Marque ao menos uma legenda para criar os motivos de ausência.';
             return;
         }
-        if (!codigo.trim()) {
-            erro = 'Aguarde a geração do código do motivo.';
+        if (tempolimite <= 0) {
+            erro = 'Informe o tempo limite da lista em minutos (maior que zero).';
             return;
         }
         confirmar = true;
     }
 
+    /** Cria um motivo por legenda marcada e grava o tempo limite da lista. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
         erro = '';
-        const r = await operationApi(config.apiUrl, config.sesskey, 'lista_presenca_salvar', {
-            entidade: 'motivo',
-            id: registro?.id,
-            name: nome.trim(),
-            sigla: sigla.trim(),
-            code: codigo.trim(),
-            description: descricao,
-        });
+        const r = await operationApi<{ criados?: number }>(config.apiUrl, config.sesskey,
+            'lista_presenca_salvar', {
+                entidade: 'motivo',
+                tipolegendaid,
+                legendaids: marcadas,
+                tempolimite,
+            });
         salvando = false;
         if (!r.ok) {
             erro = r.error;
             return;
         }
-        aoSalvo('Motivo de ausência salvo.');
-        if (!registro) {
-            nome = '';
-            sigla = '';
-            descricao = '';
-            const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-                'lista_presenca_proximo_codigo', { campo: 'motivo' });
-            codigo = c.ok ? c.codigo : '';
+        const criados = Number(r.criados ?? 0);
+        aoSalvo(criados > 0
+            ? `${criados} motivo(s) de ausência criado(s) a partir das legendas.`
+            : 'Nenhum motivo novo: as legendas marcadas já estavam cadastradas.');
+        const lista = await operationApi<{ motivos: MotivoListaPresenca[]; tempolimite: number }>(
+            config.apiUrl, config.sesskey, 'lista_presenca_listar');
+        if (lista.ok) {
+            motivos = lista.motivos ?? [];
+            tempolimite = Number(lista.tempolimite ?? 0);
         }
     }
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Motivo de ausência' : 'Novo: Motivo de ausência'}</h3>
+    <h3 class="gs-passo-titulo">Motivo de ausência</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -104,26 +138,64 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-lpm-nome">Nome</label>
-            <input id="gs-lpm-nome" class="sys-input" type="text" required maxlength="255"
-                bind:value={nome} />
+            <label class="sys-label" for="gs-lpm-tipo-legenda">Tipo de legenda</label>
+            <select id="gs-lpm-tipo-legenda" class="sys-select" required bind:value={tipolegendaid}
+                onchange={selecionarTipo}>
+                <option value={0}>Selecione o tipo de legenda…</option>
+                {#each tiposLegenda as tipo (tipo.id)}
+                    <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                {/each}
+            </select>
+            <p class="sys-muted">
+                As legendas do tipo escolhido viram motivos de ausência, com a sigla e o código
+                de cada legenda.
+            </p>
 
-            <label class="sys-label" for="gs-lpm-sigla">Sigla</label>
-            <input id="gs-lpm-sigla" class="sys-input" type="text" required maxlength="32"
-                bind:value={sigla} />
+            {#if tipolegendaid > 0}
+                {#if legendasDoTipo.length === 0}
+                    <p class="sys-vazio">Este tipo de legenda não tem legendas cadastradas.</p>
+                {:else}
+                    <fieldset class="gs-legendas">
+                        <legend>Legendas do tipo</legend>
+                        {#each legendasDoTipo as legenda (legenda.id)}
+                            {@const jaCriada = jaCriadas.has(legenda.id)}
+                            <label class="gs-legenda">
+                                <input type="checkbox" checked={marcadas.includes(legenda.id)}
+                                    onchange={() => alternar(legenda.id)} />
+                                <span class="gs-legenda-nome">{legenda.name}</span>
+                                <code class="gs-legenda-sigla">{legenda.sigla || '—'}</code>
+                                <code class="gs-legenda-codigo">{legenda.code}</code>
+                                {#if jaCriada}
+                                    <span class="sys-badge sys-badge-success">Já é motivo</span>
+                                {/if}
+                            </label>
+                        {/each}
+                    </fieldset>
+                {/if}
+            {/if}
 
-            <label class="sys-label" for="gs-lpm-codigo">Código</label>
-            <input id="gs-lpm-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                bind:value={codigo} />
-            <p class="sys-muted">Gerado automaticamente como MTLP + 4 números.</p>
+            <label class="sys-label" for="gs-lpm-tempo">Tempo limite (minutos)</label>
+            <input id="gs-lpm-tempo" class="sys-input" type="number" min="1" max="1440" required
+                bind:value={tempolimite} />
+            <p class="sys-muted">
+                Minutos para montar a lista depois do início do primeiro evento dela.
+            </p>
 
-            <label class="sys-label" for="gs-lpm-descricao">Descrição</label>
-            <textarea id="gs-lpm-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+            {#if motivos.length > 0}
+                <section class="gs-motivos" aria-label="Motivos de ausência cadastrados">
+                    <p class="sys-label">Motivos cadastrados ({motivos.length})</p>
+                    <ul class="gs-motivos-lista">
+                        {#each motivos as motivo (motivo.id)}
+                            <li>
+                                <strong>{motivo.name}</strong>
+                                <span class="sys-muted">{motivo.sigla} · {motivo.code}</span>
+                            </li>
+                        {/each}
+                    </ul>
+                </section>
+            {/if}
 
             <div class="gs-rodape">
-                {#if registro && aoCancelar}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
-                {/if}
                 <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
@@ -134,24 +206,47 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar motivo de ausência"
-    mensagem={`Salvar o motivo "${nome.trim()}" (${sigla.trim()})? A ação será registrada no histórico de auditoria.`}
+    titulo="Salvar motivos de ausência"
+    mensagem={`Criar os motivos das ${marcadas.length} legenda(s) marcada(s) e gravar o tempo limite de ${tempolimite} minuto(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 />
 
 <style>
-    .gs-form,
-    .gs-campos {
+    .gs-legendas {
         display: grid;
-        gap: 0.6rem;
+        gap: 0.35rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        padding: 0.75rem;
     }
-    .gs-rodape {
+    .gs-legendas legend {
+        font-weight: 650;
+        padding: 0 0.35rem;
+    }
+    .gs-legenda {
         display: flex;
         flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .gs-legenda-nome {
+        font-weight: 600;
+    }
+    .gs-legenda-sigla,
+    .gs-legenda-codigo {
+        font-size: 0.8125rem;
+        color: var(--sys-muted);
+    }
+    .gs-motivos {
+        display: grid;
+        gap: 0.35rem;
+    }
+    .gs-motivos-lista {
+        display: grid;
+        gap: 0.2rem;
+        margin: 0;
+        padding-left: 1.25rem;
     }
 </style>

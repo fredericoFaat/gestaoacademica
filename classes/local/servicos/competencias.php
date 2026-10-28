@@ -55,6 +55,15 @@ class competencias {
     /** Prefixo do código automático da função cognitiva. */
     public const PREFIXO_FUNCAO_COGNITIVA = 'FCOG';
 
+    /** Tabela e prefixo de cada etapa (AGENTS.md §16). */
+    private const MAPA = [
+        self::TIPO => [self::TABELA_TIPO, self::PREFIXO_TIPO],
+        self::COMPETENCIA => [self::TABELA_COMPETENCIA, self::PREFIXO_COMPETENCIA],
+        self::PERFIL => [self::TABELA_PERFIL, self::PREFIXO_PERFIL],
+        self::FUNCAO_TIPO => [self::TABELA_FUNCAO_TIPO, self::PREFIXO_FUNCAO_TIPO],
+        self::FUNCAO_COGNITIVA => [self::TABELA_FUNCAO_COGNITIVA, self::PREFIXO_FUNCAO_COGNITIVA],
+    ];
+
     /** Etapa do tipo de competência. */
     public const TIPO = 'tipo';
     /** Etapa da competência. */
@@ -199,7 +208,7 @@ class competencias {
      * @return int
      */
     public static function salvar_tipo(array $dados, int $userid): int {
-        return self::salvar_registro(self::TABELA_TIPO, $dados, $userid);
+        return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO);
     }
 
     /**
@@ -218,9 +227,11 @@ class competencias {
         if (!$DB->record_exists(self::TABELA_TIPO, ['id' => $tipoid])) {
             throw new \moodle_exception('erro_competencia_tipo_invalido', 'local_gestaoacademica');
         }
-        return self::salvar_registro(self::TABELA_COMPETENCIA, $dados, $userid, [
-            'tipoid' => $tipoid,
-            'sigla' => comum::sigla($dados['sigla'] ?? ''),
+        return comum::salvar_cadastro(self::TABELA_COMPETENCIA, $dados, $userid, self::PREFIXO_COMPETENCIA, [
+            'extras' => [
+                'tipoid' => $tipoid,
+                'sigla' => comum::sigla($dados['sigla'] ?? ''),
+            ],
         ]);
     }
 
@@ -238,9 +249,11 @@ class competencias {
         }
         // As competências precisam existir: ids de outro site/registro excluído não entram.
         comum::validar_ids($competenciaids, self::TABELA_COMPETENCIA, 'erro_perfil_competencia_invalida');
-        return self::salvar_registro(self::TABELA_PERFIL, $dados, $userid, [
-            'competenciaids' => json_encode($competenciaids),
-            'sigla' => comum::sigla($dados['sigla'] ?? ''),
+        return comum::salvar_cadastro(self::TABELA_PERFIL, $dados, $userid, self::PREFIXO_PERFIL, [
+            'extras' => [
+                'competenciaids' => json_encode($competenciaids),
+                'sigla' => comum::sigla($dados['sigla'] ?? ''),
+            ],
         ]);
     }
 
@@ -252,7 +265,7 @@ class competencias {
      * @return int
      */
     public static function salvar_funcao_tipo(array $dados, int $userid): int {
-        return self::salvar_registro(self::TABELA_FUNCAO_TIPO, $dados, $userid);
+        return comum::salvar_cadastro(self::TABELA_FUNCAO_TIPO, $dados, $userid, self::PREFIXO_FUNCAO_TIPO);
     }
 
     /**
@@ -276,8 +289,8 @@ class competencias {
         if (\core_text::strlen($sigla) > 8) {
             throw new \moodle_exception('erro_funcao_cognitiva_sigla', 'local_gestaoacademica');
         }
-        return self::salvar_registro(self::TABELA_FUNCAO_COGNITIVA, $dados, $userid,
-            ['tipoid' => $tipoid, 'sigla' => $sigla]);
+        return comum::salvar_cadastro(self::TABELA_FUNCAO_COGNITIVA, $dados, $userid,
+            self::PREFIXO_FUNCAO_COGNITIVA, ['extras' => ['tipoid' => $tipoid, 'sigla' => $sigla]]);
     }
 
     /**
@@ -340,62 +353,16 @@ class competencias {
         $transacao = $DB->start_delegated_transaction();
         try {
             self::remover_da_perfil($id, $userid);
-            // O conteúdo de aprendizagem e o contexto de emprego também guardam
-            // competências em JSON.
+            // O conteúdo de aprendizagem (ementas), o contexto de emprego e o perfil
+            // ocupacional também guardam competências em JSON.
             unidades::remover_competencia($id, $userid);
-            funcoes::remover_competencia($id, $userid);
+            estrutura::remover_competencia($id, $userid);
             $DB->delete_records($tabela, ['id' => $id]);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);
             throw $e;
         }
-    }
-
-    /**
-     * Grava name/description validando nome e referência.
-     *
-     * O código nunca vem do cliente: na criação é o próximo prefixo + 4
-     * dígitos e, na edição, o código já gravado é preservado.
-     *
-     * @param string $tabela
-     * @param array $dados name, description, id
-     * @param int $userid
-     * @param array $extras campos adicionais (tipoid)
-     * @return int
-     */
-    private static function salvar_registro(string $tabela, array $dados, int $userid, array $extras = []): int {
-        global $DB;
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        $id = (int) ($dados['id'] ?? 0);
-        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        $codigo = $id > 0
-            ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
-            : self::proximo_codigo(self::campo_da_tabela($tabela));
-        comum::garantir_codigo_unico($tabela, $codigo, $id);
-
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
-            'description' => (string) ($dados['description'] ?? ''),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ];
-        foreach ($extras as $campo => $valor) {
-            $registro->{$campo} = $valor;
-        }
-        if ($id > 0) {
-            $registro->id = $id;
-            $DB->update_record($tabela, $registro);
-            return $id;
-        }
-        $registro->timecreated = time();
-        return (int) $DB->insert_record($tabela, $registro);
     }
 
     /**
@@ -473,70 +440,20 @@ class competencias {
     /**
      * Tabela do campo informado.
      *
-     * @param string $campo tipo|competencia|perfil
+     * @param string $campo tipo|competencia|perfil|funcao_cognitiva_tipo|funcao_cognitiva
      * @return string
      */
     private static function tabela(string $campo): string {
-        if ($campo === self::TIPO) {
-            return self::TABELA_TIPO;
-        }
-        if ($campo === self::COMPETENCIA) {
-            return self::TABELA_COMPETENCIA;
-        }
-        if ($campo === self::PERFIL) {
-            return self::TABELA_PERFIL;
-        }
-        if ($campo === self::FUNCAO_TIPO) {
-            return self::TABELA_FUNCAO_TIPO;
-        }
-        if ($campo === self::FUNCAO_COGNITIVA) {
-            return self::TABELA_FUNCAO_COGNITIVA;
-        }
-        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
-    }
-
-    /**
-     * Campo (tipo|competencia|perfil) da tabela informada.
-     *
-     * @param string $tabela
-     * @return string
-     */
-    private static function campo_da_tabela(string $tabela): string {
-        $mapa = [
-            self::TABELA_TIPO => self::TIPO,
-            self::TABELA_COMPETENCIA => self::COMPETENCIA,
-            self::TABELA_PERFIL => self::PERFIL,
-            self::TABELA_FUNCAO_TIPO => self::FUNCAO_TIPO,
-            self::TABELA_FUNCAO_COGNITIVA => self::FUNCAO_COGNITIVA,
-        ];
-        if (!isset($mapa[$tabela])) {
-            throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
-        }
-        return $mapa[$tabela];
+        return comum::tabela_do_campo(self::MAPA, $campo);
     }
 
     /**
      * Prefixo do código automático do campo informado.
      *
-     * @param string $campo tipo|competencia|perfil
+     * @param string $campo tipo|competencia|perfil|funcao_cognitiva_tipo|funcao_cognitiva
      * @return string
      */
     private static function prefixo(string $campo): string {
-        if ($campo === self::TIPO) {
-            return self::PREFIXO_TIPO;
-        }
-        if ($campo === self::COMPETENCIA) {
-            return self::PREFIXO_COMPETENCIA;
-        }
-        if ($campo === self::PERFIL) {
-            return self::PREFIXO_PERFIL;
-        }
-        if ($campo === self::FUNCAO_TIPO) {
-            return self::PREFIXO_FUNCAO_TIPO;
-        }
-        if ($campo === self::FUNCAO_COGNITIVA) {
-            return self::PREFIXO_FUNCAO_COGNITIVA;
-        }
-        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+        return comum::prefixo_do_campo(self::MAPA, $campo);
     }
 }

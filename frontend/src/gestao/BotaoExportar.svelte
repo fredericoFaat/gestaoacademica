@@ -3,9 +3,15 @@
     import type { ConfigApp } from '../lib/mount';
     import type { EntidadeCsv } from './types';
 
-    let { config, entidade, rotulo = 'Exportar CSV', arquivo, aoErro }: {
+    let { config, entidade = null, acao = 'exportar', rotulo = 'Exportar CSV', arquivo, aoErro }: {
         config: ConfigApp;
-        entidade: EntidadeCsv;
+        /**
+         * Entidade do CSV (`csv::ENTIDADES`). Fica `null` na exportação que não é
+         * de cadastro — como o Boletim —, que só informa a `acao`.
+         */
+        entidade?: EntidadeCsv | null;
+        /** Ação da API que devolve `{csv}`; a padrão recebe a entidade no payload. */
+        acao?: string;
         rotulo?: string;
         /** Nome do arquivo baixado; o padrão é `<entidade>s.csv`. */
         arquivo?: string;
@@ -14,11 +20,11 @@
 
     let ocupado = $state(false);
 
-    /** Baixa os cadastros da entidade no mesmo formato aceito pela importação. */
+    /** Baixa os registros no mesmo formato CSV usado pela exportação das etapas. */
     async function exportar(): Promise<void> {
         ocupado = true;
         const resposta = await operationApi<{ csv: string }>(
-            config.apiUrl, config.sesskey, 'exportar', { entidade },
+            config.apiUrl, config.sesskey, acao, entidade ? { entidade } : {},
         );
         ocupado = false;
         if (!resposta.ok) {
@@ -28,7 +34,7 @@
         const url = URL.createObjectURL(new Blob([resposta.csv], { type: 'text/csv;charset=utf-8' }));
         const link = document.createElement('a');
         link.href = url;
-        link.download = arquivo ?? `${entidade}s.csv`;
+        link.download = arquivo ?? (entidade ? `${entidade}s.csv` : 'exportacao.csv');
         link.click();
         URL.revokeObjectURL(url);
     }

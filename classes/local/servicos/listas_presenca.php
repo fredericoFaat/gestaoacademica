@@ -36,7 +36,7 @@ defined('MOODLE_INTERNAL') || die();
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class listas_presenca {
-    /** Modalidade gravada em `_enquete_tipo` e `_enquete`. */
+    /** Modalidade gravada em `_fluxo_tipo` e `_enquete`. */
     public const MODALIDADE = 'lista_presenca';
 
     /** Prefixos dos códigos automáticos. */
@@ -66,155 +66,89 @@ class listas_presenca {
     /**
      * Próximo código da etapa.
      *
-     * @param string $campo tipo, motivo ou lista
+     * A lista de presença não tem tipo próprio: o tipo é um tipo de fluxo e a
+     * etapa Tipo saiu da tela, então só motivo e lista têm código automático.
+     *
+     * @param string $campo motivo ou lista
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
         return match ($campo) {
-            self::MOTIVO => comum::proximo_codigo(self::TABELA_MOTIVO, self::PREFIXO_MOTIVO),
             self::LISTA => comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_LISTA),
-            default => comum::proximo_codigo(enquetes::TABELA_TIPO, self::PREFIXO_TIPO),
+            default => comum::proximo_codigo(self::TABELA_MOTIVO, self::PREFIXO_MOTIVO),
         };
     }
 
     /**
      * Lista tudo o que as telas de gestão precisam.
      *
+     * `tipos` são os **tipos de fluxo** que a etapa Lista oferece no dropdown,
+     * junto do tempo limite configurado na etapa Motivo.
+     *
      * @return array
      */
     public static function listar(): array {
-        global $DB;
-        $tipos = self::listar_tipos();
-        $motivos = self::listar_motivos();
-        $listas = self::listar_listas();
-        return ['tipos' => $tipos, 'motivos' => $motivos, 'listas' => $listas];
-    }
-
-    /**
-     * Tipos de lista de presença, com a fila e o tempo limite.
-     *
-     * @return array
-     */
-    public static function listar_tipos(): array {
-        global $DB;
-        $tempos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'tipoid, tempolimite');
-        $saida = [];
-        foreach (enquetes::listar_tipos(self::MODALIDADE) as $tipo) {
-            $saida[] = self::formatar_tipo($tipo, $tempos);
-        }
-        return $saida;
-    }
-
-    /**
-     * Detalhe do tipo.
-     *
-     * @param int $id
-     * @return array
-     */
-    public static function detalhar_tipo(int $id): array {
-        global $DB;
-        $tipo = $DB->get_record(enquetes::TABELA_TIPO, ['id' => $id, 'modalidade' => self::MODALIDADE], '*', MUST_EXIST);
-        $tempo = (int) $DB->get_field(self::TABELA_TIPO, 'tempolimite', ['tipoid' => $id]);
-        return self::formatar_tipo($tipo, [$id => $tempo]);
-    }
-
-    /**
-     * Converte o tipo no formato da API.
-     *
-     * @param \stdClass $tipo
-     * @param array $tempos tipoid => minutos
-     * @return array
-     */
-    private static function formatar_tipo(\stdClass $tipo, array $tempos): array {
         return [
-            'id' => (int) $tipo->id,
-            'entidade' => self::TIPO,
-            'name' => (string) $tipo->name,
-            'code' => (string) $tipo->code,
-            'description' => (string) ($tipo->description ?? ''),
-            'tempolimite' => (int) ($tempos[(int) $tipo->id] ?? 0),
-            'tarefas' => tarefas::listar_tarefas((int) $tipo->id),
-            'timecreated' => (int) $tipo->timecreated,
-            'timemodified' => (int) $tipo->timemodified,
+            'tipos' => informes::listar_tipos(),
+            'motivos' => self::listar_motivos(),
+            'listas' => self::listar_listas(),
+            'tempolimite' => self::tempo_limite(),
         ];
     }
 
     /**
-     * Salva o tipo e o tempo limite.
+     * Tipo de fluxo de uma lista (nome e código), para as telas de leitura.
      *
-     * O tipo (TLPR) fica em `_enquete_tipo`, como os demais tipos do fluxo, e o
-     * tempo limite numa tabela satélite por `tipoid`. As duas gravações vão na
-     * mesma transação externa: `enquetes::salvar_tipo()` abre uma transação
-     * delegada aninhada, que só efetiva o commit no nível mais externo — sem
-     * isso, uma falha na satélite deixava o tipo gravado sem o tempo limite.
-     *
-     * @param array $dados name, code, description, tempolimite, tarefas, id
-     * @param int $userid
-     * @return int
+     * @param int $id
+     * @return array
      */
-    public static function salvar_tipo(array $dados, int $userid): int {
+    public static function detalhar_fluxo(int $id): array {
         global $DB;
-        $tempolimite = (int) ($dados['tempolimite'] ?? 0);
-        if ($tempolimite <= 0 || $tempolimite > self::TEMPO_MAXIMO) {
-            throw new \moodle_exception('erro_lista_presenca_tempo', 'local_gestaoacademica');
-        }
-        if (trim((string) ($dados['code'] ?? '')) === '') {
-            $dados['code'] = self::proximo_codigo(self::TIPO);
-        }
-
-        $transacao = $DB->start_delegated_transaction();
-        try {
-            $id = enquetes::salvar_tipo($dados, $userid, self::MODALIDADE);
-            $agora = time();
-            $atual = $DB->get_record(self::TABELA_TIPO, ['tipoid' => $id]);
-            $registro = (object) [
-                'tipoid' => $id,
-                'tempolimite' => $tempolimite,
-                'timemodified' => $agora,
-                'usermodified' => $userid,
-            ];
-            if ($atual) {
-                $registro->id = (int) $atual->id;
-                $DB->update_record(self::TABELA_TIPO, $registro);
-            } else {
-                $registro->timecreated = $agora;
-                $DB->insert_record(self::TABELA_TIPO, $registro);
-            }
-            $transacao->allow_commit();
-        } catch (\Throwable $e) {
-            $transacao->rollback($e);
-            throw $e;
-        }
-        return $id;
+        $registro = $DB->get_record(enquetes::TABELA_TIPO, ['id' => $id], 'id, name, code', MUST_EXIST);
+        return ['id' => (int) $registro->id, 'name' => (string) $registro->name, 'code' => (string) $registro->code];
     }
 
     /**
-     * Exclui um tipo ainda não usado por lista.
+     * Tempo limite (minutos) para escolher os eventos de uma lista.
      *
-     * A satélite e o tipo saem na mesma transação externa, pela mesma razão de
-     * `salvar_tipo()`: `enquetes::excluir()` abre transação delegada aninhada e
-     * só o commit externo efetiva as duas exclusões.
+     * O tempo limite era do tipo de lista de presença. Com a etapa Tipo fora do
+     * fluxo, ele passou para a etapa **Motivo de ausência** e fica numa linha
+     * única da tabela satélite (`tipoid = 0`), que antes guardava o tempo por
+     * tipo. A lista copia o valor como snapshot na gravação.
      *
-     * @param int $id
+     * @return int minutos; 0 quando ainda não configurado
      */
-    public static function excluir_tipo(int $id): void {
+    public static function tempo_limite(): int {
         global $DB;
-        if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $id]) !== self::MODALIDADE) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['tipoid' => $id, 'modalidade' => self::MODALIDADE])) {
-            throw new \moodle_exception('erro_tipo_lista_presenca_em_uso', 'local_gestaoacademica');
-        }
+        return (int) $DB->get_field(self::TABELA_TIPO, 'tempolimite', ['tipoid' => 0]);
+    }
 
-        $transacao = $DB->start_delegated_transaction();
-        try {
-            $DB->delete_records(self::TABELA_TIPO, ['tipoid' => $id]);
-            enquetes::excluir('tipo', $id);
-            $transacao->allow_commit();
-        } catch (\Throwable $e) {
-            $transacao->rollback($e);
-            throw $e;
+    /**
+     * Grava o tempo limite da lista de presença (etapa Motivo de ausência).
+     *
+     * @param int $minutos
+     * @param int $userid
+     */
+    public static function salvar_tempo_limite(int $minutos, int $userid): void {
+        global $DB;
+        if ($minutos <= 0 || $minutos > self::TEMPO_MAXIMO) {
+            throw new \moodle_exception('erro_lista_presenca_tempo', 'local_gestaoacademica');
         }
+        $agora = time();
+        $atual = $DB->get_record(self::TABELA_TIPO, ['tipoid' => 0]);
+        $registro = (object) [
+            'tipoid' => 0,
+            'tempolimite' => $minutos,
+            'timemodified' => $agora,
+            'usermodified' => $userid,
+        ];
+        if ($atual) {
+            $registro->id = (int) $atual->id;
+            $DB->update_record(self::TABELA_TIPO, $registro);
+            return;
+        }
+        $registro->timecreated = $agora;
+        $DB->insert_record(self::TABELA_TIPO, $registro);
     }
 
     /**
@@ -256,6 +190,8 @@ class listas_presenca {
             'sigla' => (string) $registro->sigla,
             'code' => (string) $registro->code,
             'description' => (string) ($registro->description ?? ''),
+            // Legenda que originou o motivo: 0 = cadastro manual (anterior a esta etapa).
+            'legendaid' => (int) ($registro->legendaid ?? 0),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
@@ -321,6 +257,81 @@ class listas_presenca {
     }
 
     /**
+     * Cria um motivo para cada legenda escolhida do tipo de legenda.
+     *
+     * A etapa Motivo de ausência não digita nome, sigla e código: o usuário
+     * escolhe o **tipo de legenda** e marca as legendas dele. Cada legenda vira
+     * um motivo, copiando nome, sigla e código da legenda, e a coluna `legendaid`
+     * guarda a origem — assim reimportar o mesmo tipo de legenda não duplica o
+     * motivo, e um motivo já criado continua valendo nas presenças antigas.
+     *
+     * @param int $tipolegendaid tipo de legenda escolhido (para a conferência)
+     * @param mixed $legendaids ids das legendas marcadas
+     * @param int $userid
+     * @return int quantos motivos foram criados
+     */
+    public static function sincronizar_motivos(int $tipolegendaid, $legendaids, int $userid): int {
+        global $DB;
+        if ($tipolegendaid <= 0) {
+            throw new \moodle_exception('erro_motivo_tipo_legenda_obrigatorio', 'local_gestaoacademica');
+        }
+        comum::validar_ids([$tipolegendaid], legendas::TABELA_TIPO, 'erro_motivo_tipo_legenda_invalido');
+        $ids = comum::ids_array($legendaids);
+        if (!$ids) {
+            throw new \moodle_exception('erro_motivo_sem_legenda', 'local_gestaoacademica');
+        }
+        // Só legendas do tipo escolhido entram: id de outro tipo é recusado.
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'leg');
+        $params['tipoid'] = $tipolegendaid;
+        $legendas = $DB->get_records_select(legendas::TABELA_LEGENDA, "id $insql AND tipoid = :tipoid",
+            $params, 'name ASC, id ASC');
+        if (count($legendas) !== count($ids)) {
+            throw new \moodle_exception('erro_motivo_legenda_invalida', 'local_gestaoacademica');
+        }
+        // `get_in_or_equal` com o quarto argumento `false` gera **NOT IN**: a
+        // checagem de motivo já criado precisa do IN (padrão), senão cada
+        // gravação duplica os motivos das legendas marcadas.
+        $existentes = $DB->get_fieldset_select(self::TABELA_MOTIVO, 'legendaid',
+            'legendaid ' . $DB->get_in_or_equal($ids, SQL_PARAMS_QM)[0], $ids);
+        $existentes = array_map('intval', $existentes);
+
+        $agora = time();
+        $criados = 0;
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            foreach ($legendas as $legenda) {
+                if (in_array((int) $legenda->id, $existentes, true)) {
+                    continue;
+                }
+                $codigo = (string) $legenda->code;
+                // O código do motivo é único na tabela: se a legenda já tiver sido
+                // copiada com outro código (motivo manual anterior), o novo recebe
+                // o próximo MTLP em vez de estourar a gravação.
+                if ($DB->record_exists(self::TABELA_MOTIVO, ['code' => $codigo])) {
+                    $codigo = self::proximo_codigo(self::MOTIVO);
+                }
+                comum::garantir_codigo_unico(self::TABELA_MOTIVO, $codigo);
+                $DB->insert_record(self::TABELA_MOTIVO, (object) [
+                    'name' => \core_text::substr((string) $legenda->name, 0, 255),
+                    'sigla' => \core_text::substr((string) ($legenda->sigla ?? ''), 0, 32),
+                    'code' => \core_text::substr($codigo, 0, 32),
+                    'description' => (string) ($legenda->description ?? ''),
+                    'legendaid' => (int) $legenda->id,
+                    'timecreated' => $agora,
+                    'timemodified' => $agora,
+                    'usermodified' => $userid,
+                ]);
+                $criados++;
+            }
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
+        return $criados;
+    }
+
+    /**
      * Listas já encaminhadas.
      *
      * @return array
@@ -335,10 +346,15 @@ class listas_presenca {
         $ids = array_map(static fn($registro): int => (int) $registro->id, $registros);
         $listas = [];
         foreach ($DB->get_records_list(self::TABELA_LISTA, 'enqueteid', $ids, '', '*') as $lista) {
+            // O diário de instrução usa a mesma tabela, mas é listado no atalho dele.
+            if (!empty($lista->diario)) {
+                continue;
+            }
             $listas[(int) $lista->enqueteid] = $lista;
         }
         $projetos = $DB->get_records_menu('local_gestaoacademica_projeto_pedagogico', null, '', 'id, name');
         $cursos = $DB->get_records_menu('course', null, '', 'id, fullname');
+        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, name');
         $contagens = [];
         foreach ($DB->get_records_list(self::TABELA_ALUNO, 'listaid', array_keys($listas), '', 'id, listaid') as $aluno) {
             $contagens[(int) $aluno->listaid] = ($contagens[(int) $aluno->listaid] ?? 0) + 1;
@@ -347,7 +363,10 @@ class listas_presenca {
         $saida = [];
         foreach ($registros as $registro) {
             $id = (int) $registro->id;
-            $lista = $listas[$id] ?? null;
+            if (!isset($listas[$id])) {
+                continue;
+            }
+            $lista = $listas[$id];
             $saida[] = [
                 'id' => $id,
                 'enqueteid' => $id,
@@ -356,6 +375,7 @@ class listas_presenca {
                 'code' => (string) $registro->code,
                 'description' => (string) ($registro->description ?? ''),
                 'tipoid' => (int) $registro->tipoid,
+                'tiponome' => (string) ($tipos[(int) $registro->tipoid] ?? ''),
                 'projetoid' => (int) ($lista->projetoid ?? 0),
                 'projetonome' => (string) ($projetos[(int) ($lista->projetoid ?? 0)] ?? ''),
                 'cursoid' => (int) ($lista->cursoid ?? 0),
@@ -387,7 +407,7 @@ class listas_presenca {
         $projeto = $DB->get_record('local_gestaoacademica_projeto_pedagogico',
             ['id' => (int) $lista->projetoid], 'id, name, code');
         $curso = $DB->get_record('course', ['id' => (int) $lista->cursoid], 'id, fullname, shortname');
-        $tipo = self::detalhar_tipo((int) $lista->tipoid);
+        $tipo = self::detalhar_fluxo((int) $lista->tipoid);
         $motivos = self::mapa_motivos();
         $alunos = [];
         foreach ($DB->get_records(self::TABELA_ALUNO, ['listaid' => (int) $lista->id], 'id ASC') as $aluno) {
@@ -702,22 +722,29 @@ class listas_presenca {
     /**
      * Salva a lista, as presenças, os eventos e encaminha o fluxo.
      *
-     * @param array $dados name, code, description, tipoid, projetoid, responsavelid,
+     * A lista de presença **não tem nome**: o código (`LTPR` + 4 números) é o
+     * rótulo do registro. Como `_enquete.name` é NOT NULL e compartilhada com a
+     * enquete, o informe e a publicação, a lista grava o próprio código nela.
+     *
+     * @param array $dados description, tipoid, projetoid, responsavelid,
      *                     observacoes, eventos (ids), alunos ({userid, presenca})
      * @param int $userid docente que está criando
      * @return int id do registro em `_enquete`
      */
     public static function salvar_lista(array $dados, int $userid): int {
         global $DB;
+        // O tipo da lista é um **tipo de fluxo** (o mesmo dos informes): a etapa
+        // Tipo de lista de presença saiu e a fila vem dele.
         $tipoid = (int) ($dados['tipoid'] ?? 0);
-        $tipo = self::detalhar_tipo($tipoid);
-        $tempolimite = (int) $tipo['tempolimite'];
+        if ($tipoid <= 0) {
+            throw new \moodle_exception('erro_lista_presenca_tipo_obrigatorio', 'local_gestaoacademica');
+        }
+        comum::validar_ids([$tipoid], enquetes::TABELA_TIPO, 'erro_lista_presenca_tipo_invalido');
+        // O tempo limite é configurado na etapa Motivo de ausência e a lista grava
+        // o snapshot dele na gravação.
+        $tempolimite = self::tempo_limite();
         if ($tempolimite <= 0) {
             throw new \moodle_exception('erro_lista_presenca_tempo', 'local_gestaoacademica');
-        }
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
         }
         $eventoids = comum::ids_array($dados['eventos'] ?? []);
         if (!$eventoids) {
@@ -795,9 +822,13 @@ class listas_presenca {
         $agora = time();
         $transacao = $DB->start_delegated_transaction();
         try {
+            // Nome e código são o mesmo valor: o código é o rótulo da lista
+            // (a lista não tem campo Nome) e `code` não pode se repetir.
+            $codigo = self::proximo_codigo(self::LISTA);
+            comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
             $enquete = (object) [
-                'name' => \core_text::substr($nome, 0, 255),
-                'code' => self::proximo_codigo(self::LISTA),
+                'name' => $codigo,
+                'code' => $codigo,
                 'tipoid' => $tipoid,
                 'modeloid' => 0,
                 'description' => (string) ($dados['description'] ?? ''),
@@ -812,7 +843,6 @@ class listas_presenca {
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ];
-            comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $enquete->code);
             $enqueteid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, $enquete);
 
             $listaid = (int) $DB->insert_record(self::TABELA_LISTA, (object) [

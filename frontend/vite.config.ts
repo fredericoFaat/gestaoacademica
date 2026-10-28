@@ -7,17 +7,14 @@ import { fileURLToPath, URL } from 'node:url';
 // exportação do init (AGENTS.md §2 e §21).
 const entries: Record<string, string> = {
     caixas: 'src/caixas/main.ts',
-    gestaoservicos: 'src/gestaoservicos/main.ts',
-    gestaopedagogica: 'src/gestaopedagogica/main.ts',
-    arquivo: 'src/arquivo/main.ts',
+    gestao: 'src/gestao/main.ts',
     relatorios: 'src/relatorios/main.ts',
-    analises: 'src/analises/main.ts',
 };
 
 export default defineConfig(({ mode }) => {
     // O svelte-check carrega esta config sem --mode (modo 'development'): usa uma
     // entrada qualquer só para a análise de tipos; o build sempre passa --mode.
-    const modoValido = mode in entries ? mode : 'gestaoservicos';
+    const modoValido = mode in entries ? mode : 'gestao';
     const entry = entries[modoValido];
     if (!entry) {
         throw new Error(`Modo desconhecido: ${mode}. Use um de: ${Object.keys(entries).join(', ')}`);

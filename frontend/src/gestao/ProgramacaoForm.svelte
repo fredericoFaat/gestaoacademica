@@ -64,11 +64,16 @@
         }
     }
 
+    /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
+    let geracaoCodigo = 0;
+
     /** Busca o próximo código do tipo, agenda ou modelo, sempre gerado no servidor. */
     async function atualizarCodigo(): Promise<void> {
+        const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(
             config.apiUrl, config.sesskey, 'programacao_proximo_codigo', { campo: entidade },
         );
+        if (minha !== geracaoCodigo) return;
         if (r.ok) {
             codigo = r.codigo;
         } else {
@@ -286,11 +291,6 @@
 {/if}
 
 <style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
     .gs-eventos-modelo {
         display: grid;
         gap: 0.5rem;
@@ -319,12 +319,5 @@
         padding: 0.6rem;
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
     }
 </style>

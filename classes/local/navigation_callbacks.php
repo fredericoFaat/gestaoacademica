@@ -29,16 +29,15 @@ class navigation_callbacks {
     /**
      * Adiciona o item "Gestão acadêmica" ao menu principal.
      *
-     * Quem não tem a capability view vê só a Caixa, que é de qualquer usuário logado.
-     * As seções Análise e Arquivo também aparecem para quem é responsável pela
-     * tarefa correspondente em qualquer tipo.
+     * Quem não tem a capability view vê a Caixa, que é de qualquer usuário
+     * logado, e o Relatório quando é responsável por uma tarefa de análise ou de
+     * arquivamento em qualquer tipo — as duas telas moram lá.
      *
      * @param primary_extend $hook
      */
     public static function add_to_primary_navigation(primary_extend $hook): void {
         $podever = capabilities::can_view();
-        $podeanalisar = capabilities::can_analyse();
-        $podearquivar = capabilities::can_archive();
+        $podetarefa = capabilities::can_analyse() || capabilities::can_archive();
 
         $root = $hook->get_primaryview()->add(
             get_string('pluginname', 'local_gestaoacademica'),
@@ -50,8 +49,8 @@ class navigation_callbacks {
 
         foreach (menu::sections() as $section) {
             $liberada = $section === menu::SECTION_CAIXAS
-                || ($section === menu::SECTION_ANALISES && $podeanalisar)
-                || ($section === menu::SECTION_ARQUIVO && $podearquivar);
+                || $section === menu::SECTION_GESTAO
+                || ($section === menu::SECTION_RELATORIOS && $podetarefa);
             if (!$podever && !$liberada) {
                 continue;
             }

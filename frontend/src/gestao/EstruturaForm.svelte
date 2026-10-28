@@ -20,25 +20,27 @@
         aoCancelar?: () => void;
     } = $props();
 
-    // Setor, cargo e ação têm a mesma forma: nome, código, sigla e descrição
-    // (AGENTS.md §16). O vínculo saiu da tela e deu lugar à ação.
-    type Item = Passo;
-    // Passo ativo: Setor, Cargo ou Ação. As etapas e a navegação ficam no App.
-    export type Passo = 'setor' | 'cargo' | 'acao';
+    // Setor, ocupação e ação têm a mesma forma: nome, código, sigla e descrição
+    // (AGENTS.md §16). O perfil ocupacional e o contexto de emprego têm telas
+    // próprias, mas continuam sendo passos do mesmo fluxo.
+    type Item = 'setor' | 'ocupacao' | 'acao';
+    // Passo ativo da estrutura. As etapas e a navegação ficam no App.
+    export type Passo = Item | 'perfil_ocupacional' | 'contexto';
 
-    let item = $derived<Item>(passo);
-    const prefixo: Record<Item, string> = { setor: 'STOR', cargo: 'CRGO', acao: 'ACAO' };
-    const rotulo: Record<Item, string> = { setor: 'Setor', cargo: 'Cargo', acao: 'Ação' };
+    // Este formulário só é montado nos passos com a forma simples.
+    let item = $derived<Item>(passo as Item);
+    const prefixo: Record<Item, string> = { setor: 'STOR', ocupacao: 'OCUP', acao: 'ACAO' };
+    const rotulo: Record<Item, string> = { setor: 'Setor', ocupacao: 'Ocupação', acao: 'Ação' };
     // Ação é feminino: a mensagem é escrita por item para não sair "Ação salvo".
     const mensagemSalvo: Record<Item, string> = {
         setor: 'Setor salvo.',
-        cargo: 'Cargo salvo.',
+        ocupacao: 'Ocupação salva.',
         acao: 'Ação salva.',
     };
 
     let nome = $state('');
     let codigo = $state('');
-    // Sigla opcional do setor, cargo ou ação, com até 8 caracteres.
+    // Sigla opcional do setor, ocupação ou ação, com até 8 caracteres.
     let sigla = $state('');
     let descricao = $state('');
     let erro = $state('');
@@ -47,7 +49,7 @@
     let confirmacaoItem = $state(false);
 
     // A ação é o único item com código editável: nasce automático (ACAO + 4
-    // números), mas o cadastro pode trocá-lo depois. Setor e cargo continuam
+    // números), mas o cadastro pode trocá-lo depois. Setor e ocupação continuam
     // com o código automático somente leitura.
     let codigoEditavel = $derived(item === 'acao');
 
@@ -207,10 +209,6 @@
     .gs-form {
         display: grid;
         gap: 1rem;
-    }
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
     }
     .gs-rodape {
         display: flex;

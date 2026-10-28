@@ -1,7 +1,7 @@
 <script lang="ts">
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import type {
         AnaliseArquivo,
         PendenciaArquivo,
@@ -261,6 +261,7 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Conteúdo de aprendizagem</th>
+                                    <th scope="col">Te/Pr</th>
                                     <th scope="col">Tipo de conteúdo</th>
                                     <th scope="col">Competência</th>
                                     <th scope="col">Situação</th>
@@ -270,6 +271,17 @@
                                 {#each ementa.conteudos as conteudo (conteudo.texto)}
                                     <tr>
                                         <td>{conteudo.texto}</td>
+                                        <td>
+                                            {#if conteudo.teoria && conteudo.pratica}
+                                                Te/Pr
+                                            {:else if conteudo.teoria}
+                                                Te
+                                            {:else if conteudo.pratica}
+                                                Pr
+                                            {:else}
+                                                <span class="sys-badge sys-badge-error">sem Te/Pr</span>
+                                            {/if}
+                                        </td>
                                         <td>
                                             {#if conteudo.tiponome}
                                                 {conteudo.tiponome}

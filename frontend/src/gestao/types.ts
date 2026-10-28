@@ -2,19 +2,61 @@ export type TipoCadastro = 'grupo' | 'turma' | 'subturma';
 
 /**
  * Entidades com arquivo de exemplo, exportação e upload em massa (uma por etapa
- * do drawer). As quatro últimas são as etapas do currículo, na gestão curricular.
+ * do drawer). As cinco de `tipo_uc` a `elemento` são as etapas de unidade
+ * curricular e as de `curriculo` a `curso_vinculo`, as do currículo, dos cursos
+ * e da lista de presença, na gestão curricular.
  */
 export type EntidadeCsv =
     | TipoCadastro
-    | 'tipo' | 'modelo' | 'enquete' | 'cargo' | 'setor' | 'acao' | 'vinculo'
+    | 'tipo' | 'modelo' | 'enquete' | 'ocupacao' | 'setor' | 'acao' | 'vinculo'
     | 'tipo_uc' | 'unidade' | 'ementa' | 'tipo_conteudo' | 'elemento'
-    | 'informe_tipo' | 'informe'
-    | 'quadro' | 'especialidade'
+    | 'fluxo_tipo' | 'informe_modelo' | 'informe'
+    | 'quadro' | 'especialidade' | 'certificacao'
     | 'competencia_tipo' | 'competencia' | 'perfil'
     | 'funcao_cognitiva_tipo' | 'funcao_cognitiva'
-    | 'funcao' | 'contexto'
+    | 'perfil_ocupacional' | 'contexto'
     | 'agenda_tipo' | 'agenda' | 'horario_modelo' | 'programacao'
-    | 'publicacao_tipo' | 'publicacao_modelo' | 'publicacao';
+    | 'publicacao_modelo' | 'publicacao'
+    | 'curriculo_modulo_tipo' | 'curriculo_periodo_tipo' | 'curriculo' | 'curriculo_vinculo'
+    | 'curriculo_prerequisito' | 'curriculo_avaliacao_tipo' | 'curriculo_avaliacao'
+    | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
+    | 'lista_presenca_tipo' | 'lista_presenca_motivo' | 'lista_presenca';
+
+/**
+ * Curso do Moodle vinculado à unidade curricular (dropdown da neuroaprendizagem
+ * e demais telas que escolhem o curso vinculado).
+ */
+export interface CursoMoodleNeuro {
+    id: number;
+    fullname: string;
+    shortname: string;
+}
+
+/** Atividade escolhida (quiz ou lesson) com o nome resolvido pelo backend. */
+export interface AtividadeNeuro {
+    id: number;
+    nome: string;
+}
+
+/**
+ * Atividades para a neuroaprendizagem: a unidade curricular, o curso do Moodle
+ * vinculado a ela e os quizzes/lessons escolhidos (§16).
+ */
+export interface RegistroNeuroAtividade {
+    id: number;
+    unidadecurricularid: number;
+    unidadenome: string;
+    unidadecodigo: string;
+    courseid: number;
+    cursonome: string;
+    cursoshortname: string;
+    quizids: number[];
+    lessonids: number[];
+    quizzes: AtividadeNeuro[];
+    lessons: AtividadeNeuro[];
+    timecreated: number;
+    timemodified: number;
+}
 
 export interface Usuario {
     id: number;
@@ -31,6 +73,11 @@ export interface Coorte {
 export interface Opcao {
     id: number;
     nome: string;
+}
+
+/** Subturma com os usuários do snapshot, usada nos destinatários da enquete. */
+export interface SubturmaOpcao extends Opcao {
+    userids: number[];
 }
 
 export interface Registro {
@@ -61,14 +108,15 @@ export interface DetalheCoorte {
     usuarios: { id: number; nome: string; email: string }[];
 }
 
-export type EntidadeEstrutura = 'setor' | 'cargo' | 'acao';
+export type EntidadeEstrutura =
+    | 'setor' | 'ocupacao' | 'acao' | 'perfil_ocupacional' | 'contexto';
 
-/** Setor, cargo ou ação da estrutura organizacional. */
+/** Setor, ocupação ou ação da estrutura organizacional. */
 export interface ItemEstrutura {
     id: number;
     name: string;
     code: string;
-    /** Sigla do setor, cargo ou ação, opcional e com até 8 caracteres. */
+    /** Sigla do setor, ocupação ou ação, opcional e com até 8 caracteres. */
     sigla?: string;
     description: string;
     timecreated?: number;
@@ -88,10 +136,15 @@ export interface DetalheEstrutura {
     description?: string;
     usuario?: string;
     email?: string;
-    cargoids?: number[];
+    ocupacaoids?: number[];
     setorids?: number[];
-    cargos?: string[];
+    ocupacoes?: string[];
     setores?: string[];
+    /** Perfil ocupacional: a ocupação do perfil. */
+    ocupacaoid?: number;
+    ocupacaonome?: string;
+    competencias?: string[];
+    certificacoes?: string[];
     timecreated?: number;
     timemodified?: number;
 }
@@ -109,11 +162,89 @@ export interface Auditoria {
     usuario: string;
 }
 
-/** Entidades do fluxo de enquetes (etapas Tipo, Modelo e Enquete). */
-export type EntidadeEnquete = 'tipo' | 'modelo' | 'enquete';
+/**
+ * Entidades do fluxo de enquetes (etapas Modelo e Enquete).
+ *
+ * A enquete não tem tipo próprio: o modelo escolhe um **tipo de fluxo** e a
+ * etapa Tipo de enquete foi removida.
+ */
+export type EntidadeEnquete = 'modelo' | 'enquete';
 
-/** Entidades do fluxo de informes (etapas Tipo de informe e Informe). */
-export type EntidadeInforme = 'tipo' | 'informe';
+/** Entidades do fluxo de informes (etapas Tipo de fluxo e Informe). */
+export type EntidadeInforme = 'tipo' | 'modelo' | 'informe';
+
+/** Item de um modelo de check-list do informe (cadastro reutilizável). */
+export interface ItemChecklistModelo {
+    ordem: number;
+    texto: string;
+}
+
+/** Item da check-list gravada no informe (snapshot do modelo). */
+export interface ItemChecklistInforme {
+    ordem: number;
+    texto: string;
+    cumprido: boolean;
+}
+
+/** Etapas do cadastro de legendas: o tipo de legenda (TLEQ) e a legenda (LEGD). */
+export type EntidadeLegenda = 'tipo' | 'legenda';
+
+/** Tipo de legenda ou legenda cadastrada. */
+export interface RegistroLegenda {
+    id: number;
+    entidade: EntidadeLegenda;
+    name: string;
+    code: string;
+    sigla: string;
+    description: string;
+    /** Legenda: tipo de legenda a que pertence. */
+    tipoid?: number;
+    tiponome?: string;
+    timecreated?: number;
+    timemodified?: number;
+}
+
+/** Área de texto de um modelo de informe (nome do campo do formulário). */
+export interface AreaModeloInforme {
+    ordem: number;
+    nome: string;
+}
+
+/**
+ * Modelo de informe (MINF + 4 dígitos): o tipo de fluxo e as áreas de texto do
+ * formulário.
+ */
+export interface ModeloInforme {
+    id: number;
+    name: string;
+    sigla: string;
+    code: string;
+    areas: AreaModeloInforme[];
+    /** Tipo de fluxo do modelo: define a fila de tarefas do informe. */
+    tipoid?: number;
+    tiponome?: string;
+    timecreated?: number;
+    timemodified?: number;
+}
+
+/** Área do modelo já preenchida no informe (snapshot gravado). */
+export interface CampoInforme {
+    ordem: number;
+    nome: string;
+    valor: string;
+}
+
+/** Modelo de check-list do informe (MCLS + 4 dígitos). */
+export interface ModeloChecklistInforme {
+    id: number;
+    entidade: 'modelo';
+    name: string;
+    code: string;
+    description: string;
+    itens: ItemChecklistModelo[];
+    timecreated?: number;
+    timemodified?: number;
+}
 
 /** Etapas do fluxo de competências, perfis e funções cognitivas. */
 export type EntidadeCompetencia =
@@ -208,25 +339,28 @@ export interface DetalheCompetencia {
     timemodified?: number;
 }
 
-/** Etapas do fluxo de funções e contextos. */
-export type EntidadeFuncao = 'funcao' | 'contexto';
-
-/** Função operacional (FOOP + 4 dígitos), com as especialidades escolhidas. */
-export interface FuncaoOperacional {
+/** Perfil ocupacional (POCU + 4 dígitos): a ocupação com as competências e as
+ * certificações esperadas. */
+export interface PerfilOcupacional {
     id: number;
-    entidade: 'funcao';
+    entidade: 'perfil_ocupacional';
     name: string;
     code: string;
-    /** Sigla da função operacional (até 8 caracteres), opcional. */
+    /** Sigla do perfil ocupacional (até 8 caracteres), opcional. */
     sigla: string;
     description: string;
-    especialidadeids: number[];
-    especialidades: string[];
+    ocupacaoid: number;
+    /** Nome da ocupação resolvido pelo backend. */
+    ocupacaonome: string;
+    competenciaids: number[];
+    competencias: string[];
+    certificacaoids: number[];
+    certificacoes: string[];
     timecreated: number;
     timemodified: number;
 }
 
-/** Contexto de emprego (CXEP + 4 dígitos), com as funções e as competências escolhidas. */
+/** Contexto de emprego (CXEP + 4 dígitos), com as ocupações e as competências escolhidas. */
 export interface ContextoEmprego {
     id: number;
     entidade: 'contexto';
@@ -235,37 +369,20 @@ export interface ContextoEmprego {
     /** Sigla do contexto de emprego (até 8 caracteres), opcional. */
     sigla: string;
     description: string;
-    funcaoids: number[];
-    funcoes: string[];
+    ocupacaoids: number[];
+    ocupacoes: string[];
     competenciaids: number[];
     competencias: string[];
     timecreated: number;
     timemodified: number;
 }
 
-/** Registro de qualquer uma das etapas de funções e contextos. */
-export type RegistroFuncao = FuncaoOperacional | ContextoEmprego;
-
-/** Resposta de funcao_detalhar para o drawer somente leitura. */
-export interface DetalheFuncao {
-    id: number;
-    entidade: EntidadeFuncao;
-    name: string;
-    code: string;
-    sigla?: string;
-    description?: string;
-    especialidadeids?: number[];
-    especialidades?: string[];
-    funcaoids?: number[];
-    funcoes?: string[];
-    competenciaids?: number[];
-    competencias?: string[];
-    timecreated?: number;
-    timemodified?: number;
-}
+/** Registro em edição no fluxo de estrutura: o formulário recebe o que a lista traz. */
+export type RegistroPerfilOcupacional = PerfilOcupacional;
+export type RegistroContexto = ContextoEmprego;
 
 /** Entidades do fluxo de especialidades (etapas Quadro e Especialidade). */
-export type EntidadeEspecialidade = 'quadro' | 'especialidade';
+export type EntidadeEspecialidade = 'quadro' | 'especialidade' | 'certificacao';
 
 /** Quadro de serviços acadêmicos: nome, código editável e descrição. */
 export interface ItemQuadro {
@@ -285,10 +402,19 @@ export interface ItemEspecialidade extends ItemQuadro {
     quadros: string[];
 }
 
+/**
+ * Certificação de serviços acadêmicos: nome, sigla, código e descrição.
+ *
+ * Os campos são os mesmos do quadro, por isso o mesmo formulário e a mesma
+ * linha de lista servem às duas etapas.
+ */
+export type ItemCertificacao = ItemQuadro;
+
 /** Registro em edição no fluxo de especialidades: o formulário recebe a entidade e o item completo. */
 export type RegistroEspecialidade =
     | { entidade: 'quadro'; item: ItemQuadro }
-    | { entidade: 'especialidade'; item: ItemEspecialidade };
+    | { entidade: 'especialidade'; item: ItemEspecialidade }
+    | { entidade: 'certificacao'; item: ItemCertificacao };
 
 /** Resposta de especialidade_detalhar para o drawer somente leitura. */
 export interface DetalheEspecialidade {
@@ -339,8 +465,8 @@ export interface EtapaEnquete {
 }
 
 /**
- * Detalhe de tipo, modelo ou enquete. Reúne os campos das três entidades porque
- * o mesmo drawer e o mesmo formulário servem às três etapas.
+ * Detalhe de modelo ou enquete. Reúne os campos das duas entidades porque o
+ * mesmo drawer e o mesmo formulário servem às duas etapas.
  */
 export interface DetalheEnquete {
     id: number;
@@ -348,24 +474,34 @@ export interface DetalheEnquete {
     name: string;
     code: string;
     description?: string;
-    /** Fila de tarefas do tipo, na ordem do fluxo. */
-    tarefas?: TarefaEnquete[];
-    /** Quantas enquetes já foram encaminhadas com este tipo. */
-    enquetes?: number;
     perguntas?: PerguntaModelo[];
+    /** Tipo de fluxo do modelo (define a fila da enquete) e o nome dele. */
     tipoid?: number;
+    tiponome?: string;
     modeloid?: number;
     tipo?: string;
     modelo?: string;
     groupids?: number[];
     grupos?: string[];
-    /** Destinatários da enquete (usuários dos grupos), com nome e e-mail. */
+    /** Subturmas escolhidas no encaminhamento e os nomes delas. */
+    subturmaids?: number[];
+    subturmas?: string[];
+    /** Lista final de destinatários (subturmas com remoções e adições). */
+    userids?: number[];
     usuarios?: { id: number; nome: string; email: string }[];
     datainicio?: number;
     datafim?: number;
     anonima?: number;
     timecreated?: number;
     timemodified?: number;
+    /** Informe: modelo escolhido e check-list do snapshot. */
+    informemodeloid?: number;
+    modelonome?: string;
+    checklist?: ItemChecklistInforme[];
+    /** Informe: modelo de áreas de texto e o snapshot preenchido. */
+    informemodelotextoid?: number;
+    modelotextonome?: string;
+    campos?: CampoInforme[];
     /** Snapshot do fluxo da enquete, na ordem das etapas (mapa do fluxo). */
     etapas?: EtapaEnquete[];
     /** Etapa pendente de menor ordem: a que está com a vez. */
@@ -387,6 +523,16 @@ export interface InformeResumo {
     description: string;
     tipoid: number;
     tipo: string;
+    /** Modelo de check-list escolhido no encaminhamento; 0 = informe sem check-list. */
+    informemodeloid: number;
+    modelonome: string;
+    /** Modelo de informe (áreas de texto) escolhido; 0 = informe sem áreas. */
+    informemodelotextoid?: number;
+    modelotextonome?: string;
+    /** Snapshot das áreas com o valor preenchido. */
+    campos?: CampoInforme[];
+    /** Snapshot dos itens do modelo, com o estado marcado em cada um. */
+    checklist: ItemChecklistInforme[];
     arquivado: boolean;
     timecreated: number;
     etapaatual: { ordem: number; tipo: 'analise' | 'arquivamento'; usuario: string } | null;
@@ -477,19 +623,6 @@ export interface ProgramacaoEvento {
     sortorder?: number;
 }
 
-/** Evento real do calendário do Moodle, exibido como referência na programação. */
-export interface EventoMoodleProgramacao {
-    id: number;
-    name: string;
-    description: string;
-    timestart: number;
-    duration: number;
-    courseid: number;
-    coursename: string;
-    eventtype: string;
-    groupid: number;
-}
-
 /** Dia de uma programação, com os eventos replicados ou criados no dia. */
 export interface ProgramacaoDia {
     id: number;
@@ -541,11 +674,16 @@ export interface DetalheProgramacao {
     timemodified?: number;
 }
 
-/** Etapas do fluxo de publicações: Tipo, Modelo e Publicação. */
-export type EntidadePublicacao = 'tipo' | 'modelo' | 'publicacao';
+/**
+ * Etapas do fluxo de publicações: Modelo e Publicação.
+ *
+ * A publicação não tem tipo próprio: o modelo escolhe um **tipo de fluxo** (o
+ * mesmo tipo dos informes) e é ele que define a fila de tarefas.
+ */
+export type EntidadePublicacao = 'modelo' | 'publicacao';
 
 /** Tipo de campo configurável no modelo de publicação. */
-export type TipoCampoPublicacao = 'acoes' | 'usuarios' | 'cargos' | 'unidades' | 'data';
+export type TipoCampoPublicacao = 'acoes' | 'usuarios' | 'ocupacoes' | 'unidades' | 'data';
 
 /** Slot tipado do template de publicação (token {{...}} e tipo). */
 export interface SlotPublicacao {
@@ -562,7 +700,12 @@ export interface CampoPublicacao {
     valor?: string;
 }
 
-/** Tipo de publicação (TPBL + 4 dígitos), com a fila de tarefas do fluxo. */
+/**
+ * Tipo de fluxo (TIFM + 4 dígitos), com a fila de tarefas.
+ *
+ * É o tipo escolhido pelo modelo de publicação; a etapa dele não existe no
+ * fluxo de publicações.
+ */
 export interface TipoPublicacao {
     id: number;
     entidade: 'tipo';
@@ -574,7 +717,7 @@ export interface TipoPublicacao {
     timemodified?: number;
 }
 
-/** Modelo de publicação (MPBL + 4 dígitos), sempre ligado a um tipo de publicação. */
+/** Modelo de publicação (MPBL + 4 dígitos), sempre ligado a um tipo de fluxo. */
 export interface ModeloPublicacao {
     id: number;
     entidade: 'modelo';
@@ -610,10 +753,14 @@ export interface Publicacao {
     /** Valores normalizados por token. */
     valores?: Record<string, unknown>;
     campos?: CampoPublicacao[];
+    /** Modelo de check-list escolhido e o snapshot dos itens (§11). */
+    informemodeloid?: number;
+    checklistmodelonome?: string;
+    checklist?: ItemChecklistInforme[];
 }
 
 /** Registro de qualquer uma das etapas do fluxo de publicações. */
-export type RegistroPublicacao = TipoPublicacao | ModeloPublicacao | Publicacao;
+export type RegistroPublicacao = ModeloPublicacao | Publicacao;
 
 /** Resposta de publicacao_detalhar para o drawer somente leitura. */
 export interface DetalhePublicacao {
@@ -622,10 +769,6 @@ export interface DetalhePublicacao {
     name: string;
     code?: string;
     description?: string;
-    /** Fila de tarefas do tipo, na ordem do fluxo. */
-    tarefas?: TarefaEnquete[];
-    /** Quantas publicações já foram encaminhadas com este tipo. */
-    publicacoes?: number;
     tipoid?: number;
     tiponome?: string;
     modeloid?: number;
@@ -639,29 +782,42 @@ export interface DetalhePublicacao {
     valores?: Record<string, unknown>;
     /** Slots formatados da publicação. */
     campos?: CampoPublicacao[];
+    /** Modelo de check-list escolhido e o snapshot dos itens (§11). */
+    informemodeloid?: number;
+    checklistmodelonome?: string;
+    checklist?: ItemChecklistInforme[];
     arquivado?: boolean;
     arquivadaem?: number;
     timecreated?: number;
     timemodified?: number;
 }
 
-/** Etapas do fluxo de listas de presença: tipo, motivo e lista. */
-export type EntidadeListaPresenca = 'tipo' | 'motivo' | 'lista';
+/**
+ * Etapas do fluxo de listas de presença: motivo e lista.
+ *
+ * A lista de presença não tem tipo próprio: o tipo é um **tipo de fluxo**,
+ * escolhido no formulário da lista, e a etapa Tipo saiu da tela.
+ */
+export type EntidadeListaPresenca = 'motivo' | 'lista';
 
-/** Tipo de lista de presença (TLPR), com tempo limite e fila de tarefas. */
-export interface TipoListaPresenca {
+/**
+ * Tipo de fluxo (TIFM), com a fila de tarefas.
+ *
+ * Usado pelos fluxos que não têm tipo próprio: a enquete (pelo modelo), a
+ * publicação (pelo modelo) e a lista de presença (no próprio formulário).
+ */
+export interface TipoFluxo {
     id: number;
     entidade: 'tipo';
     name: string;
     code: string;
-    description: string;
-    tempolimite: number;
+    description?: string;
     tarefas?: TarefaEnquete[];
     timecreated?: number;
     timemodified?: number;
 }
 
-/** Motivo de ausência (MTLP). */
+/** Motivo de ausência (MTLP), criado a partir de uma legenda (LEGD). */
 export interface MotivoListaPresenca {
     id: number;
     entidade: 'motivo';
@@ -669,6 +825,8 @@ export interface MotivoListaPresenca {
     sigla: string;
     code: string;
     description: string;
+    /** Legenda que originou o motivo; 0 = cadastro manual anterior a esta etapa. */
+    legendaid?: number;
     timecreated?: number;
     timemodified?: number;
 }
@@ -754,19 +912,69 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
     timemodified?: number;
 }
 
+/**
+ * Etapas do fluxo do diário de instrução: os fatos observados (as legendas do
+ * tipo de legenda escolhido) e o diário montado.
+ */
+export type EntidadeDiario = 'fato' | 'diario';
+
+/** Fato observado do diário, copiado da legenda escolhida. */
+export interface DiarioFato {
+    id: number;
+    /** Legenda que originou o fato. */
+    legendaid: number;
+    tipolegendaid: number;
+    name: string;
+    sigla: string;
+    code: string;
+}
+
+/** Estudante do diário, com a observação e os fatos observados dele. */
+export interface DiarioAluno {
+    userid: number;
+    nome: string;
+    email: string;
+    observacao: string;
+    /** Ids das legendas marcadas como fato observado do estudante. */
+    fatolegendaids: number[];
+}
+
+/** Diário de instrução encaminhado, como sai em Cadastrados. */
+export interface DiarioResumo {
+    id: number;
+    code: string;
+    name: string;
+    description: string;
+    tipoid: number;
+    tiponome: string;
+    cursoid: number;
+    cursonome: string;
+    estudantes: number;
+    arquivado: boolean;
+    timecreated: number;
+    etapaatual?: EtapaEnquete | null;
+}
+
+/** Diário completo para o detalhe somente leitura. */
+export interface DetalheDiario extends DiarioResumo {
+    arquivadaem: number;
+    fatos: DiarioFato[];
+    alunos: DiarioAluno[];
+    etapas?: EtapaEnquete[];
+    etapaatual?: EtapaEnquete | null;
+}
+
 /** Alvo do detalhe somente leitura, elevado ao App para sobreviver ao fechamento do drawer esquerdo. */
 export type DadosDetalhe = {
     tipo?: TipoCadastro;
     entidade?: EntidadeEstrutura;
     enquete?: EntidadeEnquete;
-    /** Tipo de informe: detalhe somente leitura da fila e do histórico. */
+    /** Tipo de fluxo: detalhe somente leitura da fila e do histórico. */
     informe?: EntidadeInforme;
     /** Quadro ou especialidade: detalhe somente leitura da descrição e dos quadros. */
     especialidade?: EntidadeEspecialidade;
     /** Tipo, competência ou perfil: detalhe somente leitura de competências e perfis. */
     competencia?: EntidadeCompetencia;
-    /** Função operacional ou contexto de emprego. */
-    funcao?: EntidadeFuncao;
     /** Tipo de agenda, agenda, modelo de horário ou programação. */
     programacao?: EntidadeProgramacao;
     /** Tipo, modelo ou publicação do fluxo de publicações. */

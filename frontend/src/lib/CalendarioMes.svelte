@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
-    import { DIAS_SEMANA, type Celula } from './calendario';
+    import { DIAS_SEMANA, chave, type Celula } from './calendario';
 
     /**
      * Grade do mês compartilhada pela programação e pela lista de presença.
@@ -36,6 +36,10 @@
         /** Marcas dentro do botão do dia; recebe a célula e se ela está marcada. */
         conteudo?: Snippet<[Celula, boolean]>;
     } = $props();
+
+    // Hoje é marcado na grade (contorno amarelo) e no nome acessível do dia: sem
+    // isso o usuário tinha de procurar a data no cabeçalho do mês para se orientar.
+    const hoje = chave(new Date());
 </script>
 
 <div class="gs-calendario-cabecalho">
@@ -69,8 +73,9 @@
                             {@const marcado = selecionado ? selecionado(celula.data) : false}
                             <button type="button" class="gs-dia"
                                 class:gs-dia-selecionado={marcado}
+                                class:gs-dia-hoje={celula.data === hoje}
                                 aria-pressed={selecionado ? marcado : undefined}
-                                aria-label={rotuloDia(celula)}
+                                aria-label={`${rotuloDia(celula)}${celula.data === hoje ? ', hoje' : ''}`}
                                 onclick={() => aoDia(celula.data)}>
                                 {celula.dia}
                                 {#if conteudo}
@@ -136,5 +141,11 @@
         border-color: var(--color-primary);
         color: var(--color-primary-content);
         font-weight: 600;
+    }
+    /* Dia atual: anel amarelo do kit, que continua visível quando o dia está marcado. */
+    .gs-dia-hoje {
+        border-color: var(--sys-acento);
+        box-shadow: inset 0 0 0 2px var(--sys-acento);
+        font-weight: 700;
     }
 </style>

@@ -1,8 +1,8 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
-    import { mesAnterior as mesAnteriorDe, chave, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
-    import { dataCurta, horaCurta, mesAno } from '../lib/datas';
+    import { mesAnterior as mesAnteriorDe, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
+    import { dataCurta, mesAno } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
@@ -10,7 +10,6 @@
     import type {
         Agenda,
         DetalheProgramacao,
-        EventoMoodleProgramacao,
         HorarioModelo,
         Opcao,
         ProgramacaoEvento,
@@ -53,12 +52,6 @@
     let referencia = $state<Date>(inicioDoMes(new Date()));
     let confirmar = $state(false);
 
-    // Eventos reais do Moodle no mês visível, apenas como referência de leitura.
-    let eventosMoodle = $state<EventoMoodleProgramacao[]>([]);
-    let carregandoMoodle = $state(false);
-    let erroMoodle = $state('');
-    let requisicaoMoodle = 0;
-
     // A programação da agenda escolhida: carregada para edição dos dias/eventos.
     let carregandoProgramacao = $state(false);
     let requisicaoProgramacao = 0;
@@ -76,16 +69,6 @@
     let celulas = $derived(montarCalendario(referencia));
     let rotuloMes = $derived(mesAno(referencia));
     let selecionados = $derived(dias.map((dia) => dia.data));
-    let eventosMoodlePorDia = $derived.by(() => {
-        const mapa = new Map<number, EventoMoodleProgramacao[]>();
-        for (const evento of eventosMoodle) {
-            const dia = chave(new Date(evento.timestart * 1000));
-            const lista = mapa.get(dia) ?? [];
-            lista.push(evento);
-            mapa.set(dia, lista);
-        }
-        return mapa;
-    });
 
     function mesAnterior(): void {
         referencia = mesAnteriorDe(referencia);
@@ -101,40 +84,10 @@
         return dia ? dia.eventos.length : (eventosGuardados.get(data) ?? []).length;
     }
 
-    /** Nome acessível do dia: data, eventos da programação e eventos do Moodle. */
+    /** Nome acessível do dia: data e eventos da programação. */
     function rotuloDiaProgramacao(celula: Celula): string {
         const total = totalEventosDoDia(celula.data);
-        const moodle = eventosMoodlePorDia.get(celula.data) ?? [];
-        return `${dataCurta(celula.data)}${total > 0 ? `, ${total} evento(s) da programação` : ''}${moodle.length > 0 ? `, ${moodle.length} evento(s) do Moodle` : ''}`;
-    }
-
-    /**
-     * Busca os eventos do Moodle do mês visível.
-     *
-     * O calendário da programação continua sendo o do plugin: os eventos do
-     * Moodle entram só como referência, para o usuário não marcar um dia sem
-     * ver o que já existe no calendário do site.
-     */
-    async function carregarEventosMoodle(): Promise<void> {
-        const inicio = chave(referencia);
-        const fim = chave(new Date(referencia.getFullYear(), referencia.getMonth() + 1, 0)) + 86399;
-        const requisicao = ++requisicaoMoodle;
-        carregandoMoodle = true;
-        erroMoodle = '';
-        const r = await operationApi<{ eventos: EventoMoodleProgramacao[] }>(
-            config.apiUrl, config.sesskey, 'programacao_eventos_moodle', { inicio, fim },
-        );
-        // Resposta atrasada de um mês já trocado não pode sobrescrever a grade.
-        if (requisicao !== requisicaoMoodle) {
-            return;
-        }
-        carregandoMoodle = false;
-        if (!r.ok) {
-            erroMoodle = r.error;
-            eventosMoodle = [];
-            return;
-        }
-        eventosMoodle = r.eventos;
+        return `${dataCurta(celula.data)}${total > 0 ? `, ${total} evento(s) da programação` : ''}`;
     }
 
     /**
@@ -188,12 +141,6 @@
             referencia = inicioDoMes(new Date(dias[0].data * 1000));
         }
     }
-
-    $effect(() => {
-        // O mês visível recarrega só os eventos de referência do Moodle.
-        referencia;
-        void carregarEventosMoodle();
-    });
 
     $effect(() => {
         // Trocar a agenda carrega a programação dela para o rascunho.
@@ -502,9 +449,6 @@
                 {#if totalEventos > 0}
                     <span class="gs-dia-eventos" class:gs-dia-eventos-ativo={marcado} aria-hidden="true">{totalEventos}</span>
                 {/if}
-                {#if (eventosMoodlePorDia.get(celula.data) ?? []).length > 0}
-                    <span class="gs-dia-moodle" aria-hidden="true">{(eventosMoodlePorDia.get(celula.data) ?? []).length}</span>
-                {/if}
             {/snippet}
 
             <CalendarioMes titulo="Dias da programação" rotulo={rotuloMes} {celulas} aoAnterior={mesAnterior}
@@ -514,15 +458,7 @@
             <p class="gs-calendario-legenda sys-muted">
                 Clique em um dia para selecioná-lo; use Detalhes para abrir os eventos e incluir novos.
                 <span class="gs-legenda-item"><span class="gs-legenda-eventos" aria-hidden="true">3</span> Eventos da programação</span>
-                <span class="gs-legenda-item"><span class="gs-legenda-moodle" aria-hidden="true"></span> Eventos do Moodle</span>
-                {#if carregandoMoodle}
-                    <span role="status" aria-busy="true">Carregando os eventos do Moodle…</span>
-                {/if}
             </p>
-
-            {#if erroMoodle}
-                <p class="sys-alert sys-alert-warning" role="alert">{erroMoodle}</p>
-            {/if}
 
             <div class="gs-replicar">
                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary"
@@ -598,28 +534,6 @@
             </ul>
         {/if}
 
-        {#if diaDetalhe}
-            {@const moodleDoDia = eventosMoodlePorDia.get(diaDetalhe.data) ?? []}
-            <section class="gs-moodle-dia" aria-labelledby="gs-moodle-dia-titulo">
-                <h4 id="gs-moodle-dia-titulo">Eventos do Moodle neste dia</h4>
-                {#if moodleDoDia.length === 0}
-                    <p class="sys-muted">Nenhum evento do Moodle neste dia.</p>
-                {:else}
-                    <ul class="gs-eventos-dia">
-                        {#each moodleDoDia as evento (evento.id)}
-                            <li class="gs-evento-dia gs-evento-moodle">
-                                <div class="gs-evento-dia-info">
-                                    <strong>{evento.name}</strong>
-                                    <span class="sys-muted">{horaCurta(evento.timestart)}–{horaCurta(evento.timestart + evento.duration)}</span>
-                                    <span class="gs-evento-unidades">{evento.coursename}</span>
-                                </div>
-                            </li>
-                        {/each}
-                    </ul>
-                {/if}
-            </section>
-        {/if}
-
         <div class="gs-rodape">
             <button type="button" class="sys-btn sys-btn-primary" onclick={() => abrirEvento(null)}>
                 Novo evento
@@ -676,11 +590,6 @@
     textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmar = false)} />
 
 <style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
     .gs-dia-eventos,
     .gs-legenda-eventos {
         display: inline-block;
@@ -704,20 +613,6 @@
         background: var(--color-primary-content);
         color: var(--color-primary);
     }
-    .gs-dia-moodle {
-        position: absolute;
-        top: 0.15rem;
-        right: 0.2rem;
-        min-width: 0.95rem;
-        padding: 0 0.15rem;
-        border-radius: 999px;
-        background: var(--sys-acento);
-        color: var(--sys-texto);
-        font-size: 0.62rem;
-        font-weight: 700;
-        line-height: 0.95rem;
-        text-align: center;
-    }
     .gs-calendario-legenda {
         display: flex;
         flex-wrap: wrap;
@@ -729,24 +624,6 @@
         display: inline-flex;
         align-items: center;
         gap: 0.3rem;
-    }
-    .gs-legenda-moodle {
-        width: 0.55rem;
-        height: 0.55rem;
-        border-radius: 999px;
-        background: var(--sys-acento);
-    }
-    .gs-moodle-dia {
-        margin-top: 0.8rem;
-        padding-top: 0.6rem;
-        border-top: 1px solid var(--color-base-300);
-    }
-    .gs-moodle-dia h4 {
-        margin: 0 0 0.4rem;
-        font-size: 0.95rem;
-    }
-    .gs-evento-moodle {
-        background: var(--sys-fundo-subtil);
     }
     .gs-replicar {
         display: flex;
@@ -809,12 +686,5 @@
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
         gap: 0.5rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
     }
 </style>

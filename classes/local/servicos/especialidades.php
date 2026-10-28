@@ -17,10 +17,12 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Porta de escrita de quadros e especialidades (AGENTS.md §16).
+ * Porta de escrita de quadros, especialidades e certificações (AGENTS.md §16).
  *
  * A especialidade guarda a lista de quadros como JSON (snapshot do vínculo),
- * no mesmo padrão de turma/subturma e vínculo da estrutura organizacional.
+ * no mesmo padrão de turma/subturma e vínculo da estrutura organizacional. A
+ * certificação é um cadastro simples (nome, sigla, código e descrição),
+ * como o quadro.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -31,16 +33,27 @@ class especialidades {
     public const TABELA_QUADRO = 'local_gestaoacademica_quadro';
     /** Tabela de especialidades. */
     public const TABELA_ESPECIALIDADE = 'local_gestaoacademica_especialidade';
+    /** Tabela de certificações. */
+    public const TABELA_CERTIFICACAO = 'local_gestaoacademica_certificacao';
 
     /** Prefixo do código automático do quadro. */
     public const PREFIXO_QUADRO = 'QADR';
     /** Prefixo do código automático da especialidade. */
     public const PREFIXO_ESPECIALIDADE = 'ESPC';
+    /** Prefixo do código automático da certificação. */
+    public const PREFIXO_CERTIFICACAO = 'CETF';
+
+    /** Tabela e prefixo de cada etapa (AGENTS.md §16). */
+    private const MAPA = [
+        'quadro' => [self::TABELA_QUADRO, self::PREFIXO_QUADRO],
+        'especialidade' => [self::TABELA_ESPECIALIDADE, self::PREFIXO_ESPECIALIDADE],
+        'certificacao' => [self::TABELA_CERTIFICACAO, self::PREFIXO_CERTIFICACAO],
+    ];
 
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
      *
-     * @param string $campo quadro|especialidade
+     * @param string $campo quadro|especialidade|certificacao
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
@@ -99,13 +112,38 @@ class especialidades {
     }
 
     /**
-     * Lista quadros ou especialidades para os dropdowns e as listas.
+     * Certificações cadastradas, na ordem do nome.
      *
-     * @param string $campo quadro|especialidade
+     * @return array
+     */
+    public static function listar_certificacoes(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_CERTIFICACAO, null, 'name ASC, id ASC') as $certificacao) {
+            $saida[] = [
+                'id' => (int) $certificacao->id,
+                'name' => (string) $certificacao->name,
+                'code' => (string) $certificacao->code,
+                'sigla' => (string) ($certificacao->sigla ?? ''),
+                'description' => (string) ($certificacao->description ?? ''),
+                'timecreated' => (int) $certificacao->timecreated,
+                'timemodified' => (int) $certificacao->timemodified,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Lista quadros, especialidades ou certificações para os dropdowns e as listas.
+     *
+     * @param string $campo quadro|especialidade|certificacao
      * @return array
      */
     public static function listar(string $campo): array {
-        return $campo === 'quadro' ? self::listar_quadros() : self::listar_especialidades();
+        if ($campo === 'quadro') {
+            return self::listar_quadros();
+        }
+        return $campo === 'certificacao' ? self::listar_certificacoes() : self::listar_especialidades();
     }
 
     /**
@@ -116,7 +154,8 @@ class especialidades {
      * @return int
      */
     public static function salvar_quadro(array $dados, int $userid): int {
-        return self::salvar_registro(self::TABELA_QUADRO, $dados, $userid);
+        // O código vem do cliente porque a etapa é importável por CSV (§16).
+        return comum::salvar_cadastro(self::TABELA_QUADRO, $dados, $userid, '', ['sigla' => true]);
     }
 
     /**
@@ -133,15 +172,28 @@ class especialidades {
         }
         // Os quadros precisam existir: ids de outro site/registro excluído não entram.
         comum::validar_ids($quadroids, self::TABELA_QUADRO, 'erro_quadro_invalido');
-        return self::salvar_registro(self::TABELA_ESPECIALIDADE, $dados, $userid, [
-            'quadroids' => json_encode($quadroids),
+        return comum::salvar_cadastro(self::TABELA_ESPECIALIDADE, $dados, $userid, '', [
+            'sigla' => true,
+            'extras' => ['quadroids' => json_encode($quadroids)],
         ]);
     }
 
     /**
-     * Detalhe somente leitura de um quadro ou de uma especialidade (AGENTS.md §12).
+     * Valida e grava uma certificação.
      *
-     * @param string $campo quadro|especialidade
+     * @param array $dados name, code, sigla, description, id
+     * @param int $userid
+     * @return int
+     */
+    public static function salvar_certificacao(array $dados, int $userid): int {
+        return comum::salvar_cadastro(self::TABELA_CERTIFICACAO, $dados, $userid, '', ['sigla' => true]);
+    }
+
+    /**
+     * Detalhe somente leitura de um quadro, de uma especialidade ou de uma
+     * certificação (AGENTS.md §12).
+     *
+     * @param string $campo quadro|especialidade|certificacao
      * @param int $id
      * @return array
      */
@@ -174,13 +226,13 @@ class especialidades {
     }
 
     /**
-     * Exclui um quadro ou uma especialidade.
+     * Exclui um quadro, uma especialidade ou uma certificação.
      *
      * Excluir um quadro o remove da lista JSON das especialidades que o usavam;
      * excluir uma especialidade a remove das funções operacionais que a usavam
-     * (AGENTS.md §16).
+     * (AGENTS.md §16). A certificação não é citada por nenhum outro cadastro.
      *
-     * @param string $campo quadro|especialidade
+     * @param string $campo quadro|especialidade|certificacao
      * @param int $id
      * @param int $userid quem excluiu
      */
@@ -194,11 +246,14 @@ class especialidades {
         $transacao = $DB->start_delegated_transaction();
         try {
             if ($campo === 'especialidade') {
-                // A função operacional e o curso acadêmico guardam especialidades em JSON.
-                funcoes::remover_especialidade($id, $userid);
+                // O curso acadêmico guarda especialidades em JSON.
                 cursos::remover_especialidade($id, $userid);
-            } else {
+            } else if ($campo === 'quadro') {
+                // O quadro é citado pela especialidade.
                 self::remover_da_especialidade($id, $userid);
+            } else if ($campo === 'certificacao') {
+                // A certificação é citada pelo perfil ocupacional.
+                estrutura::remover_certificacao($id, $userid);
             }
             $DB->delete_records($tabela, ['id' => $id]);
             $transacao->allow_commit();
@@ -208,54 +263,6 @@ class especialidades {
         }
     }
 
-    /**
-     * Grava name/code/description validando nome e código únicos na tabela.
-     *
-     * @param string $tabela
-     * @param array $dados
-     * @param int $userid
-     * @param array $extras campos adicionais (quadroids)
-     * @return int
-     */
-    private static function salvar_registro(string $tabela, array $dados, int $userid, array $extras = []): int {
-        global $DB;
-        $nome = trim((string) ($dados['name'] ?? ''));
-        $id = (int) ($dados['id'] ?? 0);
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        // Edição: o código já gravado é preservado e a numeração não avança (§6).
-        $codigo = $id > 0
-            ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
-            : trim((string) ($dados['code'] ?? ''));
-        if ($codigo === '') {
-            throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
-        }
-        comum::garantir_codigo_unico($tabela, $codigo, $id);
-
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
-            // Sigla opcional, com até 8 caracteres (AGENTS.md §6).
-            'sigla' => comum::sigla($dados['sigla'] ?? ''),
-            'description' => (string) ($dados['description'] ?? ''),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ];
-        foreach ($extras as $campo => $valor) {
-            $registro->{$campo} = $valor;
-        }
-        if ($id > 0) {
-            $registro->id = $id;
-            $DB->update_record($tabela, $registro);
-            return $id;
-        }
-        $registro->timecreated = time();
-        return (int) $DB->insert_record($tabela, $registro);
-    }
 
     /**
      * Remove um quadro da lista JSON das especialidades que o usavam.
@@ -283,32 +290,20 @@ class especialidades {
     /**
      * Tabela do campo informado.
      *
-     * @param string $campo quadro|especialidade
+     * @param string $campo quadro|especialidade|certificacao
      * @return string
      */
     private static function tabela(string $campo): string {
-        if ($campo === 'quadro') {
-            return self::TABELA_QUADRO;
-        }
-        if ($campo === 'especialidade') {
-            return self::TABELA_ESPECIALIDADE;
-        }
-        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+        return comum::tabela_do_campo(self::MAPA, $campo);
     }
 
     /**
      * Prefixo do código automático do campo informado.
      *
-     * @param string $campo quadro|especialidade
+     * @param string $campo quadro|especialidade|certificacao
      * @return string
      */
     private static function prefixo(string $campo): string {
-        if ($campo === 'quadro') {
-            return self::PREFIXO_QUADRO;
-        }
-        if ($campo === 'especialidade') {
-            return self::PREFIXO_ESPECIALIDADE;
-        }
-        throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
+        return comum::prefixo_do_campo(self::MAPA, $campo);
     }
 }

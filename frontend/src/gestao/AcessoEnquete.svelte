@@ -2,15 +2,15 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import MultiSelect from './MultiSelect.svelte';
+    import DestinatariosEnquete from './DestinatariosEnquete.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { SubturmaOpcao, Usuario } from './types';
 
     /** Tarefa da fila do tipo: análise (em ordem) ou arquivamento (sempre a última). */
     type Tarefa = { tipo: string; userid: number };
     type TipoEnquete = { id: number; name: string; tarefas: Tarefa[] };
     type ModeloEnquete = { id: number; name: string; perguntas: { tipo: string; enunciado: string }[] };
-    type Grupo = { id: number; nome: string; membros: number };
-    type Usuario = { id: number; nome: string };
+
 
     let { config, aoSalvo }: {
         config: ConfigApp;
@@ -20,13 +20,16 @@
 
     let tipos = $state<TipoEnquete[]>([]);
     let modelos = $state<ModeloEnquete[]>([]);
-    let grupos = $state<Grupo[]>([]);
+    let subturmas = $state<SubturmaOpcao[]>([]);
     let usuarios = $state<Usuario[]>([]);
 
     let tipoid = $state(0);
     let modeloid = $state(0);
     let nome = $state('');
-    let gruposSelecionados = $state<number[]>([]);
+    let subturmaids = $state<number[]>([]);
+    /** Usuários da subturma retirados e usuários acrescentados na tela. */
+    let removidos = $state<number[]>([]);
+    let adicionados = $state<number[]>([]);
     let dataInicio = $state('');
     let dataFim = $state('');
     let anonima = $state(false);
@@ -40,7 +43,7 @@
     const modeloSelecionado = $derived(modelos.find((modelo) => modelo.id === modeloid) ?? null);
     const fluxo = $derived(tipoSelecionado?.tarefas ?? []);
 
-    /** Converte o JSON de ids gravado no grupo em lista de números. */
+    /** Converte o JSON de ids gravado na subturma em lista de números. */
     function idsDoJson(valor?: string): number[] {
         try {
             const lista = JSON.parse(valor ?? '[]');
@@ -55,9 +58,9 @@
         return usuarios.find((usuario) => usuario.id === id)?.nome ?? `Usuário #${id}`;
     }
 
-    /** Tipos, modelos, grupos e responsáveis para os dropdowns e a prévia do fluxo. */
+    /** Tipos, modelos, subturmas e responsáveis para os dropdowns e a prévia do fluxo. */
     onMount(async () => {
-        const [en, gr, us] = await Promise.all([
+        const [en, sub, us] = await Promise.all([
             operationApi<{ tipos: TipoEnquete[]; modelos: ModeloEnquete[] }>(
                 config.apiUrl,
                 config.sesskey,
@@ -67,7 +70,7 @@
                 config.apiUrl,
                 config.sesskey,
                 'listar',
-                { tipo: 'grupo' },
+                { tipo: 'subturma' },
             ),
             operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios'),
         ]);
@@ -89,11 +92,11 @@
             name: modelo.name,
             perguntas: modelo.perguntas ?? [],
         }));
-        if (gr.ok) {
-            grupos = gr.registros.map((grupo) => ({
-                id: Number(grupo.id),
-                nome: grupo.name,
-                membros: idsDoJson(grupo.userids).length,
+        if (sub.ok) {
+            subturmas = sub.registros.map((subturma) => ({
+                id: Number(subturma.id),
+                nome: subturma.name,
+                userids: idsDoJson(subturma.userids),
             }));
         }
         if (us.ok) {
@@ -117,8 +120,8 @@
             erro = 'Dê um título à enquete.';
             return;
         }
-        if (gruposSelecionados.length === 0) {
-            erro = 'Escolha ao menos um grupo que vai receber a enquete.';
+        if (subturmaids.length === 0) {
+            erro = 'Escolha ao menos uma subturma que vai receber a enquete.';
             return;
         }
         if (!dataInicio || !dataFim) {
@@ -142,7 +145,9 @@
             name: nome.trim(),
             tipoid,
             modeloid,
-            groupids: gruposSelecionados,
+            subturmaids,
+            removidos,
+            adicionados,
             datainicio: dataInicio,
             datafim: dataFim,
             anonima,
@@ -152,7 +157,7 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Enquete encaminhada aos grupos escolhidos.');
+        aoSalvo('Enquete encaminhada aos destinatários escolhidos.');
         limpar();
     }
 
@@ -162,7 +167,9 @@
         tipoid = 0;
         modeloid = 0;
         nome = '';
-        gruposSelecionados = [];
+        subturmaids = [];
+        removidos = [];
+        adicionados = [];
         dataInicio = '';
         dataFim = '';
         anonima = false;
@@ -184,7 +191,7 @@
         </span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-acesso-titulo">Enviar enquete</h3>
-            <p class="sys-muted">Encaminhe uma enquete aos grupos de forma rápida e simples.</p>
+            <p class="sys-muted">Encaminhe uma enquete às subturmas de forma rápida e simples.</p>
         </div>
         <ul class="gs-acesso-selos" aria-label="Vantagens do envio">
             <li>Rápido</li>
@@ -261,8 +268,8 @@
                 <input id="gs-acesso-nome" class="sys-input" type="text" required maxlength="254"
                     placeholder="Ex.: Avaliação do semestre 2027.1" bind:value={nome} />
 
-                <MultiSelect rotulo="Grupos que recebem a enquete" opcoes={grupos}
-                    bind:selecionados={gruposSelecionados} textoVazio="Nenhum grupo cadastrado." />
+                <DestinatariosEnquete {subturmas} {usuarios}
+                    bind:subturmaids bind:removidos bind:adicionados />
 
                 <div class="gs-acesso-datas">
                     <div>
@@ -304,7 +311,7 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar enquete"
-    mensagem={`Confirmar o envio da enquete "${nome.trim()}" ao(s) ${gruposSelecionados.length} grupo(s) escolhido(s)? O fluxo do tipo "${tipoSelecionado?.name ?? ''}" será copiado e a primeira análise receberá a enquete. A ação será registrada no histórico de auditoria.`}
+    mensagem={`Confirmar o envio da enquete "${nome.trim()}" à(s) ${subturmaids.length} subturma(s) escolhida(s)? O fluxo do tipo "${tipoSelecionado?.name ?? ''}" será copiado e a primeira análise receberá a enquete. A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={enviar}
     aoCancelar={() => (confirmar = false)}

@@ -73,31 +73,11 @@ class gestor {
         global $DB;
         self::validar_tipo($tipo);
 
-        $nome = trim((string) ($dados['name'] ?? ''));
         $tabela = 'local_gestaoacademica_' . $tipo;
-        $id = (int) ($dados['id'] ?? 0);
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        // Edição: o código já gravado é preservado e a numeração não avança (§6).
-        $codigo = $id > 0
-            ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
-            : trim((string) ($dados['code'] ?? ''));
-        if ($codigo === '') {
-            throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
-        }
-
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
-            'sigla' => comum::sigla($dados['sigla'] ?? ''),
-            'description' => (string) ($dados['description'] ?? ''),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ];
+        // Nome, código (preservado na edição) e o esqueleto do registro vêm da
+        // rotina comum; a unicidade é testada depois dos campos JSON, como antes.
+        [$registro, $id] = comum::registro_cadastro($tabela, $dados, $userid, '', ['validar_codigo' => false]);
+        $registro->sigla = comum::sigla($dados['sigla'] ?? '');
 
         // Vínculos são snapshots em JSON (AGENTS.md §16). Cada tipo tem só os seus campos.
         $registro->userids = comum::ids_json($dados['userids'] ?? []);
@@ -109,7 +89,7 @@ class gestor {
             $registro->turmaids = comum::ids_json($dados['turmaids'] ?? []);
         }
 
-        comum::garantir_codigo_unico($tabela, $codigo, $id);
+        comum::garantir_codigo_unico($tabela, $registro->code, $id);
 
         if ($id > 0) {
             $registro->id = $id;
@@ -165,6 +145,17 @@ class gestor {
     public static function usuarios_de_turmas($ids): array {
         global $DB;
         return self::uniao_campo('local_gestaoacademica_turma', 'userids', $ids, $DB);
+    }
+
+    /**
+     * Usuários (união) das subturmas informadas, lidos do snapshot de cada subturma.
+     *
+     * @param mixed $ids
+     * @return int[]
+     */
+    public static function usuarios_de_subturmas($ids): array {
+        global $DB;
+        return self::uniao_campo('local_gestaoacademica_subturma', 'userids', $ids, $DB);
     }
 
     /**

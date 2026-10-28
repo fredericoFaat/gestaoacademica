@@ -148,10 +148,16 @@ class auditoria {
                 'modelo' => 'horario_modelo',
                 'programacao' => 'programacao',
             ],
+            // A publicação não tem tipo próprio: o modelo escolhe um tipo de fluxo
+            // (entidade `fluxo_tipo`) e só o modelo e a publicação têm trilha aqui.
             'publicacao' => [
-                'tipo' => 'publicacao_tipo',
                 'modelo' => 'publicacao_modelo',
                 'publicacao' => 'publicacao',
+            ],
+            'informe' => [
+                'tipo' => 'fluxo_tipo',
+                'modelo' => 'informe_modelo',
+                'informe' => 'informe',
             ],
             'lista_presenca' => [
                 'tipo' => 'lista_presenca_tipo',

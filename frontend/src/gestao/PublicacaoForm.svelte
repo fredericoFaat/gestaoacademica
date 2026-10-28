@@ -13,6 +13,7 @@
         valoresDoPayload as valoresDoPayloadEm,
     } from './publicacao';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import SeletorChecklist from './SeletorChecklist.svelte';
 
     let { config, aoSalvo }: {
         config: ConfigApp;
@@ -22,11 +23,13 @@
     let modelos = $state<ModeloPublicacao[]>([]);
     let tipos = $state<TipoPublicacao[]>([]);
     let usuarios = $state<Opcao[]>([]);
-    let cargos = $state<Opcao[]>([]);
+    let ocupacoes = $state<Opcao[]>([]);
     let acoes = $state<Opcao[]>([]);
     let unidades = $state<Opcao[]>([]);
     let modeloid = $state(0);
-    // A data guarda um valor por token. As listas (usuários, cargos, ações e
+    // Modelo de check-list opcional: 0 publica sem check-list (§11).
+    let informemodeloid = $state(0);
+    // A data guarda um valor por token. As listas (usuários, ocupações, ações e
     // unidades) formam linhas: cada linha tem um id de cada slot de lista e a
     // frase é renderizada uma vez por linha, do mesmo jeito no servidor.
     // As chaves são criadas antes do primeiro render (ver prepararPreenchimento).
@@ -50,7 +53,7 @@
     }
 
     /** Opções carregadas, na forma que os utilitários de publicação esperam. */
-    let opcoesDasListas = $derived({ usuarios, cargos, acoes, unidades });
+    let opcoesDasListas = $derived({ usuarios, ocupacoes, acoes, unidades });
 
     /** Opções do select conforme o tipo do slot. */
     function opcoesDoSlot(slot: SlotPublicacao): Opcao[] {
@@ -79,7 +82,7 @@
         prepararPreenchimento(modelos.find((item) => item.id === modeloid) ?? null);
     }
 
-    /** Carrega modelos, tipos (prévia do fluxo), usuários, cargos, ações e unidades. */
+    /** Carrega modelos, tipos (prévia do fluxo), usuários, ocupações, ações e unidades. */
     onMount(async () => {
         const [p, u, e, n] = await Promise.all([
             operationApi<{ modelos: ModeloPublicacao[]; tipos: TipoPublicacao[] }>(
@@ -87,7 +90,7 @@
             operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios'),
             operationApi<{
-                cargos: { id: number; name: string; code: string }[];
+                ocupacoes: { id: number; name: string; code: string }[];
                 acoes: { id: number; name: string; code: string }[];
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
             operationApi<{ unidades: { id: number; name: string; code: string }[] }>(
@@ -105,7 +108,7 @@
             usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: `${usuario.nome} · ${usuario.email}` }));
         }
         if (e.ok) {
-            cargos = e.cargos.map((cargo) => ({ id: cargo.id, nome: cargo.name }));
+            ocupacoes = e.ocupacoes.map((ocupacao) => ({ id: ocupacao.id, nome: ocupacao.name }));
             acoes = e.acoes.map((acao) => ({ id: acao.id, nome: acao.name }));
         }
         if (n.ok) {
@@ -135,7 +138,7 @@
      * Valida as linhas e os campos antes de abrir a confirmação.
      *
      * Cada linha precisa de uma opção em todos os slots de lista; a data é
-     * obrigatória. A repetição de pessoa, cargo, ação ou unidade entre linhas é
+     * obrigatória. A repetição de pessoa, ocupação, ação ou unidade entre linhas é
      * permitida.
      */
     function pedirConfirmacao(evento: SubmitEvent): void {
@@ -161,6 +164,7 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'publicacao',
             modeloid: modelo.id,
+            informemodeloid,
             valores: valoresDoPayload(),
         });
         salvando = false;
@@ -170,6 +174,7 @@
         }
         aoSalvo('Publicação encaminhada para a primeira tarefa do fluxo.');
         // O componente continua montado: limpa o preenchimento para a próxima publicação.
+        informemodeloid = 0;
         prepararPreenchimento();
     }
 </script>
@@ -202,7 +207,7 @@
             {#if modelo}
                 <p class="sys-muted">
                     {modelo.description || 'Modelo sem descrição.'}
-                    {#if modelo.tiponome}· Tipo: {modelo.tiponome}{/if}
+                    {#if modelo.tiponome}· Tipo de fluxo: {modelo.tiponome}{/if}
                 </p>
                 <p class="gs-pub-template"><code>{modelo.template}</code></p>
 
@@ -232,8 +237,8 @@
                     <div class="gs-pub-linhas">
                         <p class="sys-label" id="gs-pub-linhas-rotulo">Linhas da publicação *</p>
                         <p class="sys-muted">
-                            Cada linha vira uma frase com o nome, o cargo, a ação e a unidade escolhidos
-                            nela. A mesma pessoa, o mesmo cargo, a mesma ação ou a mesma unidade podem
+                            Cada linha vira uma frase com o nome, a ocupação, a ação e a unidade escolhidos
+                            nela. A mesma pessoa, a mesma ocupação, a mesma ação ou a mesma unidade podem
                             aparecer em mais de uma linha.
                         </p>
                         <div class="overflow-x-auto">
@@ -295,9 +300,14 @@
                     {/if}
                 </div>
 
+                <!-- Check-list opcional: mesmo modelo de informe, marcado na análise
+                     pelo responsável pela etapa atual (§11). -->
+                <SeletorChecklist {config} bind:modeloId={informemodeloid} sufixoId="pub"
+                    aoErro={(mensagem) => (erro = mensagem)} />
+
                 {#if tipoDoModelo}
                     <fieldset class="gs-fluxo">
-                        <legend>Fluxo do tipo “{tipoDoModelo.name}”</legend>
+                        <legend>Fluxo do tipo de fluxo “{tipoDoModelo.name}”</legend>
                         <ol class="gs-fluxo-lista">
                             {#each tipoDoModelo.tarefas ?? [] as tarefa, indice (indice)}
                                 <li>
@@ -334,33 +344,3 @@
     aoCancelar={() => (confirmar = false)}
 />
 
-<style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
-    .gs-fluxo {
-        display: grid;
-        gap: 0.35rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-    }
-    .gs-fluxo legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
-    }
-    .gs-fluxo-lista {
-        margin: 0;
-        padding-left: 1.2rem;
-        font-size: 0.875rem;
-    }
-</style>

@@ -4,6 +4,7 @@
     import type { ConfigApp } from '../lib/mount';
     import type { ModeloPublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import SeletorChecklist from './SeletorChecklist.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import {
         ehSlotLista,
@@ -24,11 +25,13 @@
     let modelos = $state<ModeloPublicacao[]>([]);
     let tipos = $state<TipoPublicacao[]>([]);
     let usuarios = $state<Opcao[]>([]);
-    let cargos = $state<Opcao[]>([]);
+    let ocupacoes = $state<Opcao[]>([]);
     let acoes = $state<Opcao[]>([]);
     let unidades = $state<Opcao[]>([]);
     let modeloid = $state(0);
-    // A data guarda um valor por token; as listas (usuários, cargos, ações e
+    // Modelo de check-list opcional: o mesmo cadastro do informe (§11).
+    let informemodeloid = $state(0);
+    // A data guarda um valor por token; as listas (usuários, ocupações, ações e
     // unidades) formam linhas pareadas, como no formulário de Nova publicação.
     let textos = $state<Record<string, string>>({});
     let linhas = $state<Record<string, number>[]>([]);
@@ -40,7 +43,7 @@
     let modelo = $derived(modelos.find((item) => item.id === modeloid) ?? null);
     let slots = $derived(modelo?.slots ?? []);
     let slotsLista = $derived(slots.filter((slot) => ehSlotLista(slot)));
-    let opcoesDasListas = $derived({ usuarios, cargos, acoes, unidades });
+    let opcoesDasListas = $derived({ usuarios, ocupacoes, acoes, unidades });
     let tipoDoModelo = $derived(
         modelo ? (tipos.find((tipo) => tipo.id === modelo?.tipoid) ?? null) : null,
     );
@@ -65,7 +68,7 @@
         prepararPreenchimento(modelos.find((item) => item.id === modeloid) ?? null);
     }
 
-    /** Carrega modelos, tipos (prévia do fluxo), usuários, cargos, ações e unidades. */
+    /** Carrega modelos, tipos (prévia do fluxo), usuários, ocupações, ações e unidades. */
     onMount(async () => {
         const [p, u, e, n] = await Promise.all([
             operationApi<{ modelos: ModeloPublicacao[]; tipos: TipoPublicacao[] }>(
@@ -73,7 +76,7 @@
             operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios'),
             operationApi<{
-                cargos: { id: number; name: string; code: string }[];
+                ocupacoes: { id: number; name: string; code: string }[];
                 acoes: { id: number; name: string; code: string }[];
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
             operationApi<{ unidades: { id: number; name: string; code: string }[] }>(
@@ -90,7 +93,7 @@
             usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: `${usuario.nome} · ${usuario.email}` }));
         }
         if (e.ok) {
-            cargos = e.cargos.map((cargo) => ({ id: cargo.id, nome: cargo.name }));
+            ocupacoes = e.ocupacoes.map((ocupacao) => ({ id: ocupacao.id, nome: ocupacao.name }));
             acoes = e.acoes.map((acao) => ({ id: acao.id, nome: acao.name }));
         }
         if (n.ok) {
@@ -129,6 +132,7 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'publicacao',
             modeloid: modelo.id,
+            informemodeloid,
             valores: valoresDoPayload(slots, textos, linhas),
         });
         salvando = false;
@@ -140,9 +144,10 @@
         limpar();
     }
 
-    /** Limpar: zera o modelo escolhido e o preenchimento dele. */
+    /** Limpar: zera o modelo escolhido, o check-list e o preenchimento do modelo. */
     function limpar(): void {
         modeloid = 0;
+        informemodeloid = 0;
         prepararPreenchimento(null);
     }
 </script>
@@ -196,7 +201,7 @@
                 {#if modelo}
                     <p class="sys-muted">
                         {modelo.description || 'Modelo sem descrição.'}
-                        {#if modelo.tiponome}· Tipo: {modelo.tiponome}{/if}
+                        {#if modelo.tiponome}· Tipo de fluxo: {modelo.tiponome}{/if}
                     </p>
                     <p class="gs-pub-template"><code>{modelo.template}</code></p>
 
@@ -249,8 +254,8 @@
                         <div class="gs-pub-linhas">
                             <p class="sys-label" id="gs-acesso-linhas-rotulo">Linhas da publicação *</p>
                             <p class="sys-muted">
-                                Cada linha vira uma frase com o nome, o cargo, a ação e a unidade escolhidos nela. A mesma pessoa,
-                                o mesmo cargo, a mesma ação ou a mesma unidade podem aparecer em mais de uma linha.
+                                Cada linha vira uma frase com o nome, a ocupação, a ação e a unidade escolhidos nela. A mesma pessoa,
+                                a mesma ocupação, a mesma ação ou a mesma unidade podem aparecer em mais de uma linha.
                             </p>
                             <div class="overflow-x-auto">
                                 <table class="sys-table" aria-labelledby="gs-acesso-linhas-rotulo">
@@ -310,6 +315,10 @@
                             <p class="gs-pub-template">{previa.texto}</p>
                         {/if}
                     </div>
+
+                    <!-- Check-list opcional: mesmo cadastro do informe (§11). -->
+                    <SeletorChecklist {config} bind:modeloId={informemodeloid} sufixoId="acesso-pub"
+                        aoErro={(mensagem) => (erro = mensagem)} />
                 </fieldset>
             {/if}
 

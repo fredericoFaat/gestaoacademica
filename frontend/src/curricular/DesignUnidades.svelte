@@ -8,7 +8,7 @@
     import type { NodeTypes } from '@xyflow/svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import CanvasGrafo from './mapa/CanvasGrafo.svelte';
     import NoCurriculo from './mapa/NoCurriculo.svelte';
     import PaletaMapa from './mapa/PaletaMapa.svelte';
@@ -25,7 +25,7 @@
         type NoMapa,
         type SelecaoMapa,
     } from './mapa/tipos';
-    import type { Competencia } from '../gestaoservicos/types';
+    import type { Competencia } from '../gestao/types';
     import type {
         Ementa,
         ElementoCurricular,

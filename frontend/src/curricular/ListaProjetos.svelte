@@ -3,7 +3,8 @@
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import BotaoExportar from '../gestao/BotaoExportar.svelte';
     import type { ProjetoPedagogico, RegistroProjeto } from './types';
 
     let {
@@ -65,6 +66,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade="projeto" {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if projetos.length === 0}
@@ -91,10 +93,12 @@
                                     onclick={() => aoEditar(projeto)}>
                                     Editar<span class="sr-only"> {projeto.name}</span>
                                 </button>
+                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                     onclick={(e) => aoDetalhar(projeto, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {projeto.name}</span>
                                 </button>
+                                {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = projeto)}>
                                     Excluir<span class="sr-only"> {projeto.name}</span>

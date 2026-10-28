@@ -230,7 +230,7 @@
         align-items: center;
         gap: 0.75rem;
         padding: 0.75rem 0.9rem;
-        border: 1px dashed var(--color-base-400, var(--color-base-300));
+        border: 1px dashed var(--color-base-300);
         border-radius: var(--sys-raio);
         background: var(--sys-superficie);
         cursor: pointer;

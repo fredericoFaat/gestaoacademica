@@ -62,6 +62,18 @@
     );
     const avaliacaoSelecionada = $derived(avaliacoes.find((a) => a.id === avaliacaoId)?.nome ?? '');
     const atividadeSelecionada = $derived(atividades.find((a) => a.id === atividadeId)?.name ?? '');
+    // Com a lista vazia, a tela diz qual seleção do caminho ainda falta
+    // (curso → unidade → curso do Moodle) em vez de repetir o aviso de turma sem
+    // estudante, que só vale depois de as três escolhas estarem feitas.
+    const mensagemEstudantes = $derived(
+        cursoId <= 0
+            ? 'Selecione o curso acadêmico para carregar as unidades curriculares.'
+            : unidadeId <= 0
+                ? 'Selecione a unidade curricular para carregar o curso do Moodle vinculado.'
+                : cursoMoodleId <= 0
+                    ? 'Selecione o curso do Moodle para carregar os estudantes da turma do curso.'
+                    : 'Nenhum estudante inscrito no curso do Moodle que também esteja na turma do curso.',
+    );
 
     /** Converte o mapa devolvido pela API (chaves em texto) em chaves numéricas. */
     function normalizarNotas(bruto: unknown): Notas {
@@ -349,31 +361,26 @@
 <div class="gs-form">
     <h3 class="gs-passo-titulo">Avaliação da aprendizagem</h3>
     <p class="sys-muted">
-        Escolha o curso, a unidade curricular e o curso do Moodle vinculado. Os estudantes
-        são os inscritos nesse curso do Moodle que também estão na turma do curso.
+        Escolha o curso acadêmico, a unidade curricular e o curso do Moodle vinculado. Os
+        estudantes são os inscritos nesse curso do Moodle que também estão na turma do curso.
     </p>
 
-    <section class="ga-bloco" aria-label="Seleção do curso e da unidade curricular">
-        <div class="ga-grade">
-            <SeletorUnico rotulo="Curso acadêmico" opcoes={cursos} bind:selecionado={cursoId}
-                placeholder="Selecione o curso" textoVazio="Nenhum curso com currículo vinculado."
-                desabilitado={cursos.length === 0} />
-            <SeletorUnico rotulo="Unidade curricular" opcoes={unidades} bind:selecionado={unidadeId}
-                placeholder="Selecione a unidade" textoVazio="Nenhuma unidade no currículo do curso."
-                desabilitado={unidades.length === 0} />
-            <SeletorUnico rotulo="Curso do Moodle" opcoes={opcoesCursosMoodle} bind:selecionado={cursoMoodleId}
-                placeholder="Selecione o curso do Moodle"
-                textoVazio="Nenhum curso do Moodle vinculado à unidade."
-                desabilitado={cursosMoodle.length === 0} />
-        </div>
-    </section>
+    <div class="gs-campos ga-campos">
+        <SeletorUnico rotulo="Curso acadêmico" opcoes={cursos} bind:selecionado={cursoId}
+            placeholder="Selecione o curso" textoVazio="Nenhum curso com currículo vinculado." />
+        <SeletorUnico rotulo="Unidade curricular" opcoes={unidades} bind:selecionado={unidadeId}
+            placeholder="Selecione a unidade" textoVazio="Nenhuma unidade no currículo do curso." />
+        <SeletorUnico rotulo="Curso do Moodle" opcoes={opcoesCursosMoodle} bind:selecionado={cursoMoodleId}
+            placeholder="Selecione o curso do Moodle"
+            textoVazio="Nenhum curso do Moodle vinculado à unidade." />
+    </div>
 
-    <section class="ga-bloco" aria-label="Estudantes e notas">
-        <h4 class="ga-titulo">Estudantes</h4>
+    <fieldset class="gs-fluxo ga-bloco">
+        <legend>Estudantes</legend>
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando estudantes…</p>
         {:else if !estudantes.length}
-            <p class="sys-vazio">Nenhum estudante inscrito no curso do Moodle que também esteja na turma do curso.</p>
+            <p class="sys-vazio">{mensagemEstudantes}</p>
         {:else}
             <p class="sys-muted">{estudantes.length} estudante(s) na turma do curso.</p>
             <div class="overflow-x-auto">
@@ -418,45 +425,43 @@
                     </tbody>
                 </table>
             </div>
-            <div class="ga-acoes">
+            <div class="gs-rodape">
                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
                     onclick={() => (confirmarUnidade = true)} disabled={!estudantes.length}>
                     Criar campo de nota da unidade
                 </button>
             </div>
         {/if}
-    </section>
+    </fieldset>
 
-    <section class="ga-bloco" aria-label="Avaliação da unidade curricular">
-        <h4 class="ga-titulo">Avaliação da unidade curricular</h4>
-        <div class="ga-grade">
+    <fieldset class="gs-fluxo ga-bloco">
+        <legend>Avaliação da unidade curricular</legend>
+        <div class="gs-campos ga-campos">
             <SeletorUnico rotulo="Avaliação" opcoes={avaliacoes} bind:selecionado={avaliacaoId}
                 placeholder="Selecione a avaliação"
-                textoVazio="Nenhuma avaliação cadastrada para esta unidade curricular."
-                desabilitado={avaliacoes.length === 0} />
+                textoVazio="Nenhuma avaliação cadastrada para esta unidade curricular." />
         </div>
-        <div class="ga-acoes">
+        <div class="gs-rodape">
             <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
                 onclick={() => (confirmarAvaliacao = true)}
                 disabled={avaliacaoId <= 0 || !estudantes.length}>
                 Criar campo de nota da avaliação
             </button>
         </div>
-    </section>
+    </fieldset>
 
-    <section class="ga-bloco" aria-label="Livro de notas do curso do Moodle">
-        <h4 class="ga-titulo">Livro de notas</h4>
+    <fieldset class="gs-fluxo ga-bloco">
+        <legend>Livro de notas</legend>
         <p class="sys-muted">
             Replica a nota obtida por cada estudante na atividade escolhida nos campos da
             avaliação selecionada.
         </p>
-        <div class="ga-grade">
+        <div class="gs-campos ga-campos">
             <SeletorUnico rotulo="Atividade do livro de notas" opcoes={opcoesAtividades} bind:selecionado={atividadeId}
                 placeholder="Selecione a atividade"
-                textoVazio="Nenhuma atividade com nota neste curso do Moodle."
-                desabilitado={atividades.length === 0} />
+                textoVazio="Nenhuma atividade com nota neste curso do Moodle." />
         </div>
-        <div class="ga-acoes">
+        <div class="gs-rodape">
             <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
                 onclick={() => (confirmarReplicar = true)}
                 disabled={atividadeId <= 0 || !camposAvaliacao || avaliacaoId <= 0}>
@@ -468,7 +473,7 @@
                 Crie os campos de nota da avaliação antes de replicar.
             </p>
         {/if}
-    </section>
+    </fieldset>
 </div>
 
 <DialogoConfirmacao aberto={confirmarUnidade} titulo="Criar campo de nota da unidade"
@@ -499,29 +504,17 @@
     aoCancelar={() => (confirmarReplicar = false)} />
 
 <style>
+    /* Só o que é local: as linhas de campos em várias colunas e a largura do campo
+       de nota. A caixa do grupo vem de .gs-fluxo, o rodapé de ações de .gs-rodape e
+       a grade de campos de .gs-campos (styles/theme.css). */
     .ga-bloco {
-        display: grid;
         gap: 0.6rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.9rem;
+        /* A caixa é item da grade do formulário: sem isto o fieldset encolhe até
+           o conteúdo e a tabela de estudantes estoura a largura do drawer. */
+        min-width: 0;
     }
-    .ga-titulo {
-        margin: 0;
-        font-size: 0.95rem;
-        font-weight: 650;
-        color: var(--sys-dark);
-    }
-    .ga-grade {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-        gap: 0.6rem;
-    }
-    .ga-acoes {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
+    .ga-campos {
+        grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
     }
     .ga-nota {
         width: 7rem;

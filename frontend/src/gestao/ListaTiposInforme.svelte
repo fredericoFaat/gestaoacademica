@@ -29,10 +29,10 @@
     let carregando = $state(true);
     let paraExcluir = $state<Tipo | null>(null);
 
-    /** Carrega os tipos de informe com a fila de tarefas. */
+    /** Carrega os tipos de fluxo com a fila de tarefas. */
     async function carregar(): Promise<void> {
         carregando = true;
-        const r = await operationApi<{ tipos: Tipo[] }>(config.apiUrl, config.sesskey, 'informe_tipo_listar');
+        const r = await operationApi<{ tipos: Tipo[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar');
         carregando = false;
         if (r.ok) {
             tipos = r.tipos;
@@ -51,12 +51,12 @@
         if (!paraExcluir) return;
         const alvo = paraExcluir;
         paraExcluir = null;
-        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_tipo_excluir', { id: alvo.id });
+        const r = await operationApi(config.apiUrl, config.sesskey, 'fluxo_tipo_excluir', { id: alvo.id });
         if (!r.ok) {
             aoErro(r.error);
             return;
         }
-        aoSucesso('Tipo de informe excluído.');
+        aoSucesso('Tipo de fluxo excluído.');
     }
 
     /** Texto da fila de tarefas na tabela. */
@@ -69,14 +69,14 @@
 </script>
 
 <div aria-busy={carregando}>
-    <BotaoExportar {config} entidade="informe_tipo" {aoErro} />
+    <BotaoExportar {config} entidade="fluxo_tipo" {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if tipos.length === 0}
-        <p class="sys-vazio">Nenhum tipo de informe cadastrado.</p>
+        <p class="sys-vazio">Nenhum tipo de fluxo cadastrado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Tipo de informe">
+            <table class="sys-table" aria-label="Cadastrados: Tipo de fluxo">
                 <thead>
                     <tr>
                         <th scope="col">Nome</th>
@@ -96,10 +96,12 @@
                                     onclick={() => aoEditar(t.id)}>
                                     Editar<span class="sr-only"> {t.name}</span>
                                 </button>
+                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                     onclick={(e) => aoDetalhar({ informe: 'tipo', registro: t }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {t.name}</span>
                                 </button>
+                                {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = t)}>
                                     Excluir<span class="sr-only"> {t.name}</span>
@@ -115,7 +117,7 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir tipo de informe"
+    titulo="Excluir tipo de fluxo"
     mensagem={`Excluir o tipo "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

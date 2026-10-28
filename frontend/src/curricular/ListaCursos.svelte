@@ -3,7 +3,9 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA } from '../lib/datas';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import BotaoExportar from '../gestao/BotaoExportar.svelte';
+    import { CSV_CURSOS } from './types';
     import type {
         CursoAcademico,
         EntidadeCursoAcademico,
@@ -103,6 +105,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade={CSV_CURSOS[entidade]} {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'curso_tipo'}
@@ -128,10 +131,12 @@
                                         onclick={() => aoEditar(tipo)}>
                                         Editar<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = tipo)}>
                                         Excluir<span class="sr-only"> {tipo.name}</span>
@@ -170,10 +175,12 @@
                                         onclick={() => aoEditar(curso)}>
                                         Editar<span class="sr-only"> {curso.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(curso, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {curso.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = curso)}>
                                         Excluir<span class="sr-only"> {curso.name}</span>
@@ -216,10 +223,12 @@
                                         onclick={() => aoEditar(vinculo)}>
                                         Editar<span class="sr-only"> {nomeDe(vinculo)}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(vinculo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {nomeDe(vinculo)}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = vinculo)}>
                                         Excluir<span class="sr-only"> {nomeDe(vinculo)}</span>

@@ -20,16 +20,16 @@ namespace local_gestaoacademica\local\servicos;
  * Publicações: template com tokens, post renderizado e boletim.
  *
  * O modelo guarda uma frase com tokens `{{...}}` e o tipo de cada slot. O autor
- * preenche os slots; os slots de lista (usuários, cargos, ações e unidades
+ * preenche os slots; os slots de lista (usuários, ocupações, ações e unidades
  * curriculares) formam **linhas**: cada linha tem um valor de cada slot de lista
  * e a frase é renderizada uma vez por linha. O sistema grava o texto e o JSON dos
  * valores no post e entrega o post no boletim de todos os usuários pela caixa
  * (`origem = publicacao`).
  *
- * O pareamento é por **posição explícita**: a tela monta as linhas (pessoa + cargo
+ * O pareamento é por **posição explícita**: a tela monta as linhas (pessoa + ocupação
  * + unidade) e o servidor grava uma lista de ids por slot, na ordem das linhas,
  * sem deduplicar (`comum::ids_lista()`). Assim a mesma pessoa pode aparecer em
- * duas linhas, com cargos ou unidades diferentes, e nenhuma linha troca de par
+ * duas linhas, com ocupações ou unidades diferentes, e nenhuma linha troca de par
  * quando uma seleção muda de ordem.
  *
  * O fluxo de tarefas reusa as tabelas de enquete (`modalidade = publicacao`),
@@ -40,11 +40,8 @@ namespace local_gestaoacademica\local\servicos;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class publicacoes {
-    /** Modalidade gravada em `_enquete_tipo` e `_enquete`. */
+    /** Modalidade gravada em `_fluxo_tipo` e `_enquete`. */
     public const MODALIDADE = 'publicacao';
-
-    /** Prefixo do código do tipo de publicação. */
-    public const PREFIXO_TIPO = 'TPBL';
 
     /** Prefixo do código do modelo de publicação. */
     public const PREFIXO_MODELO = 'MPBL';
@@ -64,8 +61,8 @@ class publicacoes {
     /** Slot com uma lista de usuários do Moodle. */
     public const USUARIOS = 'usuarios';
 
-    /** Slot com uma lista de cargos. */
-    public const CARGOS = 'cargos';
+    /** Slot com uma lista de ocupações da estrutura organizacional. */
+    public const OCUPACOES = 'ocupacoes';
 
     /** Slot com uma lista de unidades curriculares. */
     public const UNIDADES = 'unidades';
@@ -74,60 +71,31 @@ class publicacoes {
     public const DATA = 'data';
 
     /** Tipos de slot aceitos no modelo. */
-    public const TIPOS_SLOT = [self::ACOES, self::USUARIOS, self::CARGOS, self::UNIDADES, self::DATA];
+    public const TIPOS_SLOT = [self::ACOES, self::USUARIOS, self::OCUPACOES, self::UNIDADES, self::DATA];
 
     /** Padrão dos tokens do template: {{nome}}. */
     public const PADRAO_TOKEN = '/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/u';
 
     /**
-     * Próximo código de tipo (TPBL) ou de modelo (MPBL).
+     * Próximo código do modelo de publicação (MPBL + 4 números).
      *
-     * @param string $campo 'tipo' ou 'modelo'
+     * A publicação não tem tipo próprio: ela usa um **tipo de fluxo** (criado no
+     * atalho "Novo tipo de fluxo, check-list e legenda") e o modelo é quem o
+     * escolhe — não há código de tipo na tela.
+     *
      * @return string
      */
-    public static function proximo_codigo(string $campo): string {
-        return $campo === 'modelo'
-            ? comum::proximo_codigo(self::TABELA_MODELO, self::PREFIXO_MODELO)
-            : comum::proximo_codigo(enquetes::TABELA_TIPO, self::PREFIXO_TIPO);
+    public static function proximo_codigo(): string {
+        return comum::proximo_codigo(self::TABELA_MODELO, self::PREFIXO_MODELO);
     }
 
     /**
-     * Tipos de publicação, com a fila de tarefas.
+     * Tipos de fluxo que podem ser escolhidos por um modelo de publicação.
      *
      * @return array
      */
     public static function listar_tipos(): array {
-        return enquetes::listar_tipos(self::MODALIDADE);
-    }
-
-    /**
-     * Salva um tipo de publicação (a fila é validada por tarefas::normalizar).
-     *
-     * @param array $dados name, code, description, tarefas, id
-     * @param int $userid
-     * @return int
-     */
-    public static function salvar_tipo(array $dados, int $userid): int {
-        if (trim((string) ($dados['code'] ?? '')) === '') {
-            $dados['code'] = self::proximo_codigo('tipo');
-        }
-        return enquetes::salvar_tipo($dados, $userid, self::MODALIDADE);
-    }
-
-    /**
-     * Exclui um tipo de publicação que ainda não foi usado por um modelo.
-     *
-     * @param int $id
-     */
-    public static function excluir_tipo(int $id): void {
-        global $DB;
-        if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $id]) !== self::MODALIDADE) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        if ($DB->record_exists(self::TABELA_MODELO, ['tipoid' => $id])) {
-            throw new \moodle_exception('erro_tipo_publicacao_em_uso', 'local_gestaoacademica');
-        }
-        enquetes::excluir('tipo', $id);
+        return informes::listar_tipos();
     }
 
     /**
@@ -218,11 +186,13 @@ class publicacoes {
         if ($nome === '') {
             throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
         }
+        // O modelo escolhe um **tipo de fluxo** (o mesmo dos informes): é ele que
+        // define a fila de análise e arquivamento da publicação (§11).
         $tipoid = (int) ($dados['tipoid'] ?? 0);
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_modelo_publicacao_tipo_obrigatorio', 'local_gestaoacademica');
         }
-        if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== self::MODALIDADE) {
+        if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== informes::MODALIDADE) {
             throw new \moodle_exception('erro_modelo_publicacao_tipo_invalido', 'local_gestaoacademica');
         }
         $template = trim((string) ($dados['template'] ?? ''));
@@ -248,7 +218,7 @@ class publicacoes {
         }
 
         $registro->code = trim((string) ($dados['code'] ?? '')) !== ''
-            ? trim((string) $dados['code']) : self::proximo_codigo('modelo');
+            ? trim((string) $dados['code']) : self::proximo_codigo();
         comum::garantir_codigo_unico(self::TABELA_MODELO, $registro->code);
         $registro->timecreated = $agora;
         return (int) $DB->insert_record(self::TABELA_MODELO, $registro);
@@ -337,28 +307,14 @@ class publicacoes {
     }
 
     /**
-     * Detalhe de tipo, modelo ou publicação para o drawer somente leitura (§12).
+     * Detalhe de modelo de publicação ou de publicação no drawer (§12).
      *
-     * @param string $entidade tipo, modelo ou publicacao
+     * @param string $entidade modelo ou publicacao
      * @param int $id
      * @return array
      */
     public static function detalhar_entidade(string $entidade, int $id): array {
         global $DB;
-        if ($entidade === 'tipo') {
-            if ($DB->get_field(enquetes::TABELA_TIPO, 'modalidade', ['id' => $id]) !== self::MODALIDADE) {
-                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-            }
-            $saida = enquetes::detalhar('tipo', $id);
-            // O detalhe do tipo conta as publicações já encaminhadas com ele, não
-            // as enquetes: o aviso da tela fala do fluxo que muda.
-            $saida['publicacoes'] = $DB->count_records(enquetes::TABELA_ENQUETE, [
-                'tipoid' => $id,
-                'modalidade' => self::MODALIDADE,
-            ]);
-            unset($saida['enquetes']);
-            return $saida;
-        }
         if ($entidade === 'modelo') {
             return ['entidade' => 'modelo'] + self::detalhar_modelo($id);
         }
@@ -411,7 +367,7 @@ class publicacoes {
      *
      * Uma publicação conta quando está arquivada, tem slot de unidades e um
      * slot de data (usado como término da vigência), cita o usuário numa linha
-     * e, quando há slot de cargos, o cargo da **mesma linha** é de docente
+     * e, quando há slot de ocupações, a ocupação da **mesma linha** é de docente
      * (nome ou sigla com “docente”/“professor”). A linha é a posição escolhida
      * na tela, gravada em todas as listas do post na mesma ordem.
      *
@@ -466,7 +422,7 @@ class publicacoes {
                     if ($id !== $userid) {
                         continue;
                     }
-                    if (!self::cargo_de_docente($porTipo[self::CARGOS] ?? [], $valores, $indice)) {
+                    if (!self::ocupacao_de_docente($porTipo[self::OCUPACOES] ?? [], $valores, $indice)) {
                         continue;
                     }
                     foreach ($porTipo[self::UNIDADES] as $tokenUnidade) {
@@ -482,29 +438,29 @@ class publicacoes {
     }
 
     /**
-     * Confere se o cargo pareado com o usuário é de docente.
+     * Confere se a ocupação pareada com o usuário é de docente.
      *
-     * Sem slot de cargos, a publicação é aceita: o vínculo de docente vem do
-     * próprio modelo. Com cargos, exige nome ou sigla de docente/professor.
+     * Sem slot de ocupações, a publicação é aceita: o vínculo de docente vem do
+     * próprio modelo. Com ocupações, exige nome ou sigla de docente/professor.
      *
-     * @param string[] $tokens tokens do slot de cargos
+     * @param string[] $tokens tokens do slot de ocupações
      * @param array $valores valores da publicação
      * @param int $indice linha pareada
      * @return bool
      */
-    private static function cargo_de_docente(array $tokens, array $valores, int $indice): bool {
+    private static function ocupacao_de_docente(array $tokens, array $valores, int $indice): bool {
         global $DB;
         if (!$tokens) {
             return true;
         }
         foreach ($tokens as $token) {
             $ids = comum::ids_lista($valores[$token] ?? []);
-            $cargoid = (int) ($ids[$indice] ?? 0);
-            if ($cargoid <= 0) {
+            $ocupacaoid = (int) ($ids[$indice] ?? 0);
+            if ($ocupacaoid <= 0) {
                 continue;
             }
-            $cargo = $DB->get_record(estrutura::TABELA_CARGO, ['id' => $cargoid], 'name, code');
-            if ($cargo && preg_match('/docente|professor/i', $cargo->name . ' ' . $cargo->code)) {
+            $ocupacao = $DB->get_record(estrutura::TABELA_OCUPACAO, ['id' => $ocupacaoid], 'name, code');
+            if ($ocupacao && preg_match('/docente|professor/i', $ocupacao->name . ' ' . $ocupacao->code)) {
                 return true;
             }
         }
@@ -538,13 +494,13 @@ class publicacoes {
         return $saida;
     }
 
-    /** Cache em memória dos nomes citados nos slots: usuários, cargos, ações e unidades. */
-    private static array $nomes = ['usuarios' => [], 'cargos' => [], 'acoes' => [], 'unidades' => []];
+    /** Cache em memória dos nomes citados nos slots: usuários, ocupações, ações e unidades. */
+    private static array $nomes = ['usuarios' => [], 'ocupacoes' => [], 'acoes' => [], 'unidades' => []];
 
     /**
-     * Nomes de usuários, cargos ou unidades curriculares, resolvidos em lote.
+     * Nomes de usuários, ocupações ou unidades curriculares, resolvidos em lote.
      *
-     * @param string $tipo publicacoes::USUARIOS, CARGOS ou UNIDADES
+     * @param string $tipo publicacoes::USUARIOS, OCUPACOES ou UNIDADES
      * @param int[] $ids
      * @return string[]
      */
@@ -558,7 +514,7 @@ class publicacoes {
             [$insql, $params] = $DB->get_in_or_equal($faltando, SQL_PARAMS_NAMED, 'nome');
             $tabela = match ($tipo) {
                 self::USUARIOS => 'user',
-                self::CARGOS => estrutura::TABELA_CARGO,
+                self::OCUPACOES => estrutura::TABELA_OCUPACAO,
                 self::ACOES => estrutura::TABELA_ACAO,
                 default => unidades::TABELA_UNIDADE,
             };
@@ -600,7 +556,7 @@ class publicacoes {
                 return $valor;
             }
         }
-        if ($tipo === self::USUARIOS || $tipo === self::CARGOS || $tipo === self::ACOES
+        if ($tipo === self::USUARIOS || $tipo === self::OCUPACOES || $tipo === self::ACOES
                 || $tipo === self::UNIDADES) {
             $ids = comum::ids_lista($valor);
             if (!$ids) {
@@ -658,7 +614,7 @@ class publicacoes {
      *
      * Os slots de lista chegam como uma lista de ids na ordem das linhas da tela
      * e todas precisam ter o mesmo tamanho (uma posição por linha). A repetição é
-     * permitida: a mesma pessoa, o mesmo cargo ou a mesma unidade em linhas
+     * permitida: a mesma pessoa, a mesma ocupação ou a mesma unidade em linhas
      * diferentes são situações válidas, e `comum::ids_array()` não é usado aqui
      * porque apagaria a repetição e desalinharia as listas. A data fica em
      * `aaaa-mm-dd` e o texto, aparado. Todos os slots são obrigatórios.
@@ -685,13 +641,13 @@ class publicacoes {
                 comum::validar_ids($ids, 'user', 'erro_publicacao_usuario_invalido');
                 $saida[$token] = $ids;
                 $tamanhos[$token] = count($ids);
-            } else if ($slot['tipo'] === self::CARGOS) {
+            } else if ($slot['tipo'] === self::OCUPACOES) {
                 $ids = comum::ids_lista($bruto);
                 if (!$ids) {
                     throw new \moodle_exception('erro_publicacao_slot_obrigatorio',
                         'local_gestaoacademica', '', $token);
                 }
-                comum::validar_ids($ids, estrutura::TABELA_CARGO, 'erro_publicacao_cargo_invalido');
+                comum::validar_ids($ids, estrutura::TABELA_OCUPACAO, 'erro_publicacao_ocupacao_invalida');
                 $saida[$token] = $ids;
                 $tamanhos[$token] = count($ids);
             } else if ($slot['tipo'] === self::UNIDADES) {
@@ -738,7 +694,7 @@ class publicacoes {
      * Renderiza o template com os valores normalizados.
      *
      * Cada linha tem um valor de cada slot de lista: a frase é repetida uma vez
-     * por linha, com o usuário, o cargo e a unidade daquela linha. Slots de texto
+     * por linha, com o usuário, a ocupação e a unidade daquela linha. Slots de texto
      * e data se repetem em todas as linhas.
      *
      * @param array $modelo
@@ -751,7 +707,7 @@ class publicacoes {
         foreach ($modelo['slots'] as $slot) {
             $token = $slot['token'];
             $valor = $valores[$token] ?? '';
-            if ($slot['tipo'] === self::USUARIOS || $slot['tipo'] === self::CARGOS
+            if ($slot['tipo'] === self::USUARIOS || $slot['tipo'] === self::OCUPACOES
                     || $slot['tipo'] === self::ACOES || $slot['tipo'] === self::UNIDADES) {
                 $nomes = self::nomes_de($slot['tipo'], comum::ids_lista($valor));
                 $formatados[$token] = $nomes;
@@ -776,7 +732,7 @@ class publicacoes {
     /**
      * Publica: valida o modelo, renderiza o texto, grava o post e entrega a primeira tarefa.
      *
-     * @param array $dados modeloid, valores (por token)
+     * @param array $dados modeloid, valores (por token), informemodeloid (0 = sem check-list)
      * @param int $userid
      * @return int id da publicação
      */
@@ -792,6 +748,15 @@ class publicacoes {
         $modelo = self::detalhar_modelo($modeloid);
         $valores = self::normalizar_valores($modelo, $dados['valores'] ?? []);
         $texto = self::renderizar($modelo, $valores);
+        // Modelo de check-list (opcional): a publicação usa o mesmo cadastro do
+        // informe (§11) e copia os itens agora — o snapshot não muda depois.
+        $informemodeloid = (int) ($dados['informemodeloid'] ?? 0);
+        if ($informemodeloid > 0 && !$DB->record_exists(informes::TABELA_MODELO, ['id' => $informemodeloid])) {
+            throw new \moodle_exception('erro_modelo_checklist_invalido', 'local_gestaoacademica');
+        }
+        $checklist = $informemodeloid > 0
+            ? tarefas::normalizar_checklist(informes::itens_do_modelo($informemodeloid))
+            : [];
 
         $agora = time();
         $publicacao = new \stdClass();
@@ -800,6 +765,8 @@ class publicacoes {
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $publicacao->code);
         $publicacao->tipoid = (int) $modelo['tipoid'];
         $publicacao->modeloid = $modeloid;
+        $publicacao->informemodeloid = $informemodeloid;
+        $publicacao->checklist = json_encode($checklist, JSON_UNESCAPED_UNICODE);
         $publicacao->groupids = '[]';
         $publicacao->datainicio = 0;
         $publicacao->datafim = 0;
@@ -867,6 +834,11 @@ class publicacoes {
                 'modelonome' => (string) ($modelos[(int) $registro->modeloid] ?? ''),
                 'tipoid' => (int) $registro->tipoid,
                 'tipo' => (string) ($tipos[(int) $registro->tipoid] ?? ''),
+                // Check-list do snapshot: a lista de Cadastrados mostra o andamento
+                // dos itens, como a lista de informes (§11).
+                'informemodeloid' => (int) $registro->informemodeloid,
+                'checklistmodelonome' => informes::nome_modelo((int) $registro->informemodeloid),
+                'checklist' => tarefas::checklist($id),
                 'arquivado' => (int) $registro->arquivadaem > 0,
                 'timecreated' => (int) $registro->timecreated,
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
@@ -901,6 +873,11 @@ class publicacoes {
             'texto' => self::texto($id),
             'valores' => self::valores($id),
             'campos' => self::campos($id),
+            // Check-list do snapshot (modelo do informe) e o nome do modelo, para
+            // o detalhe somente leitura e as telas do fluxo (§11).
+            'informemodeloid' => (int) $registro->informemodeloid,
+            'checklistmodelonome' => informes::nome_modelo((int) $registro->informemodeloid),
+            'checklist' => tarefas::checklist($id),
         ];
     }
 
@@ -911,7 +888,7 @@ class publicacoes {
      * `origem = publicacao`, `origemid = post`), a mesma caixa do fluxo.
      *
      * @param int $userid
-     * @param int $limite
+     * @param int $limite máximo de posts; 0 devolve todos, para a exportação
      * @return array
      */
     public static function boletim(int $userid, int $limite = 20): array {
@@ -931,7 +908,7 @@ class publicacoes {
             'userid' => $userid,
             'caixa' => caixas::BOLETIM,
             'origem' => caixas::ORIGEM_PUBLICACAO,
-        ], 0, max(1, $limite));
+        ], 0, max(0, $limite));
 
         $saida = [];
         foreach ($registros as $registro) {
@@ -949,6 +926,30 @@ class publicacoes {
             ];
         }
         return $saida;
+    }
+
+    /**
+     * CSV do Boletim do usuário: todas as publicações arquivadas que ele recebeu.
+     *
+     * O Boletim não é etapa de cadastro (não está em `csv::ENTIDADES`), mas a
+     * exportação sai no mesmo formato das demais: cabeçalho, ponto e vírgula e
+     * BOM, pela serialização única de `csv::montar()` (§16).
+     *
+     * @param int $userid
+     * @return string CSV com BOM
+     */
+    public static function boletim_csv(int $userid): string {
+        $linhas = [];
+        foreach (self::boletim($userid, 0) as $post) {
+            $linhas[] = [
+                $post['code'],
+                $post['modelonome'],
+                $post['tiponome'],
+                (int) $post['arquivadaem'] > 0 ? date('d/m/Y', (int) $post['arquivadaem']) : '',
+                $post['texto'],
+            ];
+        }
+        return csv::montar(['codigo', 'modelo', 'tipo', 'publicadoem', 'texto'], $linhas);
     }
 
     /**
@@ -1038,7 +1039,7 @@ class publicacoes {
      * Remove as linhas em que o usuário aparece nos valores de um post.
      *
      * A linha é a **posição** nas listas do post: removê-la de todas as listas
-     * mantém o pareamento de usuário, cargo e unidade das linhas restantes. O
+     * mantém o pareamento de usuário, ocupação e unidade das linhas restantes. O
      * texto é renderizado de novo (e zerado quando não sobra linha), porque ele
      * carrega o nome da pessoa — deixar o texto antigo guardaria o dado pessoal
      * que a exclusão precisa apagar (§16).
@@ -1051,7 +1052,7 @@ class publicacoes {
         global $DB;
         $modelo = $item['modelo'];
         $valores = $item['valores'];
-        $tokens = [self::USUARIOS => [], self::CARGOS => [], self::ACOES => [], self::UNIDADES => []];
+        $tokens = [self::USUARIOS => [], self::OCUPACOES => [], self::ACOES => [], self::UNIDADES => []];
         foreach ($modelo['slots'] as $slot) {
             if (isset($tokens[$slot['tipo']])) {
                 $tokens[$slot['tipo']][] = $slot['token'];

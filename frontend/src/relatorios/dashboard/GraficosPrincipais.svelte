@@ -1,12 +1,17 @@
 <script lang="ts">
     /**
-     * Gráficos principais do Dashboard.
+     * Gráficos principais do Dashboard — padronizados.
      *
-     * Desenhados com o tema do kit (colunas, barras, donut e uma área em SVG),
-     * como no restante do plugin: nenhuma biblioteca de gráficos entra no bundle
-     * só para o painel. Cores sempre por variável do tema (§6).
+     * Componentes reutilizáveis em `lib/graficos` (pizza/donut, barras,
+     * teia de aranha). Clique em fatia, barra ou ponto abre o painel de
+     * detalhe abaixo do gráfico. Sem biblioteca externa (§6 AGENTS).
      */
     import { DIAS_SEMANA } from '../../lib/calendario';
+    import PieChart from '../../lib/graficos/PieChart.svelte';
+    import BarChart from '../../lib/graficos/BarChart.svelte';
+    import RadarChart from '../../lib/graficos/RadarChart.svelte';
+    import DetalheGrafico from '../../lib/graficos/DetalheGrafico.svelte';
+    import type { Fatia, Barra, SerieRadar } from '../../lib/graficos/types';
     import type { Modalidade, ResumoDashboard } from './types';
 
     let { resumo }: { resumo: ResumoDashboard } = $props();
@@ -18,7 +23,6 @@
         lista_presenca: 'Lista de presença',
     };
 
-    /** Paleta dos gráficos: só tokens do tema, sem hex solto no componente. */
     const PALETA = [
         'var(--sys-brand)',
         'var(--sys-acento)',
@@ -32,20 +36,25 @@
         return MESES_CURTOS[new Date(timestamp * 1000).getMonth()];
     }
 
-    /** Total de cada mês no gráfico de volume por modalidade. */
+    function rotuloEtapa(ordem: number, tipo: string): string {
+        if (!ordem) return 'Sem etapa';
+        return `Etapa ${ordem} · ${tipo === 'analise' ? 'Análise' : 'Arquivamento'}`;
+    }
+
+    // --- Volume por modalidade (colunas empilhadas simplificadas como barras totais clicáveis) ---
     let volume = $derived.by(() =>
         resumo.volumeModalidade.meses.map((mes) => ({
             mes: mes.mes,
             totais: mes.totais,
-            total: resumo.volumeModalidade.modalidades.reduce((soma, modalidade) => soma + (mes.totais[modalidade] ?? 0), 0),
+            total: resumo.volumeModalidade.modalidades.reduce(
+                (soma, modalidade) => soma + (mes.totais[modalidade] ?? 0),
+                0,
+            ),
         })),
     );
     let maiorVolume = $derived(Math.max(1, ...volume.map((mes) => mes.total)));
 
-    /**
-     * Taxa de resposta por mês: enviados e respondidos das enquetes criadas no
-     * mês. Mês sem encaminhamento não tem taxa (o ponto fica fora da linha).
-     */
+    // --- Taxa de resposta (série) ---
     let serieTaxa = $derived.by(() =>
         resumo.taxaEnqueteSerie.map((mes) => ({
             mes: mes.mes,
@@ -57,11 +66,11 @@
     let pontosTaxa = $derived.by(() => {
         const validos = serieTaxa
             .map((mes, indice) => ({ ...mes, indice }))
-            .filter((mes): mes is { mes: number; enviados: number; respondidos: number; taxa: number; indice: number } =>
-                mes.taxa !== null);
-        if (validos.length < 2) {
-            return null;
-        }
+            .filter(
+                (mes): mes is { mes: number; enviados: number; respondidos: number; taxa: number; indice: number } =>
+                    mes.taxa !== null,
+            );
+        if (validos.length < 2) return null;
         const largura = 100;
         const altura = 40;
         const total = serieTaxa.length;
@@ -70,52 +79,157 @@
             const y = altura - 2 - (mes.taxa / 100) * (altura - 4);
             return { ...mes, x, y };
         });
-        const linha = pontos.map((ponto) => `${ponto.x.toFixed(2)},${ponto.y.toFixed(2)}`).join(' ');
-        const area = `M0,${altura} L${pontos.map((ponto) => `${ponto.x.toFixed(2)},${ponto.y.toFixed(2)}`).join(' L')} L${largura},${altura} Z`;
+        const linha = pontos.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+        const area = `M0,${altura} L${pontos.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' L')} L${largura},${altura} Z`;
         return { pontos, linha, area };
     });
-    let maiorEtapa = $derived(Math.max(1, ...resumo.fluxosPorEtapa.map((etapa) => etapa.total)));
-    let maiorCarga = $derived(Math.max(1, ...resumo.cargaCursos.map((curso) => curso.carga)));
-    let maiorDia = $derived(Math.max(1, ...resumo.eventosDiaSemana.map((dia) => dia.total)));
 
-    /** Donut da presença, montado com conic-gradient a partir das fatias. */
-    let fatiasPresenca = $derived.by(() => {
+    // --- Barras de fluxos e carga ---
+    let barrasFluxo = $derived<Barra[]>(
+        resumo.fluxosPorEtapa.map((etapa) => ({
+            id: `${etapa.ordem}-${etapa.tipo}`,
+            rotulo: rotuloEtapa(etapa.ordem, etapa.tipo),
+            valor: etapa.total,
+            detalhe: {
+                Ordem: etapa.ordem,
+                Tipo: etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento',
+                Total: etapa.total,
+            },
+        })),
+    );
+
+    let barrasCarga = $derived<Barra[]>(
+        resumo.cargaCursos.map((curso) => ({
+            id: curso.nome,
+            rotulo: curso.nome,
+            valor: curso.carga,
+            cor: 'var(--sys-acento)',
+            detalhe: {
+                Curso: curso.nome,
+                'Carga (h)': curso.carga,
+                Unidades: curso.unidades,
+            },
+        })),
+    );
+
+    let barrasDia = $derived<Barra[]>(
+        resumo.eventosDiaSemana.map((dia) => ({
+            id: dia.dia,
+            rotulo: DIAS_SEMANA[dia.dia],
+            valor: dia.total,
+            detalhe: {
+                Dia: DIAS_SEMANA[dia.dia],
+                Eventos: dia.total,
+            },
+        })),
+    );
+
+    // --- Presença (pizza) ---
+    let fatiasPresenca = $derived.by((): Fatia[] => {
         const presentes = resumo.presenca.presentes;
         const comMotivo = resumo.presenca.comMotivo;
         const semMotivo = resumo.presenca.ausentes - comMotivo;
-        return [
-            { rotulo: 'Presentes', total: presentes, cor: PALETA[0] },
-            { rotulo: 'Ausentes com motivo', total: comMotivo, cor: PALETA[1] },
-            { rotulo: 'Ausentes sem motivo', total: semMotivo, cor: PALETA[2] },
-        ].filter((fatia) => fatia.total > 0);
+        // A lista é anotada aqui, antes do filtro: com a anotação só no tipo de
+        // retorno, os três literais viram um tipo com chaves opcionais
+        // (`'Com motivo'?: undefined`) que não satisfaz `Fatia`.
+        const fatias: Fatia[] = [
+            {
+                id: 'presentes',
+                rotulo: 'Presentes',
+                total: presentes,
+                cor: PALETA[0],
+                detalhe: { Presentes: presentes, Total: resumo.presenca.total },
+            },
+            {
+                id: 'com-motivo',
+                rotulo: 'Ausentes com motivo',
+                total: comMotivo,
+                cor: PALETA[1],
+                detalhe: { 'Com motivo': comMotivo, Ausentes: resumo.presenca.ausentes },
+            },
+            {
+                id: 'sem-motivo',
+                rotulo: 'Ausentes sem motivo',
+                total: semMotivo,
+                cor: PALETA[2],
+                detalhe: { 'Sem motivo': semMotivo, Ausentes: resumo.presenca.ausentes },
+            },
+        ];
+        return fatias.filter((f) => f.total > 0);
     });
-    let gradientePresenca = $derived.by(() => {
-        const total = fatiasPresenca.reduce((soma, fatia) => soma + fatia.total, 0);
-        if (!total) {
-            return 'color-mix(in oklab, var(--sys-dark) 12%, transparent)';
-        }
-        let acumulado = 0;
-        const partes = fatiasPresenca.map((fatia) => {
-            const inicio = (acumulado / total) * 100;
-            acumulado += fatia.total;
-            const fim = (acumulado / total) * 100;
-            return `${fatia.cor} ${inicio}% ${fim}%`;
-        });
-        return `conic-gradient(${partes.join(', ')})`;
-    });
-    let taxaPresenca = $derived(resumo.presenca.total > 0
-        ? Math.round((resumo.presenca.presentes / resumo.presenca.total) * 100)
-        : 0);
+    let taxaPresenca = $derived(
+        resumo.presenca.total > 0
+            ? Math.round((resumo.presenca.presentes / resumo.presenca.total) * 100)
+            : 0,
+    );
 
-    function rotuloEtapa(ordem: number, tipo: string): string {
-        if (!ordem) {
-            return 'Sem etapa';
+    // --- Teia de aranha: indicadores normalizados do período ---
+    let serieRadar = $derived.by((): SerieRadar[] => {
+        const k = resumo.kpis;
+        const maxFluxo = Math.max(1, k.fluxosPendentes, 10);
+        const maxEnquetes = Math.max(1, k.enquetesAtivas, 10);
+        return [
+            {
+                id: 'periodo',
+                rotulo: 'Indicadores do período',
+                pontos: [
+                    { eixo: 'Taxa enquete', valor: k.taxaMediaEnquete, max: 100, detalhe: { Taxa: `${k.taxaMediaEnquete}%` } },
+                    { eixo: 'Presença', valor: k.taxaPresenca, max: 100, detalhe: { Taxa: `${k.taxaPresenca}%` } },
+                    {
+                        eixo: 'Enquetes ativas',
+                        valor: Math.min(100, Math.round((k.enquetesAtivas / maxEnquetes) * 100)),
+                        max: 100,
+                        detalhe: { Total: k.enquetesAtivas },
+                    },
+                    {
+                        eixo: 'Fluxos pend.',
+                        valor: Math.min(100, Math.round((k.fluxosPendentes / maxFluxo) * 100)),
+                        max: 100,
+                        detalhe: { Total: k.fluxosPendentes },
+                    },
+                    {
+                        eixo: 'Informes and.',
+                        valor: Math.min(100, Math.round((k.informesAndamento / Math.max(1, k.informesAndamento + 5)) * 100)),
+                        max: 100,
+                        detalhe: { Total: k.informesAndamento },
+                    },
+                    {
+                        eixo: 'Cursos vinc.',
+                        valor: Math.min(100, Math.round((k.cursosVinculados / Math.max(1, k.cursosVinculados + 3)) * 100)),
+                        max: 100,
+                        detalhe: { Total: k.cursosVinculados },
+                    },
+                ],
+            },
+        ];
+    });
+
+    // --- Estado do detalhe ---
+    type DetalheEstado = {
+        titulo: string;
+        itens: { rotulo: string; valor: string | number | null }[];
+    } | null;
+
+    let detalhe = $state<DetalheEstado>(null);
+
+    function abrirDetalhe(titulo: string, dados?: Record<string, string | number | null>) {
+        if (!dados) {
+            detalhe = { titulo, itens: [] };
+            return;
         }
-        return `Etapa ${ordem} · ${tipo === 'analise' ? 'Análise' : 'Arquivamento'}`;
+        detalhe = {
+            titulo,
+            itens: Object.entries(dados).map(([rotulo, valor]) => ({ rotulo, valor })),
+        };
+    }
+
+    function fecharDetalhe() {
+        detalhe = null;
     }
 </script>
 
 <div class="dash-graficos">
+    <!-- Volume por modalidade (colunas empilhadas originais, com clique no total) -->
     <section class="sys-card dash-grafico" aria-label="Volume por modalidade nos últimos seis meses">
         <div class="sys-card-body">
             <h3 class="dash-grafico-titulo">Volume por modalidade</h3>
@@ -123,30 +237,45 @@
                 <ul class="dash-colunas">
                     {#each volume as mes (mes.mes)}
                         <li>
-                            <span class="dash-coluna-trilho">
-                                <span class="dash-coluna"
-                                    style:height={`${Math.round((mes.total / maiorVolume) * 100)}%`}>
-                                    {#each resumo.volumeModalidade.modalidades as modalidade, indice (modalidade)}
-                                        {@const valor = mes.totais[modalidade] ?? 0}
-                                        {#if valor > 0}
-                                            <span class="dash-segmento"
-                                                style:height={`${(valor / mes.total) * 100}%`}
-                                                style:background={PALETA[indice % PALETA.length]}
-                                                title={`${MODALIDADE_ROTULO[modalidade]}: ${valor}`}></span>
-                                        {/if}
-                                    {/each}
+                            <button
+                                type="button"
+                                class="dash-coluna-btn"
+                                onclick={() =>
+                                    abrirDetalhe(`Volume · ${rotuloMes(mes.mes)}`, {
+                                        Total: mes.total,
+                                        ...Object.fromEntries(
+                                            resumo.volumeModalidade.modalidades.map((m) => [
+                                                MODALIDADE_ROTULO[m],
+                                                mes.totais[m] ?? 0,
+                                            ]),
+                                        ),
+                                    })}
+                            >
+                                <span class="dash-coluna-trilho">
+                                    <span class="dash-coluna" style:height={`${Math.round((mes.total / maiorVolume) * 100)}%`}>
+                                        {#each resumo.volumeModalidade.modalidades as modalidade, indice (modalidade)}
+                                            {@const valor = mes.totais[modalidade] ?? 0}
+                                            {#if valor > 0}
+                                                <span
+                                                    class="dash-segmento"
+                                                    style:height={`${(valor / mes.total) * 100}%`}
+                                                    style:background={PALETA[indice % PALETA.length]}
+                                                    title={`${MODALIDADE_ROTULO[modalidade]}: ${valor}`}
+                                                ></span>
+                                            {/if}
+                                        {/each}
+                                    </span>
                                 </span>
-                            </span>
-                            <span class="dash-coluna-total">{mes.total}</span>
-                            <span class="dash-coluna-rotulo">{rotuloMes(mes.mes)}</span>
+                                <span class="dash-coluna-total">{mes.total}</span>
+                                <span class="dash-coluna-rotulo">{rotuloMes(mes.mes)}</span>
+                            </button>
                         </li>
                     {/each}
                 </ul>
                 <ul class="dash-legenda" aria-label="Modalidades">
                     {#each resumo.volumeModalidade.modalidades as modalidade, indice (modalidade)}
                         <li>
-                            <span class="dash-legenda-cor" style:background={PALETA[indice % PALETA.length]}
-                                aria-hidden="true"></span>
+                            <span class="dash-legenda-cor" style:background={PALETA[indice % PALETA.length]} aria-hidden="true"></span>
                             <span>{MODALIDADE_ROTULO[modalidade]}</span>
                         </li>
                     {/each}
@@ -157,16 +286,43 @@
         </div>
     </section>
 
+    <!-- Taxa de resposta (área SVG, clique nos pontos) -->
     <section class="sys-card dash-grafico" aria-label="Taxa de resposta das enquetes nos últimos seis meses">
         <div class="sys-card-body">
             <h3 class="dash-grafico-titulo">Taxa de resposta das enquetes</h3>
             {#if pontosTaxa}
-                <svg class="dash-area" viewBox="0 0 100 40" preserveAspectRatio="none" role="img"
-                    aria-label="Evolução da taxa de resposta das enquetes criadas em cada mês">
+                <svg
+                    class="dash-area"
+                    viewBox="0 0 100 40"
+                    preserveAspectRatio="none"
+                    role="img"
+                    aria-label="Evolução da taxa de resposta das enquetes criadas em cada mês"
+                >
                     <path d={pontosTaxa.area} class="dash-area-fundo"></path>
                     <polyline points={pontosTaxa.linha} class="dash-area-linha"></polyline>
                     {#each pontosTaxa.pontos as ponto (ponto.mes)}
-                        <circle cx={ponto.x} cy={ponto.y} r="1.4" class="dash-area-ponto"></circle>
+                        <circle
+                            cx={ponto.x}
+                            cy={ponto.y}
+                            r="1.8"
+                            class="dash-area-ponto"
+                            role="button"
+                            tabindex="0"
+                            style:cursor="pointer"
+                            onclick={() =>
+                                abrirDetalhe(`Taxa · ${rotuloMes(ponto.mes)}`, {
+                                    Taxa: `${ponto.taxa}%`,
+                                    Respondidos: ponto.respondidos,
+                                    Encaminhados: ponto.enviados,
+                                })}
+                            onkeydown={(e) =>
+                                (e.key === 'Enter' || e.key === ' ') &&
+                                abrirDetalhe(`Taxa · ${rotuloMes(ponto.mes)}`, {
+                                    Taxa: `${ponto.taxa}%`,
+                                    Respondidos: ponto.respondidos,
+                                    Encaminhados: ponto.enviados,
+                                })}
+                        ></circle>
                     {/each}
                 </svg>
                 <ul class="dash-area-rotulos">
@@ -178,111 +334,88 @@
                         </li>
                     {/each}
                 </ul>
-                <p class="sys-muted dash-nota">
-                    Enquetes criadas em cada mês; o eixo mostra respondidos sobre encaminhados.
-                </p>
+                <p class="sys-muted dash-nota">Enquetes criadas em cada mês; o eixo mostra respondidos sobre encaminhados.</p>
             {:else}
                 <p class="sys-muted dash-vazio">Sem encaminhamentos em meses suficientes para a série.</p>
             {/if}
         </div>
     </section>
 
+    <!-- Fluxos por etapa (barras padronizadas) -->
     <section class="sys-card dash-grafico" aria-label="Fluxos em andamento por etapa">
         <div class="sys-card-body">
             <h3 class="dash-grafico-titulo">Fluxos em andamento por etapa</h3>
-            {#if resumo.fluxosPorEtapa.length}
-                <ul class="dash-barras">
-                    {#each resumo.fluxosPorEtapa as etapa (`${etapa.ordem}-${etapa.tipo}`)}
-                        <li>
-                            <span class="dash-barra-rotulo">{rotuloEtapa(etapa.ordem, etapa.tipo)}</span>
-                            <span class="dash-barra-trilho" aria-hidden="true">
-                                <span class="dash-barra-preenchida"
-                                    style:width={`${Math.round((etapa.total / maiorEtapa) * 100)}%`}></span>
-                            </span>
-                            <span class="dash-barra-total">{etapa.total}</span>
-                        </li>
-                    {/each}
-                </ul>
-            {:else}
-                <p class="sys-muted dash-vazio">Nenhum fluxo em andamento.</p>
-            {/if}
+            <BarChart
+                barras={barrasFluxo}
+                ariaLabel="Fluxos por etapa"
+                onselect={(b) => abrirDetalhe(b.rotulo, b.detalhe)}
+            />
         </div>
     </section>
 
+    <!-- Carga horária -->
     <section class="sys-card dash-grafico" aria-label="Carga horária por curso">
         <div class="sys-card-body">
             <h3 class="dash-grafico-titulo">Carga horária por curso</h3>
-            {#if resumo.cargaCursos.length}
-                <ul class="dash-barras">
-                    {#each resumo.cargaCursos as curso (curso.nome)}
-                        <li>
-                            <span class="dash-barra-rotulo" title={curso.nome}>{curso.nome}</span>
-                            <span class="dash-barra-trilho" aria-hidden="true">
-                                <span class="dash-barra-preenchida dash-barra-acento"
-                                    style:width={`${Math.round((curso.carga / maiorCarga) * 100)}%`}></span>
-                            </span>
-                            <span class="dash-barra-total">{curso.carga} h</span>
-                        </li>
-                    {/each}
-                </ul>
-                <p class="sys-muted dash-nota">Soma das cargas do currículo, até oito cursos.</p>
-            {:else}
-                <p class="sys-muted dash-vazio">Nenhum currículo com carga horária.</p>
-            {/if}
+            <BarChart
+                barras={barrasCarga}
+                ariaLabel="Carga por curso"
+                sufixo=" h"
+                onselect={(b) => abrirDetalhe(b.rotulo, b.detalhe)}
+            />
+            <p class="sys-muted dash-nota">Soma das cargas do currículo, até oito cursos.</p>
         </div>
     </section>
 
+    <!-- Eventos por dia (barras) -->
     <section class="sys-card dash-grafico" aria-label="Eventos de programação por dia da semana">
         <div class="sys-card-body">
             <h3 class="dash-grafico-titulo">Eventos por dia da semana</h3>
-            {#if resumo.eventosDiaSemana.some((dia) => dia.total > 0)}
-                <ul class="dash-colunas dash-colunas-semana">
-                    {#each resumo.eventosDiaSemana as dia (dia.dia)}
-                        <li>
-                            <span class="dash-coluna-trilho">
-                                <span class="dash-coluna dash-coluna-unica"
-                                    style:height={`${Math.round((dia.total / maiorDia) * 100)}%`}></span>
-                            </span>
-                            <span class="dash-coluna-total">{dia.total}</span>
-                            <span class="dash-coluna-rotulo">{DIAS_SEMANA[dia.dia]}</span>
-                        </li>
-                    {/each}
-                </ul>
-                <p class="sys-muted dash-nota">Eventos dos dias programados no período.</p>
-            {:else}
-                <p class="sys-muted dash-vazio">Nenhum evento de programação no período.</p>
-            {/if}
+            <BarChart
+                barras={barrasDia}
+                ariaLabel="Eventos por dia"
+                onselect={(b) => abrirDetalhe(b.rotulo, b.detalhe)}
+            />
+            <p class="sys-muted dash-nota">Eventos dos dias programados no período.</p>
         </div>
     </section>
 
+    <!-- Presença (pizza) -->
     <section class="sys-card dash-grafico" aria-label="Distribuição de presença">
         <div class="sys-card-body">
             <h3 class="dash-grafico-titulo">Distribuição de presença</h3>
-            {#if fatiasPresenca.length}
-                <div class="dash-donut-area">
-                    <div class="dash-donut" style:background={gradientePresenca}>
-                        <span class="dash-donut-centro">
-                            <strong>{taxaPresenca}%</strong>
-                            <span class="sys-muted">presença</span>
-                        </span>
-                    </div>
-                    <ul class="dash-legenda dash-legenda-coluna">
-                        {#each fatiasPresenca as fatia (fatia.rotulo)}
-                            <li>
-                                <span class="dash-legenda-cor" style:background={fatia.cor} aria-hidden="true"></span>
-                                <span>{fatia.rotulo}</span>
-                                <span class="dash-legenda-total">{fatia.total}</span>
-                            </li>
-                        {/each}
-                    </ul>
-                </div>
-                <p class="sys-muted dash-nota">Estudantes das listas do período.</p>
-            {:else}
-                <p class="sys-muted dash-vazio">Nenhuma lista de presença no período.</p>
-            {/if}
+            <PieChart
+                fatias={fatiasPresenca}
+                centroTitulo={`${taxaPresenca}%`}
+                centroSubtitulo="presença"
+                ariaLabel="Distribuição de presença"
+                onselect={(f) => abrirDetalhe(f.rotulo, f.detalhe)}
+            />
+            <p class="sys-muted dash-nota">Estudantes das listas do período.</p>
+        </div>
+    </section>
+
+    <!-- Teia de aranha (radar) -->
+    <section class="sys-card dash-grafico" aria-label="Visão radar dos indicadores">
+        <div class="sys-card-body">
+            <h3 class="dash-grafico-titulo">Visão em teia de aranha</h3>
+            <RadarChart
+                series={serieRadar}
+                ariaLabel="Indicadores normalizados do período"
+                onselect={({ serie, ponto }) =>
+                    abrirDetalhe(
+                        ponto ? `${serie.rotulo} · ${ponto.eixo}` : serie.rotulo,
+                        ponto?.detalhe ?? serie.detalhe,
+                    )}
+            />
+            <p class="sys-muted dash-nota">Indicadores normalizados (0–100) do período selecionado.</p>
         </div>
     </section>
 </div>
+
+{#if detalhe}
+    <DetalheGrafico titulo={detalhe.titulo} itens={detalhe.itens} onfechar={fecharDetalhe} />
+{/if}
 
 <style>
     .dash-graficos {
@@ -308,7 +441,7 @@
         font-size: 0.85rem;
     }
 
-    /* Colunas empilhadas: segmento por modalidade dentro do total do mês. */
+    /* Colunas empilhadas */
     .dash-colunas {
         display: flex;
         align-items: flex-end;
@@ -320,31 +453,45 @@
         height: 9rem;
     }
 
-    .dash-colunas li {
+    .dash-coluna-btn {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 0.2rem;
-        flex: 1 1 0;
-        height: 100%;
-        min-width: 1.6rem;
+        gap: 0.25rem;
+        width: 100%;
+        border: none;
+        background: transparent;
+        padding: 0;
+        cursor: pointer;
+        font: inherit;
+        color: inherit;
+        border-radius: 0.35rem;
+        transition: background 0.12s ease;
+    }
+
+    .dash-coluna-btn:hover,
+    .dash-coluna-btn:focus-visible {
+        background: color-mix(in oklab, var(--sys-brand) 8%, transparent);
+        outline: none;
     }
 
     .dash-coluna-trilho {
+        flex: 1;
+        width: 100%;
         display: flex;
         align-items: flex-end;
-        width: 100%;
-        height: 100%;
+        justify-content: center;
+        min-height: 5rem;
     }
 
     .dash-coluna {
+        width: 70%;
+        max-width: 2.2rem;
         display: flex;
         flex-direction: column-reverse;
-        width: 100%;
-        min-height: 2px;
-        border-radius: 0.3rem 0.3rem 0 0;
+        border-radius: 0.25rem 0.25rem 0 0;
         overflow: hidden;
-        background: color-mix(in oklab, var(--sys-brand) 10%, transparent);
+        min-height: 4px;
     }
 
     .dash-segmento {
@@ -353,211 +500,92 @@
         min-height: 2px;
     }
 
-    .dash-coluna-unica {
-        background: var(--sys-brand);
-    }
-
     .dash-coluna-total {
-        font-size: 0.72rem;
+        font-size: 0.8rem;
         font-weight: 650;
-        color: var(--sys-texto);
+        font-variant-numeric: tabular-nums;
     }
 
     .dash-coluna-rotulo {
         font-size: 0.72rem;
-        color: var(--sys-muted);
+        color: var(--sys-muted, #666);
+        text-transform: uppercase;
     }
 
     .dash-legenda {
+        list-style: none;
+        margin: 0.6rem 0 0;
+        padding: 0;
         display: flex;
         flex-wrap: wrap;
-        gap: 0.4rem 0.9rem;
-        list-style: none;
-        margin: 0.75rem 0 0;
-        padding: 0;
-        font-size: 0.75rem;
-        color: var(--sys-muted);
+        gap: 0.4rem 0.85rem;
     }
 
     .dash-legenda li {
-        display: flex;
+        display: inline-flex;
         align-items: center;
         gap: 0.35rem;
-    }
-
-    .dash-legenda-coluna {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.35rem;
-        margin: 0;
+        font-size: 0.8rem;
     }
 
     .dash-legenda-cor {
         width: 0.7rem;
         height: 0.7rem;
         border-radius: 0.2rem;
-        flex: none;
     }
 
-    .dash-legenda-total {
-        margin-left: auto;
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
-
-    /* Área da taxa de resposta, desenhada em SVG. */
+    /* Área da taxa */
     .dash-area {
-        display: block;
         width: 100%;
-        height: 8rem;
-        overflow: visible;
+        height: 6.5rem;
+        display: block;
     }
 
     .dash-area-fundo {
-        fill: color-mix(in oklab, var(--sys-brand) 12%, transparent);
+        fill: color-mix(in oklab, var(--sys-brand) 18%, transparent);
     }
 
     .dash-area-linha {
         fill: none;
         stroke: var(--sys-brand);
-        stroke-width: 1.4;
-        stroke-linecap: round;
+        stroke-width: 1.5;
         stroke-linejoin: round;
-        vector-effect: non-scaling-stroke;
+        stroke-linecap: round;
     }
 
     .dash-area-ponto {
-        fill: var(--sys-acento);
-        stroke: var(--sys-brand);
+        fill: var(--sys-brand);
+        stroke: var(--sys-superficie);
         stroke-width: 0.6;
     }
 
     .dash-area-rotulos {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(2.2rem, 1fr));
-        gap: 0.25rem;
         list-style: none;
         margin: 0.4rem 0 0;
         padding: 0;
-        text-align: center;
+        display: flex;
+        justify-content: space-between;
+        gap: 0.25rem;
     }
 
     .dash-area-rotulos li {
         display: flex;
         flex-direction: column;
-        gap: 0.1rem;
+        align-items: center;
+        font-size: 0.72rem;
+        min-width: 0;
     }
 
     .dash-area-mes {
-        font-size: 0.72rem;
-        color: var(--sys-muted);
+        text-transform: uppercase;
+        color: var(--sys-muted, #666);
     }
 
     .dash-area-taxa {
-        font-size: 0.8rem;
         font-weight: 650;
-        color: var(--sys-texto);
     }
 
     .dash-area-base {
         font-size: 0.68rem;
-    }
-
-    /* Barras horizontais: etapas do fluxo e carga por curso. */
-    .dash-barras {
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
-        list-style: none;
-        margin: 0;
-        padding: 0;
-    }
-
-    .dash-barras li {
-        display: grid;
-        grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr) auto;
-        align-items: center;
-        gap: 0.5rem;
-        font-size: 0.78rem;
-    }
-
-    .dash-barra-rotulo {
-        color: var(--sys-texto);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .dash-barra-trilho {
-        height: 0.55rem;
-        border-radius: 0.3rem;
-        background: color-mix(in oklab, var(--sys-brand) 10%, transparent);
-        overflow: hidden;
-    }
-
-    .dash-barra-preenchida {
-        display: block;
-        height: 100%;
-        border-radius: 0.3rem;
-        background: var(--sys-brand);
-        transition: width 0.25s ease;
-    }
-
-    .dash-barra-acento {
-        background: var(--sys-acento);
-    }
-
-    .dash-barra-total {
-        font-weight: 650;
-        color: var(--sys-texto);
-        white-space: nowrap;
-    }
-
-    /* Donut da presença. */
-    .dash-donut-area {
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-        flex-wrap: wrap;
-    }
-
-    .dash-donut {
-        position: relative;
-        width: 6.5rem;
-        height: 6.5rem;
-        border-radius: 50%;
-        flex: none;
-    }
-
-    .dash-donut::after {
-        content: '';
-        position: absolute;
-        inset: 22%;
-        border-radius: 50%;
-        background: var(--sys-superficie);
-    }
-
-    .dash-donut-centro {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 0.05rem;
-        font-size: 0.7rem;
-        text-align: center;
-        z-index: 1;
-    }
-
-    .dash-donut-centro strong {
-        font-size: 1rem;
-        color: var(--sys-texto);
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .dash-barra-preenchida {
-            transition: none;
-        }
     }
 </style>

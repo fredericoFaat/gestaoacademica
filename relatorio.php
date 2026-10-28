@@ -24,6 +24,7 @@
 
 require_once(__DIR__ . '/../../config.php');
 
+use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
 use local_gestaoacademica\local\shell;
@@ -42,12 +43,21 @@ $config = [
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
     'textoVazio' => get_string('empty_' . $section, 'local_gestaoacademica'),
-    // Card do Dashboard: a página é a mesma, então os atalhos dele voltam para
-    // cá com ?modo=... e o Relatório abre a modalidade pedida.
+    // Card do Dashboard: os atalhos dele abrem o relatório no próprio painel;
+    // a URL fica como link direto para a página do Relatório.
     'relatoriosUrl' => menu::url($section)->out(false),
+    // A página abre também para quem só tem tarefa de análise/arquivamento: os
+    // relatórios de leitura (e o Dashboard) exigem view, e o grupo da tarefa
+    // aparece sozinho para quem não a tem (§15).
+    'podeVer' => capabilities::can_view(),
+    // Parecer do relatório de neuroaprendizagem: a escrita é a capability de
+    // gestão do plugin, sem papel nem capability própria (§15).
+    'podeGerir' => capabilities::can_manage(),
+    'podeAnalisar' => capabilities::can_view() || capabilities::can_analyse(),
+    'podeArquivar' => capabilities::can_view() || capabilities::can_archive(),
 ];
-// Sem o parâmetro a página segue abrindo na grade de cartões; com ele, o app
-// já entra na modalidade pedida.
+// Sem o parâmetro a página abre no Dashboard; com ele, o app já entra no
+// Relatório detalhado, na modalidade pedida.
 if (in_array($modoconfigurado, $modos, true)) {
     $config['modoInicial'] = $modoconfigurado;
 }

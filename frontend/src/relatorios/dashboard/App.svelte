@@ -16,7 +16,14 @@
     import AlertasPainel from './AlertasPainel.svelte';
     import type { ResumoDashboard } from './types';
 
-    let { config }: { config: ConfigApp } = $props();
+    let {
+        config,
+        aoAbrirRelatorio,
+    }: {
+        config: ConfigApp;
+        /** Abre o relatório da modalidade no painel, sem recarregar a página. */
+        aoAbrirRelatorio?: (evento: MouseEvent, modo: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'programacao' | 'curso') => void;
+    } = $props();
 
     /** O painel atualiza sozinho enquanto a aba está visível. */
     const INTERVALO_ATUALIZACAO = 30000;
@@ -159,7 +166,7 @@
 
         <GraficosPrincipais {resumo} />
 
-        <AtalhosRelatorios {relatoriosUrl} kpis={resumo.kpis} />
+        <AtalhosRelatorios {relatoriosUrl} kpis={resumo.kpis} {aoAbrirRelatorio} />
 
         <div class="dash-paineis">
             <FluxosPendentes fluxos={resumo.fluxosPendentes} {relatoriosUrl} />

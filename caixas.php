@@ -24,6 +24,7 @@
 
 require_once(__DIR__ . '/../../config.php');
 
+use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
 use local_gestaoacademica\local\shell;
@@ -40,6 +41,9 @@ $config = [
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
     'textoVazio' => get_string('empty_' . $section, 'local_gestaoacademica'),
+    // Detalhes (histórico do fluxo) e o detalhe dos apps de Análise/Arquivo
+    // montados aqui são da gestão (§12/§15): sem manage o botão não aparece.
+    'podeGerir' => capabilities::can_manage(),
 ];
 if (shell::is_built('caixas')) {
     shell::require_css('caixas');

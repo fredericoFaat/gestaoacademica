@@ -3,8 +3,8 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA } from '../lib/datas';
-    import BotaoExportar from '../gestaoservicos/BotaoExportar.svelte';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import BotaoExportar from '../gestao/BotaoExportar.svelte';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import type {
         Ementa,
         ElementoCurricular,
@@ -38,6 +38,14 @@
     let ementas = $state<Ementa[]>([]);
     let tiposconteudo = $state<TipoConteudoAprendizagem[]>([]);
     let elementos = $state<ElementoCurricular[]>([]);
+
+    /** Te/Pr da linha; registro anterior às colunas espera nova edição. */
+    function natureza(elemento: ElementoCurricular): string {
+        if (elemento.teoria && elemento.pratica) return 'Te/Pr';
+        if (elemento.teoria) return 'Te';
+        if (elemento.pratica) return 'Pr';
+        return SEM_DATA;
+    }
     let carregando = $state(true);
     let paraExcluir = $state<RegistroUnidade | null>(null);
     let geracao = 0;
@@ -140,10 +148,12 @@
                                         onclick={() => aoEditar(tipo)}>
                                         Editar<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = tipo)}>
                                         Excluir<span class="sr-only"> {tipo.name}</span>
@@ -180,10 +190,12 @@
                                         onclick={() => aoEditar(unidade)}>
                                         Editar<span class="sr-only"> {unidade.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(unidade, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {unidade.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = unidade)}>
                                         Excluir<span class="sr-only"> {unidade.name}</span>
@@ -222,10 +234,12 @@
                                         onclick={() => aoEditar(ementa)}>
                                         Editar<span class="sr-only"> {ementa.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(ementa, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {ementa.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = ementa)}>
                                         Excluir<span class="sr-only"> {ementa.name}</span>
@@ -260,10 +274,12 @@
                                         onclick={() => aoEditar(tipo)}>
                                         Editar<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {tipo.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = tipo)}>
                                         Excluir<span class="sr-only"> {tipo.name}</span>
@@ -286,6 +302,7 @@
                             <th scope="col">Nome</th>
                             <th scope="col">Código</th>
                             <th scope="col">Ementas</th>
+                            <th scope="col">Te/Pr</th>
                             <th scope="col">Competências</th>
                             <th scope="col">Tipos de conteúdo</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -297,6 +314,7 @@
                                 <td>{elemento.name}</td>
                                 <td>{elemento.code}</td>
                                 <td>{elemento.ementas.length > 0 ? elemento.ementas.join(', ') : SEM_DATA}</td>
+                                <td>{natureza(elemento)}</td>
                                 <td>{elemento.competencias.length > 0 ? elemento.competencias.join(', ') : SEM_DATA}</td>
                                 <td>{elemento.tiposconteudo.length > 0 ? elemento.tiposconteudo.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
@@ -304,10 +322,12 @@
                                         onclick={() => aoEditar(elemento)}>
                                         Editar<span class="sr-only"> {elemento.name}</span>
                                     </button>
+                                    {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(elemento, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {elemento.name}</span>
                                     </button>
+                                    {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = elemento)}>
                                         Excluir<span class="sr-only"> {elemento.name}</span>

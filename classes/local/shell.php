@@ -30,7 +30,7 @@ class shell {
     /**
      * Indica se o bundle da seção já foi compilado.
      *
-     * @param string $name nome do bundle (caixas, arquivo, gestaoservicos)
+     * @param string $name nome do bundle (caixas, gestao, relatorios)
      * @return bool
      */
     public static function is_built(string $name): bool {

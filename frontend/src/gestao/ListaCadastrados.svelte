@@ -101,10 +101,12 @@
                                     onclick={() => aoEditar(registro)}>
                                     Editar<span class="sr-only"> {registro.name}</span>
                                 </button>
+                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                     onclick={(e) => aoDetalhar({ tipo, registro }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {registro.name}</span>
                                 </button>
+                                {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = registro)}>
                                     Excluir<span class="sr-only"> {registro.name}</span>

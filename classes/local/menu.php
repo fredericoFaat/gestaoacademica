@@ -28,30 +28,24 @@ namespace local_gestaoacademica\local;
 class menu {
     /** Seção Caixas. */
     public const SECTION_CAIXAS = 'caixas';
-    /** Seção Arquivo. */
-    public const SECTION_ARQUIVO = 'arquivo';
-    /** Seção Gestão de serviços. */
-    public const SECTION_GESTAOSERVICOS = 'gestaoservicos';
-    /** Seção Gestão curricular: unidades, currículo e cursos. */
-    public const SECTION_GESTAOPEDAGOGICA = 'gestaopedagogica';
-    /** Seção Relatório. */
+    /**
+     * Seção Gestão: serviços, cadastros, itens avaliativos/neuroaprendizagem e
+     * gestão curricular, no mesmo drawer.
+     */
+    public const SECTION_GESTAO = 'gestao';
+    /** Seção Relatório: relatórios e também as telas de Análise e Arquivo. */
     public const SECTION_RELATORIOS = 'relatorios';
-    /** Seção Análise: enquetes enviadas para análise (respondidas), em drawer. */
-    public const SECTION_ANALISES = 'analises';
 
     /**
      * Nome do arquivo de página quando difere da chave da seção.
      *
-     * As seções `analises`, `relatorios` e `gestaopedagogica` mantêm a chave
-     * interna (strings, bundle e configuração) e expõem as páginas
-     * `analise.php`, `relatorio.php` e `gestaocuricular.php` na URL.
+     * A seção `relatorios` mantém a chave interna (strings, bundle e
+     * configuração) e expõe a página `relatorio.php` na URL.
      *
      * @var array<string, string>
      */
     private const PAGE_SLUGS = [
-        self::SECTION_ANALISES => 'analise',
         self::SECTION_RELATORIOS => 'relatorio',
-        self::SECTION_GESTAOPEDAGOGICA => 'gestaocuricular',
     ];
 
     /**
@@ -62,10 +56,7 @@ class menu {
     public static function sections(): array {
         return [
             self::SECTION_CAIXAS,
-            self::SECTION_GESTAOSERVICOS,
-            self::SECTION_GESTAOPEDAGOGICA,
-            self::SECTION_ANALISES,
-            self::SECTION_ARQUIVO,
+            self::SECTION_GESTAO,
             self::SECTION_RELATORIOS,
         ];
     }

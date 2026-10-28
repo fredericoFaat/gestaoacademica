@@ -71,6 +71,7 @@
                     <tr>
                         <th scope="col">Código</th>
                         <th scope="col">Tipo</th>
+                        <th scope="col">Modelo de check-list</th>
                         <th scope="col">Descrição</th>
                         <th scope="col">Situação</th>
                         <th scope="col">Etapa atual</th>
@@ -82,6 +83,13 @@
                         <tr>
                             <td>{informe.code}</td>
                             <td>{informe.tipo}</td>
+                            <td>
+                                {#if informe.modelonome}
+                                    {informe.modelonome}
+                                {:else}
+                                    <span class="sys-muted">{SEM_DATA}</span>
+                                {/if}
+                            </td>
                             <td>{informe.description || SEM_DATA}</td>
                             <td>
                                 <span class={informe.arquivado ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>

@@ -1,7 +1,7 @@
 # Unidade curricular — funcionamento e fluxo
 
 Documento de referência do fluxo de **unidades curriculares**, da **Gestão
-curricular** (`gestaocuricular.php`). Descreve as cinco etapas de cadastro, o
+curricular** (`gestao.php`). Descreve as cinco etapas de cadastro, o
 mapa do **Design** e a importação do documento padrão na seção **Arquivo**,
 destacando **como uma unidade curricular é montada** e reaproveitada pelo
 currículo.
@@ -79,10 +79,12 @@ o título do drawer passa a `Design: unidade curricular` e
 
 - **Campos:** nome, código `ELCR` + 4 números (somente leitura), descrição,
   **ementas** (multiselect, obrigatório), **competências** (multiselect,
-  **opcional**) e **tipos de conteúdo** (multiselect, obrigatório).
-- Ementas e tipos de conteúdo são obrigatórios
-  (`erro_elemento_tipo_conteudo_obrigatorio`); id inexistente vira
-  `erro_elemento_tipo_conteudo_invalido` ou `erro_elemento_competencia_invalida`.
+  **opcional**), **tipos de conteúdo** (multiselect, obrigatório) e a
+  **natureza** do conteúdo: **Te** (teoria) e/ou **Pr** (prática).
+- Ementas, tipos de conteúdo e ao menos uma marcação Te/Pr são obrigatórios
+  (`erro_elemento_tipo_conteudo_obrigatorio`, `erro_elemento_teoria_pratica`);
+  id inexistente vira `erro_elemento_tipo_conteudo_invalido` ou
+  `erro_elemento_competencia_invalida`.
 - As competências são opcionais porque o documento padrão declara conteúdos sem
   competência relacionada e a importação precisa gravar o documento como está.
 
@@ -136,12 +138,14 @@ tem etapas.
   nome da unidade e as ementas) e um bloco *B. Desdobramento da(s) ementa(s)* por
   ementa, com o título da ementa e a tabela
   `CONTEÚDOS DE APRENDIZAGEM | Código do tipo de conteúdo de aprendizagem |
-  Código da competência`.
+  Código da competência | Te/Pr`.
 - **Só códigos:** o documento não traz nomes de tipo/competência. Todo código
   precisa existir no cadastro (`TUCR`, `TCAP`, `COMP`); código inexistente vira
   **pendência de erro** e **bloqueia** a importação, dizendo qual código falta.
-  Avisos (ementa que só aparece no bloco B, ementa sem conteúdo, conteúdo
-  repetido, bloco sem título) não bloqueiam.
+  A **coluna Te/Pr** é obrigatória e cada conteúdo precisa de Te, Pr ou os dois;
+  sem a coluna ou sem a marcação a importação fica bloqueada. Avisos (ementa que
+  só aparece no bloco B, ementa sem conteúdo, conteúdo repetido, bloco sem título)
+  não bloqueiam.
 - **Reaproveitamento:** unidade (mesmo nome e tipo), ementa (mesmo nome na
   unidade) e conteúdo (mesmo nome na ementa) já cadastrados são reaproveitados —
   reimportar o mesmo documento não duplica nada. O que é criado mantém a ordem

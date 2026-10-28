@@ -1,11 +1,20 @@
 <script lang="ts">
+    /**
+     * Etapa Informe do fluxo de informes (§11).
+     *
+     * O **tipo de fluxo não é escolhido aqui**: ele vem do modelo de informe
+     * selecionado (`informemodelotextoid`), que carrega o tipo e as áreas de texto.
+     * A tela só mostra o fluxo do tipo do modelo, para conferência — o servidor
+     * deriva o tipo do modelo na gravação.
+     */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import type { InformeResumo, TarefaEnquete } from './types';
+    import type { CampoInforme, InformeResumo, ModeloInforme, TarefaEnquete } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
+    import SeletorChecklist from './SeletorChecklist.svelte';
 
     type TipoInforme = { id: number; name: string; code: string; tarefas: TarefaEnquete[] };
 
@@ -23,9 +32,14 @@
     } = $props();
 
     let tipos = $state<TipoInforme[]>([]);
+    let modelos = $state<ModeloInforme[]>([]);
     let codigo = $state('');
-    let tipoid = $state(0);
-    let descricao = $state('');
+    // Modelo de check-list opcional: 0 encaminha o informe sem check-list.
+    let informemodeloid = $state(0);
+    // Modelo de informe (áreas de texto): define o formulário do registro.
+    let informemodelotextoid = $state(0);
+    // Uma área por linha do modelo, com o valor digitado (snapshot na gravação).
+    let campos = $state<CampoInforme[]>([]);
     // Anexo: o SeletorAnexo (§6) guarda o arquivo e devolve o rascunho para a gravação.
     let seletorAnexo: ReturnType<typeof SeletorAnexo> | undefined = $state();
     let draftitemid = $state(0);
@@ -35,12 +49,18 @@
     let erro = $state('');
     let confirmar = $state(false);
 
+    let modeloSelecionado = $derived(modelos.find((modelo) => modelo.id === informemodelotextoid) ?? null);
+    // O tipo do informe é o do modelo de informe escolhido: o modelo define o fluxo
+    // (a etapa Informe não pede o tipo). No registro em edição o tipo já está copiado
+    // e aparece como texto.
+    let tipoid = $derived(!registro ? (modeloSelecionado?.tipoid ?? 0) : registro.tipoid);
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
 
-    /** Carrega os tipos de informe e, na criação, o próximo código IFME. */
+    /** Carrega os tipos, os modelos de informe e, na criação, o próximo código IFME. */
     onMount(async () => {
-        const [t, c] = await Promise.all([
-            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'informe_tipo_listar'),
+        const [t, m, c] = await Promise.all([
+            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar'),
+            operationApi<{ modelos: ModeloInforme[] }>(config.apiUrl, config.sesskey, 'informe_modelo_texto_listar'),
             registro
                 ? Promise.resolve(null)
                 : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' }),
@@ -51,17 +71,38 @@
         } else {
             tipos = t.tipos;
         }
+        if (!m.ok) {
+            erro = erro || m.error;
+        } else {
+            modelos = m.modelos;
+        }
         if (registro) {
-            // Edição: o código e o tipo vêm do registro; o backend preserva os dois.
+            // Edição: o código, o tipo e o modelo vêm do registro; o backend os preserva.
             codigo = registro.code;
-            tipoid = registro.tipoid;
-            descricao = registro.description;
+            informemodeloid = registro.informemodeloid ?? 0;
+            informemodelotextoid = registro.informemodelotextoid ?? 0;
+            campos = (registro.campos ?? []).map((campo) => ({ ...campo }));
         } else if (c?.ok) {
             codigo = c.codigo;
         }
     });
 
-    /** Valida os campos (descrição obrigatória, anexo opcional) e abre a confirmação. */
+    /**
+     * Troca de modelo: as áreas viram os campos do formulário. Os valores já
+     * digitados são preservados quando a área tem o mesmo nome.
+     */
+    function trocarModelo(id: number): void {
+        informemodelotextoid = id;
+        const modelo = modelos.find((item) => item.id === id);
+        const anteriores = new Map(campos.map((campo) => [campo.nome, campo.valor]));
+        campos = (modelo?.areas ?? []).map((area) => ({
+            ordem: area.ordem,
+            nome: area.nome,
+            valor: anteriores.get(area.nome) ?? '',
+        }));
+    }
+
+    /** Valida os campos obrigatórios e abre a confirmação de gravação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
@@ -69,12 +110,12 @@
             erro = 'Preencha o código do informe.';
             return;
         }
-        if (!tipoid) {
-            erro = 'Selecione o tipo do informe.';
+        if (!registro && !informemodelotextoid) {
+            erro = 'Selecione o modelo de informe.';
             return;
         }
-        if (!descricao.trim()) {
-            erro = 'Preencha a descrição do informe.';
+        if (!registro && !tipoid) {
+            erro = 'O modelo escolhido não tem tipo de fluxo. Edite o modelo na etapa Modelo de informe e escolha um tipo.';
             return;
         }
         confirmar = true;
@@ -82,7 +123,7 @@
 
     /**
      * Grava o informe. Na criação ele segue para a primeira análise do tipo; na
-     * edição só a descrição e o anexo mudam (o fluxo já foi copiado do tipo).
+     * edição só as áreas de texto e o anexo mudam (o fluxo já foi copiado do tipo).
      */
     async function salvar(): Promise<void> {
         confirmar = false;
@@ -91,8 +132,9 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'informe_salvar', {
             id: registro?.id ?? 0,
             code: codigo.trim(),
-            tipoid,
-            description: descricao,
+            informemodeloid,
+            informemodelotextoid,
+            campos: campos.map((campo) => ({ nome: campo.nome, valor: campo.valor })),
             draftitemid,
         });
         salvando = false;
@@ -111,7 +153,8 @@
 
     /** Deixa o formulário pronto para o próximo informe. */
     async function reiniciar(): Promise<void> {
-        descricao = '';
+        informemodelotextoid = 0;
+        campos = [];
         seletorAnexo?.limpar();
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' });
         if (c.ok) codigo = c.codigo;
@@ -127,10 +170,11 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if tipos.length === 0}
+    {:else if !registro && modelos.length === 0}
         <p class="sys-vazio">
-            Nenhum tipo de informe cadastrado. Cadastre um tipo na etapa <strong>Tipo de informe</strong> para poder
-            encaminhar um informe.
+            Nenhum modelo de informe cadastrado. Cadastre um modelo na etapa
+            <strong>Modelo de informe</strong> — ele traz o <strong>tipo de fluxo</strong>
+            (quem analisa e arquiva) e as áreas de texto do formulário.
         </p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
@@ -140,24 +184,55 @@
             <p class="sys-muted">Gerado automaticamente como IFME + 4 números.</p>
 
             {#if registro}
-                <span class="sys-label">Tipo de informe</span>
+                <span class="sys-label">Tipo de fluxo</span>
                 <p>{registro.tipo || SEM_DATA}</p>
+                <span class="sys-label">Modelo de check-list</span>
+                <p>{registro.modelonome || 'Sem check-list'}</p>
+                <span class="sys-label">Modelo de informe</span>
+                <p>{registro.modelotextonome || 'Sem áreas de texto'}</p>
                 <p class="sys-muted">
-                    O tipo e o fluxo não mudam depois do encaminhamento: o informe já percorre a fila copiada
-                    do tipo escolhido.
+                    O tipo, o fluxo, a check-list e o modelo não mudam depois do encaminhamento: o informe já percorre
+                    a fila copiada do tipo e as áreas copiadas do modelo escolhido.
                 </p>
             {:else}
-                <label class="sys-label" for="gs-if-tipo">Tipo de informe</label>
-                <select id="gs-if-tipo" class="sys-select" required bind:value={tipoid}>
-                    <option value={0}>Selecione o tipo…</option>
-                    {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                <label class="sys-label" for="gs-if-modelo">Modelo de informe</label>
+                <select id="gs-if-modelo" class="sys-select" required
+                    value={informemodelotextoid}
+                    onchange={(evento) => trocarModelo(Number((evento.currentTarget as HTMLSelectElement).value))}>
+                    <option value={0}>Selecione o modelo…</option>
+                    {#each modelos as modelo (modelo.id)}
+                        <option value={modelo.id}>
+                            {modelo.name}{modelo.sigla ? ` (${modelo.sigla})` : ''} · {modelo.code}{modelo.tiponome ? ` · ${modelo.tiponome}` : ''}
+                        </option>
                     {/each}
                 </select>
+                <p class="sys-muted">
+                    O modelo define o <strong>tipo de fluxo</strong> do informe — quem analisa e arquiva — e as áreas
+                    de texto do formulário.
+                </p>
+                {#if modeloSelecionado && !modeloSelecionado.tipoid}
+                    <div class="sys-alert sys-alert-error" role="alert">
+                        O modelo escolhido não tem tipo de fluxo. Edite o modelo na etapa <strong>Modelo de informe</strong>
+                        e escolha um tipo antes de encaminhar.
+                    </div>
+                {/if}
+
+                <!-- Modelo de check-list: componente único, compartilhado com a
+                     publicação (§11). -->
+                <SeletorChecklist {config} bind:modeloId={informemodeloid} sufixoId="if"
+                    aoErro={(mensagem) => (erro = mensagem)} />
             {/if}
 
-            <label class="sys-label" for="gs-if-descricao">Descrição</label>
-            <textarea id="gs-if-descricao" class="sys-textarea" rows="4" required bind:value={descricao}></textarea>
+            {#if campos.length > 0}
+                <fieldset class="gs-campos-modelo">
+                    <legend>Áreas de texto do modelo {modeloSelecionado?.name ?? registro?.modelotextonome ?? ''}</legend>
+                    {#each campos as campo, indice (campo.nome)}
+                        <label class="sys-label" for={`gs-if-area-${indice}`}>{campo.nome}</label>
+                        <textarea id={`gs-if-area-${indice}`} class="sys-textarea" rows="4"
+                            bind:value={campos[indice].valor}></textarea>
+                    {/each}
+                </fieldset>
+            {/if}
 
             {#if registro?.arquivo}
                 <p class="sys-muted">
@@ -216,32 +291,15 @@
 />
 
 <style>
-    .gs-form,
-    .gs-campos {
+    .gs-campos-modelo {
         display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
-    .gs-fluxo {
-        display: grid;
-        gap: 0.35rem;
+        gap: 0.5rem;
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);
         padding: 0.75rem;
     }
-    .gs-fluxo legend {
+    .gs-campos-modelo legend {
         font-weight: 650;
         padding: 0 0.35rem;
-    }
-    .gs-fluxo-lista {
-        margin: 0;
-        padding-left: 1.2rem;
-        font-size: 0.875rem;
     }
 </style>

@@ -170,7 +170,7 @@ $plugin->component = 'local_gestaoacademica';
 // confirmação de gravação da programação da agenda.
 // Publicação: as linhas da frase passam a ser explícitas (pessoa + cargo +
 // unidade na mesma linha), sem pareamento por posição entre multiselects.
-// Auditoria: a trilha grava a entidade única da tabela (enquete_tipo,
+// Auditoria: a trilha grava a entidade única da tabela (fluxo_tipo,
 // agenda_tipo, publicacao_modelo...), para o histórico não misturar cadastros
 // distintos que usavam 'tipo'/'modelo'/'vinculo'.
 // Privacidade: os valores das publicações entram nos metadados, na exportação
@@ -330,7 +330,147 @@ $plugin->component = 'local_gestaoacademica';
 // dos relatórios do próprio painel, e o classificador passa a ser um fluxo do
 // drawer da Gestão de serviços (sem seção própria). As seções Dashboard e
 // Corpo docente, suas páginas, bundles e strings saem do plugin.
-$plugin->version   = 2026102670;
+// Informe: modelo de check-list (tabela _informe_modelo, código MCLS) como etapa
+// do fluxo (tipo → modelo → informe). O informe guarda o modelo escolhido e copia
+// os itens no encaminhamento (snapshot), marcados pelo responsável da etapa atual.
+// Lista de informes (Cadastrados): coluna com o modelo de check-list escolhido.
+// Caixa: análise e arquivamento concluídos nos apps embutidos recarregam entrada e
+// saída na hora, e os selos do informe abrem "Análise de informe"/"Arquivo de informe"
+// (caixa_listar passa a dizer quem tem etapa de análise/arquivamento em cada item).
+// Gestão de serviços: etapa Certificações em "Novos quadros, especialidades e
+// certificações" (tabela _certificacao, código CETF, sigla de até 8 caracteres).
+// Informe analisado: a check-list fecha na conclusão da análise e o
+// arquivamento passa a vê-la somente leitura (marcação só na etapa de análise).
+// Análise e Arquivo deixam de ser seções: os oito atalhos (quatro modalidades
+// em cada) passam ao cartão do Relatório, em dois grupos abaixo dos relatórios,
+// com os mesmos apps embutidos. As páginas analise.php/arquivo.php, os bundles
+// analises/arquivo e os atalhos de menu saem do plugin.
+// Caixa de saída: os selos "Analisada" e "Arquivada" abrem os drawers de
+// análise/arquivo em qualquer modalidade (a enquete segue o padrão do informe).
+// Relatório: o boletim filtra por modelo, os atalhos de Análise/Arquivo de
+// enquete ficam no Dashboard e o cartão ganha os relatórios de
+// neuroaprendizagem (com parecer próprio) e de questionários.
+// Padronização: privacidade cobre _acao e _conteudo_aprendizagem_tipo, serviços
+// delegam a comum::salvar_registro(), guarda de geração do código nos seis
+// formulários que faltavam e regras compartilhadas de CSS no tema.
+// Serviços: nome, código e unicidade do cadastro simples saem de
+// comum::registro_cadastro() (estrutura, grupos, tipos do fluxo e projetos).
+// Gestão curricular: atalho "Avaliação da aprendizagem" (notas por unidade e
+// por avaliação, com réplica da atividade do livro de notas do curso Moodle).
+// Gestão: a seção Gestão de serviços vira Gestão (gestao.php, chave `gestao`,
+// bundle `gestao`) e a gestão curricular inteira passa para o mesmo drawer — a
+// seção Gestão curricular, a página gestaocuricular.php e o bundle
+// gestaopedagogica saem do plugin. A home da Gestão fica com três grupos:
+// serviços, cadastros e curricular.
+// Itens avaliativos e neuroaprendizagem: o classificador de itens avaliativos
+// passa a dividir a sidebar com as atividades de neuroaprendizagem (unidade
+// curricular → curso do Moodle vinculado → quizzes e lessons, na tabela
+// _neuro_atividade, passo 2026102685).
+// Gestão e auditoria: com manage, as listas de Análise e de Arquivo e os seus
+// detalhes trazem todas as enquetes da modalidade, não só as etapas do próprio
+// usuário (a conclusão da etapa continua sendo de quem é o responsável).
+// CSV: as sete etapas do currículo (módulo, período, currículo, vínculo,
+// pré-requisito, tipo de avaliação e avaliação), as quatro de cursos e projetos
+// pedagógicos (tipo, curso, projeto e vínculo do curso) e as três da lista de
+// presença (tipo, motivo e lista) ganham arquivo de exemplo, Exportar CSV e
+// Upload em massa — que herda o arrastar e soltar do componente compartilhado.
+// O vínculo do currículo e o do curso são acrescentados ao arquivo existente,
+// sem apagar os vínculos que não estão nele.
+// Cargo vira ocupação em todo o plugin: a tabela do cadastro é renomeada
+// (_ocupacao), o vínculo troca cargoids por ocupacaoids, nasce o perfil
+// ocupacional (ocupação + competências + certificações) e o contexto de emprego
+// passa a escolher ocupações, no atalho "Novos setores, ocupações, ações, perfil
+// ocupacional e contextos". A função operacional sai com o atalho "Novas funções
+// e contextos": a tabela é apagada e o contexto passa a morar no serviço da
+// estrutura. O slot de publicação `cargos` vira `ocupacoes` nos modelos gravados.
+// Relatório: os relatórios de modalidade (enquete, informe, publicação, lista de
+// presença, programação e cursos) abrem em modal central, com o detalhe da
+// direita dentro do diálogo.
+// Detalhes somente para a gestão (manage): as listas, a Caixa, a Análise, o
+// Arquivo e o Relatório deixam de mostrar o botão para quem só tem view — e a
+// gestão passa a ler o histórico de qualquer registro, mesmo sem caixa ou etapa
+// nele (caixa_historico com vertudo).
+// Caixas: código fora da lista (a enquete é identificada pelo título e período e
+// o informe pela descrição) e os usuários do grupo aparecem ao selecioná-lo na
+// nova enquete.
+// Publicação: modelo de check-list do informe, escolhido na etapa e no Acesso e
+// copiado no snapshot (_enquete.informemodeloid/checklist); o responsável pela
+// análise marca e o Arquivo, a Caixa, o detalhe e o Relatório só leem. As funções
+// da check-list saem de informes para `tarefas` e a ação da API passa a ser
+// `checklist_atualizar`, comum às duas modalidades.
+// Programação: o calendário não exibe mais os eventos do Moodle (a leitura
+// programacao_eventos_moodle sai da API) e o dia atual fica marcado na grade.
+// Boletim: paginação de 5 publicações por página, com Anterior/Próxima.
+// Lista de presença: o campo Nome sai do formulário e do CSV. O código (LTPR) é
+// o rótulo e também o `_enquete.name` — coluna compartilhada com enquete, informe
+// e publicação, que não sai do schema; o passo 2026102789 reescreve o nome das
+// listas existentes para o código.
+// Avaliação da aprendizagem no padrão do kit: os seletores de curso, unidade,
+// curso do Moodle, avaliação e atividade deixam de ser desabilitados por lista
+// vazia (o daisyUI pinta o texto desabilitado a 20% e a seleção sumia); a lista
+// vazia passa a explicar por si, como nos demais cadastros. Os blocos usam
+// .gs-fluxo/.gs-campos/.gs-rodape no lugar das classes próprias da tela.
+// Relatório: a página passa a ter duas vistas no mesmo endereço — o Dashboard
+// (padrão) e o Relatório detalhado, com a sidebar das seções (relatórios de
+// modalidade, relatórios por estudante, Análise e Arquivo) que monta os apps
+// embutidos e os painéis no lugar, sem drawer nem recarregar a página.
+// Boletim: exportação CSV (boletim_exportar) de todas as publicações do boletim
+// do usuário, sem seguir o filtro de modelo nem a paginação do card.
+// Caixa: responder vem antes do trabalho — quem é destinatário do grupo e ainda
+// não respondeu mantém o botão Responder mesmo quando a etapa atual de
+// análise/arquivamento também é dele (`disponivel` deixa de exigir que a etapa
+// não seja dele, e o item não aparece mais como "Aguardando análise").
+// Caixa: o filtro "Analisada" passa a casar também com as enquetes já
+// arquivadas, como o selo cumulativo da linha (os demais filtros já seguiam os
+// selos); quem acumula análise e arquivamento mantém a mesma linha na saída.
+// Relatório detalhado: o botão Detalhes passa a aparecer para todas as enquetes
+// (e as respostas), informes, publicações e listas de presença — é leitura e as
+// APIs do detalhe pedem só `view`; Programação e Cursos seguem só com `manage`.
+// A sidebar de Análise fica sem o atalho "Análise de informe".
+// Relatório: o Dashboard perde os cartões de Análise e de Arquivo das quatro
+// modalidades (ficam na sidebar do Relatório detalhado, na Caixa e no cartão de
+// quem não tem `view`), e a Análise de enquete mostra o botão Detalhes para o
+// analista, inclusive na aba Analisadas.
+// Análise: o botão Detalhes sai da regra de `manage` e vale para o analista nas
+// quatro modalidades; a sidebar do Relatório detalhado volta a ter o atalho
+// "Análise de informe". Likert: os rótulos ganham os pesos 5 a 1
+// (`enquetes::PESOS_LIKERT`) e o CSV do resultado de enquete exporta o peso no
+// lugar do rótulo.
+// Likert na tela: o donut do resultado mostra o peso no rótulo da fatia, a média
+// é ponderada pelos pesos e a lista de respostas exibe "(peso N)".
+// Gestão: novo atalho "Novo tipo de fluxo, check-list e legenda" (fluxo
+// `informefluxo`), que recebe o Tipo de fluxo, o Modelo de check-list, o Tipo de
+// legenda (TLEQ) e a Legenda (LEGD); o Novo informe fica só com a etapa Informe.
+// O "tipo de informe" passa a se chamar "tipo de fluxo" em toda a UI, na API
+// (`fluxo_tipo_*`), no CSV (`fluxo_tipo`) e no banco: a tabela compartilhada dos
+// tipos é renomeada para `local_gestaoacademica_fluxo_tipo`. O tipo de fluxo
+// passa a ser do **modelo de informe** (MINF, coluna `tipoid`): a etapa Modelo de
+// informe pede o tipo e as etapas Informe e Acesso deixam de pedi-lo, herdando-o
+// do modelo escolhido. Na **publicação** a mudança é a mesma e a etapa **Tipo de
+// publicação sai**: o modelo de publicação escolhe o tipo de fluxo e os tipos
+// TPBL existentes são reclassificados como tipos de fluxo pelo upgrade; o CSV da
+// etapa Tipo de publicação deixa de existir.
+// Informe: nova etapa Modelo de informe (MINF: nome, sigla até 5 e áreas de
+// texto nomeadas). O informe escolhe o modelo, perde a descrição, mantém o tipo
+// e o anexo e grava o snapshot das áreas em `_enquete.campos`
+// (`informemodelotextoid`); as áreas aparecem na Análise, no Relatório e no
+// detalhe.
+// Enquete e lista de presença seguem a publicação: o **modelo de enquete**
+// escolhe o tipo de fluxo (coluna `tipoid` em `_enquete_modelo`) e a etapa Tipo
+// de enquete sai; a **lista de presença** escolhe o tipo de fluxo no próprio
+// formulário e a etapa Tipo de lista de presença sai. O motivo de ausência passa
+// a ser criado a partir das legendas de um tipo de legenda (`legendaid`) e o
+// tempo limite, antes do tipo de lista, sobe para a etapa Motivo de ausência.
+// O conteúdo de aprendizagem passa a ser marcado como **Te** (teoria) e/ou
+// **Pr** (prática): as colunas `teoria`/`pratica` entram no cadastro, no CSV do
+// elemento e na coluna do documento ODT da unidade curricular.
+// Diário de instrução: atalho da Gestão que reaproveita a lista de presença
+// (tipo de fluxo, etapas e caixas) e grava, por estudante, a observação e os
+// fatos observados vindos das legendas do tipo de legenda escolhido.
+// A nova enquete passa a escolher subturmas (em vez de grupos) e a permitir
+// retirar e acrescentar destinatários: as colunas `subturmaids` e `userids`
+// guardam o snapshot das subturmas e a lista final de quem recebe.
+$plugin->version   = 2026102806;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

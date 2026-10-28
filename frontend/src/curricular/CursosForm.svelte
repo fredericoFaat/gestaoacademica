@@ -2,9 +2,9 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
-    import MultiSelect from '../gestaoservicos/MultiSelect.svelte';
-    import type { Opcao } from '../gestaoservicos/types';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import MultiSelect from '../gestao/MultiSelect.svelte';
+    import type { Opcao } from '../gestao/types';
     import type {
         CursoAcademico,
         EntidadeCursoAcademico,
@@ -137,11 +137,16 @@
         await atualizarCodigo();
     });
 
+    /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
+    let geracaoCodigo = 0;
+
     /** Código automático da etapa ativa (TCSO/CRSO + 4 números crescentes). */
     async function atualizarCodigo(): Promise<void> {
+        const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(
             config.apiUrl, config.sesskey, 'curso_proximo_codigo', { campo: entidade },
         );
+        if (minha !== geracaoCodigo) return;
         if (r.ok) {
             codigo = r.codigo;
         } else {
@@ -375,17 +380,3 @@
     aoCancelar={() => (confirmar = false)}
 />
 
-<style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
-</style>

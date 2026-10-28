@@ -1,7 +1,7 @@
 # Lista de presença — funcionamento e fluxo
 
-Documento de referência da **lista de presença**, da **Gestão de serviços**
-(`gestaoservicos.php`). Descreve as etapas de cadastro, as regras de docência e
+Documento de referência da **lista de presença**, da **Gestão**
+(`gestao.php`). Descreve as etapas de cadastro, as regras de docência e
 de prazo e, principalmente, **como a lista caminha pelo fluxo de tarefas** desde
 o envio até o arquivamento.
 
@@ -9,7 +9,7 @@ o envio até o arquivamento.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão de serviços → atalho **Nova lista de presença** (ícone
+- **Página:** Gestão → atalho **Nova lista de presença** (ícone
   `clipboard-check`).
 - **Abertura:** o atalho abre o drawer do painel (`Nova lista de presença`), com
   o menu de ícones à esquerda e o conteúdo à direita.
@@ -37,13 +37,21 @@ paralelas de etapa, caixa ou parecer.
 | Ícone | Seção | O que faz |
 |---|---|---|
 | `+` | **Novo** | Formulário em etapas: Tipo, Motivo e Lista de presença |
-| lista | **Cadastrados** | Lista tipos, motivos e listas, com **Editar**, **Detalhes** e **Excluir** |
+| lista | **Cadastrados** | Lista tipos, motivos e listas, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
+| upload | **Upload em massa** | Arquivo de exemplo, prévia e importação CSV da etapa ativa |
 
-A lista de presença **não tem CSV**: tipo, motivo e lista ficam fora de
-`csv::ENTIDADES`, então não há **Upload em massa** nem **Exportar CSV** nesse
-fluxo. A etapa ativa (Tipo, Motivo ou Lista de presença) é o contexto de
-**Novo** e de **Cadastrados**; a barra **Voltar/Próximo** só troca a etapa — não
-salva nem valida.
+**CSV:** as **três etapas** têm entidade própria (`lista_presenca_tipo`,
+`lista_presenca_motivo` e `lista_presenca`, em §16 do `AGENTS.md`): cada lista de
+**Cadastrados** tem **Exportar CSV** e a seção **Upload em massa** importa a
+etapa escolhida, aceita arrastar e soltar e valida tudo na prévia antes de
+gravar. A etapa ativa (Tipo, Motivo ou Lista de presença) é o contexto de
+**Novo**, de **Cadastrados** e do upload; a barra **Voltar/Próximo** só troca a
+etapa — não salva nem valida.
+
+Na lista, `eventos` localiza os eventos da programação pelo dia, horário e nome,
+e `presencas` marca todos os estudantes do projeto com `P` ou `A`; valem as
+regras do formulário (docência em vigor, prazo do tempo limite e responsável
+inscrito no curso).
 
 ---
 
@@ -87,9 +95,15 @@ Cadastra os motivos de ausência que o responsável escolhe para cada falta.
 
 É a montagem e o encaminhamento da lista.
 
-- **Campos:** nome, código `LTPR` + 4 números (somente leitura), **tipo**
+- **Campos:** código `LTPR` + 4 números (somente leitura), **tipo**
   (dropdown único), **projeto pedagógico** (dropdown único), **eventos**
   (calendário do mês, com os eventos da programação) e **observações**.
+- **Sem nome:** a lista **não tem campo Nome** — o código gerado na gravação é
+  o rótulo do registro. Como `_enquete.name` é NOT NULL e compartilhada com a
+  enquete, o informe e a publicação, a lista grava o próprio código nela (o
+  upgrade `2026102789` reescreveu o nome das listas antigas para o código).
+- **Código no Acesso:** o formulário do **Acesso** não mostra o campo Código; a
+  etapa Lista do assistente continua mostrando, somente leitura.
 - **Eventos:** o calendário (`lib/CalendarioMes.svelte`) mostra os eventos da
   programação do mês. Só entram eventos cujas unidades curriculares estejam
   entre as unidades em que o docente tem **docência em vigor**
@@ -118,7 +132,7 @@ Cadastra os motivos de ausência que o responsável escolhe para cada falta.
 A gravação (`listas_presenca::salvar_lista()`) acontece em **uma transação**:
 
 1. insere a lista em `local_gestaoacademica_enquete`
-   (`modalidade = lista_presenca`, código `LTPR`);
+   (`modalidade = lista_presenca`, código `LTPR`, gravado também em `name`);
 2. grava `local_gestaoacademica_lista_presenca` (tipo, tempo limite, projeto,
    curso e observações);
 3. grava um `local_gestaoacademica_lista_presenca_evento` por evento, com o dia,
@@ -203,11 +217,11 @@ confirma as presenças e complementa os motivos.
 
 | Tela | O que mostra |
 |---|---|
-| **Caixas** | Caixa de entrada do responsável pela etapa 1 (confirmar presenças e motivos) e caixa de saída de quem concluiu o trabalho, em uma linha por lista. O **Detalhes** abre o histórico com o mapa do fluxo, sem pareceres. |
-| **Análise** | Atalho **Análise de lista de presença**: listas em que o usuário tem alguma etapa de análise (atual, futura ou concluída por ele), separadas em “Em análise” e “Analisadas”. O botão **Análise** abre o modal com eventos, presenças e motivos; **Detalhes** abre o drawer à direita com o mapa do fluxo e o histórico. |
+| **Caixas** | Caixa de entrada do responsável pela etapa 1 (confirmar presenças e motivos) e caixa de saída de quem concluiu o trabalho, em uma linha por lista. O **Detalhes** (histórico com o mapa do fluxo, sem pareceres) é da gestão: sem `manage` o botão não aparece. |
+| **Análise** | Atalho **Análise de lista de presença**: listas em que o usuário tem alguma etapa de análise (atual, futura ou concluída por ele), separadas em “Em análise” e “Analisadas”. O botão **Análise** abre o modal com eventos, presenças e motivos; **Detalhes** (só com `manage`) abre o drawer à direita com o mapa do fluxo e o histórico. |
 | **Arquivo** | Atalho **Arquivo de lista de presença**: listas cuja etapa de arquivamento atual é do usuário, com finalização. |
-| **Relatório** | **Relatório de lista de presença**: eventos, estudantes e etapa atual; o resultado consolidado abre no drawer da direita com mapa do fluxo, pareceres, CSV de impressão e auditoria. |
-| **Gestão de serviços › Cadastrados** | Tipo, motivo e lista cadastrados, com edição, detalhe somente leitura e exclusão confirmada. |
+| **Relatório** | **Relatório de lista de presença** em **modal central**: eventos, estudantes e etapa atual; o resultado consolidado abre no drawer da direita com mapa do fluxo, pareceres, CSV de impressão e auditoria, pelo botão **Detalhes** — que só aparece com `manage`. |
+| **Gestão › Cadastrados** | Tipo, motivo e lista cadastrados, com edição, detalhe somente leitura e exclusão confirmada. |
 
 A lista de presença tem listas próprias: **não** aparece no Arquivo de enquete
 nem na Análise de enquete.
@@ -220,7 +234,7 @@ nem na Análise de enquete.
   lista, eventos, alunos, motivos dos ausentes, resultado e exclusão).
 - **Tabelas:** `local_gestaoacademica_lista_presenca_tipo`,
   `_lista_presenca_motivo`, `_lista_presenca`, `_lista_presenca_evento` e
-  `_lista_presenca_aluno`. O fluxo reusa `_enquete_tipo`, `_enquete`,
+  `_lista_presenca_aluno`. O fluxo reusa `_fluxo_tipo`, `_enquete`,
   `_enquete_tarefa`, `_enquete_etapa`, `_caixa`, `_movimento` e `_parecer` com
   `modalidade = lista_presenca`.
 - **Ações da API:** `lista_presenca_listar`, `lista_presenca_detalhar`,

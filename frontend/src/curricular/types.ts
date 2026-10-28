@@ -1,3 +1,5 @@
+import type { EntidadeCsv } from '../gestao/types';
+
 /** Etapas do fluxo de unidades curriculares. */
 export type EntidadeUnidade = 'tipo_uc' | 'unidade' | 'ementa' | 'tipo_conteudo' | 'elemento';
 
@@ -85,6 +87,10 @@ export interface ElementoCurricular {
     competencias: string[];
     tipoconteudoids: number[];
     tiposconteudo: string[];
+    /** Te: conteúdo teórico (ao menos Te ou Pr precisa estar marcado). */
+    teoria: boolean;
+    /** Pr: conteúdo prático. */
+    pratica: boolean;
     timecreated: number;
     timemodified: number;
 }
@@ -308,6 +314,10 @@ export interface ConteudoArquivo {
     competenciascodigos: string[];
     competenciaids: number[];
     competencias: string[];
+    /** Te: conteúdo teórico, lido da coluna Te/Pr do documento. */
+    teoria: boolean;
+    /** Pr: conteúdo prático. */
+    pratica: boolean;
     existente: boolean;
 }
 
@@ -354,3 +364,28 @@ export interface ResultadoArquivo {
     conteudos: number;
     ignorados: number;
 }
+
+/**
+ * Entidade de CSV de cada etapa do currículo.
+ *
+ * O nome da etapa do drawer não é o nome da entidade do arquivo (§16): o Upload
+ * em massa e o Exportar CSV usam este mapa, para nenhum dos dois divergir do
+ * cabeçalho que o backend espera.
+ */
+export const CSV_CURRICULO: Record<EntidadeCurriculo, EntidadeCsv> = {
+    modulo: 'curriculo_modulo_tipo',
+    periodo: 'curriculo_periodo_tipo',
+    curriculo: 'curriculo',
+    vinculo: 'curriculo_vinculo',
+    prerequisito: 'curriculo_prerequisito',
+    avaliacao_tipo: 'curriculo_avaliacao_tipo',
+    avaliacao: 'curriculo_avaliacao',
+};
+
+/** Entidade de CSV de cada etapa de cursos e projetos pedagógicos. */
+export const CSV_CURSOS: Record<EntidadeCursoAcademico, EntidadeCsv> = {
+    curso_tipo: 'curso_tipo',
+    curso: 'curso',
+    projeto: 'projeto',
+    curso_vinculo: 'curso_vinculo',
+};

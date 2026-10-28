@@ -15,7 +15,11 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Seção Gestão de serviços da gestão acadêmica.
+ * Seção Gestão da gestão acadêmica.
+ *
+ * Um único drawer reúne os serviços (enquete, informe, programação, publicação
+ * e lista de presença), os cadastros, os itens avaliativos/neuroaprendizagem e
+ * a gestão curricular (unidades, currículo e cursos) — AGENTS.md §1.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -29,21 +33,25 @@ use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
 use local_gestaoacademica\local\shell;
 
-$section = menu::SECTION_GESTAOSERVICOS;
+$section = menu::SECTION_GESTAO;
 page::set_up($section);
 
 $config = [
     'section' => $section,
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
+    // Análise do documento da unidade curricular (seção Arquivo): só lê o arquivo.
+    'arquivoUrl' => (new \moodle_url('/local/gestaoacademica/ajax/arquivo.php'))->out(false),
     'textoVazio' => get_string('empty_' . $section, 'local_gestaoacademica'),
-    // Classificador de itens avaliativos: sem manage a tela mostra a classificação
-    // atual, sem editar as relações.
+    // Itens avaliativos e neuroaprendizagem: sem manage a tela mostra a
+    // classificação atual, sem editar as relações.
     'podeGerir' => capabilities::can_manage(),
+    // Sem view a tela mostra só a seção Acesso dos cinco fluxos de envio (§15).
+    'podeVer' => capabilities::can_view(),
 ];
-if (shell::is_built('gestaoservicos')) {
-    shell::require_css('gestaoservicos');
-    shell::mount('gestaoservicos', $config);
+if (shell::is_built('gestao')) {
+    shell::require_css('gestao');
+    shell::mount('gestao', $config);
 }
 
 global $OUTPUT;

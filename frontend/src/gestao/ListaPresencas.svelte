@@ -4,6 +4,7 @@
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA, dataHora } from '../lib/datas';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import BotaoExportar from './BotaoExportar.svelte';
     import type { DadosDetalhe, ListaPresencaResumo } from './types';
 
     let {
@@ -59,6 +60,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <BotaoExportar {config} entidade="lista_presenca" {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if listas.length === 0}
@@ -69,7 +71,6 @@
                 <thead>
                     <tr>
                         <th scope="col">Código</th>
-                        <th scope="col">Nome</th>
                         <th scope="col">Projeto</th>
                         <th scope="col">Curso</th>
                         <th scope="col">Estudantes</th>
@@ -82,7 +83,6 @@
                     {#each listas as lista (lista.enqueteid)}
                         <tr>
                             <td>{lista.code}</td>
-                            <td>{lista.name}</td>
                             <td>{lista.projetonome || SEM_DATA}</td>
                             <td>{lista.cursonome || SEM_DATA}</td>
                             <td>{lista.estudantes}</td>
@@ -101,14 +101,16 @@
                                 {/if}
                             </td>
                             <td class="gs-acoes">
+                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={(e) => aoDetalhar(
                                         { listapresenca: 'lista', registro: lista }, e.currentTarget as HTMLElement)}>
-                                    Detalhes<span class="sr-only"> {lista.name}</span>
+                                    Detalhes<span class="sr-only"> {lista.code}</span>
                                 </button>
+                                {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = lista)}>
-                                    Excluir<span class="sr-only"> {lista.name}</span>
+                                    Excluir<span class="sr-only"> {lista.code}</span>
                                 </button>
                             </td>
                         </tr>

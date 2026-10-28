@@ -50,6 +50,9 @@ class tarefas {
     /** Limite de tarefas por tipo, só para barrar payload absurdo. */
     private const MAX_TAREFAS = 50;
 
+    /** Tamanho máximo do texto de um item de check-list, como no modelo (§11). */
+    public const MAX_ITEM_CHECKLIST = 500;
+
     /**
      * Valida a fila recebida e devolve a lista normalizada na ordem final.
      *
@@ -430,5 +433,143 @@ class tarefas {
             $saida[(int) $registro->enqueteid] = $registro;
         }
         return $saida;
+    }
+
+    /**
+     * Modalidade do registro (informe, publicacao, enquete...).
+     *
+     * Usada pela trilha de auditoria: a mesma check-list e o mesmo fluxo servem
+     * modalidades diferentes, e a entidade da trilha é a tabela lógica do
+     * registro (§10).
+     *
+     * @param int $enqueteid
+     * @return string
+     */
+    public static function modalidade(int $enqueteid): string {
+        global $DB;
+        return (string) ($DB->get_field(enquetes::TABELA_ENQUETE, 'modalidade', ['id' => $enqueteid]) ?: '');
+    }
+
+    /**
+     * Check-list gravada no registro (snapshot), na ordem dos itens.
+     *
+     * O snapshot vive na coluna `checklist` da enquete e serve às modalidades que
+     * usam check-list (informe e publicação): os itens são copiados do modelo no
+     * encaminhamento e o texto nunca é reescrito por quem marca (§11).
+     *
+     * @param int $enqueteid
+     * @return array<int, array{ordem: int, texto: string, cumprido: bool}>
+     */
+    public static function checklist(int $enqueteid): array {
+        global $DB;
+        $conteudo = (string) ($DB->get_field(enquetes::TABELA_ENQUETE, 'checklist', ['id' => $enqueteid]) ?: '');
+        $itens = json_decode($conteudo, true);
+        if (!is_array($itens)) {
+            return [];
+        }
+        $saida = [];
+        foreach ($itens as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $texto = trim((string) ($item['texto'] ?? ''));
+            if ($texto === '') {
+                continue;
+            }
+            $saida[] = [
+                'ordem' => (int) ($item['ordem'] ?? (count($saida) + 1)),
+                'texto' => $texto,
+                'cumprido' => !empty($item['cumprido']),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Normaliza os itens de uma check-list recebida pronta, no formato do snapshot.
+     *
+     * Vale para os itens vindos do modelo (sem `cumprido`) e para o snapshot já
+     * pronto da importação de CSV (com o `cumprido` de cada item), sempre
+     * renumerando a ordem e descartando texto vazio.
+     *
+     * @param mixed $itens lista de {texto, cumprido?} ou de textos
+     * @return array<int, array{ordem: int, texto: string, cumprido: bool}>
+     */
+    public static function normalizar_checklist($itens): array {
+        $saida = [];
+        foreach (is_array($itens) ? $itens : [] as $item) {
+            $texto = trim((string) (is_array($item) ? ($item['texto'] ?? '') : $item));
+            if ($texto === '') {
+                continue;
+            }
+            $saida[] = [
+                'ordem' => count($saida) + 1,
+                'texto' => \core_text::substr($texto, 0, self::MAX_ITEM_CHECKLIST),
+                'cumprido' => !empty($item['cumprido']),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Indica se o usuário pode marcar os itens: é o responsável pela etapa atual.
+     *
+     * A decisão é a mesma das demais ações do fluxo (§15): quem tem a etapa
+     * atual de análise é quem trabalha o registro. Concluídas todas as análises o
+     * registro está "analisado" e a check-list vira registro do que foi
+     * conferido — o responsável pelo arquivamento não a altera mais.
+     *
+     * @param int $enqueteid
+     * @param int $userid
+     * @return bool
+     */
+    public static function pode_marcar_checklist(int $enqueteid, int $userid): bool {
+        global $DB;
+        if (!$DB->record_exists(enquetes::TABELA_ENQUETE, ['id' => $enqueteid])) {
+            return false;
+        }
+        if ((int) $DB->get_field(enquetes::TABELA_ENQUETE, 'arquivadaem', ['id' => $enqueteid]) > 0) {
+            return false;
+        }
+        return self::pode_concluir($enqueteid, $userid, self::ANALISE);
+    }
+
+    /**
+     * Marca ou desmarca itens da check-list do registro.
+     *
+     * Só o responsável pela etapa atual marca (§15) e a gravação altera apenas o
+     * `cumprido`: o texto vem do snapshot e não é reescrito pelo cliente.
+     *
+     * @param int $enqueteid
+     * @param mixed $itens lista de {ordem, cumprido}
+     * @param int $userid
+     * @return array check-list já atualizada
+     */
+    public static function checklist_atualizar(int $enqueteid, $itens, int $userid): array {
+        global $DB;
+        if (!self::pode_marcar_checklist($enqueteid, $userid)) {
+            throw new \moodle_exception('erro_checklist_nao_permitida', 'local_gestaoacademica');
+        }
+        $atuais = self::checklist($enqueteid);
+        if (!$atuais) {
+            throw new \moodle_exception('erro_checklist_vazia', 'local_gestaoacademica');
+        }
+        $marcados = [];
+        foreach (is_array($itens) ? $itens : [] as $item) {
+            if (is_array($item)) {
+                $marcados[(int) ($item['ordem'] ?? 0)] = !empty($item['cumprido']);
+            }
+        }
+        $novos = [];
+        foreach ($atuais as $item) {
+            // Ordem desconhecida é ignorada: o cliente não cria nem apaga item (§11).
+            if (array_key_exists($item['ordem'], $marcados)) {
+                $item['cumprido'] = $marcados[$item['ordem']];
+            }
+            $novos[] = $item;
+        }
+        $DB->set_field(enquetes::TABELA_ENQUETE, 'checklist',
+            json_encode($novos, JSON_UNESCAPED_UNICODE), ['id' => $enqueteid]);
+        return $novos;
     }
 }

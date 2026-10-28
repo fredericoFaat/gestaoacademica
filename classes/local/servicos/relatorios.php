@@ -86,7 +86,7 @@ class relatorios {
                        t.name AS tiponame, m.name AS modeloname, m.perguntas
                   FROM {local_gestaoacademica_resposta} r
                   JOIN {local_gestaoacademica_enquete} e ON e.id = r.enqueteid
-                  JOIN {local_gestaoacademica_enquete_tipo} t ON t.id = e.tipoid
+                  JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid"
                 . $filtro . "
               ORDER BY r.timecreated DESC, r.id DESC";
@@ -102,12 +102,20 @@ class relatorios {
 
             $itens = [];
             foreach (array_values($perguntas) as $indice => $pergunta) {
-                $itens[] = [
+                $tipo = (string) ($pergunta['tipo'] ?? '');
+                $resposta = self::texto_resposta($respostas[$indice] ?? '');
+                $item = [
                     'ordem' => (int) ($pergunta['ordem'] ?? $indice + 1),
-                    'tipo' => (string) ($pergunta['tipo'] ?? ''),
+                    'tipo' => $tipo,
                     'enunciado' => (string) ($pergunta['enunciado'] ?? ''),
-                    'resposta' => self::texto_resposta($respostas[$indice] ?? ''),
+                    'resposta' => $resposta,
                 ];
+                // No Likert o peso do rótulo acompanha a resposta, como na exportação.
+                if ($tipo === 'likert5' && $resposta !== '') {
+                    $pesos = (array) ($pergunta['pesos'] ?? enquetes::PESOS_LIKERT) + enquetes::PESOS_LIKERT;
+                    $item['peso'] = (int) ($pesos[$resposta] ?? 0);
+                }
+                $itens[] = $item;
             }
 
             $anonima = (bool) $registro->anonima;
@@ -134,8 +142,8 @@ class relatorios {
     /**
      * Resumo por enquete: enviados, respondidos e pendentes.
      *
-     * Enviados é a união dos usuários dos grupos da enquete, lida do snapshot de cada
-     * grupo (a mesma fonte do encaminhamento). Respondidos conta as respostas gravadas,
+     * Enviados é o total da lista final de destinatários gravada no encaminhamento
+     * (subturmas com as remoções e adições da tela). Respondidos conta as respostas gravadas,
      * o que também vale para a enquete anônima, que não guarda o usuário. Tudo sai em
      * três consultas, sem consulta por enquete — e o filtro opcional de ids mantém a
      * leitura restrita ao que a tela vai mostrar.
@@ -163,10 +171,10 @@ class relatorios {
             $params += $inparams;
         }
 
-        $sql = "SELECT e.id, e.name, e.code, e.anonima, e.groupids, e.datainicio, e.datafim, e.arquivadaem,
+        $sql = "SELECT e.id, e.name, e.code, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
                        e.timecreated, e.modeloid, t.name AS tiponame, m.name AS modeloname
                   FROM {local_gestaoacademica_enquete} e
-                  JOIN {local_gestaoacademica_enquete_tipo} t ON t.id = e.tipoid
+                  JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid
                  WHERE e.modalidade = :modalidade$filtro
               ORDER BY e.name, e.id";
@@ -183,7 +191,6 @@ class relatorios {
             $paramsrespostas = $inparamsrespostas;
         }
         $respondidos = $DB->get_records_sql_menu($sqlrespostas . ' GROUP BY enqueteid', $paramsrespostas);
-        $snapshots = self::snapshots_dos_grupos($enquetes);
         // O andamento do fluxo alimenta as colunas de progresso e tempo na etapa.
         $fluxos = tarefas::fluxo_por_enquetes(array_map(
             static fn($item): int => (int) $item->id,
@@ -192,7 +199,7 @@ class relatorios {
 
         $saida = [];
         foreach ($enquetes as $enquete) {
-            $enviados = self::contar_enviados(comum::ids_array($enquete->groupids), $snapshots);
+            $enviados = count(comum::ids_array($enquete->userids));
             $totalrespostas = (int) ($respondidos[(int) $enquete->id] ?? 0);
             $id = (int) $enquete->id;
             $etapas = $fluxos[$id]['etapas'] ?? [];
@@ -250,7 +257,7 @@ class relatorios {
         $sql = "SELECT e.id, e.name, e.code, e.description, e.timecreated, e.arquivadaem,
                        t.name AS tiponame
                   FROM {local_gestaoacademica_enquete} e
-                  JOIN {local_gestaoacademica_enquete_tipo} t ON t.id = e.tipoid
+                  JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                  WHERE e.modalidade = :modalidade
               ORDER BY e.timecreated DESC, e.id DESC";
         $informes = $DB->get_records_sql($sql, ['modalidade' => informes::MODALIDADE]);
@@ -291,6 +298,9 @@ class relatorios {
                     $etapas,
                     static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
                 )),
+                // Check-list do informe: o relatório mostra os itens com o estado
+                // de cada um, como no detalhe (§11).
+                'checklist' => tarefas::checklist($id),
                 'pareceres' => $pareceres[$id] ?? [],
                 'arquivo' => informes::arquivo_info($id),
             ];
@@ -434,6 +444,9 @@ class relatorios {
                     $etapas,
                     static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
                 )),
+                // Check-list da publicação (modelo do informe): o relatório mostra o
+                // andamento dos itens, como no informe (§11).
+                'checklist' => tarefas::checklist($id),
                 'pareceres' => $pareceres[$id] ?? [],
             ];
         }
@@ -481,6 +494,8 @@ class relatorios {
             'texto' => $modalidade === publicacoes::MODALIDADE ? publicacoes::texto($enqueteid) : '',
             'campos' => $modalidade === publicacoes::MODALIDADE ? publicacoes::campos($enqueteid) : [],
             'lista' => $modalidade === listas_presenca::MODALIDADE ? listas_presenca::resultado($enqueteid) : null,
+            // Check-list do snapshot: somente leitura no relatório (§11).
+            'checklist' => $modalidade === publicacoes::MODALIDADE ? tarefas::checklist($enqueteid) : [],
             'etapas' => tarefas::listar_etapas($enqueteid),
             'etapaatual' => tarefas::etapa_atual_detalhada($enqueteid),
             'pareceres' => self::pareceres_da_enquete($enqueteid),
@@ -502,10 +517,10 @@ class relatorios {
     public static function detalhar(int $enqueteid): array {
         global $DB;
 
-        $sql = "SELECT e.id, e.name, e.code, e.anonima, e.groupids, e.datainicio, e.datafim, e.arquivadaem,
+        $sql = "SELECT e.id, e.name, e.code, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
                        e.timecreated, t.name AS tiponame, m.name AS modeloname, m.perguntas
                   FROM {local_gestaoacademica_enquete} e
-                  JOIN {local_gestaoacademica_enquete_tipo} t ON t.id = e.tipoid
+                  JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid
                  WHERE e.id = :id";
         $enquete = $DB->get_record_sql($sql, ['id' => $enqueteid]);
@@ -563,12 +578,21 @@ class relatorios {
                 $rotulos = array_keys($contagem);
                 sort($rotulos, SORT_NATURAL);
             }
+            // O Likert leva o peso de cada rótulo: a exportação do resultado usa a nota
+            // (5 para discordo totalmente, 1 para concordo totalmente).
+            $pesos = $tipo === 'likert5'
+                ? (array) ($pergunta['pesos'] ?? enquetes::PESOS_LIKERT) + enquetes::PESOS_LIKERT
+                : [];
             $distribuicao = [];
             foreach ($rotulos as $rotulo) {
-                $distribuicao[] = [
+                $item = [
                     'rotulo' => (string) $rotulo,
                     'total' => (int) ($contagem[$rotulo] ?? 0),
                 ];
+                if ($pesos) {
+                    $item['peso'] = (int) ($pesos[$rotulo] ?? 0);
+                }
+                $distribuicao[] = $item;
             }
 
             $media = null;
@@ -580,6 +604,19 @@ class relatorios {
                 if ($numeros) {
                     $media = round(array_sum($numeros) / count($numeros), 1);
                 }
+            } else if ($tipo === 'likert5') {
+                // Média ponderada pelo peso de cada rótulo (5 = discordo totalmente).
+                $soma = 0;
+                $quantidade = 0;
+                foreach ($contagem as $rotulo => $total) {
+                    $peso = (int) ($pesos[$rotulo] ?? 0);
+                    if ($peso <= 0) {
+                        continue;
+                    }
+                    $soma += $peso * (int) $total;
+                    $quantidade += (int) $total;
+                }
+                $media = $quantidade ? round($soma / $quantidade, 1) : null;
             }
 
             $resultado[] = [
@@ -594,8 +631,7 @@ class relatorios {
             ];
         }
 
-        $snapshots = self::snapshots_dos_grupos([$enquete]);
-        $enviados = self::contar_enviados(comum::ids_array($enquete->groupids), $snapshots);
+        $enviados = count(comum::ids_array($enquete->userids));
         $respondidos = count($registros);
 
         return [
@@ -643,50 +679,6 @@ class relatorios {
             ];
         }
         return $saida;
-    }
-
-    /**
-     * Snapshot (id do grupo → JSON de userids) somente dos grupos citados.
-     *
-     * Carregar a tabela inteira de grupos custava o mesmo com uma enquete ou com
-     * mil: aqui só entram os ids que as enquetes recebidas realmente referenciam.
-     *
-     * @param array<int, \stdClass> $enquetes registros com a coluna `groupids`
-     * @return array<int, string>
-     */
-    private static function snapshots_dos_grupos(array $enquetes): array {
-        global $DB;
-        $ids = [];
-        foreach ($enquetes as $enquete) {
-            foreach (comum::ids_array($enquete->groupids ?? null) as $grupoid) {
-                $ids[$grupoid] = true;
-            }
-        }
-        if (!$ids) {
-            return [];
-        }
-        $saida = [];
-        foreach ($DB->get_records_list('local_gestaoacademica_grupo', 'id', array_keys($ids), '', 'id, userids') as $grupo) {
-            $saida[(int) $grupo->id] = (string) $grupo->userids;
-        }
-        return $saida;
-    }
-
-    /**
-     * Quantidade de destinatários: união dos usuários do snapshot dos grupos.
-     *
-     * @param int[] $groupids
-     * @param array $snapshots id do grupo → JSON de userids
-     * @return int
-     */
-    private static function contar_enviados(array $groupids, array $snapshots): int {
-        $uniao = [];
-        foreach ($groupids as $grupoid) {
-            foreach (comum::ids_array($snapshots[(int) $grupoid] ?? null) as $uid) {
-                $uniao[$uid] = true;
-            }
-        }
-        return count($uniao);
     }
 
     /**

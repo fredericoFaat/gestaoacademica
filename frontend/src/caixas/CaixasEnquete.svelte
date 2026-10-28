@@ -3,13 +3,16 @@
     import { operationApi } from '../lib/api';
     import { aprisionarFoco } from '../lib/foco';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
-    import ToastStack from '../gestaoservicos/ToastStack.svelte';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import ToastStack from '../gestao/ToastStack.svelte';
+    // Exportação do boletim: mesmo botão (e mesmo formato CSV) das listas de cadastro.
+    import BotaoExportar from '../gestao/BotaoExportar.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo, type EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
-    import type { DetalheListaPresenca, MotivoListaPresenca } from '../gestaoservicos/types';
+    import type { DetalheListaPresenca, ItemChecklistInforme, MotivoListaPresenca } from '../gestao/types';
+    import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
     // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
     // correspondente sem sair da página (§1).
     import AnalisesEnquete from '../analises/AnalisesEnquete.svelte';
@@ -47,6 +50,9 @@
         arquivamento?: boolean;
         /** Lista de presença: só o responsável pela primeira tarefa informa os motivos. */
         podeMotivos?: boolean;
+        /** O usuário tem etapa de análise/arquivamento: é quem abre os drawers do selo. */
+        detalheAnalise?: boolean;
+        detalheArquivo?: boolean;
         status?: 'pendente' | 'arquivado';
     };
     type Pendente = { enqueteid: number; name: string; code: string; datainicio: number; datafim: number };
@@ -84,14 +90,24 @@
     };
     let boletim = $state<PublicacaoBoletim[]>([]);
     let carregandoBoletim = $state(true);
-    // O card mantém o boletim inteiro e o filtro restringe por tipo de publicação.
+    // O card mantém o boletim inteiro e o filtro restringe por modelo de publicação.
     let filtroBoletim = $state('todos');
-    let tiposDoBoletim = $derived(
-        [...new Set(boletim.map((item) => item.tiponome).filter(Boolean))].sort(),
+    // Paginação do card: 5 publicações por página, com a página atual no estado.
+    const POR_PAGINA_BOLETIM = 5;
+    let paginaBoletim = $state(1);
+    let modelosDoBoletim = $derived(
+        [...new Set(boletim.map((item) => item.modelonome).filter(Boolean))].sort(),
     );
     let boletimVisivel = $derived(
-        filtroBoletim === 'todos' ? boletim : boletim.filter((item) => item.tiponome === filtroBoletim),
+        filtroBoletim === 'todos' ? boletim : boletim.filter((item) => item.modelonome === filtroBoletim),
     );
+    let paginasBoletim = $derived(Math.max(1, Math.ceil(boletimVisivel.length / POR_PAGINA_BOLETIM)));
+    // A página guardada pode passar do total depois de filtrar ou recarregar: a
+    // exibida é sempre válida, sem precisar zerar o estado em cada recarga.
+    let paginaBoletimAtual = $derived(Math.min(paginaBoletim, paginasBoletim));
+    let boletimPagina = $derived(boletimVisivel.slice(
+        (paginaBoletimAtual - 1) * POR_PAGINA_BOLETIM, paginaBoletimAtual * POR_PAGINA_BOLETIM,
+    ));
 
     // Entrada e saída ficam lado a lado, cada uma com a sua lista.
     let itensPorCaixa = $state<Record<Caixa, Item[]>>({ entrada: [], saida: [] });
@@ -118,6 +134,9 @@
         ],
     };
     let carregando = $state(true);
+    // Detalhes (histórico do fluxo) só para a gestão (§12): `view` sem `manage`
+    // não abre o histórico da linha.
+    let podeDetalhar = $derived(config.podeGerir === true);
     // Avisos e erros de ação vão para o ToastStack único (AGENTS.md §7).
     let toasts: ReturnType<typeof ToastStack> | undefined = $state();
 
@@ -171,9 +190,17 @@
         void tick().then(() => arquivoGatilho?.focus());
     }
 
-    /** Carrega as duas caixas do usuário da sessão. */
-    async function carregar(): Promise<void> {
-        carregando = true;
+    /**
+     * Carrega as duas caixas do usuário da sessão.
+     *
+     * `silencioso` mantém a lista atual na tela até a resposta: a análise e o
+     * arquivamento concluídos na Caixa atualizam as duas caixas sem o
+     * "Carregando…" piscando por causa de uma ação que o usuário já viu.
+     */
+    async function carregar(silencioso = false): Promise<void> {
+        if (!silencioso) {
+            carregando = true;
+        }
         const [entrada, saida] = await Promise.all([
             operationApi<{ enquetes: Item[] }>(config.apiUrl, config.sesskey, 'caixa_listar', { caixa: 'entrada' }),
             operationApi<{ enquetes: Item[] }>(config.apiUrl, config.sesskey, 'caixa_listar', { caixa: 'saida' }),
@@ -194,7 +221,7 @@
     async function carregarBoletim(): Promise<void> {
         carregandoBoletim = true;
         const r = await operationApi<{ publicacoes: PublicacaoBoletim[] }>(
-            config.apiUrl, config.sesskey, 'boletim_listar', { limite: 20 });
+            config.apiUrl, config.sesskey, 'boletim_listar', { limite: 30 });
         carregandoBoletim = false;
         if (r.ok) {
             boletim = r.publicacoes;
@@ -207,6 +234,7 @@
     // Etapas do fluxo (sem pareceres: a Caixa só mostra etapa, responsável e situação).
     type Historico = {
         enquete: {
+            id: number;
             name: string;
             code: string;
             modalidade?: Modalidade;
@@ -225,6 +253,8 @@
         nomesvisiveis: boolean;
         movimentos: Movimento[];
         arquivo?: { nome: string; tamanho: number; url: string } | null;
+        /** Informe: check-list do snapshot, somente leitura aqui (§12). */
+        checklist?: ItemChecklistInforme[];
     };
     const rotulosCaixa: Record<string, string> = { entrada: 'Caixa de entrada', saida: 'Caixa de saída', analise: 'Análise', arquivamento: 'Arquivo' };
     let historico = $state<Historico | null>(null);
@@ -263,6 +293,17 @@
             alvo?.focus();
         }
         historicoGatilho = null;
+    }
+
+    /**
+     * Recarrega as caixas e o boletim depois de uma etapa concluída na Caixa.
+     *
+     * Sem isso, a lista só refletia a análise/arquivamento depois de recarregar
+     * a página: a linha continuava na entrada e o selo da saída não mudava.
+     */
+    function atualizarAposFluxo(): void {
+        void carregar(true);
+        void carregarBoletim();
     }
 
     /** Busca a enquete e as perguntas do modelo e abre o painel de resposta. */
@@ -431,8 +472,20 @@
         return filtro === 'todas' || (item.modalidade ?? 'enquete') === filtro;
     }
 
+    /**
+     * Ainda deve responder: destinatário do grupo sem resposta dele e fora do
+     * encerramento. Vale mesmo com etapa de análise/arquivamento atual — a
+     * resposta vem antes do trabalho.
+     */
+    function deveResponder(item: Item): boolean {
+        return Boolean(item.destinatario) && !item.analise && item.situacao !== 'encerrada';
+    }
+
     /** Status efetivo da entrada, na mesma prioridade dos selos da lista. */
     function statusEntrada(item: Item): FiltroStatus {
+        // Quem ainda deve responder entra pelo estado da janela (aberta/aguardando),
+        // não pelo trabalho que já pode estar na caixa dele.
+        if (deveResponder(item)) return item.situacao;
         if (item.arquivamento) return 'arquivo';
         if (item.paraAnalisar || item.analise) return 'analise';
         return item.situacao;
@@ -444,7 +497,9 @@
         if (cx === 'entrada') return statusEntrada(item) === filtro;
         const arquivada = item.status === 'arquivado';
         if (filtro === 'arquivada') return arquivada;
-        if (filtro === 'analisada') return Boolean(item.arquivamento) && !arquivada;
+        // Selos são cumulativos: "Analisada" continua no item depois do
+        // arquivamento, então o filtro também continua casando com ele (§11).
+        if (filtro === 'analisada') return Boolean(item.arquivamento);
         if (filtro === 'respondida') return Boolean(item.respondida);
         if (filtro === 'concluida') return Boolean(item.concluida);
         // "Em análise": o fluxo ainda não chegou ao arquivamento.
@@ -484,13 +539,20 @@
             <p class="sys-card-texto">
                 Publicações que concluíram o fluxo de análise e arquivamento.
             </p>
+            <BotaoExportar {config} acao="boletim_exportar" arquivo="boletim.csv"
+                aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
             {#if boletim.length > 0}
                 <div class="gs-boletim-controles">
-                    <label class="sys-label" for="gs-boletim-tipo">Tipo</label>
-                    <select id="gs-boletim-tipo" class="sys-select sys-select-sm" bind:value={filtroBoletim}>
-                        <option value="todos">Todos os tipos</option>
-                        {#each tiposDoBoletim as tipo (tipo)}
-                            <option value={tipo}>{tipo}</option>
+                    <label class="sys-label" for="gs-boletim-modelo">Modelo</label>
+                    <select id="gs-boletim-modelo" class="sys-select sys-select-sm" value={filtroBoletim}
+                        onchange={(evento) => {
+                            filtroBoletim = (evento.currentTarget as HTMLSelectElement).value;
+                            // Filtrar volta à primeira página: a página guardada podia não existir.
+                            paginaBoletim = 1;
+                        }}>
+                        <option value="todos">Todos os modelos</option>
+                        {#each modelosDoBoletim as modelo (modelo)}
+                            <option value={modelo}>{modelo}</option>
                         {/each}
                     </select>
                 </div>
@@ -500,21 +562,35 @@
             {:else if boletim.length === 0}
                 <p class="sys-vazio">Nenhuma publicação arquivada ainda.</p>
             {:else if boletimVisivel.length === 0}
-                <p class="sys-vazio">Nenhuma publicação para este tipo.</p>
+                <p class="sys-vazio">Nenhuma publicação para este modelo.</p>
             {:else}
-                <ul class="gs-boletim-lista" aria-label="Publicações arquivadas">
-                    {#each boletimVisivel as item (item.id)}
+                <ul class="gs-boletim-lista" aria-label="Publicações">
+                    {#each boletimPagina as item (item.id)}
                         <li class="gs-boletim-item">
                             <div class="gs-boletim-topo">
-                                <strong>{item.tiponome || item.modelonome || item.name}</strong>
-                                <span class="sys-badge sys-badge-info">Publicação</span>
-                                <span class="sys-muted">{item.modelonome || item.name} · {item.code}</span>
+                                <strong>{item.modelonome || item.name}</strong>
                             </div>
                             <p class="gs-boletim-texto">{item.texto}</p>
-                            <p class="gs-boletim-data">Arquivada em {dataHora(item.arquivadaem)}</p>
+                            <p class="gs-boletim-data">Publicado em {dataHora(item.arquivadaem)}</p>
                         </li>
                     {/each}
                 </ul>
+
+                {#if paginasBoletim > 1}
+                    <nav class="gs-boletim-paginacao" aria-label="Paginação do boletim">
+                        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                            disabled={paginaBoletimAtual === 1}
+                            onclick={() => (paginaBoletim = paginaBoletimAtual - 1)}>
+                            Anterior<span class="sr-only"> página do boletim</span>
+                        </button>
+                        <span class="sys-muted" role="status">Página {paginaBoletimAtual} de {paginasBoletim}</span>
+                        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                            disabled={paginaBoletimAtual === paginasBoletim}
+                            onclick={() => (paginaBoletim = paginaBoletimAtual + 1)}>
+                            Próxima<span class="sr-only"> página do boletim</span>
+                        </button>
+                    </nav>
+                {/if}
             {/if}
         </div>
     </section>
@@ -560,23 +636,44 @@
                 <li class="gs-item">
                     <div class="gs-item-texto">
                         <strong>{item.name}</strong>
+                        <!-- Código não entra na Caixa: o informe é identificado pela própria
+                             descrição (que já é o título) e a enquete, pelo título e período. -->
                         {#if item.modalidade === 'lista_presenca'}
                             <span class="sys-badge sys-badge-info">Lista de presença</span>
-                            <span class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</span>
+                            {#if item.description}
+                                <span class="sys-muted">{item.description}</span>
+                            {/if}
                         {:else if item.modalidade === 'informe'}
                             <span class="sys-badge sys-badge-info">Informe</span>
-                            <span class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</span>
                         {:else if item.modalidade === 'publicacao'}
                             <span class="sys-badge sys-badge-info">Publicação</span>
-                            <span class="sys-muted">{item.code}{item.description ? ` · ${item.description}` : ''}</span>
+                            {#if item.description}
+                                <span class="sys-muted">{item.description}</span>
+                            {/if}
                         {:else}
-                            <span class="sys-muted">{item.code} · {periodo(item)}</span>
+                            <span class="sys-muted">{periodo(item)}</span>
                         {/if}
                     </div>
                     {#if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
                         <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
                             onclick={() => abrir(item)}>
                             Informar motivos<span class="sr-only"> {item.name}</span>
+                        </button>
+                    {:else if cx === 'entrada' && deveResponder(item)}
+                        <!-- Respondente que ainda não respondeu: a resposta vem antes
+                             do trabalho, mesmo quando a etapa atual é dele também. -->
+                        {#if item.situacao !== 'aberta'}
+                            <span class={item.situacao === 'aguardando'
+                                ? 'sys-badge sys-badge-warning'
+                                : 'sys-badge sys-badge-ghost'}>
+                                {rotuloSituacao(item.situacao)}
+                            </span>
+                        {/if}
+                        <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
+                            disabled={!item.disponivel}
+                            title={item.disponivel ? undefined : rotuloSituacao(item.situacao)}
+                            onclick={() => abrir(item)}>
+                            Responder<span class="sr-only"> {item.name}</span>
                         </button>
                     {:else if item.arquivamento && cx === 'entrada'}
                         <span class="sys-badge sys-badge-warning"
@@ -602,8 +699,8 @@
                                 </span>
                             {/if}
                             <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
-                                disabled={!item.disponivel}
-                                title={item.disponivel ? undefined : rotuloSituacao(item.situacao)}
+                                disabled
+                                title={rotuloSituacao(item.situacao)}
                                 onclick={() => abrir(item)}>
                                 Responder<span class="sr-only"> {item.name}</span>
                             </button>
@@ -624,14 +721,30 @@
                             {#if item.concluida}
                                 <span class="sys-badge sys-badge-success">Tarefa concluída</span>
                             {/if}
-                            <span class={analisada ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>{analisada ? 'Analisada' : 'Em análise'}</span>
-                            <span class={arquivada ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-ghost'}>{arquivada ? 'Arquivada' : 'Para arquivo'}</span>
+                        {#if analisada && item.detalheAnalise}
+                            <!-- Selo clicável: abre o mesmo drawer do atalho "Análise de ..." da modalidade. -->
+                            <button type="button" class="sys-badge sys-badge-success gs-selo-acao"
+                                onclick={(evento) => abrirAnalise(evento, item)}
+                                aria-label={`Analisada: abrir a análise de ${item.name}`}>Analisada</button>
+                            {:else}
+                                <span class={analisada ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>{analisada ? 'Analisada' : 'Em análise'}</span>
+                            {/if}
+                            {#if arquivada && item.detalheArquivo}
+                                <!-- Selo clicável: abre o mesmo drawer do atalho "Arquivo de ..." da modalidade. -->
+                                <button type="button" class="sys-badge sys-badge-success gs-selo-acao"
+                                    onclick={(evento) => abrirArquivo(evento, item)}
+                                    aria-label={`Arquivada: abrir o arquivo de ${item.name}`}>Arquivada</button>
+                            {:else}
+                                <span class={arquivada ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-ghost'}>{arquivada ? 'Arquivada' : 'Para arquivo'}</span>
+                            {/if}
                         </span>
                     {/if}
-                    <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm"
-                        onclick={(evento) => verDetalhes(item, evento)}>
-                        Detalhes<span class="sr-only"> {item.name}</span>
-                    </button>
+                    {#if podeDetalhar}
+                        <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm"
+                            onclick={(evento) => verDetalhes(item, evento)}>
+                            Detalhes<span class="sr-only"> {item.name}</span>
+                        </button>
+                    {/if}
                 </li>
             {/each}
         </ul>
@@ -654,20 +767,24 @@
             <p class="sys-muted" role="status" aria-busy="true">Carregando detalhes…</p>
         {:else if historico}
             {#if historico.enquete.modalidade === 'informe'}
-                <p class="sys-muted">{historico.enquete.code} · Informe</p>
-                {#if historico.enquete.description}
-                    <p>{historico.enquete.description}</p>
-                {/if}
+                <p class="sys-muted">Informe</p>
                 {#if historico.arquivo}
                     <p><a class="sys-btn sys-btn-outline sys-btn-sm" href={historico.arquivo.url}>Abrir anexo</a></p>
                 {/if}
+                <!-- Check-list só de leitura na Caixa: quem marca é o responsável pela
+                     etapa atual, e ele faz isso na Análise (§12). -->
+                {#if (historico.checklist ?? []).length > 0}
+                    <h4>Check-list</h4>
+                    <ChecklistInforme {config} enqueteid={historico.enquete.id}
+                        itens={historico.checklist ?? []} aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
+                {/if}
             {:else if historico.enquete.modalidade === 'publicacao'}
-                <p class="sys-muted">{historico.enquete.code} · Publicação</p>
+                <p class="sys-muted">Publicação</p>
                 {#if historico.enquete.description}
                     <p>{historico.enquete.description}</p>
                 {/if}
             {:else}
-                <p class="sys-muted">{historico.enquete.code} · {data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)} · {historico.enquete.respondida ? 'Respondida' : 'Não respondida'}{historico.enquete.anonima ? ' · Anônima' : ''}</p>
+                <p class="sys-muted">{data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)} · {historico.enquete.respondida ? 'Respondida' : 'Não respondida'}{historico.enquete.anonima ? ' · Anônima' : ''}</p>
             {/if}
             <MapaFluxo id="gs-caixa-mapa"
                 passos={passosDoFluxo({
@@ -701,9 +818,9 @@
                     <h2 id="gs-caixa-titulo" class="sys-card-title">{enquete.name}</h2>
                     <p class="sys-muted gs-modal-subtitulo">
                         {#if enquete.modalidade === 'lista_presenca'}
-                            {enquete.code} · Lista de presença
+                            Lista de presença
                         {:else}
-                            {enquete.code} · {data(enquete.datainicio)} a {data(enquete.datafim)}
+                            {data(enquete.datainicio)} a {data(enquete.datafim)}
                         {/if}
                     </p>
                 </div>
@@ -855,14 +972,14 @@
 {/if}
 
 <!-- Análise e arquivamento sem sair da Caixa: o app da seção é montado aqui,
-     sem os atalhos dele, já aberto no registro que o usuário clicou. -->
-{#if analiseAlvo}
+     sem os atalhos dele, já aberto no registro que o usuário clicou. -->    {#if analiseAlvo}
     <AnalisesEnquete
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
         embutido
         modoInicial={analiseAlvo.modo}
         registroInicial={analiseAlvo.enqueteid}
-        aoFechar={fecharAnalise} />
+        aoFechar={fecharAnalise}
+        aoAtualizar={atualizarAposFluxo} />
 {/if}
 
 {#if arquivoAlvo}
@@ -870,7 +987,8 @@
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
         embutido
         modoInicial={arquivoAlvo}
-        aoFechar={fecharArquivo} />
+        aoFechar={fecharArquivo}
+        aoAtualizar={atualizarAposFluxo} />
 {/if}
 
 <ToastStack bind:this={toasts} />
@@ -911,6 +1029,19 @@
         flex-wrap: wrap;
         gap: 0.3rem;
     }
+    /* Selo que abre o detalhe: continua badge, mas com affordance de botão. */
+    .gs-selo-acao {
+        cursor: pointer;
+        border: 0;
+        font: inherit;
+    }
+    .gs-selo-acao:hover {
+        filter: brightness(0.94);
+    }
+    .gs-selo-acao:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
 
     .gs-caixas {
         display: grid;
@@ -938,13 +1069,6 @@
         display: flex;
         flex-wrap: wrap;
         gap: 0.6rem;
-    }
-    .gs-filtro {
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-        font-size: 0.8rem;
-        color: var(--sys-muted);
     }
     @media (max-width: 900px) {
         .gs-colunas {
@@ -1054,6 +1178,13 @@
     .gs-boletim-controles .sys-select {
         width: auto;
         min-width: 12rem;
+    }
+    .gs-boletim-paginacao {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6rem;
+        margin-top: 0.6rem;
     }
     .gs-boletim-texto {
         margin: 0;

@@ -29,7 +29,6 @@ require_once(__DIR__ . '/../../../config.php');
 // Rascunho do anexo: a filelib não vem carregada pelo setup.php em todo request.
 require_once($CFG->libdir . '/filelib.php');
 
-use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\informes;
 
 /**
@@ -46,9 +45,9 @@ function gestaoacademica_upload_responder(array $dados, int $status = 200): void
 }
 
 require_login();
-if (!capabilities::can_manage()) {
-    gestaoacademica_upload_responder(['ok' => false, 'error' => 'Sem permissão para enviar arquivo.'], 403);
-}
+// O rascunho é do próprio usuário e só vira anexo quando o informe salva: o
+// Acesso ao informe é de qualquer usuário logado (§15), então o envio também é.
+// A gravação continua exigindo manage (ou o envio novo, pelo Acesso).
 
 $sesskey = (string) optional_param('sesskey', '', PARAM_RAW);
 if ($sesskey === '' || !hash_equals(sesskey(), $sesskey)) {

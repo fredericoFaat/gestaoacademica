@@ -25,10 +25,12 @@
     const ROTULO: Record<EntidadeEspecialidade, string> = {
         quadro: 'Quadro',
         especialidade: 'Especialidade',
+        certificacao: 'Certificação',
     };
     const PREFIXO: Record<EntidadeEspecialidade, string> = {
         quadro: 'QADR',
         especialidade: 'ESPC',
+        certificacao: 'CETF',
     };
 
     let nome = $state('');
@@ -257,17 +259,3 @@
     aoCancelar={() => (confirmar = false)}
 />
 
-<style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
-</style>

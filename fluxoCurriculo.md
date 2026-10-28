@@ -1,7 +1,7 @@
 # Currículo — funcionamento e fluxo
 
 Documento de referência do fluxo de **currículo**, da **Gestão curricular**
-(`gestaocuricular.php`). Descreve as sete etapas de cadastro, o mapa de
+(`gestao.php`). Descreve as sete etapas de cadastro, o mapa de
 **Design de currículo** e as regras de vínculo, pré-requisito e avaliação,
 destacando **como o currículo é montado** e como ele chega aos cursos.
 
@@ -29,18 +29,27 @@ egresso), pela **programação** e pela **lista de presença**.
 | Ícone | Seção | O que faz |
 |---|---|---|
 | `+` | **Novo** | Formulário em etapas: tipo de módulo, tipo de período, currículo, vínculos, pré-requisitos, tipo de avaliação e avaliação |
-| lista | **Cadastrados** | Lista as sete etapas, com **Editar**, **Detalhes** e **Excluir** |
+| lista | **Cadastrados** | Lista as sete etapas, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
+| upload | **Upload em massa** | Arquivo de exemplo, prévia e importação CSV da etapa ativa |
 | caneta | **Design** | Mapa completo do currículo (vínculos, tipos e avaliações) |
 
-O menu tem **Novo, Cadastrados e Design** — o fluxo de currículo **não tem**
-Upload em massa nem Arquivo. Em **Design** os steps e a barra **Voltar/Próximo**
-ficam escondidos e o título do drawer passa a `Design: currículo`.
+O menu tem **Novo, Cadastrados, Upload em massa e Design** — o fluxo de currículo
+**não tem** Arquivo (a importação do documento `.odt` é do fluxo de unidade
+curricular). Em **Design** os steps e a barra **Voltar/Próximo** ficam
+escondidos e o título do drawer passa a `Design: currículo`.
 
-**CSV:** currículo não tem entidade própria de importação/exportação. O CSV do
-currículo cobre só as **cinco etapas de unidades** (`tipo_uc`, `unidade`,
-`ementa`, `tipo_conteudo` e `elemento`), no fluxo de unidade curricular. As
-listas de tipo de módulo, tipo de período, currículo, vínculo, tipo de avaliação
-e avaliação **não** têm botão **Exportar CSV**.
+**CSV:** as **sete etapas** têm entidade própria de exportação e importação
+(`curriculo_modulo_tipo`, `curriculo_periodo_tipo`, `curriculo`,
+`curriculo_vinculo`, `curriculo_prerequisito`, `curriculo_avaliacao_tipo` e
+`curriculo_avaliacao`, em §16 do `AGENTS.md`): cada lista de **Cadastrados** tem
+**Exportar CSV** e a seção **Upload em massa** importa a etapa escolhida, aceita
+arrastar e soltar e valida tudo na prévia antes de gravar.
+
+- **Vínculo**: a importação **acrescenta** ao currículo os vínculos que ainda
+  não estão lá, sem apagar os existentes (a tela envia a lista completa, então o
+  CSV mantém as linhas atuais e soma a nova).
+- **Pré-requisito**: a linha identifica o vínculo (currículo + unidade) e
+  substitui a lista de pré-requisitos dele.
 
 ---
 

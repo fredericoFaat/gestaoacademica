@@ -27,7 +27,7 @@ namespace local_gestaoacademica\local\servicos;
  */
 class enquetes {
     /** Tabela de tipos. */
-    public const TABELA_TIPO = 'local_gestaoacademica_enquete_tipo';
+    public const TABELA_TIPO = 'local_gestaoacademica_fluxo_tipo';
     /** Tabela de modelos. */
     public const TABELA_MODELO = 'local_gestaoacademica_enquete_modelo';
     /** Tabela de enquetes. */
@@ -52,7 +52,19 @@ class enquetes {
 
     /** Alternativas fixas da escala de 1 a 10 e do Likert, conforme o pedido. */
     public const ESCALA_10 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
-    /** Alternativas fixas do Likert de 5 pontos. */
+    /**
+     * Pesos do Likert de 5 pontos: discordo totalmente vale 5 e concordo
+     * totalmente vale 1, porque a escala mede a discordância (§1).
+     */
+    public const PESOS_LIKERT = [
+        'Discordo totalmente' => 5,
+        'Discordo parcialmente' => 4,
+        'Nem concordo nem discordo' => 3,
+        'Concordo parcialmente' => 2,
+        'Concordo totalmente' => 1,
+    ];
+
+    /** Alternativas fixas do Likert de 5 pontos, na ordem da escala. */
     public const LIKERT_5 = [
         'Discordo totalmente',
         'Discordo parcialmente',
@@ -91,13 +103,19 @@ class enquetes {
     /**
      * Modelos de enquete, para a lista e o dropdown. As perguntas vêm decodificadas.
      *
+     * O modelo carrega o **tipo de fluxo**: é ele que define a fila de tarefas da
+     * enquete encaminhada, e o nome do tipo vem junto para a lista de Cadastrados.
+     *
      * @return array
      */
     public static function listar_modelos(): array {
         global $DB;
+        $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, name');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_MODELO, null, 'name', '*') as $m) {
             $m->perguntas = json_decode((string) $m->perguntas, true) ?: [];
+            $m->tipoid = (int) ($m->tipoid ?? 0);
+            $m->tiponome = (string) ($tipos[$m->tipoid] ?? '');
             $saida[] = $m;
         }
         return $saida;
@@ -137,11 +155,17 @@ class enquetes {
             $saida['enquetes'] = $DB->count_records(self::TABELA_ENQUETE, ['tipoid' => (int) $registro->id]);
         } else if ($entidade === 'modelo') {
             $saida['perguntas'] = json_decode((string) $registro->perguntas, true) ?: [];
+            // Tipo de fluxo do modelo: a fila que a enquete encaminhada vai percorrer.
+            $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
+            $saida['tiponome'] = (string) ($DB->get_field(self::TABELA_TIPO, 'name',
+                ['id' => (int) ($registro->tipoid ?? 0)]) ?: '');
         } else {
-            $saida['groupids'] = json_decode((string) $registro->groupids, true) ?: [];
-            $saida['grupos'] = self::nomes_grupos($saida['groupids']);
-            // Destinatários: usuários do snapshot dos grupos, a mesma fonte usada no encaminhamento.
-            $saida['usuarios'] = usuarios::por_ids(gestor::usuarios_de_grupos($saida['groupids']));
+            $saida['subturmaids'] = json_decode((string) $registro->subturmaids, true) ?: [];
+            $saida['subturmas'] = self::nomes_subturmas($saida['subturmaids']);
+            // Destinatários: a lista final gravada no encaminhamento, já com as
+            // remoções e adições feitas na tela.
+            $saida['userids'] = json_decode((string) ($registro->userids ?? ''), true) ?: [];
+            $saida['usuarios'] = usuarios::por_ids($saida['userids']);
             $saida['anonima'] = (int) $registro->anonima;
             // Mapa do fluxo do detalhe: o snapshot das etapas, a etapa atual e quem criou
             // a enquete. Só a enquete tem fluxo; tipo e modelo mostram a fila de tarefas.
@@ -242,21 +266,21 @@ class enquetes {
     }
 
     /**
-     * Nomes dos grupos do snapshot da enquete, na ordem dos ids.
+     * Nomes das subturmas do snapshot da enquete, na ordem dos ids.
      *
      * @param int[] $ids
      * @return string[]
      */
-    private static function nomes_grupos(array $ids): array {
+    private static function nomes_subturmas(array $ids): array {
         global $DB;
         if (!$ids) {
             return [];
         }
-        $grupos = $DB->get_records_list('groups', 'id', $ids, '', 'id, name');
+        $subturmas = $DB->get_records_list('local_gestaoacademica_subturma', 'id', $ids, '', 'id, name');
         $nomes = [];
         foreach ($ids as $id) {
-            if (isset($grupos[$id])) {
-                $nomes[] = $grupos[$id]->name;
+            if (isset($subturmas[$id])) {
+                $nomes[] = $subturmas[$id]->name;
             }
         }
         return $nomes;
@@ -274,34 +298,13 @@ class enquetes {
      */
     public static function salvar_tipo(array $dados, int $userid, string $modalidade = 'enquete'): int {
         global $DB;
-        $nome = trim((string) ($dados['name'] ?? ''));
-        $id = (int) ($dados['id'] ?? 0);
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        if ($id > 0 && !$DB->record_exists(self::TABELA_TIPO, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        // Edição: o código já gravado é preservado e a numeração não avança (§6).
-        $codigo = $id > 0
-            ? (string) $DB->get_field(self::TABELA_TIPO, 'code', ['id' => $id], MUST_EXIST)
-            : trim((string) ($dados['code'] ?? ''));
-        if ($codigo === '') {
-            throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
-        }
-        comum::garantir_codigo_unico(self::TABELA_TIPO, $codigo, $id);
+        // Nome, código (preservado na edição) e unicidade vêm da rotina comum.
+        [$registro, $id] = comum::registro_cadastro(self::TABELA_TIPO, $dados, $userid);
+        $registro->modalidade = $modalidade;
         $fila = tarefas::normalizar($dados['tarefas'] ?? []);
 
         $transacao = $DB->start_delegated_transaction();
         try {
-            $registro = (object) [
-                'name' => \core_text::substr($nome, 0, 255),
-                'code' => \core_text::substr($codigo, 0, 32),
-                'description' => (string) ($dados['description'] ?? ''),
-                'modalidade' => $modalidade,
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ];
             $id = self::gravar(self::TABELA_TIPO, $registro, $id);
             tarefas::salvar_tarefas($id, $fila, $userid);
             $transacao->allow_commit();
@@ -312,41 +315,29 @@ class enquetes {
     }
 
     /**
-     * Valida e grava um modelo com suas perguntas.
+     * Valida e grava um modelo com o tipo de fluxo e as perguntas.
      *
-     * @param array $dados name, code, description, perguntas, id
+     * O modelo escolhe um **tipo de fluxo** (o mesmo dos informes): é dele a fila
+     * de análise e arquivamento da enquete encaminhada (§11).
+     *
+     * @param array $dados name, code, description, tipoid, perguntas, id
      * @param int $userid
      * @return int
      */
     public static function salvar_modelo(array $dados, int $userid): int {
         global $DB;
-        $nome = trim((string) ($dados['name'] ?? ''));
-        $id = (int) ($dados['id'] ?? 0);
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
+        $tipoid = (int) ($dados['tipoid'] ?? 0);
+        if ($tipoid <= 0) {
+            throw new \moodle_exception('erro_modelo_enquete_tipo_obrigatorio', 'local_gestaoacademica');
         }
-        if ($id > 0 && !$DB->record_exists(self::TABELA_MODELO, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        if ($DB->get_field(self::TABELA_TIPO, 'modalidade', ['id' => $tipoid]) !== informes::MODALIDADE) {
+            throw new \moodle_exception('erro_modelo_enquete_tipo_invalido', 'local_gestaoacademica');
         }
-        // Edição: o código já gravado é preservado e a numeração não avança (§6).
-        $codigo = $id > 0
-            ? (string) $DB->get_field(self::TABELA_MODELO, 'code', ['id' => $id], MUST_EXIST)
-            : trim((string) ($dados['code'] ?? ''));
-        if ($codigo === '') {
-            throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
-        }
-        comum::garantir_codigo_unico(self::TABELA_MODELO, $codigo, $id);
-
-        $perguntas = self::validar_perguntas($dados['perguntas'] ?? []);
-
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
-            'description' => (string) ($dados['description'] ?? ''),
-            'perguntas' => json_encode($perguntas),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ];
+        // Nome, código (preservado na edição) e unicidade vêm da rotina comum;
+        // as perguntas são validadas depois, como antes.
+        [$registro, $id] = comum::registro_cadastro(self::TABELA_MODELO, $dados, $userid);
+        $registro->tipoid = $tipoid;
+        $registro->perguntas = json_encode(self::validar_perguntas($dados['perguntas'] ?? []));
         return self::gravar(self::TABELA_MODELO, $registro, $id);
     }
 
@@ -378,6 +369,11 @@ class enquetes {
                 default => [],
             };
             $saida[] = ['ordem' => $i + 1, 'tipo' => $tipo, 'enunciado' => $enunciado, 'alternativas' => $alternativas];
+            // O peso viaja junto do modelo, para o relatório exportar a nota de cada
+            // rótulo mesmo se a escala fixa mudar depois.
+            if ($tipo === 'likert5') {
+                $saida[count($saida) - 1]['pesos'] = self::PESOS_LIKERT;
+            }
         }
         return $saida;
     }
@@ -418,7 +414,8 @@ class enquetes {
     /**
      * Valida e grava uma enquete. Na edição só as datas mudam (a enquete já foi encaminhada).
      *
-     * @param array $dados name, code, tipoid, modeloid, groupids, datainicio, datafim, anonima, id
+     * @param array $dados name, modeloid, subturmaids, removidos, adicionados,
+     *                    datainicio, datafim, anonima, id (groupids: CSV legado)
      * @param int $userid
      * @return int
      */
@@ -450,24 +447,53 @@ class enquetes {
         }
         // O pedido não define código para a enquete: ele é gerado automaticamente, sem edição.
         $codigo = self::proximo_codigo(self::TABELA_ENQUETE, 'ENQU');
-        self::garantir_existe(self::TABELA_TIPO, (int) ($dados['tipoid'] ?? 0));
-        if ($DB->get_field(self::TABELA_TIPO, 'modalidade', ['id' => (int) $dados['tipoid']]) !== 'enquete') {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        // O tipo de fluxo vem do **modelo**, nunca do cliente: a etapa Tipo de
+        // enquete saiu da UI e o modelo é quem define a fila das tarefas (§11).
+        $modeloid = (int) ($dados['modeloid'] ?? 0);
+        self::garantir_existe(self::TABELA_MODELO, $modeloid);
+        $tipoid = (int) $DB->get_field(self::TABELA_MODELO, 'tipoid', ['id' => $modeloid]);
+        if ($tipoid <= 0) {
+            throw new \moodle_exception('erro_modelo_sem_tipo_fluxo', 'local_gestaoacademica');
         }
-        self::garantir_existe(self::TABELA_MODELO, (int) ($dados['modeloid'] ?? 0));
+        self::garantir_existe(self::TABELA_TIPO, $tipoid);
 
-        $grupos = comum::ids_json($dados['groupids'] ?? []);
-        if ($grupos === '[]') {
-            throw new \moodle_exception('erro_grupo_obrigatorio', 'local_gestaoacademica');
+        // Destinatários: a tela escolhe subturmas e ajusta a lista final
+        // (retirando quem veio da subturma e acrescentando outras pessoas, §11).
+        // A importação CSV legada ainda envia `groupids`: nesse caso os
+        // destinatários saem do snapshot dos grupos, como antes.
+        $subturmas = comum::ids_array($dados['subturmaids'] ?? []);
+        $gruposLegados = comum::ids_array($dados['groupids'] ?? []);
+        if (!$subturmas && !$gruposLegados) {
+            throw new \moodle_exception('erro_subturma_obrigatoria', 'local_gestaoacademica');
+        }
+        $base = $subturmas
+            ? gestor::usuarios_de_subturmas($subturmas)
+            : gestor::usuarios_de_grupos($gruposLegados);
+        $removidos = comum::ids_array($dados['removidos'] ?? []);
+        $adicionados = comum::ids_array($dados['adicionados'] ?? []);
+        $destinatarios = array_values(array_unique(array_merge(
+            array_values(array_diff($base, $removidos)),
+            $adicionados
+        )));
+        // Só usuários ativos do Moodle: o cliente não define destinatário sozinho.
+        $existentes = array_map(static fn(array $usuario): int => (int) $usuario['id'],
+            usuarios::por_ids($destinatarios));
+        $destinatarios = array_values(array_filter($destinatarios,
+            static fn(int $uid): bool => in_array($uid, $existentes, true)));
+        if (!$destinatarios) {
+            throw new \moodle_exception('erro_destinatario_obrigatorio', 'local_gestaoacademica');
         }
 
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
             'code' => \core_text::substr($codigo, 0, 32),
-            'tipoid' => (int) $dados['tipoid'],
-            'modeloid' => (int) $dados['modeloid'],
-            // Snapshot dos grupos no momento do encaminhamento (§16).
-            'groupids' => $grupos,
+            'tipoid' => $tipoid,
+            'modeloid' => $modeloid,
+            // `groupids` fica só para a origem legada; a enquete usa subturmas.
+            'groupids' => comum::ids_json($gruposLegados),
+            'subturmaids' => comum::ids_json($subturmas),
+            // Lista final de quem recebe, já com as remoções e adições da tela.
+            'userids' => json_encode($destinatarios),
             'datainicio' => $inicio,
             'datafim' => $fim,
             'anonima' => !empty($dados['anonima']) ? 1 : 0,
@@ -481,9 +507,9 @@ class enquetes {
         $transacao = $DB->start_delegated_transaction();
         try {
             $enqueteid = (int) $DB->insert_record(self::TABELA_ENQUETE, $registro);
-            tarefas::copiar_para_enquete((int) $dados['tipoid'], $enqueteid, $userid);
-            // Encaminhar entrega a enquete à caixa de entrada dos usuários do grupo (§11).
-            caixas::entregar_ao_grupo($enqueteid, json_decode($grupos, true) ?: [], $userid);
+            tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
+            // Encaminhar entrega a enquete à caixa de entrada dos destinatários (§11).
+            caixas::entregar_aos_usuarios($enqueteid, $destinatarios, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);

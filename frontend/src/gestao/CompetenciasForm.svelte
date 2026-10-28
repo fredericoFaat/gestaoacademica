@@ -115,13 +115,18 @@
         await atualizarCodigo();
     });
 
+    /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
+    let geracaoCodigo = 0;
+
     /** Código automático da etapa ativa (TCMP/COMP/PEFL/TFCG/FCOG + 4 números), somente leitura. */
     async function atualizarCodigo(): Promise<void> {
+        const minha = ++geracaoCodigo;
         const r = ehPerfil
             ? await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'perfil_proximo_codigo')
             : await operationApi<{ codigo: string }>(
                 config.apiUrl, config.sesskey, 'competencia_proximo_codigo', { campo: entidade },
             );
+        if (minha !== geracaoCodigo) return;
         if (r.ok) {
             codigo = r.codigo;
         } else {
@@ -304,17 +309,3 @@
     aoCancelar={() => (confirmar = false)}
 />
 
-<style>
-    .gs-form,
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.5rem;
-    }
-</style>

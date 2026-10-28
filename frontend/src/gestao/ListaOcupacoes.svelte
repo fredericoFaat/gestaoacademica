@@ -20,5 +20,5 @@
     } = $props();
 </script>
 
-<ListaItensEstrutura {config} {versao} entidade="cargo" rotulo="Cargo"
+<ListaItensEstrutura {config} {versao} entidade="ocupacao" rotulo="Ocupação"
     {aoEditar} {aoErro} {aoSucesso} {aoDetalhar} />

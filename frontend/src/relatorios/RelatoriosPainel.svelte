@@ -12,18 +12,35 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { baixarCsv } from '../lib/csv';
-    import { aprisionarFoco } from '../lib/foco';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo } from '../lib/fluxo';
-    import ToastStack from '../gestaoservicos/ToastStack.svelte';
-    import DialogoConfirmacao from '../gestaoservicos/DialogoConfirmacao.svelte';
+    import ToastStack from '../gestao/ToastStack.svelte';
+    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    // Análise e Arquivo moram no Relatório: os atalhos abrem os mesmos apps das
+    // seções antigas, embutidos nesta página (§1).
+    import AnalisesEnquete from '../analises/AnalisesEnquete.svelte';
+    import ArquivoEnquete from '../arquivo/ArquivoEnquete.svelte';
+    import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
+    import { linhaSecundaria } from '../lib/registros';
+    import type { ItemChecklistInforme } from '../gestao/types';
     import { SEM_DATA, dataCurta, dataHora as data, mesAno } from '../lib/datas';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     // O Dashboard saiu da seção própria e virou card desta página, abaixo do
     // divisor que separa os atalhos (acima) do painel (abaixo) — AGENTS.md §1.
     import DashboardPainel from './dashboard/App.svelte';
+    // Relatórios por estudante: cada atalho abre o seu drawer do assistente,
+    // pelo canto esquerdo (§12).
+    import NeuroRelatorio from './NeuroRelatorio.svelte';
+    // Explorador de formação: atalho do cartão, no mesmo drawer do assistente.
+    import ExploradorFormacao from './ExploradorFormacao.svelte';
+import PieChart from '../lib/graficos/PieChart.svelte';
+import BarChart from '../lib/graficos/BarChart.svelte';
+import RadarChart from '../lib/graficos/RadarChart.svelte';
+import DetalheGrafico from '../lib/graficos/DetalheGrafico.svelte';
+import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../lib/graficos/types';
+    import QuestionariosRelatorio from './QuestionariosRelatorio.svelte';
     import { DIAS_SEMANA, chave, inicioDoMes, mesAnterior as mesAnteriorDe, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
 
     let { config }: { config: ConfigApp } = $props();
@@ -32,6 +49,8 @@
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
     type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'publicacao' | 'programacao' | 'curso';
+    /** Modalidades com tela de Análise e de Arquivo. */
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
     /** Seções internas do detalhe do curso acadêmico. */
     type SecaoCurso = 'resumo' | 'projeto' | 'curriculo' | 'unidades' | 'avaliacoes' | 'perfil' | 'mapa';
 
@@ -40,6 +59,8 @@
         tipo: string;
         enunciado: string;
         resposta: string;
+        /** Peso do rótulo no Likert (5 = discordo totalmente). */
+        peso?: number;
     }
 
     interface Resposta {
@@ -91,6 +112,8 @@
     interface Distribuicao {
         rotulo: string;
         total: number;
+        /** Peso do rótulo no Likert (5 = discordo totalmente, 1 = concordo totalmente). */
+        peso?: number;
     }
 
     interface TextoResposta {
@@ -160,6 +183,8 @@
         etapasconcluidas: number;
         pareceres?: Parecer[];
         arquivo?: { nome: string; tamanho: number; url: string } | null;
+        /** Check-list do informe: itens do snapshot, com o cumprido de cada um. */
+        checklist?: ItemChecklistInforme[];
     }
 
     /** Linha do relatório de listas de presença: eventos, estudantes e fluxo. */
@@ -201,6 +226,8 @@
         etapastotal: number;
         etapasconcluidas: number;
         pareceres?: Parecer[];
+        /** Check-list do snapshot: a publicação reusa o modelo do informe (§11). */
+        checklist?: ItemChecklistInforme[];
     }
 
     /** Detalhe somente leitura da lista de presença ou da publicação. */
@@ -232,6 +259,8 @@
         etapas: EtapaInforme[];
         etapaatual: EtapaInforme | null;
         pareceres: Parecer[];
+        /** Check-list da publicação (modelo do informe), somente leitura aqui. */
+        checklist?: ItemChecklistInforme[];
     }
 
     /** Resultado consolidado de um informe no drawer da direita. */
@@ -249,6 +278,12 @@
         etapaatual: EtapaInforme | null;
         pareceres: Parecer[];
         arquivo?: { nome: string; tamanho: number; url: string } | null;
+        /** Modelo escolhido e check-list do snapshot (somente leitura no relatório). */
+        modelonome?: string;
+        checklist?: ItemChecklistInforme[];
+        /** Modelo de informe e áreas de texto preenchidas. */
+        modelotextonome?: string;
+        campos?: { ordem: number; nome: string; valor: string }[];
     }
 
     /** Linha do relatório de programação: a entidade final, com agenda, modelo, dias e eventos. */
@@ -414,8 +449,23 @@
     // ?modo=..., que o PHP valida antes de entregar a configuração.
     let relatoriosUrl = $derived(String(config.relatoriosUrl ?? ''));
 
+    // Quem vê o Relatório também vê as telas de Análise e Arquivo (vazias sem
+    // tarefa); quem só tem tarefa em um dos fluxos vê apenas o seu grupo, sem os
+    // relatórios de leitura, que exigem view. O PHP manda a decisão pronto (§15).
+    let podeVer = $derived(Boolean(config.podeVer));
+    let podeAnalisar = $derived(Boolean(config.podeAnalisar));
+    let podeArquivar = $derived(Boolean(config.podeArquivar));
+
     let secaoAtiva = $state<Secao>('relatorios');
-    let aberto = $state(false);
+    // Página do Relatório: duas vistas no mesmo endereço — o Dashboard (padrão) e
+    // o Relatório detalhado, com a sidebar das seções (§1). O `?modo=...` do
+    // atalho abre direto no detalhado.
+    let vista = $state<'dashboard' | 'detalhado'>(
+        untrack(() => (config.modoInicial ? 'detalhado' : 'dashboard')),
+    );
+    // App de Análise/Arquivo embutido na página: `null` quando não é a vez dele.
+    let analiseAlvo = $state<Modalidade | null>(null);
+    let arquivoAlvo = $state<Modalidade | null>(null);
     let erro = $state('');
 
     /** Refresco automático enquanto o relatório estiver aberto e a aba visível. */
@@ -499,6 +549,14 @@
      */
     let modo = $state<Modo>(untrack(() => (config.modoInicial as Modo) ?? 'enquete'));
 
+    /** Relatórios por estudante: drawer próprio, aberto pelo canto esquerdo. */
+    let neuroAberto = $state(false);
+    let neuroGatilho = $state<HTMLElement>();
+    let questionariosAberto = $state(false);
+    let questionariosGatilho = $state<HTMLElement>();
+    let exploradorAberto = $state(false);
+    let exploradorGatilho = $state<HTMLElement>();
+
     let enqueteAbertaId = $state<number | null>(null);
     let relatorio = $state<Relatorio | null>(null);
     let carregandoRelatorio = $state(false);
@@ -521,7 +579,6 @@
     let erroParecer = $state('');
 
     let detalheId = $state<number | null>(null);
-    let painel = $state<HTMLElement>();
     let painelDetalhe = $state<HTMLElement>();
     let gatilho = $state<HTMLElement>();
     let detalheGatilho = $state<HTMLElement>();
@@ -534,6 +591,24 @@
         const situacao = filtro === 'todas' ? true : filtro === 'arquivadas' ? item.arquivada : !item.arquivada;
         return situacao && (filtroTipo === 'todos' || item.tipo === filtroTipo);
     }
+
+    /** Seções da sidebar do Relatório detalhado: um item por relatório de modalidade. */
+    const RELATORIOS_DETALHADOS: { modo: Modo; rotulo: string }[] = [
+        { modo: 'enquete', rotulo: 'Relatório de enquetes' },
+        { modo: 'informe', rotulo: 'Relatório de informes' },
+        { modo: 'publicacao', rotulo: 'Relatório de publicações' },
+        { modo: 'lista_presenca', rotulo: 'Relatório de listas de presença' },
+        { modo: 'programacao', rotulo: 'Relatório de programação' },
+        { modo: 'curso', rotulo: 'Relatório de cursos' },
+    ];
+
+    /** Seções de Análise e de Arquivo da sidebar, uma por modalidade. */
+    const MODALIDADES_RELATORIO: { valor: Modalidade; rotulo: string }[] = [
+        { valor: 'enquete', rotulo: 'Enquete' },
+        { valor: 'informe', rotulo: 'Informe' },
+        { valor: 'publicacao', rotulo: 'Publicação' },
+        { valor: 'lista_presenca', rotulo: 'Lista de presença' },
+    ];
 
     const DIA_SEGUNDOS = 86400;
     const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -936,6 +1011,29 @@
         return `conic-gradient(${partes.join(', ')})`;
     }
 
+
+    /** Painel de detalhe compartilhado dos gráficos padronizados (clique). */
+    type DetalheGraficoEstado = {
+        titulo: string;
+        itens: { rotulo: string; valor: string | number | null }[];
+    } | null;
+    let detalheGrafico = $state<DetalheGraficoEstado>(null);
+
+    function abrirDetalheGrafico(titulo: string, dados?: Record<string, string | number | null> | null) {
+        if (!dados) {
+            detalheGrafico = { titulo, itens: [] };
+            return;
+        }
+        detalheGrafico = {
+            titulo,
+            itens: Object.entries(dados).map(([rotulo, valor]) => ({ rotulo, valor })),
+        };
+    }
+
+    function fecharDetalheGrafico() {
+        detalheGrafico = null;
+    }
+
     /** Indicadores do relatório de informe, sempre sobre a lista filtrada. */
     let kpisInforme = $derived.by(() => {
         const lista = filtradasInformes;
@@ -993,7 +1091,7 @@
     });
     let maiorVolume = $derived(Math.max(1, ...volumeMensal.map((mes) => mes.total)));
 
-    /** Progresso médio do fluxo por tipo de informe. */
+    /** Progresso médio do fluxo por tipo de fluxo. */
     let progressoPorTipo = $derived.by(() => {
         const mapa = new Map<string, { soma: number; total: number }>();
         for (const informe of filtradasInformes) {
@@ -1675,10 +1773,21 @@
     });
 
     /** Taxa de resposta de cada enquete, da maior para a menor (até oito no gráfico). */
-    let taxaPorEnquete = $derived.by(() => [...filtradasEnquetes]
+    let taxaPorEnquete = $derived.by((): BarraPadrao[] => [...filtradasEnquetes]
         .sort((a, b) => b.taxa - a.taxa || a.name.localeCompare(b.name, 'pt-BR'))
         .slice(0, 8)
-        .map((enquete) => ({ rotulo: enquete.name, valor: enquete.taxa })));
+        .map((enquete) => ({
+            id: enquete.id,
+            rotulo: enquete.name,
+            valor: enquete.taxa,
+            max: 100,
+            detalhe: {
+                Enquete: enquete.name,
+                Taxa: `${enquete.taxa}%`,
+                Respondidos: enquete.respondidos,
+                Encaminhados: enquete.enviados,
+            },
+        })));
 
     let fatiasTipoEnquete = $derived.by((): FatiaGrafico[] => {
         const mapa = new Map<string, number>();
@@ -1806,14 +1915,24 @@
         return taxa >= 40 ? 'gs-taxa-media' : 'gs-taxa-baixa';
     }
 
-    /** Faixas da distribuição de uma pergunta, para o donut do detalhe. */
+    /**
+     * Faixas da distribuição de uma pergunta, para o donut do detalhe.
+     *
+     * No Likert o rótulo sai com o peso ao lado ("Concordo totalmente (peso 1)"),
+     * para o gráfico mostrar a mesma nota que o CSV exporta.
+     */
     function fatiasDaPergunta(pergunta: PerguntaResultado): FatiaGrafico[] {
         return pergunta.distribuicao
             .filter((item) => item.total > 0)
             .map((item, indice) => ({
-                rotulo: item.rotulo,
+                rotulo: pergunta.tipo === 'likert5' && item.peso
+                    ? `${item.rotulo} (peso ${item.peso})`
+                    : item.rotulo,
                 total: item.total,
                 cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length],
+                // O peso vai no detalhe da fatia: o donut mostra rótulo + total e o
+                // painel de detalhe confirma a nota do Likert.
+                detalhe: item.peso ? { Peso: item.peso } : undefined,
             }));
     }
 
@@ -2050,7 +2169,7 @@
      * Roda só com o relatório aberto, a aba visível e nenhuma gravação em curso.
      */
     async function atualizarAutomaticamente(): Promise<void> {
-        const ativo = aberto || enqueteAbertaId !== null || informeAbertoId !== null
+        const ativo = vista === 'detalhado' || enqueteAbertaId !== null || informeAbertoId !== null
             || registroAbertoId !== null || programacaoAbertaId !== null || cursoAbertoId !== null;
         if (!ativo || document.visibilityState !== 'visible') {
             return;
@@ -2097,7 +2216,7 @@
     // servidor é consultado periodicamente e ao voltar para a aba. O timer morre
     // com o componente/fechamento, para não consultar a API em segundo plano.
     $effect(() => {
-        const ativo = aberto || enqueteAbertaId !== null || informeAbertoId !== null
+        const ativo = vista === 'detalhado' || enqueteAbertaId !== null || informeAbertoId !== null
             || programacaoAbertaId !== null || cursoAbertoId !== null;
         if (!ativo) {
             return;
@@ -2117,37 +2236,128 @@
         };
     });
 
-    // Atalho do Dashboard (?modo=...): a página já abre com o relatório da
-    // modalidade escolhida, em vez de parar na grade de cartões.
+    // Atalho do Dashboard (?modo=...): a página já abre no Relatório detalhado,
+    // com o relatório da modalidade escolhida, em vez de parar no Dashboard.
     onMount(() => {
         if (!config.modoInicial) {
             return;
         }
-        aberto = true;
         void carregar();
-        void tick().then(() => painel?.focus());
     });
 
-    /** Abre o drawer esquerdo no relatório escolhido e move o foco para o painel. */
-    async function abrir(evento: MouseEvent, modoEscolhido: Modo): Promise<void> {
+    /**
+     * Abre o relatório de uma modalidade na página do Relatório detalhado (§1).
+     *
+     * O relatório deixou de ser modal: a vista troca na própria página e a
+     * sidebar continua disponível — por isso o foco não é preso, só apontado.
+     */
+    function abrirRelatorio(evento: MouseEvent, modoEscolhido: Modo): void {
         gatilho = evento.currentTarget as HTMLElement;
-        // Sempre reabre na primeira seção, como no drawer do Arquivo.
         modo = modoEscolhido;
         filtroTipo = 'todos';
         enquetesSelecionadas = [];
         secaoAtiva = 'relatorios';
-        aberto = true;
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        vista = 'detalhado';
         void carregar();
-        await tick();
-        painel?.focus();
     }
 
-    /** Fecha só o drawer esquerdo; o detalhe da direita é independente (§12). */
-    async function fechar(): Promise<void> {
-        aberto = false;
-        secaoAtiva = 'relatorios';
-        await tick();
-        gatilho?.focus();
+    /** Sidebar: Respostas (só o relatório de enquetes tem respostas). */
+    function abrirRespostas(evento: MouseEvent): void {
+        gatilho = evento.currentTarget as HTMLElement;
+        modo = 'enquete';
+        secaoAtiva = 'respostas';
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        vista = 'detalhado';
+        void carregar();
+    }
+
+    /** Abre o Relatório detalhado na seção que já estava ativa (card do Dashboard). */
+    function abrirDetalhado(): void {
+        vista = 'detalhado';
+        void carregar();
+    }
+
+    /** Volta do Relatório detalhado para o Dashboard (§1). */
+    function voltarAoDashboard(): void {
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        vista = 'dashboard';
+    }
+
+    /** Recarrega o relatório por trás da sidebar depois de uma etapa concluída. */
+    function atualizarRelatorios(): void {
+        void carregar();
+    }
+
+    /** Item ativo da sidebar na seção Relatórios. */
+    function relatorioAtivo(alvo: Modo): boolean {
+        return !analiseAlvo && !arquivoAlvo && modo === alvo && secaoAtiva === 'relatorios';
+    }
+
+    /** Item ativo da sidebar nas seções de Análise e de Arquivo. */
+    function secaoAtivaDa(secao: 'analise' | 'arquivo', modalidade: Modalidade): boolean {
+        return secao === 'analise' ? analiseAlvo === modalidade : arquivoAlvo === modalidade;
+    }
+
+    /** Item ativo da sidebar: Respostas (só o relatório de enquetes tem). */
+    function respostasAtivo(): boolean {
+        return !analiseAlvo && !arquivoAlvo && modo === 'enquete' && secaoAtiva === 'respostas';
+    }
+
+    /**
+     * Atalho de Análise: monta o app da seção embutido, já na modalidade.
+     *
+     * É a mesma tela do antigo atalho "Análise de ...", sem trocar de página.
+     */
+    function abrirAnalise(evento: MouseEvent, modalidade: Modalidade): void {
+        gatilho = evento.currentTarget as HTMLElement;
+        analiseAlvo = modalidade;
+        arquivoAlvo = null;
+        vista = 'detalhado';
+    }
+
+    /** Atalho de Arquivo: mesmo app da seção, embutido na modalidade. */
+    function abrirArquivo(evento: MouseEvent, modalidade: Modalidade): void {
+        gatilho = evento.currentTarget as HTMLElement;
+        arquivoAlvo = modalidade;
+        analiseAlvo = null;
+        vista = 'detalhado';
+    }
+
+    /** Relatório de neuroaprendizagem: atalho do cartão, drawer do assistente. */
+    function abrirNeuro(evento: MouseEvent): void {
+        neuroGatilho = evento.currentTarget as HTMLElement;
+        neuroAberto = true;
+    }
+
+    function fecharNeuro(): void {
+        neuroAberto = false;
+        void tick().then(() => neuroGatilho?.focus());
+    }
+
+    /** Relatório de questionários: atalho do cartão, drawer do assistente. */
+    function abrirQuestionarios(evento: MouseEvent): void {
+        questionariosGatilho = evento.currentTarget as HTMLElement;
+        questionariosAberto = true;
+    }
+
+    function fecharQuestionarios(): void {
+        questionariosAberto = false;
+        void tick().then(() => questionariosGatilho?.focus());
+    }
+
+    /** Explorador de formação: atalho do cartão, drawer do assistente. */
+    function abrirExplorador(evento: MouseEvent): void {
+        exploradorGatilho = evento.currentTarget as HTMLElement;
+        exploradorAberto = true;
+    }
+
+    function fecharExplorador(): void {
+        exploradorAberto = false;
+        void tick().then(() => exploradorGatilho?.focus());
     }
 
     /**
@@ -2173,34 +2383,6 @@
             gatilho?.focus();
         }
         detalheGatilho = undefined;
-    }
-
-    /**
-     * Esc em camadas (§12/§17): o <dialog> de confirmação tem o próprio Esc;
-     * depois fecha o detalhe e, por último, o drawer esquerdo. Com o drawer
-     * aberto, o Tab fica preso nos controles do painel e do detalhe.
-     */
-    function aoTeclar(evento: KeyboardEvent): void {
-        if (document.querySelector('dialog[open]')) {
-            return;
-        }
-        if (aberto && evento.key === 'Tab') {
-            aprisionarFoco(evento, [painel, document.querySelector<HTMLElement>('.sys-drawer-direita')], painel);
-            return;
-        }
-        if (evento.key !== 'Escape') {
-            return;
-        }
-        if (detalheId !== null || enqueteAbertaId !== null || informeAbertoId !== null
-            || registroAbertoId !== null || programacaoAbertaId !== null || cursoAbertoId !== null) {
-            evento.preventDefault();
-            void fecharDetalhe();
-            return;
-        }
-        if (aberto) {
-            evento.preventDefault();
-            void fechar();
-        }
     }
 
     /**
@@ -2436,7 +2618,15 @@
         if (relatorioInforme.arquivo) {
             linhas.push(['Anexo', relatorioInforme.arquivo.nome]);
         }
-        linhas.push([]);
+        // Check-list do informe: uma linha por item, com o cumprido em S/N (§16).
+        if ((relatorioInforme.checklist ?? []).length > 0) {
+            linhas.push(['Modelo de check-list', relatorioInforme.modelonome || SEM_DATA]);
+            linhas.push(['Item', 'Cumprido (S/N)']);
+            for (const item of relatorioInforme.checklist ?? []) {
+                linhas.push([item.texto, item.cumprido ? 'S' : 'N']);
+            }
+            linhas.push([]);
+        }
 
         if (relatorioInforme.pareceres.length) {
             linhas.push(['Pareceres']);
@@ -2581,7 +2771,7 @@
     function exportarInformesCsv(): void {
         const linhas: string[][] = [[
             'Informe', 'Código', 'Tipo', 'Recebido em', 'Descrição', 'Etapa atual', 'Etapas concluídas',
-            'Total de etapas', 'Progresso (%)', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Anexo',
+            'Total de etapas', 'Progresso (%)', 'Check-list', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Anexo',
         ]];
         const agora = Math.floor(Date.now() / 1000);
         for (const informe of filtradasInformes) {
@@ -2595,6 +2785,9 @@
                 String(informe.etapasconcluidas),
                 String(informe.etapastotal),
                 String(percentualConcluido(informe)),
+                (informe.checklist ?? []).length > 0
+                    ? `${(informe.checklist ?? []).filter((item) => item.cumprido).length} de ${(informe.checklist ?? []).length}`
+                    : '',
                 informe.arquivada || informe.etapaatual === null
                     ? ''
                     : String(diasEntre(informe.etapaemt, agora)),
@@ -2632,7 +2825,7 @@
     function exportarPublicacoesCsv(): void {
         const linhas: string[][] = [[
             'Publicação', 'Código', 'Tipo', 'Criada em', 'Etapa atual', 'Etapas concluídas',
-            'Total de etapas', 'Progresso (%)', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Texto',
+            'Total de etapas', 'Progresso (%)', 'Check-list', 'Tempo na etapa (dias)', 'Situação', 'Pareceres', 'Texto',
         ]];
         const agora = Math.floor(Date.now() / 1000);
         for (const publicacao of filtradasPublicacoes) {
@@ -2645,6 +2838,9 @@
                 String(publicacao.etapasconcluidas),
                 String(publicacao.etapastotal),
                 String(percentualConcluido(publicacao)),
+                (publicacao.checklist ?? []).length > 0
+                    ? `${(publicacao.checklist ?? []).filter((item) => item.cumprido).length} de ${(publicacao.checklist ?? []).length}`
+                    : '',
                 publicacao.arquivada || publicacao.etapaatual === null
                     ? ''
                     : String(diasEntre(publicacao.etapaemt, agora)),
@@ -2746,7 +2942,11 @@
                 continue;
             }
             for (const item of pergunta.distribuicao) {
-                linhas.push([titulo, rotuloTipo(pergunta.tipo), item.rotulo, String(item.total)]);
+                // No Likert a linha sai com o peso do rótulo, não com o texto da escala.
+                const valor = pergunta.tipo === 'likert5' && item.peso
+                    ? String(item.peso)
+                    : item.rotulo;
+                linhas.push([titulo, rotuloTipo(pergunta.tipo), valor, String(item.total)]);
             }
             if (pergunta.media !== null) {
                 linhas.push([titulo, rotuloTipo(pergunta.tipo), 'Média', String(pergunta.media)]);
@@ -2762,119 +2962,243 @@
     }
 </script>
 
-<svelte:window onkeydown={aoTeclar} />
 
+{#if vista === 'dashboard'}
 <section class="gs-app">
-    <div class="sys-card-atalho gs-atalhos">
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-            onclick={(evento) => abrir(evento, 'enquete')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="M12 11h4" /><path d="M12 16h4" />
-                <path d="M8 11h.01" /><path d="M8 16h.01" />
-            </svg>
-            <span>Relatório de enquetes</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-            onclick={(evento) => abrir(evento, 'informe')}>
-            <IconeInforme />
-            <span>Relatório de informe</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-            onclick={(evento) => abrir(evento, 'publicacao')}>
-            <IconePublicacao />
-            <span>Relatório de publicação</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-            onclick={(evento) => abrir(evento, 'lista_presenca')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="m9 14 2 2 4-4" />
-            </svg>
-            <span>Relatório de lista de presença</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-            onclick={(evento) => abrir(evento, 'programacao')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="18" height="18" x="3" y="4" rx="2" />
-                <path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" />
-                <path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" />
-                <path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />
-            </svg>
-            <span>Relatório de programação</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-            onclick={(evento) => abrir(evento, 'curso')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
-                <path d="M22 10v6" />
-                <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
-            </svg>
-            <span>Relatório de cursos</span>
-        </button>
+    <!-- Grupos no mesmo cartão: os relatórios por estudante acima e as telas de
+         Análise e de Arquivo abaixo, separadas por divisor (§6). Os relatórios
+         de cada modalidade abrem pelo Dashboard. -->
+    <div class="sys-card-atalho gs-atalhos gs-atalhos-grupos">
+        {#if podeVer}
+            <div class="gs-atalhos-grupo">
+            <!-- Os relatórios de cada modalidade saem do cartão: eles abrem no
+                 Dashboard, em "Relatórios detalhados" (§1). Aqui ficam só os
+                 dois relatórios por estudante. -->
+            <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                onclick={abrirNeuro}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
+                    <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
+                    <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
+                    <path d="M17.599 6.5a3 3 0 0 0 .399-1.375" />
+                    <path d="M6.003 5.125A3 3 0 0 0 6.401 6.5" />
+                    <path d="M3.477 10.896a4 4 0 0 1 .585-.396" />
+                    <path d="M19.938 10.5a4 4 0 0 1 .585.396" />
+                    <path d="M6 18a4 4 0 0 1-1.967-.516" />
+                    <path d="M19.967 17.484A4 4 0 0 1 18 18" />
+                </svg>
+                <span>Relatório de neuroaprendizagem</span>
+            </button>
+            <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                onclick={abrirQuestionarios}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" />
+                    <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
+                </svg>
+                <span>Relatório de questionários</span>
+            </button>
+            <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                onclick={abrirExplorador}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <circle cx="18" cy="5" r="3" />
+                    <circle cx="6" cy="12" r="3" />
+                    <circle cx="18" cy="19" r="3" />
+                    <path d="m8.59 13.51 6.83 3.98" />
+                    <path d="m15.41 6.51-6.82 3.98" />
+                </svg>
+                <span>Explorador de formação</span>
+            </button>
+        </div>
+
+        {/if}
+
+        <!-- Com view, a Análise inteira vive no Dashboard; sem view não há
+             Dashboard, então os quatro atalhos continuam no grupo. -->
+        {#if !podeVer && podeAnalisar}
+            <div class="gs-atalhos-grupo">
+                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                    onclick={(evento) => abrirAnalise(evento, 'enquete')}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                        <path d="M12 11h4" /><path d="M12 16h4" />
+                        <path d="M8 11h.01" /><path d="M8 16h.01" />
+                    </svg>
+                    <span>Análise de enquete</span>
+                </button>
+                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                    onclick={(evento) => abrirAnalise(evento, 'informe')}>
+                    <IconeInforme />
+                    <span>Análise de informe</span>
+                </button>
+                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                    onclick={(evento) => abrirAnalise(evento, 'publicacao')}>
+                    <IconePublicacao />
+                    <span>Análise de publicação</span>
+                </button>
+                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                    onclick={(evento) => abrirAnalise(evento, 'lista_presenca')}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                        <path d="m9 14 2 2 4-4" />
+                    </svg>
+                    <span>Análise de lista de presença</span>
+                </button>
+            </div>
+        {/if}
+
+        {#if !podeVer && podeArquivar}
+            <div class="gs-atalhos-grupo">
+                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                    onclick={(evento) => abrirArquivo(evento, 'enquete')}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                        <path d="M12 11h4" /><path d="M12 16h4" />
+                        <path d="M8 11h.01" /><path d="M8 16h.01" />
+                    </svg>
+                    <span>Arquivo de enquete</span>
+                </button>
+                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                    onclick={(evento) => abrirArquivo(evento, 'informe')}>
+                    <IconeInforme />
+                    <span>Arquivo de informe</span>
+                </button>
+                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                    onclick={(evento) => abrirArquivo(evento, 'publicacao')}>
+                    <IconePublicacao />
+                    <span>Arquivo de publicação</span>
+                </button>
+                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                    onclick={(evento) => abrirArquivo(evento, 'lista_presenca')}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                        <path d="m9 14 2 2 4-4" />
+                    </svg>
+                    <span>Arquivo de lista de presença</span>
+                </button>
+            </div>
+        {/if}
     </div>
 
     <!-- O Dashboard fica abaixo do divisor: os atalhos abrem os relatórios
-         detalhados, o card resume os mesmos dados no mesmo lugar. -->
-    <hr class="gs-divisor" />
+         detalhados, o card resume os mesmos dados no mesmo lugar. Quem só tem
+         tarefa de análise/arquivamento não tem view e não o vê. -->
+    {#if podeVer}
+        <hr class="gs-divisor" />
 
-    <section class="sys-card" aria-labelledby="gs-dashboard-titulo">
-        <div class="sys-card-body">
-            <h2 class="sys-card-title" id="gs-dashboard-titulo">Dashboard</h2>
-            <p class="sys-card-texto">Painel executivo com indicadores, gráficos, atalhos, fluxos pendentes e alertas.</p>
-            <DashboardPainel config={{
-                section: config.section,
-                sesskey: config.sesskey,
-                apiUrl: config.apiUrl,
-                relatoriosUrl,
-            }} />
-        </div>
-    </section>
-</section>
-
-{#if aberto}
-    <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
-    <div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-relatorio-titulo" tabindex="-1"
-        bind:this={painel}>
-        <div class="sys-drawer-cabecalho">
-            <div class="sys-faixa-escura">
-                <h2 id="gs-relatorio-titulo">{tituloDoModo}</h2>
-                <p class="sys-muted">{descricaoDoModo}</p>
-            </div>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
-        </div>
-
-        <div class="sys-drawer-corpo gs-drawer-corpo">
-            <!-- A sidebar existe nos quatro modos: sem ela a grade do corpo cairia
-                 na coluna de 56px (§12). Só o relatório de enquete tem "Respostas". -->
-            <nav class="gs-menu" aria-label="Seções do relatório">
-                <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                    class:gs-menu-ativo={secaoAtiva === 'relatorios'} aria-label="Relatório"
-                    data-dica="Relatório" aria-current={secaoAtiva === 'relatorios' ? 'page' : undefined}
-                    onclick={() => (secaoAtiva = 'relatorios')}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M3 3v16a2 2 0 0 0 2 2h16" />
-                        <path d="M18 17V9" />
-                        <path d="M13 17V5" />
-                        <path d="M8 17v-3" />
-                    </svg>
-                </button>
-                {#if modo === 'enquete'}
-                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                        class:gs-menu-ativo={secaoAtiva === 'respostas'} aria-label="Respostas"
-                        data-dica="Respostas" aria-current={secaoAtiva === 'respostas' ? 'page' : undefined}
-                        onclick={() => (secaoAtiva = 'respostas')}>
-                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                            <path d="M3 5h.01" /><path d="M3 12h.01" /><path d="M3 19h.01" />
-                            <path d="M8 5h13" /><path d="M8 12h13" /><path d="M8 19h13" />
-                        </svg>
+        <section class="sys-card" aria-labelledby="gs-dashboard-titulo">
+            <div class="sys-card-body">
+                <h2 class="sys-card-title" id="gs-dashboard-titulo">Dashboard</h2>
+                <p class="sys-card-texto">Painel executivo com indicadores, gráficos, atalhos, fluxos pendentes e alertas.</p>
+                <!-- Alterna com a página de Relatório detalhado (§1). -->
+                <div class="gs-detalhado-acoes">
+                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={abrirDetalhado}>
+                        Relatório detalhado
                     </button>
+                </div>
+                <DashboardPainel config={{
+                    section: config.section,
+                    sesskey: config.sesskey,
+                    apiUrl: config.apiUrl,
+                    relatoriosUrl,
+                }}
+                    aoAbrirRelatorio={(evento, modoEscolhido) => abrirRelatorio(evento, modoEscolhido)} />
+            </div>
+        </section>
+    {/if}
+</section>
+{/if}
+
+{#if vista === 'detalhado'}
+    <section class="gs-detalhado" aria-label="Relatório detalhado">
+        {#if podeVer}
+            <!-- Sidebar das seções: relatórios, Análise e Arquivo (§1). Trocar de item
+                 não sai da página nem abre camada: a vista muda no lugar. -->
+            <nav class="gs-detalhado-menu" aria-label="Seções do relatório detalhado">
+                <div class="gs-detalhado-grupo" role="group" aria-label="Relatórios">
+                    <h3 class="gs-detalhado-titulo">Relatórios</h3>
+                    {#each RELATORIOS_DETALHADOS as item (item.modo)}
+                        <button type="button" class="sys-btn sys-btn-sm gs-detalhado-item"
+                            class:sys-btn-primary={relatorioAtivo(item.modo)}
+                            class:sys-btn-outline={!relatorioAtivo(item.modo)}
+                            aria-current={relatorioAtivo(item.modo) ? 'page' : undefined}
+                            onclick={(evento) => abrirRelatorio(evento, item.modo)}>{item.rotulo}</button>
+                    {/each}
+                    <button type="button" class="sys-btn sys-btn-sm gs-detalhado-item"
+                        class:sys-btn-primary={respostasAtivo()}
+                        class:sys-btn-outline={!respostasAtivo()}
+                        aria-current={respostasAtivo() ? 'page' : undefined}
+                        onclick={(evento) => abrirRespostas(evento)}>Respostas de enquetes</button>
+                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm gs-detalhado-item"
+                        onclick={abrirNeuro}>Relatório de neuroaprendizagem</button>
+                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm gs-detalhado-item"
+                        onclick={abrirQuestionarios}>Relatório de questionários</button>
+                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm gs-detalhado-item"
+                        onclick={abrirExplorador}>Explorador de formação</button>
+                </div>
+
+                {#if podeAnalisar}
+                    <div class="gs-detalhado-grupo" role="group" aria-label="Análise">
+                        <h3 class="gs-detalhado-titulo">Análise</h3>
+                        {#each MODALIDADES_RELATORIO as item (item.valor)}
+                            <button type="button" class="sys-btn sys-btn-sm gs-detalhado-item"
+                                class:sys-btn-primary={secaoAtivaDa('analise', item.valor)}
+                                class:sys-btn-outline={!secaoAtivaDa('analise', item.valor)}
+                                aria-current={secaoAtivaDa('analise', item.valor) ? 'page' : undefined}
+                                onclick={(evento) => abrirAnalise(evento, item.valor)}>
+                                Análise de {item.rotulo}
+                            </button>
+                        {/each}
+                    </div>
+                {/if}
+
+                {#if podeArquivar}
+                    <div class="gs-detalhado-grupo" role="group" aria-label="Arquivo">
+                        <h3 class="gs-detalhado-titulo">Arquivo</h3>
+                        {#each MODALIDADES_RELATORIO as item (item.valor)}
+                            <button type="button" class="sys-btn sys-btn-sm gs-detalhado-item"
+                                class:sys-btn-primary={secaoAtivaDa('arquivo', item.valor)}
+                                class:sys-btn-outline={!secaoAtivaDa('arquivo', item.valor)}
+                                aria-current={secaoAtivaDa('arquivo', item.valor) ? 'page' : undefined}
+                                onclick={(evento) => abrirArquivo(evento, item.valor)}>
+                                Arquivo de {item.rotulo}
+                            </button>
+                        {/each}
+                    </div>
                 {/if}
             </nav>
+        {/if}
 
-            <div class="gs-conteudo gs-relatorio">
+        <div class="gs-detalhado-corpo">
+            <div class="gs-detalhado-acoes">
+                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={voltarAoDashboard}>
+                    Voltar ao Dashboard
+                </button>
+            </div>
+
+            {#if analiseAlvo}
+                <AnalisesEnquete
+                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+                    naPagina
+                    modoInicial={analiseAlvo}
+                    aoAtualizar={atualizarRelatorios} />
+            {:else if arquivoAlvo}
+                <ArquivoEnquete
+                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+                    naPagina
+                    modoInicial={arquivoAlvo}
+                    aoAtualizar={atualizarRelatorios} />
+            {:else}
+                <div class="gs-painel-relatorio">
+                    <div class="sys-faixa-escura">
+                        <h2 id="gs-relatorio-titulo">{tituloDoModo}</h2>
+                        <p class="sys-muted">{descricaoDoModo}</p>
+                    </div>
+
+                    <div class="gs-conteudo gs-relatorio">
                 {#if secaoAtiva === 'relatorios'}
                     <div class="gs-barra"
                         class:gs-barra-ampla={modo === 'informe' || modo === 'enquete'
@@ -3171,102 +3495,59 @@
                             <section class="sys-card gs-grafico" aria-label="Taxa de resposta por enquete">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Taxa de resposta por enquete</h3>
-                                    {#if taxaPorEnquete.length}
-                                        <ul class="gs-barras">
-                                            {#each taxaPorEnquete as enquete (enquete.rotulo)}
-                                                <li>
-                                                    <span class="gs-barra-rotulo">{enquete.rotulo}</span>
-                                                    <span class="gs-barra-trilho" aria-hidden="true">
-                                                        <span class="gs-barra-preenchida {classeTaxa(enquete.valor)}"
-                                                            style:width={`${Math.min(100, enquete.valor)}%`}></span>
-                                                    </span>
-                                                    <span class="gs-barra-total {classeTaxa(enquete.valor)}">
-                                                        {enquete.valor}%
-                                                    </span>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                        <p class="sys-muted gs-grafico-nota">
-                                            Até oito enquetes, da maior para a menor taxa.
-                                        </p>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma enquete no filtro atual.</p>
-                                    {/if}
+                                    <BarChart
+                                        barras={taxaPorEnquete}
+                                        ariaLabel="Taxa de resposta por enquete"
+                                        sufixo="%"
+                                        classeValor={classeTaxa}
+                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                    />
+                                    <p class="sys-muted gs-grafico-nota">
+                                        Até oito enquetes, da maior para a menor taxa. Clique para detalhe.
+                                    </p>
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Enquetes por tipo">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Enquetes por tipo</h3>
-                                    {#if fatiasTipoEnquete.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasTipoEnquete)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisEnquete.total}</strong>
-                                                    <span class="sys-muted">enquetes</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasTipoEnquete as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma enquete no filtro atual.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasTipoEnquete}
+                                        centroTitulo={String(kpisEnquete.total)}
+                                        centroSubtitulo="enquetes"
+                                        ariaLabel="Enquetes por tipo"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Volume de respostas nos últimos seis meses">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Volume de respostas</h3>
-                                    <ul class="gs-colunas">
-                                        {#each volumeRespostas as mes (mes.rotulo)}
-                                            <li>
-                                                <span class="gs-coluna-trilho">
-                                                    <span class="gs-coluna"
-                                                        style:height={`${Math.round((mes.total / maiorVolumeRespostas) * 100)}%`}></span>
-                                                </span>
-                                                <span class="gs-coluna-total">{mes.total}</span>
-                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                    <BarChart
+                                        barras={volumeRespostas.map((mes) => ({
+                                            id: mes.rotulo,
+                                            rotulo: mes.rotulo,
+                                            valor: mes.total,
+                                            detalhe: { Mês: mes.rotulo, Respostas: mes.total },
+                                        }))}
+                                        ariaLabel="Volume de respostas"
+                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
+                                    />
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Distribuição das enquetes por situação">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Andamento × arquivadas</h3>
-                                    {#if fatiasSituacaoEnquete.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasSituacaoEnquete)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisEnquete.total}</strong>
-                                                    <span class="sys-muted">enquetes</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasSituacaoEnquete as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma enquete no filtro atual.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasSituacaoEnquete}
+                                        centroTitulo={String(kpisEnquete.total)}
+                                        centroSubtitulo="enquetes"
+                                        ariaLabel="Andamento versus arquivadas"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
                         </div>
@@ -3310,98 +3591,61 @@
                             <section class="sys-card gs-grafico" aria-label="Informes por tipo">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Por tipo</h3>
-                                    {#if fatiasPorTipo.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasPorTipo)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisInforme.total}</strong>
-                                                    <span class="sys-muted">informes</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasPorTipo as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhum informe para exibir.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasPorTipo}
+                                        centroTitulo={String(kpisInforme.total)}
+                                        centroSubtitulo="informes"
+                                        ariaLabel="Informes por tipo"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Informes por situação">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Situação</h3>
-                                    {#if fatiasPorSituacao.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasPorSituacao)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisInforme.andamento}</strong>
-                                                    <span class="sys-muted">em andamento</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasPorSituacao as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhum informe para exibir.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasPorSituacao}
+                                        centroTitulo={String(kpisInforme.andamento)}
+                                        centroSubtitulo="em andamento"
+                                        ariaLabel="Informes por situação"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Volume mensal de informes">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Volume mensal</h3>
-                                    <ul class="gs-colunas">
-                                        {#each volumeMensal as mes (mes.rotulo)}
-                                            <li>
-                                                <span class="gs-coluna-trilho">
-                                                    <span class="gs-coluna"
-                                                        style:height={`${Math.round((mes.total / maiorVolume) * 100)}%`}>
-                                                    </span>
-                                                </span>
-                                                <span class="gs-coluna-total">{mes.total}</span>
-                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                    <BarChart
+                                        barras={volumeMensal.map((mes) => ({
+                                            id: mes.rotulo,
+                                            rotulo: mes.rotulo,
+                                            valor: mes.total,
+                                            detalhe: { Mês: mes.rotulo, Informes: mes.total },
+                                        }))}
+                                        ariaLabel="Volume mensal de informes"
+                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
+                                    />
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Progresso médio do fluxo por tipo">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
-                                    {#if progressoPorTipo.length}
-                                        <ul class="gs-barras">
-                                            {#each progressoPorTipo as tipo (tipo.rotulo)}
-                                                <li>
-                                                    <span class="gs-barra-rotulo">{tipo.rotulo}</span>
-                                                    <span class="gs-barra-trilho" aria-hidden="true">
-                                                        <span class="gs-barra-preenchida"
-                                                            style:width={`${tipo.valor}%`}></span>
-                                                    </span>
-                                                    <span class="gs-barra-total">{tipo.valor}%</span>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                    {:else}
-                                        <p class="sys-muted">Nenhum informe para exibir.</p>
-                                    {/if}
+                                    <BarChart
+                                        barras={progressoPorTipo.map((item) => ({
+                                            id: item.rotulo,
+                                            rotulo: item.rotulo,
+                                            valor: item.valor,
+                                            max: 100,
+                                            detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
+                                        }))}
+                                        ariaLabel="Progresso médio do fluxo"
+                                        sufixo="%"
+                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                    />
                                     <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
                                 </div>
                             </section>
@@ -3453,100 +3697,61 @@
                             <section class="sys-card gs-grafico" aria-label="Publicações por tipo">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Por tipo</h3>
-                                    {#if fatiasTipoPublicacao.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasTipoPublicacao)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisPublicacao.total}</strong>
-                                                    <span class="sys-muted">publicações</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasTipoPublicacao as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma publicação para exibir.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasTipoPublicacao}
+                                        centroTitulo={String(fatiasTipoPublicacao.reduce((s, f) => s + f.total, 0))}
+                                        centroSubtitulo="publicações"
+                                        ariaLabel="Publicações por tipo"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Publicações por situação">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Situação</h3>
-                                    {#if fatiasSituacaoPublicacao.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasSituacaoPublicacao)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisPublicacao.andamento}</strong>
-                                                    <span class="sys-muted">em andamento</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasSituacaoPublicacao as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma publicação para exibir.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasSituacaoPublicacao}
+                                        centroTitulo={String(fatiasSituacaoPublicacao.reduce((s, f) => s + f.total, 0))}
+                                        centroSubtitulo="publicações"
+                                        ariaLabel="Publicações por situação"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Volume mensal de publicações">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Volume mensal</h3>
-                                    <ul class="gs-colunas">
-                                        {#each volumePublicacoes as mes (mes.rotulo)}
-                                            <li>
-                                                <span class="gs-coluna-trilho">
-                                                    <span class="gs-coluna"
-                                                        style:height={`${Math.round((mes.total / maiorVolumePublicacoes) * 100)}%`}>
-                                                    </span>
-                                                </span>
-                                                <span class="gs-coluna-total">{mes.total}</span>
-                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                    <BarChart
+                                        barras={volumePublicacoes.map((mes) => ({
+                                            id: mes.rotulo,
+                                            rotulo: mes.rotulo,
+                                            valor: mes.total,
+                                            detalhe: { Mês: mes.rotulo, Publicações: mes.total },
+                                        }))}
+                                        ariaLabel="Volume mensal de publicações"
+                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
+                                    />
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Tempo médio até o arquivamento por tipo">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Tempo até o arquivamento</h3>
-                                    {#if tempoPorTipoPublicacao.length}
-                                        <ul class="gs-barras">
-                                            {#each tempoPorTipoPublicacao as tipo (tipo.rotulo)}
-                                                <li>
-                                                    <span class="gs-barra-rotulo">{tipo.rotulo}</span>
-                                                    <span class="gs-barra-trilho" aria-hidden="true">
-                                                        <span class="gs-barra-preenchida"
-                                                            style:width={`${Math.round((tipo.valor / maiorTempoPublicacao) * 100)}%`}>
-                                                        </span>
-                                                    </span>
-                                                    <span class="gs-barra-total">{rotuloDias(tipo.valor)}</span>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                        <p class="sys-muted gs-grafico-nota">Média por tipo, só publicações arquivadas.</p>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma publicação arquivada.</p>
-                                    {/if}
+                                    <BarChart
+                                        barras={tempoPorTipoPublicacao.map((item) => ({
+                                            id: item.rotulo,
+                                            rotulo: item.rotulo,
+                                            valor: item.valor,
+                                            detalhe: { Tipo: item.rotulo, 'Dias médios': item.valor },
+                                        }))}
+                                        ariaLabel="Tempo até o arquivamento"
+                                        sufixo=" d"
+                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                    />
+                                    <p class="sys-muted gs-grafico-nota">Dias médios da criação ao arquivamento.</p>
                                 </div>
                             </section>
                         </div>
@@ -3595,98 +3800,61 @@
                             <section class="sys-card gs-grafico" aria-label="Listas de presença por tipo">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Por tipo</h3>
-                                    {#if fatiasTipoLista.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasTipoLista)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisLista.total}</strong>
-                                                    <span class="sys-muted">listas</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasTipoLista as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma lista para exibir.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasTipoLista}
+                                        centroTitulo={String(fatiasTipoLista.reduce((s, f) => s + f.total, 0))}
+                                        centroSubtitulo="listas"
+                                        ariaLabel="Listas por tipo"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Listas de presença por situação">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Situação</h3>
-                                    {#if fatiasSituacaoLista.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasSituacaoLista)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisLista.andamento}</strong>
-                                                    <span class="sys-muted">em andamento</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasSituacaoLista as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma lista para exibir.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasSituacaoLista}
+                                        centroTitulo={String(fatiasSituacaoLista.reduce((s, f) => s + f.total, 0))}
+                                        centroSubtitulo="listas"
+                                        ariaLabel="Listas por situação"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Volume mensal de listas de presença">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Volume mensal</h3>
-                                    <ul class="gs-colunas">
-                                        {#each volumeListas as mes (mes.rotulo)}
-                                            <li>
-                                                <span class="gs-coluna-trilho">
-                                                    <span class="gs-coluna"
-                                                        style:height={`${Math.round((mes.total / maiorVolumeListas) * 100)}%`}>
-                                                    </span>
-                                                </span>
-                                                <span class="gs-coluna-total">{mes.total}</span>
-                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                    <BarChart
+                                        barras={volumeListas.map((mes) => ({
+                                            id: mes.rotulo,
+                                            rotulo: mes.rotulo,
+                                            valor: mes.total,
+                                            detalhe: { Mês: mes.rotulo, Listas: mes.total },
+                                        }))}
+                                        ariaLabel="Volume mensal de listas"
+                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
+                                    />
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Progresso médio do fluxo por tipo">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
-                                    {#if progressoPorTipoLista.length}
-                                        <ul class="gs-barras">
-                                            {#each progressoPorTipoLista as tipo (tipo.rotulo)}
-                                                <li>
-                                                    <span class="gs-barra-rotulo">{tipo.rotulo}</span>
-                                                    <span class="gs-barra-trilho" aria-hidden="true">
-                                                        <span class="gs-barra-preenchida"
-                                                            style:width={`${tipo.valor}%`}></span>
-                                                    </span>
-                                                    <span class="gs-barra-total">{tipo.valor}%</span>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma lista para exibir.</p>
-                                    {/if}
+                                    <BarChart
+                                        barras={progressoPorTipoLista.map((item) => ({
+                                            id: item.rotulo,
+                                            rotulo: item.rotulo,
+                                            valor: item.valor,
+                                            max: 100,
+                                            detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
+                                        }))}
+                                        ariaLabel="Progresso médio do fluxo"
+                                        sufixo="%"
+                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                    />
                                     <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
                                 </div>
                             </section>
@@ -3736,92 +3904,62 @@
                             <section class="sys-card gs-grafico" aria-label="Programações por tipo de agenda">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Por tipo de agenda</h3>
-                                    {#if fatiasTipoProgramacao.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasTipoProgramacao)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisProgramacao.programacoes}</strong>
-                                                    <span class="sys-muted">programações</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasTipoProgramacao as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma programação para exibir.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasTipoProgramacao}
+                                        centroTitulo={String(fatiasTipoProgramacao.reduce((s, f) => s + f.total, 0))}
+                                        centroSubtitulo="programações"
+                                        ariaLabel="Programações por tipo de agenda"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Dias programados por mês">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Dias programados por mês</h3>
-                                    <ul class="gs-colunas">
-                                        {#each volumeProgramacao as mes (mes.rotulo)}
-                                            <li>
-                                                <span class="gs-coluna-trilho">
-                                                    <span class="gs-coluna"
-                                                        style:height={`${Math.round((mes.total / maiorVolumeProgramacao) * 100)}%`}>
-                                                    </span>
-                                                </span>
-                                                <span class="gs-coluna-total">{mes.total}</span>
-                                                <span class="gs-coluna-rotulo">{mes.rotulo}</span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses.</p>
+                                    <BarChart
+                                        barras={volumeProgramacao.map((mes) => ({
+                                            id: mes.rotulo,
+                                            rotulo: mes.rotulo,
+                                            valor: mes.total,
+                                            detalhe: { Mês: mes.rotulo, Dias: mes.total },
+                                        }))}
+                                        ariaLabel="Dias programados por mês"
+                                        onselect={(b) => abrirDetalheGrafico(`Dias · ${b.rotulo}`, b.detalhe)}
+                                    />
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Eventos por dia da semana">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Eventos por dia da semana</h3>
-                                    <ul class="gs-colunas">
-                                        {#each eventosPorDiaSemana as dia (dia.rotulo)}
-                                            <li>
-                                                <span class="gs-coluna-trilho">
-                                                    <span class="gs-coluna"
-                                                        style:height={`${Math.round((dia.total / maiorDiaSemana) * 100)}%`}>
-                                                    </span>
-                                                </span>
-                                                <span class="gs-coluna-total">{dia.total}</span>
-                                                <span class="gs-coluna-rotulo">{dia.rotulo}</span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                    <p class="sys-muted gs-grafico-nota">Eventos dos dias programados.</p>
+                                    <BarChart
+                                        barras={eventosPorDiaSemana.map((dia) => ({
+                                            id: dia.rotulo,
+                                            rotulo: dia.rotulo,
+                                            valor: dia.total,
+                                            detalhe: { Dia: dia.rotulo, Eventos: dia.total },
+                                        }))}
+                                        ariaLabel="Eventos por dia da semana"
+                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Unidades curriculares mais programadas">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Unidades mais programadas</h3>
-                                    {#if unidadesMaisProgramadas.length}
-                                        <ul class="gs-barras">
-                                            {#each unidadesMaisProgramadas as unidade (unidade.rotulo)}
-                                                <li>
-                                                    <span class="gs-barra-rotulo">{unidade.rotulo}</span>
-                                                    <span class="gs-barra-trilho" aria-hidden="true">
-                                                        <span class="gs-barra-preenchida"
-                                                            style:width={largura(unidade.total, maiorUnidadeProgramada)}>
-                                                        </span>
-                                                    </span>
-                                                    <span class="gs-barra-total">{unidade.total}</span>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma unidade curricular nos eventos.</p>
-                                    {/if}
-                                    <p class="sys-muted gs-grafico-nota">Programações que usam cada unidade.</p>
+                                    <BarChart
+                                        barras={unidadesMaisProgramadas.map((u) => ({
+                                            id: u.rotulo,
+                                            rotulo: u.rotulo,
+                                            valor: u.total,
+                                            detalhe: { Unidade: u.rotulo, Programações: u.total },
+                                        }))}
+                                        ariaLabel="Unidades mais programadas"
+                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                    />
                                 </div>
                             </section>
                         </div>
@@ -3870,81 +4008,43 @@
                             <section class="sys-card gs-grafico" aria-label="Cursos por tipo">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Cursos por tipo</h3>
-                                    {#if fatiasTipoCurso.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasTipoCurso)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisCurso.cursos}</strong>
-                                                    <span class="sys-muted">cursos</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasTipoCurso as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhum curso para exibir.</p>
-                                    {/if}
+                                    <PieChart
+                                        fatias={fatiasTipoCurso}
+                                        centroTitulo={String(fatiasTipoCurso.reduce((s, f) => s + f.total, 0))}
+                                        centroSubtitulo="cursos"
+                                        ariaLabel="Cursos por tipo"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Cobertura do vínculo do curso">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Cobertura de vínculo</h3>
-                                    {#if fatiasVinculoCurso.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasVinculoCurso)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{kpisCurso.comVinculo}</strong>
-                                                    <span class="sys-muted">completos</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasVinculoCurso as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhum curso para exibir.</p>
-                                    {/if}
-                                    <p class="sys-muted gs-grafico-nota">PPC, currículo, perfil, turmas e especialidades.</p>
+                                    <PieChart
+                                        fatias={fatiasVinculoCurso}
+                                        centroTitulo={String(fatiasVinculoCurso.reduce((s, f) => s + f.total, 0))}
+                                        centroSubtitulo="cursos"
+                                        ariaLabel="Cobertura de vínculo"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Vínculo: f.rotulo, Total: f.total })}
+                                    />
                                 </div>
                             </section>
 
                             <section class="sys-card gs-grafico" aria-label="Carga horária total por curso">
                                 <div class="sys-card-body">
                                     <h3 class="gs-grafico-titulo">Carga horária por curso</h3>
-                                    {#if cargaPorCurso.length}
-                                        <ul class="gs-barras">
-                                            {#each cargaPorCurso as curso (curso.rotulo)}
-                                                <li>
-                                                    <span class="gs-barra-rotulo">{curso.rotulo}</span>
-                                                    <span class="gs-barra-trilho" aria-hidden="true">
-                                                        <span class="gs-barra-preenchida"
-                                                            style:width={largura(curso.total, maiorCargaCurso)}>
-                                                        </span>
-                                                    </span>
-                                                    <span class="gs-barra-total">{curso.total} h</span>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma carga horária no currículo.</p>
-                                    {/if}
-                                    <p class="sys-muted gs-grafico-nota">Soma das cargas dos vínculos do currículo.</p>
+                                    <BarChart
+                                        barras={cargaPorCurso.map((c) => ({
+                                            id: c.rotulo,
+                                            rotulo: c.rotulo,
+                                            valor: c.total,
+                                            detalhe: { Curso: c.rotulo, 'Carga (h)': c.total },
+                                        }))}
+                                        ariaLabel="Carga horária por curso"
+                                        sufixo=" h"
+                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                    />
                                 </div>
                             </section>
                         </div>
@@ -4074,6 +4174,7 @@
                                                     </span>
                                                 </td>
                                                 <td>
+                                                    <!-- Detalhes é leitura: aparece para todo mundo que vê o relatório. -->
                                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                                         aria-haspopup="dialog"
                                                         onclick={(evento) => abrirResultados(enquete.id, evento)}>
@@ -4105,6 +4206,7 @@
                                             <th scope="col">Informe</th>
                                             <th scope="col">Recebido em</th>
                                             <th scope="col">Progresso do fluxo</th>
+                                            <th scope="col" class="gs-numero">Check-list</th>
                                             <th scope="col">Tempo na etapa</th>
                                             <th scope="col">Situação</th>
                                             <th scope="col" class="gs-numero">Pareceres</th>
@@ -4143,6 +4245,13 @@
                                                             {/if}
                                                         </span>
                                                     </div>
+                                                </td>
+                                                <td class="gs-numero">
+                                                    {#if (informe.checklist ?? []).length > 0}
+                                                        {(informe.checklist ?? []).filter((item) => item.cumprido).length} de {(informe.checklist ?? []).length}
+                                                    {:else}
+                                                        <span class="sys-muted">{SEM_DATA}</span>
+                                                    {/if}
                                                 </td>
                                                 <td>
                                                     {#if informe.arquivada || informe.etapaatual === null}
@@ -4208,7 +4317,10 @@
                                                 <td>
                                                     <strong>{lista.name}</strong>
                                                     <div class="gs-relatorio-meta">
-                                                        <span>{lista.code}</span>
+                                                        <!-- A lista de presença tem o código como título: não repetir. -->
+                                                        {#if lista.name !== lista.code}
+                                                            <span>{lista.code}</span>
+                                                        {/if}
                                                         <span>{lista.tipo}</span>
                                                     </div>
                                                     {#if lista.description}
@@ -4318,11 +4430,13 @@
                                                 </td>
                                                 <td>{data(programacao.timecreated)}</td>
                                                 <td>
+                                                    {#if config.podeGerir === true}
                                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                                         aria-haspopup="dialog"
                                                         onclick={(evento) => abrirProgramacao(programacao.id, evento)}>
                                                         Detalhes<span class="gs-oculto"> {programacao.agendanome}</span>
                                                     </button>
+                                                    {/if}
                                                 </td>
                                             </tr>
                                         {/each}
@@ -4406,11 +4520,13 @@
                                                     </span>
                                                 </td>
                                                 <td>
+                                                    {#if config.podeGerir === true}
                                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                                         aria-haspopup="dialog"
                                                         onclick={(evento) => abrirCurso(curso.id, evento)}>
                                                         Detalhes<span class="gs-oculto"> {curso.name}</span>
                                                     </button>
+                                                    {/if}
                                                 </td>
                                             </tr>
                                         {/each}
@@ -4437,6 +4553,7 @@
                                             <th scope="col">Publicação</th>
                                             <th scope="col">Criada em</th>
                                             <th scope="col">Progresso do fluxo</th>
+                                            <th scope="col" class="gs-numero">Check-list</th>
                                             <th scope="col">Tempo na etapa</th>
                                             <th scope="col">Situação</th>
                                             <th scope="col" class="gs-numero">Pareceres</th>
@@ -4477,6 +4594,13 @@
                                                             {/if}
                                                         </span>
                                                     </div>
+                                                </td>
+                                                <td class="gs-numero">
+                                                    {#if (publicacao.checklist ?? []).length > 0}
+                                                        {(publicacao.checklist ?? []).filter((item) => item.cumprido).length} de {(publicacao.checklist ?? []).length}
+                                                    {:else}
+                                                        <span class="sys-muted">{SEM_DATA}</span>
+                                                    {/if}
                                                 </td>
                                                 <td>
                                                     {#if publicacao.arquivada || publicacao.etapaatual === null}
@@ -4550,7 +4674,8 @@
                                             <td>
                                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                                     onclick={(evento) => abrirDetalhe(resposta.id, evento)}>
-                                                    Detalhes
+                                                    Detalhes<span class="gs-oculto"> resposta de {resposta.anonima
+                                                        ? 'enquete anônima' : resposta.usuario}</span>
                                                 </button>
                                             </td>
                                         </tr>
@@ -4562,1351 +4687,1367 @@
                 {/if}
             </div>
         </div>
-    </div>
+            {/if}
+        </div>
+    </section>
 {/if}
 
 {#if detalhe || enqueteAbertaId !== null || informeAbertoId !== null || registroAbertoId !== null
     || programacaoAbertaId !== null || cursoAbertoId !== null}
         <div class="sys-drawer-direita" role="dialog"
-            aria-labelledby={detalhe ? 'gs-relatorio-resposta-titulo' : 'gs-relatorio-detalhe-titulo'}
-            tabindex="-1" bind:this={painelDetalhe}>
-            <div class="sys-drawer-cabecalho">
-                <div class="sys-faixa-escura">
-                    {#if detalhe}
-                        <h2 id="gs-relatorio-resposta-titulo">{detalhe.enquete.name}</h2>
-                        <p class="sys-muted">
-                            {detalhe.anonima ? 'Anônima' : detalhe.usuario} · {data(detalhe.timecreated)}
-                        </p>
-                    {:else if programacaoAbertaId !== null}
-                        <h2 id="gs-relatorio-detalhe-titulo">{programacaoDetalhe?.agenda.name ?? 'Programação'}</h2>
-                        <p class="sys-muted">
-                            {#if programacaoDetalhe}
-                                {programacaoDetalhe.agenda.code} · {programacaoDetalhe.agenda.tipo}
-                                · {programacaoDetalhe.modelo.name}
-                            {:else}
-                                Detalhes da programação.
-                            {/if}
-                        </p>
-                    {:else if cursoAbertoId !== null}
-                        <h2 id="gs-relatorio-detalhe-titulo">{cursoDetalhe?.name ?? 'Curso acadêmico'}</h2>
-                        <p class="sys-muted">
-                            {#if cursoDetalhe}
-                                {cursoDetalhe.code}
-                                {#if cursoDetalhe.tiponome}· {cursoDetalhe.tiponome}{/if}
-                                {#if cursoDetalhe.curriculo}· {cursoDetalhe.curriculo.name}{/if}
-                            {:else}
-                                Detalhes do curso acadêmico.
-                            {/if}
-                        </p>
-                    {:else if registroAbertoId !== null}
-                        <h2 id="gs-relatorio-detalhe-titulo">{registro?.enquete.name ?? 'Registro'}</h2>
-                        <p class="sys-muted">
-                            {#if registro}
-                                {registro.enquete.code} · {registro.enquete.modalidade === 'lista_presenca'
-                                    ? 'Lista de presença'
-                                    : 'Publicação'}
-                                {#if registro.enquete.arquivada}· Arquivada{/if}
-                            {:else}
-                                Detalhes do registro.
-                            {/if}
-                        </p>
-                    {:else if informeAbertoId !== null}
-                        <h2 id="gs-relatorio-detalhe-titulo">{relatorioInforme?.name ?? 'Relatório do informe'}</h2>
-                        <p class="sys-muted">
-                            {#if relatorioInforme}
-                                {relatorioInforme.code} · {relatorioInforme.tipo}
-                                {#if relatorioInforme.arquivado}· Arquivado{/if}
-                            {:else}
-                                Detalhes do informe.
-                            {/if}
-                        </p>
-                    {:else}
-                        <h2 id="gs-relatorio-detalhe-titulo">{relatorio?.enquete.name ?? enqueteSelecionada?.name ?? 'Resultados'}</h2>
-                        <p class="sys-muted">
-                            {#if relatorio}
-                                {relatorio.enquete.code} · {relatorio.enquete.tipo} · {relatorio.enquete.modelo}
-                                {#if relatorio.enquete.anonima}· Anônima{/if}
-                                {#if relatorio.enquete.arquivada}· Arquivada{/if}
-                            {:else}
-                                Resultados consolidados da enquete.
-                            {/if}
-                        </p>
-                    {/if}
-                </div>
-                <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDetalhe}>
-                    Fechar
-                </button>
-            </div>
-
-            <div class="sys-drawer-corpo gs-relatorio">
-                {#if detalhe}
-                    <ol class="gs-detalhe-itens">
-                        {#each detalhe.itens as item (item.ordem)}
-                            <li>
-                                <p class="gs-detalhe-pergunta">{item.ordem}. {item.enunciado}</p>
-                                <p class="gs-detalhe-resposta">{item.resposta || SEM_DATA}</p>
-                            </li>
-                        {/each}
-                    </ol>
-                {:else if programacaoAbertaId !== null}
-                    <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
-                        {#if carregandoProgramacao}
-                            <p class="sys-muted" role="status" aria-busy="true">Carregando programação…</p>
-                        {:else if erroProgramacao}
-                            <div class="sys-alert sys-alert-error" role="alert">{erroProgramacao}</div>
-                        {:else if programacaoDetalhe}
-                            <div class="gs-acoes gs-acoes-impressao">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
-                                    onclick={exportarProgramacaoDetalheCsv}>
-                                    Exportar CSV
-                                </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
-                                    Imprimir/PDF
-                                </button>
-                            </div>
-
-                            <section class="gs-kpis" aria-label="Indicadores da programação">
-                                <article class="sys-card">
-                                    <div class="sys-card-body">
-                                        <p class="gs-kpi-rotulo">Dias programados</p>
-                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.dias}</p>
-                                        <p class="sys-muted gs-kpi-nota">No período coberto</p>
-                                    </div>
-                                </article>
-                                <article class="sys-card">
-                                    <div class="sys-card-body">
-                                        <p class="gs-kpi-rotulo">Eventos</p>
-                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.eventos}</p>
-                                        <p class="sys-muted gs-kpi-nota">Somados nos dias</p>
-                                    </div>
-                                </article>
-                                <article class="sys-card">
-                                    <div class="sys-card-body">
-                                        <p class="gs-kpi-rotulo">Unidades</p>
-                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.unidades}</p>
-                                        <p class="sys-muted gs-kpi-nota">Distintas nos eventos</p>
-                                    </div>
-                                </article>
-                                <article class="sys-card">
-                                    <div class="sys-card-body">
-                                        <p class="gs-kpi-rotulo">Carga horária</p>
-                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.cargahoras} h</p>
-                                        <p class="sys-muted gs-kpi-nota">Soma das durações</p>
-                                    </div>
-                                </article>
-                                <article class="sys-card">
-                                    <div class="sys-card-body">
-                                        <p class="gs-kpi-rotulo">Média por dia</p>
-                                        <p class="gs-kpi-valor">{programacaoDetalhe.metricas.mediaeventos}</p>
-                                        <p class="sys-muted gs-kpi-nota">Eventos por dia programado</p>
-                                    </div>
-                                </article>
-                            </section>
-
-                            <dl class="gs-informe-dados">
-                                <div>
-                                    <dt>Agenda</dt>
-                                    <dd>{programacaoDetalhe.agenda.name}
-                                        <span class="sys-muted">{programacaoDetalhe.agenda.code}</span></dd>
-                                </div>
-                                <div>
-                                    <dt>Tipo de agenda</dt>
-                                    <dd>{programacaoDetalhe.agenda.tipo || SEM_DATA}</dd>
-                                </div>
-                                <div>
-                                    <dt>Modelo de horário</dt>
-                                    <dd>{programacaoDetalhe.modelo.name}
-                                        <span class="sys-muted">{programacaoDetalhe.modelo.code}</span></dd>
-                                </div>
-                                <div>
-                                    <dt>Período coberto</dt>
-                                    <dd>
-                                        {#if programacaoDetalhe.dias.length}
-                                            {dataCurta(programacaoDetalhe.dias[0].data)} a
-                                            {dataCurta(programacaoDetalhe.dias[programacaoDetalhe.dias.length - 1].data)}
-                                        {:else}
-                                            {SEM_DATA}
-                                        {/if}
-                                    </dd>
-                                </div>
-                                <div>
-                                    <dt>Criada em</dt>
-                                    <dd>{data(programacaoDetalhe.timecreated)}</dd>
-                                </div>
-                                <div>
-                                    <dt>Atualizada em</dt>
-                                    <dd>{data(programacaoDetalhe.timemodified)}</dd>
-                                </div>
-                            </dl>
-
-                            {#snippet conteudoDiaProgramacao(celula: Celula, marcado: boolean)}
-                                {@const dia = diasProgramacaoPorData.get(celula.data)}
-                                {#if dia}
-                                    <span class="gs-dia-contagem"
-                                        class:gs-dia-contagem-ativa={marcado}
-                                        aria-hidden="true">{dia.eventos.length}</span>
-                                {/if}
-                            {/snippet}
-
-                            <section class="gs-bloco">
-                                <h4>Calendário</h4>
-                                <CalendarioMes titulo="Dias programados" rotulo={rotuloMesProgramacao}
-                                    celulas={celulasProgramacao} aoAnterior={mesAnteriorProgramacao}
-                                    aoSeguinte={mesSeguinteProgramacao} aoDia={alternarDiaProgramacao}
-                                    rotuloDia={rotuloDiaProgramacao}
-                                    selecionado={(data) => diaProgramacao === data}
-                                    conteudo={conteudoDiaProgramacao} />
-                                <p class="sys-muted">
-                                    Clique em um dia para ver só os eventos dele.
-                                    {#if diaProgramacao !== null}
-                                        <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
-                                            onclick={() => (diaProgramacao = null)}>
-                                            Mostrar todos os dias
-                                        </button>
-                                    {/if}
-                                </p>
-                            </section>
-
-                            <section class="gs-bloco">
-                                <h4>
-                                    {diaProgramacao === null
-                                        ? 'Dias e eventos'
-                                        : `Eventos de ${dataCurta(diaProgramacao)}`}
-                                </h4>
-                                {#if diasDetalheProgramacao.length === 0}
-                                    <p class="sys-vazio">Nenhum dia programado nesta seleção.</p>
+                aria-labelledby={detalhe ? 'gs-relatorio-resposta-titulo' : 'gs-relatorio-detalhe-titulo'}
+                tabindex="-1" bind:this={painelDetalhe}>
+                <div class="sys-drawer-cabecalho">
+                    <div class="sys-faixa-escura">
+                        {#if detalhe}
+                            <h2 id="gs-relatorio-resposta-titulo">{detalhe.enquete.name}</h2>
+                            <p class="sys-muted">
+                                {detalhe.anonima ? 'Anônima' : detalhe.usuario} · {data(detalhe.timecreated)}
+                            </p>
+                        {:else if programacaoAbertaId !== null}
+                            <h2 id="gs-relatorio-detalhe-titulo">{programacaoDetalhe?.agenda.name ?? 'Programação'}</h2>
+                            <p class="sys-muted">
+                                {#if programacaoDetalhe}
+                                    {programacaoDetalhe.agenda.code} · {programacaoDetalhe.agenda.tipo}
+                                    · {programacaoDetalhe.modelo.name}
                                 {:else}
-                                    {#each diasDetalheProgramacao as dia (dia.data)}
-                                        <article class="gs-programacao-dia">
-                                            <header class="gs-programacao-dia-cabecalho">
-                                                <h5>{dataCurta(dia.data)}</h5>
-                                                <span class="sys-badge sys-badge-ghost">
-                                                    {dia.eventos.length} evento(s)
-                                                </span>
-                                            </header>
-                                            {#if dia.eventos.length === 0}
-                                                <p class="sys-muted">Nenhum evento neste dia.</p>
-                                            {:else}
-                                                <ul class="gs-programacao-eventos">
-                                                    {#each dia.eventos as evento (evento.id)}
-                                                        <li>
-                                                            <span class="gs-programacao-horario">
-                                                                {evento.starttime}–{evento.endtime}
-                                                            </span>
-                                                            <span class="gs-programacao-evento">
-                                                                <strong>{evento.name}</strong>
-                                                                <span class="sys-muted">
-                                                                    {evento.unidades.length
-                                                                        ? evento.unidades.join(' · ')
-                                                                        : 'Sem unidade curricular'}
-                                                                </span>
-                                                            </span>
-                                                        </li>
-                                                    {/each}
-                                                </ul>
-                                            {/if}
-                                        </article>
-                                    {/each}
+                                    Detalhes da programação.
                                 {/if}
-                            </section>
-
-                            <section class="gs-bloco">
-                                <h4>Unidades curriculares</h4>
-                                {#if programacaoDetalhe.unidades.length === 0}
-                                    <p class="sys-muted">Nenhuma unidade curricular vinculada aos eventos.</p>
+                            </p>
+                        {:else if cursoAbertoId !== null}
+                            <h2 id="gs-relatorio-detalhe-titulo">{cursoDetalhe?.name ?? 'Curso acadêmico'}</h2>
+                            <p class="sys-muted">
+                                {#if cursoDetalhe}
+                                    {cursoDetalhe.code}
+                                    {#if cursoDetalhe.tiponome}· {cursoDetalhe.tiponome}{/if}
+                                    {#if cursoDetalhe.curriculo}· {cursoDetalhe.curriculo.name}{/if}
                                 {:else}
-                                    <ul class="gs-barras">
-                                        {#each programacaoDetalhe.unidades as unidade (unidade.id)}
-                                            <li>
-                                                <span class="gs-barra-rotulo">{unidade.nome}</span>
-                                                <span class="gs-barra-trilho" aria-hidden="true">
-                                                    <span class="gs-barra-preenchida"
-                                                        style:width={`${Math.round((unidade.eventos / maiorUnidadeDetalhe) * 100)}%`}>
-                                                    </span>
-                                                </span>
-                                                <span class="gs-barra-total">{unidade.eventos}</span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                    <p class="sys-muted gs-grafico-nota">Eventos por unidade curricular.</p>
+                                    Detalhes do curso acadêmico.
                                 {/if}
-                            </section>
+                            </p>
+                        {:else if registroAbertoId !== null}
+                            <h2 id="gs-relatorio-detalhe-titulo">{registro?.enquete.name ?? 'Registro'}</h2>
+                            <p class="sys-muted">
+                                {#if registro}
+                                    {linhaSecundaria(registro.enquete.name, registro.enquete.code,
+                                        registro.enquete.modalidade === 'lista_presenca'
+                                            ? 'Lista de presença'
+                                            : 'Publicação')}
+                                    {#if registro.enquete.arquivada}· Arquivada{/if}
+                                {:else}
+                                    Detalhes do registro.
+                                {/if}
+                            </p>
+                        {:else if informeAbertoId !== null}
+                            <h2 id="gs-relatorio-detalhe-titulo">{relatorioInforme?.name ?? 'Relatório do informe'}</h2>
+                            <p class="sys-muted">
+                                {#if relatorioInforme}
+                                    {relatorioInforme.code} · {relatorioInforme.tipo}
+                                    {#if relatorioInforme.arquivado}· Arquivado{/if}
+                                {:else}
+                                    Detalhes do informe.
+                                {/if}
+                            </p>
+                        {:else}
+                            <h2 id="gs-relatorio-detalhe-titulo">{relatorio?.enquete.name ?? enqueteSelecionada?.name ?? 'Resultados'}</h2>
+                            <p class="sys-muted">
+                                {#if relatorio}
+                                    {relatorio.enquete.code} · {relatorio.enquete.tipo} · {relatorio.enquete.modelo}
+                                    {#if relatorio.enquete.anonima}· Anônima{/if}
+                                    {#if relatorio.enquete.arquivada}· Arquivada{/if}
+                                {:else}
+                                    Resultados consolidados da enquete.
+                                {/if}
+                            </p>
                         {/if}
-                    </section>
-                {:else if cursoAbertoId !== null}
-                    <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
-                        {#if carregandoCurso}
-                            <p class="sys-muted" role="status" aria-busy="true">Carregando curso…</p>
-                        {:else if erroCurso}
-                            <div class="sys-alert sys-alert-error" role="alert">{erroCurso}</div>
-                        {:else if cursoDetalhe}
-                            <div class="gs-acoes gs-acoes-impressao">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
-                                    onclick={exportarCursoDetalheCsv}>
-                                    Exportar CSV
-                                </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
-                                    Imprimir/PDF
-                                </button>
-                            </div>
+                    </div>
+                    <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDetalhe}>
+                        Fechar
+                    </button>
+                </div>
 
-                            <nav class="gs-secoes" aria-label="Seções do curso">
-                                {#each SECOES_CURSO as secao (secao.valor)}
-                                    <button type="button"
-                                        class="sys-btn sys-btn-outline sys-btn-sm gs-secao"
-                                        class:gs-secao-ativa={secaoCurso === secao.valor}
-                                        aria-current={secaoCurso === secao.valor ? 'page' : undefined}
-                                        onclick={() => (secaoCurso = secao.valor)}>
-                                        {secao.rotulo}
+                <div class="sys-drawer-corpo gs-relatorio">
+                    {#if detalhe}
+                        <ol class="gs-detalhe-itens">
+                            {#each detalhe.itens as item (item.ordem)}
+                                <li>
+                                    <p class="gs-detalhe-pergunta">{item.ordem}. {item.enunciado}</p>
+                                    <p class="gs-detalhe-resposta">
+                                        {item.resposta || SEM_DATA}
+                                        {#if item.tipo === 'likert5' && item.peso}
+                                            <span class="sys-muted">(peso {item.peso})</span>
+                                        {/if}
+                                    </p>
+                                </li>
+                            {/each}
+                        </ol>
+                    {:else if programacaoAbertaId !== null}
+                        <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
+                            {#if carregandoProgramacao}
+                                <p class="sys-muted" role="status" aria-busy="true">Carregando programação…</p>
+                            {:else if erroProgramacao}
+                                <div class="sys-alert sys-alert-error" role="alert">{erroProgramacao}</div>
+                            {:else if programacaoDetalhe}
+                                <div class="gs-acoes gs-acoes-impressao">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                        onclick={exportarProgramacaoDetalheCsv}>
+                                        Exportar CSV
                                     </button>
-                                {/each}
-                            </nav>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                        Imprimir/PDF
+                                    </button>
+                                </div>
 
-                            {#if secaoCurso === 'resumo'}
-                                <section class="gs-kpis" aria-label="Indicadores do curso">
+                                <section class="gs-kpis" aria-label="Indicadores da programação">
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Dias programados</p>
+                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.dias}</p>
+                                            <p class="sys-muted gs-kpi-nota">No período coberto</p>
+                                        </div>
+                                    </article>
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Eventos</p>
+                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.eventos}</p>
+                                            <p class="sys-muted gs-kpi-nota">Somados nos dias</p>
+                                        </div>
+                                    </article>
                                     <article class="sys-card">
                                         <div class="sys-card-body">
                                             <p class="gs-kpi-rotulo">Unidades</p>
-                                            <p class="gs-kpi-valor">{cursoDetalhe.totalunidades}</p>
-                                            <p class="sys-muted gs-kpi-nota">No currículo</p>
+                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.unidades}</p>
+                                            <p class="sys-muted gs-kpi-nota">Distintas nos eventos</p>
                                         </div>
                                     </article>
                                     <article class="sys-card">
                                         <div class="sys-card-body">
                                             <p class="gs-kpi-rotulo">Carga horária</p>
-                                            <p class="gs-kpi-valor">{cursoDetalhe.cargahorariatotal} h</p>
-                                            <p class="sys-muted gs-kpi-nota">Soma dos vínculos</p>
+                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.cargahoras} h</p>
+                                            <p class="sys-muted gs-kpi-nota">Soma das durações</p>
                                         </div>
                                     </article>
                                     <article class="sys-card">
                                         <div class="sys-card-body">
-                                            <p class="gs-kpi-rotulo">Avaliações</p>
-                                            <p class="gs-kpi-valor">{cursoDetalhe.totalavaliacoes}</p>
-                                            <p class="sys-muted gs-kpi-nota">Ligadas às unidades</p>
-                                        </div>
-                                    </article>
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
-                                            <p class="gs-kpi-rotulo">Turmas</p>
-                                            <p class="gs-kpi-valor">{cursoDetalhe.turmas.length}</p>
-                                            <p class="sys-muted gs-kpi-nota">No vínculo do curso</p>
+                                            <p class="gs-kpi-rotulo">Média por dia</p>
+                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.mediaeventos}</p>
+                                            <p class="sys-muted gs-kpi-nota">Eventos por dia programado</p>
                                         </div>
                                     </article>
                                 </section>
 
                                 <dl class="gs-informe-dados">
                                     <div>
-                                        <dt>Código</dt>
-                                        <dd>{cursoDetalhe.code}</dd>
+                                        <dt>Agenda</dt>
+                                        <dd>{programacaoDetalhe.agenda.name}
+                                            <span class="sys-muted">{programacaoDetalhe.agenda.code}</span></dd>
                                     </div>
                                     <div>
-                                        <dt>Tipo</dt>
-                                        <dd>{cursoDetalhe.tiponome || SEM_DATA}</dd>
+                                        <dt>Tipo de agenda</dt>
+                                        <dd>{programacaoDetalhe.agenda.tipo || SEM_DATA}</dd>
                                     </div>
                                     <div>
-                                        <dt>Projeto pedagógico</dt>
-                                        <dd>{cursoDetalhe.projeto?.name || SEM_DATA}</dd>
+                                        <dt>Modelo de horário</dt>
+                                        <dd>{programacaoDetalhe.modelo.name}
+                                            <span class="sys-muted">{programacaoDetalhe.modelo.code}</span></dd>
                                     </div>
                                     <div>
-                                        <dt>Currículo</dt>
-                                        <dd>{cursoDetalhe.curriculo?.name || SEM_DATA}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Perfil de egresso</dt>
-                                        <dd>{cursoDetalhe.perfil?.name || SEM_DATA}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Situação do vínculo</dt>
+                                        <dt>Período coberto</dt>
                                         <dd>
-                                            <span class={classeVinculo(cursoDetalhe.situacaovinculo)}>
-                                                {rotuloVinculo(cursoDetalhe.situacaovinculo)}
-                                            </span>
+                                            {#if programacaoDetalhe.dias.length}
+                                                {dataCurta(programacaoDetalhe.dias[0].data)} a
+                                                {dataCurta(programacaoDetalhe.dias[programacaoDetalhe.dias.length - 1].data)}
+                                            {:else}
+                                                {SEM_DATA}
+                                            {/if}
                                         </dd>
                                     </div>
                                     <div>
-                                        <dt>Vínculos</dt>
-                                        <dd>{cursoDetalhe.totalvinculos}</dd>
+                                        <dt>Criada em</dt>
+                                        <dd>{data(programacaoDetalhe.timecreated)}</dd>
                                     </div>
                                     <div>
-                                        <dt>Criado em</dt>
-                                        <dd>{data(cursoDetalhe.timecreated)}</dd>
+                                        <dt>Atualizada em</dt>
+                                        <dd>{data(programacaoDetalhe.timemodified)}</dd>
                                     </div>
                                 </dl>
 
-                                {#if cursoDetalhe.description}
-                                    <section class="gs-bloco">
-                                        <h4>Sobre o curso</h4>
-                                        <p class="gs-informe-descricao">{cursoDetalhe.description}</p>
-                                    </section>
-                                {/if}
-                            {:else if secaoCurso === 'projeto'}
-                                <section class="gs-bloco">
-                                    <h4>Projeto pedagógico de curso</h4>
-                                    {#if cursoDetalhe.projeto}
-                                        <dl class="gs-informe-dados">
-                                            <div>
-                                                <dt>Nome</dt>
-                                                <dd>{cursoDetalhe.projeto.name}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Código</dt>
-                                                <dd>{cursoDetalhe.projeto.code}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Descrição</dt>
-                                                <dd>{cursoDetalhe.projeto.description || SEM_DATA}</dd>
-                                            </div>
-                                        </dl>
-                                    {:else}
-                                        <p class="sys-vazio">Nenhum projeto pedagógico vinculado.</p>
+                                {#snippet conteudoDiaProgramacao(celula: Celula, marcado: boolean)}
+                                    {@const dia = diasProgramacaoPorData.get(celula.data)}
+                                    {#if dia}
+                                        <span class="gs-dia-contagem"
+                                            class:gs-dia-contagem-ativa={marcado}
+                                            aria-hidden="true">{dia.eventos.length}</span>
                                     {/if}
-                                </section>
-                            {:else if secaoCurso === 'curriculo'}
+                                {/snippet}
+
                                 <section class="gs-bloco">
-                                    <h4>Currículo</h4>
-                                    {#if cursoDetalhe.curriculo}
-                                        <dl class="gs-informe-dados">
-                                            <div>
-                                                <dt>Nome</dt>
-                                                <dd>{cursoDetalhe.curriculo.name}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Código</dt>
-                                                <dd>{cursoDetalhe.curriculo.code}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Início</dt>
-                                                <dd>{cursoDetalhe.curriculo.datainicio
-                                                    ? dataCurta(cursoDetalhe.curriculo.datainicio)
-                                                    : SEM_DATA}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Unidades</dt>
-                                                <dd>{cursoDetalhe.totalunidades}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Carga horária</dt>
-                                                <dd>{cursoDetalhe.cargahorariatotal} h</dd>
-                                            </div>
-                                        </dl>
-
-                                        <h5 class="gs-curso-subtitulo">Estrutura curricular</h5>
-                                        <dl class="gs-informe-dados">
-                                            <div>
-                                                <dt>Módulos</dt>
-                                                <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
-                                                    unidade.modulonome)).join(' · ') || SEM_DATA}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Períodos</dt>
-                                                <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
-                                                    unidade.periodonome)).join(' · ') || SEM_DATA}</dd>
-                                            </div>
-                                        </dl>
-
-                                        {#if cursoDetalhe.curriculo.description}
-                                            <p class="gs-informe-descricao">{cursoDetalhe.curriculo.description}</p>
+                                    <h4>Calendário</h4>
+                                    <CalendarioMes titulo="Dias programados" rotulo={rotuloMesProgramacao}
+                                        celulas={celulasProgramacao} aoAnterior={mesAnteriorProgramacao}
+                                        aoSeguinte={mesSeguinteProgramacao} aoDia={alternarDiaProgramacao}
+                                        rotuloDia={rotuloDiaProgramacao}
+                                        selecionado={(data) => diaProgramacao === data}
+                                        conteudo={conteudoDiaProgramacao} />
+                                    <p class="sys-muted">
+                                        Clique em um dia para ver só os eventos dele.
+                                        {#if diaProgramacao !== null}
+                                            <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                                onclick={() => (diaProgramacao = null)}>
+                                                Mostrar todos os dias
+                                            </button>
                                         {/if}
-                                    {:else}
-                                        <p class="sys-vazio">Nenhum currículo vinculado ao curso.</p>
-                                    {/if}
+                                    </p>
                                 </section>
-                            {:else if secaoCurso === 'unidades'}
+
                                 <section class="gs-bloco">
-                                    <h4>Unidades curriculares do currículo</h4>
-                                    {#if !cursoDetalhe.vinculosuc.length}
-                                        <p class="sys-vazio">Nenhuma unidade curricular no currículo.</p>
+                                    <h4>
+                                        {diaProgramacao === null
+                                            ? 'Dias e eventos'
+                                            : `Eventos de ${dataCurta(diaProgramacao)}`}
+                                    </h4>
+                                    {#if diasDetalheProgramacao.length === 0}
+                                        <p class="sys-vazio">Nenhum dia programado nesta seleção.</p>
                                     {:else}
-                                        <div class="gs-relatorio-tabela">
-                                            <table class="sys-table">
-                                                <thead>
-                                                    <tr>
-                                                        <th scope="col">Unidade curricular</th>
-                                                        <th scope="col">Módulo</th>
-                                                        <th scope="col">Período</th>
-                                                        <th scope="col" class="gs-numero">Carga</th>
-                                                        <th scope="col">Pré-requisitos</th>
-                                                        <th scope="col"><span class="gs-oculto">Detalhes</span></th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
-                                                        <tr>
-                                                            <td>
-                                                                <strong>{unidade.unidadecurricularnome}</strong>
-                                                                <div class="gs-relatorio-meta">
-                                                                    <span>{unidade.unidadecode}</span>
-                                                                    {#if unidade.tiponome}<span>{unidade.tiponome}</span>{/if}
-                                                                </div>
-                                                            </td>
-                                                            <td>{unidade.modulonome || SEM_DATA}</td>
-                                                            <td>{unidade.periodonome || SEM_DATA}</td>
-                                                            <td class="gs-numero">{unidade.cargahoraria} h</td>
-                                                            <td>
-                                                                {#if unidade.prerequisitos.length}
-                                                                    <div class="gs-curso-vinculos">
-                                                                        {#each unidade.prerequisitos as prerequisito (prerequisito)}
-                                                                            <span class="sys-badge sys-badge-ghost">{prerequisito}</span>
-                                                                        {/each}
-                                                                    </div>
-                                                                {:else}
-                                                                    <span class="sys-muted">—</span>
-                                                                {/if}
-                                                            </td>
-                                                            <td>
-                                                                <button type="button"
-                                                                    class="sys-btn sys-btn-outline sys-btn-xs"
-                                                                    aria-expanded={unidadeCursoAberta === unidade.id}
-                                                                    onclick={() => (unidadeCursoAberta = unidadeCursoAberta === unidade.id
-                                                                        ? null
-                                                                        : unidade.id)}>
-                                                                    {unidadeCursoAberta === unidade.id ? 'Ocultar' : 'Detalhes'}
-                                                                </button>
-                                                            </td>
-                                                        </tr>
-                                                        {#if unidadeCursoAberta === unidade.id}
-                                                            <tr>
-                                                                <td colspan="6">
-                                                                    <div class="gs-curso-unidade">
-                                                                        <h5>Detalhes da unidade</h5>
-                                                                        <p class="gs-relatorio-meta">
-                                                                            <span>Tipo: {unidade.tiponome || SEM_DATA}</span>
-                                                                            <span>Cursos Moodle: {unidade.cursos.join(', ') || SEM_DATA}</span>
-                                                                        </p>
-                                                                        {#if unidade.ementas.length}
-                                                                            <p class="gs-curso-rotulo">Ementas</p>
-                                                                            <ul class="gs-curso-lista">
-                                                                                {#each unidade.ementas as ementa (ementa)}
-                                                                                    <li>{ementa}</li>
-                                                                                {/each}
-                                                                            </ul>
-                                                                        {/if}
-                                                                        {#if unidade.conteudos.length}
-                                                                            <p class="gs-curso-rotulo">Conteúdos de aprendizagem</p>
-                                                                            <ul class="gs-curso-lista">
-                                                                                {#each unidade.conteudos as conteudo (conteudo)}
-                                                                                    <li>{conteudo}</li>
-                                                                                {/each}
-                                                                            </ul>
-                                                                        {/if}
-                                                                        {#if unidade.competencias.length}
-                                                                            <p class="gs-curso-rotulo">Competências</p>
-                                                                            <div class="gs-curso-vinculos">
-                                                                                {#each unidade.competencias as competencia (competencia)}
-                                                                                    <span class="sys-badge sys-badge-ghost">{competencia}</span>
-                                                                                {/each}
-                                                                            </div>
-                                                                        {/if}
-                                                                    </div>
-                                                                </td>
-                                                            </tr>
-                                                        {/if}
-                                                    {/each}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    {/if}
-                                </section>
-                            {:else if secaoCurso === 'avaliacoes'}
-                                <section class="gs-bloco">
-                                    <h4>Avaliações do currículo</h4>
-                                    {#if !cursoDetalhe.avaliacoes.length}
-                                        <p class="sys-vazio">Nenhuma avaliação ligada às unidades do currículo.</p>
-                                    {:else}
-                                        {#each cursoDetalhe.avaliacoes as avaliacao (avaliacao.id)}
-                                            <article class="sys-card gs-curso-avaliacao">
-                                                <div class="sys-card-body">
-                                                    <h5>{avaliacao.name}</h5>
-                                                    <p class="gs-relatorio-meta">
-                                                        <span>{avaliacao.code}</span>
-                                                        <span>{avaliacao.tipos.join(', ') || 'Sem tipo'}</span>
-                                                    </p>
-                                                    <p class="gs-curso-linha">
-                                                        <strong>Unidades:</strong>
-                                                        {avaliacao.unidades.join(', ') || SEM_DATA}
-                                                    </p>
-                                                    <p class="gs-curso-linha">
-                                                        <strong>Quizzes:</strong>
-                                                        {avaliacao.quizzes.join(', ') || SEM_DATA}
-                                                    </p>
-                                                </div>
+                                        {#each diasDetalheProgramacao as dia (dia.data)}
+                                            <article class="gs-programacao-dia">
+                                                <header class="gs-programacao-dia-cabecalho">
+                                                    <h5>{dataCurta(dia.data)}</h5>
+                                                    <span class="sys-badge sys-badge-ghost">
+                                                        {dia.eventos.length} evento(s)
+                                                    </span>
+                                                </header>
+                                                {#if dia.eventos.length === 0}
+                                                    <p class="sys-muted">Nenhum evento neste dia.</p>
+                                                {:else}
+                                                    <ul class="gs-programacao-eventos">
+                                                        {#each dia.eventos as evento (evento.id)}
+                                                            <li>
+                                                                <span class="gs-programacao-horario">
+                                                                    {evento.starttime}–{evento.endtime}
+                                                                </span>
+                                                                <span class="gs-programacao-evento">
+                                                                    <strong>{evento.name}</strong>
+                                                                    <span class="sys-muted">
+                                                                        {evento.unidades.length
+                                                                            ? evento.unidades.join(' · ')
+                                                                            : 'Sem unidade curricular'}
+                                                                    </span>
+                                                                </span>
+                                                            </li>
+                                                        {/each}
+                                                    </ul>
+                                                {/if}
                                             </article>
                                         {/each}
                                     {/if}
                                 </section>
-                            {:else if secaoCurso === 'perfil'}
+
                                 <section class="gs-bloco">
-                                    <h4>Perfil de egresso</h4>
-                                    {#if cursoDetalhe.perfil}
+                                    <h4>Unidades curriculares</h4>
+                                    {#if programacaoDetalhe.unidades.length === 0}
+                                        <p class="sys-muted">Nenhuma unidade curricular vinculada aos eventos.</p>
+                                    {:else}
+                                        <BarChart
+                                            barras={programacaoDetalhe.unidades.map((u) => ({
+                                                id: u.id,
+                                                rotulo: u.nome,
+                                                valor: u.eventos,
+                                                detalhe: { Unidade: u.nome, Eventos: u.eventos },
+                                            }))}
+                                            ariaLabel="Eventos por unidade"
+                                            onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                        />
+                                        <p class="sys-muted gs-grafico-nota">Eventos por unidade curricular. Clique para detalhe.</p>
+                                    {/if}
+                                </section>
+                            {/if}
+                        </section>
+                    {:else if cursoAbertoId !== null}
+                        <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
+                            {#if carregandoCurso}
+                                <p class="sys-muted" role="status" aria-busy="true">Carregando curso…</p>
+                            {:else if erroCurso}
+                                <div class="sys-alert sys-alert-error" role="alert">{erroCurso}</div>
+                            {:else if cursoDetalhe}
+                                <div class="gs-acoes gs-acoes-impressao">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                        onclick={exportarCursoDetalheCsv}>
+                                        Exportar CSV
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                        Imprimir/PDF
+                                    </button>
+                                </div>
+
+                                <nav class="gs-secoes" aria-label="Seções do curso">
+                                    {#each SECOES_CURSO as secao (secao.valor)}
+                                        <button type="button"
+                                            class="sys-btn sys-btn-outline sys-btn-sm gs-secao"
+                                            class:gs-secao-ativa={secaoCurso === secao.valor}
+                                            aria-current={secaoCurso === secao.valor ? 'page' : undefined}
+                                            onclick={() => (secaoCurso = secao.valor)}>
+                                            {secao.rotulo}
+                                        </button>
+                                    {/each}
+                                </nav>
+
+                                {#if secaoCurso === 'resumo'}
+                                    <section class="gs-kpis" aria-label="Indicadores do curso">
+                                        <article class="sys-card">
+                                            <div class="sys-card-body">
+                                                <p class="gs-kpi-rotulo">Unidades</p>
+                                                <p class="gs-kpi-valor">{cursoDetalhe.totalunidades}</p>
+                                                <p class="sys-muted gs-kpi-nota">No currículo</p>
+                                            </div>
+                                        </article>
+                                        <article class="sys-card">
+                                            <div class="sys-card-body">
+                                                <p class="gs-kpi-rotulo">Carga horária</p>
+                                                <p class="gs-kpi-valor">{cursoDetalhe.cargahorariatotal} h</p>
+                                                <p class="sys-muted gs-kpi-nota">Soma dos vínculos</p>
+                                            </div>
+                                        </article>
+                                        <article class="sys-card">
+                                            <div class="sys-card-body">
+                                                <p class="gs-kpi-rotulo">Avaliações</p>
+                                                <p class="gs-kpi-valor">{cursoDetalhe.totalavaliacoes}</p>
+                                                <p class="sys-muted gs-kpi-nota">Ligadas às unidades</p>
+                                            </div>
+                                        </article>
+                                        <article class="sys-card">
+                                            <div class="sys-card-body">
+                                                <p class="gs-kpi-rotulo">Turmas</p>
+                                                <p class="gs-kpi-valor">{cursoDetalhe.turmas.length}</p>
+                                                <p class="sys-muted gs-kpi-nota">No vínculo do curso</p>
+                                            </div>
+                                        </article>
+                                    </section>
+
+                                    <dl class="gs-informe-dados">
+                                        <div>
+                                            <dt>Código</dt>
+                                            <dd>{cursoDetalhe.code}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Tipo</dt>
+                                            <dd>{cursoDetalhe.tiponome || SEM_DATA}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Projeto pedagógico</dt>
+                                            <dd>{cursoDetalhe.projeto?.name || SEM_DATA}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Currículo</dt>
+                                            <dd>{cursoDetalhe.curriculo?.name || SEM_DATA}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Perfil de egresso</dt>
+                                            <dd>{cursoDetalhe.perfil?.name || SEM_DATA}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Situação do vínculo</dt>
+                                            <dd>
+                                                <span class={classeVinculo(cursoDetalhe.situacaovinculo)}>
+                                                    {rotuloVinculo(cursoDetalhe.situacaovinculo)}
+                                                </span>
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>Vínculos</dt>
+                                            <dd>{cursoDetalhe.totalvinculos}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Criado em</dt>
+                                            <dd>{data(cursoDetalhe.timecreated)}</dd>
+                                        </div>
+                                    </dl>
+
+                                    {#if cursoDetalhe.description}
+                                        <section class="gs-bloco">
+                                            <h4>Sobre o curso</h4>
+                                            <p class="gs-informe-descricao">{cursoDetalhe.description}</p>
+                                        </section>
+                                    {/if}
+                                {:else if secaoCurso === 'projeto'}
+                                    <section class="gs-bloco">
+                                        <h4>Projeto pedagógico de curso</h4>
+                                        {#if cursoDetalhe.projeto}
+                                            <dl class="gs-informe-dados">
+                                                <div>
+                                                    <dt>Nome</dt>
+                                                    <dd>{cursoDetalhe.projeto.name}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Código</dt>
+                                                    <dd>{cursoDetalhe.projeto.code}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Descrição</dt>
+                                                    <dd>{cursoDetalhe.projeto.description || SEM_DATA}</dd>
+                                                </div>
+                                            </dl>
+                                        {:else}
+                                            <p class="sys-vazio">Nenhum projeto pedagógico vinculado.</p>
+                                        {/if}
+                                    </section>
+                                {:else if secaoCurso === 'curriculo'}
+                                    <section class="gs-bloco">
+                                        <h4>Currículo</h4>
+                                        {#if cursoDetalhe.curriculo}
+                                            <dl class="gs-informe-dados">
+                                                <div>
+                                                    <dt>Nome</dt>
+                                                    <dd>{cursoDetalhe.curriculo.name}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Código</dt>
+                                                    <dd>{cursoDetalhe.curriculo.code}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Início</dt>
+                                                    <dd>{cursoDetalhe.curriculo.datainicio
+                                                        ? dataCurta(cursoDetalhe.curriculo.datainicio)
+                                                        : SEM_DATA}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Unidades</dt>
+                                                    <dd>{cursoDetalhe.totalunidades}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Carga horária</dt>
+                                                    <dd>{cursoDetalhe.cargahorariatotal} h</dd>
+                                                </div>
+                                            </dl>
+
+                                            <h5 class="gs-curso-subtitulo">Estrutura curricular</h5>
+                                            <dl class="gs-informe-dados">
+                                                <div>
+                                                    <dt>Módulos</dt>
+                                                    <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
+                                                        unidade.modulonome)).join(' · ') || SEM_DATA}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Períodos</dt>
+                                                    <dd>{unicos(cursoDetalhe.vinculosuc.map((unidade) =>
+                                                        unidade.periodonome)).join(' · ') || SEM_DATA}</dd>
+                                                </div>
+                                            </dl>
+
+                                            {#if cursoDetalhe.curriculo.description}
+                                                <p class="gs-informe-descricao">{cursoDetalhe.curriculo.description}</p>
+                                            {/if}
+                                        {:else}
+                                            <p class="sys-vazio">Nenhum currículo vinculado ao curso.</p>
+                                        {/if}
+                                    </section>
+                                {:else if secaoCurso === 'unidades'}
+                                    <section class="gs-bloco">
+                                        <h4>Unidades curriculares do currículo</h4>
+                                        {#if !cursoDetalhe.vinculosuc.length}
+                                            <p class="sys-vazio">Nenhuma unidade curricular no currículo.</p>
+                                        {:else}
+                                            <div class="gs-relatorio-tabela">
+                                                <table class="sys-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th scope="col">Unidade curricular</th>
+                                                            <th scope="col">Módulo</th>
+                                                            <th scope="col">Período</th>
+                                                            <th scope="col" class="gs-numero">Carga</th>
+                                                            <th scope="col">Pré-requisitos</th>
+                                                            <th scope="col"><span class="gs-oculto">Detalhes</span></th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
+                                                            <tr>
+                                                                <td>
+                                                                    <strong>{unidade.unidadecurricularnome}</strong>
+                                                                    <div class="gs-relatorio-meta">
+                                                                        <span>{unidade.unidadecode}</span>
+                                                                        {#if unidade.tiponome}<span>{unidade.tiponome}</span>{/if}
+                                                                    </div>
+                                                                </td>
+                                                                <td>{unidade.modulonome || SEM_DATA}</td>
+                                                                <td>{unidade.periodonome || SEM_DATA}</td>
+                                                                <td class="gs-numero">{unidade.cargahoraria} h</td>
+                                                                <td>
+                                                                    {#if unidade.prerequisitos.length}
+                                                                        <div class="gs-curso-vinculos">
+                                                                            {#each unidade.prerequisitos as prerequisito (prerequisito)}
+                                                                                <span class="sys-badge sys-badge-ghost">{prerequisito}</span>
+                                                                            {/each}
+                                                                        </div>
+                                                                    {:else}
+                                                                        <span class="sys-muted">—</span>
+                                                                    {/if}
+                                                                </td>
+                                                                <td>
+                                                                    <button type="button"
+                                                                        class="sys-btn sys-btn-outline sys-btn-xs"
+                                                                        aria-expanded={unidadeCursoAberta === unidade.id}
+                                                                        onclick={() => (unidadeCursoAberta = unidadeCursoAberta === unidade.id
+                                                                            ? null
+                                                                            : unidade.id)}>
+                                                                        {unidadeCursoAberta === unidade.id ? 'Ocultar' : 'Detalhes'}
+                                                                    </button>
+                                                                </td>
+                                                            </tr>
+                                                            {#if unidadeCursoAberta === unidade.id}
+                                                                <tr>
+                                                                    <td colspan="6">
+                                                                        <div class="gs-curso-unidade">
+                                                                            <h5>Detalhes da unidade</h5>
+                                                                            <p class="gs-relatorio-meta">
+                                                                                <span>Tipo: {unidade.tiponome || SEM_DATA}</span>
+                                                                                <span>Cursos Moodle: {unidade.cursos.join(', ') || SEM_DATA}</span>
+                                                                            </p>
+                                                                            {#if unidade.ementas.length}
+                                                                                <p class="gs-curso-rotulo">Ementas</p>
+                                                                                <ul class="gs-curso-lista">
+                                                                                    {#each unidade.ementas as ementa (ementa)}
+                                                                                        <li>{ementa}</li>
+                                                                                    {/each}
+                                                                                </ul>
+                                                                            {/if}
+                                                                            {#if unidade.conteudos.length}
+                                                                                <p class="gs-curso-rotulo">Conteúdos de aprendizagem</p>
+                                                                                <ul class="gs-curso-lista">
+                                                                                    {#each unidade.conteudos as conteudo (conteudo)}
+                                                                                        <li>{conteudo}</li>
+                                                                                    {/each}
+                                                                                </ul>
+                                                                            {/if}
+                                                                            {#if unidade.competencias.length}
+                                                                                <p class="gs-curso-rotulo">Competências</p>
+                                                                                <div class="gs-curso-vinculos">
+                                                                                    {#each unidade.competencias as competencia (competencia)}
+                                                                                        <span class="sys-badge sys-badge-ghost">{competencia}</span>
+                                                                                    {/each}
+                                                                                </div>
+                                                                            {/if}
+                                                                        </div>
+                                                                    </td>
+                                                                </tr>
+                                                            {/if}
+                                                        {/each}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        {/if}
+                                    </section>
+                                {:else if secaoCurso === 'avaliacoes'}
+                                    <section class="gs-bloco">
+                                        <h4>Avaliações do currículo</h4>
+                                        {#if !cursoDetalhe.avaliacoes.length}
+                                            <p class="sys-vazio">Nenhuma avaliação ligada às unidades do currículo.</p>
+                                        {:else}
+                                            {#each cursoDetalhe.avaliacoes as avaliacao (avaliacao.id)}
+                                                <article class="sys-card gs-curso-avaliacao">
+                                                    <div class="sys-card-body">
+                                                        <h5>{avaliacao.name}</h5>
+                                                        <p class="gs-relatorio-meta">
+                                                            <span>{avaliacao.code}</span>
+                                                            <span>{avaliacao.tipos.join(', ') || 'Sem tipo'}</span>
+                                                        </p>
+                                                        <p class="gs-curso-linha">
+                                                            <strong>Unidades:</strong>
+                                                            {avaliacao.unidades.join(', ') || SEM_DATA}
+                                                        </p>
+                                                        <p class="gs-curso-linha">
+                                                            <strong>Quizzes:</strong>
+                                                            {avaliacao.quizzes.join(', ') || SEM_DATA}
+                                                        </p>
+                                                    </div>
+                                                </article>
+                                            {/each}
+                                        {/if}
+                                    </section>
+                                {:else if secaoCurso === 'perfil'}
+                                    <section class="gs-bloco">
+                                        <h4>Perfil de egresso</h4>
+                                        {#if cursoDetalhe.perfil}
+                                            <dl class="gs-informe-dados">
+                                                <div>
+                                                    <dt>Nome</dt>
+                                                    <dd>{cursoDetalhe.perfil.name}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Código</dt>
+                                                    <dd>{cursoDetalhe.perfil.code}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Descrição</dt>
+                                                    <dd>{cursoDetalhe.perfil.description || SEM_DATA}</dd>
+                                                </div>
+                                            </dl>
+                                        {:else}
+                                            <p class="sys-vazio">Nenhum perfil de egresso vinculado.</p>
+                                        {/if}
+                                    </section>
+
+                                    <section class="gs-bloco">
+                                        <h4>Turmas</h4>
+                                        {#if cursoDetalhe.turmas.length}
+                                            <div class="gs-curso-vinculos">
+                                                {#each cursoDetalhe.turmas as turma (turma)}
+                                                    <span class="sys-badge sys-badge-info">{turma}</span>
+                                                {/each}
+                                            </div>
+                                        {:else}
+                                            <p class="sys-muted">Nenhuma turma no vínculo.</p>
+                                        {/if}
+                                    </section>
+
+                                    <section class="gs-bloco">
+                                        <h4>Especialidades</h4>
+                                        {#if cursoDetalhe.especialidades.length}
+                                            <div class="gs-curso-vinculos">
+                                                {#each cursoDetalhe.especialidades as especialidade (especialidade)}
+                                                    <span class="sys-badge sys-badge-ghost">{especialidade}</span>
+                                                {/each}
+                                            </div>
+                                        {:else}
+                                            <p class="sys-muted">Nenhuma especialidade no vínculo.</p>
+                                        {/if}
+                                    </section>
+                                {:else}
+                                    <section class="gs-bloco">
+                                        <h4>Mapa curricular</h4>
+                                        <p class="sys-muted">
+                                            Cada unidade curricular do currículo e as unidades que precisam ser
+                                            cumpridas antes dela.
+                                        </p>
+                                        {#if !cursoDetalhe.vinculosuc.length}
+                                            <p class="sys-vazio">Nenhuma unidade curricular no currículo.</p>
+                                        {:else}
+                                            <ul class="gs-mapa">
+                                                {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
+                                                    <li>
+                                                        <span class="gs-mapa-no">
+                                                            <strong>{unidade.unidadecurricularnome}</strong>
+                                                            <span class="sys-muted">
+                                                                {unidade.periodonome || 'Sem período'}
+                                                                · {unidade.cargahoraria} h
+                                                            </span>
+                                                        </span>
+                                                        <span class="gs-mapa-seta" aria-hidden="true">→</span>
+                                                        <span class="gs-mapa-prerequisitos">
+                                                            {#if unidade.prerequisitos.length}
+                                                                {#each unidade.prerequisitos as prerequisito (prerequisito)}
+                                                                    <span class="sys-badge sys-badge-ghost">{prerequisito}</span>
+                                                                {/each}
+                                                            {:else}
+                                                                <span class="sys-muted">Sem pré-requisito</span>
+                                                            {/if}
+                                                        </span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        {/if}
+                                    </section>
+                                {/if}
+                            {/if}
+                        </section>
+                    {:else if registroAbertoId !== null}
+                        <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
+                            {#if carregandoRegistro}
+                                <p class="sys-muted" role="status" aria-busy="true">Carregando registro…</p>
+                            {:else if erroRegistro}
+                                <div class="sys-alert sys-alert-error" role="alert">{erroRegistro}</div>
+                            {:else if registro}
+                                <div class="gs-acoes gs-acoes-impressao">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarRegistroCsv}>
+                                        Exportar CSV
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                        Imprimir/PDF
+                                    </button>
+                                </div>
+
+                                <dl class="gs-informe-dados">
+                                    <div>
+                                        <dt>Código</dt>
+                                        <dd>{registro.enquete.code}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Tipo</dt>
+                                        <dd>{registro.tipo || SEM_DATA}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Criada em</dt>
+                                        <dd>{data(registro.enquete.timecreated)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Criada por</dt>
+                                        <dd>{registro.enquete.criadopor || SEM_DATA}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Situação</dt>
+                                        <dd>{registro.enquete.arquivada ? 'Arquivada' : 'Em andamento'}</dd>
+                                    </div>
+                                </dl>
+
+                                {#if registro.enquete.description}
+                                    <section class="gs-bloco">
+                                        <h4>Descrição</h4>
+                                        <p class="gs-informe-descricao">{registro.enquete.description}</p>
+                                    </section>
+                                {/if}
+
+                                {#if registro.enquete.modalidade === 'publicacao'}
+                                    <section class="gs-bloco">
+                                        <h4>Texto da publicação</h4>
+                                        <p class="gs-publicacao-texto">{registro.texto || SEM_DATA}</p>
+                                    </section>
+
+                                    {#if registro.campos.length}
+                                        <section class="gs-bloco">
+                                            <h4>Campos do modelo</h4>
+                                            <dl class="gs-informe-dados">
+                                                {#each registro.campos as campo (campo.indice)}
+                                                    <div>
+                                                        <dt>{campo.rotulo}</dt>
+                                                        <dd>{campo.valor || SEM_DATA}</dd>
+                                                    </div>
+                                                {/each}
+                                            </dl>
+                                        </section>
+                                    {/if}
+
+                                    {#if (registro.checklist ?? []).length > 0}
+                                        <section class="gs-bloco">
+                                            <h4>Check-list</h4>
+                                            <ChecklistInforme {config} enqueteid={registro.enquete.id}
+                                                itens={registro.checklist ?? []} />
+                                        </section>
+                                    {/if}
+                                {:else if registro.lista}
+                                    <section class="gs-bloco">
+                                        <h4>Dados da lista</h4>
                                         <dl class="gs-informe-dados">
                                             <div>
-                                                <dt>Nome</dt>
-                                                <dd>{cursoDetalhe.perfil.name}</dd>
+                                                <dt>Projeto pedagógico</dt>
+                                                <dd>{registro.lista.lista?.projetonome || SEM_DATA}</dd>
                                             </div>
                                             <div>
-                                                <dt>Código</dt>
-                                                <dd>{cursoDetalhe.perfil.code}</dd>
+                                                <dt>Curso</dt>
+                                                <dd>{registro.lista.lista?.cursonome || SEM_DATA}</dd>
                                             </div>
                                             <div>
-                                                <dt>Descrição</dt>
-                                                <dd>{cursoDetalhe.perfil.description || SEM_DATA}</dd>
+                                                <dt>Tempo limite</dt>
+                                                <dd>{registro.lista.lista?.tempo_limite ?? 0} minuto(s)</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Observações</dt>
+                                                <dd>{registro.lista.lista?.observacoes || SEM_DATA}</dd>
                                             </div>
                                         </dl>
-                                    {:else}
-                                        <p class="sys-vazio">Nenhum perfil de egresso vinculado.</p>
-                                    {/if}
-                                </section>
+                                    </section>
 
-                                <section class="gs-bloco">
-                                    <h4>Turmas</h4>
-                                    {#if cursoDetalhe.turmas.length}
-                                        <div class="gs-curso-vinculos">
-                                            {#each cursoDetalhe.turmas as turma (turma)}
-                                                <span class="sys-badge sys-badge-info">{turma}</span>
-                                            {/each}
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma turma no vínculo.</p>
-                                    {/if}
-                                </section>
+                                    <section class="gs-bloco">
+                                        <h4>Presença</h4>
+                                        <dl class="gs-estatisticas">
+                                            <div>
+                                                <dt>Estudantes</dt>
+                                                <dd>{statsPresenca.total}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Presentes</dt>
+                                                <dd>{statsPresenca.presentes}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Ausentes</dt>
+                                                <dd>{statsPresenca.ausentes}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Ausências com motivo</dt>
+                                                <dd>{statsPresenca.comMotivo}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Eventos</dt>
+                                                <dd>{registro.lista.eventos.length}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Taxa de presença</dt>
+                                                <dd>{statsPresenca.taxa}%</dd>
+                                            </div>
+                                        </dl>
+                                        {#if fatiasPresenca.length}
+                                            <PieChart
+                                                fatias={fatiasPresenca}
+                                                centroTitulo={`${statsPresenca.taxa}%`}
+                                                centroSubtitulo="presença"
+                                                ariaLabel="Distribuição de presença"
+                                                onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
+                                            />
+                                        {/if}
+                                    </section>
 
-                                <section class="gs-bloco">
-                                    <h4>Especialidades</h4>
-                                    {#if cursoDetalhe.especialidades.length}
-                                        <div class="gs-curso-vinculos">
-                                            {#each cursoDetalhe.especialidades as especialidade (especialidade)}
-                                                <span class="sys-badge sys-badge-ghost">{especialidade}</span>
-                                            {/each}
-                                        </div>
-                                    {:else}
-                                        <p class="sys-muted">Nenhuma especialidade no vínculo.</p>
-                                    {/if}
-                                </section>
-                            {:else}
-                                <section class="gs-bloco">
-                                    <h4>Mapa curricular</h4>
-                                    <p class="sys-muted">
-                                        Cada unidade curricular do currículo e as unidades que precisam ser
-                                        cumpridas antes dela.
-                                    </p>
-                                    {#if !cursoDetalhe.vinculosuc.length}
-                                        <p class="sys-vazio">Nenhuma unidade curricular no currículo.</p>
-                                    {:else}
-                                        <ul class="gs-mapa">
-                                            {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
+                                    <section class="gs-bloco">
+                                        <h4>Eventos</h4>
+                                        {#if registro.lista.eventos.length}
+                                            <ul class="gs-lista-eventos">
+                                                {#each registro.lista.eventos as evento (evento.id)}
+                                                    <li>
+                                                        <strong>{evento.nome}</strong>
+                                                        <span class="gs-relatorio-meta">
+                                                            {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                                                        </span>
+                                                    </li>
+                                                {/each}
+                                            </ul>
+                                        {:else}
+                                            <p class="sys-muted">Nenhum evento registrado.</p>
+                                        {/if}
+                                    </section>
+
+                                    <section class="gs-bloco">
+                                        <h4>Estudantes</h4>
+                                        {#if registro.lista.alunos.length}
+                                            <div class="gs-acoes gs-acoes-impressao">
+                                                <div class="gs-filtros-presenca" role="group"
+                                                    aria-label="Filtrar estudantes por presença">
+                                                    <button type="button" class={classeFiltroPresenca('todos')}
+                                                        aria-pressed={filtroPresenca === 'todos'}
+                                                        onclick={() => (filtroPresenca = 'todos')}>Todos</button>
+                                                    <button type="button" class={classeFiltroPresenca('presente')}
+                                                        aria-pressed={filtroPresenca === 'presente'}
+                                                        onclick={() => (filtroPresenca = 'presente')}>Presentes</button>
+                                                    <button type="button" class={classeFiltroPresenca('ausente')}
+                                                        aria-pressed={filtroPresenca === 'ausente'}
+                                                        onclick={() => (filtroPresenca = 'ausente')}>Ausentes</button>
+                                                    <button type="button" class={classeFiltroPresenca('motivo')}
+                                                        aria-pressed={filtroPresenca === 'motivo'}
+                                                        onclick={() => (filtroPresenca = 'motivo')}>Com motivo</button>
+                                                </div>
+                                                <input type="search" class="sys-input sys-input-sm"
+                                                    placeholder="Buscar estudante ou e-mail"
+                                                    aria-label="Buscar estudante ou e-mail" bind:value={buscaAluno} />
+                                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                                    onclick={exportarEstudantesCsv}>
+                                                    Exportar CSV ({alunosFiltrados.length})
+                                                </button>
+                                            </div>
+                                            {#if alunosFiltrados.length}
+                                                <div class="gs-relatorio-tabela">
+                                                    <table class="sys-table">
+                                                        <thead>
+                                                            <tr>
+                                                                <th scope="col">Estudante</th>
+                                                                <th scope="col">E-mail</th>
+                                                                <th scope="col">Presença</th>
+                                                                <th scope="col">Motivo</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {#each alunosFiltrados as aluno (aluno.userid)}
+                                                                <tr>
+                                                                    <td>{aluno.nome}</td>
+                                                                    <td>{aluno.email || SEM_DATA}</td>
+                                                                    <td>
+                                                                        <span class={aluno.presenca === 'P'
+                                                                            ? 'sys-badge sys-badge-success'
+                                                                            : 'sys-badge sys-badge-warning'}>
+                                                                            {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                                                        </span>
+                                                                    </td>
+                                                                    <td>{aluno.motivo || SEM_DATA}</td>
+                                                                </tr>
+                                                            {/each}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            {:else}
+                                                <p class="sys-muted">Nenhum estudante com o filtro selecionado.</p>
+                                            {/if}
+                                        {:else}
+                                            <p class="sys-muted">Nenhum estudante registrado.</p>
+                                        {/if}
+                                    </section>
+                                {/if}
+
+                                <MapaFluxo id="gs-relatorio-registro-mapa" passos={passosRegistro}
+                                    rotuloAria="Etapas do fluxo do registro"
+                                    descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
+                                    vazio="O registro ainda não foi encaminhado." />
+
+                                {#if metricasRegistro && registro.etapas.length}
+                                    <section class="gs-bloco">
+                                        <h4>Métricas do fluxo</h4>
+                                        <dl class="gs-estatisticas">
+                                            <div>
+                                                <dt>{registro.enquete.arquivada
+                                                    ? 'Tempo até o arquivamento'
+                                                    : 'Tempo em andamento'}</dt>
+                                                <dd>{rotuloDias(metricasRegistro.totaldias)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Tempo médio por etapa</dt>
+                                                <dd>{metricasRegistro.mediaEtapa === null
+                                                    ? SEM_DATA
+                                                    : rotuloDias(metricasRegistro.mediaEtapa)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Etapas concluídas</dt>
+                                                <dd>
+                                                    {registro.etapas.filter((etapa) => etapa.timeconcluida > 0).length}
+                                                    de {registro.etapas.length}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt>Tempo na etapa atual</dt>
+                                                <dd>{metricasRegistro.diasEtapaAtual === null
+                                                    ? SEM_DATA
+                                                    : rotuloDias(metricasRegistro.diasEtapaAtual)}</dd>
+                                            </div>
+                                        </dl>
+                                        <ul class="gs-barras">
+                                            {#each metricasRegistro.linhas as linha (linha.ordem)}
                                                 <li>
-                                                    <span class="gs-mapa-no">
-                                                        <strong>{unidade.unidadecurricularnome}</strong>
-                                                        <span class="sys-muted">
-                                                            {unidade.periodonome || 'Sem período'}
-                                                            · {unidade.cargahoraria} h
+                                                    <span class="gs-barra-rotulo">{linha.rotulo}</span>
+                                                    <span class="gs-barra-trilho" aria-hidden="true">
+                                                        <span class="gs-barra-preenchida"
+                                                            style:width={`${Math.round((linha.dias / metricasRegistro.maiorDia) * 100)}%`}>
                                                         </span>
                                                     </span>
-                                                    <span class="gs-mapa-seta" aria-hidden="true">→</span>
-                                                    <span class="gs-mapa-prerequisitos">
-                                                        {#if unidade.prerequisitos.length}
-                                                            {#each unidade.prerequisitos as prerequisito (prerequisito)}
-                                                                <span class="sys-badge sys-badge-ghost">{prerequisito}</span>
-                                                            {/each}
-                                                        {:else}
-                                                            <span class="sys-muted">Sem pré-requisito</span>
+                                                    <span class="gs-barra-total">
+                                                        {rotuloDias(linha.dias)}
+                                                        {#if !linha.concluida}
+                                                            <span class="sys-muted">em curso</span>
                                                         {/if}
                                                     </span>
                                                 </li>
                                             {/each}
                                         </ul>
-                                    {/if}
-                                </section>
-                            {/if}
-                        {/if}
-                    </section>
-                {:else if registroAbertoId !== null}
-                    <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
-                        {#if carregandoRegistro}
-                            <p class="sys-muted" role="status" aria-busy="true">Carregando registro…</p>
-                        {:else if erroRegistro}
-                            <div class="sys-alert sys-alert-error" role="alert">{erroRegistro}</div>
-                        {:else if registro}
-                            <div class="gs-acoes gs-acoes-impressao">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarRegistroCsv}>
-                                    Exportar CSV
-                                </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
-                                    Imprimir/PDF
-                                </button>
-                            </div>
-
-                            <dl class="gs-informe-dados">
-                                <div>
-                                    <dt>Código</dt>
-                                    <dd>{registro.enquete.code}</dd>
-                                </div>
-                                <div>
-                                    <dt>Tipo</dt>
-                                    <dd>{registro.tipo || SEM_DATA}</dd>
-                                </div>
-                                <div>
-                                    <dt>Criada em</dt>
-                                    <dd>{data(registro.enquete.timecreated)}</dd>
-                                </div>
-                                <div>
-                                    <dt>Criada por</dt>
-                                    <dd>{registro.enquete.criadopor || SEM_DATA}</dd>
-                                </div>
-                                <div>
-                                    <dt>Situação</dt>
-                                    <dd>{registro.enquete.arquivada ? 'Arquivada' : 'Em andamento'}</dd>
-                                </div>
-                            </dl>
-
-                            {#if registro.enquete.description}
-                                <section class="gs-bloco">
-                                    <h4>Descrição</h4>
-                                    <p class="gs-informe-descricao">{registro.enquete.description}</p>
-                                </section>
-                            {/if}
-
-                            {#if registro.enquete.modalidade === 'publicacao'}
-                                <section class="gs-bloco">
-                                    <h4>Texto da publicação</h4>
-                                    <p class="gs-publicacao-texto">{registro.texto || SEM_DATA}</p>
-                                </section>
-
-                                {#if registro.campos.length}
-                                    <section class="gs-bloco">
-                                        <h4>Campos do modelo</h4>
-                                        <dl class="gs-informe-dados">
-                                            {#each registro.campos as campo (campo.indice)}
-                                                <div>
-                                                    <dt>{campo.rotulo}</dt>
-                                                    <dd>{campo.valor || SEM_DATA}</dd>
-                                                </div>
-                                            {/each}
-                                        </dl>
                                     </section>
                                 {/if}
-                            {:else if registro.lista}
-                                <section class="gs-bloco">
-                                    <h4>Dados da lista</h4>
-                                    <dl class="gs-informe-dados">
-                                        <div>
-                                            <dt>Projeto pedagógico</dt>
-                                            <dd>{registro.lista.lista?.projetonome || SEM_DATA}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Curso</dt>
-                                            <dd>{registro.lista.lista?.cursonome || SEM_DATA}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Tempo limite</dt>
-                                            <dd>{registro.lista.lista?.tempo_limite ?? 0} minuto(s)</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Observações</dt>
-                                            <dd>{registro.lista.lista?.observacoes || SEM_DATA}</dd>
-                                        </div>
-                                    </dl>
-                                </section>
 
                                 <section class="gs-bloco">
-                                    <h4>Presença</h4>
-                                    <dl class="gs-estatisticas">
-                                        <div>
-                                            <dt>Estudantes</dt>
-                                            <dd>{statsPresenca.total}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Presentes</dt>
-                                            <dd>{statsPresenca.presentes}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Ausentes</dt>
-                                            <dd>{statsPresenca.ausentes}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Ausências com motivo</dt>
-                                            <dd>{statsPresenca.comMotivo}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Eventos</dt>
-                                            <dd>{registro.lista.eventos.length}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Taxa de presença</dt>
-                                            <dd>{statsPresenca.taxa}%</dd>
-                                        </div>
-                                    </dl>
-                                    {#if fatiasPresenca.length}
-                                        <div class="gs-donut-area">
-                                            <div class="gs-donut" style:background={gradiente(fatiasPresenca)}>
-                                                <span class="gs-donut-centro">
-                                                    <strong>{statsPresenca.taxa}%</strong>
-                                                    <span class="sys-muted">presença</span>
-                                                </span>
-                                            </div>
-                                            <ul class="gs-legenda">
-                                                {#each fatiasPresenca as fatia (fatia.rotulo)}
-                                                    <li>
-                                                        <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                            aria-hidden="true"></span>
-                                                        <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                        <span class="gs-legenda-total">{fatia.total}</span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        </div>
+                                    <h4>Pareceres</h4>
+                                    {#if registro.pareceres.length}
+                                        {#each registro.pareceres as parecer, indice (indice)}
+                                            <article class="gs-parecer">
+                                                <p class="gs-parecer-texto">{parecer.parecer}</p>
+                                                <p class="gs-relatorio-meta">
+                                                    <span>{parecer.usuario}</span>
+                                                    <span>{data(parecer.timemodified)}</span>
+                                                </p>
+                                            </article>
+                                        {/each}
+                                    {:else}
+                                        <p class="sys-muted">Nenhum parecer registrado.</p>
                                     {/if}
                                 </section>
 
                                 <section class="gs-bloco">
-                                    <h4>Eventos</h4>
-                                    {#if registro.lista.eventos.length}
-                                        <ul class="gs-lista-eventos">
-                                            {#each registro.lista.eventos as evento (evento.id)}
+                                    <h4>Trilha de auditoria</h4>
+                                    {#if carregandoAuditoria}
+                                        <p class="sys-muted">Carregando histórico…</p>
+                                    {:else if !auditoria.length}
+                                        <p class="sys-muted">Nenhum registro de auditoria para este item.</p>
+                                    {:else}
+                                        <ul class="gs-auditoria-lista">
+                                            {#each auditoria as item (item.id)}
                                                 <li>
-                                                    <strong>{evento.nome}</strong>
+                                                    <span class="gs-auditoria-descricao">{item.description}</span>
                                                     <span class="gs-relatorio-meta">
-                                                        {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                                                        <span>{item.usuario}</span>
+                                                        <span>{data(item.timecreated)}</span>
+                                                    </span>
+                                                    <code title={item.hash}>{item.hash.slice(0, 12)}…</code>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                        <p class="sys-muted">
+                                            Cada registro é encadeado ao anterior por SHA-256.
+                                        </p>
+                                    {/if}
+                                </section>
+                            {/if}
+                        </section>
+                    {:else if informeAbertoId !== null}
+                        <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
+                            {#if carregandoInforme}
+                                <p class="sys-muted" role="status" aria-busy="true">Carregando informe…</p>
+                            {:else if erroInforme}
+                                <div class="sys-alert sys-alert-error" role="alert">{erroInforme}</div>
+                            {:else if relatorioInforme}
+                                <div class="gs-acoes gs-acoes-impressao">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarInformeCsv}>
+                                        Exportar CSV
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                        Imprimir/PDF
+                                    </button>
+                                </div>
+
+                                <dl class="gs-informe-dados">
+                                    <div>
+                                        <dt>Código</dt>
+                                        <dd>{relatorioInforme.code}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Tipo</dt>
+                                        <dd>{relatorioInforme.tipo || SEM_DATA}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Recebido em</dt>
+                                        <dd>{data(relatorioInforme.timecreated)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Situação</dt>
+                                        <dd>{relatorioInforme.arquivado ? 'Arquivado' : 'Em andamento'}</dd>
+                                    </div>
+                                </dl>
+
+                                <section class="gs-bloco">
+                                    <h4>Conteúdo do informe</h4>
+                                    {#if relatorioInforme.modelotextonome}
+                                        <p class="gs-relatorio-meta">Modelo de informe: {relatorioInforme.modelotextonome}</p>
+                                    {/if}
+                                    {#if (relatorioInforme.campos ?? []).length > 0}
+                                        <dl class="gs-relatorio-respostas">
+                                            {#each relatorioInforme.campos ?? [] as campo (campo.nome)}
+                                                <dt>{campo.nome}</dt>
+                                                <dd class="gs-campo-valor">{campo.valor || SEM_DATA}</dd>
+                                            {/each}
+                                        </dl>
+                                    {:else}
+                                        <p class="gs-informe-descricao">{relatorioInforme.description || SEM_DATA}</p>
+                                    {/if}
+                                    {#if relatorioInforme.arquivo}
+                                        <p>
+                                            <a class="sys-btn sys-btn-outline sys-btn-sm" href={relatorioInforme.arquivo.url}>
+                                                Abrir anexo ({relatorioInforme.arquivo.nome})
+                                            </a>
+                                        </p>
+                                    {:else}
+                                        <p class="sys-muted">Informe sem anexo.</p>
+                                    {/if}
+                                </section>
+
+                                <section class="gs-bloco">
+                                    <h4>Check-list</h4>
+                                    <p class="gs-relatorio-meta">Modelo: {relatorioInforme.modelonome || SEM_DATA}</p>
+                                    <!-- Somente leitura: quem marca é o responsável pela etapa atual (§15). -->
+                                    <ChecklistInforme {config} enqueteid={relatorioInforme.id}
+                                        itens={relatorioInforme.checklist ?? []} />
+                                </section>
+
+                                <MapaFluxo id="gs-relatorio-informe-mapa" passos={passosInforme}
+                                    rotuloAria="Etapas do fluxo do informe"
+                                    descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
+                                    vazio="O informe ainda não foi encaminhado." />
+
+                                {#if metricasInforme}
+                                    <section class="gs-bloco">
+                                        <h4>Métricas do fluxo</h4>
+                                        <dl class="gs-estatisticas">
+                                            <div>
+                                                <dt>{relatorioInforme.arquivado
+                                                    ? 'Tempo até o arquivamento'
+                                                    : 'Tempo em andamento'}</dt>
+                                                <dd>{rotuloDias(metricasInforme.totaldias)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Tempo médio por etapa</dt>
+                                                <dd>{metricasInforme.mediaEtapa === null
+                                                    ? SEM_DATA
+                                                    : rotuloDias(metricasInforme.mediaEtapa)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Etapa mais demorada</dt>
+                                                <dd class="gs-metrica-texto">
+                                                    {#if metricasInforme.maisDemorada}
+                                                        {metricasInforme.maisDemorada.rotulo}
+                                                        · {rotuloDias(metricasInforme.maisDemorada.dias)}
+                                                    {:else}
+                                                        {SEM_DATA}
+                                                    {/if}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt>Progresso</dt>
+                                                <dd>{metricasInforme.progresso}%</dd>
+                                            </div>
+                                        </dl>
+                                        <ul class="gs-barras">
+                                            {#each metricasInforme.linhas as linha (linha.ordem)}
+                                                <li>
+                                                    <span class="gs-barra-rotulo">{linha.rotulo}</span>
+                                                    <span class="gs-barra-trilho" aria-hidden="true">
+                                                        <span class="gs-barra-preenchida"
+                                                            style:width={`${Math.round((linha.dias / metricasInforme.maiorDia) * 100)}%`}>
+                                                        </span>
+                                                    </span>
+                                                    <span class="gs-barra-total">
+                                                        {rotuloDias(linha.dias)}
+                                                        {#if !linha.concluida}
+                                                            <span class="sys-muted">em curso</span>
+                                                        {/if}
                                                     </span>
                                                 </li>
                                             {/each}
                                         </ul>
+                                    </section>
+                                {/if}
+
+                                <section class="gs-bloco">
+                                    <h4>Pareceres</h4>
+                                    {#if relatorioInforme.pareceres.length}
+                                        {#each relatorioInforme.pareceres as parecer, indice (indice)}
+                                            <article class="gs-parecer">
+                                                <p class="gs-parecer-texto">{parecer.parecer}</p>
+                                                <p class="gs-relatorio-meta">
+                                                    <span>{parecer.usuario}</span>
+                                                    <span>{data(parecer.timemodified)}</span>
+                                                </p>
+                                            </article>
+                                        {/each}
                                     {:else}
-                                        <p class="sys-muted">Nenhum evento registrado.</p>
+                                        <p class="sys-muted">Nenhum parecer registrado.</p>
                                     {/if}
                                 </section>
 
                                 <section class="gs-bloco">
-                                    <h4>Estudantes</h4>
-                                    {#if registro.lista.alunos.length}
-                                        <div class="gs-acoes gs-acoes-impressao">
-                                            <div class="gs-filtros-presenca" role="group"
-                                                aria-label="Filtrar estudantes por presença">
-                                                <button type="button" class={classeFiltroPresenca('todos')}
-                                                    aria-pressed={filtroPresenca === 'todos'}
-                                                    onclick={() => (filtroPresenca = 'todos')}>Todos</button>
-                                                <button type="button" class={classeFiltroPresenca('presente')}
-                                                    aria-pressed={filtroPresenca === 'presente'}
-                                                    onclick={() => (filtroPresenca = 'presente')}>Presentes</button>
-                                                <button type="button" class={classeFiltroPresenca('ausente')}
-                                                    aria-pressed={filtroPresenca === 'ausente'}
-                                                    onclick={() => (filtroPresenca = 'ausente')}>Ausentes</button>
-                                                <button type="button" class={classeFiltroPresenca('motivo')}
-                                                    aria-pressed={filtroPresenca === 'motivo'}
-                                                    onclick={() => (filtroPresenca = 'motivo')}>Com motivo</button>
-                                            </div>
-                                            <input type="search" class="sys-input sys-input-sm"
-                                                placeholder="Buscar estudante ou e-mail"
-                                                aria-label="Buscar estudante ou e-mail" bind:value={buscaAluno} />
-                                            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
-                                                onclick={exportarEstudantesCsv}>
-                                                Exportar CSV ({alunosFiltrados.length})
-                                            </button>
-                                        </div>
-                                        {#if alunosFiltrados.length}
-                                            <div class="gs-relatorio-tabela">
-                                                <table class="sys-table">
-                                                    <thead>
-                                                        <tr>
-                                                            <th scope="col">Estudante</th>
-                                                            <th scope="col">E-mail</th>
-                                                            <th scope="col">Presença</th>
-                                                            <th scope="col">Motivo</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        {#each alunosFiltrados as aluno (aluno.userid)}
-                                                            <tr>
-                                                                <td>{aluno.nome}</td>
-                                                                <td>{aluno.email || SEM_DATA}</td>
-                                                                <td>
-                                                                    <span class={aluno.presenca === 'P'
-                                                                        ? 'sys-badge sys-badge-success'
-                                                                        : 'sys-badge sys-badge-warning'}>
-                                                                        {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                                                    </span>
-                                                                </td>
-                                                                <td>{aluno.motivo || SEM_DATA}</td>
-                                                            </tr>
-                                                        {/each}
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        {:else}
-                                            <p class="sys-muted">Nenhum estudante com o filtro selecionado.</p>
-                                        {/if}
+                                    <h4>Trilha de auditoria</h4>
+                                    {#if carregandoAuditoria}
+                                        <p class="sys-muted">Carregando histórico…</p>
+                                    {:else if !auditoria.length}
+                                        <p class="sys-muted">Nenhum registro de auditoria para este informe.</p>
                                     {:else}
-                                        <p class="sys-muted">Nenhum estudante registrado.</p>
-                                    {/if}
-                                </section>
-                            {/if}
-
-                            <MapaFluxo id="gs-relatorio-registro-mapa" passos={passosRegistro}
-                                rotuloAria="Etapas do fluxo do registro"
-                                descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
-                                vazio="O registro ainda não foi encaminhado." />
-
-                            {#if metricasRegistro && registro.etapas.length}
-                                <section class="gs-bloco">
-                                    <h4>Métricas do fluxo</h4>
-                                    <dl class="gs-estatisticas">
-                                        <div>
-                                            <dt>{registro.enquete.arquivada
-                                                ? 'Tempo até o arquivamento'
-                                                : 'Tempo em andamento'}</dt>
-                                            <dd>{rotuloDias(metricasRegistro.totaldias)}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Tempo médio por etapa</dt>
-                                            <dd>{metricasRegistro.mediaEtapa === null
-                                                ? SEM_DATA
-                                                : rotuloDias(metricasRegistro.mediaEtapa)}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Etapas concluídas</dt>
-                                            <dd>
-                                                {registro.etapas.filter((etapa) => etapa.timeconcluida > 0).length}
-                                                de {registro.etapas.length}
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt>Tempo na etapa atual</dt>
-                                            <dd>{metricasRegistro.diasEtapaAtual === null
-                                                ? SEM_DATA
-                                                : rotuloDias(metricasRegistro.diasEtapaAtual)}</dd>
-                                        </div>
-                                    </dl>
-                                    <ul class="gs-barras">
-                                        {#each metricasRegistro.linhas as linha (linha.ordem)}
-                                            <li>
-                                                <span class="gs-barra-rotulo">{linha.rotulo}</span>
-                                                <span class="gs-barra-trilho" aria-hidden="true">
-                                                    <span class="gs-barra-preenchida"
-                                                        style:width={`${Math.round((linha.dias / metricasRegistro.maiorDia) * 100)}%`}>
+                                        <ul class="gs-auditoria-lista">
+                                            {#each auditoria as registro (registro.id)}
+                                                <li>
+                                                    <span class="gs-auditoria-descricao">{registro.description}</span>
+                                                    <span class="gs-relatorio-meta">
+                                                        <span>{registro.usuario}</span>
+                                                        <span>{data(registro.timecreated)}</span>
                                                     </span>
-                                                </span>
-                                                <span class="gs-barra-total">
-                                                    {rotuloDias(linha.dias)}
-                                                    {#if !linha.concluida}
-                                                        <span class="sys-muted">em curso</span>
-                                                    {/if}
-                                                </span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                </section>
-                            {/if}
-
-                            <section class="gs-bloco">
-                                <h4>Pareceres</h4>
-                                {#if registro.pareceres.length}
-                                    {#each registro.pareceres as parecer, indice (indice)}
-                                        <article class="gs-parecer">
-                                            <p class="gs-parecer-texto">{parecer.parecer}</p>
-                                            <p class="gs-relatorio-meta">
-                                                <span>{parecer.usuario}</span>
-                                                <span>{data(parecer.timemodified)}</span>
-                                            </p>
-                                        </article>
-                                    {/each}
-                                {:else}
-                                    <p class="sys-muted">Nenhum parecer registrado.</p>
-                                {/if}
-                            </section>
-
-                            <section class="gs-bloco">
-                                <h4>Trilha de auditoria</h4>
-                                {#if carregandoAuditoria}
-                                    <p class="sys-muted">Carregando histórico…</p>
-                                {:else if !auditoria.length}
-                                    <p class="sys-muted">Nenhum registro de auditoria para este item.</p>
-                                {:else}
-                                    <ul class="gs-auditoria-lista">
-                                        {#each auditoria as item (item.id)}
-                                            <li>
-                                                <span class="gs-auditoria-descricao">{item.description}</span>
-                                                <span class="gs-relatorio-meta">
-                                                    <span>{item.usuario}</span>
-                                                    <span>{data(item.timecreated)}</span>
-                                                </span>
-                                                <code title={item.hash}>{item.hash.slice(0, 12)}…</code>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                    <p class="sys-muted">
-                                        Cada registro é encadeado ao anterior por SHA-256.
-                                    </p>
-                                {/if}
-                            </section>
-                        {/if}
-                    </section>
-                {:else if informeAbertoId !== null}
-                    <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
-                        {#if carregandoInforme}
-                            <p class="sys-muted" role="status" aria-busy="true">Carregando informe…</p>
-                        {:else if erroInforme}
-                            <div class="sys-alert sys-alert-error" role="alert">{erroInforme}</div>
-                        {:else if relatorioInforme}
-                            <div class="gs-acoes gs-acoes-impressao">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarInformeCsv}>
-                                    Exportar CSV
-                                </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
-                                    Imprimir/PDF
-                                </button>
-                            </div>
-
-                            <dl class="gs-informe-dados">
-                                <div>
-                                    <dt>Código</dt>
-                                    <dd>{relatorioInforme.code}</dd>
-                                </div>
-                                <div>
-                                    <dt>Tipo</dt>
-                                    <dd>{relatorioInforme.tipo || SEM_DATA}</dd>
-                                </div>
-                                <div>
-                                    <dt>Recebido em</dt>
-                                    <dd>{data(relatorioInforme.timecreated)}</dd>
-                                </div>
-                                <div>
-                                    <dt>Situação</dt>
-                                    <dd>{relatorioInforme.arquivado ? 'Arquivado' : 'Em andamento'}</dd>
-                                </div>
-                            </dl>
-
-                            <section class="gs-bloco">
-                                <h4>Descrição</h4>
-                                <p class="gs-informe-descricao">{relatorioInforme.description || SEM_DATA}</p>
-                                {#if relatorioInforme.arquivo}
-                                    <p>
-                                        <a class="sys-btn sys-btn-outline sys-btn-sm" href={relatorioInforme.arquivo.url}>
-                                            Abrir anexo ({relatorioInforme.arquivo.nome})
-                                        </a>
-                                    </p>
-                                {:else}
-                                    <p class="sys-muted">Informe sem anexo.</p>
-                                {/if}
-                            </section>
-
-                            <MapaFluxo id="gs-relatorio-informe-mapa" passos={passosInforme}
-                                rotuloAria="Etapas do fluxo do informe"
-                                descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
-                                vazio="O informe ainda não foi encaminhado." />
-
-                            {#if metricasInforme}
-                                <section class="gs-bloco">
-                                    <h4>Métricas do fluxo</h4>
-                                    <dl class="gs-estatisticas">
-                                        <div>
-                                            <dt>{relatorioInforme.arquivado
-                                                ? 'Tempo até o arquivamento'
-                                                : 'Tempo em andamento'}</dt>
-                                            <dd>{rotuloDias(metricasInforme.totaldias)}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Tempo médio por etapa</dt>
-                                            <dd>{metricasInforme.mediaEtapa === null
-                                                ? SEM_DATA
-                                                : rotuloDias(metricasInforme.mediaEtapa)}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Etapa mais demorada</dt>
-                                            <dd class="gs-metrica-texto">
-                                                {#if metricasInforme.maisDemorada}
-                                                    {metricasInforme.maisDemorada.rotulo}
-                                                    · {rotuloDias(metricasInforme.maisDemorada.dias)}
-                                                {:else}
-                                                    {SEM_DATA}
-                                                {/if}
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt>Progresso</dt>
-                                            <dd>{metricasInforme.progresso}%</dd>
-                                        </div>
-                                    </dl>
-                                    <ul class="gs-barras">
-                                        {#each metricasInforme.linhas as linha (linha.ordem)}
-                                            <li>
-                                                <span class="gs-barra-rotulo">{linha.rotulo}</span>
-                                                <span class="gs-barra-trilho" aria-hidden="true">
-                                                    <span class="gs-barra-preenchida"
-                                                        style:width={`${Math.round((linha.dias / metricasInforme.maiorDia) * 100)}%`}>
-                                                    </span>
-                                                </span>
-                                                <span class="gs-barra-total">
-                                                    {rotuloDias(linha.dias)}
-                                                    {#if !linha.concluida}
-                                                        <span class="sys-muted">em curso</span>
-                                                    {/if}
-                                                </span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                </section>
-                            {/if}
-
-                            <section class="gs-bloco">
-                                <h4>Pareceres</h4>
-                                {#if relatorioInforme.pareceres.length}
-                                    {#each relatorioInforme.pareceres as parecer, indice (indice)}
-                                        <article class="gs-parecer">
-                                            <p class="gs-parecer-texto">{parecer.parecer}</p>
-                                            <p class="gs-relatorio-meta">
-                                                <span>{parecer.usuario}</span>
-                                                <span>{data(parecer.timemodified)}</span>
-                                            </p>
-                                        </article>
-                                    {/each}
-                                {:else}
-                                    <p class="sys-muted">Nenhum parecer registrado.</p>
-                                {/if}
-                            </section>
-
-                            <section class="gs-bloco">
-                                <h4>Trilha de auditoria</h4>
-                                {#if carregandoAuditoria}
-                                    <p class="sys-muted">Carregando histórico…</p>
-                                {:else if !auditoria.length}
-                                    <p class="sys-muted">Nenhum registro de auditoria para este informe.</p>
-                                {:else}
-                                    <ul class="gs-auditoria-lista">
-                                        {#each auditoria as registro (registro.id)}
-                                            <li>
-                                                <span class="gs-auditoria-descricao">{registro.description}</span>
-                                                <span class="gs-relatorio-meta">
-                                                    <span>{registro.usuario}</span>
-                                                    <span>{data(registro.timecreated)}</span>
-                                                </span>
-                                                <code title={registro.hash}>{registro.hash.slice(0, 12)}…</code>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                    <p class="sys-muted">
-                                        Cada registro é encadeado ao anterior por SHA-256.
-                                    </p>
-                                {/if}
-                            </section>
-                        {/if}
-                    </section>
-                {:else}
-                    <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
-                        {#if carregandoRelatorio}
-                            <p class="sys-muted" role="status" aria-busy="true">Carregando resultados…</p>
-                        {:else if erroRelatorio}
-                            <div class="sys-alert sys-alert-error" role="alert">{erroRelatorio}</div>
-                        {:else if relatorio}
-                            <div class="gs-acoes gs-acoes-impressao">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarCsv}>
-                                    Exportar CSV
-                                </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
-                                    Imprimir/PDF
-                                </button>
-                            </div>
-
-                            <p class="sys-muted gs-detalhe-enquete">
-                                Criada em {data(relatorio.enquete.timecreated)}
-                                {#if relatorio.enquete.datainicio || relatorio.enquete.datafim}
-                                    · Janela {dataCurta(relatorio.enquete.datainicio)} a
-                                    {dataCurta(relatorio.enquete.datafim)}
-                                {/if}
-                                {#if relatorio.enquete.arquivadaem}
-                                    · Arquivada em {data(relatorio.enquete.arquivadaem)}
-                                {/if}
-                            </p>
-
-                            <section class="gs-kpis gs-kpis-enquete" aria-label="Indicadores da enquete">
-                                <article class="sys-card">
-                                    <div class="sys-card-body">
-                                        <p class="gs-kpi-rotulo">Encaminhados</p>
-                                        <p class="gs-kpi-valor">{relatorio.estatisticas.enviados}</p>
-                                        <p class="sys-muted gs-kpi-nota">Destinatários dos grupos</p>
-                                    </div>
-                                </article>
-                                <article class="sys-card">
-                                    <div class="sys-card-body">
-                                        <p class="gs-kpi-rotulo">Respondidos</p>
-                                        <p class="gs-kpi-valor">{relatorio.estatisticas.respondidos}</p>
-                                        <p class="sys-muted gs-kpi-nota">Respostas registradas</p>
-                                    </div>
-                                </article>
-                                <article class="sys-card">
-                                    <div class="sys-card-body">
-                                        <p class="gs-kpi-rotulo">Pendentes</p>
-                                        <p class="gs-kpi-valor">{relatorio.estatisticas.pendentes}</p>
-                                        <p class="sys-muted gs-kpi-nota">Ainda não responderam</p>
-                                    </div>
-                                </article>
-                                <article class="sys-card">
-                                    <div class="sys-card-body">
-                                        <p class="gs-kpi-rotulo">Taxa de resposta</p>
-                                        <p class="gs-kpi-valor {classeTaxa(relatorio.estatisticas.taxa)}">
-                                            {relatorio.estatisticas.taxa}%
+                                                    <code title={registro.hash}>{registro.hash.slice(0, 12)}…</code>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                        <p class="sys-muted">
+                                            Cada registro é encadeado ao anterior por SHA-256.
                                         </p>
-                                        <p class="sys-muted gs-kpi-nota">Respondidos ÷ encaminhados</p>
-                                    </div>
-                                </article>
-                            </section>
+                                    {/if}
+                                </section>
+                            {/if}
+                        </section>
+                    {:else}
+                        <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
+                            {#if carregandoRelatorio}
+                                <p class="sys-muted" role="status" aria-busy="true">Carregando resultados…</p>
+                            {:else if erroRelatorio}
+                                <div class="sys-alert sys-alert-error" role="alert">{erroRelatorio}</div>
+                            {:else if relatorio}
+                                <div class="gs-acoes gs-acoes-impressao">
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarCsv}>
+                                        Exportar CSV
+                                    </button>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                        Imprimir/PDF
+                                    </button>
+                                </div>
 
-                            <section class="gs-bloco">
-                                <h4>Pareceres</h4>
-                                {#if relatorio.pareceres.length}
-                                    {#each relatorio.pareceres as parecer, indice (indice)}
-                                        <article class="gs-parecer">
-                                            <p class="gs-parecer-texto">{parecer.parecer}</p>
-                                            <p class="gs-relatorio-meta">
-                                                <span>{parecer.usuario}</span>
-                                                <span>{data(parecer.timemodified)}</span>
+                                <p class="sys-muted gs-detalhe-enquete">
+                                    Criada em {data(relatorio.enquete.timecreated)}
+                                    {#if relatorio.enquete.datainicio || relatorio.enquete.datafim}
+                                        · Janela {dataCurta(relatorio.enquete.datainicio)} a
+                                        {dataCurta(relatorio.enquete.datafim)}
+                                    {/if}
+                                    {#if relatorio.enquete.arquivadaem}
+                                        · Arquivada em {data(relatorio.enquete.arquivadaem)}
+                                    {/if}
+                                </p>
+
+                                <section class="gs-kpis gs-kpis-enquete" aria-label="Indicadores da enquete">
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Encaminhados</p>
+                                            <p class="gs-kpi-valor">{relatorio.estatisticas.enviados}</p>
+                                            <p class="sys-muted gs-kpi-nota">Destinatários dos grupos</p>
+                                        </div>
+                                    </article>
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Respondidos</p>
+                                            <p class="gs-kpi-valor">{relatorio.estatisticas.respondidos}</p>
+                                            <p class="sys-muted gs-kpi-nota">Respostas registradas</p>
+                                        </div>
+                                    </article>
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Pendentes</p>
+                                            <p class="gs-kpi-valor">{relatorio.estatisticas.pendentes}</p>
+                                            <p class="sys-muted gs-kpi-nota">Ainda não responderam</p>
+                                        </div>
+                                    </article>
+                                    <article class="sys-card">
+                                        <div class="sys-card-body">
+                                            <p class="gs-kpi-rotulo">Taxa de resposta</p>
+                                            <p class="gs-kpi-valor {classeTaxa(relatorio.estatisticas.taxa)}">
+                                                {relatorio.estatisticas.taxa}%
                                             </p>
-                                        </article>
-                                    {/each}
-                                {:else}
-                                    <p class="sys-muted">Nenhum parecer registrado.</p>
-                                {/if}
+                                            <p class="sys-muted gs-kpi-nota">Respondidos ÷ encaminhados</p>
+                                        </div>
+                                    </article>
+                                </section>
 
-                                {#if enqueteSelecionada?.podeparecer}
-                                    <form class="gs-parecer-form" onsubmit={pedirParecer}>
-                                        <label class="gs-campo" for="gs-parecer-texto">
-                                            <span>Seu parecer</span>
-                                            <textarea id="gs-parecer-texto" class="sys-textarea" rows="4"
-                                                bind:value={textoParecer}
-                                                placeholder="Registre a análise da enquete."></textarea>
-                                        </label>
-                                        {#if erroParecer}
-                                            <div class="sys-alert sys-alert-error" role="alert">{erroParecer}</div>
-                                        {/if}
-                                        <button type="submit" class="sys-btn sys-btn-primary sys-btn-sm"
-                                            disabled={salvandoParecer || !textoParecer.trim()}>
-                                            {salvandoParecer ? 'Salvando…' : 'Salvar parecer'}
-                                        </button>
-                                    </form>
-                                {/if}
-                            </section>
+                                <section class="gs-bloco">
+                                    <h4>Pareceres</h4>
+                                    {#if relatorio.pareceres.length}
+                                        {#each relatorio.pareceres as parecer, indice (indice)}
+                                            <article class="gs-parecer">
+                                                <p class="gs-parecer-texto">{parecer.parecer}</p>
+                                                <p class="gs-relatorio-meta">
+                                                    <span>{parecer.usuario}</span>
+                                                    <span>{data(parecer.timemodified)}</span>
+                                                </p>
+                                            </article>
+                                        {/each}
+                                    {:else}
+                                        <p class="sys-muted">Nenhum parecer registrado.</p>
+                                    {/if}
 
-                            <section class="gs-bloco">
-                                <h4>Respostas por pergunta</h4>
-                                {#if !relatorio.perguntas.length}
-                                    <p class="sys-muted">Esta enquete ainda não tem respostas.</p>
-                                {:else}
-                                    {#each relatorio.perguntas as pergunta (pergunta.ordem)}
-                                        <article class="gs-pergunta">
-                                            <header>
-                                                <h5>{pergunta.ordem}. {pergunta.enunciado}</h5>
-                                                <span class="sys-badge sys-badge-ghost">
-                                                    {rotuloTipo(pergunta.tipo)}
-                                                </span>
-                                            </header>
-                                            <p class="sys-muted">
-                                                {pergunta.total}
-                                                {pergunta.total === 1 ? 'resposta' : 'respostas'}
-                                                {#if pergunta.media !== null}· média {pergunta.media}{/if}
-                                            </p>
+                                    {#if enqueteSelecionada?.podeparecer}
+                                        <form class="gs-parecer-form" onsubmit={pedirParecer}>
+                                            <label class="gs-campo" for="gs-parecer-texto">
+                                                <span>Seu parecer</span>
+                                                <textarea id="gs-parecer-texto" class="sys-textarea" rows="4"
+                                                    bind:value={textoParecer}
+                                                    placeholder="Registre a análise da enquete."></textarea>
+                                            </label>
+                                            {#if erroParecer}
+                                                <div class="sys-alert sys-alert-error" role="alert">{erroParecer}</div>
+                                            {/if}
+                                            <button type="submit" class="sys-btn sys-btn-primary sys-btn-sm"
+                                                disabled={salvandoParecer || !textoParecer.trim()}>
+                                                {salvandoParecer ? 'Salvando…' : 'Salvar parecer'}
+                                            </button>
+                                        </form>
+                                    {/if}
+                                </section>
 
-                                            {#if pergunta.tipo === 'curta' || pergunta.tipo === 'longa'}
-                                                {#if pergunta.textos.length}
-                                                    <ul class="gs-textos">
-                                                        {#each pergunta.textos as texto, indice (indice)}
-                                                            <li>
-                                                                <p>{texto.resposta}</p>
-                                                                <p class="gs-relatorio-meta">
-                                                                    {#if texto.respondente}
-                                                                        <span>{texto.respondente}</span>
-                                                                    {/if}
-                                                                    <span>{data(texto.timecreated)}</span>
-                                                                </p>
-                                                            </li>
-                                                        {/each}
-                                                    </ul>
-                                                {:else}
-                                                    <p class="sys-muted">Sem respostas para esta pergunta.</p>
-                                                {/if}
-                                            {:else if pergunta.tipo === 'alternativas5' || pergunta.tipo === 'likert5'}
-                                                {#if fatiasDaPergunta(pergunta).length}
-                                                    <div class="gs-donut-area gs-donut-pergunta">
-                                                        <div class="gs-donut"
-                                                            style:background={gradiente(fatiasDaPergunta(pergunta))}>
-                                                            <span class="gs-donut-centro">
-                                                                <strong>{pergunta.total}</strong>
-                                                                <span class="sys-muted">respostas</span>
-                                                            </span>
-                                                        </div>
-                                                        <ul class="gs-legenda">
-                                                            {#each fatiasDaPergunta(pergunta) as fatia (fatia.rotulo)}
+                                <section class="gs-bloco">
+                                    <h4>Respostas por pergunta</h4>
+                                    {#if !relatorio.perguntas.length}
+                                        <p class="sys-muted">Esta enquete ainda não tem respostas.</p>
+                                    {:else}
+                                        {#each relatorio.perguntas as pergunta (pergunta.ordem)}
+                                            <article class="gs-pergunta">
+                                                <header>
+                                                    <h5>{pergunta.ordem}. {pergunta.enunciado}</h5>
+                                                    <span class="sys-badge sys-badge-ghost">
+                                                        {rotuloTipo(pergunta.tipo)}
+                                                    </span>
+                                                </header>
+                                                <p class="sys-muted">
+                                                    {pergunta.total}
+                                                    {pergunta.total === 1 ? 'resposta' : 'respostas'}
+                                                    {#if pergunta.media !== null}· média {pergunta.media}{/if}
+                                                </p>
+
+                                                {#if pergunta.tipo === 'curta' || pergunta.tipo === 'longa'}
+                                                    {#if pergunta.textos.length}
+                                                        <ul class="gs-textos">
+                                                            {#each pergunta.textos as texto, indice (indice)}
                                                                 <li>
-                                                                    <span class="gs-legenda-cor" style:background={fatia.cor}
-                                                                        aria-hidden="true"></span>
-                                                                    <span class="gs-legenda-rotulo">{fatia.rotulo}</span>
-                                                                    <span class="gs-legenda-total">
-                                                                        {fatia.total}
-                                                                        ({percentual(fatia.total, pergunta.total)})
-                                                                    </span>
+                                                                    <p>{texto.resposta}</p>
+                                                                    <p class="gs-relatorio-meta">
+                                                                        {#if texto.respondente}
+                                                                            <span>{texto.respondente}</span>
+                                                                        {/if}
+                                                                        <span>{data(texto.timecreated)}</span>
+                                                                    </p>
                                                                 </li>
                                                             {/each}
                                                         </ul>
-                                                    </div>
+                                                    {:else}
+                                                        <p class="sys-muted">Sem respostas para esta pergunta.</p>
+                                                    {/if}
+                                                {:else if pergunta.tipo === 'alternativas5' || pergunta.tipo === 'likert5'}
+                                                    {#if fatiasDaPergunta(pergunta).length}
+                                                        <PieChart
+                                                            fatias={fatiasDaPergunta(pergunta)}
+                                                            centroTitulo={String(pergunta.total)}
+                                                            centroSubtitulo="respostas"
+                                                            ariaLabel="Distribuição da pergunta"
+                                                            onselect={(f) => abrirDetalheGrafico(f.rotulo, {
+                                                                Alternativa: f.rotulo,
+                                                                ...(f.detalhe ?? {}),
+                                                                Total: f.total,
+                                                                Percentual: percentual(f.total, pergunta.total),
+                                                            })}
+                                                        />
+                                                    {:else}
+                                                        <p class="sys-muted">Sem respostas para esta pergunta.</p>
+                                                    {/if}
                                                 {:else}
-                                                    <p class="sys-muted">Sem respostas para esta pergunta.</p>
+                                                    <BarChart
+                                                        barras={pergunta.distribuicao.map((item, indice) => ({
+                                                            id: indice,
+                                                            rotulo: item.rotulo,
+                                                            valor: item.total,
+                                                            detalhe: {
+                                                                Valor: item.rotulo,
+                                                                Total: item.total,
+                                                                Percentual: percentual(item.total, pergunta.total),
+                                                            },
+                                                        }))}
+                                                        ariaLabel="Distribuição dos valores"
+                                                        onselect={(b) => abrirDetalheGrafico(String(b.rotulo), b.detalhe)}
+                                                    />
+                                                    <p class="sys-muted gs-grafico-nota">
+                                                        Distribuição dos valores respondidos. Clique para detalhe.
+                                                    </p>
                                                 {/if}
-                                            {:else}
-                                                <ul class="gs-barras">
-                                                    {#each pergunta.distribuicao as item, indice (indice)}
-                                                        <li>
-                                                            <span class="gs-barra-rotulo">{item.rotulo}</span>
-                                                            <span class="gs-barra-trilho" aria-hidden="true">
-                                                                <span class="gs-barra-preenchida"
-                                                                    style:width={largura(item.total, maximo(pergunta))}>
-                                                                </span>
-                                                            </span>
-                                                            <span class="gs-barra-total">
-                                                                {item.total}
-                                                                <span class="sys-muted">
-                                                                    ({percentual(item.total, pergunta.total)})
-                                                                </span>
-                                                            </span>
-                                                        </li>
-                                                    {/each}
-                                                </ul>
-                                                <p class="sys-muted gs-grafico-nota">
-                                                    Distribuição dos valores respondidos.
-                                                </p>
-                                            {/if}
-                                        </article>
-                                    {/each}
-                                {/if}
-                            </section>
-
-                            <section class="gs-bloco">
-                                <h4>Trilha de auditoria</h4>
-                                {#if carregandoAuditoria}
-                                    <p class="sys-muted">Carregando histórico…</p>
-                                {:else if !auditoria.length}
-                                    <p class="sys-muted">Nenhum registro de auditoria para esta enquete.</p>
-                                {:else}
-                                    <ul class="gs-auditoria-lista">
-                                        {#each auditoria as registro (registro.id)}
-                                            <li>
-                                                <span class="gs-auditoria-descricao">{registro.description}</span>
-                                                <span class="gs-relatorio-meta">
-                                                    <span>{registro.usuario}</span>
-                                                    <span>{data(registro.timecreated)}</span>
-                                                </span>
-                                                <code title={registro.hash}>{registro.hash.slice(0, 12)}…</code>
-                                            </li>
+                                            </article>
                                         {/each}
-                                    </ul>
-                                    <p class="sys-muted">
-                                        Cada registro é encadeado ao anterior por SHA-256.
-                                    </p>
-                                {/if}
-                            </section>
-                        {/if}
-                    </section>
-                {/if}
-            </div>
-        </div>
-    {/if}
+                                    {/if}
+                                </section>
+
+                                <section class="gs-bloco">
+                                    <h4>Trilha de auditoria</h4>
+                                    {#if carregandoAuditoria}
+                                        <p class="sys-muted">Carregando histórico…</p>
+                                    {:else if !auditoria.length}
+                                        <p class="sys-muted">Nenhum registro de auditoria para esta enquete.</p>
+                                    {:else}
+                                        <ul class="gs-auditoria-lista">
+                                            {#each auditoria as registro (registro.id)}
+                                                <li>
+                                                    <span class="gs-auditoria-descricao">{registro.description}</span>
+                                                    <span class="gs-relatorio-meta">
+                                                        <span>{registro.usuario}</span>
+                                                        <span>{data(registro.timecreated)}</span>
+                                                    </span>
+                                                    <code title={registro.hash}>{registro.hash.slice(0, 12)}…</code>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                        <p class="sys-muted">
+                                            Cada registro é encadeado ao anterior por SHA-256.
+                                        </p>
+                                    {/if}
+                                </section>
+                            {/if}
+                        </section>
+                    {/if}
+                    </div>
+                </div>
+            {/if}
+
+{#if detalheGrafico}
+    <DetalheGrafico
+        titulo={detalheGrafico.titulo}
+        itens={detalheGrafico.itens}
+        onfechar={fecharDetalheGrafico}
+    />
+{/if}
 
 <DialogoConfirmacao
     aberto={confirmandoParecer}
@@ -5917,15 +6058,120 @@
     aoCancelar={() => (confirmandoParecer = false)}
 />
 
+<!-- Os apps de Análise e de Arquivo são montados dentro da página de Relatório
+     detalhado (acima), com `naPagina`: sem drawer e com as seções em abas (§1). -->
+
+<!-- Relatórios por estudante: drawer do assistente, aberto pelo canto esquerdo (§12). -->
+{#if neuroAberto}
+    <NeuroRelatorio
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+        podeGerir={config.podeGerir === true}
+        aoFechar={fecharNeuro} />
+{/if}
+
+{#if questionariosAberto}
+    <QuestionariosRelatorio
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+        aoFechar={fecharQuestionarios} />
+{/if}
+
+{#if exploradorAberto}
+    <ExploradorFormacao
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+        aoFechar={fecharExplorador} />
+{/if}
+
 <ToastStack bind:this={toasts} />
 
 <style>
+    /* Atalhos em três grupos: os relatórios de leitura, as telas de Análise e
+       as de Arquivo, separados por divisor horizontal (§6). */
+    .gs-atalhos-grupos {
+        flex-direction: column;
+        gap: 1rem;
+    }
+    .gs-atalhos-grupo {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 1.25rem;
+    }
+    .gs-atalhos-divisor {
+        width: 100%;
+        margin: 0;
+        border: 0;
+        border-top: 1px solid var(--color-base-300);
+    }
+
     /* Divisor entre os atalhos (acima) e o card do Dashboard (abaixo). */
     .gs-divisor {
         width: 100%;
         margin: 0;
         border: 0;
         border-top: 1px solid var(--color-base-300);
+    }
+
+    /* Página de Relatório detalhado (§1): a sidebar das seções fica à esquerda e o
+       conteúdo à direita, na mesma página do Dashboard — sem camada nem fundo. */
+    .gs-detalhado {
+        display: grid;
+        grid-template-columns: 15rem minmax(0, 1fr);
+        gap: 1rem;
+        align-items: start;
+    }
+
+    .gs-detalhado-menu {
+        display: grid;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+
+    .gs-detalhado-grupo {
+        display: grid;
+        gap: 0.3rem;
+        min-width: 0;
+    }
+
+    .gs-detalhado-titulo {
+        margin: 0;
+        font-size: 0.78rem;
+        font-weight: 650;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: var(--sys-muted);
+    }
+
+    /* Item da sidebar: botão de largura inteira, texto à esquerda. */
+    .gs-detalhado-item {
+        width: 100%;
+        justify-content: flex-start;
+        text-align: left;
+    }
+
+    .gs-detalhado-corpo {
+        display: grid;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+
+    .gs-detalhado-acoes {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.6rem;
+    }
+
+    /* Relatório da modalidade: cabeçalho e conteúdo no lugar do modal antigo. */
+    .gs-painel-relatorio {
+        display: grid;
+        gap: 1rem;
+        min-width: 0;
+    }
+
+    @media (max-width: 900px) {
+        .gs-detalhado {
+            grid-template-columns: minmax(0, 1fr);
+        }
     }
 
     .gs-relatorio {
@@ -5940,14 +6186,6 @@
         justify-content: space-between;
         gap: 0.75rem;
         flex-wrap: wrap;
-    }
-
-    .gs-filtro {
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-        font-size: 0.8rem;
-        color: var(--sys-muted);
     }
 
     /* Enquete, informe e publicação têm muitos filtros: alinhar à esquerda. */
@@ -6065,11 +6303,6 @@
         text-align: center;
     }
 
-    .gs-donut-centro strong {
-        font-size: 1.1rem;
-        color: var(--sys-texto);
-    }
-
     .gs-legenda {
         list-style: none;
         margin: 0;
@@ -6080,13 +6313,6 @@
         flex-direction: column;
         gap: 0.25rem;
         font-size: 0.75rem;
-    }
-
-    .gs-legenda li {
-        display: grid;
-        grid-template-columns: 0.6rem minmax(0, 1fr) auto;
-        gap: 0.4rem;
-        align-items: center;
     }
 
     .gs-legenda-cor {
@@ -6113,15 +6339,6 @@
         grid-auto-columns: 1fr;
         gap: 0.4rem;
         height: 7rem;
-    }
-
-    .gs-colunas li {
-        display: grid;
-        grid-template-rows: minmax(0, 1fr) auto auto;
-        gap: 0.2rem;
-        justify-items: center;
-        font-size: 0.68rem;
-        color: var(--sys-muted);
     }
 
     .gs-coluna-trilho {
@@ -6252,6 +6469,16 @@
         font-size: 0.78rem;
     }
 
+    /* Descrição longa dentro da célula: uma linha com reticências, para a
+       tabela não esticar a coluna. */
+    .gs-texto-corte {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     .gs-oculto {
         position: absolute;
         width: 1px;
@@ -6318,6 +6545,7 @@
         color: var(--sys-texto);
     }
     .gs-informe-descricao,
+    .gs-campo-valor,
     .gs-publicacao-texto {
         margin: 0;
         white-space: pre-wrap;
@@ -6395,14 +6623,6 @@
         display: flex;
         flex-direction: column;
         gap: 0.5rem;
-    }
-
-    .gs-campo {
-        display: flex;
-        flex-direction: column;
-        gap: 0.3rem;
-        font-size: 0.8rem;
-        color: var(--sys-muted);
     }
 
     .gs-pergunta {

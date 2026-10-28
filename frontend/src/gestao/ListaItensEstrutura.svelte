@@ -18,7 +18,7 @@
         aoDetalhar,
     }: {
         config: ConfigApp;
-        entidade: 'setor' | 'cargo' | 'acao';
+        entidade: 'setor' | 'ocupacao' | 'acao';
         rotulo: string;
         versao?: number;
         aoEditar: (item: ItemEstrutura) => void;
@@ -28,15 +28,15 @@
     } = $props();
 
     // Ação é feminino: as mensagens são escritas por entidade para não sair
-    // "Nenhum ação cadastrado" nem "Ação excluído".
-    const textoVazio: Record<'setor' | 'cargo' | 'acao', string> = {
+    // "Nenhum ação cadastrada" nem "Ação excluído".
+    const textoVazio: Record<'setor' | 'ocupacao' | 'acao', string> = {
         setor: 'Nenhum setor cadastrado.',
-        cargo: 'Nenhum cargo cadastrado.',
+        ocupacao: 'Nenhuma ocupação cadastrada.',
         acao: 'Nenhuma ação cadastrada.',
     };
-    const textoExcluido: Record<'setor' | 'cargo' | 'acao', string> = {
+    const textoExcluido: Record<'setor' | 'ocupacao' | 'acao', string> = {
         setor: 'Setor excluído.',
-        cargo: 'Cargo excluído.',
+        ocupacao: 'Ocupação excluída.',
         acao: 'Ação excluída.',
     };
 
@@ -50,7 +50,7 @@
         carregando = true;
         const r = await operationApi<{
             setores: ItemEstrutura[];
-            cargos: ItemEstrutura[];
+            ocupacoes: ItemEstrutura[];
             acoes: ItemEstrutura[];
         }>(
             config.apiUrl, config.sesskey, 'estrutura_listar',
@@ -58,7 +58,7 @@
         if (minha !== geracao) return;
         carregando = false;
         if (r.ok) {
-            itens = entidade === 'setor' ? r.setores : entidade === 'cargo' ? r.cargos : r.acoes;
+            itens = entidade === 'setor' ? r.setores : entidade === 'ocupacao' ? r.ocupacoes : r.acoes;
         } else {
             aoErro(r.error);
         }
@@ -113,10 +113,12 @@
                                     onclick={() => aoEditar(item)}>
                                     Editar<span class="sr-only"> {item.name}</span>
                                 </button>
+                                {#if config.podeGerir === true}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                     onclick={(e) => aoDetalhar({ entidade, registro: item }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {item.name}</span>
                                 </button>
+                                {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = item)}>
                                     Excluir<span class="sr-only"> {item.name}</span>

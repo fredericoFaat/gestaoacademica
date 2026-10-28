@@ -1,11 +1,12 @@
 <script lang="ts">
     /**
-     * Check-list do informe (§11).
+     * Check-list do registro (§11): informe e publicação.
      *
-     * Os itens vêm do snapshot copiado do modelo no encaminhamento; quem marca é o
-     * responsável pela etapa atual do fluxo (§15), então a tela passa `podeMarcar`.
-     * O componente é o mesmo em todos os lugares: na Análise e no Arquivo ele
-     * marca; na Caixa, no detalhe e no relatório, só mostra.
+     * As duas modalidades usam o mesmo cadastro de modelo de check-list e a mesma
+     * coluna de snapshot, então o componente é um só. Os itens vêm do snapshot
+     * copiado do modelo no encaminhamento; quem marca é o responsável pela etapa
+     * atual do fluxo (§15), então a tela passa `podeMarcar`. Na Análise e no
+     * Arquivo ele marca; na Caixa, no detalhe e no relatório, só mostra.
      */
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -13,14 +14,15 @@
 
     let {
         config,
-        informeid,
+        enqueteid,
         itens = [],
         podeMarcar = false,
         aoErro,
         aoAtualizar,
     }: {
         config: ConfigApp;
-        informeid: number;
+        /** Id do registro no fluxo (informe IFME ou publicação PBLC). */
+        enqueteid: number;
         itens?: ItemChecklistInforme[];
         /** Só o responsável pela etapa atual marca; os demais veem o estado. */
         podeMarcar?: boolean;
@@ -50,8 +52,8 @@
             atual.ordem === item.ordem ? { ...atual, cumprido: !atual.cumprido } : atual);
         gravando = true;
         const r = await operationApi<{ checklist: ItemChecklistInforme[] }>(
-            config.apiUrl, config.sesskey, 'informe_checklist_atualizar', {
-            id: informeid,
+            config.apiUrl, config.sesskey, 'checklist_atualizar', {
+            id: enqueteid,
             itens: locais.map((atual) => ({ ordem: atual.ordem, cumprido: atual.cumprido })),
         });
         gravando = false;
@@ -68,16 +70,16 @@
 
 <div class="gs-checklist" aria-busy={gravando}>
     {#if locais.length === 0}
-        <p class="sys-muted">Este informe foi encaminhado sem check-list.</p>
+        <p class="sys-muted">Este registro foi encaminhado sem check-list.</p>
     {:else}
         <ul class="gs-checklist-lista">
             {#each locais as item (item.ordem)}
                 <li class="gs-checklist-item">
-                    <input class="sys-checkbox" type="checkbox" id={`gs-checklist-${informeid}-${item.ordem}`}
+                    <input class="sys-checkbox" type="checkbox" id={`gs-checklist-${enqueteid}-${item.ordem}`}
                         checked={item.cumprido} disabled={!podeMarcar || gravando}
                         onchange={() => alternar(item)} />
                     <label class="gs-checklist-texto" class:gs-checklist-cumprido={item.cumprido}
-                        for={`gs-checklist-${informeid}-${item.ordem}`}>{item.texto}</label>
+                        for={`gs-checklist-${enqueteid}-${item.ordem}`}>{item.texto}</label>
                 </li>
             {/each}
         </ul>

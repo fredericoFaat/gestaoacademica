@@ -1,13 +1,25 @@
 <script lang="ts">
     /**
-     * Atalhos para os relatórios detalhados.
+     * Atalhos do Dashboard: os relatórios detalhados por modalidade, no padrão
+     * de cartão do kit. Análise e Arquivo saíram do Dashboard (ficam na sidebar
+     * do Relatório detalhado e na Caixa).
      *
-     * Cada cartão abre `relatorio.php?modo=...` — o Relatório valida o parâmetro
-     * e já entra na modalidade pedida. A Dashboard resume; o detalhe fica lá.
+     * Os cartões abrem o relatório na própria página (callback), sem
+     * `?modo=...`: a recarga levava a página ao topo ao abrir o relatório. Sem o
+     * callback, o cartão continua sendo link para o `?modo=...` da modalidade.
      */
-    let { relatoriosUrl, kpis }: { relatoriosUrl: string; kpis: { enquetesAtivas: number; informesAndamento: number; publicacoes: number; listas: number; programacoes: number; cursosVinculados: number } } = $props();
-
     type Modo = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'programacao' | 'curso';
+
+    let {
+        relatoriosUrl,
+        kpis,
+        aoAbrirRelatorio,
+    }: {
+        relatoriosUrl: string;
+        kpis: { enquetesAtivas: number; informesAndamento: number; publicacoes: number; listas: number; programacoes: number; cursosVinculados: number };
+        /** Abre o relatório da modalidade no painel, sem trocar de página. */
+        aoAbrirRelatorio?: (evento: MouseEvent, modo: Modo) => void;
+    } = $props();
 
     interface Atalho {
         modo: Modo;
@@ -35,7 +47,14 @@
     <h3 id="dash-atalhos-titulo" class="dash-secao-titulo">Relatórios detalhados</h3>
     <div class="dash-atalhos-grade">
         {#each atalhos as atalho (atalho.modo)}
-            <a class="sys-card dash-atalho" href={url(atalho.modo)}>
+            <svelte:element this={aoAbrirRelatorio ? 'button' : 'a'} class="sys-card dash-atalho"
+                type={aoAbrirRelatorio ? 'button' : undefined}
+                role={aoAbrirRelatorio ? 'button' : undefined}
+                href={aoAbrirRelatorio ? undefined : url(atalho.modo)}
+                aria-haspopup={aoAbrirRelatorio ? 'dialog' : undefined}
+                onclick={aoAbrirRelatorio
+                    ? (evento: MouseEvent) => aoAbrirRelatorio(evento, atalho.modo)
+                    : undefined}>
                 <span class="dash-atalho-icone" aria-hidden="true">
                     {#if atalho.modo === 'enquete'}
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -60,7 +79,7 @@
                 <span class="dash-atalho-titulo">{atalho.titulo}</span>
                 <span class="sys-muted dash-atalho-subtitulo">{atalho.subtitulo}</span>
                 <span class="dash-atalho-total">{atalho.total} <span class="sys-muted">{atalho.unidade}</span></span>
-            </a>
+            </svelte:element>
         {/each}
     </div>
 </section>
@@ -86,6 +105,10 @@
         text-decoration: none;
         color: var(--sys-texto);
         border-bottom: 3px solid transparent;
+        /* O mesmo cartão serve de link e de botão: o botão herda a tipografia. */
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
     }
 
     .dash-atalho:hover,

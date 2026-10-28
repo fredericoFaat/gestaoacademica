@@ -173,13 +173,11 @@
     <form class="gs-campos na-campos" onsubmit={(evento) => { evento.preventDefault(); confirmar = true; }}>
         <SeletorUnico rotulo="Unidade curricular" opcoes={unidades} bind:selecionado={unidadeId}
             placeholder="Selecione a unidade curricular"
-            textoVazio="Nenhuma unidade curricular cadastrada."
-            desabilitado={unidades.length === 0} />
+            textoVazio="Nenhuma unidade curricular cadastrada." />
 
         <SeletorUnico rotulo="Curso do Moodle vinculado" opcoes={opcoesCursos} bind:selecionado={courseId}
             placeholder="Selecione o curso do Moodle"
-            textoVazio="Nenhum curso do Moodle vinculado à unidade curricular."
-            desabilitado={cursos.length === 0} />
+            textoVazio="Nenhum curso do Moodle vinculado à unidade curricular." />
 
         <MultiSelect rotulo="Quizzes do curso" opcoes={quizzes} bind:selecionados={quizids}
             textoVazio="Nenhum quiz neste curso do Moodle." />

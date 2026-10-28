@@ -295,8 +295,121 @@
     align-items: start;
 }
 
+/* App de seção embutido na página, em vez do drawer (Relatório detalhado, §1):
+   o painel e o corpo ficam em uma coluna só, com as seções em abas no topo. */
+.gs-na-pagina {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+    align-content: start;
+}
+
+/* Abas de uma tela com seções (Relatório detalhado): a aba ativa é a principal,
+   as demais ficam em contorno. O rótulo é o nome acessível do botão. */
+.gs-abas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
 .gs-conteudo {
     min-width: 0;
+}
+
+/* Título do passo do assistente (§13): h3 do formulário do drawer.
+   A classe é usada por todos os formulários; sem esta regra os títulos das
+   etapas ficavam com o peso padrão do Moodle. */
+.gs-passo-titulo {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 650;
+    color: var(--sys-dark);
+}
+
+/* Wrapper do assistente (§13): empilha título, aviso e formulário. */
+.gs-form {
+    display: grid;
+    gap: 0.6rem;
+}
+
+/* Grade de campos do assistente (§13): o espaçamento visível do formulário. */
+.gs-campos {
+    display: grid;
+    gap: 0.6rem;
+}
+
+/* Rodapé de ações do formulário (§13): ações alinhadas à direita. */
+.gs-rodape {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+}
+
+/* Caixa com borda que agrupa controles do assistente: a prévia do fluxo do tipo
+   (enquete, informe, publicação e modelo) e os blocos de tela única, como a
+   avaliação da aprendizagem. Era copiada em três formulários. */
+.gs-fluxo {
+    display: grid;
+    gap: 0.35rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+    padding: 0.75rem;
+}
+
+.gs-fluxo legend {
+    font-weight: 650;
+    padding: 0 0.35rem;
+}
+
+.gs-fluxo-lista {
+    margin: 0;
+    padding-left: 1.2rem;
+    font-size: 0.875rem;
+}
+
+/* Rótulo + controle de um filtro de relatório. */
+.gs-filtro {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.8rem;
+    color: var(--sys-muted);
+}
+
+/* Rótulo + controle de um campo de relatório. */
+.gs-campo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.8rem;
+    color: var(--sys-muted);
+}
+
+/* Resultado consolidado (Análise, Arquivo e Relatórios). */
+.gs-relatorio {
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+}
+
+/* Respostas do resultado consolidado, em pares rótulo/valor. */
+.gs-relatorio-respostas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem 0.75rem;
+    margin: 0;
+    font-size: 0.875rem;
+}
+
+.gs-relatorio-respostas dt {
+    font-weight: 500;
+}
+
+.gs-relatorio-respostas dd {
+    margin: 0 0 0.5rem;
+    color: var(--sys-muted);
 }
 
 /* Etapas persistentes: o seletor e a navegação ficam no shell do drawer,

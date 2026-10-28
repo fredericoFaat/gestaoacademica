@@ -52,6 +52,14 @@ class programacao {
     public const PREFIXO_AGENDA = 'AGDA';
     public const PREFIXO_MODELO = 'MHRO';
 
+    /** Tabela e prefixo de cada etapa; a programação não tem código (AGENTS.md §16). */
+    private const MAPA = [
+        self::TIPO => [self::TABELA_TIPO, self::PREFIXO_TIPO],
+        self::AGENDA => [self::TABELA_AGENDA, self::PREFIXO_AGENDA],
+        self::MODELO => [self::TABELA_MODELO, self::PREFIXO_MODELO],
+        self::PROGRAMACAO => [self::TABELA_PROGRAMACAO, null],
+    ];
+
     /**
      * Próximo código da etapa, no formato PREFIXO + 4 números crescentes.
      *
@@ -375,7 +383,11 @@ class programacao {
     /**
      * Salva os campos comuns de tipo, agenda e modelo, gerando o código no servidor.
      *
-     * @param string $campo
+     * A gravação é a mesma de `comum::salvar_cadastro()`; a agenda acrescenta o
+     * tipo obrigatório e o código duplicado (duas requisições simultâneas) vira
+     * mensagem de erro própria.
+     *
+     * @param string $campo tipo|agenda|modelo
      * @param array $dados
      * @param int $userid
      * @return int
@@ -383,31 +395,7 @@ class programacao {
     private static function salvar_registro(string $campo, array $dados, int $userid): int {
         global $DB;
 
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-
-        $tabela = self::tabela($campo);
-        $id = (int) ($dados['id'] ?? 0);
-        if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-
-        // O código é sempre do servidor: gerado na criação e preservado na edição.
-        $codigo = $id > 0
-            ? (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST)
-            : self::proximo_codigo($campo);
-        comum::garantir_codigo_unico($tabela, $codigo, $id);
-
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
-            'description' => (string) ($dados['description'] ?? ''),
-            'timemodified' => time(),
-            'usermodified' => $userid,
-        ];
-
+        $extras = [];
         // A agenda pertence a um tipo de agenda: a escolha é obrigatória e precisa existir.
         if ($campo === self::AGENDA) {
             $tipoid = (int) ($dados['tipoid'] ?? 0);
@@ -417,17 +405,13 @@ class programacao {
             if (!$DB->record_exists(self::TABELA_TIPO, ['id' => $tipoid])) {
                 throw new \moodle_exception('erro_agenda_tipo_invalido', 'local_gestaoacademica');
             }
-            $registro->tipoid = $tipoid;
+            $extras['tipoid'] = $tipoid;
         }
 
         try {
-            if ($id > 0) {
-                $registro->id = $id;
-                $DB->update_record($tabela, $registro);
-                return $id;
-            }
-            $registro->timecreated = time();
-            return (int) $DB->insert_record($tabela, $registro);
+            return comum::salvar_cadastro(self::tabela($campo), $dados, $userid, self::prefixo($campo), [
+                'extras' => $extras,
+            ]);
         } catch (\dml_write_exception $e) {
             // Duas requisições simultâneas podem disputar o mesmo código.
             throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
@@ -856,72 +840,13 @@ class programacao {
     }
 
     /**
-     * Eventos do calendário do Moodle visíveis para o usuário no período.
-     *
-     * O calendário da programação é uma grade própria; esta consulta só
-     * traz os eventos reais do Moodle (site, cursos, grupos e usuário) para
-     * serem exibidos como referência, sem copiá-los para a programação.
-     *
-     * @param int $inicio timestamp inicial
-     * @param int $fim timestamp final
-     * @param int $userid
-     * @return array
-     */
-    public static function eventos_moodle(int $inicio, int $fim, int $userid): array {
-        global $CFG, $DB;
-
-        require_once($CFG->dirroot . '/calendar/lib.php');
-        require_once($CFG->libdir . '/enrollib.php');
-
-        $cursos = array_keys(enrol_get_all_users_courses($userid, true, 'id'));
-        $cursos[] = SITEID;
-        $cursos = array_values(array_unique(array_map('intval', $cursos)));
-
-        $grupos = [];
-        foreach ($cursos as $cursoid) {
-            foreach (groups_get_user_groups($cursoid, $userid) as $ids) {
-                $grupos = array_merge($grupos, array_map('intval', $ids));
-            }
-        }
-        $grupos = array_values(array_unique(array_filter($grupos)));
-
-        $eventos = calendar_get_events($inicio, $fim, $userid, $grupos ?: false, $cursos, true, true);
-        $nomescursos = $DB->get_records_menu('course', null, '', 'id, fullname');
-        $saida = [];
-        foreach ($eventos as $evento) {
-            $courseid = (int) $evento->courseid;
-            $saida[] = [
-                'id' => (int) $evento->id,
-                'name' => (string) $evento->name,
-                'description' => trim(strip_tags((string) ($evento->description ?? ''))),
-                'timestart' => (int) $evento->timestart,
-                'duration' => (int) $evento->timeduration,
-                'courseid' => $courseid,
-                'coursename' => $courseid === SITEID
-                    ? get_string('site')
-                    : (string) ($nomescursos[$courseid] ?? ''),
-                'eventtype' => (string) ($evento->eventtype ?? ''),
-                'groupid' => (int) ($evento->groupid ?? 0),
-            ];
-        }
-        usort($saida, static fn(array $a, array $b): int => $a['timestart'] <=> $b['timestart']);
-        return array_slice($saida, 0, 500);
-    }
-
-    /**
      * Tabela de uma etapa com código automático.
      *
      * @param string $campo
      * @return string
      */
     private static function tabela(string $campo): string {
-        return match ($campo) {
-            self::TIPO => self::TABELA_TIPO,
-            self::AGENDA => self::TABELA_AGENDA,
-            self::MODELO => self::TABELA_MODELO,
-            self::PROGRAMACAO => self::TABELA_PROGRAMACAO,
-            default => throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica'),
-        };
+        return comum::tabela_do_campo(self::MAPA, $campo);
     }
 
     /**
@@ -931,11 +856,6 @@ class programacao {
      * @return string
      */
     private static function prefixo(string $campo): string {
-        return match ($campo) {
-            self::TIPO => self::PREFIXO_TIPO,
-            self::AGENDA => self::PREFIXO_AGENDA,
-            self::MODELO => self::PREFIXO_MODELO,
-            default => throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica'),
-        };
+        return comum::prefixo_do_campo(self::MAPA, $campo);
     }
 }

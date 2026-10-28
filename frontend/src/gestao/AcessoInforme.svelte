@@ -1,8 +1,16 @@
 <script lang="ts">
+    /**
+     * Seção Acesso do informe: o mesmo envio da etapa Informe, em tela única (§12).
+     *
+     * O **tipo de fluxo não é escolhido aqui**: vem do **modelo de informe**
+     * escolhido, que carrega o tipo (a fila de tarefas) e as áreas de texto. É o
+     * mesmo contrato de `informe_salvar` da etapa Informe — o servidor deriva o tipo
+     * do modelo —, sem os atalhos nem as etapas do drawer.
+     */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { TarefaEnquete } from './types';
+    import type { CampoInforme, ModeloChecklistInforme, ModeloInforme, TarefaEnquete } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
     import IconeInforme from '../lib/IconeInforme.svelte';
@@ -16,8 +24,16 @@
     } = $props();
 
     let tipos = $state<TipoInforme[]>([]);
+    // Modelos de informe (MINF): trazem o tipo de fluxo e as áreas de texto.
+    let modelosTexto = $state<ModeloInforme[]>([]);
+    // Modelos de check-list (MCLS), opcionais.
+    let modelos = $state<ModeloChecklistInforme[]>([]);
     let codigo = $state('');
-    let tipoid = $state(0);
+    let informemodelotextoid = $state(0);
+    // Modelo de check-list opcional: 0 envia o informe sem check-list.
+    let informemodeloid = $state(0);
+    // Uma área por linha do modelo de informe, com o valor digitado (snapshot no envio).
+    let campos = $state<CampoInforme[]>([]);
     let descricao = $state('');
     // Anexo: o SeletorAnexo (§6) guarda o arquivo e devolve o rascunho para a gravação.
     let seletorAnexo: ReturnType<typeof SeletorAnexo> | undefined = $state();
@@ -28,12 +44,21 @@
     let erro = $state('');
     let confirmar = $state(false);
 
-    let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
+    let modeloTextoSelecionado = $derived(
+        modelosTexto.find((modelo) => modelo.id === informemodelotextoid) ?? null,
+    );
+    let modeloSelecionado = $derived(modelos.find((modelo) => modelo.id === informemodeloid) ?? null);
+    // Fluxo do tipo do modelo escolhido: mostra quem analisa e arquiva antes de enviar.
+    let tipoSelecionado = $derived(
+        tipos.find((tipo) => tipo.id === modeloTextoSelecionado?.tipoid) ?? null,
+    );
 
-    /** Tipos disponíveis e, para o novo registro, o código IFME gerado pelo servidor. */
+    /** Modelos de informe, modelos de check-list e, para o novo registro, o código IFME. */
     onMount(async () => {
-        const [t, c] = await Promise.all([
-            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'informe_tipo_listar'),
+        const [t, mt, m, c] = await Promise.all([
+            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar'),
+            operationApi<{ modelos: ModeloInforme[] }>(config.apiUrl, config.sesskey, 'informe_modelo_texto_listar'),
+            operationApi<{ modelos: ModeloChecklistInforme[] }>(config.apiUrl, config.sesskey, 'informe_modelo_listar'),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' }),
         ]);
         carregando = false;
@@ -42,15 +67,39 @@
         } else {
             tipos = t.tipos;
         }
+        if (!mt.ok) {
+            erro = erro || mt.error;
+        } else {
+            modelosTexto = mt.modelos;
+        }
+        if (m.ok) {
+            modelos = m.modelos;
+        }
         if (c.ok) codigo = c.codigo;
     });
 
-    /** Valida o essencial (tipo e descrição) e abre a confirmação de gravação (§8/§9). */
+    /** Troca de modelo de informe: as áreas viram os campos do formulário. */
+    function trocarModeloTexto(id: number): void {
+        informemodelotextoid = id;
+        const modelo = modelosTexto.find((item) => item.id === id);
+        const anteriores = new Map(campos.map((campo) => [campo.nome, campo.valor]));
+        campos = (modelo?.areas ?? []).map((area) => ({
+            ordem: area.ordem,
+            nome: area.nome,
+            valor: anteriores.get(area.nome) ?? '',
+        }));
+    }
+
+    /** Valida o essencial (modelo, tipo do modelo e descrição) e abre a confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!tipoid) {
-            erro = 'Escolha o tipo do informe.';
+        if (!informemodelotextoid) {
+            erro = 'Escolha o modelo de informe.';
+            return;
+        }
+        if (!tipoSelecionado) {
+            erro = 'O modelo escolhido não tem tipo de fluxo. Edite o modelo na etapa Modelo de informe e escolha um tipo.';
             return;
         }
         if (!descricao.trim()) {
@@ -60,7 +109,7 @@
         confirmar = true;
     }
 
-    /** Grava o informe: o backend copia o fluxo do tipo e entrega a primeira análise (§11). */
+    /** Grava o informe: o backend deriva o tipo do modelo e copia o fluxo dele (§11). */
     async function enviar(): Promise<void> {
         confirmar = false;
         salvando = true;
@@ -68,7 +117,9 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'informe_salvar', {
             id: 0,
             code: codigo.trim(),
-            tipoid,
+            informemodelotextoid,
+            informemodeloid,
+            campos: campos.map((campo) => ({ nome: campo.nome, valor: campo.valor })),
             description: descricao,
             draftitemid,
         });
@@ -83,23 +134,29 @@
 
     /** Deixa o formulário pronto para o próximo envio, com o código novo. */
     async function reiniciar(): Promise<void> {
+        informemodelotextoid = 0;
+        campos = [];
+        informemodeloid = 0;
         descricao = '';
         seletorAnexo?.limpar();
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' });
         if (c.ok) codigo = c.codigo;
     }
 
-    /** Limpar: zera o preenchimento e volta a escolher o tipo. */
+    /** Limpar: zera o preenchimento e volta a escolher o modelo. */
     function limpar(): void {
         erro = '';
-        tipoid = 0;
+        informemodelotextoid = 0;
+        campos = [];
+        informemodeloid = 0;
         descricao = '';
         seletorAnexo?.limpar();
     }
 </script>
 
-<!-- Formulário alternativo de envio: escolhe o tipo, descreve, anexa e encaminha
-     ao fluxo do tipo com o mesmo contrato de informe_salvar (AGENTS.md §8, §11 e §12). -->
+<!-- Formulário alternativo de envio: escolhe o modelo de informe (que traz o tipo
+     de fluxo e as áreas de texto), descreve, anexa e encaminha ao fluxo do tipo,
+     com o mesmo contrato de informe_salvar (AGENTS.md §8, §11 e §12). -->
 <div class="gs-acesso">
     <header class="gs-acesso-hero">
         <span class="gs-acesso-icone" aria-hidden="true"><IconeInforme /></span>
@@ -120,25 +177,37 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if tipos.length === 0}
+    {:else if modelosTexto.length === 0}
         <p class="sys-vazio">
-            Nenhum tipo de informe cadastrado. Cadastre um tipo na etapa <strong>Tipo de informe</strong> para poder
-            encaminhar um informe.
+            Nenhum modelo de informe cadastrado. Cadastre um modelo na etapa <strong>Modelo de informe</strong>:
+            ele traz o tipo de fluxo (quem analisa e arquiva) e as áreas de texto do formulário.
         </p>
     {:else}
         <form class="gs-acesso-form" onsubmit={pedirConfirmacao} aria-labelledby="gs-acesso-titulo">
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Tipo de informe
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modelo de informe
                 </legend>
-                <p class="sys-muted">Escolha o tipo que descreve o seu pedido: ele define quem analisa e arquiva.</p>
-                <select id="gs-acesso-tipo" class="sys-select" required aria-label="Tipo de informe"
-                    bind:value={tipoid}>
-                    <option value={0}>Selecione o tipo…</option>
-                    {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                <p class="sys-muted">
+                    Escolha o modelo: ele define o tipo de fluxo do informe — quem analisa e arquiva — e as áreas
+                    de texto que você preenche abaixo.
+                </p>
+                <select id="gs-acesso-modelo-texto" class="sys-select" required aria-label="Modelo de informe"
+                    value={informemodelotextoid}
+                    onchange={(evento) => trocarModeloTexto(Number((evento.currentTarget as HTMLSelectElement).value))}>
+                    <option value={0}>Selecione o modelo…</option>
+                    {#each modelosTexto as modelo (modelo.id)}
+                        <option value={modelo.id}>
+                            {modelo.name}{modelo.sigla ? ` (${modelo.sigla})` : ''} · {modelo.code}{modelo.tiponome ? ` · ${modelo.tiponome}` : ''}
+                        </option>
                     {/each}
                 </select>
+                {#if modeloTextoSelecionado && !modeloTextoSelecionado.tipoid}
+                    <div class="sys-alert sys-alert-error" role="alert">
+                        O modelo escolhido não tem tipo de fluxo. Edite o modelo na etapa <strong>Modelo de informe</strong>
+                        e escolha um tipo antes de enviar.
+                    </div>
+                {/if}
                 {#if tipoSelecionado}
                     <div class="gs-acesso-fluxo">
                         <p class="gs-acesso-fluxo-titulo">Fluxo do tipo “{tipoSelecionado.name}”</p>
@@ -160,17 +229,55 @@
 
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Informações do informe
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Check-list (opcional)
+                </legend>
+                <p class="sys-muted">
+                    Escolha um modelo para levar os itens para o informe. Os itens são copiados no envio e
+                    marcados pelo responsável pela etapa atual.
+                </p>
+                <select id="gs-acesso-modelo" class="sys-select" aria-label="Modelo de check-list"
+                    bind:value={informemodeloid}>
+                    <option value={0}>Sem check-list</option>
+                    {#each modelos as modelo (modelo.id)}
+                        <option value={modelo.id}>{modelo.name} · {modelo.code}</option>
+                    {/each}
+                </select>
+                {#if modeloSelecionado}
+                    <div class="gs-acesso-fluxo">
+                        <p class="gs-acesso-fluxo-titulo">Itens de “{modeloSelecionado.name}”</p>
+                        <ol class="gs-acesso-fluxo-lista">
+                            {#each modeloSelecionado.itens as item (item.ordem)}
+                                <li>{item.texto}</li>
+                            {/each}
+                        </ol>
+                    </div>
+                {/if}
+            </fieldset>
+
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Informações do informe
                 </legend>
                 <label class="sys-label" for="gs-acesso-descricao">Descrição</label>
                 <textarea id="gs-acesso-descricao" class="sys-textarea" rows="5" required
                     placeholder="Descreva o motivo, os detalhes e, se precisar, os prazos e as observações."
                     bind:value={descricao}></textarea>
+
+                {#if campos.length > 0}
+                    <p class="gs-acesso-fluxo-titulo">
+                        Áreas de texto do modelo {modeloTextoSelecionado?.name ?? ''}
+                    </p>
+                    {#each campos as campo, indice (campo.nome)}
+                        <label class="sys-label" for={`gs-acesso-area-${indice}`}>{campo.nome}</label>
+                        <textarea id={`gs-acesso-area-${indice}`} class="sys-textarea" rows="4"
+                            bind:value={campos[indice].valor}></textarea>
+                    {/each}
+                {/if}
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Arquivos (opcional)
+                    <span class="gs-acesso-numero" aria-hidden="true">4</span> Arquivos (opcional)
                 </legend>
                 <SeletorAnexo {config} bind:this={seletorAnexo} bind:draftitemid bind:enviando={enviandoAnexo}
                     rotulo="Anexo (opcional, até 10 MB)"
@@ -204,4 +311,3 @@
     aoConfirmar={enviar}
     aoCancelar={() => (confirmar = false)}
 />
-

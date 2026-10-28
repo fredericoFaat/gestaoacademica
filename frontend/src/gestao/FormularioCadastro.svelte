@@ -315,10 +315,6 @@
         display: grid;
         gap: 1rem;
     }
-    .gs-campos {
-        display: grid;
-        gap: 0.6rem;
-    }
     .gs-rodape {
         display: flex;
         flex-wrap: wrap;
