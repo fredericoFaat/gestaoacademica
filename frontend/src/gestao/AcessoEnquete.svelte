@@ -9,7 +9,7 @@
     /** Tarefa da fila do tipo: análise (em ordem) ou arquivamento (sempre a última). */
     type Tarefa = { tipo: string; userid: number };
     type TipoEnquete = { id: number; name: string; tarefas: Tarefa[] };
-    type ModeloEnquete = { id: number; name: string; perguntas: { tipo: string; enunciado: string }[] };
+    type ModeloEnquete = { id: number; name: string; tipoid: number; perguntas: { tipo: string; enunciado: string }[] };
 
 
     let { config, aoSalvo }: {
@@ -90,6 +90,7 @@
         modelos = en.modelos.map((modelo) => ({
             id: Number(modelo.id),
             name: modelo.name,
+            tipoid: Number(modelo.tipoid ?? 0),
             perguntas: modelo.perguntas ?? [],
         }));
         if (sub.ok) {
@@ -108,10 +109,6 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!tipoid) {
-            erro = 'Escolha o tipo da enquete.';
-            return;
-        }
         if (!modeloid) {
             erro = 'Escolha o modelo da enquete.';
             return;
@@ -164,7 +161,6 @@
     /** Limpar: zera o preenchimento e volta a escolher tipo e modelo. */
     function limpar(): void {
         erro = '';
-        tipoid = 0;
         modeloid = 0;
         nome = '';
         subturmaids = [];
@@ -219,30 +215,7 @@
                 </legend>
                 <p class="sys-muted">O tipo define quem analisa e arquiva; o modelo define as perguntas.</p>
 
-                <label class="sys-label" for="gs-acesso-tipo">Tipo de enquete</label>
-                <select id="gs-acesso-tipo" class="sys-select" required bind:value={tipoid}>
-                    <option value={0}>Selecione o tipo…</option>
-                    {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.name}</option>
-                    {/each}
-                </select>
 
-                {#if fluxo.length > 0}
-                    <div class="gs-acesso-fluxo">
-                        <p class="gs-acesso-fluxo-titulo">Fluxo do tipo “{tipoSelecionado?.name ?? ''}”</p>
-                        <ol class="gs-acesso-fluxo-lista">
-                            {#each fluxo as tarefa, indice (indice)}
-                                <li>
-                                    {tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                    — {nomeUsuario(tarefa.userid)}
-                                </li>
-                            {/each}
-                        </ol>
-                        <p class="sys-muted">
-                            Depois da resposta, a enquete segue a ordem das tarefas até o arquivamento.
-                        </p>
-                    </div>
-                {/if}
 
                 <label class="sys-label" for="gs-acesso-modelo">Modelo</label>
                 <select id="gs-acesso-modelo" class="sys-select" required bind:value={modeloid}>
@@ -256,6 +229,14 @@
                         {modeloSelecionado.perguntas.length}
                         {modeloSelecionado.perguntas.length === 1 ? 'pergunta' : 'perguntas'} no modelo escolhido.
                     </p>
+                    {#if tipoSelecionado}
+                        <p class="sys-muted">Tipo de fluxo herdado: {tipoSelecionado.name}</p>
+                        <ol class="gs-acesso-fluxo-lista">
+                            {#each fluxo as tarefa, indice (indice)}
+                                <li>{tarefa.tipo === "analise" ? "Analise" : "Arquivamento"} - {nomeUsuario(tarefa.userid)}</li>
+                            {/each}
+                        </ol>
+                    {/if}
                 {/if}
             </fieldset>
 
