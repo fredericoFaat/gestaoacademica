@@ -1206,5 +1206,101 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026102806, 'local', 'gestaoacademica');
     }
 
+    if ($oldversion < 2026102811) {
+        // O tipo de fluxo passa a declarar as **modalidades** que atende (as
+        // caixas de seleção do cadastro), no lugar da coluna única `modalidade`.
+        // Até aqui todos os dropdowns liam `modalidade = informe`, então os tipos
+        // existentes valiam para todos os fluxos: o preenchimento mantém o
+        // comportamento anterior até o usuário ajustar cada tipo.
+        $tabelaFluxoTipo = new \xmldb_table('local_gestaoacademica_fluxo_tipo');
+        $campoModalidades = new \xmldb_field('modalidades', XMLDB_TYPE_TEXT, null, null,
+            null, null, null, 'description');
+        if (!$dbman->field_exists($tabelaFluxoTipo, $campoModalidades)) {
+            $dbman->add_field($tabelaFluxoTipo, $campoModalidades);
+            $DB->set_field_select('local_gestaoacademica_fluxo_tipo', 'modalidades',
+                json_encode(['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario']), '1 = 1');
+        }
+        $campoModalidade = new \xmldb_field('modalidade', XMLDB_TYPE_CHAR, '20', null,
+            XMLDB_NOTNULL, null, 'enquete');
+        if ($dbman->field_exists($tabelaFluxoTipo, $campoModalidade)) {
+            $dbman->drop_field($tabelaFluxoTipo, $campoModalidade);
+        }
+
+        // O tipo de legenda perde a sigla: a etapa ficou com nome, código e
+        // descrição. A legenda (LEGD) continua com a sigla, que é o rótulo curto
+        // usado no diário de instrução.
+        $tabelaLegendaTipo = new \xmldb_table('local_gestaoacademica_legenda_tipo');
+        $campoSigla = new \xmldb_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null);
+        if ($dbman->field_exists($tabelaLegendaTipo, $campoSigla)) {
+            $dbman->drop_field($tabelaLegendaTipo, $campoSigla);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102811, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102812) {
+        // O modelo de informe (MINF) troca a **sigla** pela **descrição** e os
+        // campos do informe ganham tipo (textarea ou input). O `areas` continua
+        // um JSON, agora com `tipo` em cada item: os modelos antigos não precisam
+        // de migração porque a leitura assume `texto` (textarea) quando falta.
+        $tabelaModeloTexto = new \xmldb_table('local_gestaoacademica_informe_modelo_texto');
+        $campoDescricao = new \xmldb_field('description', XMLDB_TYPE_TEXT, null, null,
+            null, null, null, 'name');
+        if (!$dbman->field_exists($tabelaModeloTexto, $campoDescricao)) {
+            $dbman->add_field($tabelaModeloTexto, $campoDescricao);
+        }
+        $campoSigla = new \xmldb_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null);
+        if ($dbman->field_exists($tabelaModeloTexto, $campoSigla)) {
+            $dbman->drop_field($tabelaModeloTexto, $campoSigla);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102812, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102816) {
+        // Nova metodologia didática (MTDD): nome, sigla, código, descrição e o
+        // passo a passo em HTML, exibido com prévia no próprio formulário da
+        // Gestão. A tabela nasce vazia: o cadastro é feito pela tela.
+        $tabelaMetodologia = new \xmldb_table('local_gestaoacademica_metodologia_didatica');
+        $tabelaMetodologia->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $tabelaMetodologia->add_field('name', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
+        $tabelaMetodologia->add_field('code', XMLDB_TYPE_CHAR, '32', null, XMLDB_NOTNULL, null, null);
+        $tabelaMetodologia->add_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null);
+        $tabelaMetodologia->add_field('description', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $tabelaMetodologia->add_field('passos', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $tabelaMetodologia->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaMetodologia->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaMetodologia->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaMetodologia->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $tabelaMetodologia->add_index('code', XMLDB_INDEX_UNIQUE, ['code']);
+        $tabelaMetodologia->add_index('usermodified', XMLDB_INDEX_NOTUNIQUE, ['usermodified']);
+        if (!$dbman->table_exists($tabelaMetodologia)) {
+            $dbman->create_table($tabelaMetodologia);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102816, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102818) {
+        // A caixa tem uma linha por (enquete, usuário, caixa). O índice único
+        // antigo cobria só (enqueteid, userid): ao concluir a análise para o mesmo
+        // responsável da etapa seguinte — ou para quem já tinha linha na enquete —
+        // a entrega da próxima etapa precisa inserir a `entrada` ao lado da linha
+        // existente (`arquivamento`/`saida`) e o banco recusava a gravação
+        // ("erro ao escrever na base de dados"), desfazendo a conclusão. O índice
+        // passa a incluir `caixa`, como está no db/install.xml.
+        $tabelaCaixa = new \xmldb_table('local_gestaoacademica_caixa');
+        $indiceAntigo = new \xmldb_index('enquete_usuario_antigo', XMLDB_INDEX_UNIQUE, ['enqueteid', 'userid']);
+        if ($dbman->index_exists($tabelaCaixa, $indiceAntigo)) {
+            $dbman->drop_index($tabelaCaixa, $indiceAntigo);
+        }
+        $indiceNovo = new \xmldb_index('enquete_usuario', XMLDB_INDEX_UNIQUE, ['enqueteid', 'userid', 'caixa']);
+        if (!$dbman->index_exists($tabelaCaixa, $indiceNovo)) {
+            $dbman->add_index($tabelaCaixa, $indiceNovo);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102818, 'local', 'gestaoacademica');
+    }
+
     return true;
 }
