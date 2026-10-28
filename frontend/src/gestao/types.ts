@@ -451,6 +451,7 @@ export interface PerguntaModelo {
     tipo: string;
     enunciado: string;
     alternativas: string[];
+    pagina?: number;
 }
 
 /** Tarefa do fluxo de um tipo de enquete: análise (em ordem) ou arquivamento (por último). */

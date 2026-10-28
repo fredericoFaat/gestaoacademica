@@ -1305,6 +1305,10 @@ class caixas {
             $tipo = (string) ($pergunta['tipo'] ?? '');
             $alternativas = array_map('strval', $pergunta['alternativas'] ?? []);
 
+            if ($tipo === 'rotulo') {
+                $saida[] = '';
+                continue;
+            }
             if (in_array($tipo, ['alternativas5', 'escala10', 'likert5'], true)) {
                 if (!in_array($valor, $alternativas, true)) {
                     throw new \moodle_exception('erro_resposta_invalida', 'local_gestaoacademica');

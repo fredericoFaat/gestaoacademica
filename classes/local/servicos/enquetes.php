@@ -61,6 +61,7 @@ class enquetes {
         'numerica' => 0,
         'escala10' => 10,
         'likert5' => 5,
+        'rotulo' => 0,
     ];
 
     /** Alternativas fixas da escala de 1 a 10 e do Likert, conforme o pedido. */
@@ -447,7 +448,16 @@ class enquetes {
                 'alternativas5' => self::alternativas_do_usuario($p['alternativas'] ?? []),
                 default => [],
             };
-            $saida[] = ['ordem' => $i + 1, 'tipo' => $tipo, 'enunciado' => $enunciado, 'alternativas' => $alternativas];
+            // A página é a posição da pergunta no questionário: o modelo é criado
+            // com as páginas e as perguntas de cada uma (§11).
+            $pagina = max(1, (int) ($p['pagina'] ?? 1));
+            $saida[] = [
+                'pagina' => $pagina,
+                'ordem' => $i + 1,
+                'tipo' => $tipo,
+                'enunciado' => $enunciado,
+                'alternativas' => $alternativas,
+            ];
             // O peso viaja junto do modelo, para o relatório exportar a nota de cada
             // rótulo mesmo se a escala fixa mudar depois.
             if ($tipo === 'likert5') {

@@ -103,6 +103,10 @@ class relatorios {
             $itens = [];
             foreach (array_values($perguntas) as $indice => $pergunta) {
                 $tipo = (string) ($pergunta['tipo'] ?? '');
+                // Rótulo é texto de apoio: não é respondido e não entra na lista de respostas.
+                if ($tipo === 'rotulo') {
+                    continue;
+                }
                 $resposta = self::texto_resposta($respostas[$indice] ?? '');
                 $item = [
                     'ordem' => (int) ($pergunta['ordem'] ?? $indice + 1),
@@ -567,6 +571,10 @@ class relatorios {
         $resultado = [];
         foreach (array_values($perguntas) as $indice => $pergunta) {
             $tipo = (string) ($pergunta['tipo'] ?? '');
+            // Rótulo não pede resposta: fica fora das estatísticas e dos gráficos.
+            if ($tipo === 'rotulo') {
+                continue;
+            }
             $alternativas = array_map('strval', $pergunta['alternativas'] ?? []);
             $valores = $acumulado[$indice]['valores'] ?? [];
             $textos = $acumulado[$indice]['textos'] ?? [];

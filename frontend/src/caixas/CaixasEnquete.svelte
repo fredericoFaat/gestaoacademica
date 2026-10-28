@@ -56,7 +56,7 @@
         status?: 'pendente' | 'arquivado';
     };
     type Pendente = { enqueteid: number; name: string; code: string; datainicio: number; datafim: number };
-    type Pergunta = { ordem: number; tipo: string; enunciado: string; alternativas: string[] };
+    type Pergunta = { ordem: number; tipo: string; enunciado: string; alternativas: string[]; pagina?: number };
     type Enquete = {
         id: number;
         name: string;
@@ -149,6 +149,12 @@
     let somenteAusentes = $state(false);
     let perguntas = $state<Pergunta[]>([]);
     let respostas = $state<string[]>([]);
+    let paginaResposta = $state(1);
+    // O modelo pode ter páginas: o modal responde uma por vez, com Voltar/Próximo.
+    const paginasResposta = $derived(
+        perguntas.length ? Math.max(...perguntas.map((p) => Number(p.pagina ?? 1))) : 1,
+    );
+    const ultimaPaginaResposta = $derived(paginaResposta >= paginasResposta);
     let carregandoEnquete = $state(false);
     let enviando = $state(false);
     let erroEnquete = $state('');
@@ -363,6 +369,7 @@
         enquete = r.enquete;
         perguntas = r.perguntas;
         respostas = perguntas.map(() => '');
+        paginaResposta = 1;
         await tick();
         abrirDialogo();
     }
@@ -433,7 +440,8 @@
                 erroEnquete = 'Selecione o motivo de ausência de cada estudante ausente.';
                 return;
             }
-        } else if (respostas.some((valor) => valor.trim() === '')) {
+        } else if (respostas.some((valor, i) => perguntas[i]?.tipo !== 'rotulo' && valor.trim() === '')) {
+            // Rótulo é texto de apoio: aparece na enquete e não pede resposta.
             erroEnquete = 'Responda todas as perguntas antes de enviar.';
             return;
         }
@@ -908,6 +916,11 @@
             {:else}
                 <form class="gs-campos" onsubmit={pedirConfirmacao}>
                     {#each perguntas as pergunta, i (i)}
+                        {#if (pergunta.pagina ?? 1) === paginaResposta}
+                        {#if pergunta.tipo === 'rotulo'}
+                            <!-- Rótulo: texto de apoio do questionário, sem campo de resposta. -->
+                            <p class="gs-rotulo">{pergunta.enunciado}</p>
+                        {:else}
                         <fieldset class="gs-pergunta">
                             <legend>{pergunta.ordem}. {pergunta.enunciado}</legend>
 
@@ -939,12 +952,24 @@
                                     oninput={(e) => (respostas[i] = e.currentTarget.value)} />
                             {/if}
                         </fieldset>
+                        {/if}
+                        {/if}
                     {/each}
 
                     <div class="gs-rodape">
-                        <button type="submit" class="sys-btn sys-btn-primary" disabled={enviando} aria-busy={enviando}>
-                            Enviar resposta
-                        </button>
+                        {#if paginasResposta > 1}
+                            <span class="sys-muted" role="status">Página {paginaResposta} de {paginasResposta}</span>
+                            <button type="button" class="sys-btn sys-btn-outline" disabled={paginaResposta <= 1}
+                                onclick={() => (paginaResposta = Math.max(1, paginaResposta - 1))}>Voltar</button>
+                        {/if}
+                        {#if !ultimaPaginaResposta}
+                            <button type="button" class="sys-btn sys-btn-outline"
+                                onclick={() => (paginaResposta = Math.min(paginasResposta, paginaResposta + 1))}>Próximo</button>
+                        {:else}
+                            <button type="submit" class="sys-btn sys-btn-primary" disabled={enviando} aria-busy={enviando}>
+                                Enviar resposta
+                            </button>
+                        {/if}
                     </div>
                 </form>
             {/if}
@@ -1130,6 +1155,16 @@
     .gs-pergunta legend {
         font-weight: 650;
         padding: 0 0.35rem;
+    }
+    /* Rótulo da enquete: texto de apoio, sem caixa de resposta e sem número. */
+    .gs-rotulo {
+        margin: 0;
+        padding: 0.5rem 0.75rem;
+        border-left: 3px solid var(--sys-acento);
+        background: var(--sys-fundo-subtil);
+        border-radius: var(--sys-raio);
+        font-weight: 600;
+        white-space: pre-line;
     }
     .gs-alternativas {
         display: grid;
