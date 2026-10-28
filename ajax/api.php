@@ -686,7 +686,7 @@ try {
             )]);
         case 'estrutura_salvar':
             // Setor, ocupação e ação compartilham a mesma forma; o perfil ocupacional e
-            // o contexto de emprego têm campos próprios (ocupação, competências...).
+            // o contexto ocupacional têm campos próprios (ocupação, competências...).
             $tabelasEstrutura = [
                 estrutura::SETOR => estrutura::TABELA_SETOR,
                 estrutura::OCUPACAO => estrutura::TABELA_OCUPACAO,
@@ -708,7 +708,7 @@ try {
                 estrutura::OCUPACAO => 'Ocupação',
                 estrutura::ACAO => 'Ação',
                 estrutura::PERFIL_OCUPACIONAL => 'Perfil ocupacional',
-                estrutura::CONTEXTO => 'Contexto de emprego',
+                estrutura::CONTEXTO => 'Contexto ocupacional',
             ];
             gestaoacademica_api_auditar('estrutura_salvar', $entidadeSalva, $id,
                 $rotulosEstrutura[$entidadeSalva] . ' salvo: ' . (string) ($payload['name'] ?? ''), $payload);

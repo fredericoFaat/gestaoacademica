@@ -18,13 +18,13 @@ namespace local_gestaoacademica\local\servicos;
 
 /**
  * Porta de escrita da estrutura organizacional: setor, ocupação, ação, vínculo,
- * perfil ocupacional e contexto de emprego (AGENTS.md §16).
+ * perfil ocupacional e contexto ocupacional (AGENTS.md §16).
  *
  * A ocupação é a origem do filtro das publicações por ocupação e a
  * base do perfil ocupacional, que reúne competências e certificações. O contexto de
  * emprego escolhe ocupações e competências opcionais, e mora aqui desde que a função
  * operacional saiu do plugin: o fluxo é o atalho "Novos setores, ocupações, ações,
- * perfil ocupacional e contextos" da Gestão de serviços.
+ * perfil e contextos ocupacionais" da Gestão de serviços.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -52,7 +52,7 @@ class estrutura {
     public const PREFIXO_ACAO = 'ACAO';
     /** Prefixo do código automático do perfil ocupacional. */
     public const PREFIXO_PERFIL_OCUPACIONAL = 'POCU';
-    /** Prefixo do código automático do contexto de emprego. */
+    /** Prefixo do código automático do contexto ocupacional. */
     public const PREFIXO_CONTEXTO = 'CXEP';
 
     /** Etapa do setor. */
@@ -65,7 +65,7 @@ class estrutura {
     public const VINCULO = 'vinculo';
     /** Etapa do perfil ocupacional. */
     public const PERFIL_OCUPACIONAL = 'perfil_ocupacional';
-    /** Etapa do contexto de emprego. */
+    /** Etapa do contexto ocupacional. */
     public const CONTEXTO = 'contexto';
 
     /** Tabela e prefixo de cada etapa; o vínculo não tem código (AGENTS.md §16). */
@@ -194,7 +194,7 @@ class estrutura {
     }
 
     /**
-     * Valida e grava um contexto de emprego, com as ocupações e as competências em JSON.
+     * Valida e grava um contexto ocupacional, com as ocupações e as competências em JSON.
      *
      * @param array $dados name, code, description, ocupacaoids, competenciaids, id
      * @param int $userid
@@ -411,7 +411,7 @@ class estrutura {
         try {
             self::remover_dos_vinculos($campo, $id, $userid);
             if ($entidade === self::OCUPACAO) {
-                // O contexto de emprego guarda as ocupações escolhidas em JSON.
+                // O contexto ocupacional guarda as ocupações escolhidas em JSON.
                 comum::remover_id_json(self::TABELA_CONTEXTO, 'ocupacaoids', $id, $userid);
             }
             $DB->delete_records($tabela, ['id' => $id]);

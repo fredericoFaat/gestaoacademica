@@ -795,15 +795,19 @@
                         <p class="sys-muted">Nenhuma resposta registrada.</p>
                     {:else}
                         {#each resultado.respostas as resposta (resposta.id)}
-                            <article class="gs-relatorio-item">
-                                <p class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</p>
+                            <!-- Cada resposta em um collapse: a lista fica compacta e o
+                                 analista abre só a que precisa ler. -->
+                            <details class="gs-resposta">
+                                <summary>
+                                    <span class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</span>
+                                </summary>
                                 <dl class="gs-relatorio-respostas">
                                     {#each resposta.itens as item (item.ordem)}
                                         <dt>{item.enunciado}</dt>
                                         <dd>{item.resposta || SEM_DATA}</dd>
                                     {/each}
                                 </dl>
-                            </article>
+                            </details>
                         {/each}
                     {/if}
                 </section>
@@ -1055,6 +1059,22 @@
         padding: 0.75rem;
         display: grid;
         gap: 0.5rem;
+    }
+
+    /* Resposta da enquete em collapse: só o cabeçalho aparece até abrir. */
+    .gs-resposta {
+        border: 1px solid var(--color-base-300);
+        border-radius: 0.5rem;
+        padding: 0.5rem 0.75rem;
+    }
+
+    .gs-resposta summary {
+        cursor: pointer;
+        font-weight: 600;
+    }
+
+    .gs-resposta[open] summary {
+        margin-bottom: 0.5rem;
     }
 
     .gs-relatorio-meta {

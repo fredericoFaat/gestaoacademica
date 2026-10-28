@@ -226,7 +226,7 @@
                     <option value={0}>Selecione o modelo…</option>
                     {#each modelos as modelo (modelo.id)}
                         <option value={modelo.id}>
-                            {modelo.name} · {modelo.code}{modelo.tiponome ? ` · ${modelo.tiponome}` : ''}
+                            {modelo.name}{modelo.tiponome ? ` · ${modelo.tiponome}` : ''}
                         </option>
                     {/each}
                 </select>
@@ -239,6 +239,26 @@
                         O modelo escolhido não tem tipo de fluxo. Edite o modelo na etapa <strong>Modelo de informe</strong>
                         e escolha um tipo antes de encaminhar.
                     </div>
+                {/if}
+                <!-- Fluxo herdado do modelo, no mesmo desenho da nova enquete: tipo de
+                     fluxo, tarefas na ordem e o responsável de cada uma. -->
+                {#if tipoSelecionado && tipoSelecionado.tarefas.length > 0}
+                    <section class="gs-fluxo" aria-label={`Fluxo do tipo de fluxo ${tipoSelecionado.name}`}>
+                        <p class="sys-label">Fluxo do tipo de fluxo “{tipoSelecionado.name}”</p>
+                        <ol class="gs-tarefas-lista">
+                            {#each tipoSelecionado.tarefas as tarefa, indice (indice)}
+                                <li class="gs-tarefa">
+                                    <span class="sys-badge sys-badge-ghost">{indice + 1}</span>
+                                    <span class="gs-tarefa-tipo">{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</span>
+                                    <span class="sys-muted">{tarefa.usuario ?? 'responsável não informado'}</span>
+                                </li>
+                            {/each}
+                        </ol>
+                        <p class="sys-muted">
+                            O informe entra na caixa de entrada do responsável pela primeira análise e segue a ordem
+                            das tarefas até o arquivamento.
+                        </p>
+                    </section>
                 {/if}
 
                 <!-- Modelo de check-list: componente único, compartilhado com a
@@ -253,10 +273,10 @@
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-if-area-${indice}`}>{campo.nome}</label>
                         {#if campo.tipo === 'input'}
-                            <input id={`gs-if-area-${indice}`} class="sys-input" type="text" maxlength="255"
+                            <input id={`gs-if-area-${indice}`} class="sys-input" type="text" required maxlength="255"
                                 bind:value={campos[indice].valor} />
                         {:else}
-                            <textarea id={`gs-if-area-${indice}`} class="sys-textarea" rows="4"
+                            <textarea id={`gs-if-area-${indice}`} class="sys-textarea" rows="4" required
                                 bind:value={campos[indice].valor}></textarea>
                         {/if}
                     {/each}
@@ -276,24 +296,6 @@
                     ? 'PDF, DOC, DOCX, ODT, JPG ou PNG. Escolher um arquivo substitui o anexo atual.'
                     : 'PDF, DOC, DOCX, ODT, JPG ou PNG. O informe pode ser encaminhado sem anexo.'}
                 aoErro={(mensagem) => (erro = mensagem)} aoEscolher={() => (erro = '')} />
-
-            {#if !registro && tipoSelecionado}
-                <fieldset class="gs-fluxo">
-                    <legend>Fluxo do tipo “{tipoSelecionado.name}”</legend>
-                    <ol class="gs-fluxo-lista">
-                        {#each tipoSelecionado.tarefas as tarefa, indice (indice)}
-                            <li>
-                                {indice + 1}. {tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                — {tarefa.usuario ?? 'responsável não informado'}
-                            </li>
-                        {/each}
-                    </ol>
-                    <p class="sys-muted">
-                        O informe entra na caixa de entrada do responsável pela primeira análise e segue a ordem
-                        das tarefas até o arquivamento.
-                    </p>
-                </fieldset>
-            {/if}
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}

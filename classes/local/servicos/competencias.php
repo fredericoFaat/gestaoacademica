@@ -353,7 +353,7 @@ class competencias {
         $transacao = $DB->start_delegated_transaction();
         try {
             self::remover_da_perfil($id, $userid);
-            // O conteúdo de aprendizagem (ementas), o contexto de emprego e o perfil
+            // O conteúdo de aprendizagem (ementas), o contexto ocupacional e o perfil
             // ocupacional também guardam competências em JSON.
             unidades::remover_competencia($id, $userid);
             estrutura::remover_competencia($id, $userid);

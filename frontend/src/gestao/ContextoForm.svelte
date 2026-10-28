@@ -31,7 +31,7 @@
     let versaoListas = $state(0);
 
     const PREFIXO = 'CXEP';
-    const ROTULO = 'Contexto de emprego';
+    const ROTULO = 'Contexto ocupacional';
 
     let nome = $state('');
     let codigo = $state('');
@@ -130,7 +130,7 @@
         confirmar = true;
     }
 
-    /** Grava o contexto de emprego depois do aceite. */
+    /** Grava o contexto ocupacional depois do aceite. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
@@ -201,7 +201,7 @@
     {:else if semBase}
         <p class="sys-vazio">
             Nenhuma ocupação cadastrada. Cadastre uma ocupação na etapa
-            <strong>Ocupação</strong> para poder criar um contexto de emprego.
+            <strong>Ocupação</strong> para poder criar um contexto ocupacional.
         </p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>

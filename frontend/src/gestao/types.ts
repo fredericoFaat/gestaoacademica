@@ -376,13 +376,13 @@ export interface PerfilOcupacional {
     timemodified: number;
 }
 
-/** Contexto de emprego (CXEP + 4 dígitos), com as ocupações e as competências escolhidas. */
+/** Contexto ocupacional (CXEP + 4 dígitos), com as ocupações e as competências escolhidas. */
 export interface ContextoEmprego {
     id: number;
     entidade: 'contexto';
     name: string;
     code: string;
-    /** Sigla do contexto de emprego (até 8 caracteres), opcional. */
+    /** Sigla do contexto ocupacional (até 8 caracteres), opcional. */
     sigla: string;
     description: string;
     ocupacaoids: number[];

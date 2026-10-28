@@ -194,7 +194,7 @@
             <select id="gs-im-tipo" class="sys-select" required bind:value={tipoid}>
                 <option value={0}>Selecione o tipo…</option>
                 {#each tipos as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                    <option value={tipo.id}>{tipo.name}</option>
                 {/each}
             </select>
             <p class="sys-muted">

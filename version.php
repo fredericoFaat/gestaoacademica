@@ -107,7 +107,7 @@ $plugin->component = 'local_gestaoacademica';
 // Competência (COMP), ligada a um único tipo.
 // Gestão curricular: perfil (PEFL) com multiseleção de competências e atalho
 // "Novas competências e perfis".
-// Gestão curricular: função operacional (FOOP) e contexto de emprego (CXEP),
+// Gestão curricular: função operacional (FOOP) e contexto ocupacional (CXEP),
 // com multiseleção de especialidades e funções.
 // Gestão curricular: tipo de unidade curricular (TUCR), unidade (UCLR), ementa
 // (EMTA) e conteúdo de aprendizagem (ELCR), com multiseleção de vínculos.
@@ -205,7 +205,7 @@ $plugin->component = 'local_gestaoacademica';
 // Boletim: o antigo "feed" de publicações arquivadas passou a se chamar
 // "boletim" (API, serviço, valores da coluna `caixa` e tela de Caixas), com o
 // passo de migração das linhas já gravadas no upgrade.
-// Contexto de emprego: competências escolhidas em multiselect com consulta
+// Contexto ocupacional: competências escolhidas em multiselect com consulta
 // (coluna competenciaids), na cascata da exclusão da competência e no CSV da etapa.
 // Currículo: etapa Tipo de conteúdo de aprendizagem (TCAP) e o multiselect de
 // tipos no conteúdo de aprendizagem (coluna tipoconteudoids).
@@ -378,9 +378,9 @@ $plugin->component = 'local_gestaoacademica';
 // sem apagar os vínculos que não estão nele.
 // Cargo vira ocupação em todo o plugin: a tabela do cadastro é renomeada
 // (_ocupacao), o vínculo troca cargoids por ocupacaoids, nasce o perfil
-// ocupacional (ocupação + competências + certificações) e o contexto de emprego
-// passa a escolher ocupações, no atalho "Novos setores, ocupações, ações, perfil
-// ocupacional e contextos". A função operacional sai com o atalho "Novas funções
+// ocupacional (ocupação + competências + certificações) e o contexto ocupacional
+// passa a escolher ocupações, no atalho "Novos setores, ocupações, ações, perfil e
+// contextos ocupacionais". A função operacional sai com o atalho "Novas funções
 // e contextos": a tabela é apagada e o contexto passa a morar no serviço da
 // estrutura. O slot de publicação `cargos` vira `ocupacoes` nos modelos gravados.
 // Relatório: os relatórios de modalidade (enquete, informe, publicação, lista de
@@ -497,7 +497,17 @@ $plugin->component = 'local_gestaoacademica';
 // O **diário de instrução** também leva os diários cadastrados no fim da etapa
 // Fato observado: a seção **Cadastrados** deixa de existir no fluxo (só a gestão
 // curricular a mantém).
-$plugin->version   = 2026102820; // Diário de instrução: cadastrados no fim do Fato observado
+//
+// Ajustes de tela: o atalho de perfil ocupacional passa a **Novos setores,
+// ocupações, ações, perfil e contextos ocupacionais** e o antigo **contexto de
+// emprego** vira **contexto ocupacional** em todas as telas. O modal de análise
+// da enquete mostra cada resposta em um collapse; o modelo de informe escolhe o
+// tipo de fluxo e a check-list **sem exibir os códigos**, lista os modelos de 5
+// em 5 e, no informe e no Acesso, mostra o tipo de fluxo herdado com tarefas e
+// responsáveis e exige os campos do modelo (o Acesso não pede mais Descrição).
+// A Caixa identifica o informe pelo **nome do modelo** e o Arquivo montado nela
+// (e no Relatório) libera **Detalhes** para a gestão.
+$plugin->version   = 2026102821; // Ajustes de informes, Caixas e rótulos de contexto ocupacional
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

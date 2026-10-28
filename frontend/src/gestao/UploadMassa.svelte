@@ -40,7 +40,7 @@
         funcao_cognitiva_tipo: 'Tipo de função',
         funcao_cognitiva: 'Função cognitiva',
         perfil_ocupacional: 'Perfil ocupacional',
-        contexto: 'Contexto de emprego',
+        contexto: 'Contexto ocupacional',
         agenda_tipo: 'Tipo de agenda',
         agenda: 'Agenda',
         horario_modelo: 'Modelo de horário',

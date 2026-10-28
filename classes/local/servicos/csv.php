@@ -39,7 +39,7 @@ class csv {
         'certificacao', 'competencia_tipo', 'competencia',
         'perfil', 'funcao_cognitiva_tipo', 'funcao_cognitiva',
         // Estrutura organizacional: a ocupação, o perfil ocupacional (ocupação +
-        // competências + certificações) e o contexto de emprego (ocupações +
+        // competências + certificações) e o contexto ocupacional (ocupações +
         // competências).
         'perfil_ocupacional', 'contexto',
         'agenda_tipo', 'agenda', 'horario_modelo', 'programacao',
@@ -1521,7 +1521,7 @@ class csv {
             ],
             'contexto' => [
                 $entidade,
-                'Contexto de emprego exemplo',
+                'Contexto ocupacional exemplo',
                 $codigo,
                 'Descrição de exemplo',
                 self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'OCUP9001'),
@@ -2535,7 +2535,7 @@ class csv {
     }
 
     /**
-     * Contexto de emprego: ocupações e competências por nome, id ou token Nome#id.
+     * Contexto ocupacional: ocupações e competências por nome, id ou token Nome#id.
      *
      * @param array $linha
      * @return array

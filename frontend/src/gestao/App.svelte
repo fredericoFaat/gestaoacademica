@@ -119,11 +119,11 @@
     // porque não é mais descendente do bloco {#if drawerAberto} (§12).
     let alvoDetalhe = $state<(DadosDetalhe & { gatilho: HTMLElement | null }) | null>(null);
     // Fluxo da estrutura organizacional: setor, ocupação, ação, perfil ocupacional e
-    // contexto de emprego, em painel próprio no drawer.
+    // contexto ocupacional, em painel próprio no drawer.
     let estruturaAberta = $state(false);
     // Registro da estrutura em edição; o formulário recebe a entidade e os campos completos.
     let estruturaEditando = $state<RegistroEstrutura | null>(null);
-    // Perfil ocupacional e contexto de emprego em edição: cada um tem formulário próprio.
+    // Perfil ocupacional e contexto ocupacional em edição: cada um tem formulário próprio.
     let perfilOcupacionalEditando = $state<RegistroPerfilOcupacional | null>(null);
     let contextoEditando = $state<RegistroContexto | null>(null);
     // Fluxo de enquetes: modelo e enquete, no mesmo drawer.
@@ -233,7 +233,7 @@
         { valor: 'ocupacao', rotulo: 'Ocupação' },
         { valor: 'acao', rotulo: 'Ação' },
         { valor: 'perfil_ocupacional', rotulo: 'Perfil ocupacional' },
-        { valor: 'contexto', rotulo: 'Contexto de emprego' },
+        { valor: 'contexto', rotulo: 'Contexto ocupacional' },
     ];
     // A enquete não tem etapa de tipo: o modelo escolhe um tipo de fluxo, que
     // define a fila de tarefas.
@@ -468,7 +468,7 @@
                             ? (informeModeloTextoEditando ? 'Editar: Modelo de informe' : 'Novo: Modelo de informe')
                             : (informeEditando ? 'Editar informe' : 'Novo informe'))
                         : enqueteAberta ? 'Nova enquete'
-                            : estruturaAberta ? 'Novos setores, ocupações, ações, perfil ocupacional e contextos'
+                            : estruturaAberta ? 'Novos setores, ocupações, ações, perfil e contextos ocupacionais'
                                 : especialidadeAberta ? 'Novos quadros, especialidades e certificações'
                                     : competenciaAberta ? 'Novas competências, perfis e funções cognitivas'
                                         : 'Novos grupos, turmas e subturmas';
@@ -755,7 +755,7 @@
         estruturaEditando = null;
     }
 
-    /** Abre o perfil ocupacional ou o contexto de emprego na etapa dele. */
+    /** Abre o perfil ocupacional ou o contexto ocupacional na etapa dele. */
     function editarPerfilOcupacional(registro: RegistroPerfilOcupacional): void {
         passoEstrutura = 'perfil_ocupacional';
         perfilOcupacionalEditando = { ...registro };
@@ -1285,7 +1285,7 @@
                 <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
                 <path d="M12 12V8" />
             </svg>
-            <span>Novos setores, ocupações, ações, perfil ocupacional e contextos</span>
+            <span>Novos setores, ocupações, ações, perfil e contextos ocupacionais</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'especialidade')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

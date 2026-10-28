@@ -300,6 +300,9 @@ class caixas {
                 'code' => (string) $enquete->code,
                 'modalidade' => (string) ($enquete->modalidade ?? 'enquete'),
                 'description' => (string) ($enquete->description ?? ''),
+                'informemodelotextonome' => $informe
+                    ? informes::nome_modelo_texto((int) ($enquete->informemodelotextoid ?? 0))
+                    : '',
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
                 'anonima' => (bool) $enquete->anonima,
@@ -388,6 +391,9 @@ class caixas {
                 'code' => (string) $enquete->code,
                 'modalidade' => (string) ($enquete->modalidade ?? 'enquete'),
                 'description' => (string) ($enquete->description ?? ''),
+                'informemodelotextonome' => $informe
+                    ? informes::nome_modelo_texto((int) ($enquete->informemodelotextoid ?? 0))
+                    : '',
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
                 'anonima' => (bool) $enquete->anonima,
@@ -600,7 +606,7 @@ class caixas {
             $params['caixa'] = $caixa;
         }
         $sql = "SELECT c.id, c.enqueteid, c.caixa, e.name, e.code, e.modeloid, e.datainicio, e.datafim,
-                       e.userids, e.arquivadaem, e.modalidade, e.description
+                       e.userids, e.arquivadaem, e.modalidade, e.description, e.informemodelotextoid
                   FROM {" . self::TABELA_CAIXA . "} c
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = c.enqueteid
                  WHERE c.userid = :userid AND $filtro
@@ -733,6 +739,10 @@ class caixas {
                 'modalidade' => (string) ($registro->modalidade ?? 'enquete'),
                 'description' => (string) ($registro->description ?? ''),
                 'modeloid' => (int) $registro->modeloid,
+                // Informe sem descrição é identificado pelo modelo dele na Caixa.
+                'informemodelotextonome' => (string) ($registro->modalidade ?? 'enquete') === informes::MODALIDADE
+                    ? informes::nome_modelo_texto((int) ($registro->informemodelotextoid ?? 0))
+                    : '',
                 'datainicio' => (int) $registro->datainicio,
                 'datafim' => (int) $registro->datafim,
                 'situacao' => $situacao,
@@ -1182,7 +1192,7 @@ class caixas {
         [$insql, $params] = $DB->get_in_or_equal(array_keys($atuais), SQL_PARAMS_NAMED, 'enq');
         $params['pendente'] = 0;
         $enquetes = $DB->get_records_select(enquetes::TABELA_ENQUETE, "id $insql AND arquivadaem = :pendente", $params,
-            'name', 'id, name, code, datainicio, datafim, modalidade, description');
+            'name', 'id, name, code, datainicio, datafim, modalidade, description, informemodelotextoid');
         $saida = [];
         foreach ($enquetes as $enquete) {
             $saida[] = [
@@ -1191,6 +1201,9 @@ class caixas {
                 'code' => (string) $enquete->code,
                 'modalidade' => (string) ($enquete->modalidade ?? 'enquete'),
                 'description' => (string) ($enquete->description ?? ''),
+                'informemodelotextonome' => (string) ($enquete->modalidade ?? 'enquete') === informes::MODALIDADE
+                    ? informes::nome_modelo_texto((int) ($enquete->informemodelotextoid ?? 0))
+                    : '',
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
             ];

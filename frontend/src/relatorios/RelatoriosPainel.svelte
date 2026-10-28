@@ -3181,13 +3181,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
             {#if analiseAlvo}
                 <AnalisesEnquete
-                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+                        podeGerir: config.podeGerir }}
                     naPagina
                     modoInicial={analiseAlvo}
                     aoAtualizar={atualizarRelatorios} />
             {:else if arquivoAlvo}
                 <ArquivoEnquete
-                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+                        podeGerir: config.podeGerir }}
                     naPagina
                     modoInicial={arquivoAlvo}
                     aoAtualizar={atualizarRelatorios} />

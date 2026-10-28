@@ -50,7 +50,7 @@
     <select id={`gs-${sufixoId}-modelo`} class="sys-select" bind:value={modeloId}>
         <option value={0}>Sem check-list</option>
         {#each modelos as modelo (modelo.id)}
-            <option value={modelo.id}>{modelo.name} · {modelo.code}</option>
+            <option value={modelo.id}>{modelo.name}</option>
         {/each}
     </select>
     <p class="sys-muted">

@@ -34,7 +34,7 @@
     let versaoListas = $state(0);
 
     // Setor, ocupação e ação têm a mesma forma: nome, código, sigla e descrição
-    // (AGENTS.md §16). O perfil ocupacional e o contexto de emprego têm telas
+    // (AGENTS.md §16). O perfil ocupacional e o contexto ocupacional têm telas
     // próprias, mas continuam sendo passos do mesmo fluxo.
     type Item = 'setor' | 'ocupacao' | 'acao';
     // Passo ativo da estrutura. As etapas e a navegação ficam no App.

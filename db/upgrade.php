@@ -105,7 +105,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026102565) {
         // Gestão pedagógica: função operacional (FOOP) com especialidades em JSON
-        // e contexto de emprego (CXEP) com funções em JSON. Só cria as tabelas
+        // e contexto ocupacional (CXEP) com funções em JSON. Só cria as tabelas
         // novas; o install.xml continua sendo a fonte do schema.
         $tabelaFuncao = new \xmldb_table('local_gestaoacademica_funcao_operacional');
         if (!$dbman->table_exists($tabelaFuncao)) {
@@ -568,7 +568,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102627) {
-        // Contexto de emprego: lista JSON das competências escolhidas no
+        // Contexto ocupacional: lista JSON das competências escolhidas no
         // multiselect, ao lado das funções operacionais. O install.xml continua
         // sendo a fonte do schema; os contextos já gravados ficam sem competências
         // até serem editados (a coluna é opcional).
@@ -861,7 +861,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         //    vínculos, dos contextos e dos perfis ocupacionais já gravados);
         // 2. o vínculo troca `cargoids` por `ocupacaoids`, mantendo o JSON;
         // 3. nasce o perfil ocupacional (ocupação + competências + certificações);
-        // 4. o contexto de emprego passa a escolher ocupações em vez de funções
+        // 4. o contexto ocupacional passa a escolher ocupações em vez de funções
         //    operacionais: a coluna `funcaoids` sai com o conteúdo antigo (não há
         //    como traduzir função em ocupação) e entra `ocupacaoids`, vazio até a
         //    próxima edição;

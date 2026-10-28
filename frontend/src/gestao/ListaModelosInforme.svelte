@@ -34,6 +34,14 @@
     let carregando = $state(true);
     let paraExcluir = $state<ModeloInforme | null>(null);
 
+    /** Paginação da lista: 5 modelos por página, como o Boletim da Caixa. */
+    const POR_PAGINA = 5;
+    let pagina = $state(1);
+    let totalPaginas = $derived(Math.max(1, Math.ceil(modelos.length / POR_PAGINA)));
+    // A página guardada pode passar do total depois de excluir um modelo.
+    let paginaAtual = $derived(Math.min(pagina, totalPaginas));
+    let visiveis = $derived(modelos.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
+
     /** Carrega os modelos de informe com o tipo de fluxo e as áreas de texto. */
     async function carregar(): Promise<void> {
         carregando = true;
@@ -86,7 +94,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each modelos as modelo (modelo.id)}
+                    {#each visiveis as modelo (modelo.id)}
                         <tr>
                             <td>{modelo.name}</td>
                             <td>{modelo.description || SEM_DATA}</td>
@@ -116,6 +124,19 @@
                 </tbody>
             </table>
         </div>
+        {#if totalPaginas > 1}
+            <nav class="gs-paginacao" aria-label="Paginação dos modelos de informe">
+                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                    disabled={paginaAtual <= 1} onclick={() => (pagina = paginaAtual - 1)}>
+                    Anterior
+                </button>
+                <span class="sys-muted" role="status">Página {paginaAtual} de {totalPaginas}</span>
+                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                    disabled={paginaAtual >= totalPaginas} onclick={() => (pagina = paginaAtual + 1)}>
+                    Próxima
+                </button>
+            </nav>
+        {/if}
     {/if}
 </div>
 
@@ -127,3 +148,15 @@
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}
 />
+
+<style>
+    /* Paginação da lista: Anterior e Próxima ladeando a página atual. */
+    .gs-paginacao {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.6rem;
+        margin-top: 0.6rem;
+    }
+</style>

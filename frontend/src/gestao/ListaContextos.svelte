@@ -58,7 +58,7 @@
         }
         // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
         // pelo $effect: chamar carregar() aqui repetiria a requisição.
-        aoSucesso('Contexto de emprego excluído.');
+        aoSucesso('Contexto ocupacional excluído.');
     }
 
     $effect(() => {
@@ -72,10 +72,10 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if itens.length === 0}
-        <p class="sys-vazio">Nenhum contexto de emprego cadastrado.</p>
+        <p class="sys-vazio">Nenhum contexto ocupacional cadastrado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Contexto de emprego">
+            <table class="sys-table" aria-label="Cadastrados: Contexto ocupacional">
                 <thead>
                     <tr>
                         <th scope="col">Nome</th>
@@ -120,7 +120,7 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir contexto de emprego"
+    titulo="Excluir contexto ocupacional"
     mensagem={paraExcluir ? `Excluir "${paraExcluir.name}"? Esta ação não pode ser desfeita.` : ''}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

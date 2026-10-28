@@ -54,6 +54,8 @@
         detalheAnalise?: boolean;
         detalheArquivo?: boolean;
         status?: 'pendente' | 'arquivado';
+        /** Informe: modelo escolhido no encaminhamento, mostrado no lugar do código. */
+        informemodelotextonome?: string;
     };
     type Pendente = { enqueteid: number; name: string; code: string; datainicio: number; datafim: number };
     type Pergunta = { ordem: number; tipo: string; enunciado: string; alternativas: string[]; pagina?: number };
@@ -69,6 +71,7 @@
         caixa: Caixa;
         situacao: Situacao;
         disponivel: boolean;
+        informemodelotextonome?: string;
     };
 
     type FiltroModalidade = 'todas' | 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
@@ -245,6 +248,7 @@
             code: string;
             modalidade?: Modalidade;
             description?: string;
+            informemodelotextonome?: string;
             datainicio: number;
             datafim: number;
             anonima: boolean;
@@ -525,6 +529,17 @@
         return `${data(item.datainicio)} a ${data(item.datafim)}`;
     }
 
+    /**
+     * Título do registro na lista: o informe não tem nome próprio e aparece
+     * pelo modelo escolhido, não pelo código gerado na gravação.
+     */
+    function tituloRegistro(item: { name: string; modalidade?: Modalidade; informemodelotextonome?: string }): string {
+        if (item.modalidade === 'informe' && item.informemodelotextonome) {
+            return item.informemodelotextonome;
+        }
+        return item.name;
+    }
+
     /** Rótulo da janela de resposta para o badge da lista. */
     function rotuloSituacao(situacao: Situacao): string {
         if (situacao === 'aguardando') return 'Aguarda abertura';
@@ -643,9 +658,9 @@
             {#each visiveis as item (item.arquivamento ? `arq-${item.enqueteid}` : item.id)}
                 <li class="gs-item">
                     <div class="gs-item-texto">
-                        <strong>{item.name}</strong>
-                        <!-- Código não entra na Caixa: o informe é identificado pela própria
-                             descrição (que já é o título) e a enquete, pelo título e período. -->
+                        <strong>{tituloRegistro(item)}</strong>
+                        <!-- Código não entra na Caixa: o informe é identificado pelo nome
+                             do modelo de informe e a enquete, pelo título e período. -->
                         {#if item.modalidade === 'lista_presenca'}
                             <span class="sys-badge sys-badge-info">Lista de presença</span>
                             {#if item.description}
@@ -766,7 +781,7 @@
         bind:this={painelHistorico}>
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-historico-titulo">{historico?.enquete.name ?? 'Detalhes'}</h2>
+                <h2 id="gs-historico-titulo">{historico ? tituloRegistro(historico.enquete) : 'Detalhes'}</h2>
             </div>
             <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDetalhes}>Fechar</button>
         </div>
@@ -823,7 +838,7 @@
         <div class="sys-card-body gs-caixa-form">
             <div class="gs-modal-cabecalho">
                 <div>
-                    <h2 id="gs-caixa-titulo" class="sys-card-title">{enquete.name}</h2>
+                    <h2 id="gs-caixa-titulo" class="sys-card-title">{tituloRegistro(enquete)}</h2>
                     <p class="sys-muted gs-modal-subtitulo">
                         {#if enquete.modalidade === 'lista_presenca'}
                             Lista de presença
@@ -999,7 +1014,8 @@
 <!-- Análise e arquivamento sem sair da Caixa: o app da seção é montado aqui,
      sem os atalhos dele, já aberto no registro que o usuário clicou. -->    {#if analiseAlvo}
     <AnalisesEnquete
-        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+            podeGerir: config.podeGerir }}
         embutido
         modoInicial={analiseAlvo.modo}
         registroInicial={analiseAlvo.enqueteid}
@@ -1009,7 +1025,8 @@
 
 {#if arquivoAlvo}
     <ArquivoEnquete
-        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
+            podeGerir: config.podeGerir }}
         embutido
         modoInicial={arquivoAlvo}
         aoFechar={fecharArquivo}

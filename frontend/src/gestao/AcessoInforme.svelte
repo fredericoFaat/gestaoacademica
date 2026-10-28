@@ -34,7 +34,6 @@
     let informemodeloid = $state(0);
     // Uma área por linha do modelo de informe, com o valor digitado (snapshot no envio).
     let campos = $state<CampoInforme[]>([]);
-    let descricao = $state('');
     // Anexo: o SeletorAnexo (§6) guarda o arquivo e devolve o rascunho para a gravação.
     let seletorAnexo: ReturnType<typeof SeletorAnexo> | undefined = $state();
     let draftitemid = $state(0);
@@ -93,7 +92,7 @@
         }));
     }
 
-    /** Valida o essencial (modelo, tipo do modelo e descrição) e abre a confirmação. */
+    /** Valida o essencial (modelo e tipo do modelo) e abre a confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
@@ -103,10 +102,6 @@
         }
         if (!tipoSelecionado) {
             erro = 'O modelo escolhido não tem tipo de fluxo. Edite o modelo na etapa Modelo de informe e escolha um tipo.';
-            return;
-        }
-        if (!descricao.trim()) {
-            erro = 'Descreva o informe antes de enviar.';
             return;
         }
         confirmar = true;
@@ -123,7 +118,6 @@
             informemodelotextoid,
             informemodeloid,
             campos: campos.map((campo) => ({ nome: campo.nome, valor: campo.valor })),
-            description: descricao,
             draftitemid,
         });
         salvando = false;
@@ -140,7 +134,6 @@
         informemodelotextoid = 0;
         campos = [];
         informemodeloid = 0;
-        descricao = '';
         seletorAnexo?.limpar();
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' });
         if (c.ok) codigo = c.codigo;
@@ -152,7 +145,6 @@
         informemodelotextoid = 0;
         campos = [];
         informemodeloid = 0;
-        descricao = '';
         seletorAnexo?.limpar();
     }
 </script>
@@ -261,11 +253,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">3</span> Informações do informe
                 </legend>
-                <label class="sys-label" for="gs-acesso-descricao">Descrição</label>
-                <textarea id="gs-acesso-descricao" class="sys-textarea" rows="5" required
-                    placeholder="Descreva o motivo, os detalhes e, se precisar, os prazos e as observações."
-                    bind:value={descricao}></textarea>
-
                 {#if campos.length > 0}
                     <p class="gs-acesso-fluxo-titulo">
                         Campos do informe do modelo {modeloTextoSelecionado?.name ?? ''}
@@ -273,10 +260,10 @@
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-acesso-area-${indice}`}>{campo.nome}</label>
                         {#if campo.tipo === 'input'}
-                            <input id={`gs-acesso-area-${indice}`} class="sys-input" type="text" maxlength="255"
+                            <input id={`gs-acesso-area-${indice}`} class="sys-input" type="text" required maxlength="255"
                                 bind:value={campos[indice].valor} />
                         {:else}
-                            <textarea id={`gs-acesso-area-${indice}`} class="sys-textarea" rows="4"
+                            <textarea id={`gs-acesso-area-${indice}`} class="sys-textarea" rows="4" required
                                 bind:value={campos[indice].valor}></textarea>
                         {/if}
                     {/each}

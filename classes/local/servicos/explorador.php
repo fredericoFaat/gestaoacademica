@@ -47,7 +47,7 @@ class explorador {
         'conteudo' => 'Conteúdo de aprendizagem',
         'competencia' => 'Competência',
         'perfil' => 'Perfil de egresso',
-        'contexto' => 'Contexto de emprego',
+        'contexto' => 'Contexto ocupacional',
         'ocupacao' => 'Ocupação',
         'perfil_ocupacional' => 'Perfil ocupacional',
         'certificacao' => 'Certificação',
@@ -198,7 +198,7 @@ class explorador {
                     if (!in_array($id, comum::ids_array($contexto->competenciaids), true)) {
                         continue;
                     }
-                    $nos[] = self::no('contexto', $contexto, 'Contexto de emprego', [], true);
+                    $nos[] = self::no('contexto', $contexto, 'Contexto ocupacional', [], true);
                     $arestas[] = self::aresta($origem, 'contexto:' . (int) $contexto->id, 'aplicada no contexto');
                 }
                 foreach ($DB->get_records(estrutura::TABELA_PERFIL_OCUPACIONAL, null, 'name ASC, id ASC') as $perfil) {
@@ -274,8 +274,8 @@ class explorador {
                     if (!in_array($id, comum::ids_array($contexto->ocupacaoids), true)) {
                         continue;
                     }
-                    $nos[] = self::no('contexto', $contexto, 'Contexto de emprego', [], true);
-                    $arestas[] = self::aresta($origem, 'contexto:' . (int) $contexto->id, 'contexto de emprego');
+                    $nos[] = self::no('contexto', $contexto, 'Contexto ocupacional', [], true);
+                    $arestas[] = self::aresta($origem, 'contexto:' . (int) $contexto->id, 'contexto ocupacional');
                 }
                 break;
 
