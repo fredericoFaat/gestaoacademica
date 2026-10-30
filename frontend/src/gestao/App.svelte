@@ -31,6 +31,7 @@
     // Diário de instrução: a lista de presença com fatos observados por estudante.
     import DiarioForm from './DiarioForm.svelte';
     import DetalheDiario from './DetalheDiario.svelte';
+    import DetalheFatoObservado from './DetalheFatoObservado.svelte';
     import DetalheMetodologia from './DetalheMetodologia.svelte';
     import ClassificadorItens from './ClassificadorItens.svelte';
     // Itens avaliativos e neuroaprendizagem ficam na pasta curricular, junto das
@@ -73,7 +74,7 @@
     import { aprisionarFoco } from '../lib/foco';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, MotivoListaPresenca, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
+    import type { DadosDetalhe, DiarioFato, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, MotivoListaPresenca, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
     type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
@@ -185,6 +186,8 @@
     let etapaDiario = $state<EntidadeDiario>('fato');
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
     let detalheDiario = $state<{ registro: DiarioResumo; gatilho: HTMLElement | null } | null>(null);
+    // Fato observado no detalhe somente leitura (etapa Fato observado do diário).
+    let detalheFato = $state<{ registro: DiarioFato; gatilho: HTMLElement | null } | null>(null);
     // Fluxo da nova metodologia didática: cadastro simples, com a lista no fim
     // do próprio formulário.
     let metodologiaAberta = $state(false);
@@ -669,6 +672,23 @@
         }
     }
 
+    /** Abre o detalhe somente leitura do fato observado, guardando o botão que o abriu. */
+    function abrirDetalheFato(registro: DiarioFato, gatilhoDetalhe: HTMLElement): void {
+        detalheFato = { registro, gatilho: gatilhoDetalhe };
+    }
+
+    /** Fecha o detalhe do fato observado e devolve o foco ao botão "Detalhes". */
+    async function fecharDetalheFato(): Promise<void> {
+        const alvo = detalheFato?.gatilho ?? null;
+        detalheFato = null;
+        await tick();
+        if (alvo?.isConnected) {
+            alvo.focus();
+        } else {
+            gatilho?.focus();
+        }
+    }
+
     /** Abre o detalhe somente leitura da metodologia, guardando o botão que o abriu. */
     function abrirDetalheMetodologia(registro: Metodologia, gatilhoDetalhe: HTMLElement): void {
         detalheMetodologia = { registro, gatilho: gatilhoDetalhe };
@@ -717,6 +737,10 @@
         // O detalhe da direita sai antes do drawer esquerdo (Esc em camadas, §12).
         if (detalheMetodologia !== null) {
             void fecharDetalheMetodologia();
+            return;
+        }
+        if (detalheFato !== null) {
+            void fecharDetalheFato();
             return;
         }
         if (detalheDiario !== null) {
@@ -1245,6 +1269,8 @@
     <div class="sys-card-atalho gs-atalhos gs-atalhos-duplo">
         <!-- Primeiro grupo: os serviços, que geram registros para análise e
              arquivamento. Sem view o plugin mostra só os cinco envios por Acesso. -->
+        <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-servicos">
+        <h3 class="gs-atalhos-rotulo" id="gs-atalhos-servicos">Serviços</h3>
         <div class="gs-atalhos-grupo">
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'enquete')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1293,11 +1319,14 @@
         </button>
         {/if}
         </div>
+        </section>
 
         {#if podeVer}
         <hr class="gs-atalhos-divisor" />
 
         <!-- Segundo grupo: os cadastros de base (pessoas, estrutura, catálogos). -->
+        <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-cadastros">
+        <h3 class="gs-atalhos-rotulo" id="gs-atalhos-cadastros">Cadastros</h3>
         <div class="gs-atalhos-grupo">
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'grupos')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1355,11 +1384,14 @@
             <span>Nova metodologia didática</span>
         </button>
         </div>
+        </section>
 
         <hr class="gs-atalhos-divisor" />
 
-        <!-- Terceiro grupo: a gestão curricular (unidades, currículo, cursos,
-             avaliação da aprendizagem e itens avaliativos/neuroaprendizagem). -->
+        <!-- Terceiro grupo: o currículo (unidades, currículo, cursos, avaliação da
+             aprendizagem e itens avaliativos/neuroaprendizagem). -->
+        <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-curriculo">
+        <h3 class="gs-atalhos-rotulo" id="gs-atalhos-curriculo">Currículo</h3>
         <div class="gs-atalhos-grupo">
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'unidades')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1404,6 +1436,7 @@
             <span>Itens avaliativos e atividades para neuroaprendizagem</span>
         </button>
         </div>
+        </section>
         {/if}
     </div>
 </div>
@@ -1657,7 +1690,8 @@
                             aoEditar={editarMetodologia} aoDetalhar={abrirDetalheMetodologia} />
                     {/key}
                 {:else if diarioAberto && secaoAtiva === 'novo'}
-                    <DiarioForm {config} etapa={etapaDiario} aoSalvo={salvoDiario} aoErro={erro} />
+                    <DiarioForm {config} etapa={etapaDiario} aoSalvo={salvoDiario} aoErro={erro}
+                        aoDetalhar={abrirDetalheFato} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo' && etapaListaPresenca === 'motivo'}
                     <ListaPresencaMotivoForm {config} aoSalvo={salvoListaPresenca} aoErro={erro}
                         {aoDetalhar} />
@@ -1778,6 +1812,11 @@
         registro={alvoDetalhe.registro} aoFechar={fecharDetalhe} />
 {/if}
 
+<!-- Detalhe somente leitura do fato observado da etapa do diário. -->
+{#if detalheFato}
+    <DetalheFatoObservado {config} registro={detalheFato.registro} aoFechar={fecharDetalheFato} />
+{/if}
+
 <!-- Detalhe somente leitura do diário de instrução, elevado ao App como o curricular. -->
 {#if detalheDiario}
     <DetalheDiario {config} registro={detalheDiario.registro} aoFechar={fecharDetalheDiario} />
@@ -1809,11 +1848,24 @@
 {/if}
 
 <style>
-    /* Atalhos em três grupos, separados por divisores horizontais: serviços,
-       cadastros e gestão curricular. */
+    /* Atalhos em três grupos rotulados e separados por divisores horizontais:
+       Serviços, Cadastros e Currículo. */
     .gs-atalhos-duplo {
         flex-direction: column;
         gap: 1rem;
+    }
+    .gs-atalhos-secao {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+        width: 100%;
+    }
+    .gs-atalhos-rotulo {
+        margin: 0;
+        text-align: center;
+        font-size: 1rem;
+        font-weight: 650;
+        color: var(--sys-dark);
     }
     .gs-atalhos-grupo {
         display: flex;

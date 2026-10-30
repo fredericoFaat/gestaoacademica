@@ -67,15 +67,26 @@ class projetos {
      * O código nunca vem do cliente: na criação é o próximo Projeto_ + 4 dígitos e,
      * na edição, o código gravado é preservado (AGENTS.md §6).
      *
-     * @param array $dados name, description, id
+     * @param array $dados code, sigla, description, id
      * @param int $userid
      * @return int
      */
     public static function salvar_projeto(array $dados, int $userid): int {
+        global $DB;
+
+        // A tela não pede Nome nem Descrição: o Título (editável) é o rótulo e vai
+        // para `name` no cadastro novo, e a descrição já gravada é preservada na
+        // edição quando o payload não a traz (§6).
+        $id = (int) ($dados['id'] ?? 0);
+        if ($id > 0 && !array_key_exists('description', $dados)) {
+            $dados['description'] = (string) $DB->get_field(self::TABELA, 'description', ['id' => $id]);
+        }
         // O código é sempre do servidor; a rotina comum preserva o gravado na
         // edição e gera o próximo Projeto_ no cadastro novo (§6).
         return comum::salvar_cadastro(self::TABELA, $dados, $userid, self::PREFIXO, [
             'validar_codigo' => false,
+            'nome_do_codigo' => true,
+            'sigla' => true,
         ]);
     }
 
@@ -114,6 +125,7 @@ class projetos {
             'entidade' => self::PROJETO,
             'name' => (string) $registro->name,
             'code' => (string) $registro->code,
+            'sigla' => (string) ($registro->sigla ?? ''),
             'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,

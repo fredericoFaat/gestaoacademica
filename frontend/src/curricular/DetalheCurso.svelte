@@ -40,6 +40,8 @@
             <dt>Registro</dt>
             <dd>{ROTULO[registro.entidade]}</dd>
             {#if registro.entidade === 'curso_vinculo'}
+                <dt>Título</dt>
+                <dd>{registro.code || SEM_DATA}</dd>
                 <dt>Curso acadêmico</dt>
                 <dd>{registro.cursonome || SEM_DATA}</dd>
                 <dt>Projeto pedagógico</dt>

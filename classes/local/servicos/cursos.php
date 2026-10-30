@@ -41,6 +41,8 @@ class cursos {
     public const PREFIXO_TIPO = 'Modalidade_de_curso_';
     /** Prefixo do código automático do curso acadêmico. */
     public const PREFIXO_CURSO = 'Curso_';
+    /** Prefixo do Título automático do vínculo do curso. */
+    public const PREFIXO_VINCULO = 'Vínculo_de_curso_';
 
     /** Etapa do tipo de curso. */
     public const TIPO = 'curso_tipo';
@@ -52,17 +54,17 @@ class cursos {
     /** Tabela das turmas, da Gestão de serviços. */
     private const TABELA_TURMA = 'local_gestaoacademica_turma';
 
-    /** Tabela e prefixo de cada etapa; o vínculo não tem código (AGENTS.md §16). */
+    /** Tabela e prefixo de cada etapa; o vínculo também tem Título (AGENTS.md §16). */
     private const MAPA = [
         self::TIPO => [self::TABELA_TIPO, self::PREFIXO_TIPO],
         self::CURSO => [self::TABELA_CURSO, self::PREFIXO_CURSO],
-        self::VINCULO => [self::TABELA_VINCULO, null],
+        self::VINCULO => [self::TABELA_VINCULO, self::PREFIXO_VINCULO],
     ];
 
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
      *
-     * @param string $campo curso_tipo|curso
+     * @param string $campo curso_tipo|curso|curso_vinculo
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
@@ -148,7 +150,7 @@ class cursos {
      * O vínculo é único por curso + projeto + currículo + perfil; repetir a
      * combinação é recusado em vez de criar um registro duplicado.
      *
-     * @param array $dados cursoid, projetoid, curriculoid, perfilid, turmaids, especialidadeids, id
+     * @param array $dados code, cursoid, projetoid, curriculoid, perfilid, turmaids, especialidadeids, id
      * @param int $userid
      * @return int
      */
@@ -186,6 +188,16 @@ class cursos {
         comum::validar_ids($especialidadeids, especialidades::TABELA_ESPECIALIDADE, 'erro_curso_vinculo_especialidade_invalida');
         $registro['turmaids'] = json_encode($turmaids);
         $registro['especialidadeids'] = json_encode($especialidadeids);
+
+        // Título do vínculo (Vínculo_de_curso_ + 4 números): o campo é editável no
+        // modal de confirmação e a numeração não avança na edição (§6).
+        $codigo = trim((string) ($dados['code'] ?? ''));
+        if ($codigo === '') {
+            $codigo = comum::proximo_codigo(self::TABELA_VINCULO, self::PREFIXO_VINCULO);
+        }
+        $codigo = \core_text::substr($codigo, 0, 80);
+        comum::garantir_codigo_unico(self::TABELA_VINCULO, $codigo, $id);
+        $registro['code'] = $codigo;
 
         $duplicado = $DB->get_records(self::TABELA_VINCULO, [
             'cursoid' => $registro['cursoid'],
@@ -408,6 +420,7 @@ class cursos {
         return [
             'id' => (int) $registro->id,
             'entidade' => self::VINCULO,
+            'code' => (string) ($registro->code ?? ''),
             'cursoid' => (int) $registro->cursoid,
             'cursonome' => self::nome($mapas['cursos'], (int) $registro->cursoid),
             'projetoid' => (int) $registro->projetoid,
@@ -463,7 +476,7 @@ class cursos {
     /**
      * Prefixo do código automático do campo informado.
      *
-     * @param string $campo curso_tipo|curso
+     * @param string $campo curso_tipo|curso|curso_vinculo
      * @return string
      */
     private static function prefixo(string $campo): string {

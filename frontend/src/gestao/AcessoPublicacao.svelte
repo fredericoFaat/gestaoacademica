@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { ModalidadePublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
@@ -40,6 +41,9 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+    // Título da publicação (Publicação_ + 4 números), sugerido no envio e editável no
+    // modal de confirmação (§6).
+    let codigo = $state('');
 
     let modalidade = $derived(modalidades.find((item) => item.id === modalidadeid) ?? null);
     let slots = $derived(modalidade?.slots ?? []);
@@ -71,7 +75,7 @@
 
     /** Carrega modalidades, tipos (prévia do fluxo), usuários, ocupações, ações e unidades. */
     onMount(async () => {
-        const [p, u, e, n] = await Promise.all([
+        const [p, u, e, n, c] = await Promise.all([
             operationApi<{ modalidades: ModalidadePublicacao[]; tipos: TipoPublicacao[] }>(
                 config.apiUrl, config.sesskey, 'publicacao_listar'),
             operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
@@ -82,6 +86,8 @@
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
             operationApi<{ unidades: { id: number; name: string; code: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar'),
+            operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'publicacao_proximo_codigo',
+                { campo: 'publicacao' }),
         ]);
         carregando = false;
         if (!p.ok) {
@@ -90,6 +96,7 @@
         }
         modalidades = p.modalidades;
         tipos = p.tipos;
+        codigo = c.ok ? (c.codigo ?? '') : '';
         if (u.ok) {
             usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: `${usuario.nome} · ${usuario.email}` }));
         }
@@ -122,6 +129,14 @@
         confirmar = true;
     }
 
+    /** Sugere o próximo Título da publicação (Publicação_ + 4 números) no servidor. */
+    async function atualizarCodigo(): Promise<void> {
+        const r = await operationApi<{ codigo: string }>(
+            config.apiUrl, config.sesskey, 'publicacao_proximo_codigo', { campo: 'publicacao' },
+        );
+        codigo = r.ok ? (r.codigo ?? '') : '';
+    }
+
     /** Encaminha a publicação à primeira tarefa do fluxo do tipo da modalidade. */
     async function enviar(): Promise<void> {
         confirmar = false;
@@ -132,6 +147,7 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'publicacao',
+            code: codigo.trim(),
             modalidadeid: modalidade.id,
             informemodalidadeid,
             valores: valoresDoPayload(slots, textos, linhas),
@@ -143,6 +159,7 @@
         }
         aoSalvo('Publicação encaminhada para a primeira tarefa do fluxo.');
         limpar();
+        await atualizarCodigo();
     }
 
     /** Limpar: zera a modalidade escolhida, o check-list e o preenchimento da modalidade. */
@@ -312,8 +329,8 @@
             {/if}
 
             <p class="gs-acesso-codigo">
-                Título da publicação: <strong>gerado no envio</strong>
-                <span class="sys-muted">(PBLC + 4 números)</span>
+                Título da publicação: <strong>sugerido no envio</strong>
+                <span class="sys-muted">(Publicação_ + 4 números; editável na confirmação)</span>
             </p>
 
             <div class="gs-acesso-acoes">
@@ -336,4 +353,9 @@
     textoConfirmar="Encaminhar"
     aoConfirmar={enviar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-acesso-pub-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Gerado automaticamente como Publicação_ + 4 números." />
+    {/snippet}
+</DialogoConfirmacao>

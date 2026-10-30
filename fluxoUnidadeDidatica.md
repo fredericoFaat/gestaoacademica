@@ -140,7 +140,7 @@ tem etapas.
   `CONTEÚDOS DE APRENDIZAGEM | Código do tipo de conteúdo de aprendizagem |
   Código da competência | Te/Pr`.
 - **Só códigos:** o documento não traz nomes de tipo/competência. Todo código
-  precisa existir no cadastro (`TUCR`, `TCAP`, `COMP`); código inexistente vira
+  precisa existir no cadastro (`Tipo_de_unidade_`, `Tipo_de_conteúdo_`, `Competência_`); código inexistente vira
   **pendência de erro** e **bloqueia** a importação, dizendo qual código falta.
   A **coluna Te/Pr** é obrigatória e cada conteúdo precisa de Te, Pr ou os dois;
   sem a coluna ou sem a marcação a importação fica bloqueada. Avisos (ementa que

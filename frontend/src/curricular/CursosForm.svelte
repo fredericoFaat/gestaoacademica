@@ -42,6 +42,7 @@
     const PREFIXO: Record<string, string> = {
         curso_tipo: 'Modalidade_de_curso_',
         curso: 'Curso_',
+        curso_vinculo: 'Vínculo_de_curso_',
     };
     // Etapas cuja lista de cadastrados fica no fim do próprio formulário Novo (§13).
     const LISTA_EMBUTIDA: Partial<Record<EntidadeCursoAcademico, string>> = {
@@ -109,9 +110,8 @@
     let semBase = $derived(ehVinculo && faltantes.length > 0);
 
     /** Carrega os tipos, os cursos e as opções dos campos de vínculo. */
-    onMount(async () => {
-        const lista = await operationApi<{
-            tipos: TipoCursoAcademico[];
+    onMount(async () => {            const lista = await operationApi<{
+                tipos: TipoCursoAcademico[];
             cursos: CursoAcademico[];
             vinculos: VinculoCurso[];
             projetos: OpcaoVinculo[];
@@ -142,6 +142,7 @@
             perfilid = registro.perfilid;
             turmaids = [...registro.turmaids];
             especialidadeids = [...registro.especialidadeids];
+            codigo = registro.code ?? '';
             return;
         }
         if (registro && registro.entidade === entidade) {
@@ -183,7 +184,7 @@
         erro = '';
         if (ehVinculo) {
             if (!cursoid) {
-                erro = 'Selecione o curso acadêmico.';
+                erro = 'Selecione o curso.';
                 return;
             }
             if (!projetoid) {
@@ -229,6 +230,7 @@
 
         if (ehVinculo) {
             const dados: Record<string, unknown> = {
+                code: codigo.trim(),
                 cursoid,
                 projetoid,
                 curriculoid,
@@ -253,6 +255,7 @@
                 perfilid = 0;
                 turmaids = [];
                 especialidadeids = [];
+                await atualizarCodigo();
             }
             return;
         }
@@ -324,9 +327,9 @@
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             {#if ehVinculo}
-                <label class="sys-label" for="crs-curso">Curso acadêmico</label>
+                <label class="sys-label" for="crs-curso">Curso</label>
                 <select id="crs-curso" class="sys-select" required bind:value={cursoid}>
-                    <option value={0}>Selecione o curso acadêmico…</option>
+                    <option value={0}>Selecione o curso…</option>
                     {#each cursos as curso (curso.id)}
                         <option value={curso.id}>{curso.name} · {curso.code}</option>
                     {/each}
@@ -374,7 +377,7 @@
                 {#if entidade === 'curso'}
                     <label class="sys-label" for="crs-tipo">Modalidade de curso</label>
                     <select id="crs-tipo" class="sys-select" bind:value={tipoid}>
-                        <option value={0}>Sem tipo definido</option>
+                        <option value={0}>Sem modalidade definida</option>
                         {#each tipos as tipo (tipo.id)}
                             <option value={tipo.id}>{tipo.code || tipo.name}</option>
                         {/each}

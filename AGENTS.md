@@ -44,10 +44,10 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   contexto ocupacional CXEP), enquetes (tipo/modalidade/enquete), informes (tipo,
   modalidade de check-list e informe, com anexo e check-list opcionais, e a legenda
   Legenda_ com as marcações de uso),
-  competências, perfis e funções cognitivas (competência COMP, perfil Perfil_de_egresso_ e
+  competências, perfis e funções cognitivas (competência Competência_, perfil Perfil_de_egresso_ e
   função cognitiva Função_cognitiva__ — nenhuma das etapas tem tipo), programação (agenda
   “Agenda” e “Modalidade de horário”, com a programação de dias e eventos) e publicações
-  (modalidade Nova_publicação_ com modalidade de fluxo, template e slots tipados e publicação PBLC), drawer,
+  (modalidade Modalidade_de_publicação_ com modalidade de fluxo, template e slots tipados e publicação com código Publicação_), drawer,
   assistente em etapas, lista de cadastrados, upload/exportação CSV, detalhe
   somente leitura, APIs
   assíncronas e o **fluxo Itens avaliativos e atividades para neuroaprendizagem**, com a sidebar em
@@ -74,9 +74,9 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   Ementa_ e conteúdo de aprendizagem Conteúdo_de_aprendizagem_,
   com a seção **Arquivo** que importa o documento padrão `.odt` da unidade),
   **Novo currículo** (módulo Módulo_,
-  tipo de período Tipo_de_período_, currículo Currículo_, vínculos da unidade didática com
+  tipo de período Período_, currículo Currículo_, vínculos da unidade didática com
   carga horária/módulo/período/cursos e os pré-requisitos por vínculo, tipo de
-  avaliação Tipo_de_avaliação_ e avaliação Avaliação_) e **Novos cursos e projetos pedagógicos**
+  avaliação Modalidade_de_avaliação_ e avaliação Avaliação_) e **Novos cursos e projetos pedagógicos**
   (modalidade de curso Modalidade_de_curso_, curso Curso_, projeto pedagógico Projeto_ e o vínculo do
   curso com projeto, currículo, perfil de egresso, turmas e especialidades) e
   **Avaliação da aprendizagem** (tela única, sem etapas: curso acadêmico,
@@ -261,7 +261,7 @@ gestaoacademica/
 │   │                           # dashboard.php (painel executivo),
 │   │                           # classificador.php (itens avaliativos),
 │   │                           # neuro_atividades.php (atividades de neuroaprendizagem),
-│   │                           # metodologias.php (metodologia didática MTDD)
+│   │                           # metodologias.php (metodologia didática Metodologia_)
 │   │                           # e explorador.php (grafo do Explorador de formação)
 │   └── privacy/provider.php    # metadados, exportação e exclusão (§16)
 ├── lang/pt_br/  lang/en/       # strings espelhadas
@@ -468,8 +468,10 @@ Componentes compartilhados (usar as classes, não copiar CSS):
   modalidades de fluxo/check-list/informe/enquete/publicação, motivos e legendas)
   a tabela mostra **Título**, **Sigla** e as relações da etapa — o `name`
   gravado é o próprio código e repetiria a coluna. A **metodologia didática** e
-  os cadastros **curriculares** (unidade, ementa, conteúdo, currículo, curso e
-  projeto) mantêm a coluna **Nome**: ali o nome é próprio e não é o código.
+  os cadastros **curriculares** (unidade, ementa, conteúdo, currículo e curso)
+  mantêm a coluna **Nome**: ali o nome é próprio e não é o código. O **projeto
+  pedagógico** saiu dessa lista: o Título identifica o registro e a Sigla é
+  opcional.
 - **Título com 80 caracteres**: as colunas `code` são `char(80)` e o campo da
   tela (input ou textarea da confirmação) usa `maxlength="80"` em todos os
   cadastros.
@@ -816,8 +818,8 @@ resposta e de trabalho por tarefas:
 - **Boletim**: o card **Boletim** é o primeiro elemento do app, logo abaixo do
   cabeçalho da página (antes das duas caixas), com um filtro por **modalidade de
   publicação**. Lista as publicações com `arquivadaem > 0`, da mais recente para
-  a mais antiga, com o **nome da modalidade** como título, o **texto renderizado** e
-  a data (`Publicado em`) — tipo e código não aparecem —, **paginadas de 5 em 5**
+  a mais antiga, com o **Título da publicação** (o código) como título, o **texto renderizado** e
+  a data (`Publicado em`) — tipo e modalidade não aparecem —, **paginadas de 5 em 5**
   com a barra Anterior/Próxima (a página atual vai no estado; filtrar por modalidade
   volta à primeira página, e a carga traz as 30 publicações mais recentes). O post é
   entregue pela própria `_caixa` (`caixa = boletim`, `origem = publicacao`,
@@ -911,8 +913,8 @@ resposta e de trabalho por tarefas:
   (`erro_enquete_nao_aberta` antes, `erro_enquete_fechada` depois) e valida cada
   resposta contra a modalidade (texto não vazio, numérica, alternativa existente).
 - **Lista da caixa**: a linha mostra o título — no **informe**, o **nome da modalidade de informe** (o registro não tem nome próprio; o código não aparece);
-  ao lado do selo **Informe**; para lista de presença e publicação, selo +
-  descrição quando houver; para enquete, o selo **Enquete** (o período de resposta fica no modal de resposta e no histórico). O **código** (`Enquete_…`,
+  ao lado do selo **Informe**; para lista de presença, selo + descrição quando houver; para publicação, o
+  **Título da publicação** (o código) e o selo, com a descrição quando houver; para enquete, o selo **Enquete** (o período de resposta fica no modal de resposta e no histórico). O **código** (`Enquete_…`,
   `Informe_…`) não aparece na Caixa — nem na lista, nem no detalhe, nem no modal de
   resposta. O botão **Detalhes** (histórico do fluxo) é da gestão: só aparece
   com `manage` (`config.podeGerir`), como os demais detalhes (§12) — inclusive
@@ -926,6 +928,9 @@ resposta e de trabalho por tarefas:
   resposta da **lista de presença** usa o mesmo modal, com a marcação P/A e o
   motivo do ausente. O modal fecha por **Fechar** e **Esc**, devolve o foco ao
   gatilho; após enviar, muda para a saída e recarrega a lista.
+- **Paginação das caixas**: entrada e saída listam **5 itens por página**, com
+  Anterior/Próxima e a página atual no estado; trocar o filtro de tipo ou de
+  status volta à primeira página, e a página guardada nunca passa do total.
 - **Analisar e Arquivar sem sair da Caixa**: a linha com a etapa atual do
   usuário (entrada de análise ou de arquivamento) não navega para outra página —
   os botões **Analisar** e **Arquivar** montam o app **embutido**
@@ -1196,11 +1201,12 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 - **CSV**: a etapa tem **Exportar CSV** e **Upload em massa** próprios
   (`csv::ENTIDADES` → `metodologia`, cabeçalho
   `tipo;nome;codigo;sigla;descricao;passos`), como as demais etapas.
-- **Etapa única** (fluxo `metodologia`): `MetodologiaForm.svelte` com **nome**,
-  **sigla** (opcional, até 8 caracteres), **código** (`MTDD` + 4 números
-  crescentes, **editável** — a exceção do §6), **descrição** (textarea) e o
+- **Etapa única** (fluxo `metodologia`): `MetodologiaForm.svelte` com **sigla**
+  (opcional, até 8 caracteres), o **Título** (`Metodologia_` + 4 números
+  crescentes, **editável** — a exceção do §6, no modal de confirmação) e o
   **passo a passo**, que recebe **código HTML** e aparece na hora em **Prévia do
-  passo a passo**. A lista de Cadastrados fica no fim do formulário
+  passo a passo**. A etapa **não pede Nome nem Descrição**: o Título é o rótulo,
+  o nome nasce com o código e a descrição gravada é preservada na edição (§6). A lista de Cadastrados fica no fim do formulário
   (`ListaMetodologias.svelte`), com **Detalhes** (somente leitura), Exportar CSV,
   Editar e Excluir confirmado. A sidebar tem **Novo** e **Upload em massa**: a lista
   mora no fim do formulário, como nas demais etapas sem seção Cadastrados (§13).
@@ -1222,7 +1228,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 - **Detalhe somente leitura** (`DetalheMetodologia.svelte`): drawer da direita,
   não modal (§12), aberto pelo **Detalhes** da lista e elevado ao App como o do
   diário — guarda o gatilho e devolve o foco; o Esc em camadas fecha o detalhe
-  antes do drawer esquerdo. Mostra código, sigla, descrição, datas, o **passo a
+  antes do drawer esquerdo. Mostra o Título, a sigla, as datas, o **passo a
   passo renderizado** (pelo mesmo `sanitizarHtml()`, com aviso do que um
   registro antigo trazia de fora da lista) e o histórico de auditoria da
   entidade `metodologia`.
@@ -1230,9 +1236,10 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   description, **passos** com o HTML, timecreated/timemodified/usermodified), com
   índice único em `code`.
 - **Serviço** (`classes/local/servicos/metodologias.php`): `proximo_codigo()`
-  (MTDD), `listar()`, `detalhar()`, `salvar()` e `excluir()`. `salvar()` grava o
-  código informado (inclusive na edição), usa o próximo MTDD quando o campo vem
-  vazio e valida a sigla por `comum::sigla()`. A exclusão não tem cascata: a
+  (Metodologia_), `listar()`, `detalhar()`, `salvar()` e `excluir()`. `salvar()` grava o
+  código informado (inclusive na edição), usa o próximo `Metodologia_` quando o campo vem
+  vazio, grava o código como nome no cadastro novo (`nome_do_codigo`) e valida a
+  sigla por `comum::sigla()`. A exclusão não tem cascata: a
   metodologia não é citada por outro cadastro.
 - **API**: `metodologia_listar`, `metodologia_detalhar` e
   `metodologia_proximo_codigo` (`view`); `metodologia_salvar` e
@@ -1266,7 +1273,12 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   **multiselect dos fatos observados cadastrados** (`MultiSelect`) — sem fato
   cadastrado a etapa Diário recusa montar o diário. O formulário é
   `frontend/src/gestao/DiarioForm.svelte`, único para as duas etapas (o
-  componente fica montado e só troca o markup), e a etapa **Fato observado** leva no fim a lista dos **fatos observados cadastrados** (somente leitura) — o fluxo não tem seção Cadastrados (§13).
+  componente fica montado e só troca o markup), e a etapa **Fato observado** leva
+  no fim a lista dos **fatos observados cadastrados**, com **Detalhes** (drawer
+  somente leitura com a legenda de origem e a trilha de auditoria), **Editar**
+  (Título e Sigla no modal de confirmação; o código continua o da legenda) e
+  **Excluir** confirmado, recusado quando um diário já usa o fato
+  (`erro_diario_fato_em_uso`) — o fluxo não tem seção Cadastrados (§13).
 - **Tabelas**: usa as da lista de presença (`_lista_presenca` com `diario = 1`,
   `_lista_presenca_evento` com os eventos escolhidos no calendário,
   `_lista_presenca_aluno` com `observacao` e `fatolegendaids`, etapas, caixas e
@@ -1422,7 +1434,11 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   principal liberam a seção, a tela mostra só os cinco fluxos (rótulos "Acesso
   a …"), a sidebar fica com o item `acesso` e o drawer abre direto nele, sem
   steps. No **informe** o Acesso escolhe a **modalidade de informe** (que traz a modalidade de fluxo e os campos do formulário) e a modalidade de check-list — a modalidade de fluxo não é
-  pedido ali, como na etapa Informe. As leituras que os formulários usam
+  pedida ali, como na etapa Informe. O Acesso usa a mesma leitura da etapa
+  (`informe_modalidade_texto_listar`, que já devolve `tiponome` e `tarefas` da
+  modalidade de fluxo), valida o Título, mostra a fila herdada antes do envio e
+  recusa encaminhar quando a modalidade escolhida não tem modalidade de fluxo.
+  As leituras que os formulários usam
   (`enquete_listar`, `listar`,
   `usuarios`, `fluxo_tipo_listar`, `informe_modalidade_listar`,
   `informe_modalidade_texto_listar`,
@@ -1938,15 +1954,14 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
 - `classes/local/servicos/competencias.php` é a porta de escrita: valida nome e
   código obrigatórios, recusa código duplicado na tabela e grava
   `timecreated`/`timemodified`/`usermodified`.
-- **Códigos**: `competencia_proximo_codigo` gera `COMP`/`Função_cognitiva__`
+- **Códigos**: `competencia_proximo_codigo` gera `Competência_`/`Função_cognitiva__`
   (a etapa vai em `campo`) e `perfil_proximo_codigo` gera `Perfil_de_egresso_` + 4 dígitos
   crescentes, pelo maior sufixo já gravado. O resto da regra é a da §6 (campo
   somente leitura, serviço ignora o código do cliente).
-- A competência **não tem tipo nem nome**: o próprio título `COMP` a identifica,
-  a etapa pede o **Título digitado pelo usuário** — sem geração automática de
-  código (`competencia_proximo_codigo` não é chamado), num **input de linha
-  única** do modal de confirmação, com o limite de 80 caracteres da coluna. A
-  competência **não pede Sigla**; o formulário vai direto ao
+- A competência **não tem tipo nem nome**: o próprio título `Competência_` a
+  identifica, gerado automaticamente como `Competência_` + 4 números e editável
+  no modal de confirmação (§6), pelo mesmo `CodigoConfirmacao` das demais etapas.
+  A competência **não pede Sigla**; o formulário vai direto ao
   Perfil — o antigo tipo de competência e a coluna `tipoid` saíram do schema, e
   `salvar_competencia()` grava o código como nome no cadastro novo, preservando
   nome e descrição já gravados na edição. O **perfil** segue o mesmo padrão de
@@ -1963,7 +1978,7 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
   conteúdos de aprendizagem e dos contextos de emprego.
 - O atalho **Novas competências, perfis e funções cognitivas** fica na **Gestão
   de serviços** (`gestao`), com três etapas no mesmo drawer (§12):
-  **Competência** (título COMP e o vínculo ao perfil),
+  **Competência** (título Competência_ e o vínculo ao perfil),
   **Perfil de egresso** (título Perfil_de_egresso_, **sigla opcional** e competências em
   multiselect; sem descrição) e
   **Função cognitiva** (título Função_cognitiva__ e sigla opcional de até 8
@@ -2043,10 +2058,11 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   repetindo o mesmo valor. A coluna `name` da tabela guarda o código, porque
   as tabelas são compartilhadas e `_enquete`/listagens usam `name` como
   rótulo.
-- **Curso da agenda**: a agenda escolhe o **curso do Moodle** num dropdown na
-  etapa Agenda (`courseid` em `local_gestaoacademica_agenda`, 0 = sem curso); a
-  lista de Cadastrados e o detalhe mostram o nome do curso. O CSV da agenda não
-  tem coluna de curso — a agenda importada entra sem curso.
+- **Sem curso na agenda**: a etapa Agenda **não** pede curso (o dropdown saiu);
+  `courseid` em `local_gestaoacademica_agenda` fica em 0 nos registros novos e o
+  valor gravado é preservado na edição quando o payload não traz a chave. O CSV
+  da agenda não tem coluna de curso. A coluna Curso de Cadastrados e o detalhe
+  seguem mostrando o valor antigo, quando houver. Não reintroduzir o dropdown.
 - **Programação sem modalidade de agenda**: a agenda não escolhe mais uma modalidade de
   agenda e não existe a etapa, a tabela (`local_gestaoacademica_agenda_tipo`), a
   coluna `tipoid` nem a entidade de CSV `agenda_tipo`. `salvar_agenda` cria a
@@ -2101,15 +2117,17 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   reclassificados como modalidades de fluxo no upgrade (`2026102802`), preservando o
   código, para as modalidades e publicações antigos continuarem com o mesmo fluxo.
 - `classes/local/servicos/publicacoes.php` é a porta de escrita:
-  - `proximo_codigo()` devolve o `Nova_publicação_` + 4 números da **modalidade** (é o único
-    código da tela); a publicação recebe `PBLC` na gravação.
-  - modalidade: `Nova_publicação_` + 4 números, exige `tipoid` de uma **modalidade de fluxo**
+  - `proximo_codigo()` devolve o `Modalidade_de_publicação_` + 4 números da **modalidade** (é o único
+    código da tela); a publicação recebe `Publicação_` na gravação.
+  - modalidade: `Modalidade_de_publicação_` + 4 números, exige `tipoid` de uma **modalidade de fluxo**
     (`erro_modalidade_publicacao_tipo_obrigatorio`/`_invalido`), `template` com ao
     menos um token e um `slots` na ordem dos tokens com tipo conhecido
     (`texto`, `usuarios`, `ocupacoes`, `unidades`, `acoes` ou `data`); chave
     `{{...}}` incompleta é recusada. O código é preservado na edição e modalidade
     já usado por publicação não é excluído (`erro_modalidade_publicacao_em_uso`).
-  - publicação: `PBLC` + 4 números gerado na gravação (a `_enquete` exige
+  - publicação: `Publicação_` + 4 números **sugerido no envio e editável** no modal de
+    confirmação (`CodigoConfirmacao`; a API `publicacao_proximo_codigo` aceita
+    `campo: 'publicacao'` e é leitura sem capability para o Acesso) (a `_enquete` exige
     código único), `tipoid` copiado da modalidade; normaliza os valores por token,
     exige todas as listas com o **mesmo tamanho** (uma posição por linha),
     renderiza o texto e grava o post
@@ -2231,7 +2249,7 @@ diário na etapa **Diário de instrução**.
     automáticos; a certificação leva a sigla na exportação, como a ação)
   - competência: `tipo,nome,codigo,descricao`, perfil:
     `tipo,nome,codigo,descricao,competencias` e função cognitiva:
-    `tipo,nome,codigo,descricao` (`COMP`/`Perfil_de_egresso_`/`Função_cognitiva__`; nenhuma das etapas tem tipo)
+    `tipo,nome,codigo,descricao` (`Competência_`/`Perfil_de_egresso_`/`Função_cognitiva__`; nenhuma das etapas tem tipo)
   - perfil ocupacional:
     `tipo,nome,codigo,descricao,ocupacao,competencias,certificacoes` e contexto
     de emprego: `tipo,nome,codigo,descricao,ocupacoes,competencias`
@@ -2245,16 +2263,16 @@ diário na etapa **Diário de instrução**.
     `data` (`aaaa-mm-dd`) e `eventos` com `name`, `starttime`, `endtime` e
     `unidadeids`)
   - modalidade de publicação: `tipo,nome,codigo,descricao,tipocodigo,template,slots`
-    (código `Nova_publicação_` automático; `tipocodigo` é o código de uma **modalidade de fluxo**,
+    (código `Modalidade_de_publicação_` automático; `tipocodigo` é o código de uma **modalidade de fluxo**,
     `template` é a frase com tokens `{{token}}` e
     `slots` é um JSON de lista com `token` e `tipo`). Não existe entidade de tipo
     de publicação: a etapa saiu e o tipo da publicação é a modalidade de fluxo
   - publicação: `tipo,modalidadecodigo,valores` (`valores` é um JSON de objeto
     token → valor; as listas de usuários/ocupações/unidades vêm na ordem das
-    linhas e podem repetir o mesmo id, e o código `PBLC` é gerado na gravação)
+    linhas e podem repetir o mesmo id, e o código `Publicação_` é gerado na gravação)
   - currículo: `tipo,nome,codigo,descricao,datainicio` e as etapas simples
     `curriculo_modulo_tipo`/`curriculo_periodo_tipo`/`curriculo_avaliacao_tipo`:
-    `tipo,nome,codigo,descricao` (códigos `Módulo_`/`Tipo_de_período_`/`Currículo_`/`Tipo_de_avaliação_`/`Avaliação_`
+    `tipo,nome,codigo,descricao` (códigos `Módulo_`/`Período_`/`Currículo_`/`Modalidade_de_avaliação_`/`Avaliação_`
     automáticos, coluna só de referência)
   - vínculo do currículo: `tipo,curriculocodigo,unidadecodigo,cargahoraria,modulocodigo,periodocodigo,cursos`
     (uma linha por unidade vinculada; os cursos do Moodle são opcionais e
@@ -2270,7 +2288,7 @@ diário na etapa **Diário de instrução**.
     (`Avaliação_` automático; os quizzes são opcionais) e curso acadêmico:
     `tipo,codigo,sigla,tipocodigo` (a modalidade é **opcional**: célula vazia
     grava sem modalidade; o curso não tem Nome/Descrição e a sigla tem até 8 caracteres)
-  - projeto pedagógico: `tipo,nome,codigo,descricao` (`Projeto_` automático) e
+  - projeto pedagógico: `tipo,nome,codigo,sigla,descricao` (`Projeto_` automático) e
     vínculo do curso: `tipo,cursocodigo,projetocodigo,curriculocodigo,perfilcodigo,turmas,especialidades`
     (o vínculo é único por curso + projeto + currículo + perfil; repetir a
     combinação é recusado)
@@ -2300,9 +2318,10 @@ diário na etapa **Diário de instrução**.
     observado; valem as regras do formulário: modalidade de fluxo da modalidade
     diário e todos os estudantes do curso no arquivo)
   - metodologia didática: `tipo,nome,codigo,sigla,descricao,passos` (o código
-    `MTDD` + 4 números é **editável** na tela e vale no arquivo; célula vazia faz
+    `Metodologia_` + 4 números é **editável** na tela e vale no arquivo; célula vazia faz
     o serviço gerar o próximo; `passos` é o passo a passo em **HTML**, gravado
-    já filtrado pela allow-list do serviço)
+    já filtrado pela allow-list do serviço). A tela não pede Nome nem Descrição,
+    mas a importação continua gravando as duas colunas quando vêm preenchidas
 
   Listas separadas por `|`; saída com `;` e BOM (Excel pt-BR), leitura aceita
   `,` ou `;`. O cabeçalho é lido **por nome**, em qualquer ordem, e precisa ter
@@ -2629,20 +2648,20 @@ outra programação.
 
 ```csv
 tipo;nome;codigo;descricao;tipocodigo;template;slots
-publicacao_modalidade;Modalidade de comunicado;Nova_publicação_9001;Comunicado interno;TIFM0001;{{usuarios}} foi designado para {{ocupacoes}};"[{ ""token"": ""usuarios"", ""tipo"": ""usuarios"" }, { ""token"": ""ocupacoes"", ""tipo"": ""ocupacoes"" }]"
+publicacao_modalidade;Modalidade de comunicado;Modalidade_de_publicação_9001;Comunicado interno;TIFM0001;{{usuarios}} foi designado para {{ocupacoes}};"[{ ""token"": ""usuarios"", ""tipo"": ""usuarios"" }, { ""token"": ""ocupacoes"", ""tipo"": ""ocupacoes"" }]"
 ```
 
 `tipocodigo` precisa ser o **código** de uma **modalidade de fluxo** já cadastrado
 (`TIFM0001`): não existe entidade de tipo de publicação, então importe a modalidade de fluxo pelo atalho **Nova modalidade de fluxo, check-list, legenda e ações** antes. O
 `template` é a frase com tokens `{{token}}` e `slots` é um JSON em uma única
 célula, na ordem dos tokens: cada slot tem `token` e `tipo` (`texto`,
-`usuarios`, `ocupacoes` ou `data`). O código é `Nova_publicação_` + 4 números.
+`usuarios`, `ocupacoes` ou `data`). O código é `Modalidade_de_publicação_` + 4 números.
 
 **Publicação** (etapa Publicação):
 
 ```csv
 tipo;modalidadecodigo;valores
-publicacao;Nova_publicação_0001;"{ ""usuarios"": [""docente01"", ""discente01""], ""ocupacoes"": [""Coordenação de curso"", ""Docente""] }"
+publicacao;Modalidade_de_publicação_0001;"{ ""usuarios"": [""docente01"", ""discente01""], ""ocupacoes"": [""Coordenação de curso"", ""Docente""] }"
 ```
 
 `valores` é um JSON de **objeto token → valor**: texto livre, listas de
@@ -2650,7 +2669,7 @@ usuários por `username` e de ocupações por nome (ou `Nome#id`) separados por 
 ou como lista, e data em `dd/mm/aaaa` ou `aaaa-mm-dd`. Cada posição das listas
 é uma linha (a mesma pessoa/ocupação pode repetir) e todas precisam ter o mesmo
 tamanho. Importar uma publicação renderiza o texto, grava o post e copia o
-fluxo do tipo, entregando a primeira tarefa nas caixas; o código `PBLC` é
+fluxo do tipo, entregando a primeira tarefa nas caixas; o código `Publicação_` é
 gerado pelo sistema.
 
 **Módulo do currículo** (etapa Módulo, em Novo currículo):
@@ -2674,7 +2693,7 @@ A data de início é obrigatória (`dd/mm/aaaa` ou `aaaa-mm-dd`). O código `Cur
 
 ```csv
 tipo;curriculocodigo;unidadecodigo;cargahoraria;modulocodigo;periodocodigo;cursos
-curriculo_vinculo;Currículo_0001;Unidade_didática_0001;80;Módulo_0001;Tipo_de_período_0001;Cálculo I
+curriculo_vinculo;Currículo_0001;Unidade_didática_0001;80;Módulo_0001;Período_0001;Cálculo I
 ```
 
 Cada linha é **uma unidade vinculada**: o currículo, a unidade, o módulo
@@ -2723,7 +2742,7 @@ opcional (até 8 caracteres).
 
 ```csv
 tipo;nome;codigo;descricao
-projeto;Projeto de Engenharia;;PPC do curso
+projeto;Projeto de Engenharia;;PPC;PPC do curso
 ```
 
 **Vínculo do curso acadêmico** (etapa Vínculo):
@@ -2805,10 +2824,10 @@ fatos e as observações, como o formulário.
 
 ```csv
 tipo;nome;codigo;sigla;descricao;passos
-metodologia;Sala de aula invertida;MTDD9001;SAI;Conteúdo estudado antes do encontro;"<ol><li>Enviar o material antes da aula</li><li>Discutir em sala</li></ol>"
+metodologia;Sala de aula invertida;Metodologia_9001;SAI;Conteúdo estudado antes do encontro;"<ol><li>Enviar o material antes da aula</li><li>Discutir em sala</li></ol>"
 ```
 
-O `codigo` é o `MTDD` + 4 números sugerido na tela e **pode ser editado** — o
+O `codigo` é o `Metodologia_` + 4 números sugerido na tela e **pode ser editado** — o
 valor do arquivo é o gravado; a célula vazia faz o serviço gerar o próximo. O
 `passos` é o passo a passo em **HTML**: no Excel/Calc, mantenha a célula entre
 aspas e as aspas internas duplicadas.
@@ -2910,7 +2929,7 @@ ficam escondidos, como no Design, e o título do drawer é
   aninhadas (`text:list`), então o parser lê os `text:p` da célula e ignora a
   numeração, que vem do estilo; células mescladas entram como vazias.
 - **Só códigos**: o documento não traz nomes de tipo/competência. Todo código
-  precisa existir no cadastro (`Tipo_de_unidade_`, `Tipo_de_conteúdo_`, `COMP`); código inexistente vira
+  precisa existir no cadastro (`Tipo_de_unidade_`, `Tipo_de_conteúdo_`, `Competência_`); código inexistente vira
   **pendência de erro** e **bloqueia** a importação, com a mensagem dizendo o
   código que falta. A **coluna Te/Pr é obrigatória** e cada conteúdo precisa de
   ao menos uma marcação (`arquivo_erro_tabela_sem_te_pr` /
@@ -2946,15 +2965,15 @@ ficam escondidos, como no Design, e o título do drawer é
 #### Currículo
 
 - Tabelas: `local_gestaoacademica_curriculo_modulo_tipo` (Módulo_),
-  `local_gestaoacademica_curriculo_periodo_tipo` (Tipo_de_período_),
+  `local_gestaoacademica_curriculo_periodo_tipo` (Período_),
   `local_gestaoacademica_curriculo` (Currículo_, com `datainicio` obrigatória),
   `local_gestaoacademica_curriculo_vinculo` (currículo + unidade didática +
   carga horária + módulo + período + `courseids` e `prerequisitoids` em JSON),
-  `local_gestaoacademica_curriculo_avaliacao_tipo` (Tipo_de_avaliação_) e
+  `local_gestaoacademica_curriculo_avaliacao_tipo` (Modalidade_de_avaliação_) e
   `local_gestaoacademica_curriculo_avaliacao` (Avaliação_, com
   `unidadecurricularids`, `avaliacaotipoids` e `quizids` em JSON).
 - `classes/local/servicos/curriculos.php` é a porta de escrita: gera os códigos
-  Módulo_/Tipo_de_período_/Currículo_/Tipo_de_avaliação_/Avaliação_ + 4 dígitos, recusa código duplicado, valida as
+  Módulo_/Período_/Currículo_/Modalidade_de_avaliação_/Avaliação_ + 4 dígitos, recusa código duplicado, valida as
   referências e grava `timecreated`/`timemodified`/`usermodified`. O código
   **nunca** vem do cliente e **não avança na edição**: o gravado é preservado (§6).
 - O currículo exige **data de início** (`datainicio`, obrigatória na etapa
@@ -3003,15 +3022,19 @@ ficam escondidos, como no Design, e o título do drawer é
 #### Projeto pedagógico
 
 - Tabela: `local_gestaoacademica_projeto_pedagogico` (name, code Projeto_ +
-  4 dígitos, description). O projeto guarda só a identificação: currículo e
+  4 dígitos, sigla opcional e description). O projeto guarda só a identificação: currículo e
   perfil de egresso agora pertencem ao vínculo do curso.
 - `classes/local/servicos/projetos.php` é a porta de escrita: gera o Projeto_ e
   preserva o código na edição. A etapa **Projeto pedagógico** cria o projeto; a
   lista de Cadastrados edita e exclui. Os projetos cadastrados alimentam a
   seleção única **Projeto pedagógico** da etapa **Vínculo do curso**.
-- O detalhe do projeto mostra nome, código, descrição e datas; os cursos que
+- O detalhe do projeto mostra título, sigla e datas; os cursos que
   usam o projeto aparecem em **Cadastrados › Vínculo do curso**, que lê
   `local_gestaoacademica_curso_vinculo` por `projetoid`.
+- A etapa **Projeto pedagógico** **não pede Nome nem Descrição**: o Título
+  (`Projeto_`) identifica o registro e a **Sigla** é opcional (até 8 caracteres).
+  `salvar_projeto()` grava o código como nome no cadastro novo e preserva
+  nome, descrição e sigla na edição; o CSV da etapa leva a coluna `sigla`.
 - **Cascata**: excluir o projeto (`projetos::excluir()`) apaga os vínculos que o
   usam; excluir um currículo (`curriculos::excluir()`), um perfil
   (`competencias::excluir()`), uma turma (`gestor::excluir()`) ou uma
@@ -3039,6 +3062,10 @@ ficam escondidos, como no Design, e o título do drawer é
   serviços) e **Especialidades** (`local_gestaoacademica_especialidade`). Os seis
   campos são obrigatórios e a tela lista os vínculos gravados para consulta e
   exclusão.
+- **Título do vínculo**: o vínculo do curso tem código próprio (`Vínculo_de_curso_`
+  + 4 números), gerado pelo servidor e editável no modal de confirmação; o
+  código próprio não se repete (`comum::garantir_codigo_unico`) e a lista e o
+  detalhe mostram a coluna **Título**.
 - **Cascatas**: excluir o curso (`cursos::excluir()`) apaga os vínculos dele; os
   demais cadastros citados em **Projeto pedagógico** apenas retiram o id das
   colunas JSON do vínculo.

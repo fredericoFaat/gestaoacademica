@@ -17,10 +17,10 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Porta de escrita da nova metodologia didática (MTDD) (AGENTS.md §16).
+ * Porta de escrita da nova metodologia didática (Metodologia_) (AGENTS.md §16).
  *
- * É um cadastro simples — nome, sigla, código, descrição e o **passo a passo**
- * em HTML — usado pela Gestão. O passo a passo passa por uma **allow-list** de
+ * É um cadastro simples — Título (o código), sigla e o **passo a passo** em
+ * HTML — usado pela Gestão; a etapa não pede Nome nem Descrição. O passo a passo passa por uma **allow-list** de
  * tags e atributos antes de ser gravado (`sanitizar_passos()`), e a mesma lista
  * é aplicada na prévia da tela (`frontend/src/gestao/htmlSeguro.ts`): o que se vê
  * é o que fica gravado, e conteúdo executável nunca chega ao banco.
@@ -32,8 +32,8 @@ namespace local_gestaoacademica\local\servicos;
 class metodologias {
     /** Tabela da metodologia didática. */
     public const TABELA = 'local_gestaoacademica_metodologia_didatica';
-    /** Prefixo do código automático (MTDD + 4 números crescentes). */
-    public const PREFIXO = 'MTDD';
+    /** Prefixo do código automático (Metodologia_ + 4 números crescentes). */
+    public const PREFIXO = 'Metodologia_';
 
     /** Tags aceitas no passo a passo: formatação de texto, listas e links. */
     private const TAGS_PERMITIDAS = [
@@ -52,7 +52,7 @@ class metodologias {
     private const ATRIBUTOS_PERMITIDOS = ['a' => ['href', 'title']];
 
     /**
-     * Próximo código automático: MTDD + 4 dígitos crescentes.
+     * Próximo código automático: Metodologia_ + 4 dígitos crescentes.
      *
      * @return string
      */
@@ -94,12 +94,15 @@ class metodologias {
     /**
      * Grava a metodologia (cadastro novo ou edição).
      *
-     * O código é preenchido automaticamente com MTDD + 4 números, mas o campo é
+     * O código é preenchido automaticamente com Metodologia_ + 4 números, mas o campo é
      * **editável**: o código informado é o que fica gravado, inclusive na
      * edição. Código em branco no cadastro novo cai no próximo número e, na
      * edição, mantém o já gravado.
      *
-     * @param array $dados id, name, code, sigla, description, passos
+     * A etapa não pede **Nome** nem **Descrição** (§6): o Título é o rótulo, o
+     * nome nasce com o código e o que já estava gravado é preservado na edição.
+     *
+     * @param array $dados id, code, sigla, description, passos
      * @param int $userid
      * @return int
      */
@@ -113,11 +116,17 @@ class metodologias {
                 : self::proximo_codigo();
         }
         $dados['code'] = $codigo;
+        // A descrição saiu do formulário: na edição, o envio sem o campo preserva o
+        // texto gravado (a importação CSV continua podendo trazê-lo).
+        if (trim((string) ($dados['description'] ?? '')) === '' && $id > 0) {
+            $dados['description'] = (string) $DB->get_field(self::TABELA, 'description', ['id' => $id], IGNORE_MISSING);
+        }
         // O código do cliente vale também na edição (é o único cadastro com o
         // campo editável, a pedido da gestão); o prefixo vazio diz ao comum para
         // não sobrescrever o código informado.
         return comum::salvar_cadastro(self::TABELA, $dados, $userid, '', [
             'sigla' => true,
+            'nome_do_codigo' => true,
             'codigo_do_cliente_na_edicao' => true,
             'extras' => ['passos' => self::sanitizar_passos((string) ($dados['passos'] ?? ''))],
         ]);

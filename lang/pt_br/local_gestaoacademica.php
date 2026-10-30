@@ -348,6 +348,7 @@ $string['erro_diario_tipo_fluxo_obrigatorio'] = 'Escolha a modalidade de fluxo d
 $string['erro_diario_tipo_fluxo_invalido'] = 'A modalidade de fluxo escolhida não existe mais. Atualize a página e tente de novo.';
 $string['erro_diario_sem_fato'] = 'Marque ao menos uma legenda cadastrada como fato observado.';
 $string['erro_diario_fato_invalido'] = 'Uma das legendas marcadas não está cadastrada como fato observado.';
+$string['erro_diario_fato_em_uso'] = 'Este fato observado já foi usado por um diário de instrução. Exclua o diário antes de excluir o fato.';
 $string['erro_diario_curso_obrigatorio'] = 'Escolha o curso do Moodle do diário de instrução.';
 $string['erro_diario_curso_invalido'] = 'O curso do Moodle escolhido não existe mais. Atualize a página e tente de novo.';
 $string['erro_diario_eventos'] = 'Selecione ao menos um evento da programação no calendário.';

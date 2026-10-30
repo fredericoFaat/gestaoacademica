@@ -102,7 +102,7 @@ export interface TipoModuloCurriculo {
     timemodified: number;
 }
 
-/** Período do currículo (Tipo_de_período_ + 4 dígitos). */
+/** Período do currículo (Período_ + 4 dígitos). */
 export interface TipoPeriodoCurriculo {
     id: number;
     entidade: 'periodo';
@@ -146,7 +146,7 @@ export interface VinculoCurriculo {
     timemodified: number;
 }
 
-/** Modalidade de avaliação do currículo (Tipo_de_avaliação_ + 4 dígitos). */
+/** Modalidade de avaliação do currículo (Modalidade_de_avaliação_ + 4 dígitos). */
 export interface TipoAvaliacaoCurriculo {
     id: number;
     entidade: 'avaliacao_tipo';
@@ -208,6 +208,7 @@ export interface ProjetoPedagogico {
     entidade: 'projeto';
     name: string;
     code: string;
+    sigla: string;
     description: string;
     timecreated: number;
     timemodified: number;
@@ -251,6 +252,8 @@ export interface CursoAcademico {
 export interface VinculoCurso {
     id: number;
     entidade: 'curso_vinculo';
+    /** Título do vínculo (Vínculo_de_curso_ + 4 números). */
+    code: string;
     cursoid: number;
     cursonome: string;
     projetoid: number;

@@ -118,7 +118,7 @@ class csv {
         // tipo de publicação: o `tipocodigo` é o código de uma modalidade de fluxo (`fluxo_tipo`).
         'publicacao_modalidade' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo', 'template', 'slots'],
         'publicacao' => ['tipo', 'modalidadecodigo', 'valores'],
-        // Currículo: o código de cada etapa é automático (Módulo_/Tipo_de_período_/Currículo_/Tipo_de_avaliação_/Avaliação_)
+        // Currículo: o código de cada etapa é automático (Módulo_/Período_/Currículo_/Modalidade_de_avaliação_/Avaliação_)
         // e serve só de referência; o vínculo e o pré-requisito apontam para os
         // códigos do currículo e da unidade didática. A avaliação lista as
         // unidades, as modalidades de avaliação e os quizzes.
@@ -137,7 +137,8 @@ class csv {
         'curso_tipo' => ['tipo', 'codigo', 'descricao'],
         // O curso não tem Nome nem Descrição: o Título (Curso_) é o rótulo.
         'curso' => ['tipo', 'codigo', 'sigla', 'tipocodigo'],
-        'projeto' => ['tipo', 'nome', 'codigo', 'descricao'],
+        // O projeto pedagógico tem sigla opcional, como a certificação.
+        'projeto' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao'],
         'curso_vinculo' => ['tipo', 'cursocodigo', 'projetocodigo', 'curriculocodigo',
             'perfilcodigo', 'turmas', 'especialidades'],
         // Lista de presença: o motivo de ausência e a lista, que aponta os eventos
@@ -160,7 +161,7 @@ class csv {
         'diario' => ['tipo', 'codigo', 'tipocodigo', 'curso', 'descricao',
             'eventos', 'alunos'],
         // Metodologia didática: o código é editável no cadastro, então a coluna
-        // carrega o código do registro; vazia, o serviço gera o próximo MTDD.
+        // carrega o código do registro; vazia, o serviço gera o próximo Metodologia_.
         'metodologia' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao', 'passos'],
     ];
 
@@ -185,18 +186,18 @@ class csv {
         'quadro' => 'Quadro_',
         'especialidade' => 'Especialidade_',
         'certificacao' => 'Certificação_',
-        'competencia' => 'COMP',
+        'competencia' => 'Competência_',
         'perfil' => 'Perfil_de_egresso_',
         'funcao_cognitiva' => 'Função_cognitiva__',
         'perfil_ocupacional' => 'Perfil_ocupacional_',
         'contexto' => 'CXEP',
         'agenda' => 'Agenda_',
         'horario_modalidade' => 'Modalidade_de_horário_',
-        'publicacao_modalidade' => 'Nova_publicação_',
+        'publicacao_modalidade' => 'Modalidade_de_publicação_',
         'curriculo_modulo_tipo' => 'Módulo_',
-        'curriculo_periodo_tipo' => 'Tipo_de_período_',
+        'curriculo_periodo_tipo' => 'Período_',
         'curriculo' => 'Currículo_',
-        'curriculo_avaliacao_tipo' => 'Tipo_de_avaliação_',
+        'curriculo_avaliacao_tipo' => 'Modalidade_de_avaliação_',
         'curriculo_avaliacao' => 'Avaliação_',
         'curso_tipo' => 'Modalidade_de_curso_',
         'curso' => 'Curso_',
@@ -205,7 +206,7 @@ class csv {
         'lista_presenca' => 'LTPR',
         'legenda' => 'Legenda_',
         'diario' => 'DINT',
-        'metodologia' => 'MTDD',
+        'metodologia' => 'Metodologia_',
     ];
 
     /** Entidades cujo código é gerado pelo sistema: a coluna é só referência. */
@@ -1005,7 +1006,8 @@ class csv {
 
         if ($entidade === 'projeto') {
             foreach (projetos::listar()['projetos'] as $item) {
-                $linhas[] = [$entidade, $item['name'], $item['code'], $item['description']];
+                $linhas[] = [$entidade, $item['name'], $item['code'], $item['sigla'],
+                    $item['description']];
             }
             return $linhas;
         }
@@ -1307,7 +1309,7 @@ class csv {
             'publicacao' => [
                 $entidade,
                 (string) ($DB->get_field_select(publicacoes::TABELA_MODALIDADE, 'code',
-                    '1 = 1', [], IGNORE_MULTIPLE) ?: 'Nova_publicação_9001'),
+                    '1 = 1', [], IGNORE_MULTIPLE) ?: 'Modalidade_de_publicação_9001'),
                 json_encode(self::valores_exemplo_publicacao($userid), JSON_UNESCAPED_UNICODE),
             ],
             'curriculo_modulo_tipo' => [$entidade, $codigo, 'Descrição de exemplo'],
@@ -1319,7 +1321,7 @@ class csv {
                 self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
                 '80',
                 self::codigo_ou_exemplo(curriculos::TABELA_MODULO, 'Módulo_9001'),
-                self::codigo_ou_exemplo(curriculos::TABELA_PERIODO, 'Tipo_de_período_9001'),
+                self::codigo_ou_exemplo(curriculos::TABELA_PERIODO, 'Período_9001'),
                 '',
             ],
             'curriculo_prerequisito' => [
@@ -1334,7 +1336,7 @@ class csv {
                 $codigo,
                 'AVA',
                 self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
-                self::token_ou_exemplo(curriculos::TABELA_AVALIACAO_TIPO, 'Tipo_de_avaliação_9001'),
+                self::token_ou_exemplo(curriculos::TABELA_AVALIACAO_TIPO, 'Modalidade_de_avaliação_9001'),
                 '',
             ],
             'curso_tipo' => [$entidade, $codigo, 'Descrição de exemplo'],
@@ -1344,7 +1346,7 @@ class csv {
                 'CURSO',
                 self::codigo_ou_exemplo(cursos::TABELA_TIPO, 'Modalidade_de_curso_9001'),
             ],
-            'projeto' => [$entidade, 'Projeto pedagógico exemplo', $codigo, 'Descrição de exemplo'],
+            'projeto' => [$entidade, 'Projeto pedagógico exemplo', $codigo, 'PPC', 'Descrição de exemplo'],
             'curso_vinculo' => [
                 $entidade,
                 self::codigo_ou_exemplo(cursos::TABELA_CURSO, 'Curso_9001'),
@@ -1671,7 +1673,7 @@ class csv {
             return ['dados' => [], 'erros' => ['Informe o nome.']];
         }
         // Enquete tem código automático: a coluna é informativa e não é exigida na importação.
-        // A metodologia didática também não exige: vazia, o serviço gera o próximo MTDD
+        // A metodologia didática também não exige: vazia, o serviço gera o próximo Metodologia_
         // (preenchida, o código digitado é o que fica — o campo é editável na tela).
         if ($entidade !== 'metodologia' && !in_array($entidade, self::CODIGO_AUTOMATICO, true)
                 && $entidade !== 'programacao' && $linha['codigo'] === '') {
@@ -2150,6 +2152,10 @@ class csv {
         // arquivo e a gravação usa o próprio código como rótulo.
         if (!$semNome) {
             $dados['name'] = $linha['nome'];
+        }
+        // Só as etapas com coluna `sigla` no cabeçalho levam o valor (§16).
+        if (array_key_exists('sigla', $linha)) {
+            $dados['sigla'] = (string) $linha['sigla'];
         }
         return ['dados' => $dados, 'erros' => []];
     }

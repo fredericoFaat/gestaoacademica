@@ -55,7 +55,7 @@ etapa — não salva nem valida.
 Cadastra a frase com tokens, os campos que o autor preenche e **a modalidade de fluxo
 que define quem analisa e quem arquiva**.
 
-- **Campos:** nome, código `Nova_publicação_` + 4 números (somente leitura), **modalidade de fluxo**
+- **Campos:** nome, código `Modalidade_de_publicação_` + 4 números (somente leitura), **modalidade de fluxo**
   (dropdown único, com os tipos TIFM), descrição, **template** e **slots**.
 - **Fila de tarefas da modalidade de fluxo** (`FilaTarefas.svelte` →
   `local_gestaoacademica_enquete_tarefa`, com `modalidade = informe`):
@@ -101,7 +101,7 @@ que define quem analisa e quem arquiva**.
   por token. Exemplo: `{{usuarios}} foi designado para {{ocupacoes}}` com as linhas
   Frederico+docente e José+chefe gera “Frederico foi designado para docente,
   José foi designado para chefe”.
-- **Código:** `PBLC` + 4 números, gerado na gravação (a `_enquete` exige código
+- **Código:** `Publicação_` + 4 números, gerado na gravação (a `_enquete` exige código
   único).
 - **Confirmação:** o envio passa pelo `DialogoConfirmacao` (§8/§9) antes da
   chamada `publicacao_salvar`.
@@ -109,7 +109,7 @@ que define quem analisa e quem arquiva**.
 A gravação (`publicacoes::salvar()`) acontece em **uma transação**:
 
 1. insere a publicação em `local_gestaoacademica_enquete`
-   (`modalidade = publicacao`, código `PBLC`, `tipoid` = modalidade de fluxo da modalidade);
+   (`modalidade = publicacao`, código `Publicação_`, `tipoid` = modalidade de fluxo da modalidade);
 2. renderiza o texto e grava o post em
    `local_gestaoacademica_publicacao_post` (texto + valores em JSON);
 3. copia a fila da modalidade de fluxo para `local_gestaoacademica_enquete_etapa`
@@ -242,7 +242,7 @@ A publicação usa o **mesma modalidade de check-list do informe**
   vale a etapa atual do fluxo). `publicacao_salvar`/`publicacao_excluir` só
   aceitam as entidades `modalidade` e `publicacao`.
 - **CSV por etapa:** `publicacao_modalidade` (`tipocodigo` — código de uma modalidade de fluxo —, `template` e `slots` em JSON) e `publicacao` (`modalidadecodigo` e
-  `valores` em JSON, com listas na ordem das linhas). O código `PBLC` é gerado
+  `valores` em JSON, com listas na ordem das linhas). O código `Publicação_` é gerado
   na gravação. O antigo `publicacao_tipo` saiu de `csv::ENTIDADES`.
 - **Auditoria (§10):** `publicacao_salvar`, `publicacao_excluir`,
   `parecer_salvar` e `etapa_concluir` entram na trilha encadeada; o texto e os

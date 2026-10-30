@@ -46,9 +46,9 @@
 
     const PREFIXO: Record<string, string> = {
         modulo: 'Módulo_',
-        periodo: 'Tipo_de_período_',
+        periodo: 'Período_',
         curriculo: 'Currículo_',
-        avaliacao_tipo: 'Tipo_de_avaliação_',
+        avaliacao_tipo: 'Modalidade_de_avaliação_',
         avaliacao: 'Avaliação_',
     };
     // Etapas que levam a lista de cadastrados no fim do próprio formulário Novo.
@@ -260,7 +260,7 @@
         });
     }
 
-    /** Código automático da etapa ativa (Módulo_/Tipo_de_período_/Currículo_/Tipo_de_avaliação_/Avaliação_ + 4 números). */
+    /** Código automático da etapa ativa (Módulo_/Período_/Currículo_/Modalidade_de_avaliação_/Avaliação_ + 4 números). */
     async function atualizarCodigo(): Promise<void> {
         const r = await operationApi<{ codigo: string }>(
             config.apiUrl, config.sesskey, 'curriculo_proximo_codigo', { campo: entidade },
@@ -561,8 +561,8 @@
                 {/if}
 
                 <!-- Módulo, período, currículo e modalidade de avaliação não têm
-                     Descrição: o Título (Módulo_/Tipo_de_período_/Currículo_/
-                     Tipo_de_avaliação_) é o rótulo. -->
+                     Descrição: o Título (Módulo_/Período_/Currículo_/
+                     Modalidade_de_avaliação_) é o rótulo. -->
                 {#if entidade !== 'modulo' && entidade !== 'periodo' && entidade !== 'curriculo'
                     && entidade !== 'avaliacao_tipo' && entidade !== 'avaliacao'}
                     <label class="sys-label" for="ccr-descricao">Descrição</label>

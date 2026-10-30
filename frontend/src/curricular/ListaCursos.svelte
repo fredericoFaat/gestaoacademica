@@ -203,6 +203,7 @@
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col">Curso acadêmico</th>
                             <th scope="col">Projeto pedagógico</th>
                             <th scope="col">Currículo</th>
@@ -216,6 +217,7 @@
                         {#each vinculos as vinculo (vinculo.id)}
                             <tr>
                                 <td>{vinculo.id}</td>
+                                <td>{vinculo.code || SEM_DATA}</td>
                                 <td>{vinculo.cursonome || SEM_DATA}</td>
                                 <td>{vinculo.projetonome || SEM_DATA}</td>
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>

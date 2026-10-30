@@ -348,6 +348,7 @@ $string['erro_diario_tipo_fluxo_obrigatorio'] = 'Select the flow type of the ins
 $string['erro_diario_tipo_fluxo_invalido'] = 'The selected flow type no longer exists. Refresh the page and try again.';
 $string['erro_diario_sem_fato'] = 'Select at least one legend registered as an observed fact.';
 $string['erro_diario_fato_invalido'] = 'One of the selected legends is not registered as an observed fact.';
+$string['erro_diario_fato_em_uso'] = 'This observed fact is already used by a teaching log. Delete the log before deleting the fact.';
 $string['erro_diario_curso_obrigatorio'] = 'Select the Moodle course of the instruction journal.';
 $string['erro_diario_curso_invalido'] = 'The selected Moodle course no longer exists. Refresh the page and try again.';
 $string['erro_diario_eventos'] = 'Select at least one schedule event in the calendar.';

@@ -267,7 +267,7 @@ export interface ModalidadeChecklistInforme {
 export type EntidadeCompetencia =
     | 'competencia' | 'perfil' | 'funcao_cognitiva';
 
-/** Competência (COMP + 4 dígitos): o próprio código a identifica. */
+/** Competência (Competência_ + 4 dígitos): o próprio código a identifica. */
 export interface Competencia {
     id: number;
     entidade: 'competencia';
@@ -698,7 +698,7 @@ export interface TipoPublicacao {
     timemodified?: number;
 }
 
-/** Modalidade de publicação (Nova_publicação_ + 4 dígitos), sempre ligado a uma modalidade de fluxo. */
+/** Modalidade de publicação (Modalidade_de_publicação_ + 4 dígitos), sempre ligado a uma modalidade de fluxo. */
 export interface ModalidadePublicacao {
     id: number;
     entidade: 'modalidade';
@@ -903,7 +903,7 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
  * Etapas do fluxo do diário de instrução: os fatos observados (as legendas
  * marcadas como fato observado) e o diário montado.
  */
-/** Metodologia didática (MTDD): cadastro simples com o passo a passo em HTML. */
+/** Metodologia didática (Metodologia_): cadastro simples com o passo a passo em HTML. */
 export interface Metodologia {
     id: number;
     name: string;
@@ -923,9 +923,13 @@ export interface DiarioFato {
     id: number;
     /** Legenda que originou o fato. */
     legendaid: number;
+    /** 0 = catálogo da etapa; > 0 = snapshot do diário. */
+    listaid?: number;
     name: string;
     sigla: string;
     code: string;
+    timecreated?: number;
+    timemodified?: number;
 }
 
 /** Estudante do diário, com a observação e os fatos observados dele. */

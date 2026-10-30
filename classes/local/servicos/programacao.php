@@ -143,9 +143,12 @@ class programacao {
     public static function salvar_agenda(array $dados, int $userid): int {
         global $DB;
 
-        // Curso do Moodle escolhido no dropdown da etapa Agenda. Opcional no
-        // serviço porque o CSV da agenda não traz a coluna (§16).
-        $dados['courseid'] = self::curso_valido($dados['courseid'] ?? 0);
+        // O curso saiu da etapa Agenda: só é validado quando vier no payload
+        // (CSV antigo ou registro enviado por outro cliente). Sem a chave, o
+        // curso gravado é preservado na edição.
+        if (array_key_exists('courseid', $dados)) {
+            $dados['courseid'] = self::curso_valido($dados['courseid']);
+        }
 
         $transacao = $DB->start_delegated_transaction();
         try {
@@ -403,10 +406,11 @@ class programacao {
         try {
             return comum::salvar_cadastro(self::tabela($campo), $dados, $userid, self::prefixo($campo), [
                 // Agenda e modalidade de horário são identificados pelo código: a tela
-                // não tem campo Nome. Só a agenda guarda o curso escolhido.
+                // não tem campo Nome. Só a agenda guarda o curso, e apenas quando
+                // ele vem no payload (sem a chave o gravado é preservado).
                 'nome_do_codigo' => true,
-                'extras' => $campo === self::AGENDA
-                    ? ['courseid' => (int) ($dados['courseid'] ?? 0)]
+                'extras' => $campo === self::AGENDA && array_key_exists('courseid', $dados)
+                    ? ['courseid' => (int) $dados['courseid']]
                     : [],
             ]);
         } catch (\dml_write_exception $e) {

@@ -278,7 +278,7 @@
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-pm-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Nova_publicação_ + 4 números." />
+            ajuda="Gerado automaticamente como Modalidade_de_publicação_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
 

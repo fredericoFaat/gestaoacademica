@@ -78,10 +78,8 @@
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Sigla</th>
                         <th scope="col">Título</th>
-                        <th scope="col">Descrição</th>
+                        <th scope="col">Sigla</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
@@ -89,22 +87,20 @@
                     {#each registros as registro (registro.id)}
                         <tr>
                             <td>{registro.id}</td>
-                            <td>{registro.name}</td>
-                            <td>{registro.sigla || SEM_DATA}</td>
                             <td>{registro.code}</td>
-                            <td>{registro.description || SEM_DATA}</td>
+                            <td>{registro.sigla || SEM_DATA}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                     onclick={(evento) => aoDetalhar(registro, evento.currentTarget)}>
-                                    Detalhes<span class="sr-only"> {registro.name}</span>
+                                    Detalhes<span class="sr-only"> {registro.code}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={() => aoEditar(registro)}>
-                                    Editar<span class="sr-only"> {registro.name}</span>
+                                    Editar<span class="sr-only"> {registro.code}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = registro)}>
-                                    Excluir<span class="sr-only"> {registro.name}</span>
+                                    Excluir<span class="sr-only"> {registro.code}</span>
                                 </button>
                             </td>
                         </tr>
@@ -118,7 +114,7 @@
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
     titulo="Excluir metodologia didática"
-    mensagem={`Excluir "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    mensagem={`Excluir "${paraExcluir?.code ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

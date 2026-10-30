@@ -46,7 +46,7 @@
     let versaoListas = $state(0);
 
     const PREFIXO: Record<EntidadeCompetencia, string> = {
-        competencia: 'COMP',
+        competencia: 'Competência_',
         perfil: 'Perfil_de_egresso_',
         funcao_cognitiva: 'Função_cognitiva__',
     };
@@ -111,16 +111,14 @@
     let geracaoCodigo = 0;
 
     /**
-     * Código automático da etapa ativa (Perfil_de_egresso_/Função_cognitiva__ + 4 números).
+     * Código automático da etapa ativa (Competência_/Perfil_de_egresso_/
+     * Função_cognitiva__ + 4 números).
      *
-     * A competência não gera mais o título: quem digita é o usuário, num textarea
-     * do modal de confirmação, então a etapa não consulta `competencia_proximo_codigo`.
+     * As três etapas seguem o mesmo padrão: o próximo código chega preenchido no
+     * modal de confirmação e é editável (§6); a competência deixou de ser a
+     * exceção com título digitado do zero.
      */
     async function atualizarCodigo(): Promise<void> {
-        if (ehCompetencia) {
-            codigo = '';
-            return;
-        }
         const minha = ++geracaoCodigo;
         const r = ehPerfil
             ? await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'perfil_proximo_codigo')
@@ -141,9 +139,7 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        // A competência digita o Título no modal de confirmação: aqui o campo ainda
-        // está vazio, então a validação dela acontece em salvar(), depois do aceite.
-        if (!ehCompetencia && !codigo.trim()) {
+        if (!codigo.trim()) {
             erro = 'Preencha o título.';
             return;
         }
@@ -151,7 +147,7 @@
             erro = 'Selecione ao menos uma competência para o perfil.';
             return;
         }
-        if (!ehCompetencia && sigla.trim().length > 8) {
+        if (sigla.trim().length > 8) {
             erro = 'A sigla deve ter no máximo 8 caracteres.';
             return;
         }
@@ -163,13 +159,6 @@
         confirmar = false;
         salvando = true;
         erro = '';
-        // O Título da competência vem do textarea do modal: só existe depois do
-        // aceite, então é aqui que a obrigatoriedade é cobrada.
-        if (ehCompetencia && !codigo.trim()) {
-            salvando = false;
-            erro = 'Preencha o título.';
-            return;
-        }
         const eraEdicao = editando;
         const dados: Record<string, unknown> = {
             // A tela não pede Nome: o servidor grava o código como rótulo (e
@@ -286,17 +275,8 @@
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
-        {#if ehCompetencia}
-            <!-- A competência não tem título automático: o campo é uma linha livre,
-                 com o limite de 80 caracteres da coluna de código. -->
-            <label class="sys-label" for="ped-titulo-confirmacao">Título</label>
-            <input id="ped-titulo-confirmacao" class="sys-input" type="text" maxlength="80"
-                bind:value={codigo} placeholder="Título da competência" />
-            <p class="sys-muted">Até 80 caracteres. O título digitado é o gravado.</p>
-        {:else}
-            <CodigoConfirmacao id="ped-codigo-confirmacao" bind:valor={codigo}
-                ajuda={`Gerado automaticamente como ${PREFIXO[entidade]} + 4 números.`} />
-        {/if}
+        <CodigoConfirmacao id="ped-codigo-confirmacao" bind:valor={codigo}
+            ajuda={`Gerado automaticamente como ${PREFIXO[entidade]} + 4 números.`} />
     {/snippet}
 </DialogoConfirmacao>
 

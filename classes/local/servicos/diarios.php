@@ -94,13 +94,17 @@ class diarios {
      * próprio `listaid`; as duas origens contam como cadastro, então uma legenda
      * já usada em um diário (inclusive o importado por CSV) aparece cadastrada.
      *
-     * @return array [{legendaid, name, sigla, code}]
+     * A linha de catálogo (`listaid = 0`) vem primeiro na ordenação: é ela que a
+     * etapa mostra e que o Editar/Excluir identifica. As linhas de snapshot só
+     * aparecem quando a legenda não tem catálogo (diário importado antes da etapa).
+     *
+     * @return array [{id, legendaid, name, sigla, code}]
      */
     public static function fatos(): array {
         global $DB;
         $saida = [];
         $vistos = [];
-        $registros = $DB->get_records(self::TABELA_FATO, null, 'name ASC, legendaid ASC',
+        $registros = $DB->get_records(self::TABELA_FATO, null, 'listaid ASC, name ASC, legendaid ASC',
             'id, legendaid, name, sigla, code');
         foreach ($registros as $registro) {
             $legendaid = (int) $registro->legendaid;
@@ -109,6 +113,7 @@ class diarios {
             }
             $vistos[$legendaid] = true;
             $saida[] = [
+                'id' => (int) $registro->id,
                 'legendaid' => $legendaid,
                 'name' => (string) $registro->name,
                 'sigla' => (string) $registro->sigla,
@@ -116,6 +121,99 @@ class diarios {
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Um fato observado cadastrado, para o detalhe somente leitura.
+     *
+     * @param int $id id da linha (catálogo ou snapshot)
+     * @return array
+     */
+    public static function detalhar_fato(int $id): array {
+        global $DB;
+        $registro = $DB->get_record(self::TABELA_FATO, ['id' => $id], '*', MUST_EXIST);
+        return [
+            'id' => (int) $registro->id,
+            'legendaid' => (int) $registro->legendaid,
+            'listaid' => (int) $registro->listaid,
+            'name' => (string) $registro->name,
+            'sigla' => (string) $registro->sigla,
+            'code' => (string) $registro->code,
+            'timecreated' => (int) $registro->timecreated,
+            'timemodified' => (int) $registro->timemodified,
+        ];
+    }
+
+    /**
+     * Altera o título e a sigla do fato observado.
+     *
+     * O código é o da legenda de origem e não muda. O fato é o mesmo registro no
+     * catálogo da etapa e nos snapshots dos diários, então a alteração vale para
+     * todas as linhas daquela legenda — do contrário o nome divergiria entre a
+     * etapa e o histórico do diário.
+     *
+     * @param array $dados {id, name, sigla}
+     * @param int $userid
+     * @return int id da linha alterada
+     */
+    public static function salvar_fato(array $dados, int $userid): int {
+        global $DB;
+        $id = (int) ($dados['id'] ?? 0);
+        $registro = $DB->get_record(self::TABELA_FATO, ['id' => $id], '*', MUST_EXIST);
+        $nome = trim((string) ($dados['name'] ?? ''));
+        if ($nome === '') {
+            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
+        }
+        $sigla = comum::sigla($dados['sigla'] ?? '');
+        $DB->execute('UPDATE {' . self::TABELA_FATO . '} SET name = ?, sigla = ?, timemodified = ?,
+            usermodified = ? WHERE legendaid = ?', [
+            \core_text::substr($nome, 0, 255),
+            \core_text::substr($sigla, 0, 32),
+            time(),
+            $userid,
+            (int) $registro->legendaid,
+        ]);
+        return (int) $registro->id;
+    }
+
+    /**
+     * Exclui o fato observado (catálogo e linhas da mesma legenda).
+     *
+     * Recusa quando um diário já usa o fato: o snapshot do diário e a marcação
+     * `fatolegendaids` do estudante deixariam de ter origem.
+     *
+     * @param int $id
+     */
+    public static function excluir_fato(int $id): void {
+        global $DB;
+        $registro = $DB->get_record(self::TABELA_FATO, ['id' => $id], '*', MUST_EXIST);
+        $legendaid = (int) $registro->legendaid;
+        if (self::fato_em_uso($legendaid)) {
+            throw new \moodle_exception('erro_diario_fato_em_uso', 'local_gestaoacademica');
+        }
+        $DB->delete_records(self::TABELA_FATO, ['legendaid' => $legendaid]);
+    }
+
+    /**
+     * O fato já foi usado por um diário (snapshot) ou marcado em um estudante?
+     *
+     * @param int $legendaid
+     * @return bool
+     */
+    private static function fato_em_uso(int $legendaid): bool {
+        global $DB;
+        if ($DB->record_exists_select(self::TABELA_FATO, 'legendaid = ? AND listaid > 0', [$legendaid])) {
+            return true;
+        }
+        $registros = $DB->get_records('local_gestaoacademica_lista_presenca_aluno', null, '',
+            'id, fatolegendaids');
+        foreach ($registros as $registro) {
+            $ids = json_decode((string) $registro->fatolegendaids, true);
+            if (is_array($ids) && in_array($legendaid, array_map('intval', $ids), true)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

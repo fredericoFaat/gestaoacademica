@@ -1551,5 +1551,49 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026103003, 'local', 'gestaoacademica');
     }
 
+    if ($oldversion < 2026103006) {
+        // Projeto pedagógico de curso: sigla opcional, como nos demais cadastros,
+        // e a tela passa a sem Nome/Descrição (o Título identifica o registro).
+        $tabela = new xmldb_table('local_gestaoacademica_projeto_pedagogico');
+        $campo = new xmldb_field('sigla', XMLDB_TYPE_CHAR, '8');
+        if (!$dbman->field_exists($tabela, $campo)) {
+            $dbman->add_field($tabela, $campo);
+        }
+        upgrade_plugin_savepoint(true, 2026103006, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026103007) {
+        // Vínculo do curso: Título próprio (Vínculo_de_curso_ + 4 números), como
+        // os demais cadastros. Os vínculos existentes recebem o código na mesma
+        // numeração antes de o índice único ser criado.
+        $tabela = new xmldb_table('local_gestaoacademica_curso_vinculo');
+        $campo = new xmldb_field('code', XMLDB_TYPE_CHAR, '80', null, null, null, null, 'id');
+        if (!$dbman->field_exists($tabela, $campo)) {
+            $dbman->add_field($tabela, $campo);
+        }
+        $prefixo = 'Vínculo_de_curso_';
+        $maior = 0;
+        $registros = $DB->get_records($tabela->getName(), null, 'id ASC', 'id, code');
+        foreach ($registros as $registro) {
+            $codigo = trim((string) ($registro->code ?? ''));
+            if ($codigo !== '' && str_starts_with($codigo, $prefixo)) {
+                $maior = max($maior, (int) substr($codigo, strlen($prefixo)));
+            }
+        }
+        foreach ($registros as $registro) {
+            if (trim((string) ($registro->code ?? '')) !== '') {
+                continue;
+            }
+            $maior++;
+            $DB->set_field($tabela->getName(), 'code',
+                $prefixo . str_pad((string) $maior, 4, '0', STR_PAD_LEFT), ['id' => $registro->id]);
+        }
+        $indice = new xmldb_index('code', XMLDB_INDEX_UNIQUE, ['code']);
+        if (!$dbman->index_exists($tabela, $indice)) {
+            $dbman->add_index($tabela, $indice);
+        }
+        upgrade_plugin_savepoint(true, 2026103007, 'local', 'gestaoacademica');
+    }
+
     return true;
 }

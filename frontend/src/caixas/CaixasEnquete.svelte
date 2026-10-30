@@ -136,6 +136,32 @@
             { valor: 'arquivada', rotulo: 'Arquivada' },
         ],
     };
+    // Paginação própria de cada caixa: 5 itens por página, com a página guardada
+    // no estado e sempre limitada ao total (filtrar ou recarregar não estoura).
+    const POR_PAGINA_CAIXA = 5;
+    let paginaPorCaixa = $state<Record<Caixa, number>>({ entrada: 1, saida: 1 });
+
+    /** Total de páginas da lista (mínimo 1, para o estado vazio não zerar). */
+    function paginasDaCaixa(itens: Item[]): number {
+        return Math.max(1, Math.ceil(itens.length / POR_PAGINA_CAIXA));
+    }
+
+    /** Página exibida: a guardada, limitada ao total atual. */
+    function paginaAtualDaCaixa(cx: Caixa, itens: Item[]): number {
+        return Math.min(paginaPorCaixa[cx], paginasDaCaixa(itens));
+    }
+
+    /** Itens da página atual da caixa. */
+    function itensDaPagina(cx: Caixa, itens: Item[]): Item[] {
+        const pagina = paginaAtualDaCaixa(cx, itens);
+        return itens.slice((pagina - 1) * POR_PAGINA_CAIXA, pagina * POR_PAGINA_CAIXA);
+    }
+
+    /** Troca a página da caixa; os filtros voltam à primeira página. */
+    function irParaPagina(cx: Caixa, pagina: number): void {
+        paginaPorCaixa = { ...paginaPorCaixa, [cx]: pagina };
+    }
+
     let carregando = $state(true);
     // Detalhes (histórico do fluxo) só para a gestão (§12): `view` sem `manage`
     // não abre o histórico da linha.
@@ -526,13 +552,15 @@
 
 
     /**
-     * Título do registro na lista: o informe não tem nome próprio e aparece
-     * pela modalidade escolhida, não pelo código gerado na gravação.
+     * Título do registro na lista.
      *
-     * A enquete também não tem mais título: `name` é o código (`Enquete_` + 4
-     * números) e o **código não aparece na Caixa** (§11) — a linha mostra a
-     * modalidade e, abaixo, o período. A lista de presença aparece pelo Título
-     * (`Lista_de_presença_` + 4 números, editável) e, sem ele, pela modalidade.
+     * O informe aparece pelo **Título dele** (`code`, o campo editável na
+     * confirmação de gravação); a modalidade de informe fica como informação
+     * secundária, no corpo do drawer Detalhes. A **enquete** também aparece pelo
+     * Título (`Enquete_` + 4 números, editável na confirmação de gravação).
+     *
+     * A lista de presença aparece pelo Título (`Lista_de_presença_` + 4 números,
+     * editável) e, sem ele, pela modalidade.
      */
     function tituloRegistro(item: {
         name: string;
@@ -542,16 +570,21 @@
         description?: string;
     }): string {
         if (item.modalidade === 'enquete') {
-            // A enquete não tem mais título: `name` é o código. Quando um nome
-            // legado (importação antiga) difere do código, ele identifica a
-            // linha; caso contrário, a modalidade identifica (§11).
-            return item.name && item.name !== item.code ? item.name : 'Enquete';
+            // Título da enquete; um nome legado (importação antiga) que difere do
+            // código continua identificando a linha.
+            return item.name && item.name !== item.code ? item.name : (item.code || 'Enquete');
         }
-        if (item.modalidade === 'informe' && item.informemodalidadetextonome) {
-            return item.informemodalidadetextonome;
+        if (item.modalidade === 'informe') {
+            // Título do informe; sem ele (registro antigo), o nome gravado.
+            return item.code || item.name;
         }
         if (item.modalidade === 'lista_presenca') {
             return item.name && item.name !== item.code ? item.name : 'Lista de presença';
+        }
+        if (item.modalidade === 'publicacao') {
+            // Título da publicação (o código Publicação_), e não o nome da modalidade;
+            // sem o código (registro antigo), o nome gravado continua valendo.
+            return item.code || item.name;
         }
         return item.name;
     }
@@ -646,7 +679,7 @@
                     {#each boletimPagina as item (item.id)}
                         <li class="gs-boletim-item">
                             <div class="gs-boletim-topo">
-                                <strong>{item.modalidadenome || item.name}</strong>
+                                <strong>{item.code || item.name}</strong>
                             </div>
                             <p class="gs-boletim-texto">{item.texto}</p>
                             <p class="gs-boletim-data">Publicado em {dataHora(item.arquivadaem)}</p>
@@ -685,6 +718,7 @@
                 <label class="gs-filtro">
                     <span>Tipo</span>
                     <select class="sys-select sys-select-sm" bind:value={filtroPorCaixa[cx]}
+                        onchange={() => irParaPagina(cx, 1)}
                         aria-label={`Filtrar ${rotulosCaixa[cx]} por tipo`}>
                         <option value="todas">Enquetes, informes, publicações e listas</option>
                         <option value="enquete">Enquetes</option>
@@ -696,6 +730,7 @@
                 <label class="gs-filtro">
                     <span>Status</span>
                     <select class="sys-select sys-select-sm" bind:value={statusPorCaixa[cx]}
+                        onchange={() => irParaPagina(cx, 1)}
                         aria-label={`Filtrar ${rotulosCaixa[cx]} por status`}>
                         {#each opcoesStatus[cx] as opcao (opcao.valor)}
                             <option value={opcao.valor}>{opcao.rotulo}</option>
@@ -710,14 +745,14 @@
         <p class="sys-vazio">{textoVazioCaixa(cx, itens.length)}</p>
     {:else}
         <ul class="gs-lista-caixa" aria-label={rotulosCaixa[cx]}>
-            {#each visiveis as item (item.arquivamento ? `arq-${item.enqueteid}` : item.id)}
+            {#each itensDaPagina(cx, visiveis) as item (item.arquivamento ? `arq-${item.enqueteid}` : item.id)}
                 <li class="gs-item">
                     <div class="gs-item-texto">
                         <strong>{tituloRegistro(item)}</strong>
-                        <!-- Código não entra na Caixa: o informe é identificado pelo nome
-                             da modalidade, a lista de presença pela descrição (o título já é
-                             ela) e a enquete, pelo título e pelo selo Enquete. O período
-                             de resposta fica no modal de resposta e no histórico. -->
+                        <!-- O Título identifica a linha em todas as modalidades. O selo
+                             diz a modalidade; a lista de presença e a publicação mostram a
+                             descrição quando houver. O período de resposta fica no modal de
+                             resposta e no histórico. -->
                         {#if item.modalidade === 'lista_presenca'}
                             {#if item.description}
                                 <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('lista')}Lista de presença</span>
@@ -833,6 +868,24 @@
                 </li>
             {/each}
         </ul>
+
+        {#if paginasDaCaixa(visiveis) > 1}
+            <nav class="gs-boletim-paginacao" aria-label={`Paginação de ${rotulosCaixa[cx]}`}>
+                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                    disabled={paginaAtualDaCaixa(cx, visiveis) === 1}
+                    onclick={() => irParaPagina(cx, paginaAtualDaCaixa(cx, visiveis) - 1)}>
+                    Anterior<span class="sr-only"> página de {rotulosCaixa[cx]}</span>
+                </button>
+                <span class="sys-muted" role="status">
+                    Página {paginaAtualDaCaixa(cx, visiveis)} de {paginasDaCaixa(visiveis)}
+                </span>
+                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                    disabled={paginaAtualDaCaixa(cx, visiveis) === paginasDaCaixa(visiveis)}
+                    onclick={() => irParaPagina(cx, paginaAtualDaCaixa(cx, visiveis) + 1)}>
+                    Próxima<span class="sr-only"> página de {rotulosCaixa[cx]}</span>
+                </button>
+            </nav>
+        {/if}
     {/if}
     </section>
     {/each}
@@ -852,7 +905,9 @@
             <p class="sys-muted" role="status" aria-busy="true">Carregando detalhes…</p>
         {:else if historico}
             {#if historico.enquete.modalidade === 'informe'}
-                <p class="sys-muted">Informe</p>
+                <p class="sys-muted">
+                    Informe{#if historico.enquete.informemodalidadetextonome} · {historico.enquete.informemodalidadetextonome}{/if}
+                </p>
                 {#if historico.arquivo}
                     <p><a class="sys-btn sys-btn-outline sys-btn-sm" href={historico.arquivo.url}>Abrir anexo</a></p>
                 {/if}

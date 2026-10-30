@@ -31,9 +31,8 @@
     const PREFIXO = 'Projeto_';
     const ROTULO = 'Projeto pedagógico de curso';
 
-    let nome = $state('');
     let codigo = $state('');
-    let descricao = $state('');
+    let sigla = $state('');
     let carregando = $state(true);
     let erro = $state('');
     let salvando = $state(false);
@@ -43,9 +42,8 @@
 
     onMount(async () => {
         if (registro) {
-            nome = registro.name;
             codigo = registro.code;
-            descricao = registro.description;
+            sigla = registro.sigla ?? '';
             carregando = false;
             return;
         }
@@ -76,10 +74,6 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!nome.trim()) {
-            erro = 'Preencha o nome.';
-            return;
-        }
         if (!codigo.trim()) {
             erro = 'Preencha o título.';
             return;
@@ -94,9 +88,8 @@
         erro = '';
         const eraEdicao = editando;
         const dados: Record<string, unknown> = {
-            name: nome.trim(),
             code: codigo.trim(),
-            description: descricao,
+            sigla: sigla.trim(),
         };
         if (registro) {
             dados.id = registro.id;
@@ -109,17 +102,15 @@
         }
         aoSalvo(`${ROTULO} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
-            nome = '';
-            descricao = '';
+            sigla = '';
             await atualizarCodigo();
         }
     }
 
     /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
     function cancelar(): void {
-        nome = '';
         codigo = '';
-        descricao = '';
+        sigla = '';
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
@@ -137,11 +128,9 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="ppr-nome">Nome</label>
-            <input id="ppr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-
-            <label class="sys-label" for="ppr-descricao">Descrição</label>
-            <textarea id="ppr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+            <label class="sys-label" for="ppr-sigla">Sigla</label>
+            <input id="ppr-sigla" class="sys-input" type="text" maxlength="8" bind:value={sigla} />
+            <p class="sys-muted">Opcional, até 8 caracteres.</p>
 
             <div class="gs-rodape">
                 {#if editando}

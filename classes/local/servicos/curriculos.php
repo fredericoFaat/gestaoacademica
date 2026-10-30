@@ -19,11 +19,11 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita do currículo da gestão curricular (AGENTS.md §16).
  *
- * O módulo (Módulo_) e o tipo de período (Tipo_de_período_) são cadastrados primeiro;
+ * O módulo (Módulo_) e o tipo de período (Período_) são cadastrados primeiro;
  * o currículo (Currículo_) recebe as unidades didáticas vinculadas (com carga
  * horária, módulo, período e cursos do Moodle). O pré-requisito é da unidade
  * curricular vinculada: cada vínculo guarda as outras unidades do mesmo
- * currículo que precisam ser cursadas antes. A modalidade de avaliação (Tipo_de_avaliação_)
+ * currículo que precisam ser cursadas antes. A modalidade de avaliação (Modalidade_de_avaliação_)
  * alimenta a avaliação (Avaliação_), que aponta as unidades didáticas e,
  * opcionalmente, quizzes dos cursos vinculados a elas.
  *
@@ -51,11 +51,11 @@ class curriculos {
     /** Prefixo do código automático do módulo. */
     public const PREFIXO_MODULO = 'Módulo_';
     /** Prefixo do código automático do tipo de período. */
-    public const PREFIXO_PERIODO = 'Tipo_de_período_';
+    public const PREFIXO_PERIODO = 'Período_';
     /** Prefixo do código automático do currículo. */
     public const PREFIXO_CURRICULO = 'Currículo_';
     /** Prefixo do código automático da modalidade de avaliação. */
-    public const PREFIXO_AVALIACAO_TIPO = 'Tipo_de_avaliação_';
+    public const PREFIXO_AVALIACAO_TIPO = 'Modalidade_de_avaliação_';
     /** Prefixo do código automático da avaliação. */
     public const PREFIXO_AVALIACAO = 'Avaliação_';
 

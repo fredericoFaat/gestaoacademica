@@ -46,10 +46,10 @@ class publicacoes {
     /** Prefixo do código da modalidade de publicação. */
     // A modalidade de publicação é identificado pelo próprio código (não há campo
     // Nome): o prefixo segue o padrão dos demais modalidades — Nome_ + 4 números.
-    public const PREFIXO_MODALIDADE = 'Nova_publicação_';
+    public const PREFIXO_MODALIDADE = 'Modalidade_de_publicação_';
 
     /** Prefixo do código da publicação (a tabela exige código único). */
-    public const PREFIXO_PUBLICACAO = 'PBLC';
+    public const PREFIXO_PUBLICACAO = 'Publicação_';
 
     /** Tabela das modalidades de publicação (template e slots em JSON). */
     public const TABELA_MODALIDADE = 'local_gestaoacademica_publicacao_modalidade';
@@ -79,7 +79,7 @@ class publicacoes {
     public const PADRAO_TOKEN = '/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/u';
 
     /**
-     * Próximo código da modalidade de publicação (Nova_publicação_ + 4 números).
+     * Próximo código da modalidade de publicação (Modalidade_de_publicação_ + 4 números).
      *
      * A publicação não tem tipo próprio: ela usa uma **modalidade de fluxo** (criada no
      * atalho "Nova modalidade de fluxo, check-list, legenda e ações") e a modalidade é quem o
@@ -87,7 +87,12 @@ class publicacoes {
      *
      * @return string
      */
-    public static function proximo_codigo(): string {
+    public static function proximo_codigo(string $campo = 'modalidade'): string {
+        // A modalidade tem código desde o cadastro; a publicação recebe o Publicação_ no
+        // envio, e o formulário o sugere no modal de confirmação (§6).
+        if ($campo === 'publicacao') {
+            return comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_PUBLICACAO);
+        }
         return comum::proximo_codigo(self::TABELA_MODALIDADE, self::PREFIXO_MODALIDADE);
     }
 

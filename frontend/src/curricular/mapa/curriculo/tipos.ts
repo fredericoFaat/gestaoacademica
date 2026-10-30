@@ -79,9 +79,9 @@ export const PREFIXO_CODIGO: Record<EntidadeCurriculoMapa, string> = {
     curriculo: 'Currículo_',
     vinculo: 'Unidade_didática_',
     modulo: 'Módulo_',
-    periodo: 'Tipo_de_período_',
+    periodo: 'Período_',
     avaliacao: 'Avaliação_',
-    avaliacao_tipo: 'Tipo_de_avaliação_',
+    avaliacao_tipo: 'Modalidade_de_avaliação_',
 };
 
 /** Coluna do layout: profundidade do nó no currículo. */

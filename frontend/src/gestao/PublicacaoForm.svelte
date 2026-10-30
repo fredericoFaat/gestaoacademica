@@ -12,6 +12,7 @@
         validarPreenchimento,
         valoresDoPayload as valoresDoPayloadEm,
     } from './publicacao';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaPublicacoes from './ListaPublicacoes.svelte';
@@ -59,6 +60,9 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+    // Título da publicação (Publicação_ + 4 números), sugerido no envio e editável no
+    // modal de confirmação (§6). Sem valor, o servidor gera na gravação.
+    let codigo = $state('');
 
     let modalidade = $derived(modalidades.find((item) => item.id === modalidadeid) ?? null);
     let slots = $derived(modalidade?.slots ?? []);
@@ -104,7 +108,7 @@
 
     /** Carrega modalidades, tipos (prévia do fluxo), usuários, ocupações, ações e unidades. */
     onMount(async () => {
-        const [p, u, e, n] = await Promise.all([
+        const [p, u, e, n, c] = await Promise.all([
             operationApi<{ modalidades: ModalidadePublicacao[]; tipos: TipoPublicacao[] }>(
                 config.apiUrl, config.sesskey, 'publicacao_listar'),
             operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
@@ -115,6 +119,8 @@
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
             operationApi<{ unidades: { id: number; name: string; code: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar'),
+            operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'publicacao_proximo_codigo',
+                { campo: 'publicacao' }),
         ]);
         carregando = false;
         if (!p.ok) {
@@ -123,6 +129,7 @@
         }
         modalidades = p.modalidades;
         tipos = p.tipos;
+        codigo = c.ok ? (c.codigo ?? '') : '';
         prepararPreenchimento();
         if (u.ok) {
             usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: `${usuario.nome} · ${usuario.email}` }));
@@ -170,6 +177,14 @@
         confirmar = true;
     }
 
+    /** Sugere o próximo Título da publicação (Publicação_ + 4 números) no servidor. */
+    async function atualizarCodigo(): Promise<void> {
+        const r = await operationApi<{ codigo: string }>(
+            config.apiUrl, config.sesskey, 'publicacao_proximo_codigo', { campo: 'publicacao' },
+        );
+        codigo = r.ok ? (r.codigo ?? '') : '';
+    }
+
     /** Valores por token, no formato que o servidor normaliza e renderiza. */
     function valoresDoPayload(): Record<string, string | number[]> {
         return valoresDoPayloadEm(slots, textos, linhas);
@@ -183,6 +198,7 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'publicacao',
+            code: codigo.trim(),
             modalidadeid: modalidade.id,
             informemodalidadeid,
             valores: valoresDoPayload(),
@@ -196,6 +212,7 @@
         // O componente continua montado: limpa o preenchimento para a próxima publicação.
         informemodalidadeid = 0;
         prepararPreenchimento();
+        await atualizarCodigo();
     }
 </script>
 
@@ -349,7 +366,12 @@
     textoConfirmar="Encaminhar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-pub-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Gerado automaticamente como Publicação_ + 4 números." />
+    {/snippet}
+</DialogoConfirmacao>
 
 <!-- Publicações cadastradas: a tabela da antiga seção Cadastrados, no fim da
      etapa, com Exportar CSV, Detalhes e Excluir. -->

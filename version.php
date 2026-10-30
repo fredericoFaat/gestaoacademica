@@ -112,7 +112,7 @@ $plugin->component = 'local_gestaoacademica';
 // Gestão curricular: tipo de unidade didática (Tipo_de_unidade_), unidade (UCLR), ementa
 // (Ementa_) e conteúdo de aprendizagem (Conteúdo_de_aprendizagem_), com multiseleção de vínculos.
 // Gestão curricular: atalho "Novo currículo" com módulo (Módulo_), tipo de
-// período (Tipo_de_período_), currículo (Currículo_), vínculos por unidade didática, pré-requisitos,
+// período (Período_), currículo (Currículo_), vínculos por unidade didática, pré-requisitos,
 // tipo de avaliação (Tipo_de_avaliação_) e avaliação (Avaliação_).
 // Gestão curricular: atalho "Novo projeto pedagógico" (Projeto_) com currículos e
 // perfis de egresso em JSON.
@@ -143,7 +143,7 @@ $plugin->component = 'local_gestaoacademica';
 // Gestão de serviços: atalho "Nova programação" (tipo de agenda, agenda, modalidade
 // de horário e a programação com dias, eventos e unidades didáticas).
 // Gestão de serviços: atalho "Nova publicação" (tipo TPBL com fila de tarefas,
-// modalidade MPBL com campos configuráveis e publicação PBLC) e o boletim de Caixas
+// modalidade MPBL com campos configuráveis e publicação Publicação_) e o boletim de Caixas
 // com as publicações arquivadas.
 // Publicação por template: modalidade com frase {{tokens}} e slots tipados, post
 // com texto renderizado + JSON dos valores e entrega no Boletim pela caixa
@@ -613,7 +613,19 @@ $plugin->component = 'local_gestaoacademica';
 // edição, com validação de unicidade no serviço.
 // Modalidade de fluxo: o prefixo do código passa de "Modalidade de fluxo " para
 // "Modalidade_de_fluxo_". Os registros antigos mantêm o código gravado.
-$plugin->version   = 2026103003; // 'modelo' virou 'modalidade' em todo o plugin (tabelas, colunas, serviços, CSV e telas)
+// Caixa: a linha do informe passa a mostrar o Título do informe (o código
+// editável), e não o nome da modalidade de informe; a modalidade fica no
+// drawer Detalhes.
+// Caixa: a linha da enquete passa a mostrar o Título dela (o código editável),
+// no lugar do rótulo genérico "Enquete".
+// Projeto pedagógico de curso: sigla opcional e cadastro sem Nome/Descrição
+// (o Título é o rótulo do registro).
+// Vínculo do curso: Título próprio (Vínculo_de_curso_ + 4 números), gerado pelo
+// servidor e editável no modal de confirmação.
+// Modalidade de avaliação do currículo: código `Modalidade_de_avaliação_` + 4
+// números (antes `Tipo_de_avaliação_`).
+// Metodologia didática: código `Metodologia_` + 4 números (antes `MTDD`).
+$plugin->version   = 2026103009; // Títulos: vínculo do curso (Vínculo_de_curso_) e metodologia (Metodologia_)
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

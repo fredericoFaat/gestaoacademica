@@ -3,14 +3,15 @@
      * Seção Acesso do informe: o mesmo envio da etapa Informe, em tela única (§12).
      *
      * A **modalidade de fluxo não é escolhida aqui**: vem da **modalidade de informe**
-     * escolhido, que carrega o tipo (a fila de tarefas) e as áreas de texto. É o
-     * mesmo contrato de `informe_salvar` da etapa Informe — o servidor deriva o tipo
-     * da modalidade —, sem os atalhos nem as etapas do drawer.
+     * escolhida, que carrega o tipo (a fila de tarefas) e as áreas de texto — o mesmo
+     * contrato de `informe_salvar` da etapa Informe, sem os atalhos nem as etapas do
+     * drawer. O código é validado, o fluxo herdado aparece antes do envio e a
+     * modalidade sem modalidade de fluxo bloqueia o encaminhamento, como no Novo.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { CampoInforme, ModalidadeInforme, TarefaEnquete } from './types';
+    import type { CampoInforme, ModalidadeInforme } from './types';
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
@@ -18,15 +19,12 @@
     import SeletorChecklist from './SeletorChecklist.svelte';
     import IconeInforme from '../lib/IconeInforme.svelte';
 
-    type TipoInforme = { id: number; name: string; code: string; tarefas: TarefaEnquete[] };
-
     let { config, aoSalvo }: {
         config: ConfigApp;
         /** Avisa o App: recarrega as listas e mostra o toast. */
         aoSalvo: (mensagem: string) => void;
     } = $props();
 
-    let tipos = $state<TipoInforme[]>([]);
     // Modalidades de informe (MINF): trazem a modalidade de fluxo e as áreas de texto.
     let modalidadesTexto = $state<ModalidadeInforme[]>([]);
     let codigo = $state('');
@@ -47,27 +45,20 @@
     let modalidadeTextoSelecionado = $derived(
         modalidadesTexto.find((modalidade) => modalidade.id === informemodalidadetextoid) ?? null,
     );
-    // Fluxo do tipo da modalidade escolhida: mostra quem analisa e arquiva antes de enviar.
-    let tipoSelecionado = $derived(
-        tipos.find((tipo) => tipo.id === modalidadeTextoSelecionado?.tipoid) ?? null,
-    );
+    // A fila herdada vem junto da modalidade de informe (tarefas + responsáveis) e é
+    // mostrada antes do envio, como no Novo informe; o nome do fluxo acompanha a fila.
+    let fluxoHerdado = $derived(modalidadeTextoSelecionado?.tarefas ?? []);
+    let nomeFluxo = $derived(modalidadeTextoSelecionado?.tiponome || '');
 
-    /** Modalidades de informe, modalidades de check-list e, para o novo registro, o código Informe_. */
+    /** Modalidades de informe e, para o novo registro, o código Informe_. */
     onMount(async () => {
-        const [t, mt, c] = await Promise.all([
-            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar',
-                { modalidade: 'informe' }),
+        const [mt, c] = await Promise.all([
             operationApi<{ modalidades: ModalidadeInforme[] }>(config.apiUrl, config.sesskey, 'informe_modalidade_texto_listar'),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' }),
         ]);
         carregando = false;
-        if (!t.ok) {
-            erro = t.error;
-        } else {
-            tipos = t.tipos;
-        }
         if (!mt.ok) {
-            erro = erro || mt.error;
+            erro = mt.error;
         } else {
             modalidadesTexto = mt.modalidades;
         }
@@ -77,6 +68,7 @@
     /** Troca de modalidade de informe: as áreas viram os campos do formulário. */
     function trocarModalidadeTexto(id: number): void {
         informemodalidadetextoid = id;
+        erro = '';
         const modalidade = modalidadesTexto.find((item) => item.id === id);
         const anteriores = new Map(campos.map((campo) => [campo.nome, campo.valor]));
         campos = (modalidade?.areas ?? []).map((area) => ({
@@ -88,15 +80,19 @@
         }));
     }
 
-    /** Valida o essencial (modalidade e tipo da modalidade) e abre a confirmação. */
+    /** Valida o essencial (código, modalidade e o fluxo da modalidade) e abre a confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
+        if (!codigo.trim()) {
+            erro = 'Preencha o título do informe.';
+            return;
+        }
         if (!informemodalidadetextoid) {
             erro = 'Escolha a modalidade de informe.';
             return;
         }
-        if (!tipoSelecionado) {
+        if (!modalidadeTextoSelecionado?.tipoid) {
             erro = 'A modalidade de informe escolhida não tem modalidade de fluxo. Edite-a na etapa Modalidade de informe e escolha uma modalidade de fluxo.';
             return;
         }
@@ -171,7 +167,7 @@
     {:else if modalidadesTexto.length === 0}
         <p class="sys-vazio">
             Nenhuma modalidade de informe cadastrada. Cadastre uma modalidade na etapa <strong>Modalidade de informe</strong>:
-            ele traz a modalidade de fluxo (quem analisa e arquiva) e as áreas de texto do formulário.
+            ela traz a modalidade de fluxo (quem analisa e arquiva) e as áreas de texto do formulário.
         </p>
     {:else}
         <form class="gs-acesso-form" onsubmit={pedirConfirmacao} aria-labelledby="gs-acesso-titulo">
@@ -183,10 +179,11 @@
                     Escolha a modalidade: ela define a modalidade de fluxo do informe — quem analisa e arquiva — e os
                     campos do informe que você preenche abaixo.
                 </p>
-                <select id="gs-acesso-modalidade-texto" class="sys-select" required aria-label="Modalidade de informe"
+                <select id="gs-acesso-modalidade-texto" class="sys-select" required aria-required="true"
+                    aria-label="Modalidade de informe"
                     value={informemodalidadetextoid}
                     onchange={(evento) => trocarModalidadeTexto(Number((evento.currentTarget as HTMLSelectElement).value))}>
-                    <option value={0}>Selecione a modalidade…</option>
+                    <option value="" disabled>Selecione a modalidade…</option>
                     {#each modalidadesTexto as modalidade (modalidade.id)}
                         <option value={modalidade.id}>
                             {modalidade.name} · {modalidade.code}{modalidade.tiponome ? ` · ${modalidade.tiponome}` : ''}
@@ -199,9 +196,9 @@
                         <strong>Modalidade de informe</strong> e escolha uma modalidade de fluxo antes de enviar.
                     </div>
                 {/if}
-                {#if tipoSelecionado && tipoSelecionado.tarefas.length > 0}
-                    <FluxoTipo tarefas={tipoSelecionado.tarefas}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`}
+                {#if fluxoHerdado.length > 0}
+                    <FluxoTipo tarefas={fluxoHerdado}
+                        rotulo={`Fluxo da modalidade de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`}
                         nota="O informe entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas até o arquivamento." />
                 {/if}
             </fieldset>
@@ -232,6 +229,8 @@
                                 bind:value={campos[indice].valor}></textarea>
                         {/if}
                     {/each}
+                {:else if modalidadeTextoSelecionado}
+                    <p class="sys-muted">A modalidade escolhida não tem campos do informe.</p>
                 {/if}
             </fieldset>
 
@@ -261,7 +260,7 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Enviar informe"
-    mensagem={`Registrar o informe "${codigo.trim()}" do tipo "${tipoSelecionado?.name ?? ''}" e encaminhá-lo à primeira análise? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar o informe "${codigo.trim()}" do tipo "${nomeFluxo}" e encaminhá-lo à primeira análise? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Enviar"
     aoConfirmar={enviar}
     aoCancelar={() => (confirmar = false)}

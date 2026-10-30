@@ -28,12 +28,10 @@
     </div>
     <div class="sys-drawer-corpo gs-detalhe">
         <dl>
-            <dt>Nome</dt>
-            <dd>{registro.name}</dd>
             <dt>Título</dt>
             <dd>{registro.code}</dd>
-            <dt>Descrição</dt>
-            <dd>{registro.description || SEM_DATA}</dd>
+            <dt>Sigla</dt>
+            <dd>{registro.sigla || SEM_DATA}</dd>
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

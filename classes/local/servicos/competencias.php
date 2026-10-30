@@ -21,7 +21,7 @@ namespace local_gestaoacademica\local\servicos;
  * cognitivas (AGENTS.md §16).
  *
  * O fluxo é o atalho "Novas competências, perfis e funções cognitivas" da Gestão
- * de serviços. A competência é identificada pelo próprio código (COMP + 4
+ * de serviços. A competência é identificada pelo próprio código (Competência_ + 4
  * dígitos), o perfil escolhe várias competências (Perfil_de_egresso_ + 4 dígitos) e a função
  * cognitiva é identificada pelo próprio código (Função_cognitiva__ + 4 dígitos) — nenhuma das
  * etapas tem tipo. Os códigos são gerados pelo servidor e chegam à tela como
@@ -40,7 +40,7 @@ class competencias {
     public const TABELA_FUNCAO_COGNITIVA = 'local_gestaoacademica_funcao_cognitiva';
 
     /** Prefixo do código automático da competência. */
-    public const PREFIXO_COMPETENCIA = 'COMP';
+    public const PREFIXO_COMPETENCIA = 'Competência_';
     /** Prefixo do código automático do perfil. */
     public const PREFIXO_PERFIL = 'Perfil_de_egresso_';
     /** Prefixo do código automático da função cognitiva. */
@@ -144,13 +144,13 @@ class competencias {
     }
 
     /**
-     * Valida e grava uma competência (COMP + 4 dígitos).
+     * Valida e grava uma competência (Competência_ + 4 dígitos).
      *
-     * A etapa não pede nome nem descrição na tela: o código COMP é o rótulo. Na
+     * A etapa não pede nome nem descrição na tela: o código Competência_ é o rótulo. Na
      * edição, sem nome enviado, o gravado é preservado; o CSV ainda pode trazer o
      * nome porque a etapa é importável (§16).
      *
-     * @param array $dados name, description, sigla, id
+     * @param array $dados name, code, description, sigla, id
      * @param int $userid
      * @return int
      */
@@ -217,7 +217,7 @@ class competencias {
      * código Função_cognitiva__ identifica o registro, a sigla é opcional e o nome/descrição já
      * gravados são preservados na edição.
      *
-     * @param array $dados name, description, sigla, id
+     * @param array $dados name, code, description, sigla, id
      * @param int $userid
      * @return int
      */

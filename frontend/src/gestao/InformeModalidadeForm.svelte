@@ -52,8 +52,9 @@
 
     let nome = $state('');
     let codigo = $state('');
-    // Modalidade de fluxo da modalidade: define a fila de tarefas do informe que usar a modalidade.
-    let tipoid = $state(0);
+    // Modalidade de fluxo da modalidade: define a fila de tarefas do informe que
+    // usar a modalidade. Vazio ('' ) = nada escolhido: a escolha é obrigatória.
+    let tipoid = $state<number | ''>('');
     let tipos = $state<TipoInforme[]>([]);
     // Uma linha por campo do informe; a ordem da lista é a ordem do formulário.
     let campos = $state<CampoNovo[]>([{ nome: '', tipo: 'texto' }]);
@@ -77,7 +78,9 @@
         if (registro) {
             nome = registro.name;
             codigo = registro.code;
-            tipoid = registro.tipoid ?? 0;
+            // Registro antigo sem modalidade de fluxo abre com o seletor vazio, e não
+            // com um valor 0 que passaria pelo `required` do formulário.
+            tipoid = (registro.tipoid ?? 0) > 0 ? Number(registro.tipoid) : '';
             campos = registro.areas.length
                 ? registro.areas.map((area) => ({ nome: area.nome, tipo: area.tipo ?? 'texto' }))
                 : [{ nome: '', tipo: 'texto' }];
@@ -141,7 +144,7 @@
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
             description: registro?.description ?? '',
             code: codigo.trim(),
-            tipoid,
+            tipoid: tipoid === '' ? 0 : Number(tipoid),
             areas: lista,
         });
         salvando = false;
@@ -156,7 +159,7 @@
         }
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo MINF para não tentar gravar o mesmo código de novo. A modalidade de fluxo
-        // fica escolhido, porque é comum cadastrar vários modalidades para o mesmo fluxo.
+        // fica escolhida, porque é comum cadastrar várias modalidades para o mesmo fluxo.
         nome = '';
         campos = [{ nome: '', tipo: 'texto' }];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
@@ -176,9 +179,11 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-im-tipo">Modalidade de fluxo</label>
-            <select id="gs-im-tipo" class="sys-select" required bind:value={tipoid}>
-                <option value={0}>Selecione a modalidade…</option>
+            <label class="sys-label" for="gs-im-tipo">
+                Modalidade de fluxo <span class="sys-muted">(obrigatória)</span>
+            </label>
+            <select id="gs-im-tipo" class="sys-select" required aria-required="true" bind:value={tipoid}>
+                <option value="" disabled>Selecione a modalidade…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name}</option>
                 {/each}
@@ -189,9 +194,11 @@
             </p>
             {#if tipos.length === 0}
                 <p class="sys-muted">
-                    Nenhuma modalidade de fluxo cadastrada. Cadastre um em
+                    Nenhuma modalidade de fluxo cadastrada. Cadastre uma em
                     <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong> para poder salvar a modalidade.
                 </p>
+            {:else if !tipoid}
+                <p class="sys-muted">Escolha a modalidade de fluxo para habilitar o salvamento.</p>
             {/if}
             {#if tipoSelecionado && tipoSelecionado.tarefas.length}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas}
@@ -234,7 +241,8 @@
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-btn sys-btn-primary"
+                    disabled={salvando || !tipoid} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

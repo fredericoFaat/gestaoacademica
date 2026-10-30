@@ -1,7 +1,8 @@
 <script lang="ts">
     /**
-     * Nova metodologia didática (§16): nome, sigla, código MTDD (editável),
-     * descrição e o **passo a passo em HTML**, com prévia logo abaixo do campo.
+     * Nova metodologia didática (§16): sigla, Título (código Metodologia_, editável
+     * no modal de confirmação) e o **passo a passo em HTML**, com prévia logo
+     * abaixo do campo. A etapa não pede Nome nem Descrição.
      * * O passo a passo é autoria da própria gestão (a tela exige `manage`), mas
  * passa pela allow-list de `htmlSeguro.ts` antes da prévia — a mesma que o
  * servidor aplica na gravação —, e o que foi retirado aparece num aviso: o que
@@ -41,10 +42,8 @@
     /** Sigla opcional, com o mesmo limite dos demais cadastros (§6). */
     const MAX_SIGLA = 8;
 
-    let nome = $state('');
     let sigla = $state('');
     let codigo = $state('');
-    let descricao = $state('');
     let passos = $state('');
     let carregando = $state(true);
     let salvando = $state(false);
@@ -60,10 +59,8 @@
     onMount(async () => {
         if (registro) {
             // Edição: o código vem do registro e o backend aceita o valor editado.
-            nome = registro.name;
             sigla = registro.sigla ?? '';
             codigo = registro.code;
-            descricao = registro.description ?? '';
             passos = registro.passos ?? '';
             carregando = false;
             return;
@@ -82,10 +79,6 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!nome.trim()) {
-            erro = 'Preencha o nome da metodologia didática.';
-            return;
-        }
         if (!codigo.trim()) {
             erro = 'Preencha o título da metodologia didática.';
             return;
@@ -105,10 +98,8 @@
         const r = await operationApi<{ id: number; passos: string }>(config.apiUrl, config.sesskey,
             'metodologia_salvar', {
                 id: registro?.id ?? 0,
-                name: nome.trim(),
                 code: codigo.trim(),
                 sigla: sigla.trim(),
-                description: descricao,
                 passos,
             });
         salvando = false;
@@ -126,9 +117,7 @@
         }
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo código para não tentar gravar o mesmo de novo.
-        nome = '';
         sigla = '';
-        descricao = '';
         passos = '';
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'metodologia_proximo_codigo');
@@ -155,18 +144,10 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-md-nome">Nome</label>
-            <input id="gs-md-nome" class="sys-input" type="text" required maxlength="255"
-                bind:value={nome} />
-
             <label class="sys-label" for="gs-md-sigla">Sigla</label>
             <input id="gs-md-sigla" class="sys-input" type="text" maxlength={MAX_SIGLA}
                 bind:value={sigla} />
             <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
-
-            <label class="sys-label" for="gs-md-descricao">Descrição</label>
-            <textarea id="gs-md-descricao" class="sys-textarea" rows="4"
-                bind:value={descricao}></textarea>
 
             <label class="sys-label" for="gs-md-passos">Passo a passo</label>
             <textarea id="gs-md-passos" class="sys-textarea gs-metodologia-codigo" rows="10"
@@ -220,14 +201,14 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar metodologia didática"
-    mensagem={`Salvar "${nome.trim()}"? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-md-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Sugerido automaticamente como MTDD + 4 números — o título pode ser editado." />
+            ajuda="Sugerido automaticamente como Metodologia_ + 4 números — o título pode ser editado." />
     {/snippet}
 </DialogoConfirmacao>
 

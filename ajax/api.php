@@ -264,7 +264,8 @@ $operacoes = [
     'programacao_excluir' => capabilities::MANAGE,
     'publicacao_listar' => null,
     'publicacao_detalhar' => capabilities::VIEW,
-    'publicacao_proximo_codigo' => capabilities::VIEW,
+    // Leitura do Acesso: sugere o Título (Publicação_) e o código da modalidade sem view.
+    'publicacao_proximo_codigo' => null,
     'publicacao_salvar' => null,
     'publicacao_excluir' => capabilities::MANAGE,
     'lista_presenca_listar' => null,
@@ -290,6 +291,9 @@ $operacoes = [
     'diario_salvar' => null,
     'diario_fatos' => null,
     'diario_fato_salvar' => capabilities::MANAGE,
+    'diario_fato_detalhar' => capabilities::VIEW,
+    'diario_fato_editar' => capabilities::MANAGE,
+    'diario_fato_excluir' => capabilities::MANAGE,
     'diario_excluir' => capabilities::MANAGE,
     'unidade_listar' => null,
     'unidade_detalhar' => capabilities::VIEW,
@@ -930,9 +934,14 @@ try {
                     (int) ($payload['id'] ?? 0)
                 )]);
         case 'publicacao_proximo_codigo':
-            // Só a modalidade tem código na tela; o da publicação é gerado na
-            // gravação e o formulário não o exibe.
-            gestaoacademica_api_responder(['ok' => true, 'codigo' => publicacoes::proximo_codigo()]);
+            // O campo Título da publicação (Publicação_) é sugerido no envio e editável no
+            // modal de confirmação; sem `campo` vale o código da modalidade.
+            $campoProximoCodigoPublicacao = (string) ($payload['campo'] ?? 'modalidade');
+            if (!in_array($campoProximoCodigoPublicacao, ['modalidade', 'publicacao'], true)) {
+                $campoProximoCodigoPublicacao = 'modalidade';
+            }
+            gestaoacademica_api_responder(['ok' => true,
+                'codigo' => publicacoes::proximo_codigo($campoProximoCodigoPublicacao)]);
         case 'publicacao_salvar':
             // Acesso: sem manage só a publicação nova; modalidade e edição são da gestão.
             if (!capabilities::can_manage()
@@ -1108,6 +1117,21 @@ try {
                 ['legendas' => count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : []),
                     'criados' => $criadosFato]);
             gestaoacademica_api_responder(['ok' => true, 'criados' => $criadosFato]);
+        case 'diario_fato_detalhar':
+            gestaoacademica_api_responder(['ok' => true, 'registro' => diarios::detalhar_fato(
+                (int) ($payload['id'] ?? 0)
+            )]);
+        case 'diario_fato_editar':
+            $fatoEditado = diarios::salvar_fato($payload, (int) $USER->id);
+            gestaoacademica_api_auditar('diario_fato_editar', auditoria::entidade('diario', 'fato'),
+                $fatoEditado, 'Fato observado alterado.',
+                ['nome' => (string) ($payload['name'] ?? ''), 'sigla' => (string) ($payload['sigla'] ?? '')]);
+            gestaoacademica_api_responder(['ok' => true, 'id' => $fatoEditado]);
+        case 'diario_fato_excluir':
+            diarios::excluir_fato((int) ($payload['id'] ?? 0));
+            gestaoacademica_api_auditar('diario_fato_excluir', auditoria::entidade('diario', 'fato'),
+                (int) ($payload['id'] ?? 0), 'Fato observado excluído.', []);
+            gestaoacademica_api_responder(['ok' => true]);
         case 'diario_estudantes':
             gestaoacademica_api_responder(['ok' => true, 'estudantes' => diarios::estudantes(
                 (int) ($payload['cursoid'] ?? 0)
@@ -1294,9 +1318,12 @@ try {
         case 'curso_listar':
             gestaoacademica_api_responder(['ok' => true] + cursos::listar());
         case 'curso_proximo_codigo':
-            gestaoacademica_api_responder(['ok' => true, 'codigo' => cursos::proximo_codigo(
-                ($payload['campo'] ?? '') === cursos::CURSO ? cursos::CURSO : cursos::TIPO
-            )]);
+            $campoProximoCodigoCurso = (string) ($payload['campo'] ?? '');
+            if (!in_array($campoProximoCodigoCurso, [cursos::TIPO, cursos::CURSO, cursos::VINCULO], true)) {
+                $campoProximoCodigoCurso = cursos::TIPO;
+            }
+            gestaoacademica_api_responder(['ok' => true,
+                'codigo' => cursos::proximo_codigo($campoProximoCodigoCurso)]);
         case 'curso_salvar':
             $entidadeCurso = ($payload['entidade'] ?? '') === cursos::CURSO ? cursos::CURSO : cursos::TIPO;
             $idCurso = $entidadeCurso === cursos::CURSO

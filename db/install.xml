@@ -792,6 +792,7 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -843,6 +844,7 @@
     <TABLE NAME="local_gestaoacademica_curso_vinculo" COMMENT="Vínculos do curso com projeto pedagógico, currículo, perfil de egresso, turmas e especialidades">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="false" SEQUENCE="false" COMMENT="Título do vínculo (Vínculo_de_curso_ + 4 números)"/>
         <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico do vínculo"/>
         <FIELD NAME="projetoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Projeto pedagógico do vínculo"/>
         <FIELD NAME="curriculoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Currículo do vínculo"/>
@@ -857,6 +859,7 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
+        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
         <INDEX NAME="cursoid" UNIQUE="false" FIELDS="cursoid"/>
         <INDEX NAME="projetoid" UNIQUE="false" FIELDS="projetoid"/>
         <INDEX NAME="curriculo_perfil" UNIQUE="false" FIELDS="curriculoid, perfilid"/>
@@ -1174,7 +1177,7 @@
         <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_metodologia_didatica" COMMENT="Metodologia didática (MTDD): nome, sigla, código, descrição e passo a passo em HTML">
+    <TABLE NAME="local_gestaoacademica_metodologia_didatica" COMMENT="Metodologia didática (Metodologia_): nome, sigla, código, descrição e passo a passo em HTML">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>

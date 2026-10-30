@@ -99,7 +99,7 @@ export const PREFIXO_CODIGO: Record<EntidadeNo, string> = {
     unidade: 'Unidade_didática_',
     ementa: 'Ementa_',
     elemento: 'Conteúdo_de_aprendizagem_',
-    competencia: 'COMP',
+    competencia: 'Competência_',
 };
 
 /** Categorias fixas da unidade didática (espelho de `unidades::TIPOS_UNIDADE`). */

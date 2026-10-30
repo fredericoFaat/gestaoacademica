@@ -31,19 +31,13 @@
     import MultiSelect from './MultiSelect.svelte';
     import type {
         Agenda,
+        DiarioFato,
         EntidadeDiario,
         ListaPresencaEventoMoodle,
         Opcao,
         RegistroLegenda,
         TipoFluxo,
     } from './types';
-
-    interface FatoObservado {
-        legendaid: number;
-        name: string;
-        sigla: string;
-        code: string;
-    }
 
     interface Estudante {
         id: number;
@@ -52,13 +46,15 @@
         username: string;
     }
 
-    let { config, etapa, aoSalvo, aoErro }: {
+    let { config, etapa, aoSalvo, aoErro, aoDetalhar }: {
         config: ConfigApp;
         /** Etapa ativa do assistente: Fato observado ou Diário de instrução. */
         etapa: EntidadeDiario;
         aoSalvo: (mensagem: string) => void;
         /** Erro da exportação CSV da etapa (§16). */
         aoErro: (mensagem: string) => void;
+        /** Detalhe somente leitura do fato observado, elevado ao App. */
+        aoDetalhar: (registro: DiarioFato, gatilho: HTMLElement) => void;
     } = $props();
 
     // A etapa Fato observado mostra as legendas marcadas como fato observado (são
@@ -70,7 +66,7 @@
     let tipos = $state<TipoFluxo[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
     // Fatos observados já cadastrados (etapa Fato observado).
-    let fatos = $state<FatoObservado[]>([]);
+    let fatos = $state<DiarioFato[]>([]);
     // Legendas marcadas na etapa Fato observado para virar fato.
     let marcadas = $state<number[]>([]);
     // Agenda escolhida: o calendário mostra só os eventos dela, como na lista.
@@ -239,7 +235,7 @@
 
     /** Recarrega os fatos observados cadastrados. */
     async function carregarFatos(): Promise<void> {
-        const r = await operationApi<{ fatos: FatoObservado[] }>(config.apiUrl, config.sesskey, 'diario_fatos');
+        const r = await operationApi<{ fatos: DiarioFato[] }>(config.apiUrl, config.sesskey, 'diario_fatos');
         if (r.ok) {
             fatos = r.fatos ?? [];
         }
@@ -361,7 +357,7 @@
 
     onMount(async () => {
         const [dados, legendasR, codigoR, progR] = await Promise.all([
-            operationApi<{ tipos: TipoFluxo[]; fatos: FatoObservado[] }>(
+            operationApi<{ tipos: TipoFluxo[]; fatos: DiarioFato[] }>(
                 config.apiUrl, config.sesskey, 'diario_cursos'),
             operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
                 'legenda_listar', { uso: 'fatoobservado' }),
@@ -608,7 +604,9 @@
         <section class="gs-cadastrados-embutidos" aria-label="Fatos observados cadastrados">
             <hr class="gs-divisor" />
             <h4 class="gs-passo-subtitulo">Fatos observados cadastrados</h4>
-            <ListaFatosObservados {config} versao={versaoFatos} aoErro={aoErro} />
+            <ListaFatosObservados {config} versao={versaoFatos} aoErro={aoErro}
+                aoSucesso={aoSalvo} {aoDetalhar}
+                aoAlterar={() => { versaoFatos++; void carregarFatos(); }} />
         </section>
     {/if}
 </div>

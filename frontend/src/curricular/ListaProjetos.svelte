@@ -77,9 +77,8 @@
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
-                        <th scope="col">Nome</th>
                         <th scope="col">Título</th>
-                        <th scope="col">Descrição</th>
+                        <th scope="col">Sigla</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
@@ -87,9 +86,8 @@
                     {#each projetos as projeto (projeto.id)}
                         <tr>
                             <td>{projeto.id}</td>
-                            <td>{projeto.name}</td>
                             <td>{projeto.code}</td>
-                            <td>{projeto.description || SEM_DATA}</td>
+                            <td>{projeto.sigla || SEM_DATA}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={() => aoEditar(projeto)}>
