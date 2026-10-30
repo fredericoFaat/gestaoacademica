@@ -287,16 +287,16 @@ class caixas {
         $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
         $informe = (string) $enquete->modalidade === informes::MODALIDADE;
         // Publicação não é respondida: o conteúdo vai para a análise do fluxo, não
-        // para uma resposta da Caixa. Recusar aqui evita procurar modelo de enquete
-        // no id do modelo de publicação.
+        // para uma resposta da Caixa. Recusar aqui evita procurar modalidade de enquete
+        // no id da modalidade de publicação.
         if (in_array((string) $enquete->modalidade, [publicacoes::MODALIDADE, listas_presenca::MODALIDADE], true)) {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
-        // Informe não tem modelo nem perguntas: a tela mostra descrição e anexo.
+        // Informe não tem modalidade nem perguntas: a tela mostra descrição e anexo.
         $perguntas = [];
         if (!$informe) {
-            $modelo = $DB->get_record(enquetes::TABELA_MODELO, ['id' => $enquete->modeloid], '*', MUST_EXIST);
-            $perguntas = json_decode((string) $modelo->perguntas, true) ?: [];
+            $modalidade = $DB->get_record(enquetes::TABELA_MODALIDADE, ['id' => $enquete->modalidadeid], '*', MUST_EXIST);
+            $perguntas = json_decode((string) $modalidade->perguntas, true) ?: [];
         }
         return [
             'enquete' => [
@@ -305,8 +305,8 @@ class caixas {
                 'code' => (string) $enquete->code,
                 'modalidade' => (string) ($enquete->modalidade ?? 'enquete'),
                 'description' => (string) ($enquete->description ?? ''),
-                'informemodelotextonome' => $informe
-                    ? informes::nome_modelo_texto((int) ($enquete->informemodelotextoid ?? 0))
+                'informemodalidadetextonome' => $informe
+                    ? informes::nome_modalidade_texto((int) ($enquete->informemodalidadetextoid ?? 0))
                     : '',
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
@@ -386,7 +386,7 @@ class caixas {
             }
         }
         $informe = (string) $enquete->modalidade === informes::MODALIDADE;
-        // A check-list é do informe e da publicação (a coluna e o modelo são os
+        // A check-list é do informe e da publicação (a coluna e a modalidade são os
         // mesmos); enquetes e listas de presença não têm itens.
         $temchecklist = $informe || (string) $enquete->modalidade === publicacoes::MODALIDADE;
         return [
@@ -396,8 +396,8 @@ class caixas {
                 'code' => (string) $enquete->code,
                 'modalidade' => (string) ($enquete->modalidade ?? 'enquete'),
                 'description' => (string) ($enquete->description ?? ''),
-                'informemodelotextonome' => $informe
-                    ? informes::nome_modelo_texto((int) ($enquete->informemodelotextoid ?? 0))
+                'informemodalidadetextonome' => $informe
+                    ? informes::nome_modalidade_texto((int) ($enquete->informemodalidadetextoid ?? 0))
                     : '',
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
@@ -610,8 +610,8 @@ class caixas {
             $filtro = 'c.caixa = :caixa';
             $params['caixa'] = $caixa;
         }
-        $sql = "SELECT c.id, c.enqueteid, c.caixa, e.name, e.code, e.modeloid, e.datainicio, e.datafim,
-                       e.userids, e.arquivadaem, e.modalidade, e.description, e.informemodelotextoid
+        $sql = "SELECT c.id, c.enqueteid, c.caixa, e.name, e.code, e.modalidadeid, e.datainicio, e.datafim,
+                       e.userids, e.arquivadaem, e.modalidade, e.description, e.informemodalidadetextoid
                   FROM {" . self::TABELA_CAIXA . "} c
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = c.enqueteid
                  WHERE c.userid = :userid AND $filtro
@@ -702,10 +702,10 @@ class caixas {
             }
         }
 
-        // Nome do modelo de informe em uma consulta para toda a caixa: buscá-lo
+        // Nome da modalidade de informe em uma consulta para toda a caixa: buscá-lo
         // dentro do laço fazia uma consulta por linha da lista (§12).
-        $modelostextos = informes::nomes_modelos_texto(array_map(
-            static fn($registro): int => (int) ($registro->informemodelotextoid ?? 0),
+        $modalidadestextos = informes::nomes_modalidades_texto(array_map(
+            static fn($registro): int => (int) ($registro->informemodalidadetextoid ?? 0),
             $registros
         ));
 
@@ -750,10 +750,10 @@ class caixas {
                 'code' => (string) $registro->code,
                 'modalidade' => (string) ($registro->modalidade ?? 'enquete'),
                 'description' => (string) ($registro->description ?? ''),
-                'modeloid' => (int) $registro->modeloid,
-                // Informe sem descrição é identificado pelo modelo dele na Caixa.
-                'informemodelotextonome' => (string) ($registro->modalidade ?? 'enquete') === informes::MODALIDADE
-                    ? ($modelostextos[(int) ($registro->informemodelotextoid ?? 0)] ?? '')
+                'modalidadeid' => (int) $registro->modalidadeid,
+                // Informe sem descrição é identificado pela modalidade dele na Caixa.
+                'informemodalidadetextonome' => (string) ($registro->modalidade ?? 'enquete') === informes::MODALIDADE
+                    ? ($modalidadestextos[(int) ($registro->informemodalidadetextoid ?? 0)] ?? '')
                     : '',
                 'datainicio' => (int) $registro->datainicio,
                 'datafim' => (int) $registro->datafim,
@@ -797,7 +797,7 @@ class caixas {
                 $saida[] = $pendente + [
                     'id' => 0,
                     'caixa' => self::ENTRADA,
-                    'modeloid' => 0,
+                    'modalidadeid' => 0,
                     'situacao' => 'aberta',
                     'analise' => $respondida,
                     'respondida' => $respondida,
@@ -823,7 +823,7 @@ class caixas {
      * Grava a resposta do usuário e entrega a enquete à primeira etapa do fluxo.
      *
      * A enquete só aceita resposta dentro do período de abertura/encerramento e as
-     * respostas são validadas contra o modelo antes de qualquer gravação.
+     * respostas são validadas contra a modalidade antes de qualquer gravação.
      *
      * @param int $enqueteid
      * @param int $userid respondente
@@ -861,8 +861,8 @@ class caixas {
                 'local_gestaoacademica',
             );
         }
-        $modelo = $DB->get_record(enquetes::TABELA_MODELO, ['id' => $enquete->modeloid], '*', MUST_EXIST);
-        $perguntas = json_decode((string) $modelo->perguntas, true) ?: [];
+        $modalidade = $DB->get_record(enquetes::TABELA_MODALIDADE, ['id' => $enquete->modalidadeid], '*', MUST_EXIST);
+        $perguntas = json_decode((string) $modalidade->perguntas, true) ?: [];
         $respostas = self::validar_respostas($perguntas, $respostas);
 
         $transacao = $DB->start_delegated_transaction();
@@ -1116,7 +1116,7 @@ class caixas {
         $listapresenca = $modalidade === listas_presenca::MODALIDADE;
         $temchecklist = $informe || $publicacao;
         // Informe, publicação e lista de presença não têm respostas: o conteúdo é o
-        // anexo/descrição, os campos do modelo ou as presenças e os motivos.
+        // anexo/descrição, os campos da modalidade ou as presenças e os motivos.
         $semrespostas = $informe || $publicacao || $listapresenca;
         if (!$semrespostas && !$DB->record_exists(enquetes::TABELA_RESPOSTA, ['enqueteid' => $enqueteid])) {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
@@ -1175,7 +1175,7 @@ class caixas {
             // Publicação: o post guarda o texto renderizado e os valores dos slots.
             'texto' => $publicacao ? publicacoes::texto($enqueteid) : '',
             'campos' => $publicacao ? publicacoes::campos($enqueteid) : [],
-            // Informe: as áreas de texto do modelo, com o valor preenchido.
+            // Informe: as áreas de texto da modalidade, com o valor preenchido.
             'informecampos' => $informe ? informes::decodificar_campos($enquete->campos ?? '') : [],
             'lista' => $listapresenca ? listas_presenca::resultado($enqueteid) : null,
             'pareceres' => relatorios::pareceres_da_enquete($enqueteid),
@@ -1204,10 +1204,10 @@ class caixas {
         [$insql, $params] = $DB->get_in_or_equal(array_keys($atuais), SQL_PARAMS_NAMED, 'enq');
         $params['pendente'] = 0;
         $enquetes = $DB->get_records_select(enquetes::TABELA_ENQUETE, "id $insql AND arquivadaem = :pendente", $params,
-            'name', 'id, name, code, datainicio, datafim, modalidade, description, informemodelotextoid');
-        // Uma consulta para os nomes dos modelos de informe de todos os pendentes.
-        $modelostextos = informes::nomes_modelos_texto(array_map(
-            static fn($enquete): int => (int) ($enquete->informemodelotextoid ?? 0),
+            'name', 'id, name, code, datainicio, datafim, modalidade, description, informemodalidadetextoid');
+        // Uma consulta para os nomes das modalidades de informe de todos os pendentes.
+        $modalidadestextos = informes::nomes_modalidades_texto(array_map(
+            static fn($enquete): int => (int) ($enquete->informemodalidadetextoid ?? 0),
             $enquetes
         ));
         $saida = [];
@@ -1218,8 +1218,8 @@ class caixas {
                 'code' => (string) $enquete->code,
                 'modalidade' => (string) ($enquete->modalidade ?? 'enquete'),
                 'description' => (string) ($enquete->description ?? ''),
-                'informemodelotextonome' => (string) ($enquete->modalidade ?? 'enquete') === informes::MODALIDADE
-                    ? ($modelostextos[(int) ($enquete->informemodelotextoid ?? 0)] ?? '')
+                'informemodalidadetextonome' => (string) ($enquete->modalidade ?? 'enquete') === informes::MODALIDADE
+                    ? ($modalidadestextos[(int) ($enquete->informemodalidadetextoid ?? 0)] ?? '')
                     : '',
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
@@ -1311,12 +1311,12 @@ class caixas {
     }
 
     /**
-     * Valida as respostas contra as perguntas do modelo e devolve a lista normalizada.
+     * Valida as respostas contra as perguntas da modalidade e devolve a lista normalizada.
      *
      * Cada tipo tem a sua regra: texto livre precisa de conteúdo, numérica precisa
-     * de número e as de alternativa precisam de um valor existente no modelo.
+     * de número e as de alternativa precisam de um valor existente na modalidade.
      *
-     * @param array $perguntas perguntas do modelo
+     * @param array $perguntas perguntas da modalidade
      * @param array $respostas respostas na ordem das perguntas
      * @return string[]
      */

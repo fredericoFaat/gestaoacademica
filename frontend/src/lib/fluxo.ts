@@ -1,5 +1,5 @@
 /**
- * Modelo de tela do Mapa do fluxo (AGENTS.md §12).
+ * Modalidade de tela do Mapa do fluxo (AGENTS.md §12).
  *
  * Cada seção monta os seus passos a partir dos próprios dados e entrega o
  * mesmo formato para o componente compartilhado (`MapaFluxo`).
@@ -76,7 +76,7 @@ const ROTULO_TIPO: Record<string, string> = {
  * Monta os passos do Mapa do fluxo a partir das etapas da enquete.
  *
  * A origem é o cadastro da enquete (criador e data); cada etapa traz o
- * responsável, a situação e a data de conclusão. Tipo e modelo não têm fluxo
+ * responsável, a situação e a data de conclusão. Tipo e modalidade não têm fluxo
  * próprio — mostram a fila de tarefas.
  *
  * @param dados detalhe da enquete ou histórico da Caixa

@@ -13,7 +13,7 @@ o envio até o arquivamento.
   `clipboard-check`).
 - **Abertura:** o atalho abre o drawer do painel (`Nova lista de presença`), com
   o menu de ícones à esquerda e o conteúdo à direita.
-- **Permissões:** leitura (`local/gestaoacademica:view`) para listar os modelos
+- **Permissões:** leitura (`local/gestaoacademica:view`) para listar as modalidades
   de fluxo, os motivos e as listas; escrita (`local/gestaoacademica:manage`)
   para cadastrar, enviar e excluir. A marcação dos motivos, a análise e o
   arquivamento não usam essas capabilities: valem a **linha da caixa** e a
@@ -22,7 +22,7 @@ o envio até o arquivamento.
   docência em vigor.
 - **Quem conclui a primeira tarefa:** o **estudante responsável** escolhido na
   própria lista, que confirma as presenças e informa o motivo de cada ausente.
-- **Quem analisa e quem arquiva:** definido na **fila de tarefas do modelo de
+- **Quem analisa e quem arquiva:** definido na **fila de tarefas da modalidade de
   fluxo** escolhido na etapa Lista, cada tarefa com um usuário responsável.
 
 A lista de presença é uma modalidade do mesmo fluxo de tarefas: usa as tabelas
@@ -44,11 +44,11 @@ A seção **Cadastrados** não existe neste fluxo: os motivos cadastrados ficam 
 fim da etapa Motivo, junto de **Exportar CSV**, **Detalhes** e **Excluir**, e as
 listas no fim da etapa Lista (§13 do `AGENTS.md`). As etapas são **Motivo de
 ausência** e **Lista de presença** — não há mais etapa Tipo, porque o tipo da
-lista é um **modelo de fluxo**.
+lista é uma **modalidade de fluxo**.
 
 **CSV:** as etapas têm entidade própria (`lista_presenca_motivo` e
 `lista_presenca`, em §16 do `AGENTS.md`); o tipo da lista **não** é entidade,
-porque é um modelo de fluxo importado pelo atalho **Novo modelo de fluxo,
+porque é uma modalidade de fluxo importado pelo atalho **Nova modalidade de fluxo,
 check-list, legenda e ações**. A seção **Upload em massa** importa a etapa escolhida,
 aceita arrastar e soltar e valida tudo na prévia antes de gravar. A etapa ativa
 (Motivo ou Lista de presença) é o contexto de **Novo** e do upload; a barra
@@ -63,8 +63,8 @@ inscrito no curso).
 
 ## 3. Fila de tarefas
 
-A lista de presença **não tem tipo próprio**: o tipo dela é um **modelo de fluxo**
-da modalidade `lista_presenca`, cadastrado no atalho **Novo modelo de fluxo,
+A lista de presença **não tem tipo próprio**: o tipo dela é uma **modalidade de fluxo**
+da modalidade `lista_presenca`, cadastrada no atalho **Nova modalidade de fluxo,
 check-list, legenda e ações** (etapa Tipo de fluxo), e é ele que define **quem analisa e
 quem arquiva**.
 
@@ -75,7 +75,7 @@ quem arquiva**.
   - cada tarefa tem um responsável (`userid`).
 
   `tarefas::normalizar()` recusa fila sem análise, sem arquivamento, com
-  arquivamento duplicado ou tarefa depois do arquivamento. Modelo de fluxo em
+  arquivamento duplicado ou tarefa depois do arquivamento. Modalidade de fluxo em
   uso por alguma lista não pode ser excluído.
 
 ---
@@ -86,7 +86,7 @@ O motivo **não é digitado**: o usuário marca as **legendas** cadastradas como
 **motivo de ausência** e cada uma vira um motivo, copiando nome, sigla e código.
 
 - **Legendas:** só aparecem as marcadas com o uso *Motivo de ausência* em
-  **Novo modelo de fluxo, check-list, legenda e ações** (`legenda_listar` com `uso`). A
+  **Nova modalidade de fluxo, check-list, legenda e ações** (`legenda_listar` com `uso`). A
   coluna `legendaid` guarda a origem, então reimportar as mesmas legendas não
   duplica o motivo.
 - **Código e sigla:** `MTLP` + 4 números (gerado pelo servidor, somente
@@ -155,7 +155,7 @@ A gravação (`listas_presenca::salvar_lista()`) acontece em **uma transação**
    o horário, as unidades permitidas do docente e os cursos;
 4. grava um `local_gestaoacademica_lista_presenca_aluno` por estudante, com
    `P`/`A` e o motivo ainda vazio;
-5. copia a fila do modelo de fluxo para `local_gestaoacademica_enquete_etapa`
+5. copia a fila da modalidade de fluxo para `local_gestaoacademica_enquete_etapa`
    (`tarefas::copiar_para_enquete()`) e **troca o responsável da primeira
    etapa** pelo estudante escolhido;
 6. entrega a lista na caixa de **entrada** do responsável pela primeira etapa
@@ -175,7 +175,7 @@ gravada pela API depois da transação.
 ## 6. O fluxo (destaque)
 
 ```
-Modelo de fluxo (fila de tarefas)   +   tempo limite (etapa Motivo)
+Modalidade de fluxo (fila de tarefas)   +   tempo limite (etapa Motivo)
         │
         ▼
 Docente monta a lista  ── eventos da programação (docência em vigor)

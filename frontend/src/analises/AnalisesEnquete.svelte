@@ -107,7 +107,7 @@
         /** Informe: check-list do snapshot e a marcação do responsável pela etapa. */
         checklist?: ItemChecklistInforme[];
         podechecklist?: boolean;
-        /** Informe: áreas de texto do modelo com o valor preenchido. */
+        /** Informe: áreas de texto da modalidade com o valor preenchido. */
         informecampos?: { ordem: number; nome: string; valor: string }[];
         /** Publicação: texto renderizado e slots preenchidos (não há respostas). */
         texto?: string;

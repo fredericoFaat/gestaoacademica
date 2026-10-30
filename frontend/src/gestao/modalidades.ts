@@ -1,5 +1,5 @@
 /**
- * Modalidades de um modelo de fluxo (AGENTS.md §11).
+ * Modalidades de uma modalidade de fluxo (AGENTS.md §11).
  *
  * O cadastro do tipo marca em quais fluxos ele pode ser escolhido; o dropdown de
  * cada fluxo (enquete, informe, publicação, lista de presença e diário) recebe só

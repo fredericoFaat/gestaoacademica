@@ -17,7 +17,7 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Porta de escrita de tipos, modelos e enquetes (AGENTS.md §16).
+ * Porta de escrita de tipos, modalidades e enquetes (AGENTS.md §16).
  *
  * Encaminhar uma enquete grava a entrega nas caixas (classes/local/servicos/caixas.php).
  *
@@ -28,25 +28,25 @@ namespace local_gestaoacademica\local\servicos;
 class enquetes {
     /** Tabela de tipos. */
     public const TABELA_TIPO = 'local_gestaoacademica_fluxo_tipo';
-    /** Tabela de modelos. */
-    public const TABELA_MODELO = 'local_gestaoacademica_enquete_modelo';
+    /** Tabela de modalidades. */
+    public const TABELA_MODALIDADE = 'local_gestaoacademica_enquete_modalidade';
     /** Tabela de enquetes. */
     public const TABELA_ENQUETE = 'local_gestaoacademica_enquete';
     /** Tabela de respostas (usada ao sincronizar as caixas de análise). */
     public const TABELA_RESPOSTA = 'local_gestaoacademica_resposta';
 
     /**
-     * Modalidades que um modelo de fluxo pode atender, na ordem da tela.
+     * Modalidades que uma modalidade de fluxo pode atender, na ordem da tela.
      *
-     * O modelo de fluxo é cadastrado uma vez e marcado para os fluxos em que pode
+     * A modalidade de fluxo é cadastrada uma vez e marcado para os fluxos em que pode
      * ser escolhido; o dropdown de cada fluxo recebe só os tipos da sua modalidade.
      */
     public const MODALIDADES = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
 
-    /** Prefixo do código automático do modelo. */
-    // O modelo de enquete é identificado pelo próprio código (não há campo Nome),
+    /** Prefixo do código automático da modalidade. */
+    // A modalidade de enquete é identificado pelo próprio código (não há campo Nome),
     // então o prefixo é o rótulo legível que as listas e os seletores mostram.
-    public const PREFIXO_MODELO = 'Modelo_de_enquete_';
+    public const PREFIXO_MODALIDADE = 'Modalidade_de_enquete_';
 
     /**
      * Tipos de pergunta aceitos e o número de alternativas fixas de cada um.
@@ -121,7 +121,7 @@ class enquetes {
     }
 
     /**
-     * Modalidades gravadas no modelo de fluxo.
+     * Modalidades gravadas na modalidade de fluxo.
      *
      * Tipo anterior às caixas de seleção (sem `modalidades`) atende todos os
      * fluxos: era assim que os dropdowns o ofereciam.
@@ -158,7 +158,7 @@ class enquetes {
     }
 
     /**
-     * O modelo de fluxo atende a modalidade?
+     * A modalidade de fluxo atende a modalidade?
      *
      * @param int $tipoid
      * @param string $modalidade
@@ -174,18 +174,18 @@ class enquetes {
     }
 
     /**
-     * Modelos de enquete, para a lista e o dropdown. As perguntas vêm decodificadas.
+     * Modalidades de enquete, para a lista e o dropdown. As perguntas vêm decodificadas.
      *
-     * O modelo carrega o **modelo de fluxo**: é ele que define a fila de tarefas da
+     * A modalidade carrega a **modalidade de fluxo**: é ela que define a fila de tarefas da
      * enquete encaminhada, e o nome do tipo vem junto para a lista de Cadastrados.
      *
      * @return array
      */
-    public static function listar_modelos(): array {
+    public static function listar_modalidades(): array {
         global $DB;
         $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, name');
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_MODELO, null, 'name', '*') as $m) {
+        foreach ($DB->get_records(self::TABELA_MODALIDADE, null, 'name', '*') as $m) {
             $m->perguntas = json_decode((string) $m->perguntas, true) ?: [];
             $m->tipoid = (int) ($m->tipoid ?? 0);
             $m->tiponome = (string) ($tipos[$m->tipoid] ?? '');
@@ -206,9 +206,9 @@ class enquetes {
     }
 
     /**
-     * Detalhe de tipo, modelo ou enquete para o drawer somente leitura (§12).
+     * Detalhe de tipo, modalidade ou enquete para o drawer somente leitura (§12).
      *
-     * @param string $entidade tipo, modelo ou enquete
+     * @param string $entidade tipo, modalidade ou enquete
      * @param int $id
      * @return array
      */
@@ -228,9 +228,9 @@ class enquetes {
             $saida['modalidades'] = self::modalidades_do_tipo($registro->modalidades ?? '');
             // A tela avisa que mudar a fila não altera as enquetes já encaminhadas.
             $saida['enquetes'] = $DB->count_records(self::TABELA_ENQUETE, ['tipoid' => (int) $registro->id]);
-        } else if ($entidade === 'modelo') {
+        } else if ($entidade === 'modalidade') {
             $saida['perguntas'] = json_decode((string) $registro->perguntas, true) ?: [];
-            // Modelo de fluxo do modelo: a fila que a enquete encaminhada vai percorrer.
+            // Modalidade de fluxo da modalidade: a fila que a enquete encaminhada vai percorrer.
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
             $saida['tiponome'] = (string) ($DB->get_field(self::TABELA_TIPO, 'name',
                 ['id' => (int) ($registro->tipoid ?? 0)]) ?: '');
@@ -243,7 +243,7 @@ class enquetes {
             $saida['usuarios'] = usuarios::por_ids($saida['userids']);
             $saida['anonima'] = (int) $registro->anonima;
             // Mapa do fluxo do detalhe: o snapshot das etapas, a etapa atual e quem criou
-            // a enquete. Só a enquete tem fluxo; tipo e modelo mostram a fila de tarefas.
+            // a enquete. Só a enquete tem fluxo; tipo e modalidade mostram a fila de tarefas.
             $saida['etapas'] = tarefas::listar_etapas((int) $registro->id);
             $saida['etapaatual'] = tarefas::etapa_atual_detalhada((int) $registro->id);
             $criador = usuarios::por_ids([(int) $registro->usermodified]);
@@ -253,11 +253,11 @@ class enquetes {
     }
 
     /**
-     * Exclui tipo, modelo ou enquete. Enquete leva junto caixas, movimentos e respostas.
+     * Exclui tipo, modalidade ou enquete. Enquete leva junto caixas, movimentos e respostas.
      *
-     * Tipo e modelo em uso não são excluídos: a enquete encaminhada ficaria órfã.
+     * Tipo e modalidade em uso não são excluídos: a enquete encaminhada ficaria órfã.
      *
-     * @param string $entidade tipo, modelo ou enquete
+     * @param string $entidade tipo, modalidade ou enquete
      * @param int $id
      */
     public static function excluir(string $entidade, int $id): void {
@@ -269,8 +269,8 @@ class enquetes {
         if ($entidade === 'tipo' && $DB->record_exists(self::TABELA_ENQUETE, ['tipoid' => $id])) {
             throw new \moodle_exception('erro_tipo_em_uso', 'local_gestaoacademica');
         }
-        if ($entidade === 'modelo' && $DB->record_exists(self::TABELA_ENQUETE, ['modeloid' => $id])) {
-            throw new \moodle_exception('erro_modelo_em_uso', 'local_gestaoacademica');
+        if ($entidade === 'modalidade' && $DB->record_exists(self::TABELA_ENQUETE, ['modalidadeid' => $id])) {
+            throw new \moodle_exception('erro_modalidade_em_uso', 'local_gestaoacademica');
         }
 
         $transacao = $DB->start_delegated_transaction();
@@ -334,7 +334,7 @@ class enquetes {
     private static function tabela_da_entidade(string $entidade): string {
         return match ($entidade) {
             'tipo' => self::TABELA_TIPO,
-            'modelo' => self::TABELA_MODELO,
+            'modalidade' => self::TABELA_MODALIDADE,
             'enquete' => self::TABELA_ENQUETE,
             default => throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica'),
         };
@@ -375,7 +375,7 @@ class enquetes {
         global $DB;
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum.
         // O cadastro não tem campo Nome na tela: o código é o rótulo (como no
-        // modelo de informe) e o nome já gravado é preservado na edição.
+        // modalidade de informe) e o nome já gravado é preservado na edição.
         [$registro, $id] = comum::registro_cadastro(self::TABELA_TIPO, $dados, $userid, '',
             ['nome_do_codigo' => true]);
         // Um tipo sem modalidade não apareceria em dropdown nenhum.
@@ -398,35 +398,35 @@ class enquetes {
     }
 
     /**
-     * Valida e grava um modelo com o modelo de fluxo e as perguntas.
+     * Valida e grava uma modalidade com a modalidade de fluxo e as perguntas.
      *
-     * O modelo escolhe um **modelo de fluxo** (o mesmo dos informes): é dele a fila
+     * A modalidade escolhe uma **modalidade de fluxo** (o mesmo dos informes): é dele a fila
      * de análise e arquivamento da enquete encaminhada (§11).
      *
      * @param array $dados name, code, description, tipoid, perguntas, id
      * @param int $userid
      * @return int
      */
-    public static function salvar_modelo(array $dados, int $userid): int {
+    public static function salvar_modalidade(array $dados, int $userid): int {
         global $DB;
         $tipoid = (int) ($dados['tipoid'] ?? 0);
         if ($tipoid <= 0) {
-            throw new \moodle_exception('erro_modelo_enquete_tipo_obrigatorio', 'local_gestaoacademica');
+            throw new \moodle_exception('erro_modalidade_enquete_tipo_obrigatorio', 'local_gestaoacademica');
         }
         if (!self::tipo_atende($tipoid, 'enquete')) {
-            throw new \moodle_exception('erro_modelo_enquete_tipo_invalido', 'local_gestaoacademica');
+            throw new \moodle_exception('erro_modalidade_enquete_tipo_invalido', 'local_gestaoacademica');
         }
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum;
-        // o modelo não tem campo Nome na tela, então o código é o rótulo.
-        [$registro, $id] = comum::registro_cadastro(self::TABELA_MODELO, $dados, $userid, '',
+        // a modalidade não tem campo Nome na tela, então o código é o rótulo.
+        [$registro, $id] = comum::registro_cadastro(self::TABELA_MODALIDADE, $dados, $userid, '',
             ['nome_do_codigo' => true]);
         $registro->tipoid = $tipoid;
         $registro->perguntas = json_encode(self::validar_perguntas($dados['perguntas'] ?? []));
-        return self::gravar(self::TABELA_MODELO, $registro, $id);
+        return self::gravar(self::TABELA_MODALIDADE, $registro, $id);
     }
 
     /**
-     * Valida as perguntas de um modelo: tipo conhecido, enunciado obrigatório e
+     * Valida as perguntas de uma modalidade: tipo conhecido, enunciado obrigatório e
      * alternativas fixas quando o tipo as exige.
      *
      * @param mixed $perguntas
@@ -434,7 +434,7 @@ class enquetes {
      */
     public static function validar_perguntas($perguntas): array {
         if (!is_array($perguntas) || !$perguntas) {
-            throw new \moodle_exception('erro_modelo_sem_perguntas', 'local_gestaoacademica');
+            throw new \moodle_exception('erro_modalidade_sem_perguntas', 'local_gestaoacademica');
         }
         $saida = [];
         foreach (array_values($perguntas) as $i => $p) {
@@ -452,7 +452,7 @@ class enquetes {
                 'alternativas5' => self::alternativas_do_usuario($p['alternativas'] ?? []),
                 default => [],
             };
-            // A página é a posição da pergunta no questionário: o modelo é criado
+            // A página é a posição da pergunta no questionário: a modalidade é criada
             // com as páginas e as perguntas de cada uma (§11).
             $pagina = max(1, (int) ($p['pagina'] ?? 1));
             $saida[] = [
@@ -462,7 +462,7 @@ class enquetes {
                 'enunciado' => $enunciado,
                 'alternativas' => $alternativas,
             ];
-            // O peso viaja junto do modelo, para o relatório exportar a nota de cada
+            // O peso viaja junto da modalidade, para o relatório exportar a nota de cada
             // rótulo mesmo se a escala fixa mudar depois.
             if ($tipo === 'likert5') {
                 $saida[count($saida) - 1]['pesos'] = self::PESOS_LIKERT;
@@ -507,7 +507,7 @@ class enquetes {
     /**
      * Valida e grava uma enquete. Na edição só as datas mudam (a enquete já foi encaminhada).
      *
-     * @param array $dados name, modeloid, subturmaids, removidos, adicionados,
+     * @param array $dados name, modalidadeid, subturmaids, removidos, adicionados,
      *                    datainicio, datafim, anonima, id
      * @param int $userid
      * @return int
@@ -552,13 +552,13 @@ class enquetes {
         if ($nome === '') {
             $nome = $codigo;
         }
-        // O modelo de fluxo vem do **modelo**, nunca do cliente: a etapa Tipo de
-        // enquete saiu da UI e o modelo é quem define a fila das tarefas (§11).
-        $modeloid = (int) ($dados['modeloid'] ?? 0);
-        self::garantir_existe(self::TABELA_MODELO, $modeloid);
-        $tipoid = (int) $DB->get_field(self::TABELA_MODELO, 'tipoid', ['id' => $modeloid]);
+        // A modalidade de fluxo vem da **modalidade**, nunca do cliente: a etapa Tipo de
+        // enquete saiu da UI e a modalidade é quem define a fila das tarefas (§11).
+        $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
+        self::garantir_existe(self::TABELA_MODALIDADE, $modalidadeid);
+        $tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $modalidadeid]);
         if ($tipoid <= 0) {
-            throw new \moodle_exception('erro_modelo_sem_tipo_fluxo', 'local_gestaoacademica');
+            throw new \moodle_exception('erro_modalidade_sem_tipo_fluxo', 'local_gestaoacademica');
         }
         self::garantir_existe(self::TABELA_TIPO, $tipoid);
 
@@ -588,7 +588,7 @@ class enquetes {
             'name' => \core_text::substr($nome, 0, 255),
             'code' => \core_text::substr($codigo, 0, 80),
             'tipoid' => $tipoid,
-            'modeloid' => $modeloid,
+            'modalidadeid' => $modalidadeid,
             'groupids' => '[]',
             'subturmaids' => comum::ids_json($subturmas),
             // Lista final de quem recebe, já com as remoções e adições da tela.

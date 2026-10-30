@@ -3,7 +3,7 @@
      * Relatório de publicações (AGENTS.md §1).
      *
      * Só a lista: filtros, KPIs e o detalhe continuam no `RelatoriosPainel`. O
-     * título da linha é o tipo da publicação, com o nome do modelo logo abaixo,
+     * título da linha é o tipo da publicação, com o nome da modalidade logo abaixo,
      * como na lista de registros.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';

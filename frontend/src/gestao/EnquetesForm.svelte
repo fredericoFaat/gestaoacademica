@@ -8,19 +8,19 @@
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaEnquetes from './ListaEnquetes.svelte';
-    import ListaModelosEnquete from './ListaModelosEnquete.svelte';
+    import ListaModalidadesEnquete from './ListaModalidadesEnquete.svelte';
 
     // A etapa fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
     // As etapas e a navegação Voltar/Próximo ficam no shell do drawer.
-    /** Etapas do drawer: o modelo de enquete escolhe o modelo de fluxo e a enquete herda dele. */
-    type Entidade = 'modelo' | 'enquete';
-    /** Tarefa da fila do modelo de fluxo: análise (em ordem) ou arquivamento (a última). */
+    /** Etapas do drawer: a modalidade de enquete escolhe a modalidade de fluxo e a enquete herda dele. */
+    type Entidade = 'modalidade' | 'enquete';
+    /** Tarefa da fila da modalidade de fluxo: análise (em ordem) ou arquivamento (a última). */
     type TipoTarefa = 'analise' | 'arquivamento';
     type Tarefa = { tipo: TipoTarefa; userid: number };
     let {
         config,
         aoSalvo,
-        entidade = $bindable('modelo'),
+        entidade = $bindable('modalidade'),
         registro = null,
         aoCancelar,
         aoErro,
@@ -42,7 +42,7 @@
     // Recarrega a lista embutida depois de salvar ou excluir um cadastro.
     let versaoListas = $state(0);
 
-    // Modelo: código, modelo de fluxo e perguntas. Perguntas têm tipo e enunciado; alternativas só nos tipos que pedem.
+    // Modalidade: código, modalidade de fluxo e perguntas. Perguntas têm tipo e enunciado; alternativas só nos tipos que pedem.
     type TipoPergunta = 'curta' | 'longa' | 'alternativas5' | 'numerica' | 'escala10' | 'likert5' | 'rotulo';
     const rotulosPergunta: Record<TipoPergunta, string> = {
         curta: 'Resposta curta',
@@ -53,31 +53,31 @@
         likert5: 'Likert 5',
         rotulo: 'Rótulo',
     };
-    /** Pergunta em edição no modelo: a página é a posição dela no questionário. */
-    type PerguntaModeloForm = { tipo: TipoPergunta; enunciado: string; alternativas: string[]; pagina: number };
-    let nomeModelo = $state('');
-    let codigoModelo = $state('');
-    let perguntas = $state<PerguntaModeloForm[]>([]);
-    // Páginas do modelo: primeiro se cria a página, depois as perguntas entram nela.
+    /** Pergunta em edição na modalidade: a página é a posição dela no questionário. */
+    type PerguntaModalidadeForm = { tipo: TipoPergunta; enunciado: string; alternativas: string[]; pagina: number };
+    let nomeModalidade = $state('');
+    let codigoModalidade = $state('');
+    let perguntas = $state<PerguntaModalidadeForm[]>([]);
+    // Páginas da modalidade: primeiro se cria a página, depois as perguntas entram nela.
     // Sem página criada o botão de adicionar pergunta fica indisponível.
     let totalPaginas = $state(0);
-    /** Página aberta no modal de perguntas; 0 quando o modelo ainda não tem página. */
+    /** Página aberta no modal de perguntas; 0 quando a modalidade ainda não tem página. */
     let paginaAtual = $state(0);
     let perguntasAbertas = $state(false);
     let dialogoPerguntas: HTMLDialogElement | undefined = $state();
     /** Página aguardando a confirmação da exclusão (a remoção apaga as perguntas dela). */
     let paginaRemover = $state(0);
     let tipoNova = $state<TipoPergunta>('curta');
-    // Modelo de fluxo do modelo de enquete: define a fila de tarefas da enquete encaminhada.
+    // Modalidade de fluxo da modalidade de enquete: define a fila de tarefas da enquete encaminhada.
     // A lista só traz os tipos marcados para **Enquete** (`enquete_listar`).
-    let tipoFluxoModeloId = $state(0);
+    let tipoFluxoModalidadeId = $state(0);
 
-    // Enquete: modelo (dropdown, 1 seleção), código gerado, subturmas (multiseleção) e datas.
+    // Enquete: modalidade (dropdown, 1 seleção), código gerado, subturmas (multiseleção) e datas.
     let tiposLista = $state<{ id: number; name: string; code: string; tarefas: Tarefa[] }[]>([]);
-    let modelosLista = $state<{ id: number; name: string; tipoid: number }[]>([]);
+    let modalidadesLista = $state<{ id: number; name: string; tipoid: number }[]>([]);
     // Subturmas com os usuários do snapshot: a tela mostra e ajusta os destinatários.
     let subturmasLista = $state<SubturmaOpcao[]>([]);
-    let modeloId = $state(0);
+    let modalidadeId = $state(0);
     /** Código Enquete_ da enquete nova; na edição vem do registro e não muda. */
     let codigoEnquete = $state('');
     let subturmaids = $state<number[]>([]);
@@ -90,13 +90,13 @@
     let assinaturaAberta = $state(false);
 
     // A lista de usuários vem do Moodle para mostrar o responsável de cada tarefa
-    // do modelo de fluxo na prévia e os destinatários escolhidos.
+    // da modalidade de fluxo na prévia e os destinatários escolhidos.
     let usuarios = $state<Usuario[]>([]);
 
     let erro = $state('');
     let salvando = $state(false);
-    // Confirmação do Salvar do modelo (§8); a enquete já confirma em assinaturaAberta.
-    let confirmacaoModelo = $state(false);
+    // Confirmação do Salvar da modalidade (§8); a enquete já confirma em assinaturaAberta.
+    let confirmacaoModalidade = $state(false);
 
     onMount(async () => {
         const u = await operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios');
@@ -104,22 +104,22 @@
             // Sem esta lista os selects de responsável pelas tarefas ficariam vazios.
             usuarios = u.usuarios.map((x) => ({ ...x, id: Number(x.id) }));
         }
-        await atualizarCodigoModelo();
+        await atualizarCodigoModalidade();
         await atualizarCodigoEnquete();
         await carregarDropdownsEnquete();
     });
 
     /**
-     * Tipos, modelos e subturmas para os dropdowns da enquete.
+     * Tipos, modalidades e subturmas para os dropdowns da enquete.
      *
-     * Roda no onMount e de novo ao entrar na etapa Enquete, porque o tipo, o
-     * modelo ou a subturma podem ter acabado de ser criados no drawer.
+     * Roda no onMount e de novo ao entrar na etapa Enquete, porque o tipo, a
+     * modalidade ou a subturma podem ter acabado de ser criados no drawer.
      */
     async function carregarDropdownsEnquete(reaplicar = true): Promise<void> {
         const [en, sub] = await Promise.all([
             operationApi<{
                 tipos: { id: number; name: string; code: string; tarefas?: { tipo: string; userid: number }[] }[];
-                modelos: { id: number; name: string; tipoid: number }[];
+                modalidades: { id: number; name: string; tipoid: number }[];
             }>(
                 config.apiUrl, config.sesskey, 'enquete_listar',
             ),
@@ -128,7 +128,7 @@
             }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'subturma' }),
         ]);
         if (en.ok) {
-            // A fila do modelo de fluxo vem junto: o modelo e a nova enquete mostram
+            // A fila da modalidade de fluxo vem junto: a modalidade e a nova enquete mostram
             // a prévia do fluxo do tipo escolhido.
             tiposLista = en.tipos.map((t) => ({
                 id: Number(t.id),
@@ -139,7 +139,7 @@
                     userid: Number(tarefa.userid),
                 })),
             }));
-            modelosLista = en.modelos.map((m) => ({
+            modalidadesLista = en.modalidades.map((m) => ({
                 id: Number(m.id),
                 name: m.name,
                 tipoid: Number(m.tipoid ?? 0),
@@ -158,7 +158,7 @@
     }
 
     // O drawer mantém o componente montado entre as etapas: sem esta recarga a
-    // etapa Enquete continuaria com os tipos e modelos carregados na abertura.
+    // etapa Enquete continuaria com os tipos e modalidades carregados na abertura.
     let dropdownsDaEtapaEnquete = true;
     $effect(() => {
         if (entidade !== 'enquete') {
@@ -210,19 +210,19 @@
     /** Preenche a etapa atual com o registro vindo da lista (Editar). */
     function aplicarRegistro(r: DetalheEnquete): void {
         erro = '';
-        if (r.entidade === 'modelo') {
-            nomeModelo = r.name ?? '';
+        if (r.entidade === 'modalidade') {
+            nomeModalidade = r.name ?? '';
             // O código do registro em edição não pode ser trocado pelo próximo da etapa.
-            geracaoCodigoModelo++;
-            codigoModelo = r.code ?? '';
-            tipoFluxoModeloId = Number(r.tipoid ?? 0);
+            geracaoCodigoModalidade++;
+            codigoModalidade = r.code ?? '';
+            tipoFluxoModalidadeId = Number(r.tipoid ?? 0);
             perguntas = (r.perguntas ?? []).map((p) => ({
                 tipo: p.tipo as TipoPergunta,
                 enunciado: p.enunciado,
                 alternativas: [...(p.alternativas ?? [])],
                 pagina: Number(p.pagina ?? 1),
             }));
-            // As páginas vêm das perguntas gravadas: a última página usada é a última do modelo.
+            // As páginas vêm das perguntas gravadas: a última página usada é a última da modalidade.
             totalPaginas = perguntas.reduce((maior, p) => Math.max(maior, p.pagina), 0);
             paginaAtual = totalPaginas > 0 ? 1 : 0;
             return;
@@ -230,7 +230,7 @@
         // O código da enquete em edição não pode ser trocado pelo próximo da etapa.
         geracaoCodigoEnquete++;
         codigoEnquete = r.code ?? '';
-        modeloId = Number(r.modeloid ?? 0);
+        modalidadeId = Number(r.modalidadeid ?? 0);
         subturmaids = (r.subturmaids ?? []).map(Number);
         // O gravado é a lista final: a diferença para os usuários da subturma
         // reconstrói o que foi removido e o que foi acrescentado.
@@ -256,16 +256,16 @@
     function cancelar(): void {
         erro = '';
         idAplicado = 0;
-        if (entidade === 'modelo') {
-            nomeModelo = '';
-            tipoFluxoModeloId = 0;
+        if (entidade === 'modalidade') {
+            nomeModalidade = '';
+            tipoFluxoModalidadeId = 0;
             perguntas = [];
             totalPaginas = 0;
             paginaAtual = 0;
             perguntasAbertas = false;
-            void atualizarCodigoModelo();
+            void atualizarCodigoModalidade();
         } else {
-            modeloId = 0;
+            modalidadeId = 0;
             subturmaids = [];
             removidos = [];
             adicionados = [];
@@ -277,20 +277,20 @@
         aoCancelar?.();
     }
 
-    /** Modelo de fluxo do modelo de enquete em edição ou sendo criado. */
-    const tipoFluxoDoModelo = $derived(tiposLista.find((tipo) => tipo.id === tipoFluxoModeloId) ?? null);
+    /** Modalidade de fluxo da modalidade de enquete em edição ou sendo criado. */
+    const tipoFluxoDoModalidade = $derived(tiposLista.find((tipo) => tipo.id === tipoFluxoModalidadeId) ?? null);
 
-    /** Modelo escolhido na etapa Enquete; o modelo de fluxo dele define a fila. */
-    const modeloSelecionado = $derived(modelosLista.find((m) => m.id === modeloId) ?? null);
+    /** Modalidade escolhida na etapa Enquete; a modalidade de fluxo dele define a fila. */
+    const modalidadeSelecionado = $derived(modalidadesLista.find((m) => m.id === modalidadeId) ?? null);
 
-    /** Fila do modelo de fluxo escolhido, para a prévia do fluxo. */
+    /** Fila da modalidade de fluxo escolhida, para a prévia do fluxo. */
     const fluxoSelecionado = $derived(
-        tiposLista.find((tipo) => tipo.id === (modeloSelecionado?.tipoid ?? 0))?.tarefas ?? [],
+        tiposLista.find((tipo) => tipo.id === (modalidadeSelecionado?.tipoid ?? 0))?.tarefas ?? [],
     );
 
     // Respostas atrasadas do próximo código não podem sobrescrever o código
-    // do modelo ou da enquete que está sendo editado.
-    let geracaoCodigoModelo = 0;
+    // da modalidade ou da enquete que está sendo editado.
+    let geracaoCodigoModalidade = 0;
     let geracaoCodigoEnquete = 0;
 
     /** Perguntas da página aberta no modal: cada página mostra só as suas. */
@@ -365,7 +365,7 @@
         perguntas = [...perguntas, { tipo: tipoNova, enunciado: '', alternativas, pagina: paginaAtual }];
     }
 
-    function removerPergunta(alvo: PerguntaModeloForm): void {
+    function removerPergunta(alvo: PerguntaModalidadeForm): void {
         perguntas = perguntas.filter((p) => p !== alvo);
     }
 
@@ -375,22 +375,22 @@
         aoSalvo(mensagem);
     }
 
-    /** Numeração da pergunta no modelo inteiro, como o respondente a vê. */
-    function numeroPergunta(alvo: PerguntaModeloForm): number {
+    /** Numeração da pergunta na modalidade inteiro, como o respondente a vê. */
+    function numeroPergunta(alvo: PerguntaModalidadeForm): number {
         return perguntas.indexOf(alvo) + 1;
     }
 
-    /** Abre a confirmação do modelo antes de gravar. */
-    function pedirConfirmacaoModelo(evento: SubmitEvent): void {
+    /** Abre a confirmação da modalidade antes de gravar. */
+    function pedirConfirmacaoModalidade(evento: SubmitEvent): void {
         evento.preventDefault();
         if (salvando) return;
-        confirmacaoModelo = true;
+        confirmacaoModalidade = true;
     }
 
-    async function salvarModelo(): Promise<void> {
+    async function salvarModalidade(): Promise<void> {
         erro = '';
-        if (!tipoFluxoModeloId) {
-            erro = 'Escolha o modelo de fluxo: é ele que define as tarefas da enquete.';
+        if (!tipoFluxoModalidadeId) {
+            erro = 'Escolha a modalidade de fluxo: ela define as tarefas da enquete.';
             return;
         }
         if (totalPaginas === 0) {
@@ -398,7 +398,7 @@
             return;
         }
         if (perguntas.length === 0) {
-            erro = 'Adicione ao menos uma pergunta ao modelo.';
+            erro = 'Adicione ao menos uma pergunta à modalidade.';
             return;
         }
         // As perguntas ficam no modal, fora do <form>: a validação nativa não
@@ -412,15 +412,15 @@
             return;
         }
         salvando = true;
-        const editando = registro?.entidade === 'modelo';
+        const editando = registro?.entidade === 'modalidade';
         const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_salvar', {
-            entidade: 'modelo',
+            entidade: 'modalidade',
             ...(editando ? { id: registro!.id } : {}),
-            name: nomeModelo,
-            code: codigoModelo,
+            name: nomeModalidade,
+            code: codigoModalidade,
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
             description: (editando ? (registro?.description ?? '') : ''),
-            tipoid: tipoFluxoModeloId,
+            tipoid: tipoFluxoModalidadeId,
             perguntas,
         });
         salvando = false;
@@ -429,14 +429,14 @@
             return;
         }
         versaoListas++;
-        aoSalvo(editando ? 'Modelo de enquete atualizado.' : 'Modelo de enquete salvo.');
-        nomeModelo = '';
-        tipoFluxoModeloId = 0;
+        aoSalvo(editando ? 'Modalidade de enquete atualizado.' : 'Modalidade de enquete salva.');
+        nomeModalidade = '';
+        tipoFluxoModalidadeId = 0;
         perguntas = [];
         totalPaginas = 0;
         paginaAtual = 0;
         perguntasAbertas = false;
-        await atualizarCodigoModelo();
+        await atualizarCodigoModalidade();
     }
 
     /** Pede confirmação antes de encaminhar a enquete (assinatura, §9 do pedido). */
@@ -455,7 +455,7 @@
             entidade: 'enquete',
             ...(editando ? { id: registro!.id } : {}),
             code: codigoEnquete,
-            modeloid: modeloId,
+            modalidadeid: modalidadeId,
             subturmaids,
             removidos,
             adicionados,
@@ -488,12 +488,12 @@
         if (r.ok) codigoEnquete = r.codigo;
     }
 
-    /** Código automático do modelo de enquete, somente leitura na tela. */
-    async function atualizarCodigoModelo(): Promise<void> {
-        const minha = ++geracaoCodigoModelo;
-        const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'enquete_proximo_codigo', { entidade: 'modelo' });
-        if (minha !== geracaoCodigoModelo) return;
-        if (r.ok) codigoModelo = r.codigo;
+    /** Código automático da modalidade de enquete, somente leitura na tela. */
+    async function atualizarCodigoModalidade(): Promise<void> {
+        const minha = ++geracaoCodigoModalidade;
+        const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'enquete_proximo_codigo', { entidade: 'modalidade' });
+        if (minha !== geracaoCodigoModalidade) return;
+        if (r.ok) codigoModalidade = r.codigo;
     }
 
 </script>
@@ -503,7 +503,7 @@
         {#if entidade === 'enquete'}
             {registro ? 'Editar: Enquete' : 'Novo: Enquete'}
         {:else}
-            {registro ? 'Editar: Modelo de enquete' : 'Novo: Modelo de enquete'}
+            {registro ? 'Editar: Modalidade de enquete' : 'Nova: Modalidade de enquete'}
         {/if}
     </h3>
 
@@ -513,25 +513,25 @@
 
     {#if entidade === 'enquete'}
         <form class="gs-campos" onsubmit={pedirAssinatura}>
-            <label class="sys-label" for="enq-modelo-sel">Modelo</label>
-            <select id="enq-modelo-sel" class="sys-select" required bind:value={modeloId} disabled={!!registro}>
-                <option value={0} disabled>Escolha um modelo</option>
-                {#each modelosLista as m (m.id)}
+            <label class="sys-label" for="enq-modalidade-sel">Modalidade</label>
+            <select id="enq-modalidade-sel" class="sys-select" required bind:value={modalidadeId} disabled={!!registro}>
+                <option value={0} disabled>Escolha uma modalidade</option>
+                {#each modalidadesLista as m (m.id)}
                     <option value={m.id}>{m.name}</option>
                 {/each}
             </select>
             <p class="sys-muted">
-                O <strong>modelo de fluxo</strong> da enquete vem do modelo de enquete escolhido — é ele que
+                A <strong>modalidade de fluxo</strong> da enquete vem da modalidade de enquete escolhida — é ela que
                 define quem analisa e quem arquiva.
             </p>
 
             {#if fluxoSelecionado.length}
-                <FluxoTipo tarefas={fluxoSelecionado} rotulo="Fluxo do modelo de fluxo"
+                <FluxoTipo tarefas={fluxoSelecionado} rotulo="Fluxo da modalidade de fluxo"
                     nomeUsuario={nomeUsuario} />
             {/if}
 
             {#if registro}
-                <p class="sys-muted">Modelo, título e destinatários não mudam depois do encaminhamento; ajuste apenas as datas.</p>
+                <p class="sys-muted">Modalidade, título e destinatários não mudam depois do encaminhamento; ajuste apenas as datas.</p>
             {/if}
 
             <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
@@ -565,34 +565,34 @@
         </section>
     {/if}
 
-    {#if entidade === 'modelo'}
-        <form class="gs-campos" onsubmit={pedirConfirmacaoModelo}>
-            <!-- O modelo não pede nome: o código gerado é o rótulo. -->
-            <label class="sys-label" for="enq-modelo-tipo">Modelo de fluxo</label>
-            <select id="enq-modelo-tipo" class="sys-select" required bind:value={tipoFluxoModeloId}>
-                <option value={0} disabled>Escolha o modelo de fluxo</option>
+    {#if entidade === 'modalidade'}
+        <form class="gs-campos" onsubmit={pedirConfirmacaoModalidade}>
+            <!-- A modalidade não pede nome: o código gerado é o rótulo. -->
+            <label class="sys-label" for="enq-modalidade-tipo">Modalidade de fluxo</label>
+            <select id="enq-modalidade-tipo" class="sys-select" required bind:value={tipoFluxoModalidadeId}>
+                <option value={0} disabled>Escolha a modalidade de fluxo</option>
                 {#each tiposLista as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name}</option>
                 {/each}
             </select>
             {#if tiposLista.length === 0}
                 <p class="sys-vazio">
-                    Nenhum modelo de fluxo marcado para Enquete. Cadastre um em
-                    <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>.
+                    Nenhuma modalidade de fluxo marcado para Enquete. Cadastre um em
+                    <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>.
                 </p>
             {/if}
             <p class="sys-muted">
-                O modelo de fluxo define as tarefas da enquete e é cadastrado em
-                <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>. Só aparecem aqui os modelos marcados para
+                A modalidade de fluxo define as tarefas da enquete e é cadastrada em
+                <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>. Só aparecem aqui as modalidades marcados para
                 <strong>Enquete</strong>.
             </p>
-            {#if tipoFluxoDoModelo}
-                <FluxoTipo tarefas={tipoFluxoDoModelo.tarefas ?? []}
-                    rotulo={`Fluxo do modelo de fluxo “${tipoFluxoDoModelo.name}”`}
+            {#if tipoFluxoDoModalidade}
+                <FluxoTipo tarefas={tipoFluxoDoModalidade.tarefas ?? []}
+                    rotulo={`Fluxo da modalidade de fluxo “${tipoFluxoDoModalidade.name}”`}
                     nomeUsuario={nomeUsuario} />
             {/if}
 
-            <section class="gs-perguntas-resumo" aria-label="Perguntas do modelo">
+            <section class="gs-perguntas-resumo" aria-label="Perguntas da modalidade">
                 <p class="sys-label">Perguntas</p>
                 {#if totalPaginas === 0}
                     <p class="sys-muted">Nenhuma página criada. Crie a primeira página para inserir perguntas.</p>
@@ -615,19 +615,19 @@
             </div>
         </form>
 
-        <!-- Modelos cadastrados: a tabela da antiga seção Cadastrados, no fim da
+        <!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da
              etapa, com exportação, detalhe, edição e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Modelos de enquete cadastrados">
+        <section class="gs-cadastrados-embutidos" aria-label="Modalidades de enquete cadastrados">
             <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Modelos de enquete cadastrados</h4>
-            <ListaModelosEnquete {config} versao={versaoListas}
-                aoEditar={(id) => aoEditar('modelo', id)} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
+            <h4 class="gs-passo-subtitulo">Modalidades de enquete cadastrados</h4>
+            <ListaModalidadesEnquete {config} versao={versaoListas}
+                aoEditar={(id) => aoEditar('modalidade', id)} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
         </section>
     {/if}
 
 </div>
 
-<!-- Perguntas do modelo em modal central: a página é criada primeiro e as
+<!-- Perguntas da modalidade em modal central: a página é criada primeiro e as
      perguntas entram nela; Voltar/Próximo percorrem as páginas do questionário. -->
 <dialog class="sys-modal gs-modal-perguntas" aria-labelledby="gs-perguntas-titulo"
     bind:this={dialogoPerguntas}
@@ -638,7 +638,7 @@
     <div class="sys-card-body">
         <div class="gs-modal-cabecalho">
             <div>
-                <h2 id="gs-perguntas-titulo" class="sys-card-title">Perguntas do modelo</h2>
+                <h2 id="gs-perguntas-titulo" class="sys-card-title">Perguntas da modalidade</h2>
                 <p class="sys-muted gs-modal-subtitulo">
                     Crie as páginas primeiro e insira as perguntas em cada uma.
                 </p>
@@ -720,7 +720,7 @@
 <DialogoConfirmacao
     aberto={paginaRemover > 0}
     titulo="Remover página"
-    mensagem={`Remover a página ${paginaRemover} do modelo? As perguntas dessa página também serão removidas.`}
+    mensagem={`Remover a página ${paginaRemover} da modalidade? As perguntas dessa página também serão removidas.`}
     textoConfirmar="Remover"
     aoConfirmar={() => removerPagina(paginaRemover)}
     aoCancelar={() => (paginaRemover = 0)}
@@ -741,19 +741,19 @@
 </DialogoConfirmacao>
 
 <DialogoConfirmacao
-    aberto={confirmacaoModelo}
-    titulo="Salvar modelo"
-    mensagem={`Confirmar o cadastro do modelo ${codigoModelo}? A gravação será registrada no histórico de auditoria.`}
+    aberto={confirmacaoModalidade}
+    titulo="Salvar modalidade"
+    mensagem={`Confirmar o cadastro da modalidade ${codigoModalidade}? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => {
-        confirmacaoModelo = false;
-        void salvarModelo();
+        confirmacaoModalidade = false;
+        void salvarModalidade();
     }}
-    aoCancelar={() => (confirmacaoModelo = false)}
+    aoCancelar={() => (confirmacaoModalidade = false)}
 >
     {#snippet detalhe()}
-        <CodigoConfirmacao id="enq-modelo-codigo-confirmacao" bind:valor={codigoModelo}
-            ajuda="Gerado automaticamente como Modelo_de_enquete_ + 4 números." />
+        <CodigoConfirmacao id="enq-modalidade-codigo-confirmacao" bind:valor={codigoModalidade}
+            ajuda="Gerado automaticamente como Modalidade_de_enquete_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
 
@@ -792,7 +792,7 @@
         gap: 0.5rem;
         margin: 0.75rem 0;
     }
-    /* Perguntas do modelo: uma pilha de blocos e cada pergunta no padrão do
+    /* Perguntas da modalidade: uma pilha de blocos e cada pergunta no padrão do
        formulário de resposta (fieldset com borda e legenda). */
     .gs-perguntas {
         display: grid;

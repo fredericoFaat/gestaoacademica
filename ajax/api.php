@@ -157,7 +157,7 @@ if (!is_array($payload)) {
 $operacoes = [
     // Acesso: qualquer usuário logado pode preencher e enviar os cinco fluxos
     // pelo formulário alternativo da seção Acesso (§15). As leituras abaixo são
-    // as listas que esses formulários precisam (tipos, modelos, grupos, pessoas,
+    // as listas que esses formulários precisam (tipos, modalidades, grupos, pessoas,
     // estrutura, unidades e programação); o `switch` reforça que, sem manage, só
     // o registro novo é gravado — cadastrar ou editar as etapas continua exigindo
     // a capability de escrita.
@@ -172,17 +172,17 @@ $operacoes = [
     'excluir' => capabilities::MANAGE,
     'previa' => capabilities::MANAGE,
     'exportar' => capabilities::VIEW,
-    'modelo' => capabilities::MANAGE,
+    'modalidade' => capabilities::MANAGE,
     'importar' => capabilities::MANAGE,
     'fluxo_tipo_listar' => null,
     'fluxo_tipo_salvar' => capabilities::MANAGE,
     'fluxo_tipo_excluir' => capabilities::MANAGE,
-    'informe_modelo_listar' => null,
-    'informe_modelo_salvar' => capabilities::MANAGE,
-    'informe_modelo_excluir' => capabilities::MANAGE,
-    'informe_modelo_texto_listar' => null,
-    'informe_modelo_texto_salvar' => capabilities::MANAGE,
-    'informe_modelo_texto_excluir' => capabilities::MANAGE,
+    'informe_modalidade_listar' => null,
+    'informe_modalidade_salvar' => capabilities::MANAGE,
+    'informe_modalidade_excluir' => capabilities::MANAGE,
+    'informe_modalidade_texto_listar' => null,
+    'informe_modalidade_texto_salvar' => capabilities::MANAGE,
+    'informe_modalidade_texto_excluir' => capabilities::MANAGE,
     'informe_proximo_codigo' => null,
     'informe_listar' => capabilities::VIEW,
     'informe_detalhar' => capabilities::VIEW,
@@ -362,7 +362,7 @@ if ($operacoes[$action] !== null && !capabilities::can($operacoes[$action])) {
 
 // O tipo vem do payload e é validado pelo gestor; nunca vem do cliente sem checagem.
 $tipo = (string) ($payload['tipo'] ?? '');
-// CSV: cada etapa tem a sua entidade (grupo, tipo, modelo, enquete, ocupação, setor, vínculo...).
+// CSV: cada etapa tem a sua entidade (grupo, tipo, modalidade, enquete, ocupação, setor, vínculo...).
 $entidadeCsv = (string) ($payload['entidade'] ?? '');
 
 try {
@@ -382,8 +382,8 @@ try {
             gestaoacademica_api_responder(['ok' => true, 'userids' => gestor::usuarios_de_turmas($payload['ids'] ?? [])]);
         case 'detalhar':
             gestaoacademica_api_responder(['ok' => true, 'registro' => gestor::detalhar($tipo, (int) ($payload['id'] ?? 0))]);
-        case 'modelo':
-            gestaoacademica_api_responder(['ok' => true, 'csv' => csv::modelo($entidadeCsv, (int) $USER->id)]);
+        case 'modalidade':
+            gestaoacademica_api_responder(['ok' => true, 'csv' => csv::modalidade($entidadeCsv, (int) $USER->id)]);
         case 'exportar':
             // Exporta só a entidade pedida, no mesmo formato que a importação aceita (§16).
             gestaoacademica_api_responder(['ok' => true, 'csv' => csv::exportar($entidadeCsv)]);
@@ -419,47 +419,47 @@ try {
         case 'fluxo_tipo_salvar':
             $idTipoInforme = informes::salvar_tipo($payload, (int) $USER->id);
             gestaoacademica_api_auditar('fluxo_tipo_salvar', 'fluxo_tipo', $idTipoInforme,
-                'Modelo de fluxo salvo: ' . (string) ($payload['code'] ?? ''), $payload);
+                'Modalidade de fluxo salva: ' . (string) ($payload['code'] ?? ''), $payload);
             gestaoacademica_api_responder(['ok' => true, 'id' => $idTipoInforme]);
         case 'fluxo_tipo_excluir':
             informes::excluir_tipo((int) ($payload['id'] ?? 0));
             gestaoacademica_api_auditar('fluxo_tipo_excluir', 'fluxo_tipo', (int) ($payload['id'] ?? 0),
-                'Modelo de fluxo excluído.');
+                'Modalidade de fluxo excluída.');
             gestaoacademica_api_responder(['ok' => true]);
-        case 'informe_modelo_listar':
-            gestaoacademica_api_responder(['ok' => true, 'modelos' => informes::listar_modelos()]);
-        case 'informe_modelo_salvar':
-            $idModeloInforme = informes::salvar_modelo($payload, (int) $USER->id);
-            gestaoacademica_api_auditar('informe_modelo_salvar',
-                auditoria::entidade('informe', 'modelo'), $idModeloInforme,
-                'Modelo de check-list salvo: ' . (string) ($payload['code'] ?? ''), [
+        case 'informe_modalidade_listar':
+            gestaoacademica_api_responder(['ok' => true, 'modalidades' => informes::listar_modalidades()]);
+        case 'informe_modalidade_salvar':
+            $idModalidadeInforme = informes::salvar_modalidade($payload, (int) $USER->id);
+            gestaoacademica_api_auditar('informe_modalidade_salvar',
+                auditoria::entidade('informe', 'modalidade'), $idModalidadeInforme,
+                'Modalidade de check-list salva: ' . (string) ($payload['code'] ?? ''), [
                     'code' => (string) ($payload['code'] ?? ''),
                     'itens' => count(is_array($payload['itens'] ?? null) ? $payload['itens'] : []),
                 ]);
-            gestaoacademica_api_responder(['ok' => true, 'id' => $idModeloInforme]);
-        case 'informe_modelo_excluir':
-            $idModeloInformeExcluido = (int) ($payload['id'] ?? 0);
-            informes::excluir_modelo($idModeloInformeExcluido);
-            gestaoacademica_api_auditar('informe_modelo_excluir',
-                auditoria::entidade('informe', 'modelo'), $idModeloInformeExcluido,
-                'Modelo de check-list excluído: #' . $idModeloInformeExcluido . '.');
+            gestaoacademica_api_responder(['ok' => true, 'id' => $idModalidadeInforme]);
+        case 'informe_modalidade_excluir':
+            $idModalidadeInformeExcluido = (int) ($payload['id'] ?? 0);
+            informes::excluir_modalidade($idModalidadeInformeExcluido);
+            gestaoacademica_api_auditar('informe_modalidade_excluir',
+                auditoria::entidade('informe', 'modalidade'), $idModalidadeInformeExcluido,
+                'Modalidade de check-list excluída: #' . $idModalidadeInformeExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
-        case 'informe_modelo_texto_listar':
-            gestaoacademica_api_responder(['ok' => true, 'modelos' => informes::listar_modelos_texto()]);
-        case 'informe_modelo_texto_salvar':
-            $idModeloTexto = informes::salvar_modelo_texto($payload, (int) $USER->id);
-            gestaoacademica_api_auditar('informe_modelo_texto_salvar', 'informe_modelo_texto', $idModeloTexto,
-                'Modelo de informe salvo: ' . (string) ($payload['name'] ?? ''), [
+        case 'informe_modalidade_texto_listar':
+            gestaoacademica_api_responder(['ok' => true, 'modalidades' => informes::listar_modalidades_texto()]);
+        case 'informe_modalidade_texto_salvar':
+            $idModalidadeTexto = informes::salvar_modalidade_texto($payload, (int) $USER->id);
+            gestaoacademica_api_auditar('informe_modalidade_texto_salvar', 'informe_modalidade_texto', $idModalidadeTexto,
+                'Modalidade de informe salva: ' . (string) ($payload['name'] ?? ''), [
                     'name' => (string) ($payload['name'] ?? ''),
                     'description' => (string) ($payload['description'] ?? ''),
                     'areas' => count(is_array($payload['areas'] ?? null) ? $payload['areas'] : []),
                 ]);
-            gestaoacademica_api_responder(['ok' => true, 'id' => $idModeloTexto]);
-        case 'informe_modelo_texto_excluir':
-            $idModeloTextoExcluido = (int) ($payload['id'] ?? 0);
-            informes::excluir_modelo_texto($idModeloTextoExcluido);
-            gestaoacademica_api_auditar('informe_modelo_texto_excluir', 'informe_modelo_texto',
-                $idModeloTextoExcluido, 'Modelo de informe excluído: #' . $idModeloTextoExcluido . '.');
+            gestaoacademica_api_responder(['ok' => true, 'id' => $idModalidadeTexto]);
+        case 'informe_modalidade_texto_excluir':
+            $idModalidadeTextoExcluido = (int) ($payload['id'] ?? 0);
+            informes::excluir_modalidade_texto($idModalidadeTextoExcluido);
+            gestaoacademica_api_auditar('informe_modalidade_texto_excluir', 'informe_modalidade_texto',
+                $idModalidadeTextoExcluido, 'Modalidade de informe excluída: #' . $idModalidadeTextoExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'informe_proximo_codigo':
             gestaoacademica_api_responder(['ok' => true,
@@ -481,8 +481,8 @@ try {
                     . (string) ($payload['code'] ?? ''), [
                     'code' => (string) ($payload['code'] ?? ''),
                     'tipoid' => (int) ($payload['tipoid'] ?? 0),
-                    'informemodeloid' => (int) ($payload['informemodeloid'] ?? 0),
-                    'informemodelotextoid' => (int) ($payload['informemodelotextoid'] ?? 0),
+                    'informemodalidadeid' => (int) ($payload['informemodalidadeid'] ?? 0),
+                    'informemodalidadetextoid' => (int) ($payload['informemodalidadetextoid'] ?? 0),
                     'areas' => count(is_array($payload['campos'] ?? null) ? $payload['campos'] : []),
                     'comanexo' => (int) ($payload['draftitemid'] ?? 0) > 0,
                 ]);
@@ -546,11 +546,11 @@ try {
                 ]);
             gestaoacademica_api_responder(['ok' => true] + $relacoesClassificadas);
         case 'enquete_listar':
-            // Os **modelos de fluxo** e os modelos alimentam os dropdowns (o modelo escolhe
-            // o modelo de fluxo); enquetes, a lista de Cadastrados de enquete. Só os tipos
-            // marcados para **Enquete**: cada Novo modelo oferece apenas a sua modalidade.
+            // As **modalidades de fluxo** e as modalidades alimentam os dropdowns (a modalidade escolhe
+            // a modalidade de fluxo); enquetes, a lista de Cadastrados de enquete. Só os tipos
+            // marcados para **Enquete**: cada Nova modalidade oferece apenas a sua modalidade.
             gestaoacademica_api_responder(['ok' => true, 'tipos' => enquetes::listar_tipos('enquete'),
-                'modelos' => enquetes::listar_modelos(), 'enquetes' => enquetes::listar_enquetes()]);
+                'modalidades' => enquetes::listar_modalidades(), 'enquetes' => enquetes::listar_enquetes()]);
         case 'dashboard_resumo':
             // KPIs, séries e alertas das áreas: uma resposta só para a página abrir de uma vez.
             gestaoacademica_api_responder(['ok' => true] + dashboard::resumo((int) ($payload['dias'] ?? dashboard::DIAS_PADRAO)));
@@ -576,7 +576,7 @@ try {
                 (int) ($payload['enqueteid'] ?? 0)
             )]);
         case 'relatorio_respostas':
-            // Exportação das enquetes escolhidas (mesmo modelo): matriz de perguntas e respostas.
+            // Exportação das enquetes escolhidas (mesma modalidade): matriz de perguntas e respostas.
             gestaoacademica_api_responder(['ok' => true, 'respostas' => relatorios::listar_para_exportacao(
                 (array) ($payload['enqueteids'] ?? [])
             )]);
@@ -654,11 +654,11 @@ try {
                 'Exclusão de ' . $entidadeExcluida . ' de enquete #' . $idExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'enquete_proximo_codigo':
-            // O modelo de enquete e a enquete (Enquete_) mostram o próximo código na tela:
+            // A modalidade de enquete e a enquete (Enquete_) mostram o próximo código na tela:
             // os dois são somente leitura e gerados no servidor (§6).
             gestaoacademica_api_responder(['ok' => true, 'codigo' => (string) ($payload['entidade'] ?? '') === 'enquete'
                 ? enquetes::proximo_codigo(enquetes::TABELA_ENQUETE, 'Enquete_')
-                : enquetes::proximo_codigo(enquetes::TABELA_MODELO, enquetes::PREFIXO_MODELO)]);
+                : enquetes::proximo_codigo(enquetes::TABELA_MODALIDADE, enquetes::PREFIXO_MODALIDADE)]);
         case 'estrutura_listar':
             // Setor, ocupação e ação alimentam as listas e as etapas; os perfis
             // ocupacionais e os contextos alimentam as suas próprias etapas.
@@ -849,7 +849,7 @@ try {
             $campoDetalheProgramacao = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoDetalheProgramacao, [
                 programacao::AGENDA,
-                programacao::MODELO,
+                programacao::MODALIDADE,
                 programacao::PROGRAMACAO,
             ], true)) {
                 $campoDetalheProgramacao = programacao::AGENDA;
@@ -870,7 +870,7 @@ try {
             )]);
         case 'programacao_salvar':
             // Acesso: sem manage só a programação da agenda escolhida, nunca o
-            // cadastro de tipo/agenda/modelo.
+            // cadastro de tipo/agenda/modalidade.
             if (!capabilities::can_manage()
                     && (string) ($payload['entidade'] ?? '') !== programacao::PROGRAMACAO) {
                 gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
@@ -878,19 +878,19 @@ try {
             $campoProgramacao = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoProgramacao, [
                 programacao::AGENDA,
-                programacao::MODELO,
+                programacao::MODALIDADE,
                 programacao::PROGRAMACAO,
             ], true)) {
                 $campoProgramacao = programacao::AGENDA;
             }
             $idProgramacao = match ($campoProgramacao) {
-                programacao::MODELO => programacao::salvar_modelo($payload, (int) $USER->id),
+                programacao::MODALIDADE => programacao::salvar_modalidade($payload, (int) $USER->id),
                 programacao::PROGRAMACAO => programacao::salvar_programacao($payload, (int) $USER->id),
                 default => programacao::salvar_agenda($payload, (int) $USER->id),
             };
             $descricaoProgramacao = match ($campoProgramacao) {
                 programacao::AGENDA => 'Agenda salva: ' . (string) ($payload['name'] ?? ''),
-                programacao::MODELO => 'Modelo de horário salvo: ' . (string) ($payload['name'] ?? ''),
+                programacao::MODALIDADE => 'Modalidade de horário salva: ' . (string) ($payload['name'] ?? ''),
                 default => 'Programação salva para a agenda #' . (int) ($payload['agendaid'] ?? 0) . '.',
             };
             gestaoacademica_api_auditar('programacao_salvar',
@@ -901,7 +901,7 @@ try {
             $campoProgramacaoExcluido = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoProgramacaoExcluido, [
                 programacao::AGENDA,
-                programacao::MODELO,
+                programacao::MODALIDADE,
                 programacao::PROGRAMACAO,
             ], true)) {
                 $campoProgramacaoExcluido = programacao::AGENDA;
@@ -913,16 +913,16 @@ try {
                 'Exclusão de ' . $campoProgramacaoExcluido . ' #' . $idProgramacaoExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'publicacao_listar':
-            // Os modelos de fluxo e os modelos alimentam os dropdowns (o modelo escolhe
-            // o modelo de fluxo); publicações, a lista de Cadastrados.
+            // As modalidades de fluxo e as modalidades alimentam os dropdowns (a modalidade escolhe
+            // a modalidade de fluxo); publicações, a lista de Cadastrados.
             gestaoacademica_api_responder(['ok' => true,
                 'tipos' => publicacoes::listar_tipos(),
-                'modelos' => publicacoes::listar_modelos(),
+                'modalidades' => publicacoes::listar_modalidades(),
                 'publicacoes' => publicacoes::listar()]);
         case 'publicacao_detalhar':
             $campoDetalhePublicacao = (string) ($payload['entidade'] ?? '');
-            if (!in_array($campoDetalhePublicacao, ['modelo', 'publicacao'], true)) {
-                $campoDetalhePublicacao = 'modelo';
+            if (!in_array($campoDetalhePublicacao, ['modalidade', 'publicacao'], true)) {
+                $campoDetalhePublicacao = 'modalidade';
             }
             gestaoacademica_api_responder(['ok' => true,
                 'registro' => publicacoes::detalhar_entidade(
@@ -930,36 +930,36 @@ try {
                     (int) ($payload['id'] ?? 0)
                 )]);
         case 'publicacao_proximo_codigo':
-            // Só o modelo tem código na tela; o da publicação é gerado na
+            // Só a modalidade tem código na tela; o da publicação é gerado na
             // gravação e o formulário não o exibe.
             gestaoacademica_api_responder(['ok' => true, 'codigo' => publicacoes::proximo_codigo()]);
         case 'publicacao_salvar':
-            // Acesso: sem manage só a publicação nova; modelo e edição são da gestão.
+            // Acesso: sem manage só a publicação nova; modalidade e edição são da gestão.
             if (!capabilities::can_manage()
                     && ((int) ($payload['id'] ?? 0) > 0 || (string) ($payload['entidade'] ?? '') !== 'publicacao')) {
                 gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
             }
             // Editar e criar compartilham a ação; o histórico distingue os dois.
             $entidadePublicacao = (string) ($payload['entidade'] ?? '');
-            if (!in_array($entidadePublicacao, ['modelo', 'publicacao'], true)) {
-                $entidadePublicacao = 'modelo';
+            if (!in_array($entidadePublicacao, ['modalidade', 'publicacao'], true)) {
+                $entidadePublicacao = 'modalidade';
             }
             $editandoPublicacao = (int) ($payload['id'] ?? 0) > 0;
-            if ($entidadePublicacao === 'modelo') {
-                $idPublicacao = publicacoes::salvar_modelo($payload, (int) $USER->id);
+            if ($entidadePublicacao === 'modalidade') {
+                $idPublicacao = publicacoes::salvar_modalidade($payload, (int) $USER->id);
             } else {
                 $idPublicacao = publicacoes::salvar($payload, (int) $USER->id);
             }
-            // A tela do modelo não pede nome: a trilha identifica pelo rótulo
+            // A tela da modalidade não pede nome: a trilha identifica pelo rótulo
             // gravado (o código no cadastro novo, o nome antigo na edição).
             global $DB;
-            $rotuloModeloPublicacao = $entidadePublicacao === 'modelo'
-                ? (string) $DB->get_field(publicacoes::TABELA_MODELO, 'name', ['id' => $idPublicacao])
+            $rotuloModalidadePublicacao = $entidadePublicacao === 'modalidade'
+                ? (string) $DB->get_field(publicacoes::TABELA_MODALIDADE, 'name', ['id' => $idPublicacao])
                 : '';
             $descricaoPublicacao = match ($entidadePublicacao) {
-                'modelo' => ($editandoPublicacao ? 'Modelo de publicação editado: ' : 'Modelo de publicação salvo: ')
-                    . $rotuloModeloPublicacao,
-                default => 'Publicação encaminhada com o modelo #' . (int) ($payload['modeloid'] ?? 0) . '.',
+                'modalidade' => ($editandoPublicacao ? 'Modalidade de publicação editado: ' : 'Modalidade de publicação salva: ')
+                    . $rotuloModalidadePublicacao,
+                default => 'Publicação encaminhada com a modalidade #' . (int) ($payload['modalidadeid'] ?? 0) . '.',
             };
             gestaoacademica_api_auditar('publicacao_salvar',
                 auditoria::entidade('publicacao', $entidadePublicacao), $idPublicacao,
@@ -967,12 +967,12 @@ try {
             gestaoacademica_api_responder(['ok' => true, 'id' => $idPublicacao]);
         case 'publicacao_excluir':
             $entidadePublicacaoExcluida = (string) ($payload['entidade'] ?? '');
-            if (!in_array($entidadePublicacaoExcluida, ['modelo', 'publicacao'], true)) {
-                $entidadePublicacaoExcluida = 'modelo';
+            if (!in_array($entidadePublicacaoExcluida, ['modalidade', 'publicacao'], true)) {
+                $entidadePublicacaoExcluida = 'modalidade';
             }
             $idPublicacaoExcluido = (int) ($payload['id'] ?? 0);
-            if ($entidadePublicacaoExcluida === 'modelo') {
-                publicacoes::excluir_modelo($idPublicacaoExcluido);
+            if ($entidadePublicacaoExcluida === 'modalidade') {
+                publicacoes::excluir_modalidade($idPublicacaoExcluido);
             } else {
                 publicacoes::excluir($idPublicacaoExcluido);
             }
@@ -991,7 +991,7 @@ try {
             gestaoacademica_api_responder(['ok' => true,
                 'csv' => publicacoes::boletim_csv((int) $USER->id)]);
         case 'lista_presenca_listar':
-            // Modelos de fluxo e motivos alimentam os dropdowns; as listas, Cadastrados.
+            // Modalidades de fluxo e motivos alimentam os dropdowns; as listas, Cadastrados.
             gestaoacademica_api_responder(['ok' => true] + listas_presenca::listar());
         case 'lista_presenca_detalhar':
             $entidadeLista = (string) ($payload['entidade'] ?? '');
@@ -1095,7 +1095,7 @@ try {
                 . ': ' . count($motivosLista) . ' estudante(s).');
             gestaoacademica_api_responder(['ok' => true] + $resultadoLista);
         case 'diario_cursos':
-            // O formulário recebe os cursos do Moodle, os modelos de fluxo da fila
+            // O formulário recebe os cursos do Moodle, as modalidades de fluxo da fila
             // e os fatos observados já cadastrados.
             gestaoacademica_api_responder(['ok' => true, 'cursos' => diarios::cursos(),
                 'tipos' => diarios::tipos_fluxo(), 'fatos' => diarios::fatos()]);
@@ -1517,7 +1517,7 @@ try {
                 (int) ($payload['itemid'] ?? 0)
             )]);
         case 'enquete_salvar':
-            // Acesso: sem manage só a enquete nova; modelo e edição são da gestão.
+            // Acesso: sem manage só a enquete nova; modalidade e edição são da gestão.
             if (!capabilities::can_manage()
                     && ((int) ($payload['id'] ?? 0) > 0 || (string) ($payload['entidade'] ?? '') !== 'enquete')) {
                 gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
@@ -1525,9 +1525,9 @@ try {
             $tabela = (string) ($payload['entidade'] ?? '');
             // Editar e criar compartilham a ação; o histórico precisa distinguir os dois.
             $editando = (int) ($payload['id'] ?? 0) > 0;
-            if ($tabela === 'modelo') {
-                $id = enquetes::salvar_modelo($payload, (int) $USER->id);
-                $descricaoAuditoria = $editando ? 'Modelo de enquete editado: ' : 'Modelo de enquete salvo: ';
+            if ($tabela === 'modalidade') {
+                $id = enquetes::salvar_modalidade($payload, (int) $USER->id);
+                $descricaoAuditoria = $editando ? 'Modalidade de enquete editado: ' : 'Modalidade de enquete salva: ';
             } else {
                 $id = enquetes::salvar_enquete($payload, (int) $USER->id);
                 $descricaoAuditoria = $editando ? 'Enquete editada: ' : 'Enquete encaminhada: ';

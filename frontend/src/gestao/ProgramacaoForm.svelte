@@ -9,8 +9,8 @@
     import type {
         DetalheProgramacao,
         EntidadeProgramacao,
-        HorarioModelo,
-        HorarioModeloEvento,
+        HorarioModalidade,
+        HorarioModalidadeEvento,
         RegistroProgramacao,
     } from './types';
 
@@ -38,10 +38,10 @@
     // Recarrega a lista embutida depois de criar, editar ou excluir um registro.
     let versaoListas = $state(0);
 
-    const PREFIXO: Record<string, string> = { agenda: 'Agenda_', modelo: 'Modelo_de_horário_' };
+    const PREFIXO: Record<string, string> = { agenda: 'Agenda_', modalidade: 'Modalidade_de_horário_' };
     const ROTULO: Record<EntidadeProgramacao, string> = {
         agenda: 'Agenda',
-        modelo: 'Modelo de horário',
+        modalidade: 'Modalidade de horário',
         programacao: 'Programação',
     };
 
@@ -55,30 +55,30 @@
     // Título do bloco de cadastrados que fica no fim de cada etapa.
     const LISTA: Record<EntidadeProgramacao, string> = {
         agenda: 'Agendas cadastradas',
-        modelo: 'Modelos de horário cadastrados',
+        modalidade: 'Modalidades de horário cadastrados',
         programacao: 'Programações cadastradas',
     };
 
-    // Agenda e modelo de horário não têm campo Nome: o código gerado é o rótulo
+    // Agenda e modalidade de horário não têm campo Nome: o código gerado é o rótulo
     // do registro e o servidor o grava em `name`.
     let codigo = $state('');
     let descricao = $state('');
     // Curso do Moodle da agenda, escolhido no dropdown da etapa.
     let cursoid = $state(0);
     let cursos = $state<{ id: number; fullname: string; shortname: string }[]>([]);
-    let eventos = $state<HorarioModeloEvento[]>([]);
+    let eventos = $state<HorarioModalidadeEvento[]>([]);
     let carregando = $state(false);
     let erro = $state('');
     let salvando = $state(false);
     let confirmar = $state(false);
 
     let editando = $derived(Number((registro as { id?: number } | null)?.id ?? 0) > 0);
-    let ehModelo = $derived(entidade === 'modelo');
-    // A agenda e o modelo de horário são identificados pelo próprio código.
+    let ehModalidade = $derived(entidade === 'modalidade');
+    // A agenda e a modalidade de horário são identificados pelo próprio código.
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
     let geracaoCodigo = 0;
 
-    /** Busca o próximo código do tipo, agenda ou modelo, sempre gerado no servidor. */
+    /** Busca o próximo código do tipo, agenda ou modalidade, sempre gerado no servidor. */
     async function atualizarCodigo(): Promise<void> {
         const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(
@@ -120,8 +120,8 @@
                 if (entidade === 'agenda') {
                     cursoid = (atual as { courseid?: number }).courseid ?? 0;
                 }
-                if (entidade === 'modelo') {
-                    eventos = (atual as HorarioModelo).eventos.map((evento) => ({ ...evento }));
+                if (entidade === 'modalidade') {
+                    eventos = (atual as HorarioModalidade).eventos.map((evento) => ({ ...evento }));
                 }
                 return;
             }
@@ -130,7 +130,7 @@
         void preencher();
     });
 
-    /** Inclui uma linha de evento no modelo de horário. */
+    /** Inclui uma linha de evento na modalidade de horário. */
     function adicionarEvento(): void {
         eventos = [...eventos, { id: 0, name: '', starttime: '', endtime: '' }];
     }
@@ -152,7 +152,7 @@
             erro = 'Selecione o curso da agenda.';
             return;
         }
-        if (ehModelo) {
+        if (ehModalidade) {
             for (const item of eventos) {
                 if (item.name.trim() === '' || item.starttime === '' || item.endtime === '') {
                     erro = 'Informe o nome, o início e o término de cada evento.';
@@ -179,7 +179,7 @@
         if (entidade === 'agenda') {
             dados.courseid = cursoid;
         }
-        if (ehModelo) {
+        if (ehModalidade) {
             dados.eventos = eventos.map((item, indice) => ({
                 name: item.name.trim(),
                 starttime: item.starttime,
@@ -236,15 +236,15 @@
             <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
         {:else}
             <form class="gs-campos" onsubmit={pedirConfirmacao}>
-                {#if ehModelo}
-                    <div class="gs-eventos-modelo">
+                {#if ehModalidade}
+                    <div class="gs-eventos-modalidade">
                         <div class="gs-eventos-cabecalho">
-                            <span class="sys-label">Eventos do modelo</span>
+                            <span class="sys-label">Eventos da modalidade</span>
                             <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
                                 onclick={adicionarEvento}>Adicionar evento</button>
                         </div>
                         {#if eventos.length === 0}
-                            <p class="sys-vazio">Nenhum evento no modelo.</p>
+                            <p class="sys-vazio">Nenhum evento na modalidade.</p>
                         {:else}
                             <ul class="gs-eventos-lista">
                                 {#each eventos as evento, indice (indice)}
@@ -312,7 +312,7 @@
 </section>
 
 <style>
-    .gs-eventos-modelo {
+    .gs-eventos-modalidade {
         display: grid;
         gap: 0.5rem;
         border-top: 1px solid var(--color-base-300);

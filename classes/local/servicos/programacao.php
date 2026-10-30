@@ -21,7 +21,7 @@ defined('MOODLE_INTERNAL') || die();
 /**
  * Serviço da programação de agendas (AGENTS.md §16).
  *
- * O fluxo tem três etapas: agenda ("Agenda"), modelo de horário ("Modelo de
+ * O fluxo tem três etapas: agenda ("Agenda"), modalidade de horário ("Modalidade de
  * horário") e a programação em si. O código de cada cadastro é gerado aqui,
  * no servidor, com prefixo e quatro números crescentes; o cliente nunca escolhe
  * nem altera o código. Cada agenda tem uma única programação, criada junto com
@@ -34,34 +34,34 @@ defined('MOODLE_INTERNAL') || die();
 class programacao {
     /** Etapas do fluxo. */
     public const AGENDA = 'agenda';
-    public const MODELO = 'modelo';
+    public const MODALIDADE = 'modalidade';
     public const PROGRAMACAO = 'programacao';
 
     /** Tabelas do fluxo. */
     public const TABELA_AGENDA = 'local_gestaoacademica_agenda';
-    public const TABELA_MODELO = 'local_gestaoacademica_horario_modelo';
-    public const TABELA_MODELO_EVENTO = 'local_gestaoacademica_horario_modelo_evento';
+    public const TABELA_MODALIDADE = 'local_gestaoacademica_horario_modalidade';
+    public const TABELA_MODALIDADE_EVENTO = 'local_gestaoacademica_horario_modalidade_evento';
     public const TABELA_PROGRAMACAO = 'local_gestaoacademica_programacao';
     public const TABELA_DIA = 'local_gestaoacademica_programacao_dia';
     public const TABELA_EVENTO = 'local_gestaoacademica_programacao_evento';
 
     /** Prefixos dos códigos automáticos. */
     // A agenda é identificada pelo próprio texto do código, sem sigla (como o
-    // modelo de fluxo): o rótulo na tela é "Agenda_0001".
+    // modalidade de fluxo): o rótulo na tela é "Agenda_0001".
     public const PREFIXO_AGENDA = 'Agenda_';
-    public const PREFIXO_MODELO = 'Modelo_de_horário_';
+    public const PREFIXO_MODALIDADE = 'Modalidade_de_horário_';
 
     /** Tabela e prefixo de cada etapa; a programação não tem código (AGENTS.md §16). */
     private const MAPA = [
         self::AGENDA => [self::TABELA_AGENDA, self::PREFIXO_AGENDA],
-        self::MODELO => [self::TABELA_MODELO, self::PREFIXO_MODELO],
+        self::MODALIDADE => [self::TABELA_MODALIDADE, self::PREFIXO_MODALIDADE],
         self::PROGRAMACAO => [self::TABELA_PROGRAMACAO, null],
     ];
 
     /**
      * Próximo código da etapa, no formato PREFIXO + 4 números crescentes.
      *
-     * @param string $campo agenda ou modelo
+     * @param string $campo agenda ou modalidade
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
@@ -81,23 +81,23 @@ class programacao {
             $agendas[] = self::formatar($registro, self::AGENDA);
         }
 
-        $eventosPorModelo = self::eventos_por_modelo();
-        $modelos = [];
-        foreach ($DB->get_records(self::TABELA_MODELO, null, 'name ASC, id ASC') as $registro) {
-            $modelos[] = self::formatar($registro, self::MODELO, $eventosPorModelo[(int) $registro->id] ?? []);
+        $eventosPorModalidade = self::eventos_por_modalidade();
+        $modalidades = [];
+        foreach ($DB->get_records(self::TABELA_MODALIDADE, null, 'name ASC, id ASC') as $registro) {
+            $modalidades[] = self::formatar($registro, self::MODALIDADE, $eventosPorModalidade[(int) $registro->id] ?? []);
         }
 
         $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, name, code');
-        $modelosPorId = $DB->get_records(self::TABELA_MODELO, null, '', 'id, name, code');
+        $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, name, code');
         $totais = self::totais_por_programacao();
         $programacoes = [];
         foreach ($DB->get_records(self::TABELA_PROGRAMACAO, null, 'id DESC') as $registro) {
-            $programacoes[] = self::formatar_programacao($registro, $agendasPorId, $modelosPorId, $totais);
+            $programacoes[] = self::formatar_programacao($registro, $agendasPorId, $modalidadesPorId, $totais);
         }
 
         return [
             'agendas' => $agendas,
-            'modelos' => $modelos,
+            'modalidades' => $modalidades,
             'programacoes' => $programacoes,
         ];
     }
@@ -105,7 +105,7 @@ class programacao {
     /**
      * Detalha uma etapa do fluxo.
      *
-     * @param string $campo agenda, modelo ou programacao
+     * @param string $campo agenda, modalidade ou programacao
      * @param int $id
      * @return array
      */
@@ -119,16 +119,16 @@ class programacao {
         if ($campo === self::PROGRAMACAO) {
             $registro = $DB->get_record(self::TABELA_PROGRAMACAO, ['id' => $id], '*', MUST_EXIST);
             $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, name, code');
-            $modelosPorId = $DB->get_records(self::TABELA_MODELO, null, '', 'id, name, code');
-            $detalhe = self::formatar_programacao($registro, $agendasPorId, $modelosPorId, []);
+            $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, name, code');
+            $detalhe = self::formatar_programacao($registro, $agendasPorId, $modalidadesPorId, []);
             $detalhe['dias'] = self::dias_da_programacao($id);
             return $detalhe;
         }
 
         $tabela = self::tabela($campo);
         $registro = $DB->get_record($tabela, ['id' => $id], '*', MUST_EXIST);
-        $eventos = $campo === self::MODELO
-            ? self::eventos_do_modelo($id)
+        $eventos = $campo === self::MODALIDADE
+            ? self::eventos_da_modalidade($id)
             : [];
         return self::formatar($registro, $campo, $eventos);
     }
@@ -162,16 +162,16 @@ class programacao {
     }
 
     /**
-     * Salva um modelo de horário ("Modelo de horário" + 4 números) com os eventos escolhidos.
+     * Salva uma modalidade de horário ("Modalidade de horário" + 4 números) com os eventos escolhidos.
      *
      * @param array $dados
      * @param int $userid
      * @return int
      */
-    public static function salvar_modelo(array $dados, int $userid): int {
+    public static function salvar_modalidade(array $dados, int $userid): int {
         $eventos = self::normalizar_eventos($dados['eventos'] ?? []);
-        $id = self::salvar_registro(self::MODELO, $dados, $userid);
-        self::substituir_eventos_modelo($id, $eventos);
+        $id = self::salvar_registro(self::MODALIDADE, $dados, $userid);
+        self::substituir_eventos_modalidade($id, $eventos);
         return $id;
     }
 
@@ -186,7 +186,7 @@ class programacao {
         global $DB;
 
         $agendaid = (int) ($dados['agendaid'] ?? 0);
-        $modeloid = (int) ($dados['modeloid'] ?? 0);
+        $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
 
         if ($agendaid <= 0) {
             throw new \moodle_exception('erro_programacao_agenda_obrigatoria', 'local_gestaoacademica');
@@ -194,11 +194,11 @@ class programacao {
         if (!$DB->record_exists(self::TABELA_AGENDA, ['id' => $agendaid])) {
             throw new \moodle_exception('erro_programacao_agenda_invalida', 'local_gestaoacademica');
         }
-        if ($modeloid <= 0) {
-            throw new \moodle_exception('erro_programacao_modelo_obrigatorio', 'local_gestaoacademica');
+        if ($modalidadeid <= 0) {
+            throw new \moodle_exception('erro_programacao_modalidade_obrigatorio', 'local_gestaoacademica');
         }
-        if (!$DB->record_exists(self::TABELA_MODELO, ['id' => $modeloid])) {
-            throw new \moodle_exception('erro_programacao_modelo_invalido', 'local_gestaoacademica');
+        if (!$DB->record_exists(self::TABELA_MODALIDADE, ['id' => $modalidadeid])) {
+            throw new \moodle_exception('erro_programacao_modalidade_invalido', 'local_gestaoacademica');
         }
 
         $dias = self::normalizar_dias($dados['dias'] ?? []);
@@ -216,7 +216,7 @@ class programacao {
             $registro = (object) [
                 'id' => $id,
                 'agendaid' => $agendaid,
-                'modeloid' => $modeloid,
+                'modalidadeid' => $modalidadeid,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ];
@@ -273,7 +273,7 @@ class programacao {
         try {
             return (int) $DB->insert_record(self::TABELA_PROGRAMACAO, (object) [
                 'agendaid' => $agendaid,
-                'modeloid' => 0,
+                'modalidadeid' => 0,
                 'timecreated' => $agora,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
@@ -311,7 +311,7 @@ class programacao {
     /**
      * Exclui uma etapa do fluxo, com as cascatas que ela exige.
      *
-     * @param string $campo agenda, modelo ou programacao
+     * @param string $campo agenda, modalidade ou programacao
      * @param int $id
      * @param int $userid
      */
@@ -323,9 +323,9 @@ class programacao {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
 
-        if ($campo === self::MODELO
-            && $DB->record_exists(self::TABELA_PROGRAMACAO, ['modeloid' => $id])) {
-            throw new \moodle_exception('erro_modelo_horario_em_uso', 'local_gestaoacademica');
+        if ($campo === self::MODALIDADE
+            && $DB->record_exists(self::TABELA_PROGRAMACAO, ['modalidadeid' => $id])) {
+            throw new \moodle_exception('erro_modalidade_horario_em_uso', 'local_gestaoacademica');
         }
 
         $transacao = $DB->start_delegated_transaction();
@@ -338,8 +338,8 @@ class programacao {
                     self::remover_dias((int) $programacao->id);
                     $DB->delete_records(self::TABELA_PROGRAMACAO, ['id' => $programacao->id]);
                 }
-            } else if ($campo === self::MODELO) {
-                $DB->delete_records(self::TABELA_MODELO_EVENTO, ['modeloid' => $id]);
+            } else if ($campo === self::MODALIDADE) {
+                $DB->delete_records(self::TABELA_MODALIDADE_EVENTO, ['modalidadeid' => $id]);
             } else {
                 self::remover_dias($id);
             }
@@ -389,12 +389,12 @@ class programacao {
     }
 
     /**
-     * Salva os campos comuns de agenda e modelo, gerando o código no servidor.
+     * Salva os campos comuns de agenda e modalidade, gerando o código no servidor.
      *
      * A gravação é a mesma de `comum::salvar_cadastro()`; o código duplicado
      * (duas requisições simultâneas) vira mensagem de erro própria.
      *
-     * @param string $campo agenda|modelo
+     * @param string $campo agenda|modalidade
      * @param array $dados
      * @param int $userid
      * @return int
@@ -402,7 +402,7 @@ class programacao {
     private static function salvar_registro(string $campo, array $dados, int $userid): int {
         try {
             return comum::salvar_cadastro(self::tabela($campo), $dados, $userid, self::prefixo($campo), [
-                // Agenda e modelo de horário são identificados pelo código: a tela
+                // Agenda e modalidade de horário são identificados pelo código: a tela
                 // não tem campo Nome. Só a agenda guarda o curso escolhido.
                 'nome_do_codigo' => true,
                 'extras' => $campo === self::AGENDA
@@ -416,22 +416,22 @@ class programacao {
     }
 
     /**
-     * Substitui os eventos de um modelo de horário.
+     * Substitui os eventos de uma modalidade de horário.
      *
-     * @param int $modeloid
+     * @param int $modalidadeid
      * @param array $eventos
      */
-    private static function substituir_eventos_modelo(int $modeloid, array $eventos): void {
+    private static function substituir_eventos_modalidade(int $modalidadeid, array $eventos): void {
         global $DB;
 
         $transacao = $DB->start_delegated_transaction();
         try {
-            $DB->delete_records(self::TABELA_MODELO_EVENTO, ['modeloid' => $modeloid]);
+            $DB->delete_records(self::TABELA_MODALIDADE_EVENTO, ['modalidadeid' => $modalidadeid]);
             $agora = time();
             $ordem = 0;
             foreach ($eventos as $evento) {
-                $DB->insert_record(self::TABELA_MODELO_EVENTO, (object) [
-                    'modeloid' => $modeloid,
+                $DB->insert_record(self::TABELA_MODALIDADE_EVENTO, (object) [
+                    'modalidadeid' => $modalidadeid,
                     'name' => $evento->name,
                     'starttime' => $evento->starttime,
                     'endtime' => $evento->endtime,
@@ -448,7 +448,7 @@ class programacao {
     }
 
     /**
-     * Normaliza e valida os eventos de um modelo de horário.
+     * Normaliza e valida os eventos de uma modalidade de horário.
      *
      * @param mixed $eventos
      * @return array
@@ -625,53 +625,53 @@ class programacao {
     }
 
     /**
-     * Eventos de todos os modelos, agrupados por modelo.
+     * Eventos de todas as modalidades, agrupados por modalidade.
      *
      * @return array<int, array>
      */
-    private static function eventos_por_modelo(): array {
+    private static function eventos_por_modalidade(): array {
         global $DB;
 
         $saida = [];
         $registros = $DB->get_records(
-            self::TABELA_MODELO_EVENTO,
+            self::TABELA_MODALIDADE_EVENTO,
             null,
-            'modeloid ASC, sortorder ASC, starttime ASC, id ASC'
+            'modalidadeid ASC, sortorder ASC, starttime ASC, id ASC'
         );
         foreach ($registros as $registro) {
-            $saida[(int) $registro->modeloid][] = self::formatar_evento_modelo($registro);
+            $saida[(int) $registro->modalidadeid][] = self::formatar_evento_modalidade($registro);
         }
         return $saida;
     }
 
     /**
-     * Eventos de um modelo de horário.
+     * Eventos de uma modalidade de horário.
      *
-     * @param int $modeloid
+     * @param int $modalidadeid
      * @return array
      */
-    private static function eventos_do_modelo(int $modeloid): array {
+    private static function eventos_da_modalidade(int $modalidadeid): array {
         global $DB;
 
         $saida = [];
         $registros = $DB->get_records(
-            self::TABELA_MODELO_EVENTO,
-            ['modeloid' => $modeloid],
+            self::TABELA_MODALIDADE_EVENTO,
+            ['modalidadeid' => $modalidadeid],
             'sortorder ASC, starttime ASC, id ASC'
         );
         foreach ($registros as $registro) {
-            $saida[] = self::formatar_evento_modelo($registro);
+            $saida[] = self::formatar_evento_modalidade($registro);
         }
         return $saida;
     }
 
     /**
-     * Formata um evento de modelo de horário.
+     * Formata um evento de modalidade de horário.
      *
      * @param \stdClass $registro
      * @return array
      */
-    private static function formatar_evento_modelo(\stdClass $registro): array {
+    private static function formatar_evento_modalidade(\stdClass $registro): array {
         return [
             'id' => (int) $registro->id,
             'name' => (string) $registro->name,
@@ -765,11 +765,11 @@ class programacao {
     }
 
     /**
-     * Formata uma agenda ou um modelo de horário.
+     * Formata uma agenda ou uma modalidade de horário.
      *
      * @param \stdClass $registro
      * @param string $campo
-     * @param array $eventos eventos do modelo
+     * @param array $eventos eventos da modalidade
      * @return array
      */
     private static function formatar(\stdClass $registro, string $campo, array $eventos = []): array {
@@ -783,7 +783,7 @@ class programacao {
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
-        if ($campo === self::MODELO) {
+        if ($campo === self::MODALIDADE) {
             $saida['eventos'] = $eventos;
         }
         if ($campo === self::AGENDA) {
@@ -798,22 +798,22 @@ class programacao {
     }
 
     /**
-     * Formata a programação, com os nomes da agenda e do modelo resolvidos.
+     * Formata a programação, com os nomes da agenda e da modalidade resolvidos.
      *
      * @param \stdClass $registro
      * @param array $agendasPorId
-     * @param array $modelosPorId
+     * @param array $modalidadesPorId
      * @param array $totais
      * @return array
      */
     private static function formatar_programacao(
         \stdClass $registro,
         array $agendasPorId,
-        array $modelosPorId,
+        array $modalidadesPorId,
         array $totais
     ): array {
         $agenda = $agendasPorId[(int) $registro->agendaid] ?? null;
-        $modelo = $modelosPorId[(int) $registro->modeloid] ?? null;
+        $modalidade = $modalidadesPorId[(int) $registro->modalidadeid] ?? null;
         $agendanome = $agenda ? (string) $agenda->name : '';
         return [
             'id' => (int) $registro->id,
@@ -822,9 +822,9 @@ class programacao {
             'agendaid' => (int) $registro->agendaid,
             'agendanome' => $agendanome,
             'agendacode' => $agenda ? (string) $agenda->code : '',
-            'modeloid' => (int) $registro->modeloid,
-            'modelonome' => $modelo ? (string) $modelo->name : '',
-            'modelocode' => $modelo ? (string) $modelo->code : '',
+            'modalidadeid' => (int) $registro->modalidadeid,
+            'modalidadenome' => $modalidade ? (string) $modalidade->name : '',
+            'modalidadecode' => $modalidade ? (string) $modalidade->code : '',
             'totaldias' => (int) ($totais[(int) $registro->id] ?? 0),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,

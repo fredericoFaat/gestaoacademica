@@ -79,13 +79,13 @@
         <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_enquete_modelo" COMMENT="Modelos de enquete com perguntas em JSON">
+    <TABLE NAME="local_gestaoacademica_enquete_modalidade" COMMENT="Modalidades de enquete com perguntas em JSON">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
-        <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo do modelo: define a fila de tarefas da enquete"/>
+        <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo da modalidade: define a fila de tarefas da enquete"/>
         <FIELD NAME="perguntas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perguntas com tipo, enunciado e alternativas"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -98,10 +98,10 @@
         <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_publicacao_modelo" COMMENT="Modelos de publicação com template e slots tipados em JSON">
+    <TABLE NAME="local_gestaoacademica_publicacao_modalidade" COMMENT="Modalidades de publicação com template e slots tipados em JSON">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modelo de fluxo (fluxo_tipo) que define a fila"/>
+        <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de fluxo (fluxo_tipo) que define a fila"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
@@ -123,7 +123,7 @@
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="publicacaoid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Id da publicação em local_gestaoacademica_enquete"/>
-        <FIELD NAME="modeloid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="modalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="texto" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Texto já renderizado, com os nomes resolvidos"/>
         <FIELD NAME="valores" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: valores normalizados por token"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -135,7 +135,7 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="publicacaoid" UNIQUE="true" FIELDS="publicacaoid"/>
-        <INDEX NAME="modeloid" UNIQUE="false" FIELDS="modeloid"/>
+        <INDEX NAME="modalidadeid" UNIQUE="false" FIELDS="modalidadeid"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_enquete" COMMENT="Enquetes encaminhadas a grupos">
@@ -144,7 +144,7 @@
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="modeloid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="modalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="groupids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids dos grupos (legado; a enquete usa subturmas)"/>
         <FIELD NAME="subturmaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids das subturmas escolhidas (snapshot)"/>
         <FIELD NAME="userids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: destinatários da enquete, já com as remoções e adições manuais"/>
@@ -153,10 +153,10 @@
         <FIELD NAME="anonima" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="modalidade" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="enquete" SEQUENCE="false" COMMENT="enquete, informe ou publicacao"/>
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição do informe"/>
-        <FIELD NAME="informemodeloid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modelo de check-list do informe; 0 = informe sem check-list"/>
-        <FIELD NAME="checklist" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: snapshot dos itens do modelo, com o cumprido de cada um"/>
-        <FIELD NAME="informemodelotextoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modelo de informe (áreas de texto) escolhido; 0 = informe sem áreas"/>
-        <FIELD NAME="campos" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: snapshot das áreas de texto do modelo com o valor de cada uma"/>
+        <FIELD NAME="informemodalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de check-list do informe; 0 = informe sem check-list"/>
+        <FIELD NAME="checklist" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: snapshot dos itens da modalidade, com o cumprido de cada um"/>
+        <FIELD NAME="informemodalidadetextoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de informe (áreas de texto) escolhido; 0 = informe sem áreas"/>
+        <FIELD NAME="campos" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: snapshot das áreas de texto da modalidade com o valor de cada uma"/>
         <FIELD NAME="arquivadaem" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quando o arquivista finalizou o arquivamento; 0 = pendente"/>
         <FIELD NAME="arquivadapor" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Arquivista que finalizou o arquivamento"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -170,7 +170,7 @@
         <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_informe_modelo" COMMENT="Modelo de check-list do informe: itens reaproveitáveis copiados para cada informe">
+    <TABLE NAME="local_gestaoacademica_informe_modalidade" COMMENT="Modalidade de check-list do informe: itens reaproveitáveis copiados para cada informe">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
@@ -188,14 +188,14 @@
         <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_informe_modelo_texto" COMMENT="Modelo de informe: tipo de fluxo e áreas de texto reaproveitáveis no formulário do informe">
+    <TABLE NAME="local_gestaoacademica_informe_modalidade_texto" COMMENT="Modalidade de informe: tipo de fluxo e áreas de texto reaproveitáveis no formulário do informe">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição do modelo (textarea no cadastro)"/>
+        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição da modalidade (textarea no cadastro)"/>
         <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="areas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: lista ordenada dos campos do informe {ordem, nome, tipo} — tipo texto (textarea) ou input"/>
-        <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo do modelo: define a fila de tarefas do informe"/>
+        <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo da modalidade: define a fila de tarefas do informe"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -881,7 +881,7 @@
         <INDEX NAME="courseid" UNIQUE="false" FIELDS="courseid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_horario_modelo" COMMENT="Modelo de horário da programação">
+    <TABLE NAME="local_gestaoacademica_horario_modalidade" COMMENT="Modalidade de horário da programação">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
@@ -898,10 +898,10 @@
         <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_horario_modelo_evento" COMMENT="Eventos que compõem um modelo de horário">
+    <TABLE NAME="local_gestaoacademica_horario_modalidade_evento" COMMENT="Eventos que compõem uma modalidade de horário">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="modeloid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modelo de horário do evento"/>
+        <FIELD NAME="modalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de horário do evento"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="starttime" TYPE="char" LENGTH="5" NOTNULL="true" SEQUENCE="false" COMMENT="Horário de início no formato HH:MM"/>
         <FIELD NAME="endtime" TYPE="char" LENGTH="5" NOTNULL="true" SEQUENCE="false" COMMENT="Horário de término no formato HH:MM"/>
@@ -913,14 +913,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="modeloid" UNIQUE="false" FIELDS="modeloid"/>
+        <INDEX NAME="modalidadeid" UNIQUE="false" FIELDS="modalidadeid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_programacao" COMMENT="Programação de uma agenda com base em um modelo de horário">
+    <TABLE NAME="local_gestaoacademica_programacao" COMMENT="Programação de uma agenda com base em uma modalidade de horário">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="agendaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Agenda da programação"/>
-        <FIELD NAME="modeloid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modelo de horário da programação"/>
+        <FIELD NAME="modalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de horário da programação"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -930,7 +930,7 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="agendaid" UNIQUE="true" FIELDS="agendaid"/>
-        <INDEX NAME="modeloid" UNIQUE="false" FIELDS="modeloid"/>
+        <INDEX NAME="modalidadeid" UNIQUE="false" FIELDS="modalidadeid"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_programacao_dia" COMMENT="Dias selecionados em uma programação">

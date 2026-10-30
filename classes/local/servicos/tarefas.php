@@ -32,7 +32,7 @@ namespace local_gestaoacademica\local\servicos;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class tarefas {
-    /** Tabela das tarefas do tipo (modelo do fluxo). */
+    /** Tabela das tarefas do tipo (modalidade do fluxo). */
     public const TABELA_TAREFA = 'local_gestaoacademica_enquete_tarefa';
     /** Tabela das etapas da enquete (snapshot do fluxo). */
     public const TABELA_ETAPA = 'local_gestaoacademica_enquete_etapa';
@@ -50,7 +50,7 @@ class tarefas {
     /** Limite de tarefas por tipo, só para barrar payload absurdo. */
     private const MAX_TAREFAS = 50;
 
-    /** Tamanho máximo do texto de um item de check-list, como no modelo (§11). */
+    /** Tamanho máximo do texto de um item de check-list, como na modalidade (§11). */
     public const MAX_ITEM_CHECKLIST = 500;
 
     /**
@@ -454,7 +454,7 @@ class tarefas {
      * Check-list gravada no registro (snapshot), na ordem dos itens.
      *
      * O snapshot vive na coluna `checklist` da enquete e serve às modalidades que
-     * usam check-list (informe e publicação): os itens são copiados do modelo no
+     * usam check-list (informe e publicação): os itens são copiados da modalidade no
      * encaminhamento e o texto nunca é reescrito por quem marca (§11).
      *
      * @param int $enqueteid
@@ -488,7 +488,7 @@ class tarefas {
     /**
      * Normaliza os itens de uma check-list recebida pronta, no formato do snapshot.
      *
-     * Vale para os itens vindos do modelo (sem `cumprido`) e para o snapshot já
+     * Vale para os itens vindos da modalidade (sem `cumprido`) e para o snapshot já
      * pronto da importação de CSV (com o `cumprido` de cada item), sempre
      * renumerando a ordem e descartando texto vazio.
      *

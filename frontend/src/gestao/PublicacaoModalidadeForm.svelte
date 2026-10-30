@@ -6,7 +6,7 @@
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaModelosPublicacao from './ListaModelosPublicacao.svelte';
+    import ListaModalidadesPublicacao from './ListaModalidadesPublicacao.svelte';
     import type { DadosDetalhe } from './types';
 
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
@@ -31,16 +31,16 @@
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
-        /** Modelo em edição carregado pela lista; nulo cria um novo. */
+        /** Modalidade em edição carregado pela lista; nulo cria um novo. */
         registro?: DetalhePublicacao | null;
         aoCancelar?: () => void;
-        /** Erro, edição e detalhe da lista embutida de modelos cadastrados (§13). */
+        /** Erro, edição e detalhe da lista embutida de modalidades cadastradas (§13). */
         aoErro: (mensagem: string) => void;
         aoEditar: (id: number) => void;
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
-    // Recarrega a lista embutida depois de criar, editar ou excluir um modelo.
+    // Recarrega a lista embutida depois de criar, editar ou excluir uma modalidade.
     let versaoListas = $state(0);
 
     /** Excluir/criar recarrega a lista embutida e avisa pelo toast do app. */
@@ -66,13 +66,13 @@
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
 
-    /** Carrega os modelos de fluxo e, na criação, o próximo código do modelo. */
+    /** Carrega as modalidades de fluxo e, na criação, o próximo código da modalidade. */
     onMount(async () => {
         const [t, c] = await Promise.all([
             operationApi<{ tipos: TipoPublicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_listar'),
             registro
                 ? Promise.resolve(null)
-                : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'publicacao_proximo_codigo', { campo: 'modelo' }),
+                : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'publicacao_proximo_codigo', { campo: 'modalidade' }),
         ]);
         carregando = false;
         if (!t.ok) {
@@ -126,7 +126,7 @@
         evento.preventDefault();
         erro = '';
         if (!tipoid) {
-            erro = 'Selecione o modelo de fluxo: é a fila de tarefas que recebe as publicações do modelo.';
+            erro = 'Selecione a modalidade de fluxo: é a fila de tarefas que recebe as publicações da modalidade.';
             return;
         }
         if (!template.trim()) {
@@ -144,13 +144,13 @@
         confirmar = true;
     }
 
-    /** Grava o modelo com o template e os tipos dos slots. */
+    /** Grava a modalidade com o template e os tipos dos slots. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
-            entidade: 'modelo',
+            entidade: 'modalidade',
             id: registro?.id,
             description: descricao,
             tipoid,
@@ -162,7 +162,7 @@
             erro = r.error;
             return;
         }
-        sucessoLista('Modelo de publicação salvo.');
+        sucessoLista('Modalidade de publicação salva.');
         // Na criação o componente continua montado: limpa o formulário e busca o
         // próximo código para não tentar gravar o mesmo título de novo.
         if (!registro) {
@@ -171,7 +171,7 @@
             template = '';
             slots = [];
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-                'publicacao_proximo_codigo', { campo: 'modelo' });
+                'publicacao_proximo_codigo', { campo: 'modalidade' });
             if (minha === geracao && c.ok) {
                 codigo = c.codigo;
             }
@@ -180,7 +180,7 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modelo de publicação' : 'Novo: Modelo de publicação'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de publicação' : 'Nova: Modalidade de publicação'}</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -190,21 +190,21 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-pm-tipo">Modelo de fluxo</label>
+            <label class="sys-label" for="gs-pm-tipo">Modalidade de fluxo</label>
             <select id="gs-pm-tipo" class="sys-select" required bind:value={tipoid}>
-                <option value={0}>Selecione o modelo de fluxo…</option>
+                <option value={0}>Selecione a modalidade de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
                 {/each}
             </select>
             <p class="sys-muted">
-                O modelo de fluxo define a fila de tarefas da publicação e é cadastrado em
-                <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>.
+                A modalidade de fluxo define a fila de tarefas da publicação e é cadastrado em
+                <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>.
             </p>
             {#if tipos.length === 0}
                 <p class="sys-muted">
-                    Nenhum modelo de fluxo cadastrado. Cadastre-o em
-                    <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>: é ele que define as
+                    Nenhuma modalidade de fluxo cadastrada. Cadastre-o em
+                    <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>: é ela que define as
                     tarefas do fluxo.
                 </p>
             {/if}
@@ -213,7 +213,7 @@
 
             {#if tipoSelecionado}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                    rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`}
+                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`}
                     nota="A publicação entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas. Depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
             {/if}
             <label class="sys-label" for="gs-pm-template">Template</label>
@@ -270,8 +270,8 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar modelo de publicação"
-    mensagem={`Salvar o modelo ${codigo} com ${slots.length} slot(s)? A ação será registrada no histórico de auditoria.`}
+    titulo="Salvar modalidade de publicação"
+    mensagem={`Salvar a modalidade ${codigo} com ${slots.length} slot(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
@@ -282,12 +282,12 @@
     {/snippet}
 </DialogoConfirmacao>
 
-<!-- Modelos cadastrados: a tabela da antiga seção Cadastrados, no fim da etapa,
+<!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da etapa,
      com Exportar CSV, Detalhes, Editar e Excluir. -->
-<section class="gs-cadastrados-embutidos" aria-label="Modelos de publicação cadastrados">
+<section class="gs-cadastrados-embutidos" aria-label="Modalidades de publicação cadastrados">
     <hr class="gs-divisor" />
-    <h4 class="gs-passo-subtitulo">Modelos de publicação cadastrados</h4>
-    <ListaModelosPublicacao {config} versao={versaoListas}
+    <h4 class="gs-passo-subtitulo">Modalidades de publicação cadastrados</h4>
+    <ListaModalidadesPublicacao {config} versao={versaoListas}
         {aoEditar} {aoErro} aoSucesso={sucessoLista} {aoDetalhar} />
 </section>
 

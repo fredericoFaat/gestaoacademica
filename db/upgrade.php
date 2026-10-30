@@ -309,10 +309,10 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     if ($oldversion < 2026102603) {
         // Curso acadêmico: o vínculo deixa de ser lista JSON no curso e no projeto
         // e passa a ser um registro próprio — um curso, um projeto pedagógico, um
-        // currículo, um perfil de egresso, turmas e especialidades. O modelo antigo
+        // currículo, um perfil de egresso, turmas e especialidades. A modalidade antigo
         // aceitava vários projetos/turmas/especialidades por curso e vários
         // currículos/perfis por projeto, sem correspondência com o novo vínculo:
-        // os projetos cadastrados no modelo antigo e as listas JSON são removidos.
+        // os projetos cadastrados na modalidade antigo e as listas JSON são removidos.
         $tabelaVinculoCurso = new \xmldb_table('local_gestaoacademica_curso_vinculo');
         $tabelaVinculoCurso->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
         $tabelaVinculoCurso->add_field('cursoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
@@ -333,7 +333,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         }
 
         // O projeto pedagógico agora é criado sem vínculos, na etapa Projeto do
-        // fluxo de cursos; os registros do modelo antigo (com currículos e perfis
+        // fluxo de cursos; os registros da modalidade antigo (com currículos e perfis
         // em JSON) não têm equivalente e saem junto com as colunas.
         $DB->delete_records('local_gestaoacademica_projeto_pedagogico');
 
@@ -358,15 +358,15 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026102607) {
         // Gestão de serviços: atalho "Nova programação" com tipo de agenda
-        // (TAGD), agenda (AGDA), modelo de horário (MHRO) e seus eventos, a
+        // (TAGD), agenda (AGDA), modalidade de horário (MHRO) e seus eventos, a
         // programação com os dias escolhidos e os eventos de cada dia (com as
         // unidades curriculares em JSON). Só cria as tabelas novas; o
         // install.xml continua sendo a fonte do schema.
         foreach ([
             'local_gestaoacademica_agenda_tipo',
             'local_gestaoacademica_agenda',
-            'local_gestaoacademica_horario_modelo',
-            'local_gestaoacademica_horario_modelo_evento',
+            'local_gestaoacademica_horario_modalidade',
+            'local_gestaoacademica_horario_modalidade_evento',
             'local_gestaoacademica_programacao',
             'local_gestaoacademica_programacao_dia',
             'local_gestaoacademica_programacao_evento',
@@ -399,10 +399,10 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102609) {
-        // Publicações: modelo próprio. O fluxo em si reusa as tabelas de enquete;
-        // a versão 2026102610 troca os campos do modelo por template e slots.
+        // Publicações: modalidade própria. O fluxo em si reusa as tabelas de enquete;
+        // a versão 2026102610 troca os campos da modalidade por template e slots.
         foreach ([
-            'local_gestaoacademica_publicacao_modelo',
+            'local_gestaoacademica_publicacao_modalidade',
         ] as $tabelaPublicacao) {
             $tabela = new \xmldb_table($tabelaPublicacao);
             if (!$dbman->table_exists($tabela)) {
@@ -414,18 +414,18 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102610) {
-        // Publicação por template: o modelo deixa de ter campos e passa a ter a
+        // Publicação por template: a modalidade deixa de ter campos e passa a ter a
         // frase com tokens {{...}} e os slots tipados em JSON.
-        $tabelaModelo = new \xmldb_table('local_gestaoacademica_publicacao_modelo');
+        $tabelaModalidade = new \xmldb_table('local_gestaoacademica_publicacao_modalidade');
         $campoCampos = new \xmldb_field('campos', XMLDB_TYPE_TEXT, null, null, null, null, null, 'description');
         $campoSlots = new \xmldb_field('slots');
-        if ($dbman->field_exists($tabelaModelo, $campoCampos)
-                && !$dbman->field_exists($tabelaModelo, $campoSlots)) {
-            $dbman->rename_field($tabelaModelo, $campoCampos, 'slots');
+        if ($dbman->field_exists($tabelaModalidade, $campoCampos)
+                && !$dbman->field_exists($tabelaModalidade, $campoSlots)) {
+            $dbman->rename_field($tabelaModalidade, $campoCampos, 'slots');
         }
         $campoTemplate = new \xmldb_field('template', XMLDB_TYPE_TEXT, null, null, null, null, null, 'description');
-        if (!$dbman->field_exists($tabelaModelo, $campoTemplate)) {
-            $dbman->add_field($tabelaModelo, $campoTemplate);
+        if (!$dbman->field_exists($tabelaModalidade, $campoTemplate)) {
+            $dbman->add_field($tabelaModalidade, $campoTemplate);
         }
 
         // O post guarda o texto já renderizado e o JSON dos valores. A tabela
@@ -484,7 +484,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     if ($oldversion < 2026102612) {
         // A agenda passa a ter uma única programação, criada junto com ela.
         // Antes de fechar o índice único, junta os dias/eventos das
-        // programações repetidas na programação que tiver modelo de horário
+        // programações repetidas na programação que tiver modalidade de horário
         // (ou na mais recente) e cria a programação das agendas sem nenhuma.
         $grupos = [];
         foreach ($DB->get_records('local_gestaoacademica_programacao', null, 'agendaid ASC, id DESC') as $registro) {
@@ -494,7 +494,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         foreach ($grupos as $agendaid => $programacoes) {
             $principal = null;
             foreach ($programacoes as $programacao) {
-                if ((int) $programacao->modeloid > 0) {
+                if ((int) $programacao->modalidadeid > 0) {
                     $principal = $programacao;
                     break;
                 }
@@ -532,7 +532,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
             if (!$DB->record_exists('local_gestaoacademica_programacao', ['agendaid' => $agenda->id])) {
                 $DB->insert_record('local_gestaoacademica_programacao', (object) [
                     'agendaid' => (int) $agenda->id,
-                    'modeloid' => 0,
+                    'modalidadeid' => 0,
                     'timecreated' => $agora,
                     'timemodified' => $agora,
                     'usermodified' => 0,
@@ -727,14 +727,14 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102668) {
-        // Modelos de publicação: o slot de texto livre deu lugar ao slot de ações
+        // Modalidades de publicação: o slot de texto livre deu lugar ao slot de ações
         // (`acoes`), uma lista pareada por índice com as ações cadastradas em
-        // "Novos setores, cargos e ações". Reescreve o token e o tipo dos modelos
+        // "Novos setores, cargos e ações". Reescreve o token e o tipo das modalidades
         // já gravados: sem isso o template antigo ficaria com {{texto}} e o slot
         // não existiria mais no formulário de publicação.
-        $modelos = $DB->get_records('local_gestaoacademica_publicacao_modelo', null, 'id ASC', 'id, template, slots');
-        foreach ($modelos as $modelo) {
-            $slots = json_decode((string) $modelo->slots, true);
+        $modalidades = $DB->get_records('local_gestaoacademica_publicacao_modalidade', null, 'id ASC', 'id, template, slots');
+        foreach ($modalidades as $modalidade) {
+            $slots = json_decode((string) $modalidade->slots, true);
             $slots = is_array($slots) ? $slots : [];
             $novosSlots = [];
             $mudou = false;
@@ -751,7 +751,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
                 }
                 $novosSlots[] = ['token' => $token, 'tipo' => $tipo];
             }
-            $template = (string) $modelo->template;
+            $template = (string) $modalidade->template;
             $templateNovo = preg_replace('/\{\{\s*texto\s*\}\}/u', '{{acoes}}', $template);
             if ($templateNovo !== $template) {
                 $template = $templateNovo;
@@ -760,8 +760,8 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
             if (!$mudou) {
                 continue;
             }
-            $DB->update_record('local_gestaoacademica_publicacao_modelo', (object) [
-                'id' => (int) $modelo->id,
+            $DB->update_record('local_gestaoacademica_publicacao_modalidade', (object) [
+                'id' => (int) $modalidade->id,
                 'template' => $template,
                 'slots' => json_encode($novosSlots, JSON_UNESCAPED_UNICODE),
                 'timemodified' => time(),
@@ -772,14 +772,14 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102671) {
-        // Modelo de check-list do informe: cadastro novo (nome, código MCLS e itens)
-        // e os campos do informe que guardam o modelo escolhido e o snapshot dos
-        // itens. Sem o snapshot, editar o modelo depois mudaria informes já
+        // Modalidade de check-list do informe: cadastro novo (nome, código MCLS e itens)
+        // e os campos do informe que guardam a modalidade escolhida e o snapshot dos
+        // itens. Sem o snapshot, editar a modalidade depois mudaria informes já
         // encaminhados. Só cria/adiciona o que falta; o install.xml continua sendo
         // a fonte do schema.
-        $tabelaModeloInforme = new \xmldb_table('local_gestaoacademica_informe_modelo');
-        if (!$dbman->table_exists($tabelaModeloInforme)) {
-            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_informe_modelo');
+        $tabelaModalidadeInforme = new \xmldb_table('local_gestaoacademica_informe_modalidade');
+        if (!$dbman->table_exists($tabelaModalidadeInforme)) {
+            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_informe_modalidade');
         }
 
         $tabelaEnquete = new \xmldb_table('local_gestaoacademica_enquete');
@@ -787,7 +787,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
             // (nome, tipo, precisão, unsigned, notnull, sequence, default): o valor
             // anulável dos campos do informe fica no `notnull`, nunca na posição de
             // `unsigned` (§21).
-            new \xmldb_field('informemodeloid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0'),
+            new \xmldb_field('informemodalidadeid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0'),
             new \xmldb_field('checklist', XMLDB_TYPE_TEXT, null, null, null, null, null),
         ] as $campo) {
             if (!$dbman->field_exists($tabelaEnquete, $campo)) {
@@ -902,12 +902,12 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         }
 
         // Slot de publicação: o token e o tipo `cargos` viram `ocupacoes`, como no
-        // passo do slot de ações. Sem reescrever o modelo, o template antigo ficaria
+        // passo do slot de ações. Sem reescrever a modalidade, o template antigo ficaria
         // com {{cargos}} e o slot não existiria mais no formulário de publicação; o
         // texto já renderizado dos posts publicados fica como está.
-        $modelosPublicacao = $DB->get_records('local_gestaoacademica_publicacao_modelo', null, 'id ASC', 'id, template, slots');
-        foreach ($modelosPublicacao as $modelo) {
-            $slots = json_decode((string) $modelo->slots, true);
+        $modalidadesPublicacao = $DB->get_records('local_gestaoacademica_publicacao_modalidade', null, 'id ASC', 'id, template, slots');
+        foreach ($modalidadesPublicacao as $modalidade) {
+            $slots = json_decode((string) $modalidade->slots, true);
             $slots = is_array($slots) ? $slots : [];
             $novosSlots = [];
             $mudou = false;
@@ -924,14 +924,14 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
                 }
                 $novosSlots[] = ['token' => $token, 'tipo' => $tipo];
             }
-            $template = (string) $modelo->template;
+            $template = (string) $modalidade->template;
             $templateNovo = preg_replace('/\{\{\s*cargos\s*\}\}/u', '{{ocupacoes}}', $template);
             if ($templateNovo !== $template) {
                 $mudou = true;
             }
             if ($mudou) {
-                $DB->update_record('local_gestaoacademica_publicacao_modelo', (object) [
-                    'id' => (int) $modelo->id,
+                $DB->update_record('local_gestaoacademica_publicacao_modalidade', (object) [
+                    'id' => (int) $modalidade->id,
                     'template' => $templateNovo,
                     'slots' => json_encode($novosSlots, JSON_UNESCAPED_UNICODE),
                 ]);
@@ -955,33 +955,33 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102798) {
-        // Modelo de informe: cadastro próprio (MINF) com as áreas de texto que o
-        // formulário do informe reproduz. `_informe_modelo` continua sendo o
-        // modelo de check-list (MCLS), outro cadastro, com outra finalidade.
-        $tabelaModeloTexto = new \xmldb_table('local_gestaoacademica_informe_modelo_texto');
-        if (!$dbman->table_exists($tabelaModeloTexto)) {
-            $tabelaModeloTexto->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
-            $tabelaModeloTexto->add_field('name', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null, 'id');
-            $tabelaModeloTexto->add_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null, 'name');
-            $tabelaModeloTexto->add_field('code', XMLDB_TYPE_CHAR, '32', null, XMLDB_NOTNULL, null, null, 'sigla');
-            $tabelaModeloTexto->add_field('areas', XMLDB_TYPE_TEXT, null, null, null, null, null, 'code');
-            $tabelaModeloTexto->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'areas');
-            $tabelaModeloTexto->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'timecreated');
-            $tabelaModeloTexto->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'timemodified');
-            $tabelaModeloTexto->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
-            $tabelaModeloTexto->add_index('code', XMLDB_INDEX_UNIQUE, ['code']);
-            $dbman->create_table($tabelaModeloTexto);
+        // Modalidade de informe: cadastro próprio (MINF) com as áreas de texto que o
+        // formulário do informe reproduz. `_informe_modalidade` continua sendo o
+        // modalidade de check-list (MCLS), outro cadastro, com outra finalidade.
+        $tabelaModalidadeTexto = new \xmldb_table('local_gestaoacademica_informe_modalidade_texto');
+        if (!$dbman->table_exists($tabelaModalidadeTexto)) {
+            $tabelaModalidadeTexto->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+            $tabelaModalidadeTexto->add_field('name', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null, 'id');
+            $tabelaModalidadeTexto->add_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null, 'name');
+            $tabelaModalidadeTexto->add_field('code', XMLDB_TYPE_CHAR, '32', null, XMLDB_NOTNULL, null, null, 'sigla');
+            $tabelaModalidadeTexto->add_field('areas', XMLDB_TYPE_TEXT, null, null, null, null, null, 'code');
+            $tabelaModalidadeTexto->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'areas');
+            $tabelaModalidadeTexto->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'timecreated');
+            $tabelaModalidadeTexto->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'timemodified');
+            $tabelaModalidadeTexto->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $tabelaModalidadeTexto->add_index('code', XMLDB_INDEX_UNIQUE, ['code']);
+            $dbman->create_table($tabelaModalidadeTexto);
         }
 
-        // O informe passa a guardar o modelo e o snapshot das áreas preenchidas.
-        // `informemodeloid` continua sendo o modelo de check-list.
+        // O informe passa a guardar a modalidade e o snapshot das áreas preenchidas.
+        // `informemodalidadeid` continua sendo a modalidade de check-list.
         $tabelaEnquete = new \xmldb_table('local_gestaoacademica_enquete');
-        $campoModeloTexto = new \xmldb_field('informemodelotextoid', XMLDB_TYPE_INTEGER, '10', null,
+        $campoModalidadeTexto = new \xmldb_field('informemodalidadetextoid', XMLDB_TYPE_INTEGER, '10', null,
             XMLDB_NOTNULL, null, '0', 'checklist');
-        if (!$dbman->field_exists($tabelaEnquete, $campoModeloTexto)) {
-            $dbman->add_field($tabelaEnquete, $campoModeloTexto);
+        if (!$dbman->field_exists($tabelaEnquete, $campoModalidadeTexto)) {
+            $dbman->add_field($tabelaEnquete, $campoModalidadeTexto);
         }
-        $campoCampos = new \xmldb_field('campos', XMLDB_TYPE_TEXT, null, null, null, null, null, 'informemodelotextoid');
+        $campoCampos = new \xmldb_field('campos', XMLDB_TYPE_TEXT, null, null, null, null, null, 'informemodalidadetextoid');
         if (!$dbman->field_exists($tabelaEnquete, $campoCampos)) {
             $dbman->add_field($tabelaEnquete, $campoCampos);
         }
@@ -1037,15 +1037,15 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102801) {
-        // O tipo de fluxo passa a ser do **modelo de informe** (MINF): o modelo é
+        // O tipo de fluxo passa a ser da **modalidade de informe** (MINF): a modalidade é
         // quem define a fila de tarefas do informe, e a etapa Informe (e o Acesso)
         // deixa de pedir o tipo. A coluna nasce anulável? Não: `xmldb_field` recebe
         // (nome, tipo, precisão, null, XMLDB_NOTNULL, null, default, previous).
-        $tabelaModeloTexto = new \xmldb_table('local_gestaoacademica_informe_modelo_texto');
-        $campoTipoModeloTexto = new \xmldb_field('tipoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL,
+        $tabelaModalidadeTexto = new \xmldb_table('local_gestaoacademica_informe_modalidade_texto');
+        $campoTipoModalidadeTexto = new \xmldb_field('tipoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL,
             null, '0', 'areas');
-        if (!$dbman->field_exists($tabelaModeloTexto, $campoTipoModeloTexto)) {
-            $dbman->add_field($tabelaModeloTexto, $campoTipoModeloTexto);
+        if (!$dbman->field_exists($tabelaModalidadeTexto, $campoTipoModalidadeTexto)) {
+            $dbman->add_field($tabelaModalidadeTexto, $campoTipoModalidadeTexto);
         }
 
         upgrade_plugin_savepoint(true, 2026102801, 'local', 'gestaoacademica');
@@ -1053,9 +1053,9 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026102802) {
         // A publicação passa a usar o **tipo de fluxo** (o mesmo tipo dos informes) e
-        // a etapa Tipo de publicação sai da UI: o modelo de publicação escolhe o tipo
+        // a etapa Tipo de publicação sai da UI: a modalidade de publicação escolhe o tipo
         // de fluxo e define a fila da publicação (§11). Os tipos de publicação
-        // existentes viram tipos de fluxo, para os modelos e publicações que apontam
+        // existentes viram tipos de fluxo, para as modalidades e publicações que apontam
         // para eles continuarem com o mesmo fluxo (o código TPBL é preservado: ele
         // está no hash das linhas da auditoria e nos CSVs já exportados).
         $DB->set_field_select('local_gestaoacademica_fluxo_tipo', 'modalidade', 'informe',
@@ -1067,17 +1067,17 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     if ($oldversion < 2026102803) {
         // A enquete e a lista de presença passam a usar o **tipo de fluxo** (TIFM) como
         // as demais modalidades, e a etapa Tipo sai das duas. O tipo de fluxo escolhido
-        // pelo **modelo de enquete** define a fila da enquete; o da lista de presença é
+        // pela **modalidade de enquete** define a fila da enquete; o da lista de presença é
         // escolhido no próprio formulário da lista.
         //
-        // 1. O modelo de enquete guarda o tipo de fluxo. A coluna nasce com default 0
-        //    (modelos antigos ficam sem fila até serem editados). `xmldb_field` recebe
+        // 1. A modalidade de enquete guarda o tipo de fluxo. A coluna nasce com default 0
+        //    (modalidades antigos ficam sem fila até serem editados). `xmldb_field` recebe
         //    (nome, tipo, precisão, null, XMLDB_NOTNULL, null, default, previous).
-        $tabelaModeloEnquete = new \xmldb_table('local_gestaoacademica_enquete_modelo');
-        $campoTipoModeloEnquete = new \xmldb_field('tipoid', XMLDB_TYPE_INTEGER, '10', null,
+        $tabelaModalidadeEnquete = new \xmldb_table('local_gestaoacademica_enquete_modalidade');
+        $campoTipoModalidadeEnquete = new \xmldb_field('tipoid', XMLDB_TYPE_INTEGER, '10', null,
             XMLDB_NOTNULL, null, '0', 'description');
-        if (!$dbman->field_exists($tabelaModeloEnquete, $campoTipoModeloEnquete)) {
-            $dbman->add_field($tabelaModeloEnquete, $campoTipoModeloEnquete);
+        if (!$dbman->field_exists($tabelaModalidadeEnquete, $campoTipoModalidadeEnquete)) {
+            $dbman->add_field($tabelaModalidadeEnquete, $campoTipoModalidadeEnquete);
         }
 
         // 2. O motivo de ausência passa a vir de uma legenda (LEGD): a coluna guarda de
@@ -1096,7 +1096,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         }
 
         // 3. Os tipos de enquete e de lista de presença existentes viram tipos de fluxo,
-        //    para os modelos e registros que apontam para eles continuarem com o mesmo
+        //    para as modalidades e registros que apontam para eles continuarem com o mesmo
         //    fluxo (o código TENQ/TLPR é preservado: ele está no hash das linhas da
         //    auditoria e nos CSVs já exportados).
         foreach (['enquete', 'lista_presenca'] as $modalidadeAntiga) {
@@ -1235,19 +1235,19 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102812) {
-        // O modelo de informe (MINF) troca a **sigla** pela **descrição** e os
+        // A modalidade de informe (MINF) troca a **sigla** pela **descrição** e os
         // campos do informe ganham tipo (textarea ou input). O `areas` continua
-        // um JSON, agora com `tipo` em cada item: os modelos antigos não precisam
+        // um JSON, agora com `tipo` em cada item: as modalidades antigos não precisam
         // de migração porque a leitura assume `texto` (textarea) quando falta.
-        $tabelaModeloTexto = new \xmldb_table('local_gestaoacademica_informe_modelo_texto');
+        $tabelaModalidadeTexto = new \xmldb_table('local_gestaoacademica_informe_modalidade_texto');
         $campoDescricao = new \xmldb_field('description', XMLDB_TYPE_TEXT, null, null,
             null, null, null, 'name');
-        if (!$dbman->field_exists($tabelaModeloTexto, $campoDescricao)) {
-            $dbman->add_field($tabelaModeloTexto, $campoDescricao);
+        if (!$dbman->field_exists($tabelaModalidadeTexto, $campoDescricao)) {
+            $dbman->add_field($tabelaModalidadeTexto, $campoDescricao);
         }
         $campoSigla = new \xmldb_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null);
-        if ($dbman->field_exists($tabelaModeloTexto, $campoSigla)) {
-            $dbman->drop_field($tabelaModeloTexto, $campoSigla);
+        if ($dbman->field_exists($tabelaModalidadeTexto, $campoSigla)) {
+            $dbman->drop_field($tabelaModalidadeTexto, $campoSigla);
         }
 
         upgrade_plugin_savepoint(true, 2026102812, 'local', 'gestaoacademica');
@@ -1388,10 +1388,10 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102901) {
-        // A programação perdeu a etapa Modelo de agenda: a agenda é identificada
-        // pelo próprio código ("Agenda" + 4 números) e não escolhe mais um modelo
+        // A programação perdeu a etapa Modalidade de agenda: a agenda é identificada
+        // pelo próprio código ("Agenda" + 4 números) e não escolhe mais uma modalidade
         // de agenda. A coluna `tipoid` sai da agenda (com o índice) e a tabela do
-        // modelo de agenda é apagada, como no tipo de competência e no tipo de
+        // modalidade de agenda é apagada, como no tipo de competência e no tipo de
         // legenda. O install.xml continua sendo a fonte do schema.
         $tabelaAgenda = new \xmldb_table('local_gestaoacademica_agenda');
         $indiceTipoAgenda = new \xmldb_index('tipoid', XMLDB_INDEX_NOTUNIQUE, ['tipoid']);
@@ -1402,9 +1402,9 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         if ($dbman->table_exists($tabelaAgenda) && $dbman->field_exists($tabelaAgenda, $campoTipoAgenda)) {
             $dbman->drop_field($tabelaAgenda, $campoTipoAgenda);
         }
-        $tabelaModeloAgenda = new \xmldb_table('local_gestaoacademica_agenda_tipo');
-        if ($dbman->table_exists($tabelaModeloAgenda)) {
-            $dbman->drop_table($tabelaModeloAgenda);
+        $tabelaModalidadeAgenda = new \xmldb_table('local_gestaoacademica_agenda_tipo');
+        if ($dbman->table_exists($tabelaModalidadeAgenda)) {
+            $dbman->drop_table($tabelaModalidadeAgenda);
         }
 
         upgrade_plugin_savepoint(true, 2026102901, 'local', 'gestaoacademica');
@@ -1476,6 +1476,79 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
             $dbman->add_field($tabela, $campo);
         }
         upgrade_plugin_savepoint(true, 2026102996, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026103002) {
+        // "modelo" virou "modalidade" em todo o plugin: renomeia as tabelas e as
+        // colunas que carregavam a palavra. O install.xml já usa os nomes novos —
+        // numa instalação nova este passo não encontra nada para renomear.
+        $tabelas = [
+            'enquete_modelo' => 'enquete_modalidade',
+            'informe_modelo' => 'informe_modalidade',
+            'informe_modelo_texto' => 'informe_modalidade_texto',
+            'horario_modelo' => 'horario_modalidade',
+            'horario_modelo_evento' => 'horario_modalidade_evento',
+            'publicacao_modelo' => 'publicacao_modalidade',
+        ];
+        foreach ($tabelas as $antiga => $nova) {
+            $tabela = new xmldb_table('local_gestaoacademica_' . $antiga);
+            if ($dbman->table_exists($tabela)) {
+                $dbman->rename_table($tabela, 'local_gestaoacademica_' . $nova);
+            }
+        }
+
+        // Colunas com a palavra no nome (e os índices que as acompanhavam).
+        $campos = [
+            'publicacao_post' => ['modeloid' => 'modalidadeid'],
+            'programacao' => ['modeloid' => 'modalidadeid'],
+            'horario_modalidade_evento' => ['modeloid' => 'modalidadeid'],
+            'enquete' => [
+                'modeloid' => 'modalidadeid',
+                'informemodeloid' => 'informemodalidadeid',
+                'informemodelotextoid' => 'informemodalidadetextoid',
+            ],
+        ];
+        foreach ($campos as $nometabela => $pares) {
+            $tabela = new xmldb_table('local_gestaoacademica_' . $nometabela);
+            if (!$dbman->table_exists($tabela)) {
+                continue;
+            }
+            foreach ($pares as $antigo => $novo) {
+                $campo = new xmldb_field($antigo, XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+                if (!$dbman->field_exists($tabela, $campo)) {
+                    continue;
+                }
+                // O índice homônimo precisa sair antes e voltar com o nome novo:
+                // o rename não renomeia a chave.
+                $indice = new xmldb_index($antigo, false, [$antigo]);
+                $tinhaindice = $dbman->index_exists($tabela, $indice);
+                if ($tinhaindice) {
+                    $dbman->drop_index($tabela, $indice);
+                }
+                $dbman->rename_field($tabela, $campo, $novo);
+                if ($tinhaindice) {
+                    $novoindice = new xmldb_index($novo, false, [$novo]);
+                    if (!$dbman->index_exists($tabela, $novoindice)) {
+                        $dbman->add_index($tabela, $novoindice);
+                    }
+                }
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026103002, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026103003) {
+        // A coluna da modalidade de enquete na _enquete não entrou no passo
+        // 2026103002 desta instalação (ele já havia rodado quando a coluna foi
+        // incluída na lista). O passo fica idempotente: numa instalação nova,
+        // 2026103002 já renomeou e este bloco não encontra o nome antigo.
+        $tabela = new xmldb_table('local_gestaoacademica_enquete');
+        $campo = new xmldb_field('modeloid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        if ($dbman->table_exists($tabela) && $dbman->field_exists($tabela, $campo)) {
+            $dbman->rename_field($tabela, $campo, 'modalidadeid');
+        }
+        upgrade_plugin_savepoint(true, 2026103003, 'local', 'gestaoacademica');
     }
 
     return true;

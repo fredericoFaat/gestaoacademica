@@ -3,7 +3,7 @@
      * Relatório de neuroaprendizagem (atalho do cartão de Relatório), no drawer
      * do assistente, aberto pelo canto esquerdo (§12).
      *
-     * Relatório de neuroaprendizagem no modelo deste plugin: as funções
+     * Relatório de neuroaprendizagem na modalidade deste plugin: as funções
      * cognitivas vêm do Classificador de itens avaliativos (a
      * relação questão → função) e o parecer usa a capability de escrita do
      * plugin (`manage`), gravado em `local_gestaoacademica_neuro_parecer` — não

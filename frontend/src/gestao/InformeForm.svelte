@@ -2,10 +2,10 @@
     /**
      * Etapa Informe do fluxo de informes (§11).
      *
-     * O **modelo de fluxo não é escolhido aqui**: ele vem do modelo de informe
-     * selecionado (`informemodelotextoid`), que carrega o tipo e as áreas de texto.
-     * A tela só mostra o fluxo do tipo do modelo, para conferência — o servidor
-     * deriva o tipo do modelo na gravação.
+     * A **modalidade de fluxo não é escolhida aqui**: ela vem da modalidade de informe
+     * selecionado (`informemodalidadetextoid`), que carrega o tipo e as áreas de texto.
+     * A tela só mostra o fluxo do tipo da modalidade, para conferência — o servidor
+     * deriva o tipo da modalidade na gravação.
      *
      * Os informes já encaminhados ficam no fim desta mesma etapa (a seção
      * Cadastrados não existe para ela), com exportação, edição e exclusão.
@@ -14,7 +14,7 @@
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import type { CampoInforme, InformeResumo, ModeloInforme, TarefaEnquete } from './types';
+    import type { CampoInforme, InformeResumo, ModalidadeInforme, TarefaEnquete } from './types';
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
@@ -46,13 +46,13 @@
     let versaoInformes = $state(0);
 
     let tipos = $state<TipoInforme[]>([]);
-    let modelos = $state<ModeloInforme[]>([]);
+    let modalidades = $state<ModalidadeInforme[]>([]);
     let codigo = $state('');
-    // Modelo de check-list opcional: 0 encaminha o informe sem check-list.
-    let informemodeloid = $state(0);
-    // Modelo de informe (áreas de texto): define o formulário do registro.
-    let informemodelotextoid = $state(0);
-    // Uma área por linha do modelo, com o valor digitado (snapshot na gravação).
+    // Modalidade de check-list opcional: 0 encaminha o informe sem check-list.
+    let informemodalidadeid = $state(0);
+    // Modalidade de informe (áreas de texto): define o formulário do registro.
+    let informemodalidadetextoid = $state(0);
+    // Uma área por linha da modalidade, com o valor digitado (snapshot na gravação).
     let campos = $state<CampoInforme[]>([]);
     // Anexo: o SeletorAnexo (§6) guarda o arquivo e devolve o rascunho para a gravação.
     let seletorAnexo: ReturnType<typeof SeletorAnexo> | undefined = $state();
@@ -63,26 +63,26 @@
     let erro = $state('');
     let confirmar = $state(false);
 
-    let modeloSelecionado = $derived(modelos.find((modelo) => modelo.id === informemodelotextoid) ?? null);
-    // O tipo do informe é o do modelo de informe escolhido: o modelo define o fluxo
+    let modalidadeSelecionado = $derived(modalidades.find((modalidade) => modalidade.id === informemodalidadetextoid) ?? null);
+    // O tipo do informe é o da modalidade de informe escolhida: a modalidade define o fluxo
     // (a etapa Informe não pede o tipo). No registro em edição o tipo já está copiado
     // e aparece como texto.
-    let tipoid = $derived(!registro ? (modeloSelecionado?.tipoid ?? 0) : registro.tipoid);
+    let tipoid = $derived(!registro ? (modalidadeSelecionado?.tipoid ?? 0) : registro.tipoid);
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
-    // A fila herdada vem junto do modelo de informe (tarefas + responsáveis); a
-    // lista de tipos é o reserva quando o modelo antigo não a trouxer.
-    let fluxoHerdado = $derived(modeloSelecionado?.tarefas ?? tipoSelecionado?.tarefas ?? []);
-    let nomeFluxo = $derived(modeloSelecionado?.tiponome || tipoSelecionado?.name || '');
+    // A fila herdada vem junto da modalidade de informe (tarefas + responsáveis); a
+    // lista de tipos é o reserva quando a modalidade antigo não a trouxer.
+    let fluxoHerdado = $derived(modalidadeSelecionado?.tarefas ?? tipoSelecionado?.tarefas ?? []);
+    let nomeFluxo = $derived(modalidadeSelecionado?.tiponome || tipoSelecionado?.name || '');
 
-    /** Carrega os tipos, os modelos de informe e, na criação, o próximo código Informe_. */
+    /** Carrega os tipos, as modalidades de informe e, na criação, o próximo código Informe_. */
     onMount(async () => {
         const [t, m, c] = await Promise.all([
-            // Todos os modelos de fluxo: o fluxo mostrado é o do tipo do modelo
+            // Todas as modalidades de fluxo: o fluxo mostrado é o do tipo da modalidade
             // escolhido, mesmo quando o tipo é antigo e não está marcado para a
             // modalidade informe. A lista aqui é só de consulta — a gravação
-            // continua derivando o tipo do modelo no servidor.
+            // continua derivando o tipo da modalidade no servidor.
             operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar'),
-            operationApi<{ modelos: ModeloInforme[] }>(config.apiUrl, config.sesskey, 'informe_modelo_texto_listar'),
+            operationApi<{ modalidades: ModalidadeInforme[] }>(config.apiUrl, config.sesskey, 'informe_modalidade_texto_listar'),
             registro
                 ? Promise.resolve(null)
                 : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' }),
@@ -96,13 +96,13 @@
         if (!m.ok) {
             erro = erro || m.error;
         } else {
-            modelos = m.modelos;
+            modalidades = m.modalidades;
         }
         if (registro) {
-            // Edição: o código, o tipo e o modelo vêm do registro; o backend os preserva.
+            // Edição: o código, o tipo e a modalidade vêm do registro; o backend os preserva.
             codigo = registro.code;
-            informemodeloid = registro.informemodeloid ?? 0;
-            informemodelotextoid = registro.informemodelotextoid ?? 0;
+            informemodalidadeid = registro.informemodalidadeid ?? 0;
+            informemodalidadetextoid = registro.informemodalidadetextoid ?? 0;
             campos = (registro.campos ?? []).map((campo) => ({ ...campo }));
         } else if (c?.ok) {
             codigo = c.codigo;
@@ -110,17 +110,17 @@
     });
 
     /**
-     * Troca de modelo: as áreas viram os campos do formulário. Os valores já
+     * Troca de modalidade: as áreas viram os campos do formulário. Os valores já
      * digitados são preservados quando a área tem o mesmo nome.
      */
-    function trocarModelo(id: number): void {
-        informemodelotextoid = id;
-        const modelo = modelos.find((item) => item.id === id);
+    function trocarModalidade(id: number): void {
+        informemodalidadetextoid = id;
+        const modalidade = modalidades.find((item) => item.id === id);
         const anteriores = new Map(campos.map((campo) => [campo.nome, campo.valor]));
-        campos = (modelo?.areas ?? []).map((area) => ({
+        campos = (modalidade?.areas ?? []).map((area) => ({
             ordem: area.ordem,
             nome: area.nome,
-            // O tipo vem do modelo e define o desenho do campo (input ou textarea).
+            // O tipo vem da modalidade e define o desenho do campo (input ou textarea).
             tipo: area.tipo ?? 'texto',
             valor: anteriores.get(area.nome) ?? '',
         }));
@@ -134,12 +134,12 @@
             erro = 'Preencha o título do informe.';
             return;
         }
-        if (!registro && !informemodelotextoid) {
-            erro = 'Selecione o modelo de informe.';
+        if (!registro && !informemodalidadetextoid) {
+            erro = 'Selecione a modalidade de informe.';
             return;
         }
         if (!registro && !tipoid) {
-            erro = 'O modelo de informe escolhido não tem modelo de fluxo. Edite-o na etapa Modelo de informe e escolha um modelo de fluxo.';
+            erro = 'A modalidade de informe escolhida não tem modalidade de fluxo. Edite-a na etapa Modalidade de informe e escolha uma modalidade de fluxo.';
             return;
         }
         confirmar = true;
@@ -156,8 +156,8 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'informe_salvar', {
             id: registro?.id ?? 0,
             code: codigo.trim(),
-            informemodeloid,
-            informemodelotextoid,
+            informemodalidadeid,
+            informemodalidadetextoid,
             campos: campos.map((campo) => ({ nome: campo.nome, valor: campo.valor })),
             draftitemid,
         });
@@ -185,7 +185,7 @@
 
     /** Deixa o formulário pronto para o próximo informe. */
     async function reiniciar(): Promise<void> {
-        informemodelotextoid = 0;
+        informemodalidadetextoid = 0;
         campos = [];
         seletorAnexo?.limpar();
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'informe' });
@@ -202,64 +202,64 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if !registro && modelos.length === 0}
+    {:else if !registro && modalidades.length === 0}
         <p class="sys-vazio">
-            Nenhum modelo de informe cadastrado. Cadastre um modelo na etapa
-            <strong>Modelo de informe</strong> — ele traz o <strong>modelo de fluxo</strong>
+            Nenhuma modalidade de informe cadastrada. Cadastre uma modalidade na etapa
+            <strong>Modalidade de informe</strong> — ela traz o <strong>modalidade de fluxo</strong>
             (quem analisa e arquiva) e os campos do formulário.
         </p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             {#if registro}
-                <span class="sys-label">Modelo de fluxo</span>
+                <span class="sys-label">Modalidade de fluxo</span>
                 <p>{registro.tipo || SEM_DATA}</p>
-                <span class="sys-label">Modelo de check-list</span>
-                <p>{registro.modelonome || 'Sem check-list'}</p>
-                <span class="sys-label">Modelo de informe</span>
-                <p>{registro.modelotextonome || 'Sem campos do informe'}</p>
+                <span class="sys-label">Modalidade de check-list</span>
+                <p>{registro.modalidadenome || 'Sem check-list'}</p>
+                <span class="sys-label">Modalidade de informe</span>
+                <p>{registro.modalidadetextonome || 'Sem campos do informe'}</p>
                 <p class="sys-muted">
-                    O tipo, o fluxo, a check-list e o modelo não mudam depois do encaminhamento: o informe já percorre
-                    a fila copiada do tipo e os campos copiados do modelo escolhido.
+                    O tipo, o fluxo, a check-list e a modalidade não mudam depois do encaminhamento: o informe já percorre
+                    a fila copiada do tipo e os campos copiados da modalidade escolhida.
                 </p>
             {:else}
-                <label class="sys-label" for="gs-if-modelo">Modelo de informe</label>
-                <select id="gs-if-modelo" class="sys-select" required
-                    value={informemodelotextoid}
-                    onchange={(evento) => trocarModelo(Number((evento.currentTarget as HTMLSelectElement).value))}>
-                    <option value={0}>Selecione o modelo…</option>
-                    {#each modelos as modelo (modelo.id)}
-                        <option value={modelo.id}>
-                            {modelo.name}{modelo.tiponome ? ` · ${modelo.tiponome}` : ''}
+                <label class="sys-label" for="gs-if-modalidade">Modalidade de informe</label>
+                <select id="gs-if-modalidade" class="sys-select" required
+                    value={informemodalidadetextoid}
+                    onchange={(evento) => trocarModalidade(Number((evento.currentTarget as HTMLSelectElement).value))}>
+                    <option value={0}>Selecione a modalidade…</option>
+                    {#each modalidades as modalidade (modalidade.id)}
+                        <option value={modalidade.id}>
+                            {modalidade.name}{modalidade.tiponome ? ` · ${modalidade.tiponome}` : ''}
                         </option>
                     {/each}
                 </select>
                 <p class="sys-muted">
-                    O modelo define o <strong>modelo de fluxo</strong> do informe — quem analisa e arquiva — e os
+                    A modalidade define o <strong>modalidade de fluxo</strong> do informe — quem analisa e arquiva — e os
                     campos do formulário.
                 </p>
-                {#if modeloSelecionado && !modeloSelecionado.tipoid}
+                {#if modalidadeSelecionado && !modalidadeSelecionado.tipoid}
                     <div class="sys-alert sys-alert-error" role="alert">
-                        O modelo de informe escolhido não tem modelo de fluxo. Edite-o na etapa
-                        <strong>Modelo de informe</strong> e escolha um modelo de fluxo antes de encaminhar.
+                        A modalidade de informe escolhida não tem modalidade de fluxo. Edite-a na etapa
+                        <strong>Modalidade de informe</strong> e escolha uma modalidade de fluxo antes de encaminhar.
                     </div>
                 {/if}
-                <!-- Fluxo herdado do modelo, no desenho único da Nova enquete:
+                <!-- Fluxo herdado da modalidade, no desenho único da Nova enquete:
                      as tarefas na ordem e o responsável de cada uma. -->
                 {#if fluxoHerdado.length > 0}
                     <FluxoTipo tarefas={fluxoHerdado}
-                        rotulo={`Fluxo do modelo de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`}
+                        rotulo={`Fluxo da modalidade de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`}
                         nota="O informe entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas até o arquivamento." />
                 {/if}
 
-                <!-- Modelo de check-list: componente único, compartilhado com a
+                <!-- Modalidade de check-list: componente único, compartilhado com a
                      publicação (§11). -->
-                <SeletorChecklist {config} bind:modeloId={informemodeloid} sufixoId="if"
+                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="if"
                     aoErro={(mensagem) => (erro = mensagem)} />
             {/if}
 
             {#if campos.length > 0}
-                <fieldset class="gs-campos-modelo">
-                    <legend>Campos do informe do modelo {modeloSelecionado?.name ?? registro?.modelotextonome ?? ''}</legend>
+                <fieldset class="gs-campos-modalidade">
+                    <legend>Campos do informe da modalidade {modalidadeSelecionado?.name ?? registro?.modalidadetextonome ?? ''}</legend>
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-if-area-${indice}`}>{campo.nome}</label>
                         {#if campo.tipo === 'input'}
@@ -326,14 +326,14 @@
 </DialogoConfirmacao>
 
 <style>
-    .gs-campos-modelo {
+    .gs-campos-modalidade {
         display: grid;
         gap: 0.5rem;
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);
         padding: 0.75rem;
     }
-    .gs-campos-modelo legend {
+    .gs-campos-modalidade legend {
         font-weight: 650;
         padding: 0 0.35rem;
     }

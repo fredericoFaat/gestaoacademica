@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Prévia do fluxo de um **modelo de fluxo** (AGENTS.md §13).
+     * Prévia do fluxo de uma **modalidade de fluxo** (AGENTS.md §13).
      *
      * É o desenho da **Nova enquete**, adotado como padrão do plugin: a fila do
      * tipo na ordem real — número, análise/arquivamento e o responsável —, em vez
@@ -11,7 +11,7 @@
 
     let {
         tarefas,
-        rotulo = 'Fluxo do modelo de fluxo',
+        rotulo = 'Fluxo da modalidade de fluxo',
         nomeUsuario,
         nota,
     }: {

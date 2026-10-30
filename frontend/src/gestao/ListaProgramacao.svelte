@@ -5,7 +5,7 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import BotaoExportar from './BotaoExportar.svelte';
-    import type { Agenda, EntidadeCsv, EntidadeProgramacao, HorarioModelo, Programacao, RegistroProgramacao } from './types';
+    import type { Agenda, EntidadeCsv, EntidadeProgramacao, HorarioModalidade, Programacao, RegistroProgramacao } from './types';
 
     let {
         config,
@@ -27,19 +27,19 @@
 
     const ROTULO: Record<EntidadeProgramacao, string> = {
         agenda: 'Agenda',
-        modelo: 'Modelo de horário',
+        modalidade: 'Modalidade de horário',
         programacao: 'Programação',
     };
 
-    // A etapa "modelo" da tela chama-se "horario_modelo" no CSV.
+    // A etapa "modalidade" da tela chama-se "horario_modalidade" no CSV.
     const CSV: Record<EntidadeProgramacao, EntidadeCsv> = {
         agenda: 'agenda',
-        modelo: 'horario_modelo',
+        modalidade: 'horario_modalidade',
         programacao: 'programacao',
     };
 
     let agendas = $state<Agenda[]>([]);
-    let modelos = $state<HorarioModelo[]>([]);
+    let modalidades = $state<HorarioModalidade[]>([]);
     let programacoes = $state<Programacao[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroProgramacao | null>(null);
@@ -50,14 +50,14 @@
         carregando = true;
         const r = await operationApi<{
             agendas: Agenda[];
-            modelos: HorarioModelo[];
+            modalidades: HorarioModalidade[];
             programacoes: Programacao[];
         }>(config.apiUrl, config.sesskey, 'programacao_listar');
         if (minha !== geracao) return;
         carregando = false;
         if (r.ok) {
             agendas = r.agendas;
-            modelos = r.modelos;
+            modalidades = r.modalidades;
             programacoes = r.programacoes;
         } else {
             aoErro(r.error);
@@ -133,12 +133,12 @@
                 </table>
             </div>
         {/if}
-    {:else if entidade === 'modelo'}
-        {#if modelos.length === 0}
-            <p class="sys-vazio">Nenhum modelo de horário cadastrado.</p>
+    {:else if entidade === 'modalidade'}
+        {#if modalidades.length === 0}
+            <p class="sys-vazio">Nenhuma modalidade de horário cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Modelo de horário">
+                <table class="sys-table" aria-label="Cadastrados: Modalidade de horário">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -148,27 +148,27 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each modelos as modelo (modelo.id)}
+                        {#each modalidades as modalidade (modalidade.id)}
                             <tr>
-                                <td>{modelo.id}</td>
-                                <td>{modelo.code}</td>
-                                <td>{modelo.eventos.length > 0
-                                    ? modelo.eventos.map((evento) => `${evento.name} (${evento.starttime}–${evento.endtime})`).join(', ')
+                                <td>{modalidade.id}</td>
+                                <td>{modalidade.code}</td>
+                                <td>{modalidade.eventos.length > 0
+                                    ? modalidade.eventos.map((evento) => `${evento.name} (${evento.starttime}–${evento.endtime})`).join(', ')
                                     : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
-                                        onclick={() => aoEditar(modelo)}>
-                                        Editar<span class="sr-only"> {modelo.name}</span>
+                                        onclick={() => aoEditar(modalidade)}>
+                                        Editar<span class="sr-only"> {modalidade.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
-                                        onclick={(e) => aoDetalhar(modelo, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {modelo.name}</span>
+                                        onclick={(e) => aoDetalhar(modalidade, e.currentTarget as HTMLElement)}>
+                                        Detalhes<span class="sr-only"> {modalidade.name}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
-                                        onclick={() => (paraExcluir = modelo)}>
-                                        Excluir<span class="sr-only"> {modelo.name}</span>
+                                        onclick={() => (paraExcluir = modalidade)}>
+                                        Excluir<span class="sr-only"> {modalidade.name}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -187,7 +187,7 @@
                         <tr>
                             <th scope="col">ID</th>
                             <th scope="col">Agenda</th>
-                            <th scope="col">Modelo de horários</th>
+                            <th scope="col">Modalidade de horários</th>
                             <th scope="col">Dias</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -197,7 +197,7 @@
                             <tr>
                                 <td>{programacao.id}</td>
                                 <td>{programacao.agendacode || programacao.agendanome || SEM_DATA}</td>
-                                <td>{programacao.modelocode || programacao.modelonome || SEM_DATA}</td>
+                                <td>{programacao.modalidadecode || programacao.modalidadenome || SEM_DATA}</td>
                                 <td>{programacao.totaldias}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"

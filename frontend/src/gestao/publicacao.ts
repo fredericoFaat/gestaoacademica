@@ -3,12 +3,12 @@
  *
  * O formulário de envio da publicação (`PublicacaoForm`) e a seção **Acesso**
  * (`AcessoPublicacao`) montam o mesmo contrato de `publicacao_salvar`: um valor
- * por token do modelo, com as listas (usuários, ocupações, ações e unidades) pareadas
+ * por token da modalidade, com as listas (usuários, ocupações, ações e unidades) pareadas
  * por linha. A prévia precisa renderizar exatamente como o servidor
  * (`publicacoes::renderizar()`), por isso a regra vive aqui e não é copiada em
  * cada tela.
  */
-import type { ModeloPublicacao, Opcao, SlotPublicacao } from './types';
+import type { ModalidadePublicacao, Opcao, SlotPublicacao } from './types';
 
 /** Uma linha da publicação: um id por slot de lista. */
 export type LinhaPublicacao = Record<string, number>;
@@ -48,14 +48,14 @@ export function linhaVazia(slots: SlotPublicacao[]): LinhaPublicacao {
 }
 
 /**
- * Preenchimento inicial do modelo escolhido: uma chave para cada token (o
+ * Preenchimento inicial da modalidade escolhida: uma chave para cada token (o
  * template nunca recebe `undefined`) e uma linha em branco quando há listas.
  */
-export function preenchimentoInicial(modelo: ModeloPublicacao | null): {
+export function preenchimentoInicial(modalidade: ModalidadePublicacao | null): {
     textos: TextosPublicacao;
     linhas: LinhaPublicacao[];
 } {
-    const slots = modelo?.slots ?? [];
+    const slots = modalidade?.slots ?? [];
     const textos: TextosPublicacao = {};
     for (const slot of slots) {
         textos[slot.token] = '';
@@ -78,14 +78,14 @@ export function dataCurtaDoInput(valor: string): string {
 
 /** Mensagem do primeiro problema do preenchimento; vazio quando está completo. */
 export function validarPreenchimento(
-    modelo: ModeloPublicacao | null,
+    modalidade: ModalidadePublicacao | null,
     textos: TextosPublicacao,
     linhas: LinhaPublicacao[],
 ): string {
-    if (!modelo) {
-        return 'Selecione o modelo da publicação.';
+    if (!modalidade) {
+        return 'Selecione a modalidade da publicação.';
     }
-    const slots = modelo.slots;
+    const slots = modalidade.slots;
     const listas = slots.filter((slot) => ehSlotLista(slot));
     if (listas.length > 0 && linhas.length === 0) {
         return 'Adicione ao menos uma linha para publicar.';
@@ -106,15 +106,15 @@ export function validarPreenchimento(
  * valores daquela linha, e data repetida em todas as frases.
  */
 export function previaDoTexto(
-    modelo: ModeloPublicacao | null,
+    modalidade: ModalidadePublicacao | null,
     textos: TextosPublicacao,
     linhas: LinhaPublicacao[],
     opcoes: OpcoesPublicacao,
 ): { texto: string; erro: string } {
-    if (!modelo || modelo.slots.length === 0) {
+    if (!modalidade || modalidade.slots.length === 0) {
         return { texto: '', erro: '' };
     }
-    const listas = modelo.slots.filter((slot) => ehSlotLista(slot));
+    const listas = modalidade.slots.filter((slot) => ehSlotLista(slot));
     if (listas.length > 0 && linhas.length === 0) {
         return { texto: '', erro: 'Adicione ao menos uma linha para ver a prévia.' };
     }
@@ -125,8 +125,8 @@ export function previaDoTexto(
     for (const slot of listas) {
         nomes[slot.token] = linhas.map((linha) => nomeDaOpcao(slot, linha[slot.token] ?? 0, opcoes));
     }
-    const datas = new Set(modelo.slots.filter((slot) => slot.tipo === 'data').map((slot) => slot.token));
-    for (const slot of modelo.slots.filter((item) => !ehSlotLista(item))) {
+    const datas = new Set(modalidade.slots.filter((slot) => slot.tipo === 'data').map((slot) => slot.token));
+    for (const slot of modalidade.slots.filter((item) => !ehSlotLista(item))) {
         if (!(textos[slot.token] ?? '').trim()) {
             return { texto: '', erro: `Preencha “${slot.token}” para ver a prévia.` };
         }
@@ -134,7 +134,7 @@ export function previaDoTexto(
     const total = linhas.length > 0 ? linhas.length : 1;
     const frases: string[] = [];
     for (let indice = 0; indice < total; indice++) {
-        frases.push(modelo.template.replace(/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g, (_achado, token: string) => {
+        frases.push(modalidade.template.replace(/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g, (_achado, token: string) => {
             if (nomes[token]) {
                 return nomes[token][indice] ?? '';
             }

@@ -195,7 +195,7 @@
 }
 /* Cadastrados embutidos no fim do formulário Novo: o divisor, o título da lista
    e o espaçamento são os mesmos em todas as etapas que não têm seção Cadastrados
-   (motivo, lista de presença, modelo e informe). */
+   (motivo, lista de presença, modalidade e informe). */
 .gs-cadastrados-embutidos {
     display: grid;
     gap: 0.5rem;

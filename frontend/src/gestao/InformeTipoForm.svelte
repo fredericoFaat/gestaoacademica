@@ -44,7 +44,7 @@
 
     let temArquivamento = $derived(tarefas.some((tarefa) => tarefa.tipo === 'arquivamento'));
 
-    /** Carrega usuários e, na criação, o próximo código do modelo de fluxo. */
+    /** Carrega usuários e, na criação, o próximo código da modalidade de fluxo. */
     onMount(async () => {
         const [u, c] = await Promise.all([
             operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios'),
@@ -75,7 +75,7 @@
         evento.preventDefault();
         erro = '';
         if (!codigo.trim()) {
-            erro = 'O título do modelo de fluxo ainda não foi gerado. Atualize a página e tente de novo.';
+            erro = 'O título da modalidade de fluxo ainda não foi gerada. Atualize a página e tente de novo.';
             return;
         }
         if (!modalidades.length) {
@@ -115,7 +115,7 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Modelo de fluxo salvo.');
+        aoSalvo('Modalidade de fluxo salva.');
         versaoListas++;
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo código para não tentar gravar o mesmo de novo.
@@ -136,7 +136,7 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modelo de fluxo' : 'Novo: Modelo de fluxo'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de fluxo' : 'Nova: Modalidade de fluxo'}</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -156,7 +156,7 @@
                     </label>
                 {/each}
                 <p class="sys-muted">
-                    O modelo de fluxo só é oferecido nos fluxos marcados. Sem nenhum marcado ele não aparece
+                    A modalidade de fluxo só é oferecido nos fluxos marcados. Sem nenhum marcado ele não aparece
                     em dropdown nenhum.
                 </p>
             </fieldset>
@@ -175,9 +175,9 @@
 
         <!-- Tipos cadastrados: a tabela da antiga seção Cadastrados, no fim da
              etapa, com exportação, edição, detalhe e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Modelos de fluxo cadastrados">
+        <section class="gs-cadastrados-embutidos" aria-label="Modalidades de fluxo cadastradas">
             <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Modelos de fluxo cadastrados</h4>
+            <h4 class="gs-passo-subtitulo">Modalidades de fluxo cadastradas</h4>
             <ListaTiposInforme {config} versao={versaoListas} {aoEditar} {aoErro}
                 aoSucesso={excluiu} {aoDetalhar} />
         </section>
@@ -186,8 +186,8 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar modelo de fluxo"
-    mensagem={`Salvar o modelo de fluxo com ${tarefas.length} tarefa(s) no fluxo? A ação será registrada no histórico de auditoria.`}
+    titulo="Salvar modalidade de fluxo"
+    mensagem={`Salvar a modalidade de fluxo com ${tarefas.length} tarefa(s) no fluxo? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
@@ -196,7 +196,7 @@
          valor que será gravado, sem repeti-lo na mensagem. -->
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-it-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Modelo_de_fluxo_ + 4 números." />
+            ajuda="Gerado automaticamente como Modalidade_de_fluxo_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
 

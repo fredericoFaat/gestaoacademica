@@ -32,7 +32,7 @@
     let atalhos: Atalho[] = $derived([
         { modo: 'enquete', titulo: 'Enquetes', subtitulo: 'Taxa e distribuição por pergunta', total: kpis.enquetesAtivas, unidade: 'ativas' },
         { modo: 'informe', titulo: 'Informes', subtitulo: 'Fluxo e anexos', total: kpis.informesAndamento, unidade: 'em fluxo' },
-        { modo: 'publicacao', titulo: 'Publicações', subtitulo: 'Texto e campos do modelo', total: kpis.publicacoes, unidade: 'no período' },
+        { modo: 'publicacao', titulo: 'Publicações', subtitulo: 'Texto e campos da modalidade', total: kpis.publicacoes, unidade: 'no período' },
         { modo: 'lista_presenca', titulo: 'Listas de presença', subtitulo: 'Presentes e ausentes', total: kpis.listas, unidade: 'no período' },
         { modo: 'programacao', titulo: 'Programação', subtitulo: 'Dias, eventos e unidades', total: kpis.programacoes, unidade: 'no período' },
         { modo: 'curso', titulo: 'Cursos', subtitulo: 'PPC, currículo e unidades', total: kpis.cursosVinculados, unidade: 'com vínculo' },

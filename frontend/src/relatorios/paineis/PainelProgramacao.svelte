@@ -41,7 +41,7 @@
             <thead>
                 <tr>
                     <th scope="col">Programação</th>
-                    <th scope="col">Modelo de horário</th>
+                    <th scope="col">Modalidade de horário</th>
                     <th scope="col" class="gs-numero">Dias</th>
                     <th scope="col" class="gs-numero">Eventos</th>
                     <th scope="col" class="gs-numero">Unidades</th>
@@ -60,8 +60,8 @@
                             </div>
                         </td>
                         <td>
-                            {programacao.modelonome}
-                            <div class="gs-relatorio-meta">{programacao.modelocode}</div>
+                            {programacao.modalidadenome}
+                            <div class="gs-relatorio-meta">{programacao.modalidadecode}</div>
                         </td>
                         <td class="gs-numero">{programacao.totaldias}</td>
                         <td class="gs-numero">{programacao.totaleventos}</td>

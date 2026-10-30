@@ -1,17 +1,17 @@
 <script lang="ts">
     /**
-     * Etapa Modelo de check-list do fluxo de informes (§11).
+     * Etapa Modalidade de check-list do fluxo de informes (§11).
      *
      * O cadastro é reutilizável: os itens são copiados para cada informe no
-     * encaminhamento, então editar o modelo depois não muda o que já foi enviado.
+     * encaminhamento, então editar a modalidade depois não muda o que já foi enviada.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { ModeloChecklistInforme } from './types';
+    import type { ModalidadeChecklistInforme } from './types';
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import ListaModelosChecklistInforme from './ListaModelosChecklistInforme.svelte';
+    import ListaModalidadesChecklistInforme from './ListaModalidadesChecklistInforme.svelte';
 
     let {
         config,
@@ -23,15 +23,15 @@
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
-        /** Modelo em edição carregado pela lista; nulo cria um novo. */
-        registro?: ModeloChecklistInforme | null;
+        /** Modalidade em edição carregado pela lista; nulo cria um novo. */
+        registro?: ModalidadeChecklistInforme | null;
         aoCancelar?: () => void;
-        /** Erro e edição da lista embutida de modelos cadastrados. */
+        /** Erro e edição da lista embutida de modalidades cadastradas. */
         aoErro: (mensagem: string) => void;
-        aoEditar: (modelo: ModeloChecklistInforme) => void;
+        aoEditar: (modalidade: ModalidadeChecklistInforme) => void;
     } = $props();
 
-    // Recarrega a lista embutida depois de salvar ou excluir um modelo.
+    // Recarrega a lista embutida depois de salvar ou excluir uma modalidade.
     let versaoListas = $state(0);
 
     let codigo = $state('');
@@ -42,7 +42,7 @@
     let erro = $state('');
     let confirmar = $state(false);
 
-    /** Carrega o próximo código Modelo_de_check-list_ na criação; na edição o código vem do registro. */
+    /** Carrega o próximo código Modalidade_de_check-list_ na criação; na edição o código vem do registro. */
     onMount(async () => {
         if (registro) {
             codigo = registro.code;
@@ -51,7 +51,7 @@
             return;
         }
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'informe_proximo_codigo', { campo: 'modelo' });
+            'informe_proximo_codigo', { campo: 'modalidade' });
         carregando = false;
         if (c.ok) {
             codigo = c.codigo;
@@ -75,7 +75,7 @@
         evento.preventDefault();
         erro = '';
         if (!codigo.trim()) {
-            erro = 'O título do modelo de check-list ainda não foi gerado. Atualize a página e tente de novo.';
+            erro = 'O título da modalidade de check-list ainda não foi gerada. Atualize a página e tente de novo.';
             return;
         }
         if (!itens.some((texto) => texto.trim() !== '')) {
@@ -89,13 +89,13 @@
         confirmar = true;
     }
 
-    /** Grava o modelo; a API revalida os itens e o código. */
+    /** Grava a modalidade; a API revalida os itens e o código. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
         erro = '';
         const lista = itens.map((texto) => texto.trim()).filter((texto) => texto !== '');
-        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modelo_salvar', {
+        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modalidade_salvar', {
             id: registro?.id ?? 0,
             code: codigo.trim(),
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
@@ -107,16 +107,16 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Modelo de check-list salvo.');
+        aoSalvo('Modalidade de check-list salva.');
         versaoListas++;
         if (registro) {
             return;
         }
         // Na criação o componente continua montado: limpa os campos e busca o
-        // próximo Modelo_de_check-list_ para não tentar gravar o mesmo código de novo.
+        // próximo Modalidade_de_check-list_ para não tentar gravar o mesmo código de novo.
         itens = [''];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'informe_proximo_codigo', { campo: 'modelo' });
+            'informe_proximo_codigo', { campo: 'modalidade' });
         codigo = c.ok ? c.codigo : '';
     }
 
@@ -128,7 +128,7 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modelo de check-list' : 'Novo: Modelo de check-list'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de check-list' : 'Nova: Modalidade de check-list'}</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -169,12 +169,12 @@
             </div>
         </form>
 
-        <!-- Modelos cadastrados: a tabela da antiga seção Cadastrados, no fim da
+        <!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da
              etapa, com exportação, edição e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Modelos de check-list cadastrados">
+        <section class="gs-cadastrados-embutidos" aria-label="Modalidades de check-list cadastrados">
             <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Modelos de check-list cadastrados</h4>
-            <ListaModelosChecklistInforme {config} versao={versaoListas} {aoEditar} {aoErro}
+            <h4 class="gs-passo-subtitulo">Modalidades de check-list cadastrados</h4>
+            <ListaModalidadesChecklistInforme {config} versao={versaoListas} {aoEditar} {aoErro}
                 aoSucesso={excluiu} />
         </section>
     {/if}
@@ -182,15 +182,15 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar modelo de check-list"
-    mensagem={`Salvar o modelo de check-list "${codigo.trim()}" com ${itens.filter((texto) => texto.trim() !== '').length} item(ns)? A ação será registrada no histórico de auditoria.`}
+    titulo="Salvar modalidade de check-list"
+    mensagem={`Salvar a modalidade de check-list "${codigo.trim()}" com ${itens.filter((texto) => texto.trim() !== '').length} item(ns)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-mc-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Modelo_de_check-list_ + 4 números." />
+            ajuda="Gerado automaticamente como Modalidade_de_check-list_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
 

@@ -1,6 +1,6 @@
 # Novo informe — funcionamento e fluxo
 
-Documento de referência dos atalhos **Novo modelo de fluxo, check-list, legenda e ações** (a configuração: modelo de fluxo, modelo de check-list, legenda e ações) e
+Documento de referência dos atalhos **Nova modalidade de fluxo, check-list, legenda e ações** (a configuração: modalidade de fluxo, modalidade de check-list, legenda e ações) e
 **Novo informe** (o registro), da **Gestão** (`gestao.php`).
 Descreve as seções do drawer, o que cada etapa grava e, principalmente, **como o
 informe caminha pelo fluxo de tarefas** depois de enviado.
@@ -15,12 +15,12 @@ informe caminha pelo fluxo de tarefas** depois de enviado.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar tipos e
   informes; escrita (`local/gestaoacademica:manage`) para cadastrar tipo,
   encaminhar, editar e excluir. As operações usam `fluxo_tipo_*` e
-  `informe_*` (mais `legenda_*` e `informe_modelo_*`) em `ajax/api.php`.
-- **Quem analisa e quem arquiva:** definido na **fila de tarefas do modelo de
+  `informe_*` (mais `legenda_*` e `informe_modalidade_*`) em `ajax/api.php`.
+- **Quem analisa e quem arquiva:** definido na **fila de tarefas da modalidade de
   fluxo**, não pela ocupação do usuário. Cada tarefa aponta um usuário responsável.
 
 O informe é uma das modalidades do fluxo de tarefas do plugin. Ele reusa as
-tabelas do modelo de fluxo com `modalidade = informe` (`_fluxo_tipo` e `_enquete`),
+tabelas da modalidade de fluxo com `modalidade = informe` (`_fluxo_tipo` e `_enquete`),
 então caixa, etapas, pareceres e arquivo são os mesmos — não existe tabela
 paralela de fluxo.
 
@@ -30,20 +30,20 @@ paralela de fluxo.
 
 | Ícone | Seção | O que faz |
 |---|---|---|
-| `+` | **Novo** | Formulário da etapa ativa: modelo de fluxo, modelo de check-list, legenda (no atalho de configuração) ou informe (no **Novo informe**), em etapas |
-| lista | **Cadastrados** | Lista a etapa ativa — tipos, modelos de check-list, legendas ou informes —, com **Editar** e **Excluir** (o modelo de fluxo tem também **Detalhes**, só com `manage`, §12) |
-| upload | **Upload em massa** | Modelo, prévia e importação CSV das etapas `fluxo_tipo`, `informe_modelo`, `legenda` e `informe`. Fica escondida no modelo de informe |
-| chave | **Acesso** | Formulário alternativo, em tela única: escolhe o tipo e o modelo, descreve, anexa (opcional) e envia |
+| `+` | **Novo** | Formulário da etapa ativa: modalidade de fluxo, modalidade de check-list, legenda (no atalho de configuração) ou informe (no **Novo informe**), em etapas |
+| lista | **Cadastrados** | Lista a etapa ativa — tipos, modalidades de check-list, legendas ou informes —, com **Editar** e **Excluir** (a modalidade de fluxo tem também **Detalhes**, só com `manage`, §12) |
+| upload | **Upload em massa** | Modalidade, prévia e importação CSV das etapas `fluxo_tipo`, `informe_modalidade`, `legenda` e `informe`. Fica escondida na modalidade de informe |
+| chave | **Acesso** | Formulário alternativo, em tela única: escolhe o tipo e a modalidade, descreve, anexa (opcional) e envia |
 
 O seletor de etapas aparece em **Novo**, **Cadastrados** e **Upload em massa**:
-no atalho de configuração são `Modelo_de_fluxo_` → `Modelo de check-list` →
-`Legenda`; no **Novo informe** são `Modelo de informe` →
+no atalho de configuração são `Modalidade_de_fluxo_` → `Modalidade de check-list` →
+`Legenda`; no **Novo informe** são `Modalidade de informe` →
 `Informe`. Na seção
 **Acesso** ele fica oculto: ali o envio é feito de uma vez, no mesmo formulário.
 
 ---
 
-## 3. Etapa 1 — Modelo de fluxo
+## 3. Etapa 1 — Modalidade de fluxo
 
 Cadastra o tipo que define **quem analisa e quem arquiva**.
 
@@ -65,7 +65,7 @@ Cadastra o tipo que define **quem analisa e quem arquiva**.
 
 ---
 
-## 4. Etapa 2 — Modelo de check-list
+## 4. Etapa 2 — Modalidade de check-list
 
 Cadastro reutilizável dos itens que serão conferidos no informe.
 
@@ -73,13 +73,13 @@ Cadastro reutilizável dos itens que serão conferidos no informe.
   leitura), descrição opcional e os **itens** (uma linha por item, com
   Acrescentar/Remover; pelo menos um item, texto obrigatório até 500
   caracteres).
-- **Tabela:** `local_gestaoacademica_informe_modelo`; os itens ficam em JSON
+- **Tabela:** `local_gestaoacademica_informe_modalidade`; os itens ficam em JSON
   `[{ordem, texto}]` e a ordem é renumerada a cada gravação.
 - **Código:** na edição o código gravado é preservado (a numeração não avança).
-- **Exclusão:** recusada quando algum informe já usa o modelo
-  (`erro_modelo_checklist_em_uso`).
+- **Exclusão:** recusada quando algum informe já usa a modalidade
+  (`erro_modalidade_checklist_em_uso`).
 - **Snapshot:** os itens são copiados para o informe no encaminhamento, então
-  editar o modelo depois **não** muda os informes já enviados. O modelo é
+  editar a modalidade depois **não** muda os informes já enviados. A modalidade é
   **opcional**: o informe pode ser encaminhado sem check-list.
 
 ---
@@ -115,24 +115,24 @@ A última etapa do atalho de configuração, no mesmo drawer.
 
 ---
 
-## 6. Modelo de informe (MINF) — 1ª etapa do Novo informe
+## 6. Modalidade de informe (MINF) — 1ª etapa do Novo informe
 
-O cadastro que define **o fluxo e o formulário** do informe: é ele que carrega o
-**modelo de fluxo**.
+O cadastro que define **o fluxo e o formulário** do informe: é ele que carrega a
+**modalidade de fluxo**.
 
 - **Campos:** nome, **sigla opcional de até 5 caracteres**, código `MINF` + 4
-  números (gerado pelo servidor, somente leitura), **modelo de fluxo em dropdown
+  números (gerado pelo servidor, somente leitura), **modalidade de fluxo em dropdown
   obrigatório** e as **áreas de texto** (uma linha por área, com
   Acrescentar/Remover; pelo menos uma, nome de até 100 caracteres).
-- **Tabela:** `local_gestaoacademica_informe_modelo_texto` (`tipoid` + `areas`
+- **Tabela:** `local_gestaoacademica_informe_modalidade_texto` (`tipoid` + `areas`
   em JSON `[{ordem, nome}]`).
-- **Modelo de fluxo:** `informes::salvar_modelo_texto()` exige um modelo de fluxo
-  da modalidade informe (`erro_modelo_informe_tipo_obrigatorio` e
-  `erro_modelo_informe_tipo_invalido`). Trocar o modelo na edição vale só para os
+- **Modalidade de fluxo:** `informes::salvar_modalidade_texto()` exige uma modalidade de fluxo
+  da modalidade informe (`erro_modalidade_informe_tipo_obrigatorio` e
+  `erro_modalidade_informe_tipo_invalido`). Trocar a modalidade na edição vale só para os
   **próximos** informes: os já encaminhados mantêm o snapshot da fila.
 - **Código:** na edição o código gravado é preservado (a numeração não avança).
-- **Exclusão:** recusada quando algum informe já usa o modelo
-  (`erro_modelo_informe_em_uso`).
+- **Exclusão:** recusada quando algum informe já usa a modalidade
+  (`erro_modalidade_informe_em_uso`).
 - **Sem CSV:** a etapa não é entidade de `csv::ENTIDADES` (a seção **Upload em
   massa** fica escondida nela).
 
@@ -140,15 +140,15 @@ O cadastro que define **o fluxo e o formulário** do informe: é ele que carrega
 
 ## 7. Informe — 2ª etapa do Novo informe
 
-Encaminha o informe ao fluxo **do modelo de informe escolhido**.
+Encaminha o informe ao fluxo **da modalidade de informe escolhida**.
 
-- **Campos:** **modelo de informe** (dropdown; traz o modelo de fluxo e as áreas
-  de texto), **modelo de check-list opcional** (com a prévia dos itens), as áreas
-  de texto do modelo, a **descrição** e um **anexo opcional** (PDF, DOC, DOCX,
+- **Campos:** **modalidade de informe** (dropdown; traz a modalidade de fluxo e as áreas
+  de texto), **modalidade de check-list opcional** (com a prévia dos itens), as áreas
+  de texto da modalidade, a **descrição** e um **anexo opcional** (PDF, DOC, DOCX,
   ODT, JPG ou PNG; até 10 MB).
-- **Modelo de fluxo:** a etapa **não** tem dropdown de tipo. O `tipoid` do informe é
-  o do modelo escolhido: `informes::salvar()` o deriva de
-  `_informe_modelo_texto.tipoid` e ignora o que vier do cliente. Sem modelo de
+- **Modalidade de fluxo:** a etapa **não** tem dropdown de tipo. O `tipoid` do informe é
+  o da modalidade escolhida: `informes::salvar()` o deriva de
+  `_informe_modalidade_texto.tipoid` e ignora o que vier do cliente. Sem modalidade de
   informe — o caso da importação CSV, que não traz o MINF —, o tipo vem do
   payload (`tipocodigo`).
 - **Código:** `Informe_` + 4 números, gerado pelo servidor e exibido somente para
@@ -158,8 +158,7 @@ Encaminha o informe ao fluxo **do modelo de informe escolhido**.
   gravação. Sem rascunho, o informe é gravado **sem anexo**. A escolha do
   arquivo usa o seletor padrão (`.gs-anexo`), com arrastar e soltar, prévia e
   **Remover**.
-- **Prévia do fluxo:** ao escolher o modelo, a tela mostra a fila do **tipo do
-  modelo** (análises em ordem + arquivamento) e os responsáveis, antes de salvar.
+- **Prévia do fluxo:** ao escolher a modalidade, a tela mostra a fila do **tipo da modalidade** (análises em ordem + arquivamento) e os responsáveis, antes de salvar.
 - **Confirmação:** o envio só acontece depois do `DialogoConfirmacao` (§8/§9).
 
 ### O que a gravação faz
@@ -168,14 +167,14 @@ Encaminha o informe ao fluxo **do modelo de informe escolhido**.
 única transação**:
 
 1. insere o registro em `_enquete` com `modalidade = informe`, código único,
-   **tipo derivado do modelo de informe** (`_informe_modelo_texto.tipoid`),
-   modelo de informe (`informemodelotextoid`), modelo de check-list
-   (`informemodeloid`), descrição e criador (`usermodified`);
-2. copia as áreas do modelo para `_enquete.campos` com o valor digitado
+   **tipo derivado da modalidade de informe** (`_informe_modalidade_texto.tipoid`),
+   modalidade de informe (`informemodalidadetextoid`), modalidade de check-list
+   (`informemodalidadeid`), descrição e criador (`usermodified`);
+2. copia as áreas da modalidade para `_enquete.campos` com o valor digitado
    (snapshot `[{ordem, nome, valor}]`);
 3. copia a fila do tipo para `_enquete_etapa` — o **snapshot** com `ordem`,
    `tipo`, `userid`, `situacao = pendente`;
-4. copia os itens do modelo para `_enquete.checklist` com `cumprido: false`
+4. copia os itens da modalidade para `_enquete.checklist` com `cumprido: false`
    (snapshot da check-list);
 5. move o rascunho para a área de arquivos do informe, quando existe;
 6. entrega a **primeira tarefa** na caixa de entrada do responsável
@@ -187,7 +186,7 @@ Falha em qualquer passo desfaz tudo (rollback), inclusive o anexo já movido.
 
 ### Editar e excluir
 
-- **Editar** altera apenas **descrição e anexo**. Código, tipo, modelo de
+- **Editar** altera apenas **descrição e anexo**. Código, tipo, modalidade de
   check-list, criador e as etapas já copiadas são preservados. Com um novo
   arquivo, o anexo é substituído; sem arquivo novo, o atual permanece.
 - **Excluir** pede confirmação, apaga o anexo da área de arquivos e limpa
@@ -199,12 +198,12 @@ Falha em qualquer passo desfaz tudo (rollback), inclusive o anexo já movido.
 
 Formulário alternativo ao fluxo em etapas, com o mesmo contrato de gravação:
 
-1. **Modelo de informe** — dropdown; ao escolher, aparecem o **modelo de fluxo**
-   dele (com a prévia da fila) e as áreas de texto a preencher. O modelo de fluxo
-   não é pedido aqui, como na etapa Informe.
-2. **Check-list (opcional)** — escolha do modelo; ao escolher, aparecem os
+1. **Modalidade de informe** — dropdown; ao escolher, aparecem a **modalidade de fluxo**
+   dele (com a prévia da fila) e as áreas de texto a preencher. A modalidade de fluxo
+   não é pedida aqui, como na etapa Informe.
+2. **Check-list (opcional)** — escolha da modalidade; ao escolher, aparecem os
    itens que serão copiados.
-3. **Informações do informe** — descrição e as áreas de texto do modelo.
+3. **Informações do informe** — descrição e as áreas de texto da modalidade.
 4. **Arquivos (opcional)** — o mesmo seletor de anexo do formulário.
 
 **Enviar informe** valida tipo e descrição, pede confirmação e chama
@@ -217,14 +216,14 @@ usuário logado**: sem `view`, a página, o menu e o cartão da principal libera
 seção, a tela mostra só os cinco envios (os rótulos passam a “Acesso a …”), o
 drawer abre direto nela e não há sidebar de cadastro nem steps. Sem `manage` a
 API só aceita o **registro novo** (`id = 0`): editar um informe existente, criar
-tipo ou modelo e as demais gravações continuam exigindo a capability de escrita.
+tipo ou modalidade e as demais gravações continuam exigindo a capability de escrita.
 
 ---
 
 ## 9. O fluxo (destaque)
 
 ```
-                       (modelo de fluxo)
+                       (modalidade de fluxo)
   fila do tipo:  [ Análise 1 ] → [ Análise 2 ] → … → [ Arquivamento ]
                          │              │                  │
                          │              │                  └─ por último, obrigatório
@@ -234,7 +233,7 @@ tipo ou modelo e as demais gravações continuam exigindo a capability de escrit
         │
         ├─ grava _enquete (modalidade = informe)
         ├─ copia a fila do tipo para _enquete_etapa (snapshot)
-        ├─ copia os itens do modelo para _enquete.checklist (snapshot)
+        ├─ copia os itens da modalidade para _enquete.checklist (snapshot)
         ├─ move o anexo do rascunho (se houver)
         └─ entrega a 1ª tarefa na CAIXA DE ENTRADA do responsável
 
@@ -280,7 +279,7 @@ Regras que valem em todas as etapas:
 
 - **Só o responsável da etapa atual** conclui (validação no serviço, não só na
   tela).
-- O fluxo já encaminhado **não muda** se o tipo ou o modelo de check-list
+- O fluxo já encaminhado **não muda** se o tipo ou a modalidade de check-list
   forem editados depois (os dois são snapshots).
 - **Só o responsável pela etapa de análise** marca a check-list; item cumprido
   aparece riscado, com a contagem "N de M" (`ChecklistInforme.svelte`). Com as
@@ -300,7 +299,7 @@ Regras que valem em todas as etapas:
 | **Análise** (atalho **Análise de informe**, no cartão do Relatório) | Botão **Análise** (modal central com descrição, anexo, check-list marcável, usuários, pareceres e conclusão) e **Detalhes** (só com `manage`; drawer com cabeçalho, mapa do fluxo, participantes e histórico). |
 | **Arquivo** (atalho **Arquivo de informe**, no cartão do Relatório) | Informes cuja etapa de arquivamento é do usuário: pendentes e arquivados, com finalização e check-list marcável. |
 | **Relatório** (`relatorio.php`) | Relatório de informe em **modal central**: filtro por tipo e situação, coluna da check-list (cumpridos) e a lista dos itens; o detalhe (texto, fluxo, pareceres) abre no drawer da direita, pelo botão **Detalhes** — que só aparece com `manage`. |
-| **Gestão** | Listas de tipos, modelos de check-list e informes em **Cadastrados**, detalhe somente leitura (com a check-list) e upload/exportação CSV. |
+| **Gestão** | Listas de tipos, modalidades de check-list e informes em **Cadastrados**, detalhe somente leitura (com a check-list) e upload/exportação CSV. |
 
 ---
 
@@ -308,15 +307,15 @@ Regras que valem em todas as etapas:
 
 | Item | Onde |
 |---|---|
-| Serviço de escrita | `classes/local/servicos/informes.php` (`salvar`, `salvar_tipo`, `salvar_modelo`, `excluir_modelo`, `itens_do_modelo`, `nome_modelo`, `excluir`, `arquivo_info`, `pode_ver`). A check-list em si (ler, normalizar, marcar) fica em `tarefas`, compartilhada com a publicação |
+| Serviço de escrita | `classes/local/servicos/informes.php` (`salvar`, `salvar_tipo`, `salvar_modalidade`, `excluir_modalidade`, `itens_da_modalidade`, `nome_modalidade`, `excluir`, `arquivo_info`, `pode_ver`). A check-list em si (ler, normalizar, marcar) fica em `tarefas`, compartilhada com a publicação |
 | Fila e etapas | `classes/local/servicos/tarefas.php` (`normalizar`, `copiar_para_enquete`, `etapa_atual`, `concluir_etapa`) |
 | Caixa, pareceres e arquivamento | `classes/local/servicos/caixas.php` (`entregar_etapa_inicial`, `concluir_etapa`, `analise_resultado`, `pendentes_arquivo`) |
-| Tabelas | `_fluxo_tipo` (modelos de fluxo e de enquete), `_enquete` (`modalidade = informe`, com `informemodelotextoid`, `campos`, `informemodeloid` e `checklist`), `_informe_modelo_texto` (MINF, com `tipoid` e `areas`), `_informe_modelo`, `_legenda`, `_enquete_tarefa`, `_enquete_etapa`, `_caixa`, `_movimento`, `_parecer` |
+| Tabelas | `_fluxo_tipo` (modalidades de fluxo e de enquete), `_enquete` (`modalidade = informe`, com `informemodalidadetextoid`, `campos`, `informemodalidadeid` e `checklist`), `_informe_modalidade_texto` (MINF, com `tipoid` e `areas`), `_informe_modalidade`, `_legenda`, `_enquete_tarefa`, `_enquete_etapa`, `_caixa`, `_movimento`, `_parecer` |
 | Anexo | `ajax/upload.php` (rascunho), `lib.php` (pluginfile), área `local_gestaoacademica`/`informe`/`itemid` |
-| Ações da API | `fluxo_tipo_listar`, `fluxo_tipo_salvar`, `fluxo_tipo_excluir`, `informe_modelo_listar`, `informe_modelo_salvar`, `informe_modelo_excluir`, `legenda_listar`, `legenda_proximo_codigo`, `legenda_salvar`, `legenda_excluir`, `informe_proximo_codigo` (`tipo`/`modelo`/`informe`), `informe_listar`, `informe_detalhar`, `informe_salvar`, `informe_excluir`, `checklist_atualizar` (sem capability: etapa atual; a mesma ação serve ao informe e à publicação) |
-| Telas | `InformeTipoForm.svelte`, `ModeloChecklistInformeForm.svelte`, `LegendaForm.svelte`, `ListaLegendas.svelte`, `InformeModeloForm.svelte`, `InformeForm.svelte`, `AcessoInforme.svelte`, `ListaTiposInforme`, `ListaModelosChecklistInforme`, `ListaInformes`, `ChecklistInforme.svelte` |
-| CSV | entidades `fluxo_tipo`, `informe_modelo`, `legenda` e `informe` em `csv::ENTIDADES` (o anexo não trafega no CSV) |
-| Auditoria | entidades `fluxo_tipo`, `informe_modelo`, `informe` e `legenda` (§10) |
+| Ações da API | `fluxo_tipo_listar`, `fluxo_tipo_salvar`, `fluxo_tipo_excluir`, `informe_modalidade_listar`, `informe_modalidade_salvar`, `informe_modalidade_excluir`, `legenda_listar`, `legenda_proximo_codigo`, `legenda_salvar`, `legenda_excluir`, `informe_proximo_codigo` (`tipo`/`modalidade`/`informe`), `informe_listar`, `informe_detalhar`, `informe_salvar`, `informe_excluir`, `checklist_atualizar` (sem capability: etapa atual; a mesma ação serve ao informe e à publicação) |
+| Telas | `InformeTipoForm.svelte`, `ModalidadeChecklistInformeForm.svelte`, `LegendaForm.svelte`, `ListaLegendas.svelte`, `InformeModalidadeForm.svelte`, `InformeForm.svelte`, `AcessoInforme.svelte`, `ListaTiposInforme`, `ListaModalidadesChecklistInforme`, `ListaInformes`, `ChecklistInforme.svelte` |
+| CSV | entidades `fluxo_tipo`, `informe_modalidade`, `legenda` e `informe` em `csv::ENTIDADES` (o anexo não trafega no CSV) |
+| Auditoria | entidades `fluxo_tipo`, `informe_modalidade`, `informe` e `legenda` (§10) |
 
 ---
 
@@ -328,6 +327,6 @@ Regras que valem em todas as etapas:
   usuário. `_enquete_tarefa` e `_enquete_etapa` guardam o **responsável por
   uma etapa**, então são anonimizadas (`userid = 0`), não apagadas; a etapa
   ainda pendente do usuário excluído é removida para o fluxo seguir.
-- `_informe_modelo` entra em `TABELAS_COM_USUARIO_MODIFICADOR` (o
+- `_informe_modalidade` entra em `TABELAS_COM_USUARIO_MODIFICADOR` (o
   `usermodified` é zerado na exclusão do usuário). A check-list é conteúdo do
   informe (itens de conferência), não dado pessoal, e não cita usuários.

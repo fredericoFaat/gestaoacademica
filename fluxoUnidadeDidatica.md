@@ -33,7 +33,7 @@ dos eventos), pela **lista de presença** (docência em vigor) e pelos
 |---|---|---|
 | `+` | **Novo** | Formulário em etapas: Tipo de unidade, Unidade, Ementa, Tipo de conteúdo e Conteúdo de aprendizagem |
 | lista | **Cadastrados** | Lista as cinco etapas, com **Editar**, **Detalhes**, **Excluir** e **Exportar CSV** |
-| upload | **Upload em massa** | Modelo, prévia e importação CSV das cinco etapas |
+| upload | **Upload em massa** | Modalidade, prévia e importação CSV das cinco etapas |
 | caneta | **Design** | Mapa curricular interativo das cinco entidades e dos vínculos |
 | arquivo | **Arquivo** | Importa o documento padrão `.odt` da unidade |
 

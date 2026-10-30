@@ -26,14 +26,14 @@ defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_gestaoacademica';
 // Arquivamento: enquete pendente até o arquivista finalizar (campos arquivadaem e arquivadapor).
-// Tabelas de enquete (tipo, modelo e enquete) e confirmação sem senha no fluxo de enquetes.
+// Tabelas de enquete (tipo, modalidade e enquete) e confirmação sem senha no fluxo de enquetes.
 // Estrutura organizacional: tabelas setor, cargo e vínculo.
 // Enquete: cargo do tipo passa a ser o id do cargo da estrutura organizacional.
 // Caixas de enquete: caixa por usuário e histórico simples de movimentações.
-// Reentrega (backfill) das enquetes existentes nas caixas e resposta com validação do modelo.
+// Reentrega (backfill) das enquetes existentes nas caixas e resposta com validação da modalidade.
 // Janela de resposta (datainicio/datafim) validada na listagem e na resposta.
 // Esc em camadas (diálogo → detalhe → drawer) e detalheAberto sem vazamento.
-// CSV: leitura com , ou ; e exportação/modelo com ; (Excel pt-BR).
+// CSV: leitura com , ou ; e exportação/modalidade com ; (Excel pt-BR).
 // Privacidade: provider de metadados das tabelas com referências a usuários.
 // Drawer: etapas e Voltar/Próximo persistentes nas três seções e tooltip acima do seletor de arquivo.
 // Drawer: botão Fechar no canto direito, dentro/sobre a faixa escura do cabeçalho.
@@ -43,12 +43,12 @@ $plugin->component = 'local_gestaoacademica';
 // Turma: grupos e turmas do formulário convertidos para id/nome (o filtro mostrava opções vazias).
 // Auditoria: confirmação em todo Salvar e trilha encadeada por SHA-256 das gravações.
 // Detalhe: clique no fundo do drawer não fecha o detalhe (só Fechar e Esc) e AGENTS.md sem senha.
-// Enquetes: editar, detalhar e excluir tipo, modelo e enquete; selects com bind:value (um clique).
+// Enquetes: editar, detalhar e excluir tipo, modalidade e enquete; selects com bind:value (um clique).
 // Caixa: uma linha por usuário e por caixa (o analista que respondeu também recebe a análise).
 // Caixa: bloqueia a segunda resposta e marca "Em análise" a entrada de quem já respondeu.
 // Enquete: detalhes (membros e coortes) dos grupos selecionados no passo Enquete.
 // Relatórios: nova seção no menu com o botão "Relatório de enquetes" (ainda sem ação).
-// Relatórios: drawer com as respostas obtidas (enquete, tipo, modelo, respondente e perguntas).
+// Relatórios: drawer com as respostas obtidas (enquete, tipo, modalidade, respondente e perguntas).
 // Menu: ordem das seções — Caixas, Gestão de serviços, Análises, Arquivo, Relatórios.
 // Relatórios: filtro, estatísticas, gráficos por questão, CSV, impressão, pareceres e auditoria.
 // Relatórios: drawers esquerdo/direito no padrão do Arquivo (foco, Esc em camadas e cabeçalho).
@@ -97,7 +97,7 @@ $plugin->component = 'local_gestaoacademica';
 // sempre sem pareceres.
 // Caixa: mapa sem nomes para quem só respondeu (nomesvisiveis + remoção no backend).
 // Mapa do fluxo também nos detalhes de Análise e Arquivo, com criador/data no payload.
-// CSV por etapa: modelo, prévia, importação e exportação para as nove entidades do plugin.
+// CSV por etapa: modalidade, prévia, importação e exportação para as nove entidades do plugin.
 // Limpeza de legado: sem migrações/backfills, sem compatibilidade antiga de CSV/API.
 // Informe: tipo próprio (TIFM), envio com anexo (IFME) e o mesmo fluxo de tarefas/caixas.
 // Informe: atalho e etapas na Gestão de serviços, com a fila editável e o anexo.
@@ -131,7 +131,7 @@ $plugin->component = 'local_gestaoacademica';
 // (canvas com nós, vínculos e painel de propriedades) no lugar do formulário em etapas.
 // Mapa curricular passa a usar o Svelte Flow (@xyflow/svelte) no canvas.
 // Gestão curricular: exportação CSV e upload em massa do currículo (tipo, unidade,
-// ementa e elemento) pelas ações exportar/modelo/previa/importar.
+// ementa e elemento) pelas ações exportar/modalidade/previa/importar.
 // Gestão curricular: cursos e projetos pedagógicos em um fluxo só, com vínculo
 // próprio (curso, projeto, currículo, perfil, turmas e especialidades).
 // Competências e perfis saem da Gestão curricular e viram atalho da Gestão de
@@ -140,12 +140,12 @@ $plugin->component = 'local_gestaoacademica';
 // próprio (`funcao_detalhar`) e as etapas Função operacional e Contexto.
 // Gestão curricular: Design do currículo vira mapa completo (currículo, vínculo,
 // tipos de módulo/período, pré-requisitos, avaliação e tipo de avaliação).
-// Gestão de serviços: atalho "Nova programação" (tipo de agenda, agenda, modelo
+// Gestão de serviços: atalho "Nova programação" (tipo de agenda, agenda, modalidade
 // de horário e a programação com dias, eventos e unidades didáticas).
 // Gestão de serviços: atalho "Nova publicação" (tipo TPBL com fila de tarefas,
-// modelo MPBL com campos configuráveis e publicação PBLC) e o boletim de Caixas
+// modalidade MPBL com campos configuráveis e publicação PBLC) e o boletim de Caixas
 // com as publicações arquivadas.
-// Publicação por template: modelo com frase {{tokens}} e slots tipados, post
+// Publicação por template: modalidade com frase {{tokens}} e slots tipados, post
 // com texto renderizado + JSON dos valores e entrega no Boletim pela caixa
 // (origem/origemid), somente depois do arquivamento.
 // Lista de presença: tipo (TLPR) com tempo limite, motivo (MTLP) e lista
@@ -171,11 +171,11 @@ $plugin->component = 'local_gestaoacademica';
 // Publicação: as linhas da frase passam a ser explícitas (pessoa + cargo +
 // unidade na mesma linha), sem pareamento por posição entre multiselects.
 // Auditoria: a trilha grava a entidade única da tabela (fluxo_tipo,
-// agenda_tipo, publicacao_modelo...), para o histórico não misturar cadastros
-// distintos que usavam 'tipo'/'modelo'/'vinculo'.
+// agenda_tipo, publicacao_modalidade...), para o histórico não misturar cadastros
+// distintos que usavam 'tipo'/'modalidade'/'vinculo'.
 // Privacidade: os valores das publicações entram nos metadados, na exportação
 // e na exclusão de dados do usuário (as linhas dele saem e o texto é refeito).
-// Relatório: resumo de enquetes filtra a modalidade (publicação usa `modeloid` de
+// Relatório: resumo de enquetes filtra a modalidade (publicação usa `modalidadeid` de
 // outra tabela e podia aparecer no relatório e nos totais de Análise).
 // Lista de presença: tipo e tempo limite gravados na mesma transação.
 // Enquete: exclusão limpa a tabela satélite da modalidade (post/lista).
@@ -212,7 +212,7 @@ $plugin->component = 'local_gestaoacademica';
 // Competências e perfis: etapas Tipo de função (TFCG) e Função cognitiva (Função_cognitiva__),
 // com a seleção única do tipo de função no dropdown com consulta.
 // Detalhe da enquete na Gestão de serviços: o drawer pedia a entidade 'tipo' para
-// modelo e enquete (mostrava outro cadastro ou "Tipo ou modelo inexistente").
+// modalidade e enquete (mostrava outro cadastro ou "Tipo ou modalidade inexistente").
 // Enquete: quem entra no grupo depois do encaminhamento recebe as enquetes ainda
 // respondíveis ao salvar o grupo (entrega de novos membros na mesma transação).
 // Enquete: quem sai do grupo antes de responder perde o convite na caixa, sem
@@ -250,7 +250,7 @@ $plugin->component = 'local_gestaoacademica';
 // ser um dropdown; os atalhos "Novos setores e cargos" e "Novos quadros e
 // especialidades" renomeiam a estrutura organizacional e as especialidades.
 // Acesso da enquete: a seção Acesso também existe no fluxo "Nova enquete", com
-// o formulário alternativo de envio (tipo, modelo, título, grupos, datas e
+// o formulário alternativo de envio (tipo, modalidade, título, grupos, datas e
 // anonimato) que encaminha a enquete ao fluxo do tipo escolhido.
 // Classificador de itens avaliativos: as funções cognitivas passam a aparecer
 // pela sigla (o código fica só como reserva quando a sigla está vazia).
@@ -262,7 +262,7 @@ $plugin->component = 'local_gestaoacademica';
 // curricular e a página exposta na URL vira gestaocuricular.php (a chave
 // interna `gestaopedagogica`, o bundle e as strings continuam os mesmos).
 // Publicação: a seção Acesso abre o formulário alternativo de envio da
-// publicação (modelo, tokens e linhas pareadas), com as regras de preenchimento
+// publicação (modalidade, tokens e linhas pareadas), com as regras de preenchimento
 // em publicacao.ts compartilhadas com Nova publicação.
 // Relatório de enquetes: KPIs (total, em andamento, arquivadas, taxa média e
 // respostas totais), gráficos de taxa por enquete, tipo, volume de respostas e
@@ -274,7 +274,7 @@ $plugin->component = 'local_gestaoacademica';
 // enquete (arquivadaem, arquivadapor). Sem ele, instalações já existentes subiam
 // com o schema incompleto e a navegação quebrava com "Erro ao ler a base de dados".
 // Programação: a seção Acesso abre um formulário próprio de criação da
-// programação (agenda, modelo de horários, unidades didáticas por evento e dias
+// programação (agenda, modalidade de horários, unidades didáticas por evento e dias
 // no calendário, com aviso de substituição quando a agenda já tem programação), no
 // padrão do Acesso do informe.
 // Relatório de publicações: KPIs (total, em andamento, arquivadas, pareceres
@@ -307,7 +307,7 @@ $plugin->component = 'local_gestaoacademica';
 // e no detalhe, como nos demais itens da estrutura organizacional.
 // Relatório de programação: atalho próprio no cartão de Relatórios, com KPIs,
 // gráficos (tipo de agenda, dias por mês, eventos por dia da semana e unidades),
-// filtros de tipo/agenda/modelo/período/busca, tabela e detalhe com calendário,
+// filtros de tipo/agenda/modalidade/período/busca, tabela e detalhe com calendário,
 // dias/eventos, unidades e CSV.
 // Relatório de cursos: atalho próprio com KPIs (cursos, vínculo completo, PPC,
 // currículos e unidades), gráficos (tipo, cobertura do vínculo e carga horária),
@@ -316,12 +316,12 @@ $plugin->component = 'local_gestaoacademica';
 // avaliações, perfil/turmas/especialidades e mapa de pré-requisitos).
 // Publicação: o slot de texto livre dá lugar ao slot de ações (`acoes`), uma
 // lista pareada por índice vinda de "Novos setores, cargos e ações", com o
-// upgrade convertendo template e slots dos modelos existentes.
+// upgrade convertendo template e slots das modalidades existentes.
 // Grupos e turmas: a seleção de grupos da turma (e de turmas da subturma) é
 // recarregada depois de salvar, sem precisar reabrir o drawer, e o atalho passa
 // a "Novos grupos, turmas e subturmas".
-// Relatório de enquetes: filtro por modelo, seleção de várias enquetes do mesmo
-// modelo e CSV em matriz (uma coluna por pergunta e uma linha por resposta).
+// Relatório de enquetes: filtro por modalidade, seleção de várias enquetes do mesmo
+// modalidade e CSV em matriz (uma coluna por pergunta e uma linha por resposta).
 // Dashboard: nova seção em página cheia, com KPIs, gráficos, atalhos para os
 // relatórios (relatorio.php?modo=...), fluxos pendentes e alertas, alimentada
 // pelo endpoint único dashboard_resumo.
@@ -330,10 +330,10 @@ $plugin->component = 'local_gestaoacademica';
 // dos relatórios do próprio painel, e o classificador passa a ser um fluxo do
 // drawer da Gestão de serviços (sem seção própria). As seções Dashboard e
 // Corpo docente, suas páginas, bundles e strings saem do plugin.
-// Informe: modelo de check-list (tabela _informe_modelo, código MCLS) como etapa
-// do fluxo (tipo → modelo → informe). O informe guarda o modelo escolhido e copia
+// Informe: modalidade de check-list (tabela _informe_modalidade, código MCLS) como etapa
+// do fluxo (tipo → modalidade → informe). O informe guarda a modalidade escolhida e copia
 // os itens no encaminhamento (snapshot), marcados pelo responsável da etapa atual.
-// Lista de informes (Cadastrados): coluna com o modelo de check-list escolhido.
+// Lista de informes (Cadastrados): coluna com a modalidade de check-list escolhida.
 // Caixa: análise e arquivamento concluídos nos apps embutidos recarregam entrada e
 // saída na hora, e os selos do informe abrem "Análise de informe"/"Arquivo de informe"
 // (caixa_listar passa a dizer quem tem etapa de análise/arquivamento em cada item).
@@ -347,7 +347,7 @@ $plugin->component = 'local_gestaoacademica';
 // analises/arquivo e os atalhos de menu saem do plugin.
 // Caixa de saída: os selos "Analisada" e "Arquivada" abrem os drawers de
 // análise/arquivo em qualquer modalidade (a enquete segue o padrão do informe).
-// Relatório: o boletim filtra por modelo, os atalhos de Análise/Arquivo de
+// Relatório: o boletim filtra por modalidade, os atalhos de Análise/Arquivo de
 // enquete ficam no Dashboard e o cartão ganha os relatórios de
 // neuroaprendizagem (com parecer próprio) e de questionários.
 // Padronização: privacidade cobre _acao e _conteudo_aprendizagem_tipo, serviços
@@ -382,7 +382,7 @@ $plugin->component = 'local_gestaoacademica';
 // passa a escolher ocupações, no atalho "Novos setores, ocupações, ações, perfil e
 // contextos ocupacionais". A função operacional sai com o atalho "Novas funções
 // e contextos": a tabela é apagada e o contexto passa a morar no serviço da
-// estrutura. O slot de publicação `cargos` vira `ocupacoes` nos modelos gravados.
+// estrutura. O slot de publicação `cargos` vira `ocupacoes` nas modalidades gravados.
 // Relatório: os relatórios de modalidade (enquete, informe, publicação, lista de
 // presença, programação e cursos) abrem em modal central, com o detalhe da
 // direita dentro do diálogo.
@@ -393,8 +393,8 @@ $plugin->component = 'local_gestaoacademica';
 // Caixas: código fora da lista (a enquete é identificada pelo título e período e
 // o informe pela descrição) e os usuários do grupo aparecem ao selecioná-lo na
 // nova enquete.
-// Publicação: modelo de check-list do informe, escolhido na etapa e no Acesso e
-// copiado no snapshot (_enquete.informemodeloid/checklist); o responsável pela
+// Publicação: modalidade de check-list do informe, escolhido na etapa e no Acesso e
+// copiado no snapshot (_enquete.informemodalidadeid/checklist); o responsável pela
 // análise marca e o Arquivo, a Caixa, o detalhe e o Relatório só leem. As funções
 // da check-list saem de informes para `tarefas` e a ação da API passa a ser
 // `checklist_atualizar`, comum às duas modalidades.
@@ -415,7 +415,7 @@ $plugin->component = 'local_gestaoacademica';
 // modalidade, relatórios por estudante, Análise e Arquivo) que monta os apps
 // embutidos e os painéis no lugar, sem drawer nem recarregar a página.
 // Boletim: exportação CSV (boletim_exportar) de todas as publicações do boletim
-// do usuário, sem seguir o filtro de modelo nem a paginação do card.
+// do usuário, sem seguir o filtro de modalidade nem a paginação do card.
 // Caixa: responder vem antes do trabalho — quem é destinatário do grupo e ainda
 // não respondeu mantém o botão Responder mesmo quando a etapa atual de
 // análise/arquivamento também é dele (`disponivel` deixa de exigir que a etapa
@@ -438,26 +438,26 @@ $plugin->component = 'local_gestaoacademica';
 // lugar do rótulo.
 // Likert na tela: o donut do resultado mostra o peso no rótulo da fatia, a média
 // é ponderada pelos pesos e a lista de respostas exibe "(peso N)".
-// Gestão: novo atalho "Novo modelo de fluxo, check-list e legenda" (fluxo
-// `informefluxo`), que recebe o Modelo de fluxo, o Modelo de check-list, o Tipo de
+// Gestão: novo atalho "Nova modalidade de fluxo, check-list e legenda" (fluxo
+// `informefluxo`), que recebe a Modalidade de fluxo, a Modalidade de check-list, o Tipo de
 // legenda (TLEQ) e a Legenda (LEGD); o Novo informe fica só com a etapa Informe.
-// O "tipo de informe" passa a se chamar "modelo de fluxo" em toda a UI, na API
+// O "tipo de informe" passa a se chamar "modalidade de fluxo" em toda a UI, na API
 // (`fluxo_tipo_*`), no CSV (`fluxo_tipo`) e no banco: a tabela compartilhada dos
-// tipos é renomeada para `local_gestaoacademica_fluxo_tipo`. O modelo de fluxo
-// passa a ser do **modelo de informe** (MINF, coluna `tipoid`): a etapa Modelo de
+// tipos é renomeada para `local_gestaoacademica_fluxo_tipo`. A modalidade de fluxo
+// passa a ser da **modalidade de informe** (MINF, coluna `tipoid`): a etapa Modalidade de
 // informe pede o tipo e as etapas Informe e Acesso deixam de pedi-lo, herdando-o
-// do modelo escolhido. Na **publicação** a mudança é a mesma e a etapa **Tipo de
-// publicação sai**: o modelo de publicação escolhe o modelo de fluxo e os tipos
-// TPBL existentes são reclassificados como modelos de fluxo pelo upgrade; o CSV da
+// da modalidade escolhida. Na **publicação** a mudança é a mesma e a etapa **Tipo de
+// publicação sai**: a modalidade de publicação escolhe a modalidade de fluxo e os tipos
+// TPBL existentes são reclassificados como modalidades de fluxo pelo upgrade; o CSV da
 // etapa Tipo de publicação deixa de existir.
-// Informe: nova etapa Modelo de informe (MINF: nome, sigla até 5 e áreas de
-// texto nomeadas). O informe escolhe o modelo, perde a descrição, mantém o tipo
+// Informe: nova etapa Modalidade de informe (MINF: nome, sigla até 5 e áreas de
+// texto nomeadas). O informe escolhe a modalidade, perde a descrição, mantém o tipo
 // e o anexo e grava o snapshot das áreas em `_enquete.campos`
-// (`informemodelotextoid`); as áreas aparecem na Análise, no Relatório e no
+// (`informemodalidadetextoid`); as áreas aparecem na Análise, no Relatório e no
 // detalhe.
-// Enquete e lista de presença seguem a publicação: o **modelo de enquete**
-// escolhe o modelo de fluxo (coluna `tipoid` em `_enquete_modelo`) e a etapa Tipo
-// de enquete sai; a **lista de presença** escolhe o modelo de fluxo no próprio
+// Enquete e lista de presença seguem a publicação: a **modalidade de enquete**
+// escolhe a modalidade de fluxo (coluna `tipoid` em `_enquete_modalidade`) e a etapa Tipo
+// de enquete sai; a **lista de presença** escolhe a modalidade de fluxo no próprio
 // formulário e a etapa Tipo de lista de presença sai. O motivo de ausência passa
 // a ser criado a partir das legendas de um tipo de legenda (`legendaid`) e o
 // tempo limite, antes do tipo de lista, sobe para a etapa Motivo de ausência.
@@ -465,26 +465,26 @@ $plugin->component = 'local_gestaoacademica';
 // **Pr** (prática): as colunas `teoria`/`pratica` entram no cadastro, no CSV do
 // elemento e na coluna do documento ODT da unidade didática.
 // Diário de instrução: atalho da Gestão que reaproveita a lista de presença
-// (modelo de fluxo, etapas e caixas) e grava, por estudante, a observação e os
+// (modalidade de fluxo, etapas e caixas) e grava, por estudante, a observação e os
 // fatos observados vindos das legendas do tipo de legenda escolhido.
 // A nova enquete passa a escolher subturmas (em vez de grupos) e a permitir
 // retirar e acrescentar destinatários: as colunas `subturmaids` e `userids`
 // guardam o snapshot das subturmas e a lista final de quem recebe.
-// Modelo de enquete: o questionário passa a ter **páginas** (a pergunta leva a
+// Modalidade de enquete: o questionário passa a ter **páginas** (a pergunta leva a
 // página no JSON `perguntas`) e o novo tipo de pergunta **Rótulo**, um texto de
 // apoio que não pede resposta e não tem alternativas.
-// Modelo de fluxo: o cadastro passa a marcar as **modalidades** que o tipo atende
+// Modalidade de fluxo: o cadastro passa a marcar as **modalidades** que o tipo atende
 // (Enquete, Informe, Publicação, Lista de presença e Diário de instrução) em
 // `modalidades` (JSON), no lugar da coluna única `modalidade`; os dropdowns de
 // cada fluxo só oferecem os tipos da sua modalidade. O **tipo de legenda** (TLEQ)
 // perde a sigla — a etapa ficou com nome, código e descrição.
 //
-// O **modelo de informe** (MINF) também perde a sigla e ganha descrição (textarea);
+// A **modalidade de informe** (MINF) também perde a sigla e ganha descrição (textarea);
 // os campos do informe passam a escolher o tipo do campo (textarea ou input) e o
-// modelo vira entidade de CSV (exportação e upload em massa).
-// As etapas **Motivo de ausência**, **Lista de presença**, **Modelo de informe**,
-// **Informe**, **Modelo de enquete**, **Enquete**, **Tipo de agenda**, **Agenda**,
-// **Modelo de horário**, **Edição de programação**, **Modelo de publicação** e
+// modalidade vira entidade de CSV (exportação e upload em massa).
+// As etapas **Motivo de ausência**, **Lista de presença**, **Modalidade de informe**,
+// **Informe**, **Modalidade de enquete**, **Enquete**, **Tipo de agenda**, **Agenda**,
+// **Modalidade de horário**, **Edição de programação**, **Modalidade de publicação** e
 // **Publicação** levam a lista de cadastrados no fim do próprio formulário Novo:
 // a seção **Cadastrados** deixa de existir nesses fluxos (exportação, detalhe,
 // edição e exclusão ficam sob o formulário).
@@ -501,11 +501,11 @@ $plugin->component = 'local_gestaoacademica';
 // Ajustes de tela: o atalho de perfil ocupacional passa a **Novos setores,
 // ocupações, ações, perfil e contextos ocupacionais** e o antigo **contexto de
 // emprego** vira **contexto ocupacional** em todas as telas. O modal de análise
-// da enquete mostra cada resposta em um collapse; o modelo de informe escolhe o
-// modelo de fluxo e a check-list **sem exibir os códigos**, lista os modelos de 5
-// em 5 e, no informe e no Acesso, mostra o modelo de fluxo herdado com tarefas e
-// responsáveis e exige os campos do modelo (o Acesso não pede mais Descrição).
-// A Caixa identifica o informe pelo **nome do modelo** e o Arquivo montado nela
+// da enquete mostra cada resposta em um collapse; a modalidade de informe escolhe o
+// modalidade de fluxo e a check-list **sem exibir os códigos**, lista as modalidades de 5
+// em 5 e, no informe e no Acesso, mostra a modalidade de fluxo herdado com tarefas e
+// responsáveis e exige os campos da modalidade (o Acesso não pede mais Descrição).
+// A Caixa identifica o informe pelo **nome da modalidade** e o Arquivo montado nela
 // (e no Relatório) libera **Detalhes** para a gestão.
 //
 // Caixa: a lista de presença não expõe mais o código (`LTPR…`) — ela é
@@ -513,7 +513,7 @@ $plugin->component = 'local_gestaoacademica';
 // lista, no drawer de detalhes, no modal de motivos e nos rótulos acessíveis.
 //
 // Correções de erro e de consulta: id inexistente responde
-// `erro_referencia_invalida` (sem vazar a mensagem do dml), o nome do modelo de
+// `erro_referencia_invalida` (sem vazar a mensagem do dml), o nome da modalidade de
 // informe das listagens da Caixa e dos arquivamentos pendentes sai em **uma**
 // consulta (antes era uma por linha) e os componentes passam a usar `SEM_DATA`
 // e os tokens do tema, sem traço e cor hex soltos.
@@ -523,22 +523,22 @@ $plugin->component = 'local_gestaoacademica';
 // gravados em `_lista_presenca_evento` (detalhe, CSV e detalhe da Gestão),
 // com o modal do dia e as classes de evento/estudante compartilhadas em
 // `gestao/app.css`.
-// Programação identificada pelo código: tipo de agenda, agenda e modelo de
+// Programação identificada pelo código: tipo de agenda, agenda e modalidade de
 // horário perderam o campo Nome — a lista, os seletores e o detalhe mostram o
 // código gerado, sem repetir o mesmo valor em duas colunas. A largura do
 // diário de instrução (1120px) passou a ser a padrão de todo drawer aberto pelo
 // canto esquerdo; só o Design do mapa continua com a largura extra.
-// Agenda: o modelo de agenda sai também da lista de Cadastrados e do detalhe
+// Agenda: a modalidade de agenda sai também da lista de Cadastrados e do detalhe
 // (a agenda é identificada pelo código), deixando a etapa sem nenhuma referência
-// ao modelo de agenda. O código da agenda passa de AGDA + 4 números para
+// à modalidade de agenda. O código da agenda passa de AGDA + 4 números para
 // "Nova agenda" + 4 números, no servidor, no CSV e no texto de ajuda da tela.
 // Agenda: o formulário deixa de pedir Descrição (a agenda é identificada pelo
 // código); a descrição já gravada continua sendo enviada na edição.
-// Modelo de horário: o código passa de MHRO + 4 números para
-// "Novo modelo de horário" + 4 números, no servidor, no CSV e no texto de ajuda.
-// Modelo de horário: o formulário deixa de pedir Descrição (o registro é
+// Modalidade de horário: o código passa de MHRO + 4 números para
+// "Nova modalidade de horário" + 4 números, no servidor, no CSV e no texto de ajuda.
+// Modalidade de horário: o formulário deixa de pedir Descrição (o registro é
 // identificado pelo código); a descrição já gravada continua indo na edição.
-// Modelo de publicação: o formulário deixa de pedir Nome e Descrição (o código
+// Modalidade de publicação: o formulário deixa de pedir Nome e Descrição (o código
 // é o rótulo). O serviço preenche o nome com o código no cadastro novo e preserva
 // nome/descrição já gravados na edição.
 // Grupo: o formulário deixa de pedir Nome e Descrição (o código é o rótulo); o
@@ -592,28 +592,28 @@ $plugin->component = 'local_gestaoacademica';
 // rótulo e o serviço grava o código como nome no cadastro novo.
 // Nova enquete: o campo Título sai e o Código (ENQU + 4 números) passa a ser o
 // rótulo; a enquete nova grava o código como nome e a edição o preserva.
-// Programação: o modelo de agenda (TAGD) sai do plugin — a etapa, a tabela, a
+// Programação: a modalidade de agenda (TAGD) sai do plugin — a etapa, a tabela, a
 // coluna `tipoid` da agenda e a entidade de CSV; a agenda não escolhe mais um
-// modelo. O fluxo fica com Agenda, Modelo de horário e Programação.
+// modalidade. O fluxo fica com Agenda, Modalidade de horário e Programação.
 // Códigos: grupo, turma e subturma trocam GRPO/TRMA/STMA por Grupo/Turma/
-// Subturma; a agenda e o modelo de horário passam a "Agenda"/"Modelo de
-// horário" e o modelo de fluxo, a "Modelo de fluxo". Os registros antigos
+// Subturma; a agenda e a modalidade de horário passam a "Agenda"/"Modalidade de
+// horário" e a modalidade de fluxo, a "Modalidade de fluxo". Os registros antigos
 // mantêm o código gravado.
 // Unidade curricular vira "unidade didática" em todo o plugin (telas, strings,
 // CSV e docs); tabelas, colunas e ações da API seguem com os mesmos nomes.
-// Novo modelo de fluxo: o código (somente leitura) sai do fim do formulário e
+// Nova modalidade de fluxo: o código (somente leitura) sai do fim do formulário e
 // aparece no modal de confirmação da gravação, na mensagem sem repetir o valor.
 // Os demais formulários com código gerado (cadastros, serviços, currículo e
 // cursos) seguem o mesmo padrão pelo componente CodigoConfirmacao.
-// Modelo de check-list e legenda: os prefixos dos códigos passam de MCLS/LEGD
-// para "Modelo_de_check-list_"/"Legenda_". Os registros antigos mantêm o código
+// Modalidade de check-list e legenda: os prefixos dos códigos passam de MCLS/LEGD
+// para "Modalidade_de_check-list_"/"Legenda_". Os registros antigos mantêm o código
 // gravado; a numeração nova começa em 0001 em cada cadastro.
 // Título editável em todos os cadastros: o campo do modal de confirmação deixa
 // de ser somente leitura e o valor digitado é o código gravado, na criação e na
 // edição, com validação de unicidade no serviço.
-// Modelo de fluxo: o prefixo do código passa de "Modelo de fluxo " para
-// "Modelo_de_fluxo_". Os registros antigos mantêm o código gravado.
-$plugin->version   = 2026103001; // 'modalidade de avaliação' nos textos restantes
+// Modalidade de fluxo: o prefixo do código passa de "Modalidade de fluxo " para
+// "Modalidade_de_fluxo_". Os registros antigos mantêm o código gravado.
+$plugin->version   = 2026103003; // 'modelo' virou 'modalidade' em todo o plugin (tabelas, colunas, serviços, CSV e telas)
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

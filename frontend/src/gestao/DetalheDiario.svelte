@@ -3,7 +3,7 @@
      * Detalhe somente leitura do diário de instrução (§12).
      *
      * Drawer da direita, não modal: fecha só por Fechar e pelo Esc em camadas do
-     * App. Mostra o modelo de fluxo, o curso, os fatos observados do tipo, o fluxo
+     * App. Mostra a modalidade de fluxo, o curso, os fatos observados do tipo, o fluxo
      * (etapas e responsáveis) e cada estudante com a observação e os fatos dele.
      */
     import { tick } from 'svelte';
@@ -74,7 +74,7 @@
             <dl>
                 <dt>Título</dt>
                 <dd>{detalhe.code}</dd>
-                <dt>Modelo de fluxo</dt>
+                <dt>Modalidade de fluxo</dt>
                 <dd>{detalhe.tiponome || SEM_DATA}</dd>
                 <dt>Curso do Moodle</dt>
                 <dd>{detalhe.cursonome || SEM_DATA}</dd>

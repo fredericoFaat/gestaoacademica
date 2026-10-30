@@ -2,7 +2,7 @@
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
-     * A tela cobre o modelo de enquetes do gestaoacademica: filtro por
+     * A tela cobre a modalidade de enquetes do gestaoacademica: filtro por
      * situação, estatísticas, gráfico
      * por tipo de questão, respostas de texto, pareceres, exportação CSV,
      * impressão/PDF e trilha de auditoria. Arquivar e excluir continuam nas seções
@@ -81,7 +81,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         id: number;
         enquete: { id: number; name: string; code: string };
         tipo: string;
-        modelo: string;
+        modalidade: string;
         anonima: boolean;
         usuario: string;
         timecreated: number;
@@ -119,7 +119,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             code: string;
             anonima: boolean;
             tipo: string;
-            modelo: string;
+            modalidade: string;
             datainicio: number;
             datafim: number;
             timecreated: number;
@@ -169,7 +169,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         etapas: EtapaInforme[];
         etapaatual: EtapaInforme | null;
         pareceres: Parecer[];
-        /** Check-list da publicação (modelo do informe), somente leitura aqui. */
+        /** Check-list da publicação (modalidade do informe), somente leitura aqui. */
         checklist?: ItemChecklistInforme[];
     }
 
@@ -188,11 +188,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         etapaatual: EtapaInforme | null;
         pareceres: Parecer[];
         arquivo?: { nome: string; tamanho: number; url: string } | null;
-        /** Modelo escolhido e check-list do snapshot (somente leitura no relatório). */
-        modelonome?: string;
+        /** Modalidade escolhida e check-list do snapshot (somente leitura no relatório). */
+        modalidadenome?: string;
         checklist?: ItemChecklistInforme[];
-        /** Modelo de informe e áreas de texto preenchidas. */
-        modelotextonome?: string;
+        /** Modalidade de informe e áreas de texto preenchidas. */
+        modalidadetextonome?: string;
         campos?: { ordem: number; nome: string; valor: string }[];
     }
 
@@ -211,7 +211,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     interface DetalheProgramacaoRelatorio {
         id: number;
         agenda: { id: number; name: string; code: string };
-        modelo: { id: number; name: string; code: string };
+        modalidade: { id: number; name: string; code: string };
         timecreated: number;
         timemodified: number;
         dias: { data: number; eventos: EventoProgramacaoRelatorio[] }[];
@@ -358,9 +358,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Filtro de presença e busca dos estudantes no detalhe da lista. */
     let filtroPresenca = $state<'todos' | 'presente' | 'ausente' | 'motivo'>('todos');
     let buscaAluno = $state('');
-    /** Filtros próprios do relatório de programação: agenda, modelo, período e busca. */
+    /** Filtros próprios do relatório de programação: agenda, modalidade, período e busca. */
     let filtroProgramacaoAgenda = $state(0);
-    let filtroProgramacaoModelo = $state(0);
+    let filtroProgramacaoModalidade = $state(0);
     let filtroProgramacaoInicio = $state('');
     let filtroProgramacaoFim = $state('');
     let buscaProgramacao = $state('');
@@ -390,10 +390,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let filtroEnqueteFim = $state('');
     let filtroAnonima = $state<'todas' | 'sim' | 'nao'>('todas');
     let filtroTaxaMin = $state(0);
-    /** Modelo da enquete: o CSV de várias enquetes só funciona com o mesmo modelo. */
-    let filtroEnqueteModelo = $state(0);
+    /** Modalidade da enquete: o CSV de várias enquetes só funciona com a mesma modalidade. */
+    let filtroEnqueteModalidade = $state(0);
     let buscaEnquete = $state('');
-    /** Enquetes marcadas para a exportação em CSV (mesmo modelo). */
+    /** Enquetes marcadas para a exportação em CSV (mesma modalidade). */
     let enquetesSelecionadas = $state<number[]>([]);
     /**
      * Atalho que abriu o drawer: cada modalidade tem o seu relatório.
@@ -506,12 +506,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return true;
     }
 
-    /** Filtros do relatório de enquetes: janela, modelo, anônima, taxa mínima e busca. */
+    /** Filtros do relatório de enquetes: janela, modalidade, anônima, taxa mínima e busca. */
     function passaFiltrosEnquete(enquete: ResumoEnquete): boolean {
         if (!passaNosFiltros(enquete)) {
             return false;
         }
-        if (filtroEnqueteModelo > 0 && enquete.modeloid !== filtroEnqueteModelo) {
+        if (filtroEnqueteModalidade > 0 && enquete.modalidadeid !== filtroEnqueteModalidade) {
             return false;
         }
         // O período filtra pela janela da enquete (datainicio); enquete sem janela
@@ -535,7 +535,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         const termo = buscaEnquete.trim().toLowerCase();
         if (termo) {
-            const alvo = [enquete.name, enquete.code, enquete.modelo, enquete.tipo].join(' ').toLowerCase();
+            const alvo = [enquete.name, enquete.code, enquete.modalidade, enquete.tipo].join(' ').toLowerCase();
             if (!alvo.includes(termo)) {
                 return false;
             }
@@ -680,8 +680,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     });
 
     /**
-     * Filtros do relatório de programação: agenda, modelo, período coberto e
-     * busca (agenda, modelo ou unidade didática).
+     * Filtros do relatório de programação: agenda, modalidade, período coberto e
+     * busca (agenda, modalidade ou unidade didática).
      *
      * O período compara a cobertura da programação (primeiro → último dia);
      * sem dias gravados, vale a data de criação.
@@ -690,7 +690,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (filtroProgramacaoAgenda > 0 && programacao.agendaid !== filtroProgramacaoAgenda) {
             return false;
         }
-        if (filtroProgramacaoModelo > 0 && programacao.modeloid !== filtroProgramacaoModelo) {
+        if (filtroProgramacaoModalidade > 0 && programacao.modalidadeid !== filtroProgramacaoModalidade) {
             return false;
         }
         const inicio = inicioDoDia(filtroProgramacaoInicio);
@@ -710,8 +710,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             const alvo = [
                 programacao.agendanome,
                 programacao.agendacode,
-                programacao.modelonome,
-                programacao.modelocode,
+                programacao.modalidadenome,
+                programacao.modalidadecode,
                 ...programacao.unidades,
             ].join(' ').toLowerCase();
             if (!alvo.includes(termo)) {
@@ -721,7 +721,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return true;
     }
 
-    /** Agendas e modelos para os dropdowns do relatório de programação. */
+    /** Agendas e modalidades para os dropdowns do relatório de programação. */
     let agendasDaProgramacao = $derived.by(() => {
         const mapa = new Map<number, string>();
         for (const programacao of programacoes) {
@@ -731,10 +731,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             .map(([id, nome]) => ({ id, nome }))
             .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     });
-    let modelosDaProgramacao = $derived.by(() => {
+    let modalidadesDaProgramacao = $derived.by(() => {
         const mapa = new Map<number, string>();
         for (const programacao of programacoes) {
-            mapa.set(programacao.modeloid, programacao.modelonome);
+            mapa.set(programacao.modalidadeid, programacao.modalidadenome);
         }
         return [...mapa.entries()]
             .map(([id, nome]) => ({ id, nome }))
@@ -882,7 +882,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     });
     let maiorVolume = $derived(Math.max(1, ...volumeMensal.map((mes) => mes.total)));
 
-    /** Progresso médio do fluxo por modelo de fluxo. */
+    /** Progresso médio do fluxo por modalidade de fluxo. */
     let progressoPorTipo = $derived.by(() => {
         const mapa = new Map<string, { soma: number; total: number }>();
         for (const informe of filtradasInformes) {
@@ -965,7 +965,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return {
             programacoes: lista.length,
             agendas: new Set(lista.map((item) => item.agendaid)).size,
-            modelos: new Set(lista.map((item) => item.modeloid)).size,
+            modalidades: new Set(lista.map((item) => item.modalidadeid)).size,
             dias: lista.reduce((soma, item) => soma + item.totaldias, 0),
             eventos: lista.reduce((soma, item) => soma + item.totaleventos, 0),
             unidades: new Set(lista.flatMap((item) => item.unidades)).size,
@@ -1025,7 +1025,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     /** Filtros da programação que mudam a mensagem de lista vazia. */
     let filtrosProgramacaoAtivos = $derived(
-        filtroProgramacaoAgenda > 0 || filtroProgramacaoModelo > 0
+        filtroProgramacaoAgenda > 0 || filtroProgramacaoModalidade > 0
             || filtroProgramacaoInicio !== '' || filtroProgramacaoFim !== '' || buscaProgramacao.trim() !== '',
     );
     let textoVazioProgramacao = $derived(
@@ -1313,7 +1313,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Exporta a lista filtrada de programações, com o mesmo recorte da tabela. */
     function exportarProgramacoesCsv(): void {
         const linhas: string[][] = [[
-            'Programação', 'Título da agenda', 'Modelo', 'Título do modelo',
+            'Programação', 'Título da agenda', 'Modalidade', 'Título da modalidade',
             'Dias programados', 'Eventos', 'Unidades', 'Primeiro dia', 'Último dia', 'Criada em',
             'Unidades didáticas',
         ]];
@@ -1321,8 +1321,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             linhas.push([
                 programacao.agendanome,
                 programacao.agendacode,
-                programacao.modelonome,
-                programacao.modelocode,
+                programacao.modalidadenome,
+                programacao.modalidadecode,
                 String(programacao.totaldias),
                 String(programacao.totaleventos),
                 String(programacao.totalunidades),
@@ -1489,7 +1489,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /**
-     * Presença da lista aberta. O modelo só grava presente/ausente; o motivo é
+     * Presença da lista aberta. A modalidade só grava presente/ausente; o motivo é
      * a justificativa da ausência, então "com motivo" é o recorte que a tela
      * chama de justificado.
      */
@@ -1597,16 +1597,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Filtros da enquete que mudam a mensagem de lista vazia. */
     let filtrosEnqueteAtivos = $derived(
         filtro !== 'todas' || filtroTipo !== 'todos' || filtroEnqueteInicio !== '' || filtroEnqueteFim !== ''
-            || filtroEnqueteModelo > 0 || filtroAnonima !== 'todas' || filtroTaxaMin > 0
+            || filtroEnqueteModalidade > 0 || filtroAnonima !== 'todas' || filtroTaxaMin > 0
             || buscaEnquete.trim() !== '',
     );
 
-    /** Modelos das enquetes carregadas, para o filtro de modelo. */
-    let modelosDasEnquetes = $derived.by(() => {
+    /** Modalidades das enquetes carregadas, para o filtro de modalidade. */
+    let modalidadesDasEnquetes = $derived.by(() => {
         const mapa = new Map<number, string>();
         for (const enquete of resumo) {
-            if (enquete.modeloid > 0) {
-                mapa.set(enquete.modeloid, enquete.modelo);
+            if (enquete.modalidadeid > 0) {
+                mapa.set(enquete.modalidadeid, enquete.modalidade);
             }
         }
         return [...mapa.entries()]
@@ -1614,12 +1614,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     });
 
-    /** Modelo da seleção: depois da primeira marca, só entra enquete do mesmo modelo. */
-    let modeloDaSelecao = $derived(
-        resumo.find((enquete) => enquete.id === enquetesSelecionadas[0])?.modeloid ?? 0,
+    /** Modalidade da seleção: depois da primeira marca, só entra enquete da mesma modalidade. */
+    let modalidadeDaSelecao = $derived(
+        resumo.find((enquete) => enquete.id === enquetesSelecionadas[0])?.modalidadeid ?? 0,
     );
 
-    /** Marca ou desmarca uma enquete; trocar de modelo recomeça a seleção. */
+    /** Marca ou desmarca uma enquete; trocar de modalidade recomeça a seleção. */
     function alternarEnquete(id: number): void {
         if (enquetesSelecionadas.includes(id)) {
             enquetesSelecionadas = enquetesSelecionadas.filter((item) => item !== id);
@@ -1629,7 +1629,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (!alvo) {
             return;
         }
-        if (modeloDaSelecao > 0 && alvo.modeloid !== modeloDaSelecao) {
+        if (modalidadeDaSelecao > 0 && alvo.modalidadeid !== modalidadeDaSelecao) {
             enquetesSelecionadas = [id];
             return;
         }
@@ -1637,14 +1637,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /**
-     * Marca todas as enquetes filtradas (do mesmo modelo) ou limpa a seleção.
+     * Marca todas as enquetes filtradas (da mesma modalidade) ou limpa a seleção.
      *
-     * "Todas" respeita o modelo da seleção atual (ou o da primeira enquete
-     * filtrada), porque o CSV matriz só fecha com enquetes de um modelo.
+     * "Todas" respeita a modalidade da seleção atual (ou o da primeira enquete
+     * filtrada), porque o CSV matriz só fecha com enquetes de uma modalidade.
      */
     let enquetesMarcaTodas = $derived.by(() => {
-        const modelo = modeloDaSelecao || (filtradasEnquetes[0]?.modeloid ?? 0);
-        return filtradasEnquetes.filter((enquete) => modelo === 0 || enquete.modeloid === modelo);
+        const modalidade = modalidadeDaSelecao || (filtradasEnquetes[0]?.modalidadeid ?? 0);
+        return filtradasEnquetes.filter((enquete) => modalidade === 0 || enquete.modalidadeid === modalidade);
     });
 
     function alternarTodasEnquetes(): void {
@@ -1661,9 +1661,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         const base = enquetesSelecionadas.length > 0
             ? resumo.filter((enquete) => enquetesSelecionadas.includes(enquete.id))
             : filtradasEnquetes;
-        // A matriz do CSV exige um modelo só: a primeira enquete define as colunas.
-        const modelo = base[0]?.modeloid ?? 0;
-        return modelo === 0 ? base : base.filter((enquete) => enquete.modeloid === modelo);
+        // A matriz do CSV exige uma modalidade só: a primeira enquete define as colunas.
+        const modalidade = base[0]?.modalidadeid ?? 0;
+        return modalidade === 0 ? base : base.filter((enquete) => enquete.modalidadeid === modalidade);
     });
 
     let textoVazioEnquetes = $derived(
@@ -1792,7 +1792,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             : modo === 'publicacao'
                 ? 'Publicações, texto renderizado, fluxo e pareceres registrados.'
                 : modo === 'programacao'
-                    ? 'Programações, agendas, modelos, dias e eventos com as unidades didáticas.'
+                    ? 'Programações, agendas, modalidades, dias e eventos com as unidades didáticas.'
                     : modo === 'curso'
                         ? 'Cursos acadêmicos, projeto pedagógico, currículo, unidades e avaliações.'
                         : 'Respostas consolidadas, gráficos e pareceres das enquetes.');
@@ -2382,7 +2382,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         // Check-list do informe: uma linha por item, com o cumprido em S/N (§16).
         if ((relatorioInforme.checklist ?? []).length > 0) {
-            linhas.push(['Modelo de check-list', relatorioInforme.modelonome || SEM_DATA]);
+            linhas.push(['Modalidade de check-list', relatorioInforme.modalidadenome || SEM_DATA]);
             linhas.push(['Item', 'Cumprido (S/N)']);
             for (const item of relatorioInforme.checklist ?? []) {
                 linhas.push([item.texto, item.cumprido ? 'S' : 'N']);
@@ -2487,8 +2487,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * Exporta as enquetes selecionadas (ou a lista filtrada) numa matriz CSV:
      * **uma coluna por pergunta e uma linha por resposta**.
      *
-     * A matriz só fecha com enquetes do mesmo modelo, por isso a seleção trava
-     * no modelo da primeira marca. As respostas vêm da API sem o limite da tela:
+     * A matriz só fecha com enquetes da mesma modalidade, por isso a seleção trava
+     * na modalidade da primeira marca. As respostas vêm da API sem o limite da tela:
      * o arquivo precisa das enquetes inteiras.
      */
     async function exportarEnquetesCsv(): Promise<void> {
@@ -2508,7 +2508,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             return;
         }
         const respostasExportar = resposta.respostas ?? [];
-        // Colunas na ordem das perguntas do modelo (a primeira resposta já traz
+        // Colunas na ordem das perguntas da modalidade (a primeira resposta já traz
         // todos os enunciados; as demais confirmam a mesma ordem).
         const colunas = new Map<number, string>();
         for (const item of respostasExportar) {
@@ -2520,7 +2520,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         const ordens = [...colunas.keys()].sort((a, b) => a - b);
         const linhas: string[][] = [[
-            'Enquete', 'Título', 'Modelo', 'Respondente', 'Data',
+            'Enquete', 'Título', 'Modalidade', 'Respondente', 'Data',
             ...ordens.map((ordem) => `${ordem}. ${colunas.get(ordem) ?? ''}`),
         ]];
         for (const item of respostasExportar) {
@@ -2528,7 +2528,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             linhas.push([
                 item.enquete.name,
                 item.enquete.code,
-                item.modelo,
+                item.modalidade,
                 item.anonima ? 'Anônima' : item.usuario,
                 data(item.timecreated),
                 ...ordens.map((ordem) => porOrdem.get(ordem) ?? ''),
@@ -2687,7 +2687,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             ['Enquete', relatorio.enquete.name],
             ['Título', relatorio.enquete.code],
             ['Tipo', relatorio.enquete.tipo],
-            ['Modelo', relatorio.enquete.modelo],
+            ['Modalidade', relatorio.enquete.modalidade],
             ['Anônima', relatorio.enquete.anonima ? 'Sim' : 'Não'],
             ['Período', `${dataCurta(relatorio.enquete.datainicio)} a ${dataCurta(relatorio.enquete.datafim)}`],
             ['Encaminhados', String(relatorio.estatisticas.enviados)],
@@ -3014,11 +3014,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </select>
                             </label>
                             <label class="gs-filtro">
-                                <span>Modelo</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroProgramacaoModelo}>
+                                <span>Modalidade</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroProgramacaoModalidade}>
                                     <option value={0}>Todos</option>
-                                    {#each modelosDaProgramacao as modelo (modelo.id)}
-                                        <option value={modelo.id}>{modelo.nome}</option>
+                                    {#each modalidadesDaProgramacao as modalidade (modalidade.id)}
+                                        <option value={modalidade.id}>{modalidade.nome}</option>
                                     {/each}
                                 </select>
                             </label>
@@ -3034,7 +3034,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
                                 <input type="search" class="sys-input sys-input-sm"
-                                    placeholder="Agenda, modelo ou unidade" bind:value={buscaProgramacao} />
+                                    placeholder="Agenda, modalidade ou unidade" bind:value={buscaProgramacao} />
                             </label>
                         {/if}
                         {#if modo === 'curso'}
@@ -3083,11 +3083,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </span>
                             </label>
                             <label class="gs-filtro">
-                                <span>Modelo</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroEnqueteModelo}>
+                                <span>Modalidade</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroEnqueteModalidade}>
                                     <option value={0}>Todos</option>
-                                    {#each modelosDasEnquetes as modelo (modelo.id)}
-                                        <option value={modelo.id}>{modelo.nome}</option>
+                                    {#each modalidadesDasEnquetes as modalidade (modalidade.id)}
+                                        <option value={modalidade.id}>{modalidade.nome}</option>
                                     {/each}
                                 </select>
                             </label>
@@ -3111,7 +3111,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
                                 <input type="search" class="sys-input sys-input-sm"
-                                    placeholder="Nome, título ou modelo" bind:value={buscaEnquete} />
+                                    placeholder="Nome, título ou modalidade" bind:value={buscaEnquete} />
                             </label>
                         {/if}
                         {#if modo === 'informe'}
@@ -3659,8 +3659,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </article>
                             <article class="sys-card">
                                 <div class="sys-card-body">
-                                    <p class="gs-kpi-rotulo">Modelos de horário</p>
-                                    <p class="gs-kpi-valor">{kpisProgramacao.modelos}</p>
+                                    <p class="gs-kpi-rotulo">Modalidades de horário</p>
+                                    <p class="gs-kpi-valor">{kpisProgramacao.modalidades}</p>
                                     <p class="sys-muted gs-kpi-nota">Base das programações</p>
                                 </div>
                             </article>
@@ -3821,7 +3821,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
                             textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
                             todasMarcadas={todasEnquetesMarcadas}
-                            marcaTodas={enquetesMarcaTodas.length} modeloSelecao={modeloDaSelecao}
+                            marcaTodas={enquetesMarcaTodas.length} modalidadeSelecao={modalidadeDaSelecao}
                             contagemExportacao={enquetesDaExportacao.length}
                             aoAlternarTodas={alternarTodasEnquetes} aoAlternar={alternarEnquete}
                             aoExportar={exportarEnquetesCsv} aoDetalhar={abrirResultados} />
@@ -3873,7 +3873,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                 <div class="gs-relatorio-meta">
                                                     <span>{resposta.enquete.code}</span>
                                                     <span>{resposta.tipo}</span>
-                                                    <span>{resposta.modelo}</span>
+                                                    <span>{resposta.modalidade}</span>
                                                 </div>
                                             </td>
                                             <td>
@@ -3923,7 +3923,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <p class="sys-muted">
                                 {#if programacaoDetalhe}
                                     {programacaoDetalhe.agenda.code}
-                                    · {programacaoDetalhe.modelo.name}
+                                    · {programacaoDetalhe.modalidade.name}
                                 {:else}
                                     Detalhes da programação.
                                 {/if}
@@ -3966,7 +3966,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <h2 id="gs-relatorio-detalhe-titulo">{relatorio?.enquete.name ?? enqueteSelecionada?.name ?? 'Resultados'}</h2>
                             <p class="sys-muted">
                                 {#if relatorio}
-                                    {relatorio.enquete.code} · {relatorio.enquete.tipo} · {relatorio.enquete.modelo}
+                                    {relatorio.enquete.code} · {relatorio.enquete.tipo} · {relatorio.enquete.modalidade}
                                     {#if relatorio.enquete.anonima}· Anônima{/if}
                                     {#if relatorio.enquete.arquivada}· Arquivada{/if}
                                 {:else}
@@ -4057,9 +4057,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             <span class="sys-muted">{programacaoDetalhe.agenda.code}</span></dd>
                                     </div>
                                     <div>
-                                        <dt>Modelo de horário</dt>
-                                        <dd>{programacaoDetalhe.modelo.name}
-                                            <span class="sys-muted">{programacaoDetalhe.modelo.code}</span></dd>
+                                        <dt>Modalidade de horário</dt>
+                                        <dd>{programacaoDetalhe.modalidade.name}
+                                            <span class="sys-muted">{programacaoDetalhe.modalidade.code}</span></dd>
                                     </div>
                                     <div>
                                         <dt>Período coberto</dt>
@@ -4606,7 +4606,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                                     {#if registro.campos.length}
                                         <section class="gs-bloco">
-                                            <h4>Campos do modelo</h4>
+                                            <h4>Campos da modalidade</h4>
                                             <dl class="gs-informe-dados">
                                                 {#each registro.campos as campo (campo.indice)}
                                                     <div>
@@ -4963,8 +4963,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                                 <section class="gs-bloco">
                                     <h4>Conteúdo do informe</h4>
-                                    {#if relatorioInforme.modelotextonome}
-                                        <p class="gs-relatorio-meta">Modelo de informe: {relatorioInforme.modelotextonome}</p>
+                                    {#if relatorioInforme.modalidadetextonome}
+                                        <p class="gs-relatorio-meta">Modalidade de informe: {relatorioInforme.modalidadetextonome}</p>
                                     {/if}
                                     {#if (relatorioInforme.campos ?? []).length > 0}
                                         <dl class="gs-relatorio-respostas">
@@ -4989,7 +4989,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                                 <section class="gs-bloco">
                                     <h4>Check-list</h4>
-                                    <p class="gs-relatorio-meta">Modelo: {relatorioInforme.modelonome || SEM_DATA}</p>
+                                    <p class="gs-relatorio-meta">Modalidade: {relatorioInforme.modalidadenome || SEM_DATA}</p>
                                     <!-- Somente leitura: quem marca é o responsável pela etapa atual (§15). -->
                                     <ChecklistInforme {config} enqueteid={relatorioInforme.id}
                                         itens={relatorioInforme.checklist ?? []} />

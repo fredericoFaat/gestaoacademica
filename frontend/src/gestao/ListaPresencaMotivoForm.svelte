@@ -141,7 +141,7 @@
             {#if legendasDoTipo.length === 0}
                 <p class="sys-vazio">
                     Nenhuma legenda marcada como motivo de ausência. Marque o uso em
-                    <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>.
+                    <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>.
                 </p>
             {:else}
                 <p class="sys-muted">

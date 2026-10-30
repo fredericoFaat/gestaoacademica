@@ -16,7 +16,7 @@
         turma: 'Turma',
         subturma: 'Subturma',
         tipo: 'Tipo de enquete',
-        modelo: 'Modelo de enquete',
+        modalidade: 'Modalidade de enquete',
         enquete: 'Enquete',
         ocupacao: 'Ocupação',
         setor: 'Setor',
@@ -25,9 +25,9 @@
         unidade: 'Unidade didática',
         ementa: 'Ementa',
         elemento: 'Conteúdo de aprendizagem',
-        fluxo_tipo: 'Modelo de fluxo',
-        informe_modelo: 'Modelo de check-list',
-        informe_modelo_texto: 'Modelo de informe',
+        fluxo_tipo: 'Modalidade de fluxo',
+        informe_modalidade: 'Modalidade de check-list',
+        informe_modalidade_texto: 'Modalidade de informe',
         informe: 'Informe',
         quadro: 'Quadro',
         especialidade: 'Especialidade',
@@ -38,9 +38,9 @@
         perfil_ocupacional: 'Perfil ocupacional',
         contexto: 'Contexto ocupacional',
         agenda: 'Agenda',
-        horario_modelo: 'Modelo de horário',
+        horario_modalidade: 'Modalidade de horário',
         programacao: 'Programação',
-        publicacao_modelo: 'Modelo de publicação',
+        publicacao_modalidade: 'Modalidade de publicação',
         publicacao: 'Publicação',
         curriculo_modulo_tipo: 'Módulo',
         curriculo_periodo_tipo: 'Período',
@@ -188,8 +188,8 @@
     }
 
     /** Baixa o arquivo de exemplo da etapa ativa, no mesmo formato que a importação aceita. */
-    async function baixarModelo(): Promise<void> {
-        const r = await operationApi<{ csv: string }>(config.apiUrl, config.sesskey, 'modelo', { entidade });
+    async function baixarModalidade(): Promise<void> {
+        const r = await operationApi<{ csv: string }>(config.apiUrl, config.sesskey, 'modalidade', { entidade });
         if (!r.ok) {
             erro = r.error;
             return;
@@ -197,7 +197,7 @@
         const url = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
         const link = document.createElement('a');
         link.href = url;
-        link.download = `modelo-${entidade}.csv`;
+        link.download = `modalidade-${entidade}.csv`;
         link.click();
         URL.revokeObjectURL(url);
     }
@@ -225,7 +225,7 @@
 </script>
 
 <div class="gs-upload">
-    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={baixarModelo} disabled={ocupado}>
+    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={baixarModalidade} disabled={ocupado}>
         Baixar arquivo de exemplo
     </button>
 

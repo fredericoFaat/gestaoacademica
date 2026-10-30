@@ -1,7 +1,7 @@
 <script lang="ts">
     // Canvas do Explorador de formação: o Svelte Flow desenha um grafo somente
     // leitura; pan/zoom, controles e mini-mapa são da biblioteca (§12). O app é
-    // dono dos nós, das arestas e das posições — aqui só traduzimos o modelo.
+    // dono dos nós, das arestas e das posições — aqui só traduzimos a modalidade.
     import {
         Background,
         BackgroundVariant,
@@ -18,7 +18,7 @@
     import type {
         ArestaExplorador,
         DadosNoExplorador,
-        NoExplorador as NoExploradorModelo,
+        NoExplorador as NoExploradorModalidade,
     } from './types';
 
     let {
@@ -31,7 +31,7 @@
         aoSelecionar,
         aoExpandir,
     }: {
-        nos: NoExploradorModelo[];
+        nos: NoExploradorModalidade[];
         arestas: ArestaExplorador[];
         selecionado: string | null;
         /** Chave do nó cujos vizinhos estão sendo buscados. */
@@ -39,7 +39,7 @@
         rotulo: string;
         vazio: string;
         aoSelecionar: (chave: string) => void;
-        aoExpandir: (no: NoExploradorModelo) => void;
+        aoExpandir: (no: NoExploradorModalidade) => void;
     } = $props();
 
     /** Tipos de nó aceitos pelo Svelte Flow (um card só para todos). */

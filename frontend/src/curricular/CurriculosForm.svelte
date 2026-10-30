@@ -76,7 +76,7 @@
         curriculo: 'o currículo',
         vinculo: 'os vínculos do currículo',
         prerequisito: 'os pré-requisitos do currículo',
-        avaliacao_tipo: 'o modalidade de avaliação',
+        avaliacao_tipo: 'a modalidade de avaliação',
         avaliacao: 'a avaliação',
     };
 
@@ -402,7 +402,7 @@
                 return;
             }
             if (avaliacaotipoids.length === 0) {
-                erro = 'Selecione ao menos um modalidade de avaliação.';
+                erro = 'Selecione ao menos uma modalidade de avaliação.';
                 return;
             }
         }
@@ -538,7 +538,7 @@
             {:else if ehPrerequisito}
                 Cadastre um currículo com unidades didáticas vinculadas para poder escolher os pré-requisitos.
             {:else}
-                Cadastre uma unidade didática e um modalidade de avaliação para poder criar uma avaliação.
+                Cadastre uma unidade didática e uma modalidade de avaliação para poder criar uma avaliação.
             {/if}
         </p>
     {:else}

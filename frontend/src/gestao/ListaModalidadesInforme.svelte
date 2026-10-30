@@ -1,11 +1,11 @@
 <script lang="ts">
     /**
-     * Cadastrados da etapa Modelo de informe (§11).
+     * Cadastrados da etapa Modalidade de informe (§11).
      *
-     * Mesmo desenho das demais listas, com **Exportar CSV**: o modelo é o tipo de
+     * Mesmo desenho das demais listas, com **Exportar CSV**: a modalidade é o tipo de
      * fluxo (a fila do informe) e os campos do formulário. Editar abre
      * a etapa com o registro carregado; Excluir pede confirmação e a API recusa
-     * modelo em uso.
+     * modalidade em uso.
      */
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -13,7 +13,7 @@
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { ModeloInforme } from './types';
+    import type { ModalidadeInforme } from './types';
 
     let {
         config,
@@ -24,32 +24,32 @@
     }: {
         config: ConfigApp;
         versao?: number;
-        /** Abre a etapa Modelo com o registro carregado. */
-        aoEditar: (modelo: ModeloInforme) => void;
+        /** Abre a etapa Modalidade com o registro carregado. */
+        aoEditar: (modalidade: ModalidadeInforme) => void;
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
     } = $props();
 
-    let modelos = $state<ModeloInforme[]>([]);
+    let modalidades = $state<ModalidadeInforme[]>([]);
     let carregando = $state(true);
-    let paraExcluir = $state<ModeloInforme | null>(null);
+    let paraExcluir = $state<ModalidadeInforme | null>(null);
 
-    /** Paginação da lista: 5 modelos por página, como o Boletim da Caixa. */
+    /** Paginação da lista: 5 modalidades por página, como o Boletim da Caixa. */
     const POR_PAGINA = 5;
     let pagina = $state(1);
-    let totalPaginas = $derived(Math.max(1, Math.ceil(modelos.length / POR_PAGINA)));
-    // A página guardada pode passar do total depois de excluir um modelo.
+    let totalPaginas = $derived(Math.max(1, Math.ceil(modalidades.length / POR_PAGINA)));
+    // A página guardada pode passar do total depois de excluir uma modalidade.
     let paginaAtual = $derived(Math.min(pagina, totalPaginas));
-    let visiveis = $derived(modelos.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
+    let visiveis = $derived(modalidades.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
 
-    /** Carrega os modelos de informe com o modelo de fluxo e as áreas de texto. */
+    /** Carrega as modalidades de informe com a modalidade de fluxo e as áreas de texto. */
     async function carregar(): Promise<void> {
         carregando = true;
-        const r = await operationApi<{ modelos: ModeloInforme[] }>(config.apiUrl,
-            config.sesskey, 'informe_modelo_texto_listar');
+        const r = await operationApi<{ modalidades: ModalidadeInforme[] }>(config.apiUrl,
+            config.sesskey, 'informe_modalidade_texto_listar');
         carregando = false;
         if (r.ok) {
-            modelos = r.modelos;
+            modalidades = r.modalidades;
         } else {
             aoErro(r.error);
         }
@@ -60,47 +60,47 @@
         untrack(carregar);
     });
 
-    /** Exclui o modelo depois da confirmação; em uso, a API recusa. */
+    /** Exclui a modalidade depois da confirmação; em uso, a API recusa. */
     async function excluir(): Promise<void> {
         if (!paraExcluir) return;
         const alvo = paraExcluir;
         paraExcluir = null;
-        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modelo_texto_excluir', { id: alvo.id });
+        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modalidade_texto_excluir', { id: alvo.id });
         if (!r.ok) {
             aoErro(r.error);
             return;
         }
-        aoSucesso('Modelo de informe excluído.');
+        aoSucesso('Modalidade de informe excluída.');
     }
 </script>
 
 <div aria-busy={carregando}>
-    <BotaoExportar {config} entidade="informe_modelo_texto" {aoErro} />
+    <BotaoExportar {config} entidade="informe_modalidade_texto" {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
-    {:else if modelos.length === 0}
-        <p class="sys-vazio">Nenhum modelo de informe cadastrado.</p>
+    {:else if modalidades.length === 0}
+        <p class="sys-vazio">Nenhuma modalidade de informe cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Modelo de informe">
+            <table class="sys-table" aria-label="Cadastrados: Modalidade de informe">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
-                        <th scope="col">Modelo de fluxo</th>
+                        <th scope="col">Modalidade de fluxo</th>
                         <th scope="col">Campos do informe</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
-                    {#each visiveis as modelo (modelo.id)}
+                    {#each visiveis as modalidade (modalidade.id)}
                         <tr>
-                            <td>{modelo.id}</td>
-                            <td>{modelo.code}</td>
-                            <td>{modelo.tiponome || SEM_DATA}</td>
+                            <td>{modalidade.id}</td>
+                            <td>{modalidade.code}</td>
+                            <td>{modalidade.tiponome || SEM_DATA}</td>
                             <td>
-                                {#if modelo.areas.length}
-                                    {modelo.areas
+                                {#if modalidade.areas.length}
+                                    {modalidade.areas
                                         .map((area) => `${area.nome} (${(area.tipo ?? 'texto') === 'input' ? 'linha' : 'texto'})`)
                                         .join(' · ')}
                                 {:else}
@@ -109,12 +109,12 @@
                             </td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
-                                    onclick={() => aoEditar(modelo)}>
-                                    Editar<span class="sr-only"> {modelo.name}</span>
+                                    onclick={() => aoEditar(modalidade)}>
+                                    Editar<span class="sr-only"> {modalidade.name}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
-                                    onclick={() => (paraExcluir = modelo)}>
-                                    Excluir<span class="sr-only"> {modelo.name}</span>
+                                    onclick={() => (paraExcluir = modalidade)}>
+                                    Excluir<span class="sr-only"> {modalidade.name}</span>
                                 </button>
                             </td>
                         </tr>
@@ -123,7 +123,7 @@
             </table>
         </div>
         {#if totalPaginas > 1}
-            <nav class="gs-paginacao" aria-label="Paginação dos modelos de informe">
+            <nav class="gs-paginacao" aria-label="Paginação das modalidades de informe">
                 <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
                     disabled={paginaAtual <= 1} onclick={() => (pagina = paginaAtual - 1)}>
                     Anterior
@@ -140,8 +140,8 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir modelo de informe"
-    mensagem={`Excluir o modelo "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita. Modelos já usados por um informe não são excluídos.`}
+    titulo="Excluir modalidade de informe"
+    mensagem={`Excluir a modalidade "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita. Modalidades já usados por um informe não são excluídos.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

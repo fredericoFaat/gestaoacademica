@@ -74,7 +74,7 @@
                     <tr>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
-                        <th scope="col">Modelo de fluxo</th>
+                        <th scope="col">Modalidade de fluxo</th>
                         <th scope="col">Curso</th>
                         <th scope="col">Estudantes</th>
                         <th scope="col">Situação</th>

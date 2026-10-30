@@ -72,7 +72,7 @@
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Tipo</th>
-                        <th scope="col">Modelo de check-list</th>
+                        <th scope="col">Modalidade de check-list</th>
                         <th scope="col">Descrição</th>
                         <th scope="col">Situação</th>
                         <th scope="col">Etapa atual</th>
@@ -86,8 +86,8 @@
                             <td>{informe.code}</td>
                             <td>{informe.tipo}</td>
                             <td>
-                                {#if informe.modelonome}
-                                    {informe.modelonome}
+                                {#if informe.modalidadenome}
+                                    {informe.modalidadenome}
                                 {:else}
                                     <span class="sys-muted">{SEM_DATA}</span>
                                 {/if}

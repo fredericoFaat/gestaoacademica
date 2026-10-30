@@ -529,7 +529,7 @@
                     return `Ligue a avaliação “${no.nome}” a ao menos uma unidade didática.`;
                 }
                 if (saidas(no.chave, 'avaliacao_tipo').length === 0) {
-                    return `Ligue a avaliação “${no.nome}” a ao menos um modalidade de avaliação.`;
+                    return `Ligue a avaliação “${no.nome}” a ao menos uma modalidade de avaliação.`;
                 }
             }
         }

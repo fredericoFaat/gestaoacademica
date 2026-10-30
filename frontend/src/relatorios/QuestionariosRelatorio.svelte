@@ -3,7 +3,7 @@
      * Relatório de questionários (atalho do cartão de Relatório), no drawer do
      * assistente, aberto pelo canto esquerdo (§12).
      *
-     * Relatório de tentativas em questionários no modelo deste plugin: os
+     * Relatório de tentativas em questionários na modalidade deste plugin: os
      * conteúdos de aprendizagem e as competências de
      * cada questão vêm do Classificador de itens avaliativos, não de tabelas
      * paralelas.

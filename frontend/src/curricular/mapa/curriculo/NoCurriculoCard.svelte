@@ -2,7 +2,7 @@
     // Card de um nó do mapa do currículo (Svelte Flow). O card é um botão para
     // o teclado selecionar o nó; o arraste é do Svelte Flow (pointer events no
     // wrapper) e continua funcionando a partir do botão. As alças de vínculo só
-    // aparecem quando a entidade tem pai ou filha no modelo.
+    // aparecem quando a entidade tem pai ou filha na modalidade.
     import { Handle, Position, type NodeProps } from '@xyflow/svelte';
     import { filhosDe, paisDe, SIGLA_ENTIDADE, type NoCurriculoFlow } from './tipos';
 

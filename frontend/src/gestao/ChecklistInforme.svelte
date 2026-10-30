@@ -2,9 +2,9 @@
     /**
      * Check-list do registro (§11): informe e publicação.
      *
-     * As duas modalidades usam o mesmo cadastro de modelo de check-list e a mesma
+     * As duas modalidades usam o mesmo cadastro de modalidade de check-list e a mesma
      * coluna de snapshot, então o componente é um só. Os itens vêm do snapshot
-     * copiado do modelo no encaminhamento; quem marca é o responsável pela etapa
+     * copiado da modalidade no encaminhamento; quem marca é o responsável pela etapa
      * atual do fluxo (§15), então a tela passa `podeMarcar`. Na Análise e no
      * Arquivo ele marca; na Caixa, no detalhe e no relatório, só mostra.
      */

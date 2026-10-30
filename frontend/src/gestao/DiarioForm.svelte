@@ -77,7 +77,7 @@
     let agendas = $state<Agenda[]>([]);
     let agendaid = $state(0);
     let estudantes = $state<Estudante[]>([]);
-    // Modelo de fluxo escolhido.
+    // Modalidade de fluxo escolhida.
     let tipoid = $state(0);
     // O diário não tem campo Nome: o código (DINT + 4 números) é o rótulo.
     let codigo = $state('');
@@ -281,7 +281,7 @@
         evento.preventDefault();
         erro = '';
         if (!tipoid) {
-            erro = 'Selecione o modelo de fluxo do diário.';
+            erro = 'Selecione a modalidade de fluxo do diário.';
             return;
         }
         if (fatos.length === 0) {
@@ -419,21 +419,21 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if tipos.length === 0}
         <p class="sys-vazio">
-            Cadastre um <strong>modelo de fluxo</strong> em <strong>Novo modelo de fluxo, check-list, legenda e ações</strong> antes de montar o diário.
+            Cadastre um <strong>modalidade de fluxo</strong> em <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong> antes de montar o diário.
         </p>
     {:else}
         <form class="gs-campos" onsubmit={ehFato ? pedirConfirmacaoFatos : pedirConfirmacao}>
             {#if !ehFato}
-            <label class="sys-label" for="gs-di-tipo">Modelo de fluxo</label>
+            <label class="sys-label" for="gs-di-tipo">Modalidade de fluxo</label>
             <select id="gs-di-tipo" class="sys-select" required bind:value={tipoid}>
-                <option value={0}>Selecione o modelo de fluxo…</option>
+                <option value={0}>Selecione a modalidade de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
                 {/each}
             </select>
             {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                    rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`} />
+                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`} />
             {/if}
 
             <label class="sys-label" for="gs-di-descricao">Descrição</label>
@@ -444,7 +444,7 @@
                 {#if legendasDoTipo.length === 0}
                     <p class="sys-vazio">
                         Nenhuma legenda marcada como fato observado. Marque o uso em
-                        <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>.
+                        <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>.
                     </p>
                 {:else}
                     <p class="sys-muted">

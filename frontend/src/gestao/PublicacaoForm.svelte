@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { ModeloPublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
+    import type { ModalidadePublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
     import {
         ehSlotLista,
         linhaVazia,
@@ -40,15 +40,15 @@
         aoSalvo(mensagem);
     }
 
-    let modelos = $state<ModeloPublicacao[]>([]);
+    let modalidades = $state<ModalidadePublicacao[]>([]);
     let tipos = $state<TipoPublicacao[]>([]);
     let usuarios = $state<Opcao[]>([]);
     let ocupacoes = $state<Opcao[]>([]);
     let acoes = $state<Opcao[]>([]);
     let unidades = $state<Opcao[]>([]);
-    let modeloid = $state(0);
-    // Modelo de check-list opcional: 0 publica sem check-list (§11).
-    let informemodeloid = $state(0);
+    let modalidadeid = $state(0);
+    // Modalidade de check-list opcional: 0 publica sem check-list (§11).
+    let informemodalidadeid = $state(0);
     // A data guarda um valor por token. As listas (usuários, ocupações, ações e
     // unidades) formam linhas: cada linha tem um id de cada slot de lista e a
     // frase é renderizada uma vez por linha, do mesmo jeito no servidor.
@@ -60,11 +60,11 @@
     let erro = $state('');
     let confirmar = $state(false);
 
-    let modelo = $derived(modelos.find((item) => item.id === modeloid) ?? null);
-    let slots = $derived(modelo?.slots ?? []);
+    let modalidade = $derived(modalidades.find((item) => item.id === modalidadeid) ?? null);
+    let slots = $derived(modalidade?.slots ?? []);
     let slotsLista = $derived(slots.filter((slot) => ehLista(slot)));
-    let tipoDoModelo = $derived(
-        modelo ? (tipos.find((tipo) => tipo.id === modelo?.tipoid) ?? null) : null,
+    let tipoDoModalidade = $derived(
+        modalidade ? (tipos.find((tipo) => tipo.id === modalidade?.tipoid) ?? null) : null,
     );
 
     /** Slot cujo preenchimento é uma lista pareada por linha (regra em publicacao.ts). */
@@ -85,27 +85,27 @@
         return slots.some((slot) => slot.token === token && slot.tipo === 'data');
     }
     /**
-     * Zera o preenchimento do modelo escolhido, mantendo uma chave para cada
+     * Zera o preenchimento da modalidade escolhida, mantendo uma chave para cada
      * token: o texto/data e as linhas nunca chegam `undefined` ao template.
      */
-    function prepararPreenchimento(alvo: ModeloPublicacao | null = null): void {
-        const escolhido = alvo ?? modelos.find((item) => item.id === modeloid) ?? null;
+    function prepararPreenchimento(alvo: ModalidadePublicacao | null = null): void {
+        const escolhido = alvo ?? modalidades.find((item) => item.id === modalidadeid) ?? null;
         const pronto = preenchimentoInicial(escolhido);
         textos = pronto.textos;
         linhas = pronto.linhas;
         erro = '';
     }
 
-    /** Troca de modelo zero o preenchimento antes da primeira renderização dele. */
-    function selecionarModelo(evento: Event): void {
-        modeloid = Number((evento.currentTarget as HTMLSelectElement).value);
-        prepararPreenchimento(modelos.find((item) => item.id === modeloid) ?? null);
+    /** Troca de modalidade zero o preenchimento antes da primeira renderização dele. */
+    function selecionarModalidade(evento: Event): void {
+        modalidadeid = Number((evento.currentTarget as HTMLSelectElement).value);
+        prepararPreenchimento(modalidades.find((item) => item.id === modalidadeid) ?? null);
     }
 
-    /** Carrega modelos, tipos (prévia do fluxo), usuários, ocupações, ações e unidades. */
+    /** Carrega modalidades, tipos (prévia do fluxo), usuários, ocupações, ações e unidades. */
     onMount(async () => {
         const [p, u, e, n] = await Promise.all([
-            operationApi<{ modelos: ModeloPublicacao[]; tipos: TipoPublicacao[] }>(
+            operationApi<{ modalidades: ModalidadePublicacao[]; tipos: TipoPublicacao[] }>(
                 config.apiUrl, config.sesskey, 'publicacao_listar'),
             operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios'),
@@ -121,7 +121,7 @@
             erro = p.error;
             return;
         }
-        modelos = p.modelos;
+        modalidades = p.modalidades;
         tipos = p.tipos;
         prepararPreenchimento();
         if (u.ok) {
@@ -151,7 +151,7 @@
      * servidor): uma frase por linha, com texto/data repetidos.
      */
     let previa = $derived.by((): { texto: string; erro: string } =>
-        previaDoTexto(modelo, textos, linhas, opcoesDasListas),
+        previaDoTexto(modalidade, textos, linhas, opcoesDasListas),
     );
 
     /**
@@ -163,7 +163,7 @@
      */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
-        erro = validarPreenchimento(modelo, textos, linhas);
+        erro = validarPreenchimento(modalidade, textos, linhas);
         if (erro) {
             return;
         }
@@ -178,13 +178,13 @@
     /** Encaminha a publicação à primeira tarefa; o post só entra no boletim após arquivar. */
     async function salvar(): Promise<void> {
         confirmar = false;
-        if (!modelo) return;
+        if (!modalidade) return;
         salvando = true;
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'publicacao',
-            modeloid: modelo.id,
-            informemodeloid,
+            modalidadeid: modalidade.id,
+            informemodalidadeid,
             valores: valoresDoPayload(),
         });
         salvando = false;
@@ -194,7 +194,7 @@
         }
         sucessoLista('Publicação encaminhada para a primeira tarefa do fluxo.');
         // O componente continua montado: limpa o preenchimento para a próxima publicação.
-        informemodeloid = 0;
+        informemodalidadeid = 0;
         prepararPreenchimento();
     }
 </script>
@@ -208,28 +208,28 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if modelos.length === 0}
+    {:else if modalidades.length === 0}
         <p class="sys-vazio">
-            Nenhum modelo de publicação cadastrado. Cadastre o modelo na etapa <strong>Modelo</strong>
+            Nenhuma modalidade de publicação cadastrada. Cadastre a modalidade na etapa <strong>Modalidade</strong>
             para poder publicar.
         </p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-pub-modelo">Modelo</label>
-            <select id="gs-pub-modelo" class="sys-select" required value={modeloid}
-                onchange={selecionarModelo}>
-                <option value={0}>Selecione o modelo…</option>
-                {#each modelos as item (item.id)}
+            <label class="sys-label" for="gs-pub-modalidade">Modalidade</label>
+            <select id="gs-pub-modalidade" class="sys-select" required value={modalidadeid}
+                onchange={selecionarModalidade}>
+                <option value={0}>Selecione a modalidade…</option>
+                {#each modalidades as item (item.id)}
                     <option value={item.id}>{item.name} · {item.code}</option>
                 {/each}
             </select>
 
-            {#if modelo}
+            {#if modalidade}
                 <p class="sys-muted">
-                    {modelo.description || 'Modelo sem descrição.'}
-                    {#if modelo.tiponome}· Modelo de fluxo: {modelo.tiponome}{/if}
+                    {modalidade.description || 'Modalidade sem descrição.'}
+                    {#if modalidade.tiponome}· Modalidade de fluxo: {modalidade.tiponome}{/if}
                 </p>
-                <p class="gs-pub-template"><code>{modelo.template}</code></p>
+                <p class="gs-pub-template"><code>{modalidade.template}</code></p>
 
                 {#if slots.some((slot) => !ehLista(slot))}
                     <div class="gs-pub-campos">
@@ -320,21 +320,21 @@
                     {/if}
                 </div>
 
-                <!-- Check-list opcional: mesmo modelo de informe, marcado na análise
+                <!-- Check-list opcional: mesma modalidade de informe, marcado na análise
                      pelo responsável pela etapa atual (§11). -->
-                <SeletorChecklist {config} bind:modeloId={informemodeloid} sufixoId="pub"
+                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="pub"
                     aoErro={(mensagem) => (erro = mensagem)} />
 
-                {#if tipoDoModelo}
-                    <FluxoTipo tarefas={tipoDoModelo.tarefas ?? []}
-                        rotulo={`Fluxo do modelo de fluxo “${tipoDoModelo.name}”`}
+                {#if tipoDoModalidade}
+                    <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
+                        rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.name}”`}
                         nota="A publicação entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
                 {/if}
             {/if}
 
             <div class="gs-rodape">
                 <button type="submit" class="sys-btn sys-btn-primary"
-                    disabled={salvando || !modelo} aria-busy={salvando}>
+                    disabled={salvando || !modalidade} aria-busy={salvando}>
                     Encaminhar publicação
                 </button>
             </div>
@@ -345,7 +345,7 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar publicação"
-    mensagem={`Registrar a publicação do modelo "${modelo?.name ?? ''}" e encaminhá-la à caixa de entrada do responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar a publicação da modalidade "${modalidade?.name ?? ''}" e encaminhá-la à caixa de entrada do responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}

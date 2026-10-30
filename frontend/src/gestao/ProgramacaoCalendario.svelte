@@ -10,7 +10,7 @@
     import type {
         Agenda,
         DetalheProgramacao,
-        HorarioModelo,
+        HorarioModalidade,
         Opcao,
         ProgramacaoEvento,
     } from './types';
@@ -38,14 +38,14 @@
     }
 
     let agendas = $state<Agenda[]>([]);
-    let modelos = $state<HorarioModelo[]>([]);
+    let modalidades = $state<HorarioModalidade[]>([]);
     let unidades = $state<Opcao[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
     let aviso = $state('');
     let agendaid = $state(0);
-    let modeloid = $state(0);
+    let modalidadeid = $state(0);
     let dias = $state<DiaRascunho[]>([]);
     // Eventos dos dias desmarcados: remarcar o dia devolve o rascunho como estava.
     let eventosGuardados = $state<Map<number, EventoRascunho[]>>(new Map());
@@ -64,7 +64,7 @@
     let dialogoEvento: HTMLDialogElement | undefined = $state();
     let paraExcluir = $state<{ dia: number; indice: number; nome: string } | null>(null);
 
-    let modeloEscolhido = $derived(modelos.find((modelo) => modelo.id === modeloid) ?? null);
+    let modalidadeEscolhido = $derived(modalidades.find((modalidade) => modalidade.id === modalidadeid) ?? null);
     let diaDetalhe = $derived(dias.find((dia) => dia.data === diaAberto) ?? null);
     let celulas = $derived(montarCalendario(referencia));
     let rotuloMes = $derived(mesAno(referencia));
@@ -95,7 +95,7 @@
      *
      * Como só existe uma programação por agenda, os dias e eventos gravados
      * entram direto no rascunho: podem ser editados, removidos ou completados
-     * com o modelo de horários.
+     * com a modalidade de horários.
      */
     async function carregarProgramacaoAgenda(): Promise<void> {
         const agenda = agendaid;
@@ -104,7 +104,7 @@
         aviso = '';
         if (agenda <= 0) {
             carregandoProgramacao = false;
-            modeloid = 0;
+            modalidadeid = 0;
             dias = [];
             return;
         }
@@ -121,11 +121,11 @@
         if (!r.ok) {
             erro = r.error;
             dias = [];
-            modeloid = 0;
+            modalidadeid = 0;
             return;
         }
 
-        modeloid = Number(r.registro?.modeloid ?? 0);
+        modalidadeid = Number(r.registro?.modalidadeid ?? 0);
         // A carga é a fonte da verdade: nada de restaurar eventos de um estado anterior.
         eventosGuardados = new Map();
         dias = (r.registro?.dias ?? []).map((dia) => ({
@@ -177,12 +177,12 @@
         dias = [...dias, { data, eventos: guardados }].sort((a, b) => a.data - b.data);
     }
 
-    /** Copia os eventos do modelo escolhido para cada dia selecionado. */
+    /** Copia os eventos da modalidade escolhida para cada dia selecionado. */
     function replicar(): void {
         aviso = '';
         erro = '';
-        if (!modeloEscolhido) {
-            erro = 'Selecione um modelo de horários para replicar.';
+        if (!modalidadeEscolhido) {
+            erro = 'Selecione uma modalidade de horários para replicar.';
             return;
         }
         if (dias.length === 0) {
@@ -191,7 +191,7 @@
         }
         dias = dias.map((dia) => {
             const existentes = [...dia.eventos];
-            for (const evento of modeloEscolhido.eventos) {
+            for (const evento of modalidadeEscolhido.eventos) {
                 const repetido = existentes.some((item) => item.name === evento.name
                     && item.starttime === evento.starttime && item.endtime === evento.endtime);
                 if (!repetido) {
@@ -205,7 +205,7 @@
             }
             return { ...dia, eventos: existentes };
         });
-        aviso = `Modelo replicado em ${dias.length} dia(s).`;
+        aviso = `Modalidade replicado em ${dias.length} dia(s).`;
     }
 
     async function abrirDia(data: number): Promise<void> {
@@ -256,7 +256,7 @@
      *
      * O rascunho sozinho não vale: o evento só chega ao banco com a
      * programação, então a confirmação é aberta na hora (o servidor repete as
-     * validações da agenda, do modelo e dos dias).
+     * validações da agenda, da modalidade e dos dias).
      */
     function salvarEvento(): void {
         if (!diaDetalhe) return;
@@ -317,8 +317,8 @@
             erro = 'Selecione a agenda.';
             return false;
         }
-        if (modeloid <= 0) {
-            erro = 'Selecione o modelo de horários.';
+        if (modalidadeid <= 0) {
+            erro = 'Selecione a modalidade de horários.';
             return false;
         }
         if (dias.length === 0) {
@@ -344,7 +344,7 @@
             config.apiUrl, config.sesskey, 'programacao_salvar', {
                 entidade: 'programacao',
                 agendaid,
-                modeloid,
+                modalidadeid,
                 dias: dias.map((dia) => ({
                     data: dia.data,
                     eventos: dia.eventos.map((evento, indice) => ({
@@ -372,7 +372,7 @@
 
     async function carregar(): Promise<void> {
         const [lista, listaUnidades] = await Promise.all([
-            operationApi<{ agendas: Agenda[]; modelos: HorarioModelo[] }>(
+            operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(
                 config.apiUrl, config.sesskey, 'programacao_listar',
             ),
             operationApi<{ unidades: { id: number; name: string }[] }>(
@@ -385,7 +385,7 @@
             return;
         }
         agendas = lista.agendas;
-        modelos = lista.modelos;
+        modalidades = lista.modalidades;
         if (listaUnidades.ok) {
             unidades = listaUnidades.unidades.map((unidade) => ({ id: unidade.id, nome: unidade.name }));
         }
@@ -411,9 +411,9 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        {#if agendas.length === 0 || modelos.length === 0}
+        {#if agendas.length === 0 || modalidades.length === 0}
             <p class="sys-vazio">
-                Cadastre ao menos uma agenda e um modelo de horário antes de montar a programação.
+                Cadastre ao menos uma agenda e uma modalidade de horário antes de montar a programação.
             </p>
         {/if}
 
@@ -435,11 +435,11 @@
                 Os eventos já gravados nesta agenda estão carregados abaixo e podem ser editados.
             </p>
 
-            <label class="sys-label" for="gs-programacao-modelo">Modelo de horários</label>
-            <select id="gs-programacao-modelo" class="sys-input" bind:value={modeloid} disabled={modelos.length === 0}>
+            <label class="sys-label" for="gs-programacao-modalidade">Modalidade de horários</label>
+            <select id="gs-programacao-modalidade" class="sys-input" bind:value={modalidadeid} disabled={modalidades.length === 0}>
                 <option value={0}>Selecione…</option>
-                {#each modelos as modelo (modelo.id)}
-                    <option value={modelo.id}>{modelo.code || modelo.name}</option>
+                {#each modalidades as modalidade (modalidade.id)}
+                    <option value={modalidade.id}>{modalidade.code || modalidade.name}</option>
                 {/each}
             </select>
 
@@ -456,8 +456,8 @@
 
             <div class="gs-replicar">
                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary"
-                    disabled={!modeloEscolhido || dias.length === 0} onclick={replicar}>
-                    Replicar modelo de horários nos dias selecionados
+                    disabled={!modalidadeEscolhido || dias.length === 0} onclick={replicar}>
+                    Replicar modalidade de horários nos dias selecionados
                 </button>
                 <span class="sys-muted">{dias.length} dia(s) selecionado(s)</span>
             </div>

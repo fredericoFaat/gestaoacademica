@@ -2,7 +2,7 @@ import type { Node } from '@xyflow/svelte';
 import type { ArestaMapa, MarcadorMapa, NoMapaBase } from '../tipos';
 
 /**
- * Modelo do mapa do currículo: currículo, vínculo (unidade didática no
+ * Modalidade do mapa do currículo: currículo, vínculo (unidade didática no
  * currículo), módulo, tipo de período, avaliação e modalidade de avaliação.
  *
  * As arestas são os vínculos reais: o currículo recebe os vínculos, cada

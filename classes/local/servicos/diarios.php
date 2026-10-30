@@ -65,7 +65,7 @@ class diarios {
     }
 
     /**
-     * Modelos de fluxo oferecidos no formulário: o diário segue a fila do tipo.
+     * Modalidades de fluxo oferecidos no formulário: o diário segue a fila do tipo.
      *
      * @return array
      */
@@ -420,7 +420,7 @@ class diarios {
                 'name' => $codigo,
                 'code' => $codigo,
                 'tipoid' => $tipoid,
-                'modeloid' => 0,
+                'modalidadeid' => 0,
                 'description' => (string) ($dados['description'] ?? ''),
                 'groupids' => '[]',
                 'datainicio' => 0,
@@ -495,7 +495,7 @@ class diarios {
 
             tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
             // O diário não troca o responsável da primeira tarefa: quem responde
-            // é o responsável definido no modelo de fluxo.
+            // é o responsável definido na modalidade de fluxo.
             caixas::entregar_etapa_inicial($enqueteid, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {

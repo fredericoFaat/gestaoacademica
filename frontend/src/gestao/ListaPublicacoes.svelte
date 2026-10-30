@@ -25,7 +25,7 @@
     let carregando = $state(true);
     let paraExcluir = $state<Publicacao | null>(null);
 
-    /** Carrega as publicações encaminhadas, com modelo, tipo e etapa atual. */
+    /** Carrega as publicações encaminhadas, com modalidade, tipo e etapa atual. */
     async function carregar(): Promise<void> {
         carregando = true;
         const r = await operationApi<{ publicacoes: Publicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_listar');
@@ -80,10 +80,10 @@
                     <tr>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
-                        <th scope="col">Modelo</th>
+                        <th scope="col">Modalidade</th>
                         <th scope="col">Texto</th>
-                        <th scope="col">Modelo de fluxo</th>
-                        <th scope="col">Modelo de check-list</th>
+                        <th scope="col">Modalidade de fluxo</th>
+                        <th scope="col">Modalidade de check-list</th>
                         <th scope="col">Check-list</th>
                         <th scope="col">Enviada em</th>
                         <th scope="col">Etapa atual</th>
@@ -96,12 +96,12 @@
                         <tr>
                             <td>{item.id}</td>
                             <td>{item.code}</td>
-                            <td>{item.modelonome || item.name}</td>
+                            <td>{item.modalidadenome || item.name}</td>
                             <td class="gs-post-texto" title={item.texto}>{item.texto || SEM_DATA}</td>
                             <td>{item.tipo || SEM_DATA}</td>
                             <td>
-                                {#if item.checklistmodelonome}
-                                    {item.checklistmodelonome}
+                                {#if item.checklistmodalidadenome}
+                                    {item.checklistmodalidadenome}
                                 {:else}
                                     <span class="sys-muted">{SEM_DATA}</span>
                                 {/if}

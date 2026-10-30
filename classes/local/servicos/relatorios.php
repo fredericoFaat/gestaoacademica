@@ -22,7 +22,7 @@ defined('MOODLE_INTERNAL') || die();
  * Relatório consolidado das respostas de enquete.
  *
  * A resposta é gravada como lista posicional (o índice casa com a ordem das
- * perguntas do modelo), então o relatório junta a enquete, o tipo, o modelo e
+ * perguntas da modalidade), então o relatório junta a enquete, o tipo, a modalidade e
  * o respondente em uma única consulta e monta os pares pergunta/resposta.
  *
  * @package    local_gestaoacademica
@@ -51,7 +51,7 @@ class relatorios {
      * Respostas das enquetes escolhidas, para a exportação em CSV.
      *
      * A exportação não usa o limite da tela: o arquivo precisa de todas as
-     * respostas das enquetes selecionadas (mesmo modelo), até um teto que evita
+     * respostas das enquetes selecionadas (mesma modalidade), até um teto que evita
      * esgotar a memória do servidor.
      *
      * @param int[] $enqueteids
@@ -83,11 +83,11 @@ class relatorios {
         }
         $sql = "SELECT r.id, r.enqueteid, r.userid, r.respostas, r.timecreated,
                        e.name AS enquetename, e.code AS enquetecode, e.anonima,
-                       t.name AS tiponame, m.name AS modeloname, m.perguntas
+                       t.name AS tiponame, m.name AS modalidadename, m.perguntas
                   FROM {local_gestaoacademica_resposta} r
                   JOIN {local_gestaoacademica_enquete} e ON e.id = r.enqueteid
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
-                  JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid"
+                  JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid"
                 . $filtro . "
               ORDER BY r.timecreated DESC, r.id DESC";
 
@@ -131,7 +131,7 @@ class relatorios {
                     'code' => $registro->enquetecode,
                 ],
                 'tipo' => $registro->tiponame,
-                'modelo' => $registro->modeloname,
+                'modalidade' => $registro->modalidadename,
                 'anonima' => $anonima,
                 // A enquete anônima não guarda o usuário com a resposta (§10).
                 'usuario' => $anonima ? '' : ($nomes[(int) $registro->userid] ?? $removido),
@@ -152,9 +152,9 @@ class relatorios {
      * três consultas, sem consulta por enquete — e o filtro opcional de ids mantém a
      * leitura restrita ao que a tela vai mostrar.
      *
-     * O filtro por modalidade é obrigatório: publicação guarda em `modeloid` o id do
-     * **modelo de publicação**, que vive em outra tabela. Sem o filtro, quando esse id
-     * coincidisse com o de um modelo de enquete o `JOIN` passaria e a publicação
+     * O filtro por modalidade é obrigatória: publicação guarda em `modalidadeid` o id do
+     * **modalidade de publicação**, que vive em outra tabela. Sem o filtro, quando esse id
+     * coincidisse com o de uma modalidade de enquete o `JOIN` passaria e a publicação
      * apareceria no relatório de enquetes (e nos totais das telas de Análise).
      *
      * @param int[] $enqueteids restringe o resumo a estas enquetes (vazio = todas)
@@ -176,10 +176,10 @@ class relatorios {
         }
 
         $sql = "SELECT e.id, e.name, e.code, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
-                       e.timecreated, e.modeloid, t.name AS tiponame, m.name AS modeloname
+                       e.timecreated, e.modalidadeid, t.name AS tiponame, m.name AS modalidadename
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
-                  JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid
+                  JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
                  WHERE e.modalidade = :modalidade$filtro
               ORDER BY e.name, e.id";
         $enquetes = $DB->get_records_sql($sql, $params);
@@ -219,8 +219,8 @@ class relatorios {
                 'code' => $enquete->code,
                 'anonima' => (bool) $enquete->anonima,
                 'tipo' => $enquete->tiponame,
-                'modeloid' => (int) $enquete->modeloid,
-                'modelo' => $enquete->modeloname,
+                'modalidadeid' => (int) $enquete->modalidadeid,
+                'modalidade' => $enquete->modalidadename,
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
                 // Datas usadas pelos filtros de período e pelos gráficos por mês.
@@ -249,7 +249,7 @@ class relatorios {
     /**
      * Resumo dos informes existentes: tipo, situação e etapa atual do fluxo.
      *
-     * Informe não tem perguntas, modelo nem respostas: o relatório mostra a
+     * Informe não tem perguntas, modalidade nem respostas: o relatório mostra a
      * fila de tarefas e os pareceres registrados nas análises, como as telas da
      * Caixa/Análise/Arquivo.
      *
@@ -392,7 +392,7 @@ class relatorios {
     }
 
     /**
-     * Resumo das publicações: tipo, modelo, texto renderizado, situação e o
+     * Resumo das publicações: tipo, modalidade, texto renderizado, situação e o
      * andamento do fluxo (etapas concluídas, etapa atual e tempos).
      *
      * Os tempos alimentam o progresso e o tempo na etapa das colunas da tabela:
@@ -448,7 +448,7 @@ class relatorios {
                     $etapas,
                     static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
                 )),
-                // Check-list da publicação (modelo do informe): o relatório mostra o
+                // Check-list da publicação (modalidade do informe): o relatório mostra o
                 // andamento dos itens, como no informe (§11).
                 'checklist' => tarefas::checklist($id),
                 'pareceres' => $pareceres[$id] ?? [],
@@ -512,7 +512,7 @@ class relatorios {
      *
      * A agregação é feita no servidor porque a lista de respostas da tela é
      * limitada e os gráficos precisam de todos os registros da enquete. Questões
-     * fechadas seguem as alternativas do modelo, inclusive as que ficaram com
+     * fechadas seguem as alternativas da modalidade, inclusive as que ficaram com
      * zero respostas; a numérica é ordenada pelo valor.
      *
      * @param int $enqueteid
@@ -522,10 +522,10 @@ class relatorios {
         global $DB;
 
         $sql = "SELECT e.id, e.name, e.code, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
-                       e.timecreated, t.name AS tiponame, m.name AS modeloname, m.perguntas
+                       e.timecreated, t.name AS tiponame, m.name AS modalidadename, m.perguntas
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
-                  JOIN {local_gestaoacademica_enquete_modelo} m ON m.id = e.modeloid
+                  JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
                  WHERE e.id = :id";
         $enquete = $DB->get_record_sql($sql, ['id' => $enqueteid]);
         if (!$enquete) {
@@ -649,7 +649,7 @@ class relatorios {
                 'code' => $enquete->code,
                 'anonima' => $anonima,
                 'tipo' => $enquete->tiponame,
-                'modelo' => $enquete->modeloname,
+                'modalidade' => $enquete->modalidadename,
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
                 'timecreated' => (int) $enquete->timecreated,
@@ -729,7 +729,7 @@ class relatorios {
     }
 
     /**
-     * Resumo das programações: a entidade final do fluxo, com a agenda, o modelo
+     * Resumo das programações: a entidade final do fluxo, com a agenda, a modalidade
      * de horário, os dias, os eventos e as unidades didáticas.
      *
      * Dias, eventos e unidades saem em consultas por lote (sem consulta por
@@ -740,12 +740,12 @@ class relatorios {
     public static function resumo_programacao(): array {
         global $DB;
 
-        $sql = "SELECT p.id, p.agendaid, p.modeloid, p.timecreated, p.timemodified,
+        $sql = "SELECT p.id, p.agendaid, p.modalidadeid, p.timecreated, p.timemodified,
                        a.name AS agendanome, a.code AS agendacode,
-                       m.name AS modelonome, m.code AS modelocode
+                       m.name AS modalidadenome, m.code AS modalidadecode
                   FROM {" . programacao::TABELA_PROGRAMACAO . "} p
                   JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
-                  JOIN {" . programacao::TABELA_MODELO . "} m ON m.id = p.modeloid
+                  JOIN {" . programacao::TABELA_MODALIDADE . "} m ON m.id = p.modalidadeid
               ORDER BY a.name ASC, p.id ASC";
         $programacoes = $DB->get_records_sql($sql);
         if (!$programacoes) {
@@ -776,9 +776,9 @@ class relatorios {
                 'agendaid' => (int) $programa->agendaid,
                 'agendanome' => (string) $programa->agendanome,
                 'agendacode' => (string) $programa->agendacode,
-                'modeloid' => (int) $programa->modeloid,
-                'modelonome' => (string) $programa->modelonome,
-                'modelocode' => (string) $programa->modelocode,
+                'modalidadeid' => (int) $programa->modalidadeid,
+                'modalidadenome' => (string) $programa->modalidadenome,
+                'modalidadecode' => (string) $programa->modalidadecode,
                 'timecreated' => (int) $programa->timecreated,
                 'timemodified' => (int) $programa->timemodified,
                 'totaldias' => count($dias),
@@ -799,7 +799,7 @@ class relatorios {
     }
 
     /**
-     * Detalhe somente leitura de uma programação: agenda, modelo, dias com os
+     * Detalhe somente leitura de uma programação: agenda, modalidade, dias com os
      * eventos e as unidades didáticas, além das métricas do período.
      *
      * @param int $programacaoid
@@ -811,12 +811,12 @@ class relatorios {
         if ($programacaoid <= 0) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        $sql = "SELECT p.id, p.agendaid, p.modeloid, p.timecreated, p.timemodified,
+        $sql = "SELECT p.id, p.agendaid, p.modalidadeid, p.timecreated, p.timemodified,
                        a.name AS agendanome, a.code AS agendacode,
-                       m.name AS modelonome, m.code AS modelocode
+                       m.name AS modalidadenome, m.code AS modalidadecode
                   FROM {" . programacao::TABELA_PROGRAMACAO . "} p
                   JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
-                  JOIN {" . programacao::TABELA_MODELO . "} m ON m.id = p.modeloid
+                  JOIN {" . programacao::TABELA_MODALIDADE . "} m ON m.id = p.modalidadeid
                  WHERE p.id = :id";
         $registro = $DB->get_record_sql($sql, ['id' => $programacaoid]);
         if (!$registro) {
@@ -862,10 +862,10 @@ class relatorios {
                 'name' => (string) $registro->agendanome,
                 'code' => (string) $registro->agendacode,
             ],
-            'modelo' => [
-                'id' => (int) $registro->modeloid,
-                'name' => (string) $registro->modelonome,
-                'code' => (string) $registro->modelocode,
+            'modalidade' => [
+                'id' => (int) $registro->modalidadeid,
+                'name' => (string) $registro->modalidadenome,
+                'code' => (string) $registro->modalidadecode,
             ],
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,

@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { Agenda, HorarioModelo } from './types';
+    import type { Agenda, HorarioModalidade } from './types';
 
     // Acesso da programação: escolhe a agenda e entra na Edição de programação dela.
     // A programação é única por agenda, então este caminho não cria outra: abre o
@@ -19,7 +19,7 @@
     let agendaid = $state(0);
 
     onMount(async () => {
-        const r = await operationApi<{ agendas: Agenda[]; modelos: HorarioModelo[] }>(
+        const r = await operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(
             config.apiUrl, config.sesskey, 'programacao_listar',
         );
         carregando = false;

@@ -54,8 +54,8 @@
         detalheAnalise?: boolean;
         detalheArquivo?: boolean;
         status?: 'pendente' | 'arquivado';
-        /** Informe: modelo escolhido no encaminhamento, mostrado no lugar do código. */
-        informemodelotextonome?: string;
+        /** Informe: modalidade escolhida no encaminhamento, mostrado no lugar do código. */
+        informemodalidadetextonome?: string;
     };
     type Pendente = { enqueteid: number; name: string; code: string; datainicio: number; datafim: number };
     type Pergunta = { ordem: number; tipo: string; enunciado: string; alternativas: string[]; pagina?: number };
@@ -71,7 +71,7 @@
         caixa: Caixa;
         situacao: Situacao;
         disponivel: boolean;
-        informemodelotextonome?: string;
+        informemodalidadetextonome?: string;
     };
 
     type FiltroModalidade = 'todas' | 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
@@ -85,7 +85,7 @@
         publicacaoid: number;
         code: string;
         name: string;
-        modelonome: string;
+        modalidadenome: string;
         tiponome: string;
         texto: string;
         valores: Record<string, unknown>;
@@ -93,16 +93,16 @@
     };
     let boletim = $state<PublicacaoBoletim[]>([]);
     let carregandoBoletim = $state(true);
-    // O card mantém o boletim inteiro e o filtro restringe por modelo de publicação.
+    // O card mantém o boletim inteiro e o filtro restringe por modalidade de publicação.
     let filtroBoletim = $state('todos');
     // Paginação do card: 5 publicações por página, com a página atual no estado.
     const POR_PAGINA_BOLETIM = 5;
     let paginaBoletim = $state(1);
-    let modelosDoBoletim = $derived(
-        [...new Set(boletim.map((item) => item.modelonome).filter(Boolean))].sort(),
+    let modalidadesDoBoletim = $derived(
+        [...new Set(boletim.map((item) => item.modalidadenome).filter(Boolean))].sort(),
     );
     let boletimVisivel = $derived(
-        filtroBoletim === 'todos' ? boletim : boletim.filter((item) => item.modelonome === filtroBoletim),
+        filtroBoletim === 'todos' ? boletim : boletim.filter((item) => item.modalidadenome === filtroBoletim),
     );
     let paginasBoletim = $derived(Math.max(1, Math.ceil(boletimVisivel.length / POR_PAGINA_BOLETIM)));
     // A página guardada pode passar do total depois de filtrar ou recarregar: a
@@ -153,7 +153,7 @@
     let perguntas = $state<Pergunta[]>([]);
     let respostas = $state<string[]>([]);
     let paginaResposta = $state(1);
-    // O modelo pode ter páginas: o modal responde uma por vez, com Voltar/Próximo.
+    // A modalidade pode ter páginas: o modal responde uma por vez, com Voltar/Próximo.
     const paginasResposta = $derived(
         perguntas.length ? Math.max(...perguntas.map((p) => Number(p.pagina ?? 1))) : 1,
     );
@@ -248,7 +248,7 @@
             code: string;
             modalidade?: Modalidade;
             description?: string;
-            informemodelotextonome?: string;
+            informemodalidadetextonome?: string;
             datainicio: number;
             datafim: number;
             anonima: boolean;
@@ -316,7 +316,7 @@
         void carregarBoletim();
     }
 
-    /** Busca a enquete e as perguntas do modelo e abre o painel de resposta. */
+    /** Busca a enquete e as perguntas da modalidade e abre o painel de resposta. */
     async function abrir(item: Item): Promise<void> {
         // A lista já sabe a janela; o servidor revalida de qualquer forma.
         if (item.modalidade === 'lista_presenca' && !item.podeMotivos) return;
@@ -527,7 +527,7 @@
 
     /**
      * Título do registro na lista: o informe não tem nome próprio e aparece
-     * pelo modelo escolhido, não pelo código gerado na gravação.
+     * pela modalidade escolhida, não pelo código gerado na gravação.
      *
      * A enquete também não tem mais título: `name` é o código (`Enquete_` + 4
      * números) e o **código não aparece na Caixa** (§11) — a linha mostra a
@@ -538,7 +538,7 @@
         name: string;
         code?: string;
         modalidade?: Modalidade;
-        informemodelotextonome?: string;
+        informemodalidadetextonome?: string;
         description?: string;
     }): string {
         if (item.modalidade === 'enquete') {
@@ -547,8 +547,8 @@
             // linha; caso contrário, a modalidade identifica (§11).
             return item.name && item.name !== item.code ? item.name : 'Enquete';
         }
-        if (item.modalidade === 'informe' && item.informemodelotextonome) {
-            return item.informemodelotextonome;
+        if (item.modalidade === 'informe' && item.informemodalidadetextonome) {
+            return item.informemodalidadetextonome;
         }
         if (item.modalidade === 'lista_presenca') {
             return item.name && item.name !== item.code ? item.name : 'Lista de presença';
@@ -621,16 +621,16 @@
                 aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
             {#if boletim.length > 0}
                 <div class="gs-boletim-controles">
-                    <label class="sys-label" for="gs-boletim-modelo">Modelo</label>
-                    <select id="gs-boletim-modelo" class="sys-select sys-select-sm" value={filtroBoletim}
+                    <label class="sys-label" for="gs-boletim-modalidade">Modalidade</label>
+                    <select id="gs-boletim-modalidade" class="sys-select sys-select-sm" value={filtroBoletim}
                         onchange={(evento) => {
                             filtroBoletim = (evento.currentTarget as HTMLSelectElement).value;
                             // Filtrar volta à primeira página: a página guardada podia não existir.
                             paginaBoletim = 1;
                         }}>
-                        <option value="todos">Todos os modelos</option>
-                        {#each modelosDoBoletim as modelo (modelo)}
-                            <option value={modelo}>{modelo}</option>
+                        <option value="todos">Todas as modalidades</option>
+                        {#each modalidadesDoBoletim as modalidade (modalidade)}
+                            <option value={modalidade}>{modalidade}</option>
                         {/each}
                     </select>
                 </div>
@@ -640,13 +640,13 @@
             {:else if boletim.length === 0}
                 <p class="sys-vazio">Nenhuma publicação arquivada ainda.</p>
             {:else if boletimVisivel.length === 0}
-                <p class="sys-vazio">Nenhuma publicação para este modelo.</p>
+                <p class="sys-vazio">Nenhuma publicação para esta modalidade.</p>
             {:else}
                 <ul class="gs-boletim-lista" aria-label="Publicações">
                     {#each boletimPagina as item (item.id)}
                         <li class="gs-boletim-item">
                             <div class="gs-boletim-topo">
-                                <strong>{item.modelonome || item.name}</strong>
+                                <strong>{item.modalidadenome || item.name}</strong>
                             </div>
                             <p class="gs-boletim-texto">{item.texto}</p>
                             <p class="gs-boletim-data">Publicado em {dataHora(item.arquivadaem)}</p>
@@ -715,7 +715,7 @@
                     <div class="gs-item-texto">
                         <strong>{tituloRegistro(item)}</strong>
                         <!-- Código não entra na Caixa: o informe é identificado pelo nome
-                             do modelo, a lista de presença pela descrição (o título já é
+                             da modalidade, a lista de presença pela descrição (o título já é
                              ela) e a enquete, pelo título e pelo selo Enquete. O período
                              de resposta fica no modal de resposta e no histórico. -->
                         {#if item.modalidade === 'lista_presenca'}

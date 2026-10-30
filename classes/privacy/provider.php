@@ -58,10 +58,10 @@ class provider implements
         'local_gestaoacademica_turma',
         'local_gestaoacademica_subturma',
         'local_gestaoacademica_fluxo_tipo',
-        'local_gestaoacademica_enquete_modelo',
-        'local_gestaoacademica_publicacao_modelo',
-        'local_gestaoacademica_informe_modelo',
-        'local_gestaoacademica_informe_modelo_texto',
+        'local_gestaoacademica_enquete_modalidade',
+        'local_gestaoacademica_publicacao_modalidade',
+        'local_gestaoacademica_informe_modalidade',
+        'local_gestaoacademica_informe_modalidade_texto',
         'local_gestaoacademica_legenda',
         'local_gestaoacademica_metodologia_didatica',
         'local_gestaoacademica_publicacao_post',
@@ -99,7 +99,7 @@ class provider implements
         'local_gestaoacademica_enquete_tarefa',
         'local_gestaoacademica_enquete_etapa',
         'local_gestaoacademica_agenda',
-        'local_gestaoacademica_horario_modelo',
+        'local_gestaoacademica_horario_modalidade',
         'local_gestaoacademica_programacao',
         'local_gestaoacademica_lista_presenca_tipo',
         'local_gestaoacademica_lista_presenca_motivo',
@@ -225,29 +225,29 @@ class provider implements
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_enquete_modelo',
+            'local_gestaoacademica_enquete_modalidade',
             [
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
-            'privacy:metadata:local_gestaoacademica_enquete_modelo'
+            'privacy:metadata:local_gestaoacademica_enquete_modalidade'
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_publicacao_modelo',
+            'local_gestaoacademica_publicacao_modalidade',
             [
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
-            'privacy:metadata:local_gestaoacademica_publicacao_modelo'
+            'privacy:metadata:local_gestaoacademica_publicacao_modalidade'
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_informe_modelo',
+            'local_gestaoacademica_informe_modalidade',
             [
-                'description' => 'privacy:metadata:local_gestaoacademica_informe_modelo',
-                'itens' => 'privacy:metadata:local_gestaoacademica_informe_modelo:itens',
+                'description' => 'privacy:metadata:local_gestaoacademica_informe_modalidade',
+                'itens' => 'privacy:metadata:local_gestaoacademica_informe_modalidade:itens',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
-            'privacy:metadata:local_gestaoacademica_informe_modelo'
+            'privacy:metadata:local_gestaoacademica_informe_modalidade'
         );
 
         $collection->add_database_table(
@@ -272,13 +272,13 @@ class provider implements
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_informe_modelo_texto',
+            'local_gestaoacademica_informe_modalidade_texto',
             [
-                'name' => 'privacy:metadata:local_gestaoacademica_informe_modelo_texto',
-                'areas' => 'privacy:metadata:local_gestaoacademica_informe_modelo_texto:areas',
+                'name' => 'privacy:metadata:local_gestaoacademica_informe_modalidade_texto',
+                'areas' => 'privacy:metadata:local_gestaoacademica_informe_modalidade_texto:areas',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
-            'privacy:metadata:local_gestaoacademica_informe_modelo_texto'
+            'privacy:metadata:local_gestaoacademica_informe_modalidade_texto'
         );
 
         $collection->add_database_table(
@@ -639,33 +639,33 @@ class provider implements
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_horario_modelo',
+            'local_gestaoacademica_horario_modalidade',
             [
                 'name' => 'privacy:metadata:local_gestaoacademica:name',
                 'code' => 'privacy:metadata:local_gestaoacademica:code',
                 'description' => 'privacy:metadata:local_gestaoacademica:description',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
-            'privacy:metadata:local_gestaoacademica_horario_modelo'
+            'privacy:metadata:local_gestaoacademica_horario_modalidade'
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_horario_modelo_evento',
+            'local_gestaoacademica_horario_modalidade_evento',
             [
-                'modeloid' => 'privacy:metadata:local_gestaoacademica:modeloid',
+                'modalidadeid' => 'privacy:metadata:local_gestaoacademica:modalidadeid',
                 'name' => 'privacy:metadata:local_gestaoacademica:name',
                 'starttime' => 'privacy:metadata:local_gestaoacademica:starttime',
                 'endtime' => 'privacy:metadata:local_gestaoacademica:endtime',
                 'sortorder' => 'privacy:metadata:local_gestaoacademica:sortorder',
             ],
-            'privacy:metadata:local_gestaoacademica_horario_modelo_evento'
+            'privacy:metadata:local_gestaoacademica_horario_modalidade_evento'
         );
 
         $collection->add_database_table(
             'local_gestaoacademica_programacao',
             [
                 'agendaid' => 'privacy:metadata:local_gestaoacademica:agendaid',
-                'modeloid' => 'privacy:metadata:local_gestaoacademica:modeloid',
+                'modalidadeid' => 'privacy:metadata:local_gestaoacademica:modalidadeid',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_programacao'
@@ -1016,7 +1016,7 @@ class provider implements
             );
         }
 
-        // Tarefas do fluxo em que o usuário é responsável: no tipo (modelo) e na
+        // Tarefas do fluxo em que o usuário é responsável: no tipo (modalidade) e na
         // etapa da enquete (snapshot), com o andamento.
         $tarefas = $DB->get_records('local_gestaoacademica_enquete_tarefa', ['userid' => $userid], 'ordem ASC, id ASC');
         if ($tarefas) {

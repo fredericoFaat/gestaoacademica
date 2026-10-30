@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Etapa Legenda do atalho "Novo modelo de fluxo, check-list, legenda e ações" (§11).
+     * Etapa Legenda do atalho "Nova modalidade de fluxo, check-list, legenda e ações" (§11).
      *
      * A legenda não tem tipo: ela é marcada como **motivo de ausência** da lista
      * de presença e/ou **fato observado** do diário de instrução, e essas duas

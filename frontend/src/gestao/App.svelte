@@ -7,12 +7,12 @@
     import EstruturaForm from './EstruturaForm.svelte';
     import EnquetesForm from './EnquetesForm.svelte';
     import InformeTipoForm from './InformeTipoForm.svelte';
-    import ModeloChecklistInformeForm from './ModeloChecklistInformeForm.svelte';
+    import ModalidadeChecklistInformeForm from './ModalidadeChecklistInformeForm.svelte';
     import LegendaForm from './LegendaForm.svelte';
     // Nova metodologia didática: cadastro com o passo a passo em HTML.
     import MetodologiaForm from './MetodologiaForm.svelte';
     import InformeForm from './InformeForm.svelte';
-    import InformeModeloForm from './InformeModeloForm.svelte';
+    import InformeModalidadeForm from './InformeModalidadeForm.svelte';
 
     import AcessoInforme from './AcessoInforme.svelte';
     import AcessoEnquete from './AcessoEnquete.svelte';
@@ -24,7 +24,7 @@
     import PerfilOcupacionalForm from './PerfilOcupacionalForm.svelte';
     import ContextoForm from './ContextoForm.svelte';
     import ProgramacaoForm from './ProgramacaoForm.svelte';
-    import PublicacaoModeloForm from './PublicacaoModeloForm.svelte';
+    import PublicacaoModalidadeForm from './PublicacaoModalidadeForm.svelte';
     import PublicacaoForm from './PublicacaoForm.svelte';
     import ListaPresencaMotivoForm from './ListaPresencaMotivoForm.svelte';
     import ListaPresencaForm from './ListaPresencaForm.svelte';
@@ -73,7 +73,7 @@
     import { aprisionarFoco } from '../lib/foco';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, Metodologia, ModeloChecklistInforme, ModeloInforme, MotivoListaPresenca, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
+    import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, MotivoListaPresenca, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
     type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
@@ -81,8 +81,8 @@
         | EntidadeListaPresenca | EntidadeDiario | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico
         | EntidadeUnidade | PassoLegenda | 'metodologia';
     /**
-     * Etapa da legenda no atalho do modelo de fluxo, separada do modelo de fluxo
-     * (`tipo`) e do modelo de check-list.
+     * Etapa da legenda no atalho da modalidade de fluxo, separada da modalidade de fluxo
+     * (`tipo`) e da modalidade de check-list.
      */
     type PassoLegenda = 'legenda';
     type ItemPasso = { valor: PassoFluxo; rotulo: string };
@@ -125,35 +125,35 @@
     // Perfil ocupacional e contexto ocupacional em edição: cada um tem formulário próprio.
     let perfilOcupacionalEditando = $state<RegistroPerfilOcupacional | null>(null);
     let contextoEditando = $state<RegistroContexto | null>(null);
-    // Fluxo de enquetes: modelo e enquete, no mesmo drawer.
+    // Fluxo de enquetes: modalidade e enquete, no mesmo drawer.
     let enqueteAberta = $state(false);
-    // Etapa do drawer de enquete (Modelo ou Enquete): define a lista de Cadastrados.
-    let etapaEnquete = $state<EntidadeEnquete>('modelo');
-    // Registro de enquete em edição (modelo ou enquete): o formulário abre já preenchido.
+    // Etapa do drawer de enquete (Modalidade ou Enquete): define a lista de Cadastrados.
+    let etapaEnquete = $state<EntidadeEnquete>('modalidade');
+    // Registro de enquete em edição (modalidade ou enquete): o formulário abre já preenchido.
     let enqueteEditando = $state<DetalheEnquete | null>(null);
     // Passo da estrutura (Setor, Ocupação, Ação, Perfil ocupacional ou Contexto): define
     // qual tela e qual lista aparecem em Cadastrados.
     let passoEstrutura = $state<Passo>('setor');
-    // Fluxo de informes: tipo, modelo de check-list e informe, no mesmo drawer.
+    // Fluxo de informes: tipo, modalidade de check-list e informe, no mesmo drawer.
     let informeAberto = $state(false);
     let etapaInforme = $state<EntidadeInforme>('informe');
-    // Atalho "Novo modelo de fluxo, check-list, legenda e ações": o modelo de fluxo, o modelo
+    // Atalho "Nova modalidade de fluxo, check-list, legenda e ações": a modalidade de fluxo, a modalidade
     // de check-list e a legenda, separados do Novo informe (que ficou com a etapa
     // Informe).
     let informeFluxoAberto = $state(false);
-    let etapaInformeFluxo = $state<'tipo' | 'modelo' | 'legenda' | 'acao'>('tipo');
+    let etapaInformeFluxo = $state<'tipo' | 'modalidade' | 'legenda' | 'acao'>('tipo');
     // A etapa Ação usa o EstruturaForm, que recebe o passo por bind.
     let passoAcao = $state<Passo>('acao');
     // Legenda em edição, vinda da lista de Cadastrados.
     let legendaEditando = $state<RegistroLegenda | null>(null);
-    // Modelo de fluxo em edição: o formulário abre já preenchido com a fila.
+    // Modalidade de fluxo em edição: o formulário abre já preenchido com a fila.
     let informeTipoEditando = $state<TipoFluxo | null>(null);
     // Informe em edição, vindo da lista de Cadastrados.
     let informeEditando = $state<InformeResumo | null>(null);
-    // Modelo de check-list do informe em edição, vindo da lista de Cadastrados.
-    let informeModeloEditando = $state<ModeloChecklistInforme | null>(null);
-    // Modelo de informe (áreas de texto) em edição, vindo da lista do Novo informe.
-    let informeModeloTextoEditando = $state<ModeloInforme | null>(null);
+    // Modalidade de check-list do informe em edição, vindo da lista de Cadastrados.
+    let informeModalidadeEditando = $state<ModalidadeChecklistInforme | null>(null);
+    // Modalidade de informe (áreas de texto) em edição, vindo da lista do Novo informe.
+    let informeModalidadeTextoEditando = $state<ModalidadeInforme | null>(null);
     // Fluxo de especialidades: quadro e especialidade, no mesmo drawer.
     let especialidadeAberta = $state(false);
     let passoEspecialidade = $state<EntidadeEspecialidade>('quadro');
@@ -165,19 +165,19 @@
     let etapaCompetencia = $state<EntidadeCompetencia>('competencia');
     // Tipo, competência ou perfil em edição: o formulário abre já preenchido.
     let competenciaEditando = $state<RegistroCompetencia | null>(null);
-    // Fluxo de programação: agenda, modelo de horário e programação.
+    // Fluxo de programação: agenda, modalidade de horário e programação.
     let programacaoAberta = $state(false);
     let etapaProgramacao = $state<EntidadeProgramacao>('agenda');
-    // Registro da programação em edição: a agenda ou o modelo vem da lista e a
+    // Registro da programação em edição: a agenda ou a modalidade vem da lista e a
     // programação vem completa do detalhe, com dias e eventos.
     let programacaoEditando = $state<RegistroProgramacao | DetalheProgramacao | null>(null);
-    // Fluxo de publicações: tipo, modelo e publicação, no mesmo drawer.
+    // Fluxo de publicações: tipo, modalidade e publicação, no mesmo drawer.
     let publicacaoAberta = $state(false);
-    let etapaPublicacao = $state<EntidadePublicacao>('modelo');
-    // Tipo ou modelo de publicação em edição: o formulário abre já preenchido.
+    let etapaPublicacao = $state<EntidadePublicacao>('modalidade');
+    // Tipo ou modalidade de publicação em edição: o formulário abre já preenchido.
     let publicacaoEditando = $state<DetalhePublicacao | null>(null);
     // Fluxo de listas de presença: motivo e lista, no mesmo drawer. O tipo é um
-    // modelo de fluxo, escolhido no próprio formulário da lista.
+    // modalidade de fluxo, escolhido no próprio formulário da lista.
     let listaPresencaAberta = $state(false);
     let etapaListaPresenca = $state<EntidadeListaPresenca>('motivo');
     // Fluxo do diário de instrução: os fatos observados e o diário montado.
@@ -240,20 +240,20 @@
         { valor: 'perfil_ocupacional', rotulo: 'Perfil ocupacional' },
         { valor: 'contexto', rotulo: 'Contexto ocupacional' },
     ];
-    // A enquete não tem etapa de tipo: o modelo escolhe um modelo de fluxo, que
+    // A enquete não tem etapa de tipo: a modalidade escolhe uma modalidade de fluxo, que
     // define a fila de tarefas.
     const passosEnquete: ItemPasso[] = [
-        { valor: 'modelo', rotulo: 'Modelo de enquete' },
+        { valor: 'modalidade', rotulo: 'Modalidade de enquete' },
         { valor: 'enquete', rotulo: 'Enquete' },
     ];
     const passosInforme: ItemPasso[] = [
-        // Modelo de informe (MINF): as áreas de texto do formulário, antes do informe.
-        { valor: 'modelo', rotulo: 'Modelo de informe' },
+        // Modalidade de informe (MINF): as áreas de texto do formulário, antes do informe.
+        { valor: 'modalidade', rotulo: 'Modalidade de informe' },
         { valor: 'informe', rotulo: 'Informe' },
     ];
     const passosInformeFluxo: ItemPasso[] = [
-        { valor: 'tipo', rotulo: 'Modelo de fluxo' },
-        { valor: 'modelo', rotulo: 'Modelo de check-list' },
+        { valor: 'tipo', rotulo: 'Modalidade de fluxo' },
+        { valor: 'modalidade', rotulo: 'Modalidade de check-list' },
         { valor: 'legenda', rotulo: 'Legenda' },
         { valor: 'acao', rotulo: 'Ação' },
     ];
@@ -269,16 +269,16 @@
     ];
     const passosProgramacao: ItemPasso[] = [
         { valor: 'agenda', rotulo: 'Agenda' },
-        { valor: 'modelo', rotulo: 'Modelo de horário' },
+        { valor: 'modalidade', rotulo: 'Modalidade de horário' },
         { valor: 'programacao', rotulo: 'Edição de programação' },
     ];
-    // A publicação não tem etapa de tipo: o modelo escolhe um modelo de fluxo, que
+    // A publicação não tem etapa de tipo: a modalidade escolhe uma modalidade de fluxo, que
     // define a fila de tarefas.
     const passosPublicacao: ItemPasso[] = [
-        { valor: 'modelo', rotulo: 'Modelo de publicação' },
+        { valor: 'modalidade', rotulo: 'Modalidade de publicação' },
         { valor: 'publicacao', rotulo: 'Publicação' },
     ];
-    // A lista de presença não tem etapa de tipo: o modelo de fluxo é escolhido no
+    // A lista de presença não tem etapa de tipo: a modalidade de fluxo é escolhida no
     // próprio formulário, junto dos eventos e das presenças.
     const passosListaPresenca: ItemPasso[] = [
         { valor: 'motivo', rotulo: 'Motivo' },
@@ -404,7 +404,7 @@
                     : fluxo === 'listapresenca' ? 'Etapas da lista de presença'
                         : fluxo === 'publicacao' ? 'Etapas da publicação'
                             : fluxo === 'programacao' ? 'Etapas da programação'
-                                : fluxo === 'informefluxo' ? 'Etapas do modelo de fluxo, check-list, legenda e ações'
+                                : fluxo === 'informefluxo' ? 'Etapas da modalidade de fluxo, check-list, legenda e ações'
                                     : fluxo === 'informe' ? 'Etapas do informe'
                                     : fluxo === 'enquete' ? 'Etapas da enquete'
                                         : fluxo === 'estrutura' ? 'Etapas da estrutura'
@@ -454,20 +454,20 @@
         return metodologiaAberta ? 'Nova metodologia didática'
             : diarioAberto ? 'Novo diário de instrução'
             : listaPresencaAberta ? 'Nova lista de presença'
-            : publicacaoAberta ? (etapaPublicacao === 'modelo'
-                // A primeira etapa cadastra o modelo, não a publicação: o título
+            : publicacaoAberta ? (etapaPublicacao === 'modalidade'
+                // A primeira etapa cadastra a modalidade, não a publicação: o título
                 // acompanha o formulário.
-                ? (publicacaoEditando ? 'Editar: Modelo de publicação' : 'Novo modelo de publicação')
+                ? (publicacaoEditando ? 'Editar: Modalidade de publicação' : 'Nova modalidade de publicação')
                 : 'Nova publicação')
                 : programacaoAberta ? (secaoAtiva === 'acesso' ? 'Abrir programação'
                     : etapaProgramacao === 'programacao' ? 'Novo: Edição de programação' : 'Nova programação')
                     : informeFluxoAberto
-                        ? 'Novo modelo de fluxo, check-list, legenda e ações'
+                        ? 'Nova modalidade de fluxo, check-list, legenda e ações'
                     : informeAberto
                         // As duas etapas levam os cadastrados no fim do próprio
                         // formulário: o título é sempre o do Novo/Editar.
-                        ? (etapaInforme === 'modelo'
-                            ? (informeModeloTextoEditando ? 'Editar: Modelo de informe' : 'Novo: Modelo de informe')
+                        ? (etapaInforme === 'modalidade'
+                            ? (informeModalidadeTextoEditando ? 'Editar: Modalidade de informe' : 'Nova: Modalidade de informe')
                             : (informeEditando ? 'Editar informe' : 'Novo informe'))
                         : enqueteAberta ? 'Nova enquete'
                             : estruturaAberta ? 'Novos setores, ocupações, perfil e contextos ocupacionais'
@@ -484,23 +484,23 @@
             : fluxo === 'listapresenca'
             ? (etapaListaPresenca === 'motivo' ? 'lista_presenca_motivo' : 'lista_presenca')
             : fluxo === 'publicacao'
-            ? (etapaPublicacao === 'modelo' ? 'publicacao_modelo' : 'publicacao')
+            ? (etapaPublicacao === 'modalidade' ? 'publicacao_modalidade' : 'publicacao')
             : fluxo === 'informefluxo'
                 ? (etapaInformeFluxo === 'tipo' ? 'fluxo_tipo'
                     : etapaInformeFluxo === 'acao' ? 'acao'
-                        : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modelo')
+                        : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modalidade')
             // Diário de instrução: a etapa Fato observado importa as legendas e a
             // etapa Diário importa o registro entregue ao fluxo.
             : fluxo === 'diario'
                 ? (etapaDiario === 'fato' ? 'legenda' : 'diario')
-            // O Novo informe tem as duas etapas em csv::ENTIDADES: o modelo (MINF) e
+            // O Novo informe tem as duas etapas em csv::ENTIDADES: a modalidade (MINF) e
             // o informe (Informe_), cada uma com o seu arquivo.
             : fluxo === 'informe'
-                ? (etapaInforme === 'modelo' ? 'informe_modelo_texto' : 'informe')
+                ? (etapaInforme === 'modalidade' ? 'informe_modalidade_texto' : 'informe')
                 : fluxo === 'competencia'
                     ? etapaCompetencia
                     : fluxo === 'programacao'
-                        ? (etapaProgramacao === 'modelo' ? 'horario_modelo' : etapaProgramacao)
+                        ? (etapaProgramacao === 'modalidade' ? 'horario_modalidade' : etapaProgramacao)
                         : passoAtual as EntidadeCsv,
     );
 
@@ -515,7 +515,7 @@
         itensAberto = modo === 'itens';
         itensSecao = 'classificador';
         estruturaAberta = modo === 'estrutura';
-        // A etapa Ação mora no atalho de modelo de fluxo; a estrutura abre em Setor.
+        // A etapa Ação mora no atalho de modalidade de fluxo; a estrutura abre em Setor.
         if (passoEstrutura === 'acao') {
             passoEstrutura = 'setor';
         }
@@ -523,7 +523,7 @@
         informeAberto = modo === 'informe';
         informeFluxoAberto = modo === 'informefluxo';
         // Cada atalho abre o seu fluxo na primeira etapa: o Novo informe direto no
-        // informe, o modelo de fluxo, check-list e legenda na etapa do modelo de fluxo.
+        // informe, a modalidade de fluxo, check-list e legenda na etapa da modalidade de fluxo.
         etapaInforme = 'informe';
         etapaInformeFluxo = 'tipo';
         especialidadeAberta = modo === 'especialidade';
@@ -540,8 +540,8 @@
         enqueteEditando = null;
         informeTipoEditando = null;
         informeEditando = null;
-        informeModeloTextoEditando = null;
-        informeModeloEditando = null;
+        informeModalidadeTextoEditando = null;
+        informeModalidadeEditando = null;
         legendaEditando = null;
         especialidadeEditando = null;
         competenciaEditando = null;
@@ -604,8 +604,8 @@
         enqueteEditando = null;
         informeTipoEditando = null;
         informeEditando = null;
-        informeModeloTextoEditando = null;
-        informeModeloEditando = null;
+        informeModalidadeTextoEditando = null;
+        informeModalidadeEditando = null;
         legendaEditando = null;
         especialidadeEditando = null;
         competenciaEditando = null;
@@ -761,7 +761,7 @@
         estruturaEditando = null;
     }
 
-    /** Abre a ação na última etapa do atalho de modelo de fluxo, check-list, legenda e ações. */
+    /** Abre a ação na última etapa do atalho de modalidade de fluxo, check-list, legenda e ações. */
     function editarAcao(item: ItemEstrutura): void {
         etapaInformeFluxo = 'acao';
         estruturaEditando = { entidade: 'acao', item };
@@ -789,7 +789,7 @@
         contextoEditando = null;
     }
 
-    /** Abre o modelo ou a enquete na etapa correspondente, com os campos completos vindos do backend. */
+    /** Abre a modalidade ou a enquete na etapa correspondente, com os campos completos vindos do backend. */
     async function editarEnquete(entidade: EntidadeEnquete, id: number): Promise<void> {
         const r = await operationApi<{ registro: DetalheEnquete }>(
             config.apiUrl, config.sesskey, 'enquete_detalhar', { entidade, id },
@@ -807,7 +807,7 @@
         enqueteEditando = null;
     }
 
-    /** Abre o modelo de fluxo na etapa Tipo, com a fila completa vinda do backend. */
+    /** Abre a modalidade de fluxo na etapa Tipo, com a fila completa vinda do backend. */
     async function editarTipoInforme(id: number): Promise<void> {
         const r = await operationApi<{ registro: TipoFluxo }>(
             config.apiUrl, config.sesskey, 'enquete_detalhar', { entidade: 'tipo', id },
@@ -821,10 +821,10 @@
         secaoAtiva = 'novo';
     }
 
-    /** Abre o modelo de check-list na etapa Modelo, com os itens carregados. */
-    function editarModeloInforme(modelo: ModeloChecklistInforme): void {
-        etapaInformeFluxo = 'modelo';
-        informeModeloEditando = modelo;
+    /** Abre a modalidade de check-list na etapa Modalidade, com os itens carregados. */
+    function editarModalidadeInforme(modalidade: ModalidadeChecklistInforme): void {
+        etapaInformeFluxo = 'modalidade';
+        informeModalidadeEditando = modalidade;
         secaoAtiva = 'novo';
     }
 
@@ -849,15 +849,15 @@
         metodologiaEditando = null;
     }
 
-    /** Abre o modelo de informe (áreas de texto) na etapa Modelo, já preenchido. */
-    function editarInformeModelo(modelo: ModeloInforme): void {
-        etapaInforme = 'modelo';
-        informeModeloTextoEditando = modelo;
+    /** Abre a modalidade de informe (áreas de texto) na etapa Modalidade, já preenchido. */
+    function editarInformeModalidade(modalidade: ModalidadeInforme): void {
+        etapaInforme = 'modalidade';
+        informeModalidadeTextoEditando = modalidade;
         secaoAtiva = 'novo';
     }
 
-    function cancelarEdicaoInformeModelo(): void {
-        informeModeloTextoEditando = null;
+    function cancelarEdicaoInformeModalidade(): void {
+        informeModalidadeTextoEditando = null;
     }
 
     /** Abre o informe na etapa Informe, com os campos já preenchidos. */
@@ -875,15 +875,15 @@
         informeEditando = null;
     }
 
-    function cancelarEdicaoModeloInforme(): void {
-        informeModeloEditando = null;
+    function cancelarEdicaoModalidadeInforme(): void {
+        informeModalidadeEditando = null;
     }
 
-    /** Salvar o informe (tipo, modelo ou registro) limpa a edição e recarrega as listas. */
+    /** Salvar o informe (tipo, modalidade ou registro) limpa a edição e recarrega as listas. */
     function salvoInforme(mensagem: string): void {
         informeTipoEditando = null;
-        informeModeloEditando = null;
-        informeModeloTextoEditando = null;
+        informeModalidadeEditando = null;
+        informeModalidadeTextoEditando = null;
         informeEditando = null;
         legendaEditando = null;
         versaoCadastros++;
@@ -981,7 +981,7 @@
         toasts?.mostrar('success', mensagem);
     }
 
-    /** Abre o modelo de publicação na etapa dele, com os campos do backend. */
+    /** Abre a modalidade de publicação na etapa dele, com os campos do backend. */
     async function editarPublicacao(entidade: EntidadePublicacao, id: number): Promise<void> {
         const r = await operationApi<{ registro: DetalhePublicacao }>(
             config.apiUrl, config.sesskey, 'publicacao_detalhar', { entidade, id },
@@ -999,7 +999,7 @@
         publicacaoEditando = null;
     }
 
-    /** Salvar o modelo ou a publicação limpa a edição e recarrega as listas. */
+    /** Salvar a modalidade ou a publicação limpa a edição e recarrega as listas. */
     function salvoPublicacao(mensagem: string): void {
         publicacaoEditando = null;
         versaoCadastros++;
@@ -1110,15 +1110,15 @@
         } else if (fluxo === 'informefluxo') {
             if (valor !== etapaInformeFluxo) {
                 informeTipoEditando = null;
-                informeModeloEditando = null;
+                informeModalidadeEditando = null;
                 legendaEditando = null;
                 estruturaEditando = null;
             }
-            etapaInformeFluxo = valor as 'tipo' | 'modelo' | 'legenda' | 'acao';
+            etapaInformeFluxo = valor as 'tipo' | 'modalidade' | 'legenda' | 'acao';
         } else if (fluxo === 'informe') {
             if (valor !== etapaInforme) {
                 informeEditando = null;
-                informeModeloTextoEditando = null;
+                informeModalidadeTextoEditando = null;
             }
             etapaInforme = valor as EntidadeInforme;
         } else if (fluxo === 'estrutura') {
@@ -1142,7 +1142,7 @@
             tipoAtivo = valor as TipoCadastro;
         }
         // A seção ativa pode não existir na etapa escolhida: as etapas que embutem
-        // as listas no fim do Novo (motivo, lista de presença, modelo e informe) não
+        // as listas no fim do Novo (motivo, lista de presença, modalidade e informe) não
         // têm Cadastrados, então a seção volta para Novo em vez de mostrar a lista
         // da etapa anterior.
         if (!secaoVisivel(secaoAtiva)) {
@@ -1220,8 +1220,8 @@
         }
         if (valor === 'upload') {
             // Todas as etapas dos serviços estão em csv::ENTIDADES — inclusive a lista
-            // de presença, o modelo de informe (MINF), o diário de instrução (as
-            // legendas do Fato observado e o próprio diário), a legenda do modelo de
+            // de presença, a modalidade de informe (MINF), o diário de instrução (as
+            // legendas do Fato observado e o próprio diário), a legenda da modalidade de
             // fluxo e a metodologia didática.
             return true;
         }
@@ -1333,7 +1333,7 @@
             </svg>
             <span>Novas competências, perfis e funções cognitivas</span>
         </button>
-        <!-- Modelo de fluxo, modelo de check-list e legenda são a
+        <!-- Modalidade de fluxo, modalidade de check-list e legenda são a
              configuração do fluxo: cadastro, não serviço de envio. Ícone Lucide
              `workflow`. -->
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informefluxo')}>
@@ -1342,7 +1342,7 @@
                 <path d="M7 11v4a2 2 0 0 0 2 2h4" />
                 <rect width="8" height="8" x="13" y="13" rx="2" />
             </svg>
-            <span>Novo modelo de fluxo, check-list, legenda e ações</span>
+            <span>Nova modalidade de fluxo, check-list, legenda e ações</span>
         </button>
         <!-- Metodologia didática: cadastro de apoio ao planejamento. Ícone Lucide
              `lightbulb`. -->
@@ -1663,11 +1663,11 @@
                         {aoDetalhar} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
                     <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} aoErro={erro} {aoDetalhar} />
-                {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modelo'}
+                {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modalidade'}
                     {#key publicacaoEditando?.id ?? 0}
-                        <PublicacaoModeloForm {config} aoSalvo={salvoPublicacao} registro={publicacaoEditando}
+                        <PublicacaoModalidadeForm {config} aoSalvo={salvoPublicacao} registro={publicacaoEditando}
                             aoCancelar={cancelarEdicaoPublicacao} aoErro={erro} {aoDetalhar}
-                            aoEditar={(id) => editarPublicacao('modelo', id)} />
+                            aoEditar={(id) => editarPublicacao('modalidade', id)} />
                     {/key}
                 {:else if publicacaoAberta && secaoAtiva === 'novo'}
                     <PublicacaoForm {config} aoSalvo={salvoPublicacao} aoErro={erro} {aoDetalhar} />
@@ -1685,11 +1685,11 @@
                             aoCancelar={cancelarEdicaoInformeTipo} aoErro={erro}
                             aoEditar={editarTipoInforme} {aoDetalhar} />
                     {/key}
-                {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'modelo'}
-                    {#key informeModeloEditando?.id ?? 0}
-                        <ModeloChecklistInformeForm {config} aoSalvo={salvoInforme}
-                            registro={informeModeloEditando} aoCancelar={cancelarEdicaoModeloInforme}
-                            aoErro={erro} aoEditar={editarModeloInforme} />
+                {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'modalidade'}
+                    {#key informeModalidadeEditando?.id ?? 0}
+                        <ModalidadeChecklistInformeForm {config} aoSalvo={salvoInforme}
+                            registro={informeModalidadeEditando} aoCancelar={cancelarEdicaoModalidadeInforme}
+                            aoErro={erro} aoEditar={editarModalidadeInforme} />
                     {/key}
                 {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'acao'}
                     <EstruturaForm {config} aoSalvo={salvoEstrutura} bind:passo={passoAcao}
@@ -1701,11 +1701,11 @@
                             aoCancelar={cancelarEdicaoLegenda} aoErro={erro}
                             aoEditar={editarLegenda} />
                     {/key}
-                {:else if informeAberto && secaoAtiva === 'novo' && etapaInforme === 'modelo'}
-                    {#key informeModeloTextoEditando?.id ?? 0}
-                        <InformeModeloForm {config} aoSalvo={salvoInforme} registro={informeModeloTextoEditando}
-                            aoCancelar={cancelarEdicaoInformeModelo} aoErro={erro}
-                            aoEditar={editarInformeModelo} />
+                {:else if informeAberto && secaoAtiva === 'novo' && etapaInforme === 'modalidade'}
+                    {#key informeModalidadeTextoEditando?.id ?? 0}
+                        <InformeModalidadeForm {config} aoSalvo={salvoInforme} registro={informeModalidadeTextoEditando}
+                            aoCancelar={cancelarEdicaoInformeModalidade} aoErro={erro}
+                            aoEditar={editarInformeModalidade} />
                     {/key}
                 {:else if informeAberto && secaoAtiva === 'novo'}
                     {#key informeEditando?.id ?? 0}

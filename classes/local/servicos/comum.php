@@ -271,7 +271,7 @@ class comum {
 
         $nome = trim((string) ($dados['name'] ?? ''));
         // `nome_do_codigo`: cadastro sem campo Nome na tela — o código é o rótulo
-        // (a lista de presença, o modelo de enquete de informe e a programação).
+        // (a lista de presença, a modalidade de enquete de informe e a programação).
         // Na edição o nome gravado é preservado.
         $nomeDoCodigo = !empty($opcoes['nome_do_codigo']);
         if ($nome === '' && !$nomeDoCodigo) {

@@ -8,14 +8,14 @@ export type TipoCadastro = 'grupo' | 'turma' | 'subturma';
  */
 export type EntidadeCsv =
     | TipoCadastro
-    | 'tipo' | 'modelo' | 'enquete' | 'ocupacao' | 'setor' | 'acao' | 'vinculo'
+    | 'tipo' | 'modalidade' | 'enquete' | 'ocupacao' | 'setor' | 'acao' | 'vinculo'
     | 'unidade' | 'ementa' | 'elemento'
-    | 'fluxo_tipo' | 'informe_modelo' | 'informe_modelo_texto' | 'informe'
+    | 'fluxo_tipo' | 'informe_modalidade' | 'informe_modalidade_texto' | 'informe'
     | 'quadro' | 'especialidade' | 'certificacao'
     | 'competencia' | 'perfil' | 'funcao_cognitiva'
     | 'perfil_ocupacional' | 'contexto'
-    | 'agenda' | 'horario_modelo' | 'programacao'
-    | 'publicacao_modelo' | 'publicacao'
+    | 'agenda' | 'horario_modalidade' | 'programacao'
+    | 'publicacao_modalidade' | 'publicacao'
     | 'curriculo_modulo_tipo' | 'curriculo_periodo_tipo' | 'curriculo' | 'curriculo_vinculo'
     | 'curriculo_prerequisito' | 'curriculo_avaliacao_tipo' | 'curriculo_avaliacao'
     | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
@@ -167,23 +167,23 @@ export interface Auditoria {
 }
 
 /**
- * Entidades do fluxo de enquetes (etapas Modelo e Enquete).
+ * Entidades do fluxo de enquetes (etapas Modalidade e Enquete).
  *
- * A enquete não tem tipo próprio: o modelo escolhe um **modelo de fluxo** e a
+ * A enquete não tem tipo próprio: a modalidade escolhe uma **modalidade de fluxo** e a
  * etapa Tipo de enquete foi removida.
  */
-export type EntidadeEnquete = 'modelo' | 'enquete';
+export type EntidadeEnquete = 'modalidade' | 'enquete';
 
-/** Entidades do fluxo de informes (etapas Modelo de fluxo e Informe). */
-export type EntidadeInforme = 'tipo' | 'modelo' | 'informe';
+/** Entidades do fluxo de informes (etapas Modalidade de fluxo e Informe). */
+export type EntidadeInforme = 'tipo' | 'modalidade' | 'informe';
 
-/** Item de um modelo de check-list do informe (cadastro reutilizável). */
-export interface ItemChecklistModelo {
+/** Item de uma modalidade de check-list do informe (cadastro reutilizável). */
+export interface ItemChecklistModalidade {
     ordem: number;
     texto: string;
 }
 
-/** Item da check-list gravada no informe (snapshot do modelo). */
+/** Item da check-list gravada no informe (snapshot da modalidade). */
 export interface ItemChecklistInforme {
     ordem: number;
     texto: string;
@@ -209,56 +209,56 @@ export interface RegistroLegenda {
     timemodified?: number;
 }
 
-/** Área de texto de um modelo de informe (nome do campo do formulário). */
+/** Área de texto de uma modalidade de informe (nome do campo do formulário). */
 /**
  * Tipo do campo do informe: `texto` é a textarea (várias linhas) e `input` a
- * linha única, como na escolha do tipo de pergunta do modelo de enquete.
+ * linha única, como na escolha do tipo de pergunta da modalidade de enquete.
  */
 export type TipoCampoInforme = 'texto' | 'input';
 
-export interface AreaModeloInforme {
+export interface AreaModalidadeInforme {
     ordem: number;
     nome: string;
-    /** Ausente nos modelos antigos: sem tipo, o campo é `texto`. */
+    /** Ausente nas modalidades antigos: sem tipo, o campo é `texto`. */
     tipo?: TipoCampoInforme;
 }
 
 /**
- * Modelo de informe (MINF + 4 dígitos): o modelo de fluxo e os campos do
+ * Modalidade de informe (MINF + 4 dígitos): a modalidade de fluxo e os campos do
  * formulário (cada um como textarea ou input).
  */
-export interface ModeloInforme {
+export interface ModalidadeInforme {
     id: number;
     name: string;
     description: string;
     code: string;
-    areas: AreaModeloInforme[];
-    /** Modelo de fluxo do modelo: define a fila de tarefas do informe. */
+    areas: AreaModalidadeInforme[];
+    /** Modalidade de fluxo da modalidade: define a fila de tarefas do informe. */
     tipoid?: number;
     tiponome?: string;
-    /** Fila herdada do modelo de fluxo, com o responsável de cada tarefa. */
+    /** Fila herdada da modalidade de fluxo, com o responsável de cada tarefa. */
     tarefas?: TarefaEnquete[];
     timecreated?: number;
     timemodified?: number;
 }
 
-/** Campo do modelo já preenchido no informe (snapshot gravado). */
+/** Campo da modalidade já preenchido no informe (snapshot gravado). */
 export interface CampoInforme {
     ordem: number;
     nome: string;
-    /** Tipo copiado do modelo: define input ou textarea na tela do informe. */
+    /** Tipo copiado da modalidade: define input ou textarea na tela do informe. */
     tipo?: TipoCampoInforme;
     valor: string;
 }
 
-/** Modelo de check-list do informe (Modelo_de_check-list_ + 4 dígitos). */
-export interface ModeloChecklistInforme {
+/** Modalidade de check-list do informe (Modalidade_de_check-list_ + 4 dígitos). */
+export interface ModalidadeChecklistInforme {
     id: number;
-    entidade: 'modelo';
+    entidade: 'modalidade';
     name: string;
     code: string;
     description: string;
-    itens: ItemChecklistModelo[];
+    itens: ItemChecklistModalidade[];
     timecreated?: number;
     timemodified?: number;
 }
@@ -418,8 +418,8 @@ export interface DetalheEspecialidade {
     timemodified?: number;
 }
 
-/** Pergunta de um modelo de enquete, na ordem gravada pelo backend. */
-export interface PerguntaModelo {
+/** Pergunta de uma modalidade de enquete, na ordem gravada pelo backend. */
+export interface PerguntaModalidade {
     ordem?: number;
     tipo: string;
     enunciado: string;
@@ -454,7 +454,7 @@ export interface EtapaEnquete {
 }
 
 /**
- * Detalhe de modelo ou enquete. Reúne os campos das duas entidades porque o
+ * Detalhe de modalidade ou enquete. Reúne os campos das duas entidades porque o
  * mesmo drawer e o mesmo formulário servem às duas etapas.
  */
 export interface DetalheEnquete {
@@ -463,13 +463,13 @@ export interface DetalheEnquete {
     name: string;
     code: string;
     description?: string;
-    perguntas?: PerguntaModelo[];
-    /** Modelo de fluxo do modelo (define a fila da enquete) e o nome dele. */
+    perguntas?: PerguntaModalidade[];
+    /** Modalidade de fluxo da modalidade (define a fila da enquete) e o nome dele. */
     tipoid?: number;
     tiponome?: string;
-    modeloid?: number;
+    modalidadeid?: number;
     tipo?: string;
-    modelo?: string;
+    modalidade?: string;
     groupids?: number[];
     grupos?: string[];
     /** Subturmas escolhidas no encaminhamento e os nomes delas. */
@@ -483,13 +483,13 @@ export interface DetalheEnquete {
     anonima?: number;
     timecreated?: number;
     timemodified?: number;
-    /** Informe: modelo escolhido e check-list do snapshot. */
-    informemodeloid?: number;
-    modelonome?: string;
+    /** Informe: modalidade escolhida e check-list do snapshot. */
+    informemodalidadeid?: number;
+    modalidadenome?: string;
     checklist?: ItemChecklistInforme[];
-    /** Informe: modelo de áreas de texto e o snapshot preenchido. */
-    informemodelotextoid?: number;
-    modelotextonome?: string;
+    /** Informe: modalidade de áreas de texto e o snapshot preenchido. */
+    informemodalidadetextoid?: number;
+    modalidadetextonome?: string;
     campos?: CampoInforme[];
     /** Snapshot do fluxo da enquete, na ordem das etapas (mapa do fluxo). */
     etapas?: EtapaEnquete[];
@@ -512,15 +512,15 @@ export interface InformeResumo {
     description: string;
     tipoid: number;
     tipo: string;
-    /** Modelo de check-list escolhido no encaminhamento; 0 = informe sem check-list. */
-    informemodeloid: number;
-    modelonome: string;
-    /** Modelo de informe (áreas de texto) escolhido; 0 = informe sem áreas. */
-    informemodelotextoid?: number;
-    modelotextonome?: string;
+    /** Modalidade de check-list escolhida no encaminhamento; 0 = informe sem check-list. */
+    informemodalidadeid: number;
+    modalidadenome: string;
+    /** Modalidade de informe (áreas de texto) escolhido; 0 = informe sem áreas. */
+    informemodalidadetextoid?: number;
+    modalidadetextonome?: string;
     /** Snapshot das áreas com o valor preenchido. */
     campos?: CampoInforme[];
-    /** Snapshot dos itens do modelo, com o estado marcado em cada um. */
+    /** Snapshot dos itens da modalidade, com o estado marcado em cada um. */
     checklist: ItemChecklistInforme[];
     arquivado: boolean;
     timecreated: number;
@@ -552,8 +552,8 @@ export interface DadosSubturma {
     userids: number[];
 }
 
-/** Entidades do fluxo de programação (etapas Agenda, Modelo e Programação). */
-export type EntidadeProgramacao = 'agenda' | 'modelo' | 'programacao';
+/** Entidades do fluxo de programação (etapas Agenda, Modalidade e Programação). */
+export type EntidadeProgramacao = 'agenda' | 'modalidade' | 'programacao';
 
 /** Agenda ("Agenda" + 4 dígitos), identificada pelo próprio código. */
 export interface Agenda {
@@ -569,8 +569,8 @@ export interface Agenda {
     timemodified: number;
 }
 
-/** Evento de um modelo de horário: nome e faixa de horário. */
-export interface HorarioModeloEvento {
+/** Evento de uma modalidade de horário: nome e faixa de horário. */
+export interface HorarioModalidadeEvento {
     id: number;
     name: string;
     starttime: string;
@@ -578,14 +578,14 @@ export interface HorarioModeloEvento {
     sortorder?: number;
 }
 
-/** Modelo de horário ("Modelo de horário" + 4 dígitos), com os eventos do dia. */
-export interface HorarioModelo {
+/** Modalidade de horário ("Modalidade de horário" + 4 dígitos), com os eventos do dia. */
+export interface HorarioModalidade {
     id: number;
-    entidade: 'modelo';
+    entidade: 'modalidade';
     name: string;
     code: string;
     description: string;
-    eventos: HorarioModeloEvento[];
+    eventos: HorarioModalidadeEvento[];
     timecreated: number;
     timemodified: number;
 }
@@ -609,7 +609,7 @@ export interface ProgramacaoDia {
     eventos: ProgramacaoEvento[];
 }
 
-/** Programação de uma agenda com um modelo de horários. */
+/** Programação de uma agenda com uma modalidade de horários. */
 export interface Programacao {
     id: number;
     entidade: 'programacao';
@@ -618,16 +618,16 @@ export interface Programacao {
     agendaid: number;
     agendanome: string;
     agendacode: string;
-    modeloid: number;
-    modelonome: string;
-    modelocode: string;
+    modalidadeid: number;
+    modalidadenome: string;
+    modalidadecode: string;
     totaldias: number;
     timecreated: number;
     timemodified: number;
 }
 
 /** Registro de qualquer uma das etapas do fluxo de programação. */
-export type RegistroProgramacao = Agenda | HorarioModelo | Programacao;
+export type RegistroProgramacao = Agenda | HorarioModalidade | Programacao;
 
 /** Resposta de programacao_detalhar para o drawer somente leitura. */
 export interface DetalheProgramacao {
@@ -636,7 +636,7 @@ export interface DetalheProgramacao {
     name: string;
     code?: string;
     description?: string;
-    eventos?: HorarioModeloEvento[];
+    eventos?: HorarioModalidadeEvento[];
     /** Curso da agenda, no detalhe de agenda. */
     courseid?: number;
     cursonome?: string;
@@ -646,9 +646,9 @@ export interface DetalheProgramacao {
     agendaid?: number;
     agendanome?: string;
     agendacode?: string;
-    modeloid?: number;
-    modelonome?: string;
-    modelocode?: string;
+    modalidadeid?: number;
+    modalidadenome?: string;
+    modalidadecode?: string;
     totaldias?: number;
     dias?: ProgramacaoDia[];
     timecreated?: number;
@@ -656,14 +656,14 @@ export interface DetalheProgramacao {
 }
 
 /**
- * Etapas do fluxo de publicações: Modelo e Publicação.
+ * Etapas do fluxo de publicações: Modalidade e Publicação.
  *
- * A publicação não tem tipo próprio: o modelo escolhe um **modelo de fluxo** (o
+ * A publicação não tem tipo próprio: a modalidade escolhe uma **modalidade de fluxo** (o
  * mesmo tipo dos informes) e é ele que define a fila de tarefas.
  */
-export type EntidadePublicacao = 'modelo' | 'publicacao';
+export type EntidadePublicacao = 'modalidade' | 'publicacao';
 
-/** Tipo de campo configurável no modelo de publicação. */
+/** Tipo de campo configurável na modalidade de publicação. */
 export type TipoCampoPublicacao = 'acoes' | 'usuarios' | 'ocupacoes' | 'unidades' | 'data';
 
 /** Slot tipado do template de publicação (token {{...}} e tipo). */
@@ -682,9 +682,9 @@ export interface CampoPublicacao {
 }
 
 /**
- * Modelo de fluxo ("Modelo de fluxo " + 4 dígitos), com a fila de tarefas.
+ * Modalidade de fluxo ("Modalidade de fluxo " + 4 dígitos), com a fila de tarefas.
  *
- * É o tipo escolhido pelo modelo de publicação; a etapa dele não existe no
+ * É o tipo escolhido pela modalidade de publicação; a etapa dele não existe no
  * fluxo de publicações.
  */
 export interface TipoPublicacao {
@@ -698,10 +698,10 @@ export interface TipoPublicacao {
     timemodified?: number;
 }
 
-/** Modelo de publicação (Nova_publicação_ + 4 dígitos), sempre ligado a um modelo de fluxo. */
-export interface ModeloPublicacao {
+/** Modalidade de publicação (Nova_publicação_ + 4 dígitos), sempre ligado a uma modalidade de fluxo. */
+export interface ModalidadePublicacao {
     id: number;
-    entidade: 'modelo';
+    entidade: 'modalidade';
     name: string;
     code: string;
     description: string;
@@ -713,16 +713,16 @@ export interface ModeloPublicacao {
     timemodified?: number;
 }
 
-/** Publicação encaminhada ao fluxo, com modelo, tipo e etapa atual. */
+/** Publicação encaminhada ao fluxo, com modalidade, tipo e etapa atual. */
 export interface Publicacao {
     id: number;
     entidade: 'publicacao';
     code: string;
     name: string;
     description: string;
-    modeloid: number;
-    modelonome: string;
-    modelocode?: string;
+    modalidadeid: number;
+    modalidadenome: string;
+    modalidadecode?: string;
     tipoid?: number;
     tipo?: string;
     arquivado?: boolean;
@@ -734,14 +734,14 @@ export interface Publicacao {
     /** Valores normalizados por token. */
     valores?: Record<string, unknown>;
     campos?: CampoPublicacao[];
-    /** Modelo de check-list escolhido e o snapshot dos itens (§11). */
-    informemodeloid?: number;
-    checklistmodelonome?: string;
+    /** Modalidade de check-list escolhida e o snapshot dos itens (§11). */
+    informemodalidadeid?: number;
+    checklistmodalidadenome?: string;
     checklist?: ItemChecklistInforme[];
 }
 
 /** Registro de qualquer uma das etapas do fluxo de publicações. */
-export type RegistroPublicacao = ModeloPublicacao | Publicacao;
+export type RegistroPublicacao = ModalidadePublicacao | Publicacao;
 
 /** Resposta de publicacao_detalhar para o drawer somente leitura. */
 export interface DetalhePublicacao {
@@ -752,10 +752,10 @@ export interface DetalhePublicacao {
     description?: string;
     tipoid?: number;
     tiponome?: string;
-    modeloid?: number;
-    modelonome?: string;
-    modelocode?: string;
-    /** Template e slots do modelo. */
+    modalidadeid?: number;
+    modalidadenome?: string;
+    modalidadecode?: string;
+    /** Template e slots da modalidade. */
     template?: string;
     slots?: SlotPublicacao[];
     /** Texto renderizado e valores do post. */
@@ -763,9 +763,9 @@ export interface DetalhePublicacao {
     valores?: Record<string, unknown>;
     /** Slots formatados da publicação. */
     campos?: CampoPublicacao[];
-    /** Modelo de check-list escolhido e o snapshot dos itens (§11). */
-    informemodeloid?: number;
-    checklistmodelonome?: string;
+    /** Modalidade de check-list escolhida e o snapshot dos itens (§11). */
+    informemodalidadeid?: number;
+    checklistmodalidadenome?: string;
     checklist?: ItemChecklistInforme[];
     arquivado?: boolean;
     arquivadaem?: number;
@@ -776,16 +776,16 @@ export interface DetalhePublicacao {
 /**
  * Etapas do fluxo de listas de presença: motivo e lista.
  *
- * A lista de presença não tem tipo próprio: o tipo é um **modelo de fluxo**,
+ * A lista de presença não tem tipo próprio: o tipo é uma **modalidade de fluxo**,
  * escolhido no formulário da lista, e a etapa Tipo saiu da tela.
  */
 export type EntidadeListaPresenca = 'motivo' | 'lista';
 
 /**
- * Modelo de fluxo ("Modelo de fluxo " + 4 dígitos), com a fila de tarefas.
+ * Modalidade de fluxo ("Modalidade de fluxo " + 4 dígitos), com a fila de tarefas.
  *
- * Usado pelos fluxos que não têm tipo próprio: a enquete (pelo modelo), a
- * publicação (pelo modelo) e a lista de presença (no próprio formulário).
+ * Usado pelos fluxos que não têm tipo próprio: a enquete (pela modalidade), a
+ * publicação (pela modalidade) e a lista de presença (no próprio formulário).
  */
 export interface TipoFluxo {
     id: number;
@@ -970,15 +970,15 @@ export type DadosDetalhe = {
     tipo?: TipoCadastro;
     entidade?: EntidadeEstrutura;
     enquete?: EntidadeEnquete;
-    /** Modelo de fluxo: detalhe somente leitura da fila e do histórico. */
+    /** Modalidade de fluxo: detalhe somente leitura da fila e do histórico. */
     informe?: EntidadeInforme;
     /** Quadro ou especialidade: detalhe somente leitura da descrição e dos quadros. */
     especialidade?: EntidadeEspecialidade;
     /** Tipo, competência ou perfil: detalhe somente leitura de competências e perfis. */
     competencia?: EntidadeCompetencia;
-    /** Agenda, modelo de horário ou programação. */
+    /** Agenda, modalidade de horário ou programação. */
     programacao?: EntidadeProgramacao;
-    /** Tipo, modelo ou publicação do fluxo de publicações. */
+    /** Tipo, modalidade ou publicação do fluxo de publicações. */
     publicacao?: EntidadePublicacao;
     /** Tipo, motivo ou lista do fluxo de listas de presença. */
     listapresenca?: EntidadeListaPresenca;

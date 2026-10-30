@@ -11,7 +11,7 @@
     /** Tarefa da fila do tipo: análise (em ordem) ou arquivamento (sempre a última). */
     type Tarefa = { tipo: 'analise' | 'arquivamento'; userid: number };
     type TipoEnquete = { id: number; name: string; tarefas: Tarefa[] };
-    type ModeloEnquete = { id: number; name: string; tipoid: number; perguntas: { tipo: string; enunciado: string }[] };
+    type ModalidadeEnquete = { id: number; name: string; tipoid: number; perguntas: { tipo: string; enunciado: string }[] };
 
 
     let { config, aoSalvo }: {
@@ -21,12 +21,12 @@
     } = $props();
 
     let tipos = $state<TipoEnquete[]>([]);
-    let modelos = $state<ModeloEnquete[]>([]);
+    let modalidades = $state<ModalidadeEnquete[]>([]);
     let subturmas = $state<SubturmaOpcao[]>([]);
     let usuarios = $state<Usuario[]>([]);
 
     let tipoid = $state(0);
-    let modeloid = $state(0);
+    let modalidadeid = $state(0);
     /** Código Enquete_ da enquete, gerado pelo servidor e somente leitura na tela. */
     let codigo = $state('');
     let subturmaids = $state<number[]>([]);
@@ -43,7 +43,7 @@
     let confirmar = $state(false);
 
     const tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
-    const modeloSelecionado = $derived(modelos.find((modelo) => modelo.id === modeloid) ?? null);
+    const modalidadeSelecionado = $derived(modalidades.find((modalidade) => modalidade.id === modalidadeid) ?? null);
     const fluxo = $derived(tipoSelecionado?.tarefas ?? []);
 
     /** Converte o JSON de ids gravado na subturma em lista de números. */
@@ -70,11 +70,11 @@
         }
     }
 
-    /** Tipos, modelos, subturmas e responsáveis para os dropdowns e a prévia do fluxo. */
+    /** Tipos, modalidades, subturmas e responsáveis para os dropdowns e a prévia do fluxo. */
     onMount(async () => {
         await atualizarCodigo();
         const [en, sub, us] = await Promise.all([
-            operationApi<{ tipos: TipoEnquete[]; modelos: ModeloEnquete[] }>(
+            operationApi<{ tipos: TipoEnquete[]; modalidades: ModalidadeEnquete[] }>(
                 config.apiUrl,
                 config.sesskey,
                 'enquete_listar',
@@ -100,11 +100,11 @@
                 userid: Number(tarefa.userid),
             })),
         }));
-        modelos = en.modelos.map((modelo) => ({
-            id: Number(modelo.id),
-            name: modelo.name,
-            tipoid: Number(modelo.tipoid ?? 0),
-            perguntas: modelo.perguntas ?? [],
+        modalidades = en.modalidades.map((modalidade) => ({
+            id: Number(modalidade.id),
+            name: modalidade.name,
+            tipoid: Number(modalidade.tipoid ?? 0),
+            perguntas: modalidade.perguntas ?? [],
         }));
         if (sub.ok) {
             subturmas = sub.registros.map((subturma) => ({
@@ -122,8 +122,8 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!modeloid) {
-            erro = 'Escolha o modelo da enquete.';
+        if (!modalidadeid) {
+            erro = 'Escolha a modalidade da enquete.';
             return;
         }
         if (!codigo.trim()) {
@@ -154,7 +154,7 @@
             entidade: 'enquete',
             code: codigo.trim(),
             tipoid,
-            modeloid,
+            modalidadeid,
             subturmaids,
             removidos,
             adicionados,
@@ -172,10 +172,10 @@
         await atualizarCodigo();
     }
 
-    /** Limpar: zera o preenchimento e volta a escolher tipo e modelo. */
+    /** Limpar: zera o preenchimento e volta a escolher tipo e modalidade. */
     function limpar(): void {
         erro = '';
-        modeloid = 0;
+        modalidadeid = 0;
         subturmaids = [];
         removidos = [];
         adicionados = [];
@@ -185,7 +185,7 @@
     }
 </script>
 
-<!-- Formulário alternativo de envio da enquete: escolhe tipo e modelo, informa os
+<!-- Formulário alternativo de envio da enquete: escolhe tipo e modalidade, informa os
      dados e encaminha pelo mesmo contrato de enquete_salvar (AGENTS.md §8, §11 e §12). -->
 <div class="gs-acesso">
     <header class="gs-acesso-hero">
@@ -215,36 +215,36 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if tipos.length === 0 || modelos.length === 0}
+    {:else if tipos.length === 0 || modalidades.length === 0}
         <p class="sys-vazio">
-            Para encaminhar uma enquete é preciso ter um <strong>modelo de enquete</strong> cadastrado na etapa Modelo
-            e um <strong>modelo de fluxo</strong> de enquete disponível para ele.
+            Para encaminhar uma enquete é preciso ter um <strong>modalidade de enquete</strong> cadastrado na etapa Modalidade
+            e um <strong>modalidade de fluxo</strong> de enquete disponível para ele.
         </p>
     {:else}
         <form class="gs-acesso-form" onsubmit={pedirConfirmacao} aria-labelledby="gs-acesso-titulo">
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modelo
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade
                 </legend>
                 <p class="sys-muted">
-                    O modelo define as perguntas; o modelo de fluxo dele define quem analisa e arquiva.
+                    A modalidade define as perguntas; a modalidade de fluxo dele define quem analisa e arquiva.
                 </p>
 
-                <label class="sys-label" for="gs-acesso-modelo">Modelo</label>
-                <select id="gs-acesso-modelo" class="sys-select" required bind:value={modeloid}>
-                    <option value={0}>Selecione o modelo…</option>
-                    {#each modelos as modelo (modelo.id)}
-                        <option value={modelo.id}>{modelo.name}</option>
+                <label class="sys-label" for="gs-acesso-modalidade">Modalidade</label>
+                <select id="gs-acesso-modalidade" class="sys-select" required bind:value={modalidadeid}>
+                    <option value={0}>Selecione a modalidade…</option>
+                    {#each modalidades as modalidade (modalidade.id)}
+                        <option value={modalidade.id}>{modalidade.name}</option>
                     {/each}
                 </select>
-                {#if modeloSelecionado}
+                {#if modalidadeSelecionado}
                     <p class="sys-muted">
-                        {modeloSelecionado.perguntas.length}
-                        {modeloSelecionado.perguntas.length === 1 ? 'pergunta' : 'perguntas'} no modelo escolhido.
+                        {modalidadeSelecionado.perguntas.length}
+                        {modalidadeSelecionado.perguntas.length === 1 ? 'pergunta' : 'perguntas'} na modalidade escolhida.
                     </p>
                     {#if tipoSelecionado && fluxo.length > 0}
                         <FluxoTipo tarefas={fluxo}
-                            rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`}
+                            rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`}
                             nomeUsuario={nomeUsuario}
                             nota="A enquete entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas até o arquivamento." />
                     {/if}
@@ -294,7 +294,7 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar enquete"
-    mensagem={`Confirmar o envio da enquete "${codigo.trim()}" à(s) ${subturmaids.length} subturma(s) escolhida(s)? O fluxo do modelo de fluxo "${tipoSelecionado?.name ?? ''}" será copiado e a primeira análise receberá a enquete. A ação será registrada no histórico de auditoria.`}
+    mensagem={`Confirmar o envio da enquete "${codigo.trim()}" à(s) ${subturmaids.length} subturma(s) escolhida(s)? O fluxo da modalidade de fluxo "${tipoSelecionado?.name ?? ''}" será copiado e a primeira análise receberá a enquete. A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={enviar}
     aoCancelar={() => (confirmar = false)}

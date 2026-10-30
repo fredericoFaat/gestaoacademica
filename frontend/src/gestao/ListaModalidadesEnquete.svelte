@@ -3,7 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from './BotaoExportar.svelte';
-    import type { DadosDetalhe, PerguntaModelo } from './types';
+    import type { DadosDetalhe, PerguntaModalidade } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import { SEM_DATA } from '../lib/datas';
 
@@ -23,18 +23,18 @@
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
-    type Linha = { id: number; name: string; code: string; tiponome?: string; perguntas: PerguntaModelo[] };
-    let modelos = $state<Linha[]>([]);
+    type Linha = { id: number; name: string; code: string; tiponome?: string; perguntas: PerguntaModalidade[] };
+    let modalidades = $state<Linha[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<{ id: number; name: string } | null>(null);
 
-    /** Carrega os modelos; o backend já devolve as perguntas decodificadas. */
+    /** Carrega as modalidades; o backend já devolve as perguntas decodificadas. */
     async function carregar(): Promise<void> {
         carregando = true;
-        const r = await operationApi<{ modelos: Linha[] }>(config.apiUrl, config.sesskey, 'enquete_listar');
+        const r = await operationApi<{ modalidades: Linha[] }>(config.apiUrl, config.sesskey, 'enquete_listar');
         carregando = false;
         if (r.ok) {
-            modelos = r.modelos;
+            modalidades = r.modalidades;
         } else {
             aoErro(r.error);
         }
@@ -45,40 +45,40 @@
         untrack(carregar);
     });
 
-    /** Exclui depois da confirmação; modelo em uso por enquete volta como toast. */
+    /** Exclui depois da confirmação; modalidade em uso por enquete volta como toast. */
     async function excluir(): Promise<void> {
         if (!paraExcluir) return;
         const alvo = paraExcluir;
         paraExcluir = null;
-        const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_excluir', { entidade: 'modelo', id: alvo.id });
+        const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_excluir', { entidade: 'modalidade', id: alvo.id });
         if (!r.ok) {
             aoErro(r.error);
             return;
         }
-        aoSucesso('Modelo de enquete excluído.');
+        aoSucesso('Modalidade de enquete excluída.');
     }
 </script>
 
 <div aria-busy={carregando}>
-    <BotaoExportar {config} entidade="modelo" {aoErro} />
+    <BotaoExportar {config} entidade="modalidade" {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
-    {:else if modelos.length === 0}
-        <p class="sys-vazio">Nenhum modelo de enquete cadastrado.</p>
+    {:else if modalidades.length === 0}
+        <p class="sys-vazio">Nenhuma modalidade de enquete cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Modelo de enquete">
+            <table class="sys-table" aria-label="Cadastrados: Modalidade de enquete">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
-                        <th scope="col">Modelo de fluxo</th>
+                        <th scope="col">Modalidade de fluxo</th>
                         <th scope="col">Perguntas</th>
                         <th scope="col">Ações</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {#each modelos as m (m.id)}
+                    {#each modalidades as m (m.id)}
                         <tr>
                             <td>{m.id}</td>
                             <td>{m.code}</td>
@@ -91,7 +91,7 @@
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
-                                        onclick={(e) => aoDetalhar({ enquete: 'modelo', registro: m }, e.currentTarget as HTMLElement)}>
+                                        onclick={(e) => aoDetalhar({ enquete: 'modalidade', registro: m }, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {m.name}</span>
                                     </button>
                                     {/if}
@@ -110,8 +110,8 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir modelo de enquete"
-    mensagem={`Excluir o modelo "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    titulo="Excluir modalidade de enquete"
+    mensagem={`Excluir a modalidade "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

@@ -23,7 +23,7 @@ namespace local_gestaoacademica\local\servicos;
  * o currículo (Currículo_) recebe as unidades didáticas vinculadas (com carga
  * horária, módulo, período e cursos do Moodle). O pré-requisito é da unidade
  * curricular vinculada: cada vínculo guarda as outras unidades do mesmo
- * currículo que precisam ser cursadas antes. O modalidade de avaliação (Tipo_de_avaliação_)
+ * currículo que precisam ser cursadas antes. A modalidade de avaliação (Tipo_de_avaliação_)
  * alimenta a avaliação (Avaliação_), que aponta as unidades didáticas e,
  * opcionalmente, quizzes dos cursos vinculados a elas.
  *
@@ -43,7 +43,7 @@ class curriculos {
     public const TABELA_CURRICULO = 'local_gestaoacademica_curriculo';
     /** Tabela dos vínculos entre currículo e unidade didática. */
     public const TABELA_VINCULO = 'local_gestaoacademica_curriculo_vinculo';
-    /** Tabela dos modalidades de avaliação. */
+    /** Tabela das modalidades de avaliação. */
     public const TABELA_AVALIACAO_TIPO = 'local_gestaoacademica_curriculo_avaliacao_tipo';
     /** Tabela das avaliações. */
     public const TABELA_AVALIACAO = 'local_gestaoacademica_curriculo_avaliacao';
@@ -54,7 +54,7 @@ class curriculos {
     public const PREFIXO_PERIODO = 'Tipo_de_período_';
     /** Prefixo do código automático do currículo. */
     public const PREFIXO_CURRICULO = 'Currículo_';
-    /** Prefixo do código automático do modalidade de avaliação. */
+    /** Prefixo do código automático da modalidade de avaliação. */
     public const PREFIXO_AVALIACAO_TIPO = 'Tipo_de_avaliação_';
     /** Prefixo do código automático da avaliação. */
     public const PREFIXO_AVALIACAO = 'Avaliação_';
@@ -67,7 +67,7 @@ class curriculos {
     public const CURRICULO = 'curriculo';
     /** Etapa dos vínculos do currículo. */
     public const VINCULO = 'vinculo';
-    /** Etapa do modalidade de avaliação. */
+    /** Etapa da modalidade de avaliação. */
     public const AVALIACAO_TIPO = 'avaliacao_tipo';
     /** Etapa da avaliação. */
     public const AVALIACAO = 'avaliacao';
@@ -139,7 +139,7 @@ class curriculos {
     }
 
     /**
-     * Valida e grava um modalidade de avaliação.
+     * Valida e grava uma modalidade de avaliação.
      *
      * @param array $dados name, description, id
      * @param int $userid
@@ -748,7 +748,7 @@ class curriculos {
     }
 
     /**
-     * Um modalidade de avaliação está em uso por alguma avaliação?
+     * Uma modalidade de avaliação está em uso por alguma avaliação?
      *
      * @param int $tipoid
      * @return bool

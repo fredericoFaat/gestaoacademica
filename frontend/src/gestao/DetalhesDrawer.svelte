@@ -49,17 +49,17 @@
         config: ConfigApp;
         tipo?: TipoCadastro;
         entidade?: EntidadeEstrutura;
-        /** Tipo, modelo ou enquete: usa a ação enquete_detalhar e campos próprios. */
+        /** Tipo, modalidade ou enquete: usa a ação enquete_detalhar e campos próprios. */
         enquete?: EntidadeEnquete;
-        /** Modelo de fluxo: mesma tabela do tipo de enquete, com fila e descrição próprias. */
+        /** Modalidade de fluxo: mesma tabela do tipo de enquete, com fila e descrição próprias. */
         informe?: EntidadeInforme;
         /** Quadro ou especialidade do fluxo de especialidades. */
         especialidade?: EntidadeEspecialidade;
         /** Tipo, competência ou perfil do fluxo de competências e perfis. */
         competencia?: EntidadeCompetencia;
-        /** Agenda, modelo de horário ou programação. */
+        /** Agenda, modalidade de horário ou programação. */
         programacao?: EntidadeProgramacao;
-        /** Tipo, modelo ou publicação do fluxo de publicações. */
+        /** Tipo, modalidade ou publicação do fluxo de publicações. */
         publicacao?: EntidadePublicacao;
         /** Tipo, motivo ou lista do fluxo de listas de presença. */
         listapresenca?: EntidadeListaPresenca;
@@ -77,8 +77,8 @@
     // Separa os três formatos para o template não misturar campos de cada entidade.
     let estrutura = $derived(entidade ? (detalhe as DetalheEstrutura | null) : null);
     let itemEnquete = $derived(enquete || informe ? (detalhe as DetalheEnquete | null) : null);
-    // Modelo de fluxo: mora na mesma tabela do tipo de enquete, mas o
-    // detalhe dele é a fila de tarefas, não as perguntas do modelo.
+    // Modalidade de fluxo: mora na mesma tabela do tipo de enquete, mas o
+    // detalhe dele é a fila de tarefas, não as perguntas da modalidade.
     let itemTipoFluxo = $derived(informe === 'tipo' ? (detalhe as TipoFluxo | null) : null);
     let itemEspecialidade = $derived(especialidade ? (detalhe as DetalheEspecialidade | null) : null);
     let itemCompetencia = $derived(competencia ? (detalhe as DetalheCompetencia | null) : null);
@@ -88,7 +88,7 @@
     let grupo = $derived(entidade || enquete || informe || especialidade || competencia || programacao || publicacao || listapresenca
         ? null
         : (detalhe as DetalheRegistro | null));
-    // Mapa do fluxo: só a enquete tem etapas; tipo e modelo mostram a fila de tarefas.
+    // Mapa do fluxo: só a enquete tem etapas; tipo e modalidade mostram a fila de tarefas.
     let passosFluxo = $derived(itemEnquete ? passosDoFluxo(itemEnquete) : []);
 
     // Recarrega quando o registro muda (inclusive com o drawer já aberto).
@@ -108,16 +108,16 @@
         historico = [];
         erro = '';
         void (async () => {
-            // O modelo de fluxo mora na mesma tabela do tipo de enquete: o detalhe vem de enquete_detalhar.
+            // A modalidade de fluxo mora na mesma tabela do tipo de enquete: o detalhe vem de enquete_detalhar.
             const acao = lp ? 'lista_presenca_detalhar'
                 : pub ? 'publicacao_detalhar'
                 : prog ? 'programacao_detalhar'
                 : esp ? 'especialidade_detalhar'
                 : comp ? 'competencia_detalhar'
                     : (enq || inf) ? 'enquete_detalhar' : ent ? 'estrutura_detalhar' : 'detalhar';
-            // Enquete, tipo e modelo moram em tabelas diferentes: enviar sempre 'tipo'
+            // Enquete, tipo e modalidade moram em tabelas diferentes: enviar sempre 'tipo'
             // buscava o registro na tabela do tipo e o detalhe abria outro cadastro ou
-            // respondia "Tipo ou modelo inexistente" para enquetes e modelos.
+            // respondia "Tipo ou modalidade inexistente" para enquetes e modalidades.
             // O informe encaminhado (Informe_) usa a mesma `_enquete` da enquete.
             const entidadeEnqueteDetalhe = enq ?? (inf === 'informe' ? 'enquete' : 'tipo');
             const payload = lp ? { entidade: lp, id }
@@ -159,8 +159,8 @@
     /**
      * Entidade única da trilha de auditoria (§10) para o registro aberto.
      *
-     * A API grava o nome da tabela lógica (enquete_tipo, horario_modelo,
-     * publicacao_modelo...) porque 'tipo', 'modelo' e 'vinculo' existem em mais
+     * A API grava o nome da tabela lógica (enquete_tipo, horario_modalidade,
+     * publicacao_modalidade...) porque 'tipo', 'modalidade' e 'vinculo' existem em mais
      * de um cadastro e o histórico filtra por entidade e id. O mapa espelha
      * `auditoria::entidade()` (classes/local/auditoria.php): se um lado mudar,
      * o outro precisa mudar junto.
@@ -178,31 +178,31 @@
     }): string {
         const { listapresenca: lp, publicacao: pub, programacao: prog, competencia: comp,
             especialidade: esp, informe: inf, enquete: enq, entidade: ent, tipo: t } = atual;
-        // O tipo da lista é um modelo de fluxo: a trilha dele é `fluxo_tipo`,
+        // O tipo da lista é uma modalidade de fluxo: a trilha dele é `fluxo_tipo`,
         // como a do tipo da enquete e a dos informes (§10).
         if (lp) {
             return lp === 'lista' ? 'lista_presenca'
                 : lp === 'motivo' ? 'lista_presenca_motivo' : 'fluxo_tipo';
         }
         if (pub) {
-            // O tipo de publicação saiu do fluxo: o modelo escolhe um modelo de fluxo,
+            // O tipo de publicação saiu do fluxo: a modalidade escolhe uma modalidade de fluxo,
             // cuja trilha é 'fluxo_tipo' (§10).
-            return pub === 'publicacao' ? 'publicacao' : 'publicacao_modelo';
+            return pub === 'publicacao' ? 'publicacao' : 'publicacao_modalidade';
         }
         if (prog) {
-            return prog === 'modelo' ? 'horario_modelo' : prog;
+            return prog === 'modalidade' ? 'horario_modalidade' : prog;
         }
         if (comp) return comp;
         if (esp) return esp;
-        // O modelo de fluxo é da mesma tabela do tipo de enquete; o
+        // A modalidade de fluxo é da mesma tabela do tipo de enquete; o
         // informe encaminhado (Informe_) grava a entidade 'informe'.
         if (inf) {
-            return inf === 'informe' ? 'informe' : (inf === 'modelo' ? 'informe_modelo' : 'fluxo_tipo');
+            return inf === 'informe' ? 'informe' : (inf === 'modalidade' ? 'informe_modalidade' : 'fluxo_tipo');
         }
-        // O tipo da enquete é o modelo de fluxo (mesma tabela dos informes):
+        // O tipo da enquete é a modalidade de fluxo (mesma tabela dos informes):
         // `enquete_tipo` ficou só nas linhas antigas da trilha.
         if (enq) {
-            return enq === 'enquete' ? 'enquete' : (enq === 'modelo' ? 'enquete_modelo' : 'fluxo_tipo');
+            return enq === 'enquete' ? 'enquete' : (enq === 'modalidade' ? 'enquete_modalidade' : 'fluxo_tipo');
         }
         if (ent) return ent;
         return t ?? '';
@@ -305,7 +305,7 @@
                     <p class="gs-detalhe-vazio">Nenhuma tarefa definida.</p>
                 {:else}
                     <ol class="gs-detalhe-membros"
-                        aria-label="Tarefas do modelo de fluxo">
+                        aria-label="Tarefas da modalidade de fluxo">
                         {#each itemTipoFluxo.tarefas ?? [] as tarefa (tarefa.id ?? tarefa.ordem)}
                             <li>
                                 {tarefa.ordem ? `${tarefa.ordem}. ` : ''}{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
@@ -316,12 +316,12 @@
                 {/if}
             {/if}
 
-            {#if itemEnquete.entidade === 'modelo'}
+            {#if itemEnquete.entidade === 'modalidade'}
                 <h3 class="gs-detalhe-titulo">Perguntas</h3>
                 {#if (itemEnquete.perguntas ?? []).length === 0}
                     <p class="gs-detalhe-vazio">Nenhuma pergunta.</p>
                 {:else}
-                    <ol class="gs-detalhe-perguntas" aria-label="Perguntas do modelo">
+                    <ol class="gs-detalhe-perguntas" aria-label="Perguntas da modalidade">
                         {#each itemEnquete.perguntas ?? [] as pergunta, indice}
                             <li>
                                 <p class="gs-detalhe-pergunta">{pergunta.enunciado}</p>
@@ -340,10 +340,10 @@
             {/if}
 
             {#if informe === 'informe'}
-                <!-- Informe: áreas de texto do modelo (snapshot), somente leitura. -->
+                <!-- Informe: áreas de texto da modalidade (snapshot), somente leitura. -->
                 {#if (itemEnquete.campos ?? []).length > 0}
                     <h3 class="gs-detalhe-titulo">Áreas de texto</h3>
-                    <p class="gs-detalhe-meta">Modelo: {itemEnquete.modelotextonome || SEM_DATA}</p>
+                    <p class="gs-detalhe-meta">Modalidade: {itemEnquete.modalidadetextonome || SEM_DATA}</p>
                     <dl class="gs-detalhe-campos">
                         {#each itemEnquete.campos ?? [] as campo (campo.nome)}
                             <dt>{campo.nome}</dt>
@@ -353,7 +353,7 @@
                 {/if}
                 <!-- Informe: check-list do snapshot, somente leitura no detalhe (§12). -->
                 <h3 class="gs-detalhe-titulo">Check-list</h3>
-                <p class="gs-detalhe-meta">Modelo: {itemEnquete.modelonome || SEM_DATA}</p>
+                <p class="gs-detalhe-meta">Modalidade: {itemEnquete.modalidadenome || SEM_DATA}</p>
                 <ChecklistInforme {config} enqueteid={itemEnquete.id}
                     itens={itemEnquete.checklist ?? []} />
             {/if}
@@ -386,8 +386,8 @@
                 {#if itemProgramacao.entidade === 'programacao'}
                     <dt>Agenda</dt>
                     <dd>{itemProgramacao.agendacode || itemProgramacao.agendanome || SEM_DATA}</dd>
-                    <dt>Modelo de horários</dt>
-                    <dd>{itemProgramacao.modelocode || itemProgramacao.modelonome || SEM_DATA}</dd>
+                    <dt>Modalidade de horários</dt>
+                    <dd>{itemProgramacao.modalidadecode || itemProgramacao.modalidadenome || SEM_DATA}</dd>
                     <dt>Dias programados</dt>
                     <dd>{(itemProgramacao.dias ?? []).length}</dd>
                 {:else}
@@ -406,12 +406,12 @@
                 <dd>{data(itemProgramacao.timemodified)}</dd>
             </dl>
 
-            {#if itemProgramacao.entidade === 'modelo'}
-                <h3 class="gs-detalhe-titulo">Eventos do modelo</h3>
+            {#if itemProgramacao.entidade === 'modalidade'}
+                <h3 class="gs-detalhe-titulo">Eventos da modalidade</h3>
                 {#if (itemProgramacao.eventos ?? []).length === 0}
-                    <p class="gs-detalhe-vazio">Nenhum evento no modelo.</p>
+                    <p class="gs-detalhe-vazio">Nenhum evento na modalidade.</p>
                 {:else}
-                    <ul class="gs-detalhe-membros" aria-label="Eventos do modelo de horário">
+                    <ul class="gs-detalhe-membros" aria-label="Eventos da modalidade de horário">
                         {#each itemProgramacao.eventos ?? [] as evento (evento.id)}
                             <li>{evento.starttime}–{evento.endtime} · {evento.name}</li>
                         {/each}
@@ -450,12 +450,12 @@
         {:else if itemPublicacao}
             <dl>
                 {#if itemPublicacao.entidade === 'publicacao'}
-                    <dt>Modelo</dt>
-                    <dd>{itemPublicacao.modelonome || SEM_DATA}
-                        <span class="sys-muted">{itemPublicacao.modelocode ?? ''}</span></dd>
+                    <dt>Modalidade</dt>
+                    <dd>{itemPublicacao.modalidadenome || SEM_DATA}
+                        <span class="sys-muted">{itemPublicacao.modalidadecode ?? ''}</span></dd>
                 {/if}
-                {#if itemPublicacao.entidade === 'modelo'}
-                    <dt>Modelo de fluxo</dt>
+                {#if itemPublicacao.entidade === 'modalidade'}
+                    <dt>Modalidade de fluxo</dt>
                     <dd>{itemPublicacao.tiponome || SEM_DATA}</dd>
                 {/if}
                 {#if itemPublicacao.code}
@@ -478,7 +478,7 @@
                 <dd>{data(itemPublicacao.timemodified)}</dd>
             </dl>
 
-            {#if itemPublicacao.entidade === 'modelo'}
+            {#if itemPublicacao.entidade === 'modalidade'}
                 <h3 class="gs-detalhe-titulo">Template</h3>
                 {#if itemPublicacao.template}
                     <p class="gs-detalhe-template"><code>{itemPublicacao.template}</code></p>
@@ -490,7 +490,7 @@
                 {#if (itemPublicacao.slots ?? []).length === 0}
                     <p class="gs-detalhe-vazio">Nenhum slot.</p>
                 {:else}
-                    <ol class="gs-detalhe-perguntas" aria-label="Slots do modelo">
+                    <ol class="gs-detalhe-perguntas" aria-label="Slots da modalidade">
                         {#each itemPublicacao.slots ?? [] as slot (slot.token)}
                             <li>
                                 <p class="gs-detalhe-pergunta">{`{{${slot.token}}}`}</p>
@@ -528,9 +528,9 @@
                     </ol>
                 {/if}
 
-                <!-- Check-list da publicação: mesmo modelo do informe, somente leitura aqui (§11). -->
+                <!-- Check-list da publicação: mesma modalidade do informe, somente leitura aqui (§11). -->
                 <h3 class="gs-detalhe-titulo">Check-list</h3>
-                <p class="gs-detalhe-meta">Modelo: {itemPublicacao.checklistmodelonome || SEM_DATA}</p>
+                <p class="gs-detalhe-meta">Modalidade: {itemPublicacao.checklistmodalidadenome || SEM_DATA}</p>
                 <ChecklistInforme {config} enqueteid={itemPublicacao.id}
                     itens={itemPublicacao.checklist ?? []} />
             {/if}

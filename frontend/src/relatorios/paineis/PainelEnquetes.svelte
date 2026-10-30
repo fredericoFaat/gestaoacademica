@@ -4,7 +4,7 @@
      *
      * Só a lista: filtros, KPIs, gráficos e o drawer de resultados continuam no
      * `RelatoriosPainel`. A seleção de linhas existe para exportar o CSV de
-     * respostas de um mesmo modelo, então ela é controlada pelo pai e chega
+     * respostas de uma mesma modalidade, então ela é controlada pelo pai e chega
      * aqui como estado.
      */
     import { SEM_DATA, dataCurta } from '../../lib/datas';
@@ -18,7 +18,7 @@
         selecionadas,
         todasMarcadas,
         marcaTodas,
-        modeloSelecao,
+        modalidadeSelecao,
         contagemExportacao,
         aoAlternarTodas,
         aoAlternar,
@@ -30,10 +30,10 @@
         textoVazio: string;
         selecionadas: number[];
         todasMarcadas: boolean;
-        /** Quantas enquetes o "Selecionar todas" alcança (mesmo modelo). */
+        /** Quantas enquetes o "Selecionar todas" alcança (mesma modalidade). */
         marcaTodas: number;
-        /** Modelo fixado pela seleção; 0 quando nada está selecionado. */
-        modeloSelecao: number;
+        /** Modalidade fixado pela seleção; 0 quando nada está selecionado. */
+        modalidadeSelecao: number;
         /** Quantas linhas o CSV vai levar. */
         contagemExportacao: number;
         aoAlternarTodas: () => void;
@@ -54,7 +54,7 @@
     </div>
     <p class="sys-muted gs-enquetes-nota">
         O CSV sai com uma coluna por pergunta e uma linha por resposta. A seleção
-        aceita apenas enquetes do mesmo modelo; sem seleção, exporta a lista filtrada.
+        aceita apenas enquetes da mesma modalidade; sem seleção, exporta a lista filtrada.
     </p>
 {/if}
 {#if !enquetes.length}
@@ -85,8 +85,8 @@
                             <input type="checkbox" class="sys-checkbox"
                                 aria-label={`Selecionar ${enquete.name}`}
                                 checked={selecionadas.includes(enquete.id)}
-                                disabled={modeloSelecao > 0
-                                    && enquete.modeloid !== modeloSelecao
+                                disabled={modalidadeSelecao > 0
+                                    && enquete.modalidadeid !== modalidadeSelecao
                                     && !selecionadas.includes(enquete.id)}
                                 onchange={() => aoAlternar(enquete.id)} />
                         </td>
@@ -95,7 +95,7 @@
                             <div class="gs-relatorio-meta">
                                 <span>{enquete.code}</span>
                                 <span>{enquete.tipo}</span>
-                                <span>{enquete.modelo}</span>
+                                <span>{enquete.modalidade}</span>
                                 {#if enquete.anonima}<span>Anônima</span>{/if}
                             </div>
                         </td>

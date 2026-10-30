@@ -14,7 +14,7 @@ encaminhamento até o arquivamento.
 - **Abertura:** o atalho abre o drawer do painel (`Nova enquete`), com o menu
   de ícones à esquerda e o conteúdo à direita.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar tipos,
-  modelos e enquetes; escrita (`local/gestaoacademica:manage`) para cadastrar,
+  modalidades e enquetes; escrita (`local/gestaoacademica:manage`) para cadastrar,
   encaminhar, editar e excluir. A resposta e a análise não usam essas
   capabilities: são liberadas pela **linha da caixa** e pela **etapa atual** do
   próprio usuário (§14/§15 do AGENTS.md).
@@ -33,21 +33,21 @@ publicação e lista de presença reusam as mesmas tabelas com outra
 
 | Ícone | Seção | O que faz |
 |---|---|---|
-| `+` | **Novo** | Formulário em etapas: Modelo de fluxo, Modelo e Enquete |
-| lista | **Cadastrados** | Lista modelos de fluxo, modelos e enquetes, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
-| upload | **Upload em massa** | Modelo, prévia e importação CSV das etapas `fluxo_tipo`, `modelo` e `enquete` |
+| `+` | **Novo** | Formulário em etapas: Modalidade de fluxo, Modalidade e Enquete |
+| lista | **Cadastrados** | Lista modalidades de fluxo, modalidades e enquetes, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
+| upload | **Upload em massa** | Modalidade, prévia e importação CSV das etapas `fluxo_tipo`, `modalidade` e `enquete` |
 
-O seletor de etapas (`Modelo de fluxo` → `Modelo` → `Enquete`) aparece no **Novo**, em
+O seletor de etapas (`Modalidade de fluxo` → `Modalidade` → `Enquete`) aparece no **Novo**, em
 **Cadastrados** e em **Upload em massa**; a barra **Voltar/Próximo** só troca a
 etapa — não salva nem valida.
 
 ---
 
-## 3. Etapa 1 — Modelo de fluxo
+## 3. Etapa 1 — Modalidade de fluxo
 
-Cadastra o modelo de fluxo que define **quem analisa e quem arquiva**.
+Cadastra a modalidade de fluxo que define **quem analisa e quem arquiva**.
 
-- **Campos:** código `Modelo de fluxo` + 4 números (gerado pelo servidor,
+- **Campos:** código `Modalidade de fluxo` + 4 números (gerado pelo servidor,
   somente leitura), descrição, **modalidades** e a **fila de tarefas**. Não há
   campo Nome: o código é o rótulo do registro.
 - **Fila de tarefas** (`FilaTarefas.svelte` → `local_gestaoacademica_enquete_tarefa`):
@@ -60,20 +60,20 @@ Cadastra o modelo de fluxo que define **quem analisa e quem arquiva**.
   arquivamento (`erro_tarefa_arquivamento_obrigatorio`). Tipo sem fila não
   encaminha (`erro_tipo_sem_tarefas`).
 
-- **Edição de um modelo de fluxo já usado:** a fila nova vale só para as próximas
+- **Edição de uma modalidade de fluxo já usado:** a fila nova vale só para as próximas
   enquetes. As já encaminhadas mantêm o **snapshot** das etapas e o detalhe do
   tipo avisa quantas enquetes existem.
 
 ---
 
-## 4. Etapa 2 — Modelo
+## 4. Etapa 2 — Modalidade
 
 Cadastra o questionário que a enquete aplica.
 
-- **Campos:** código `Modelo de enquete` + 4 números (gerado pelo servidor,
-  somente leitura), descrição, **modelo de fluxo** e as **perguntas**. Não há
+- **Campos:** código `Modalidade de enquete` + 4 números (gerado pelo servidor,
+  somente leitura), descrição, **modalidade de fluxo** e as **perguntas**. Não há
   campo Nome: o código é o rótulo do registro.
-- **Perguntas** (`local_gestaoacademica_enquete_modelo.perguntas`, em JSON), na
+- **Perguntas** (`local_gestaoacademica_enquete_modalidade.perguntas`, em JSON), na
   ordem em que aparecem:
   - `curta` e `longa`: resposta em texto livre;
   - `numerica`: resposta numérica;
@@ -92,10 +92,10 @@ Cadastra o questionário que a enquete aplica.
 É o encaminhamento. Aqui a enquete nasce com código, destinatários e fluxo.
 
 - **Campos:** **código** (`Enquete_` + 4 números, gerado pelo servidor e somente
-  leitura), **modelo** (dropdown único), **grupos** (multiselect), **início** e
+  leitura), **modalidade** (dropdown único), **grupos** (multiselect), **início** e
   **fim** (abertura e encerramento) e **anônima**.
 - **Código no lugar do antigo Título:** a enquete não pede Título — o campo é o
-  **Código**, gerado no servidor, e o modelo de fluxo vem do modelo escolhido.
+  **Código**, gerado no servidor, e a modalidade de fluxo vem da modalidade escolhida.
 - **Janela de resposta:** `datainicio` e `datafim`; o encerramento vale até o
   fim do dia. Responder antes da abertura é recusado
   (`erro_enquete_nao_aberta`) e depois do fim também (`erro_enquete_fechada`).
@@ -123,19 +123,19 @@ Se qualquer passo falhar, nada fica gravado. A trilha de auditoria (§10) é
 gravada pela API depois da transação.
 
 - **Edição:** depois de encaminhada, só **início** e **fim** podem mudar.
-  Modelo de fluxo, modelo, grupos, código e o snapshot das etapas são
-  preservados; a tela avisa que modelo de fluxo, modelo, código e grupos não
+  Modalidade de fluxo, modalidade, grupos, código e o snapshot das etapas são
+  preservados; a tela avisa que modalidade de fluxo, modalidade, código e grupos não
   mudam depois do encaminhamento.
 - **Exclusão:** apaga caixas, movimentos, respostas, pareceres e etapas da
-  enquete na mesma transação. Modelo de fluxo e modelo em uso por alguma
-  enquete não podem ser excluídos (`erro_tipo_em_uso`, `erro_modelo_em_uso`).
+  enquete na mesma transação. Modalidade de fluxo e modalidade em uso por alguma
+  enquete não podem ser excluídos (`erro_tipo_em_uso`, `erro_modalidade_em_uso`).
 
 ---
 
 ## 6. O fluxo (destaque)
 
 ```
-Modelo de fluxo (fila de tarefas)
+Modalidade de fluxo (fila de tarefas)
         │
         ▼
 Enquete ── snapshot das etapas ──► _enquete_etapa
@@ -172,7 +172,7 @@ arquivadaem / arquivadapor  ──►  fluxo encerrado
 2. **Resposta.** `caixa_responder` exige a linha de **entrada** do usuário,
    recusa quem já respondeu (`erro_enquete_ja_respondida`), revalida a
    participação **atual** no grupo e a janela de datas, e valida cada resposta
-   contra o modelo (texto não vazio, numérica, alternativa existente).
+   contra a modalidade (texto não vazio, numérica, alternativa existente).
    Na mesma transação:
    - grava a resposta em `_resposta` (anônima: `userid = 0`);
    - converte a caixa do respondente de `entrada` em `saida`;
@@ -216,7 +216,7 @@ arquivadaem / arquivadapor  ──►  fluxo encerrado
 | **Análise** | Todas as enquetes em que o usuário tem **alguma** etapa de análise — atual, futura ou já concluída por ele —, separadas em “Em análise” e “Analisadas”. O botão **Análise** abre o modal com os resultados, os usuários do envio e os pareceres; **Detalhes** (só com `manage`) abre o drawer à direita com o fluxo e o histórico. |
 | **Arquivo** | Enquetes cuja etapa de arquivamento atual é do usuário, separadas em pendentes e arquivadas, com finalização. |
 | **Relatório** | Relatório de enquetes em **modal central**: filtro por tipo e situação, resumo (enviados, respondidos, pendentes e taxa) e respostas obtidas; o resultado consolidado (estatísticas, gráficos por questão, CSV, impressão e auditoria) abre no drawer da direita, pelo botão **Detalhes** — que só aparece com `manage`. |
-| **Gestão › Cadastrados** | Tipo, modelo e enquete cadastrados, com edição, detalhe somente leitura e exclusão confirmada. |
+| **Gestão › Cadastrados** | Tipo, modalidade e enquete cadastrados, com edição, detalhe somente leitura e exclusão confirmada. |
 
 A **lista de presença** tem atalhos próprios de Análise e Arquivo — não aparece
 nas listas de enquete —, mas o responsável pela primeira tarefa recebe a lista
@@ -226,14 +226,14 @@ na Caixa para marcar as presenças.
 
 ## 8. Contrato técnico
 
-- **Serviços:** `classes/local/servicos/enquetes.php` (tipo, modelo e enquete),
+- **Serviços:** `classes/local/servicos/enquetes.php` (tipo, modalidade e enquete),
   `tarefas.php` (fila e snapshot das etapas), `caixas.php` (entrega, resposta,
   etapa e arquivamento), `relatorios.php` (resultados) e `csv.php` (importação e
   exportação).
 - **Tabelas:** `local_gestaoacademica_fluxo_tipo` (o tipo de enquete; a tabela é
   compartilhada com os tipos de fluxo, publicação e lista de presença, separados
   por `modalidade`),
-  `_enquete_modelo`, `_enquete`, `_enquete_tarefa`, `_enquete_etapa`,
+  `_enquete_modalidade`, `_enquete`, `_enquete_tarefa`, `_enquete_etapa`,
   `_caixa`, `_movimento`, `_resposta` e `_parecer`. Perguntas, respostas e a
   lista de grupos são JSON.
 - **Capability por operação:** a lista canônica é o mapa `$operacoes` de
@@ -245,8 +245,8 @@ na Caixa para marcar as presenças.
   `caixa_responder`, `caixa_historico`, `analise_listar`,
   `analise_resultado`, `parecer_salvar`, `arquivo_listar`,
   `arquivo_resultado`, `etapa_concluir` e `relatorio_*`.
-- **CSV por etapa:** `tipo` (`tarefas`), `modelo` (`perguntas` em JSON) e
-  `enquete` (`tipocodigo`, `modelocodigo`, `grupos`, `datainicio`, `datafim`,
+- **CSV por etapa:** `tipo` (`tarefas`), `modalidade` (`perguntas` em JSON) e
+  `enquete` (`tipocodigo`, `modalidadecodigo`, `grupos`, `datainicio`, `datafim`,
   `anonima`). O código da enquete é gerado no encaminhamento e a coluna serve
   só de referência. Importar uma enquete copia o fluxo do tipo e entrega nas
   caixas, como o formulário.

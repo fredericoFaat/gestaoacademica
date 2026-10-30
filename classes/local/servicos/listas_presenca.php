@@ -90,7 +90,7 @@ class listas_presenca {
     /**
      * Próximo código da etapa.
      *
-     * A lista de presença não tem tipo próprio: o tipo é um modelo de fluxo e a
+     * A lista de presença não tem tipo próprio: o tipo é uma modalidade de fluxo e a
      * etapa Tipo saiu da tela, então só motivo e lista têm código automático.
      *
      * @param string $campo motivo ou lista
@@ -106,7 +106,7 @@ class listas_presenca {
     /**
      * Lista tudo o que as telas de gestão precisam.
      *
-     * `tipos` são os **modelos de fluxo** que a etapa Lista oferece no dropdown,
+     * `tipos` são as **modalidades de fluxo** que a etapa Lista oferece no dropdown,
      * junto do tempo limite configurado na etapa Motivo.
      *
      * @return array
@@ -121,7 +121,7 @@ class listas_presenca {
     }
 
     /**
-     * Modelo de fluxo de uma lista (nome e código), para as telas de leitura.
+     * Modalidade de fluxo de uma lista (nome e código), para as telas de leitura.
      *
      * @param int $id
      * @return array
@@ -800,7 +800,7 @@ class listas_presenca {
      */
     public static function salvar_lista(array $dados, int $userid): int {
         global $DB;
-        // O tipo da lista é um **modelo de fluxo** (o mesmo dos informes): a etapa
+        // O tipo da lista é uma **modalidade de fluxo** (o mesmo dos informes): a etapa
         // Tipo de lista de presença saiu e a fila vem dele.
         $tipoid = (int) ($dados['tipoid'] ?? 0);
         if ($tipoid <= 0) {
@@ -904,7 +904,7 @@ class listas_presenca {
                 'name' => \core_text::substr($nome !== '' ? $nome : self::proximo_titulo(), 0, 255),
                 'code' => $codigo,
                 'tipoid' => $tipoid,
-                'modeloid' => 0,
+                'modalidadeid' => 0,
                 'description' => (string) ($dados['description'] ?? ''),
                 'groupids' => '[]',
                 'datainicio' => 0,

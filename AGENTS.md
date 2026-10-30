@@ -34,20 +34,20 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   publicação e Nova lista de presença), **Cadastros** (Novos grupos, turmas e subturmas; Novos setores,
   ocupações, perfil e contextos ocupacionais; Novos quadros,
   especialidades e certificações; Novas competências, perfis e funções
-  cognitivas; **Novo modelo de fluxo, check-list, legenda e ações**; e **Nova metodologia
+  cognitivas; **Nova modalidade de fluxo, check-list, legenda e ações**; e **Nova metodologia
   didática**) e **Curricular**
   (Nova unidade didática, Novo currículo, Novos cursos e projetos pedagógicos,
   Avaliação da aprendizagem e Itens avaliativos e atividades para neuroaprendizagem).
   Implementação real com tabelas
   próprias, CRUD de grupos/turmas/subturmas, estrutura organizacional
   (setor/ocupação/ação/vínculo, perfil ocupacional Perfil_ocupacional_ e
-  contexto ocupacional CXEP), enquetes (tipo/modelo/enquete), informes (tipo,
-  modelo de check-list e informe, com anexo e check-list opcionais, e a legenda
+  contexto ocupacional CXEP), enquetes (tipo/modalidade/enquete), informes (tipo,
+  modalidade de check-list e informe, com anexo e check-list opcionais, e a legenda
   Legenda_ com as marcações de uso),
   competências, perfis e funções cognitivas (competência COMP, perfil Perfil_de_egresso_ e
   função cognitiva Função_cognitiva__ — nenhuma das etapas tem tipo), programação (agenda
-  “Agenda” e “Modelo de horário”, com a programação de dias e eventos) e publicações
-  (modelo Nova_publicação_ com modelo de fluxo, template e slots tipados e publicação PBLC), drawer,
+  “Agenda” e “Modalidade de horário”, com a programação de dias e eventos) e publicações
+  (modalidade Nova_publicação_ com modalidade de fluxo, template e slots tipados e publicação PBLC), drawer,
   assistente em etapas, lista de cadastrados, upload/exportação CSV, detalhe
   somente leitura, APIs
   assíncronas e o **fluxo Itens avaliativos e atividades para neuroaprendizagem**, com a sidebar em
@@ -63,10 +63,10 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   (`unidadecurricularid` + `courseid` são únicos e `quizids`/`lessonids` ficam em
   JSON).
   O **tipo de
-  enquete** e o **modelo de fluxo** definem a fila de tarefas do fluxo (análises
+  enquete** e a **modalidade de fluxo** definem a fila de tarefas do fluxo (análises
   em ordem e a tarefa de arquivamento, obrigatória, por último), cada uma com um
   responsável — o tipo não guarda analistas nem arquivistas. A **publicação não
-  tem tipo próprio**: o modelo de publicação escolhe um modelo de fluxo e é ele
+  tem tipo próprio**: a modalidade de publicação escolhe uma modalidade de fluxo e é ela
   que define a fila.
 - **Gestão curricular** (fluxos do drawer da Gestão, sem seção própria): quatro
   atalhos — **Nova unidade
@@ -92,7 +92,7 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   Diário) e metodologia didática —, e a lista de presença ganhou o CSV com as
   suas três etapas.
 - **Caixas** (`caixas`): caixa de entrada/saída por usuário, resposta de
-  enquete com validação do modelo, histórico simples de movimentações e **mapa
+  enquete com validação da modalidade, histórico simples de movimentações e **mapa
   do fluxo** no drawer Detalhes (sem pareceres). No topo, logo abaixo do
   cabeçalho da página, o card **Boletim** lista as publicações arquivadas. Depois
   da resposta a enquete caminha pela fila de tarefas do tipo. O fluxo completo
@@ -433,7 +433,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Chip/etiqueta | `.sys-badge` + `.sys-badge-ghost` (neutro) / `.sys-badge-warning`, `.sys-badge-success` (estado) |
 | Campo e textarea | `.sys-label` + `.sys-input` / `.sys-textarea`; o formulário agrupa os campos em `.gs-campos` (grade definida pela própria tela, §13) |
 | Calendário do mês | `lib/CalendarioMes.svelte` + `lib/calendario.ts`: cabeçalho, navegação (Anterior/Próximo) e grade do mês em `gs-calendario`/`gs-dia`, com o **dia atual** marcado pelo componente (anel amarelo `gs-dia-hoje` e “, hoje” no nome acessível do dia — a tela não calcula isso); a tela passa `celulas`, `rotuloDia`, `aoDia` e, opcionalmente, `selecionado` (dia alternável, com `aria-pressed`), `ferramentas` (controles à esquerda da navegação) e `conteudo` (marcas dentro do dia). Usado pela programação, pela lista de presença e pelo diário de instrução — não recriar a grade na tela |
-| Fila de tarefas do tipo | `FilaTarefas.svelte`: `fieldset.gs-tarefas` com a lista de tarefas (tipo + responsável + Remover) e o seletor de nova tarefa; `bind:tarefas` e `prefixo` dos ids. É a **edição** da fila; a leitura é o `FluxoTipo`. Usado pelos modelos de fluxo, publicação e lista de presença; a validação fica na tela e o backend reforça em `tarefas::normalizar()` |
+| Fila de tarefas do tipo | `FilaTarefas.svelte`: `fieldset.gs-tarefas` com a lista de tarefas (tipo + responsável + Remover) e o seletor de nova tarefa; `bind:tarefas` e `prefixo` dos ids. É a **edição** da fila; a leitura é o `FluxoTipo`. Usado pelas modalidades de fluxo, publicação e lista de presença; a validação fica na tela e o backend reforça em `tarefas::normalizar()` |
 | Prévia do fluxo de um tipo | `FluxoTipo.svelte`: `section.gs-fluxo` com `p.sys-label`, `ol.gs-tarefas-lista` e `li.gs-tarefa` (número em `sys-badge`, Análise/Arquivamento e responsável). É o desenho da **Nova enquete**, padrão do plugin: todos os formulários que mostram a fila de um tipo usam este componente (`tarefas`, `rotulo`, `nomeUsuario` opcional e `nota`), nunca a frase “Fluxo: a → b” |
 | Seletor de arquivo | `SeletorAnexo.svelte` (padrão do plugin): `.gs-anexo` > `.gs-anexo-campo` (input nativo oculto) + `.gs-anexo-area` (label com `.gs-anexo-icone`, `.gs-anexo-texto`, `.gs-anexo-nome`, `.gs-anexo-botao`) e `.gs-arquivo-ok` |
 | Etapas | `.sys-steps` + `.sys-step`; etapa ativa/concluída recebe `.sys-step-primary` (azul) |
@@ -441,7 +441,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-drawer-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
 | Grade de cartões da tela Principal | `.sys-grade` |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-card-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos formam **três grupos** separados por divisor horizontal (`.gs-atalhos-duplo` + `.gs-atalhos-grupo` + `hr.gs-atalhos-divisor`), na ordem da página: **Serviços** (**Nova enquete**, **Novo informe**, **Novo diário de instrução**, **Nova programação**, **Nova publicação** e **Nova lista de presença**), **Cadastros** (**Novos grupos, turmas e subturmas**, **Novos setores, ocupações, perfil e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Novo modelo de fluxo, check-list, legenda e ações** e **Nova metodologia didática**) e **Curricular** (**Nova unidade didática**, **Novo currículo**, **Novos cursos e projetos pedagógicos**, **Avaliação da aprendizagem** e **Itens avaliativos e atividades para neuroaprendizagem**). Sem `view` sobra só o grupo dos serviços, com os cinco rótulos "Acesso a …" — o diário de instrução não tem versão de acesso |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-card-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos formam **três grupos** separados por divisor horizontal (`.gs-atalhos-duplo` + `.gs-atalhos-grupo` + `hr.gs-atalhos-divisor`), na ordem da página: **Serviços** (**Nova enquete**, **Novo informe**, **Novo diário de instrução**, **Nova programação**, **Nova publicação** e **Nova lista de presença**), **Cadastros** (**Novos grupos, turmas e subturmas**, **Novos setores, ocupações, perfil e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Nova modalidade de fluxo, check-list, legenda e ações** e **Nova metodologia didática**) e **Curricular** (**Nova unidade didática**, **Novo currículo**, **Novos cursos e projetos pedagógicos**, **Avaliação da aprendizagem** e **Itens avaliativos e atividades para neuroaprendizagem**). Sem `view` sobra só o grupo dos serviços, com os cinco rótulos "Acesso a …" — o diário de instrução não tem versão de acesso |
 | Cartão da Principal com atalho | `.sys-card` > `.sys-card-body` (`h2.sys-card-title`, `p.sys-card-texto` e o atalho de `page::home_shortcut()`: `.sys-card-atalho .gs-atalhos` com o tile `.sys-btn sys-btn-quadrado-rotulo` — ícone acima e o nome de ação da seção abaixo, string `atalho_<seção>`, igual às seções) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-card-atalho .gs-atalhos`, que abre o drawer |
 
@@ -465,7 +465,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 - **Sem coluna “Nome” nos Cadastrados**: nos fluxos que não pedem Nome na tela
   (grupos/turmas/subturmas, estrutura, perfis e contextos ocupacionais,
   quadros/especialidades/certificações, competências/perfis/funções cognitivas,
-  modelos de fluxo/check-list/informe/enquete/publicação, motivos e legendas)
+  modalidades de fluxo/check-list/informe/enquete/publicação, motivos e legendas)
   a tabela mostra **Título**, **Sigla** e as relações da etapa — o `name`
   gravado é o próprio código e repetiria a coluna. A **metodologia didática** e
   os cadastros **curriculares** (unidade, ementa, conteúdo, currículo, curso e
@@ -568,7 +568,7 @@ o plugin mantém o SVG inline (§3), e só os ícones usados entram no bundle.
 
 - Os atalhos da **Gestão** têm um ícone próprio cada um:
   `users` (Novos grupos e turmas), `network` (Novos setores, ocupações, perfil e contextos ocupacionais), `clipboard-list` (Nova enquete),
-  `file-text` (Novo informe), `workflow` (Novo modelo de fluxo, check-list, legenda e ações), `layers`
+  `file-text` (Novo informe), `workflow` (Nova modalidade de fluxo, check-list, legenda e ações), `layers`
   (Novos quadros, especialidades e certificações), `badge-check` (Novas
   competências, perfis e funções cognitivas), `calendar-days`
   (Nova programação), `megaphone` (Nova publicação, em
@@ -722,7 +722,7 @@ O markup é sempre gerado por `page::heading($section)` (páginas de seção) ou
   compartilhado `frontend/src/gestao/DialogoConfirmacao.svelte` —
   `<dialog>` nativo com `showModal()`, Esc cancela, Enter confirma e clique no
   fundo cancela. Props: `aberto`, `titulo`, `mensagem`, `textoConfirmar`,
-  `detalhe` (snippet opcional entre a mensagem e os botões, usado pelo modelo
+  `detalhe` (snippet opcional entre a mensagem e os botões, usado pela modalidade
   de fluxo para mostrar o código), `aoConfirmar` e `aoCancelar`; o botão de confirmar é sempre
   `sys-btn-error` (não há prop de variante). O componente só apresenta; a
   decisão fica no App via `aoConfirmar`/`aoCancelar`.
@@ -775,13 +775,13 @@ O markup é sempre gerado por `page::heading($section)` (páginas de seção) ou
   `caixa_responder`), não uma enumeração neste documento. Não duplicar o
   registro dentro dos serviços (`gestor`, `estrutura`, `enquetes`, `caixas`).
 - **Entidade única por tabela**: a trilha grava o nome da tabela lógica
-  (`fluxo_tipo` no modelo de fluxo — a mesma entidade para os tipos de enquete,
+  (`fluxo_tipo` na modalidade de fluxo — a mesma entidade para os tipos de enquete,
   informe, publicação, lista de presença e diário, com o id separando os
-  registros —, `enquete_modelo`, `informe_modelo`, `legenda`,
-  `horario_modelo`, `publicacao_modelo`, `publicacao`,
+  registros —, `enquete_modalidade`, `informe_modalidade`, `legenda`,
+  `horario_modalidade`, `publicacao_modalidade`, `publicacao`,
   `lista_presenca_motivo`, `lista_presenca`,
   `estrutura_vinculo`, `curriculo_vinculo`), não o nome curto do serviço.
-  `tipo`, `modelo` e `vinculo` existem em várias tabelas e `listar()` filtra só
+  `tipo`, `modalidade` e `vinculo` existem em várias tabelas e `listar()` filtra só
   por `entity` + `itemid`: com o nome curto o histórico de um cadastro mostrava
   linhas de outro. O mapa é `auditoria::entidade($dominio, $entidade)` no
   backend e `entidadeDaTrilha()` no `DetalhesDrawer` — os dois mudam juntos.
@@ -814,11 +814,11 @@ O markup é sempre gerado por `page::heading($section)` (páginas de seção) ou
 resposta e de trabalho por tarefas:
 
 - **Boletim**: o card **Boletim** é o primeiro elemento do app, logo abaixo do
-  cabeçalho da página (antes das duas caixas), com um filtro por **modelo de
+  cabeçalho da página (antes das duas caixas), com um filtro por **modalidade de
   publicação**. Lista as publicações com `arquivadaem > 0`, da mais recente para
-  a mais antiga, com o **nome do modelo** como título, o **texto renderizado** e
+  a mais antiga, com o **nome da modalidade** como título, o **texto renderizado** e
   a data (`Publicado em`) — tipo e código não aparecem —, **paginadas de 5 em 5**
-  com a barra Anterior/Próxima (a página atual vai no estado; filtrar por modelo
+  com a barra Anterior/Próxima (a página atual vai no estado; filtrar por modalidade
   volta à primeira página, e a carga traz as 30 publicações mais recentes). O post é
   entregue pela própria `_caixa` (`caixa = boletim`, `origem = publicacao`,
   `origemid = post`) a **todos os usuários** no arquivamento, e não há segunda
@@ -826,8 +826,8 @@ resposta e de trabalho por tarefas:
   (§14); publicação em fluxo **não** aparece no boletim.
   O card tem **Exportar CSV** (`BotaoExportar` do §16, com `acao="boletim_exportar"`
   e sem entidade): sai **todas** as publicações do boletim do usuário — sem seguir
-  o filtro de modelo nem a página —, no mesmo formato CSV das etapas
-  (`codigo;modelo;tipo;publicadoem;texto`, com BOM), pela série de `csv::montar()`
+  o filtro de modalidade nem a página —, no mesmo formato CSV das etapas
+  (`codigo;modalidade;tipo;publicadoem;texto`, com BOM), pela série de `csv::montar()`
   em `publicacoes::boletim_csv()`. A autorização é a mesma da lista (as linhas da
   caixa dele) e a leitura não é auditada (§10).
 - **Fila do tipo**: `local_gestaoacademica_enquete_tarefa` guarda, por tipo, a
@@ -877,7 +877,7 @@ resposta e de trabalho por tarefas:
   chave única (`enqueteid`, `userid`, `etapaid`), então o mesmo responsável
   pode assinar duas análises da mesma enquete sem sobrescrever a primeira.
 - **Leitura**: `caixa_listar` devolve a entrada ou a saída do usuário da
-  sessão; `caixa_obter` devolve a enquete + as perguntas do modelo somente se
+  sessão; `caixa_obter` devolve a enquete + as perguntas da modalidade somente se
   existir a linha de caixa daquele usuário — o id do cliente sozinho não
   autoriza. `caixa_historico` aceita `vertudo` (`capabilities::can_manage()`,
   §15): a gestão abre o histórico e o mapa do fluxo de **qualquer** registro,
@@ -909,9 +909,8 @@ resposta e de trabalho por tarefas:
 - **Resposta**: `caixa_responder` exige `entrada`, recusa quem já respondeu
   (`erro_enquete_ja_respondida`), valida a janela `datainicio`/`datafim`
   (`erro_enquete_nao_aberta` antes, `erro_enquete_fechada` depois) e valida cada
-  resposta contra o modelo (texto não vazio, numérica, alternativa existente).
-- **Lista da caixa**: a linha mostra o título — no **informe**, o **nome do
-  modelo de informe** (o registro não tem nome próprio; o código não aparece);
+  resposta contra a modalidade (texto não vazio, numérica, alternativa existente).
+- **Lista da caixa**: a linha mostra o título — no **informe**, o **nome da modalidade de informe** (o registro não tem nome próprio; o código não aparece);
   ao lado do selo **Informe**; para lista de presença e publicação, selo +
   descrição quando houver; para enquete, o selo **Enquete** (o período de resposta fica no modal de resposta e no histórico). O **código** (`Enquete_…`,
   `Informe_…`) não aparece na Caixa — nem na lista, nem no detalhe, nem no modal de
@@ -963,7 +962,7 @@ resposta e de trabalho por tarefas:
   leva o foco ao histórico. O Tab é preso pelas camadas abertas com
   `aprisionarFoco` de `frontend/src/lib/foco.ts`, e o `<dialog>` de confirmação
   do envio mantém o próprio Esc/foco.
-- **Tabelas**: `_fluxo_tipo` (renomeada de `_enquete_tipo`), `_enquete_modelo`,
+- **Tabelas**: `_fluxo_tipo` (renomeada de `_enquete_tipo`), `_enquete_modalidade`,
   `_enquete`, `_enquete_tarefa`,
   `_enquete_etapa`, `_caixa`, `_movimento`, `_resposta`, `_parecer`. Perguntas e
   respostas ficam em JSON; as subturmas e a lista final de destinatários
@@ -993,14 +992,14 @@ resposta e de trabalho por tarefas:
 ### Informes
 
 O informe usa as tabelas da enquete com `modalidade = informe`
-(`informes::MODALIDADE`): `_fluxo_tipo.modalidade` separa os modelos de fluxo de
+(`informes::MODALIDADE`): `_fluxo_tipo.modalidade` separa as modalidades de fluxo de
 informe dos de enquete e `_enquete.modalidade` separa os informes (`Informe_`) das
 enquetes. Por isso o
 fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 — não criar tabelas paralelas de fluxo.
 
-- **Modelo de fluxo** (`classes/local/servicos/informes.php`): código
-  `Modelo_de_fluxo_` + 4 dígitos crescentes (gerado pelo servidor, somente
+- **Modalidade de fluxo** (`classes/local/servicos/informes.php`): código
+  `Modalidade_de_fluxo_` + 4 dígitos crescentes (gerado pelo servidor, somente
   leitura na tela — não há campo Nome), descrição, **modalidades** (caixas de seleção: Enquete, Informe, Publicação,
   Lista de presença e Diário de instrução) e fila de tarefas. A fila
   aceita **uma ou mais análises** e **exatamente um arquivamento, por último**;
@@ -1015,60 +1014,59 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   (`enquetes::tipo_atende()`). Tipo sem nenhuma marcada é recusado
   (`erro_tipo_fluxo_sem_modalidade`). Os tipos anteriores às caixas de seleção
   foram preenchidos com as cinco modalidades pelo upgrade.
-- **Modelo de check-list** (`classes/local/servicos/informes.php`, tabela
-  `local_gestaoacademica_informe_modelo`): nome, código Modelo_de_check-list_ + 4 números (gerado
+- **Modalidade de check-list** (`classes/local/servicos/informes.php`, tabela
+  `local_gestaoacademica_informe_modalidade`): nome, código Modalidade_de_check-list_ + 4 números (gerado
   pelo servidor, somente leitura na tela), descrição opcional e **itens** (JSON
-  `[{ordem, texto}]`, pelo menos um). `salvar_modelo()` normaliza os itens (texto
+  `[{ordem, texto}]`, pelo menos um). `salvar_modalidade()` normaliza os itens (texto
   obrigatório, até 500 caracteres) e na edição preserva o código gravado (§6);
-  `excluir_modelo()` é recusado quando algum informe já usa o modelo
-  (`erro_modelo_checklist_em_uso`). O modelo é **opcional**: o informe pode ser
+  `excluir_modalidade()` é recusado quando algum informe já usa a modalidade
+  (`erro_modalidade_checklist_em_uso`). A modalidade é **opcional**: o informe pode ser
   encaminhado sem check-list.
-- **Modelo de informe** (MINF): cadastro próprio — tabela
-  `local_gestaoacademica_informe_modelo_texto`, código `MINF` + 4 números gerado
-  pelo servidor, **nome**, **descrição** (textarea, opcional), o **modelo de fluxo** (`tipoid`, obrigatório: é ele que define a fila do informe) e os
+- **Modalidade de informe** (MINF): cadastro próprio — tabela
+  `local_gestaoacademica_informe_modalidade_texto`, código `MINF` + 4 números gerado
+  pelo servidor, **nome**, **descrição** (textarea, opcional), a **modalidade de fluxo** (`tipoid`, obrigatório: é ele que define a fila do informe) e os
   **campos do informe** (`areas` JSON `[{ordem, nome, tipo}]`), cada um com o nome
   que vira rótulo e o **tipo do campo**, escolhido na própria linha como o tipo de
-  pergunta do modelo de enquete: `texto` (textarea) ou `input` (linha única).
-  `informes::salvar_modelo_texto()` valida nome, os campos (ao menos um,
-  `erro_modelo_informe_campos`) e o tipo
-  (`erro_modelo_informe_tipo_obrigatorio`/`erro_modelo_informe_tipo_invalido`);
-  `excluir_modelo_texto()` é recusado quando
-  algum informe já usa o modelo (`erro_modelo_informe_em_uso`). A **sigla saiu** do
+  pergunta da modalidade de enquete: `texto` (textarea) ou `input` (linha única).
+  `informes::salvar_modalidade_texto()` valida nome, os campos (ao menos um,
+  `erro_modalidade_informe_campos`) e o tipo
+  (`erro_modalidade_informe_tipo_obrigatorio`/`erro_modalidade_informe_tipo_invalido`);
+  `excluir_modalidade_texto()` é recusado quando
+  algum informe já usa a modalidade (`erro_modalidade_informe_em_uso`). A **sigla saiu** do
   cadastro. Não confundir
-  com o **modelo de check-list** (Modelo_de_check-list_, `_informe_modelo`), que continua no
-  atalho **Novo modelo de fluxo, check-list, legenda e ações**.
-- **Novo informe**: duas etapas — **Modelo de informe** (MINF) e **Informe**.
+  com a **modalidade de check-list** (Modalidade_de_check-list_, `_informe_modalidade`), que continua no
+  atalho **Nova modalidade de fluxo, check-list, legenda e ações**.
+- **Novo informe**: duas etapas — **Modalidade de informe** (MINF) e **Informe**.
   **Título** com `Informe_` + 4 dígitos crescentes (gerado pelo servidor, somente
-  leitura na tela), **modelo de informe** (que traz o **modelo de fluxo** e os campos do
-  formulário), **modelo de check-list opcional** e **um anexo opcional** (PDF,
+  leitura na tela), **modalidade de informe** (que traz a **modalidade de fluxo** e os campos do
+  formulário), **modalidade de check-list opcional** e **um anexo opcional** (PDF,
   DOC, DOCX, ODT, JPG ou
-  PNG; até 10 MB). A etapa **Informe não pede o modelo de fluxo**:
-  `informes::salvar()` deriva o `tipoid` do modelo escolhido
-  (`_informe_modelo_texto.tipoid`) e ignora o tipo que vier do cliente; sem modelo
+  PNG; até 10 MB). A etapa **Informe não pede a modalidade de fluxo**:
+  `informes::salvar()` deriva o `tipoid` da modalidade escolhida
+  (`_informe_modalidade_texto.tipoid`) e ignora o tipo que vier do cliente; sem modalidade
   de informe — o caso da **importação CSV**, que não traz o MINF —, o tipo vem do
-  payload (`tipocodigo`). A **descrição saiu do formulário**: o conteúdo são as áreas do
-  modelo, e o registro sem descrição é identificado pelo **nome do modelo de
+  payload (`tipocodigo`). A **descrição saiu do formulário**: o conteúdo são as áreas da modalidade, e o registro sem descrição é identificado pelo **nome da modalidade de
   informe** na Caixa (e pelo código nas telas de gestão). `informes::salvar()` grava na `_enquete`, copia o fluxo do tipo para
-  `_enquete_etapa` (`tarefas::copiar_para_enquete`), copia os itens do modelo para
-  a coluna `checklist` com `cumprido: false` (**snapshot**: editar o modelo depois
+  `_enquete_etapa` (`tarefas::copiar_para_enquete`), copia os itens da modalidade para
+  a coluna `checklist` com `cumprido: false` (**snapshot**: editar a modalidade depois
   não muda o informe), move o rascunho (quando
   `draftitemid > 0`) para a área `local_gestaoacademica`/`informe`/`itemid` e
   entrega a primeira análise em `caixas::entregar_etapa_inicial()`.
-- **Campos do informe**: `_enquete.informemodelotextoid` guarda o modelo
+- **Campos do informe**: `_enquete.informemodalidadetextoid` guarda a modalidade
   escolhido e `_enquete.campos` o snapshot `[{ordem, nome, tipo, valor}]` — o tipo
   acompanha o registro, então o informe continua desenhando input/textarea mesmo
-  que o modelo mude depois. A escolha do modelo monta o formulário com um campo
+  que a modalidade mude depois. A escolha da modalidade monta o formulário com um campo
   por linha, rotulado pelo nome: `textarea` quando o tipo é `texto` e `input`
   quando é `input`; na edição só os valores mudam (tipo, fluxo, check-list e
-  modelo já foram copiados). `informes::decodificar_campos()` lê o snapshot e o
+  modalidade já foram copiados). `informes::decodificar_campos()` lê o snapshot e o
   mesmo dado sai em `informe_listar`/`informe_detalhar` (`campos`,
-  `modelotextonome`) e em `analise_resultado`/`arquivo_resultado`
+  `modalidadetextonome`) e em `analise_resultado`/`arquivo_resultado`
   (`informecampos`) — a Análise, o Arquivo, o detalhe da Gestão e o Relatório de
-  informes mostram nome e valor de cada campo. A etapa **Modelo de informe** é a
-  entidade `informe_modelo_texto` de `csv::ENTIDADES` (exportação e upload em
-  massa, §16); o CSV do **informe** não referencia o modelo, então o informe
+  informes mostram nome e valor de cada campo. A etapa **Modalidade de informe** é a
+  entidade `informe_modalidade_texto` de `csv::ENTIDADES` (exportação e upload em
+  massa, §16); o CSV do **informe** não referencia a modalidade, então o informe
   importado entra sem campos e o tipo vem da própria coluna `tipocodigo`.
-- **Check-list no fluxo**: `_enquete.informemodeloid` guarda o modelo escolhido e
+- **Check-list no fluxo**: `_enquete.informemodalidadeid` guarda a modalidade escolhida e
   `_enquete.checklist` o snapshot `[{ordem, texto, cumprido}]`. As funções são
   **comuns às modalidades que usam check-list** (informe e publicação) e moram
   em `tarefas`: `checklist()`, `normalizar_checklist()`,
@@ -1084,10 +1082,10 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   O componente único é `frontend/src/gestao/ChecklistInforme.svelte`,
   usado editável **só na Análise** e somente leitura no Arquivo, na Caixa, no
   detalhe e no Relatório, com o texto cumprido riscado e a contagem "N de M".
-  O **modelo de check-list** é escolhido no formulário do informe e no da
+  A **modalidade de check-list** é escolhida no formulário do informe e no da
   publicação (etapa e Acesso) pelo `SeletorChecklist.svelte`, que lista os
-  mesmos modelos de `informe_modelo_listar` **pelo nome, sem o código**, e mostra
-  a prévia dos itens; nos dois casos o modelo é opcional.
+  mesmas modalidades de `informe_modalidade_listar` **pelo nome, sem o código**, e mostra
+  a prévia dos itens; nos dois casos a modalidade é opcional.
 - **Anexo**: `ajax/upload.php` recebe o arquivo por `multipart/form-data`
   (`sesskey` + `arquivo`), valida extensão/tamanho e devolve `{ok, draftitemid}`.
   O arquivo só sai do rascunho na gravação do informe; sem rascunho o informe é
@@ -1096,46 +1094,46 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   gestão, criador ou participante do fluxo). A escolha do arquivo na tela segue
   o seletor padrão do §6 (`.gs-anexo`), com a prévia de envio e o botão Remover.
 - **Telas**: a configuração do fluxo saiu do **Novo informe** e ganhou atalho
-  próprio na Gestão, **Novo modelo de fluxo, check-list, legenda e ações** (fluxo
-  `informefluxo`), com as três etapas **Modelo de fluxo**, **Modelo de
+  próprio na Gestão, **Nova modalidade de fluxo, check-list, legenda e ações** (fluxo
+  `informefluxo`), com as três etapas **Modalidade de fluxo**, **Modalidade de
   check-list** e **Legenda**; o atalho **Novo informe** fica
   com a etapa **Informe**.
   `InformeTipoForm.svelte` monta a fila (análises em ordem + arquivamento por
   último) e, após o arquivamento, bloqueia novas tarefas;
-  `ModeloChecklistInformeForm.svelte` cadastra o modelo (nome, código Modelo_de_check-list_
+  `ModalidadeChecklistInformeForm.svelte` cadastra a modalidade (nome, código Modalidade_de_check-list_
   somente leitura e as linhas de item, com Acrescentar/Remover) e
-  `ListaModelosChecklistInforme.svelte` lista os modelos com Editar/Excluir;
+  `ListaModalidadesChecklistInforme.svelte` lista as modalidades com Editar/Excluir;
   no **fim de cada etapa do Novo** fica a lista dos registros dela (tipo,
-  modelo de check-list, legenda e ações no atalho novo; modelo de
+  modalidade de check-list, legenda e ações no atalho novo; modalidade de
   informe e informes no Novo informe) e o **Upload em massa** segue a etapa
   ativa;
-  `InformeModeloForm.svelte` cadastra o modelo de informe (nome, descrição em
-  textarea, código MINF somente leitura, **modelo de fluxo** em dropdown obrigatório
+  `InformeModalidadeForm.svelte` cadastra a modalidade de informe (nome, descrição em
+  textarea, código MINF somente leitura, **modalidade de fluxo** em dropdown obrigatório
   — só o nome, sem o código — e os **campos do informe**, cada linha com o nome e
   o seletor de tipo — Texto (textarea) ou Linha (input)) e
-  `ListaModelosInforme.svelte` lista os modelos com descrição, modelo de fluxo e
+  `ListaModalidadesInforme.svelte` lista as modalidades com descrição, modalidade de fluxo e
   campos na tabela, **paginados de 5 em 5**, com **Exportar CSV**, Editar e Excluir;
-  `InformeForm.svelte` escolhe o **modelo de informe** (sem dropdown de
-  modelo de fluxo: ele vem do modelo de informe) e logo abaixo mostra o **modelo de fluxo
-  herdado** com as tarefas e os responsáveis, como a nova enquete; monta os
+  `InformeForm.svelte` escolhe a **modalidade de informe** (sem dropdown de
+  modalidade de fluxo: ela vem da modalidade de informe) e logo abaixo mostra a **modalidade de fluxo
+  herdada** com as tarefas e os responsáveis, como a nova enquete; monta os
   campos conforme o tipo — todos **obrigatórios** —, faz o upload e encaminha por
-  `DialogoConfirmacao`. A seção **Acesso** oferece os mesmos selects — modelo de
-  informe (modelo de fluxo e campos) e modelo de check-list —, **sem o campo
-  Descrição** e com os campos do modelo obrigatórios.
-  `ListaTiposInforme`, `ListaModelosChecklistInforme`, `ListaInformes`, a Caixa,
+  `DialogoConfirmacao`. A seção **Acesso** oferece os mesmos selects — modalidade de
+  informe (modalidade de fluxo e campos) e modalidade de check-list —, **sem o campo
+  Descrição** e com os campos da modalidade obrigatórios.
+  `ListaTiposInforme`, `ListaModalidadesChecklistInforme`, `ListaInformes`, a Caixa,
   a Análise, o Arquivo e o Relatório mostram `modalidade`, descrição, anexo e
-  check-list, quando houver; informe não tem perguntas/modelo de enquete nem
+  check-list, quando houver; informe não tem perguntas/modalidade de enquete nem
   respostas. As quatro etapas têm entidade em `csv::ENTIDADES` (`fluxo_tipo`,
-  `informe_modelo`, `informe_modelo_texto` e `informe`, §16); as duas etapas de
+  `informe_modalidade`, `informe_modalidade_texto` e `informe`, §16); as duas etapas de
   legenda **não** têm CSV e o anexo não trafega no CSV.
-- **Detalhes do modelo de fluxo**: `ListaTiposInforme` abre o `DetalhesDrawer`
+- **Detalhes da modalidade de fluxo**: `ListaTiposInforme` abre o `DetalhesDrawer`
   (reuso do drawer do tipo de enquete, via `enquete_detalhar` na mesma tabela)
   com descrição, fila de tarefas e histórico de auditoria da entidade
   `fluxo_tipo`. Só leitura; editar e excluir continuam na própria lista.
 - **Editar e excluir informe**: `ListaInformes` tem **Editar** (abre a etapa
   Informe com o registro carregado) e **Excluir** (confirmação do §8). Na
   edição só **descrição** e **anexo** mudam: `informes::salvar()` com `id`
-  preserva código, tipo, modelo de check-list, criador (`usermodified` é a coluna
+  preserva código, tipo, modalidade de check-list, criador (`usermodified` é a coluna
   que o detalhe e o mapa do fluxo mostram como origem) e as etapas já copiadas;
   sem `draftitemid` o anexo atual fica, e com rascunho ele substitui.
   `informes::excluir()` apaga
@@ -1143,8 +1141,8 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   pareceres e etapas para `enquetes::excluir()`, recusando registro de outra
   modalidade (`erro_referencia_invalida`).
 - **API**: `fluxo_tipo_listar`, `fluxo_tipo_salvar`, `fluxo_tipo_excluir`,
-  `informe_modelo_listar`, `informe_modelo_salvar`, `informe_modelo_excluir`,
-  `informe_proximo_codigo` (campos `tipo`, `modelo` e `informe`),
+  `informe_modalidade_listar`, `informe_modalidade_salvar`, `informe_modalidade_excluir`,
+  `informe_proximo_codigo` (campos `tipo`, `modalidade` e `informe`),
   `informe_listar`, `informe_detalhar`, `informe_salvar` e `informe_excluir` (as
   leituras com `view`, as gravações com `manage`). `checklist_atualizar`
   fica **sem capability** no mapa: a autorização é a etapa atual do fluxo (§15) e
@@ -1152,7 +1150,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 
 ### Legendas
 
-- **Etapa**: **Legenda** (Legenda_) é a penúltima etapa do atalho **Novo modelo
+- **Etapa**: **Legenda** (Legenda_) é a penúltima etapa do atalho **Nova modalidade
   de fluxo, check-list, legenda e ações** (fluxo `informefluxo`), no mesmo
   drawer; a última é a **Ação**, que reusa o cadastro da estrutura. A
   legenda não pertence mais a um tipo: onde havia o dropdown de tipo de legenda
@@ -1248,7 +1246,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 - **Atalho**: **Novo diário de instrução** (`notebook-pen`), no grupo **Serviços**
   da home da Gestão e **só com `view`** (não tem seção Acesso). Duplica a lista de
   presença com as mudanças do diário: sem presença P/A e sem estudante responsável
-  pela primeira tarefa — quem responde é o responsável da **primeira tarefa do modelo de fluxo**, como nas demais modalidades. O **calendário do mês** é o mesmo da
+  pela primeira tarefa — quem responde é o responsável da **primeira tarefa da modalidade de fluxo**, como nas demais modalidades. O **calendário do mês** é o mesmo da
   lista de presença (`lib/CalendarioMes.svelte`) e no diário fica **sempre visível**:
   escolhida a agenda, ele mostra os eventos da programação dela (o curso do diário vem dos eventos
   escolhidos, sem dropdown) e os eventos escolhidos são **gravados** com o diário.
@@ -1287,7 +1285,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 - **Serviço**: `classes/local/servicos/diarios.php` — `cursos()`, `estudantes()`
   (delegam para a lista de presença), `tipos_fluxo()`, `proximo_codigo()`
   (`DINT` + 4 números), `listar()`, `detalhar()`, `salvar()` e `excluir()`.
-  `salvar()` valida o modelo de fluxo, as legendas escolhidas (todas marcadas como
+  `salvar()` valida a modalidade de fluxo, as legendas escolhidas (todas marcadas como
   fato observado), o curso, os **eventos** escolhidos (`erro_diario_eventos` sem
   nenhum; `erro_diario_evento_invalido` para id inexistente;
   `erro_diario_evento_curso` quando o evento não é do curso, conferido por
@@ -1309,7 +1307,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   programação ou de outro curso, estudante fora do curso). O
   cabeçalho tem a coluna **`eventos`** (`[{"data", "name", "starttime",
   "endtime"}]`) antes de `alunos`.
-- **API**: `diario_cursos` (cursos + modelos de fluxo), `diario_estudantes`,
+- **API**: `diario_cursos` (cursos + modalidades de fluxo), `diario_estudantes`,
   `diario_proximo_codigo` e `diario_salvar` (`null` no mapa: a autorização fina é
   o formulário, e sem `manage` só o registro novo é aceito), `diario_listar` e
   `diario_detalhar` (`view`) e `diario_excluir` (`manage`), com auditoria
@@ -1423,11 +1421,11 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   **qualquer usuário logado**: sem `view`, a página, o menu e o cartão da
   principal liberam a seção, a tela mostra só os cinco fluxos (rótulos "Acesso
   a …"), a sidebar fica com o item `acesso` e o drawer abre direto nele, sem
-  steps. No **informe** o Acesso escolhe o **modelo de informe** (que traz o modelo de fluxo e os campos do formulário) e o modelo de check-list — o modelo de fluxo não é
+  steps. No **informe** o Acesso escolhe a **modalidade de informe** (que traz a modalidade de fluxo e os campos do formulário) e a modalidade de check-list — a modalidade de fluxo não é
   pedido ali, como na etapa Informe. As leituras que os formulários usam
   (`enquete_listar`, `listar`,
-  `usuarios`, `fluxo_tipo_listar`, `informe_modelo_listar`,
-  `informe_modelo_texto_listar`,
+  `usuarios`, `fluxo_tipo_listar`, `informe_modalidade_listar`,
+  `informe_modalidade_texto_listar`,
   `informe_proximo_codigo`, `publicacao_listar`, `estrutura_listar`,
   `unidade_listar`, `programacao_listar`, `programacao_por_agenda`,
   `lista_presenca_*`) e o rascunho de anexo
@@ -1552,7 +1550,7 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   para as listas recarregarem. Os componentes de CSV são os mesmos da gestão de
   serviços (§16) — não duplicar.
 - **A Gestão** usa `.sys-drawer` à esquerda com essa sidebar e conteúdo à
-  direita, para os dezessete fluxos (serviços, modelo de fluxo, check-list, legenda e ações,
+  direita, para os dezessete fluxos (serviços, modalidade de fluxo, check-list, legenda e ações,
   cadastros, diário de instrução, itens/neuro e curricular). O drawer de **detalhes** abre à direita
   (largura `min(760px, 100vw)`), por cima do esquerdo, e é **não modal**: sem
   backdrop e sem `aria-modal`. Fecha **somente** pelo botão Fechar e pela
@@ -1587,7 +1585,7 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
     `criadopor` e `timecreated`.
     O mapa monta origem (criador) + uma etapa por `_enquete_etapa`, com
     responsável, situação (Concluída/Etapa atual/Aguardando) e data de
-    conclusão. Tipo e modelo **não** têm mapa na Gestão: mostram a
+    conclusão. Tipo e modalidade **não** têm mapa na Gestão: mostram a
     fila de tarefas do tipo.
   - **Sem pareceres em nenhuma tela**: nem o payload do mapa nem o componente
     recebem parecer. A opinião da análise fica nas telas de Análise e de
@@ -1663,7 +1661,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `<form>` e antes do conteúdo da seção. Ela aparece em **todas** as seções
   (Novo, Cadastrados e Upload em massa). **Voltar** aparece a partir da segunda
   etapa; **Próximo** enquanto houver próxima etapa. Em Cadastrados e Upload em
-  massa, os botões apenas trocam a etapa e atualizam a lista/modelo/prévia
+  massa, os botões apenas trocam a etapa e atualizam a lista/modalidade/prévia
   daquele tipo: não salvam, não validam e **não** mudam a seção ativa.
 - Rodapé `.gs-rodape` (`flex`, `flex-wrap`, `justify-content: flex-end`,
   `gap: 0.6rem`) no fim do formulário. Ele contém **somente** Salvar e, em
@@ -1675,16 +1673,16 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   é ação do cabeçalho do drawer (ou Esc/backdrop, §12).
 - **Próximo/Voltar não salvam nem validam**: apenas trocam a etapa ativa. Em
   Novo, trocam o formulário; em Cadastrados, a listagem; em Upload em massa, o
-  arquivo/modelo/prévia. A validação é a nativa dos campos `required` no submit
+  arquivo/modalidade/prévia. A validação é a nativa dos campos `required` no submit
   de Salvar. Não condicione a troca de etapa a preencher a etapa atual.
 - As etiquetas ficam em arrays no topo do componente: `itensMenu` (seções da
   sidebar) e um `passos<Fluxo>` por fluxo (grupos, estrutura, enquete, informe,
-  modelo de fluxo, check-list, legenda e ações, especialidade, função, competência, programação,
+  modalidade de fluxo, check-list, legenda e ações, especialidade, função, competência, programação,
   publicação e lista de presença), com os rótulos no próprio shell do drawer;
   não espalhar rótulos no markup nem criar prop `textos`.
 - **Etapa é contexto**: o tipo ativo define ao mesmo tempo a etapa do
   formulário, a lista de **Cadastrados** e o **Upload em massa**. Cadastrados e
-  upload nunca misturam tipos: exportação, modelo, prévia e importação recebem
+  upload nunca misturam tipos: exportação, modalidade, prévia e importação recebem
   `tipo` e rejeitam linhas de outro tipo.
 - **Seletor de etapas ocupa a largura toda**: o daisyUI define `.steps` como
   `inline-grid`, então `.gs-tipos` usa `width: 100%` + `display: grid` para
@@ -1696,8 +1694,8 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   divisor + `h4.gs-passo-subtitulo` + a lista), com Exportar CSV, Detalhes,
   Editar e Excluir como antes, recarregada por uma `versao` local depois de
   gravar ou excluir. São eles: lista de presença (motivo e lista), informe
-  (modelo e informe), enquete (modelo e enquete), programação (os quatro
-  passos, com `ListaProgramacao`), publicação (modelo e publicação), modelo de fluxo/check-list/legenda, grupos/turmas/subturmas, estrutura (setor,
+  (modalidade e informe), enquete (modalidade e enquete), programação (os quatro
+  passos, com `ListaProgramacao`), publicação (modalidade e publicação), modalidade de fluxo/check-list/legenda, grupos/turmas/subturmas, estrutura (setor,
   ocupação, ação, perfil ocupacional e contexto),
   quadros/especialidades/certificações, competências/perfis/funções
   cognitivas, metodologia didática, diário de instrução (fatos observados, na etapa Fato
@@ -1712,9 +1710,9 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `aoErro`, `aoEditar` (e `aoDetalhar` onde a lista tem detalhe) do App e
   recarregam por uma `versao` local depois de salvar ou excluir. Só os fluxos
   **curriculares** mantêm a lista em seção própria.
-- **Modelo de fluxo em cada Novo modelo**: o dropdown só lista os modelos da
+- **Modalidade de fluxo em cada Nova modalidade**: o dropdown só lista as modalidades da
   **modalidade do fluxo** — `enquete_listar` já devolve apenas os de Enquete,
-  `informe_modelo_texto`/`fluxo_tipo_listar` os de Informe, o modelo de
+  `informe_modalidade_texto`/`fluxo_tipo_listar` os de Informe, a modalidade de
   publicação os de Publicação, `lista_presenca_listar` os de Lista de presença e
   `diario_cursos` os de Diário de instrução (`enquetes::listar_tipos($modalidade)`
   no serviço). Não abrir o dropdown para todas as modalidades nem filtrar por
@@ -1900,8 +1898,8 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `turmaids` das subturmas).
 - **Códigos**: o prefixo do código automático é o nome do cadastro seguido de
   sublinhado — `Grupo_`, `Turma_` e `Subturma_` + 4 números crescentes (`MAPA`
-  de `gestor.php`), como a agenda (`Agenda`), o modelo de horário (`Modelo de
-  horário`) e o modelo de fluxo (`Modelo_de_fluxo_`). Não voltar às siglas curtas
+  de `gestor.php`), como a agenda (`Agenda`), a modalidade de horário (`Modalidade de
+  horário`) e a modalidade de fluxo (`Modalidade_de_fluxo_`). Não voltar às siglas curtas
   antigas nem ao prefixo sem sublinhado.
 - `usuarios.php` resolve usuários e coortes do Moodle (usado por grupos,
   turmas, subturmas e vínculos).
@@ -2011,7 +2009,7 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   perfis ocupacionais (`estrutura::remover_certificacao()`), o único cadastro
   que a cita; excluir uma **competência** a remove do JSON dos contextos e dos
   perfis (`estrutura::remover_competencia()`).
-- A **Ação** saiu desta fila: é a última etapa do atalho **Novo modelo de fluxo,
+- A **Ação** saiu desta fila: é a última etapa do atalho **Nova modalidade de fluxo,
   check-list, legenda e ações**. Aqui as etapas do atalho **Novos setores,
   ocupações, perfil e contextos ocupacionais** da **Gestão** (`gestao`), no
   mesmo drawer (§12), são **Setor**, **Ocupação** e
@@ -2027,9 +2025,9 @@ estrutura organizacional, junto com o novo perfil ocupacional.
 #### Programação
 
 - Tabelas: `local_gestaoacademica_agenda` (name, code, description),
-  `local_gestaoacademica_horario_modelo` (name, code, description),
-  `local_gestaoacademica_horario_modelo_evento` (modeloid, name, starttime,
-  endtime, sortorder), `local_gestaoacademica_programacao` (agendaid, modeloid,
+  `local_gestaoacademica_horario_modalidade` (name, code, description),
+  `local_gestaoacademica_horario_modalidade_evento` (modalidadeid, name, starttime,
+  endtime, sortorder), `local_gestaoacademica_programacao` (agendaid, modalidadeid,
   com **índice único por agenda**: a agenda tem uma única programação),
   `local_gestaoacademica_programacao_dia` (programacaoid, data, com índice
   único por programação e dia) e `local_gestaoacademica_programacao_evento`
@@ -2038,7 +2036,7 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   Horários são `char(5)` no formato `HH:MM`.
 - `classes/local/servicos/programacao.php` é a porta de escrita: valida o
   código obrigatório, recusa código duplicado na tabela e grava
-  `timecreated`/`timemodified`/`usermodified`. **Agenda e modelo de horário não
+  `timecreated`/`timemodified`/`usermodified`. **Agenda e modalidade de horário não
   pedem Nome**: os dois são identificados pelo código
   gerado (`comum::salvar_cadastro()` com `nome_do_codigo`), e a lista de
   Cadastrados, os dropdowns e o detalhe mostram só o código — sem coluna Nome
@@ -2049,17 +2047,17 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   etapa Agenda (`courseid` em `local_gestaoacademica_agenda`, 0 = sem curso); a
   lista de Cadastrados e o detalhe mostram o nome do curso. O CSV da agenda não
   tem coluna de curso — a agenda importada entra sem curso.
-- **Programação sem modelo de agenda**: a agenda não escolhe mais um modelo de
+- **Programação sem modalidade de agenda**: a agenda não escolhe mais uma modalidade de
   agenda e não existe a etapa, a tabela (`local_gestaoacademica_agenda_tipo`), a
   coluna `tipoid` nem a entidade de CSV `agenda_tipo`. `salvar_agenda` cria a
   programação vazia da agenda na mesma transação.
 - **Códigos**: `programacao_proximo_codigo` gera `Agenda` (agenda) e
-  `Modelo de horário` + 4 dígitos crescentes, pelo maior sufixo já gravado
+  `Modalidade de horário` + 4 dígitos crescentes, pelo maior sufixo já gravado
   (regra geral na §6). A programação não tem código: o rótulo exibido é o
   **código da agenda**.
-- A programação exige `agendaid` e `modeloid` existentes
+- A programação exige `agendaid` e `modalidadeid` existentes
   (`erro_programacao_agenda_obrigatoria`/`_invalida`,
-  `erro_programacao_modelo_obrigatorio`/`_invalido`) e ao menos um dia
+  `erro_programacao_modalidade_obrigatorio`/`_invalido`) e ao menos um dia
   (`erro_programacao_dias_obrigatorios`). `salvar_programacao()` ignora o
   `id` do cliente: localiza (ou cria) a linha única da agenda e substitui os
   dias/eventos dela. Cada evento exige nome (`erro_evento_nome_obrigatorio`),
@@ -2067,56 +2065,55 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   início (`erro_evento_horario_ordem`). As unidades didáticas do evento são
   validadas contra `local_gestaoacademica_unidade_curricular`
   (`erro_programacao_unidade_invalida`).
-- **Cascata**: excluir um modelo remove os eventos dele; excluir
+- **Cascata**: excluir uma modalidade remove os eventos dele; excluir
   uma agenda remove a programação, os dias e os eventos dela; excluir uma
-  programação remove os dias e os eventos. Modelo em
-  uso por programação é recusado (`erro_modelo_em_uso`).
+  programação remove os dias e os eventos. Modalidade em
+  uso por programação é recusado (`erro_modalidade_em_uso`).
 - O atalho **Nova programação** fica na **Gestão**
-  (`gestao`), com **três** etapas no mesmo drawer (§12): Agenda, Modelo de
+  (`gestao`), com **três** etapas no mesmo drawer (§12): Agenda, Modalidade de
   horário (com eventos de nome, início e término) e **Edição de programação**.
   Ao excluir a agenda, a programação dela também
   sai. A 3.ª etapa começa com a escolha da agenda; ao selecioná-la,
   `programacao_por_agenda` carrega a programação única e os dias/eventos já
   gravados no calendário para edição. Clicar no dia apenas marca/desmarca a
   seleção, sem abrir diálogo; os detalhes/eventos de um dia ficam no botão
-  **Detalhes** da lista de dias selecionados. Há o botão **Replicar modelo de
-  horários nos dias selecionados** (copia os eventos do modelo para cada dia,
+  **Detalhes** da lista de dias selecionados. Há o botão **Replicar modalidade de
+  horários nos dias selecionados** (copia os eventos da modalidade para cada dia,
   sem duplicar evento idêntico) e o modal do dia com **Novo evento**,
   **Editar** e **Excluir**; cada evento escolhe uma ou mais unidades
   didáticas em multiselect. O detalhe somente leitura usa
   `programacao_detalhar` e mostra dias, eventos e unidades didáticas, além
-  do histórico de auditoria (entidades `agenda`, `modelo` e
+  do histórico de auditoria (entidades `agenda`, `modalidade` e
   `programacao`).
 
 #### Publicação
 
-- Tabelas: `local_gestaoacademica_publicacao_modelo` (name, code, description,
+- Tabelas: `local_gestaoacademica_publicacao_modalidade` (name, code, description,
   tipoid, `template` e `slots` em JSON) e
-  `local_gestaoacademica_publicacao_post` (publicacaoid, modeloid, `texto` já
-  renderizado e `valores` em JSON por token). O fluxo reusa as tabelas do modelo de fluxo e da enquete com `modalidade = publicacao` (`_fluxo_tipo` e
+  `local_gestaoacademica_publicacao_post` (publicacaoid, modalidadeid, `texto` já
+  renderizado e `valores` em JSON por token). O fluxo reusa as tabelas da modalidade de fluxo e da enquete com `modalidade = publicacao` (`_fluxo_tipo` e
   `_enquete`), como os informes: não criar tabelas paralelas de tarefa, etapa,
   caixa ou parecer. A `_caixa` ganhou `origem`/`origemid` para identificar o
   post entregue (`origem = publicacao`), sem uma segunda caixa.
-- **A publicação não tem tipo próprio**: o `tipoid` do modelo aponta para um
-  **modelo de fluxo** (`modalidade = informe`, TIFM), cadastrado no atalho **Novo
-  modelo de fluxo, check-list, legenda e ações**. A etapa **Tipo de publicação** saiu da
+- **A publicação não tem tipo próprio**: o `tipoid` da modalidade aponta para uma
+  **modalidade de fluxo** (`modalidade = informe`, TIFM), cadastrada no atalho **Nova modalidade de fluxo, check-list, legenda e ações**. A etapa **Tipo de publicação** saiu da
   UI, da API, do CSV e da auditoria; os tipos TPBL que existiam foram
-  reclassificados como modelos de fluxo no upgrade (`2026102802`), preservando o
-  código, para os modelos e publicações antigos continuarem com o mesmo fluxo.
+  reclassificados como modalidades de fluxo no upgrade (`2026102802`), preservando o
+  código, para as modalidades e publicações antigos continuarem com o mesmo fluxo.
 - `classes/local/servicos/publicacoes.php` é a porta de escrita:
-  - `proximo_codigo()` devolve o `Nova_publicação_` + 4 números do **modelo** (é o único
+  - `proximo_codigo()` devolve o `Nova_publicação_` + 4 números da **modalidade** (é o único
     código da tela); a publicação recebe `PBLC` na gravação.
-  - modelo: `Nova_publicação_` + 4 números, exige `tipoid` de um **modelo de fluxo**
-    (`erro_modelo_publicacao_tipo_obrigatorio`/`_invalido`), `template` com ao
+  - modalidade: `Nova_publicação_` + 4 números, exige `tipoid` de uma **modalidade de fluxo**
+    (`erro_modalidade_publicacao_tipo_obrigatorio`/`_invalido`), `template` com ao
     menos um token e um `slots` na ordem dos tokens com tipo conhecido
     (`texto`, `usuarios`, `ocupacoes`, `unidades`, `acoes` ou `data`); chave
-    `{{...}}` incompleta é recusada. O código é preservado na edição e modelo
-    já usado por publicação não é excluído (`erro_modelo_publicacao_em_uso`).
+    `{{...}}` incompleta é recusada. O código é preservado na edição e modalidade
+    já usado por publicação não é excluído (`erro_modalidade_publicacao_em_uso`).
   - publicação: `PBLC` + 4 números gerado na gravação (a `_enquete` exige
-    código único), `tipoid` copiado do modelo; normaliza os valores por token,
+    código único), `tipoid` copiado da modalidade; normaliza os valores por token,
     exige todas as listas com o **mesmo tamanho** (uma posição por linha),
     renderiza o texto e grava o post
-    em `_publicacao_post` na mesma transação em que copia a fila do modelo de fluxo (`tarefas::copiar_para_enquete`) e entrega a primeira tarefa
+    em `_publicacao_post` na mesma transação em que copia a fila da modalidade de fluxo (`tarefas::copiar_para_enquete`) e entrega a primeira tarefa
     (`caixas::entregar_etapa_inicial`). Publicação não tem perguntas nem
     respostas: não passa por `caixa_responder`.
   - **linhas explícitas**: usuários, ocupações e unidades são gravados como listas
@@ -2137,39 +2134,39 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   {{ocupacoes}}` com as linhas Frederico+docente e José+chefe sai “Frederico foi
   designado para docente, José foi designado para chefe”. O post guarda o
   texto renderizado **e** o JSON dos valores.
-- **Nova publicação**: um único dropdown de modelo; a tela mostra o template,
+- **Nova publicação**: um único dropdown de modalidade; a tela mostra o template,
   um campo por slot de texto/data e uma **tabela de linhas**, cada linha com um
   select por slot de lista (pessoa + ocupação + unidade na mesma linha), com
   Adicionar/Remover. A publicação entra na caixa de entrada do responsável pela
   **primeira tarefa**; análise e arquivamento seguem as telas comuns
   (`analise_listar`/`arquivo_listar` com modalidade `publicacao`) e o parecer é
   por etapa.
-- **Check-list da publicação**: a publicação usa o **mesmo modelo de check-list do
-  informe** (`_informe_modelo`, escolhido pelo `SeletorChecklist` na etapa
+- **Check-list da publicação**: a publicação usa o **mesma modalidade de check-list do
+  informe** (`_informe_modalidade`, escolhido pelo `SeletorChecklist` na etapa
   Publicação e no Acesso) e a mesma coluna de snapshot: `publicacao_salvar`
-  aceita `informemodeloid` (0 = sem check-list), copia os itens com
+  aceita `informemodalidadeid` (0 = sem check-list), copia os itens com
   `cumprido: false` e grava em `_enquete.checklist` na mesma transação do post.
   Quem marca é o responsável pela etapa de análise atual, pela ação
   `checklist_atualizar` (§11, funções em `tarefas`); as demais telas — Arquivo,
-  Caixa, detalhe da Gestão, **Cadastrados** (colunas do modelo e “N de M”) e
+  Caixa, detalhe da Gestão, **Cadastrados** (colunas da modalidade e “N de M”) e
   Relatório (tabela, registro e exportação CSV) — mostram a check-list
   **somente leitura**.
 - **Boletim**: no arquivamento (`arquivadaem > 0`), `publicacoes::entregar_boletim()`
   grava uma linha `caixa = boletim` por usuário ativo (exceto o guest) com
   `origem = publicacao` e `origemid` = id do post; o card **Boletim** de Caixas lê
-  `boletim_listar`, filtra por **modelo** e mostra o texto renderizado e a data de
+  `boletim_listar`, filtra por **modalidade** e mostra o texto renderizado e a data de
   publicação (§11); em fluxo, não aparece.
 - O atalho **Nova publicação** fica na Gestão (`gestao`),
-  com **duas** etapas no mesmo drawer (§12): Modelo e Publicação — a etapa Tipo
-  de publicação foi removida e o modelo escolhe o **modelo de fluxo**.
+  com **duas** etapas no mesmo drawer (§12): Modalidade e Publicação — a etapa Tipo
+  de publicação foi removida e a modalidade escolhe a **modalidade de fluxo**.
   **Cadastrados** e o detalhe somente leitura usam `publicacao_detalhar`
-  (entidades `modelo` e `publicacao`) e a trilha de auditoria
-  (`publicacao_salvar`/`publicacao_excluir`, entidades `publicacao_modelo` e
+  (entidades `modalidade` e `publicacao`) e a trilha de auditoria
+  (`publicacao_salvar`/`publicacao_excluir`, entidades `publicacao_modalidade` e
   `publicacao`).
 
 ### CSV: exportação, importação e cabeçalhos
 
-Fonte única de exportação, modelo, prévia e importação de todas as seções.
+Fonte única de exportação, modalidade, prévia e importação de todas as seções.
 Etapa que não aparece em `csv::ENTIDADES` **não** tem CSV — hoje todas as etapas
 dos dezessete fluxos têm entidade, exceto as duas telas por estudante — neuroaprendizagem e questionários —, que são
 relatório, não cadastro. A **legenda** (Legenda_) e o **diário de instrução** (DINT)
@@ -2177,30 +2174,29 @@ têm entidade: o diário usa a legenda na etapa **Fato observado** e o próprio
 diário na etapa **Diário de instrução**.
 
 - **Entidades** (`csv::ENTIDADES`): `csv.php` lê e grava o CSV de **cada
-  etapa**: `grupo`, `turma`, `subturma`, `modelo`, `enquete`, `ocupacao`,
+  etapa**: `grupo`, `turma`, `subturma`, `modalidade`, `enquete`, `ocupacao`,
   `setor`, `acao`, `vinculo`, as três etapas de unidades didáticas (`unidade`,
   `ementa`, `elemento`), as etapas dos fluxos de informes (`fluxo_tipo`,
-  `informe_modelo`, `informe_modelo_texto`, `informe`), especialidades (`quadro`, `especialidade`, `certificacao`), competências/perfis
+  `informe_modalidade`, `informe_modalidade_texto`, `informe`), especialidades (`quadro`, `especialidade`, `certificacao`), competências/perfis
   (`competencia`, `perfil`, `funcao_cognitiva`),
-  perfil ocupacional e contexto (`perfil_ocupacional`, `contexto`), programação (`agenda`, `horario_modelo`,
-  `programacao`), publicações (`publicacao_modelo`, `publicacao`), currículo
+  perfil ocupacional e contexto (`perfil_ocupacional`, `contexto`), programação (`agenda`, `horario_modalidade`,
+  `programacao`), publicações (`publicacao_modalidade`, `publicacao`), currículo
   (`curriculo_modulo_tipo`, `curriculo_periodo_tipo`,
   `curriculo`, `curriculo_vinculo`, `curriculo_prerequisito`,
   `curriculo_avaliacao_tipo`, `curriculo_avaliacao`), cursos e projetos
   (`curso_tipo`, `curso`, `projeto`, `curso_vinculo`), lista de presença
-  (`lista_presenca_motivo`, `lista_presenca`; o tipo da lista não é entidade: é um
-  **modelo de fluxo**, o mesmo dos informes), diário de instrução (`legenda` e
+  (`lista_presenca_motivo`, `lista_presenca`; o tipo da lista não é entidade: é uma
+  **modalidade de fluxo**, a mesma dos informes), diário de instrução (`legenda` e
   `diario`) e metodologia didática
   (`metodologia`).
   Cada entidade tem o seu cabeçalho (`csv::CABECALHOS`):
   - grupo: `tipo,nome,codigo,descricao,usuarios,coortes`
   - turma: `tipo,nome,codigo,descricao,usuarios,grupos`
   - subturma: `tipo,nome,codigo,descricao,usuarios,turmas`
-  - modelo: `tipo,nome,codigo,descricao,tipocodigo,perguntas` (JSON com `tipo`,
-    `enunciado` e, em `alternativas5`, `alternativas`; o `tipocodigo` é o **modelo de fluxo** do modelo de enquete, de onde sai a fila de tarefas da enquete)
-  - enquete: `tipo,nome,codigo,modelocodigo,subturmas,usuarios,datainicio,datafim,anonima`
-    (o `codigo` é gerado pelo sistema e serve só de referência na exportação; o
-    modelo de fluxo vem do **modelo**, por isso não há coluna de tipo aqui)
+  - modalidade: `tipo,nome,codigo,descricao,tipocodigo,perguntas` (JSON com `tipo`,
+    `enunciado` e, em `alternativas5`, `alternativas`; o `tipocodigo` é a **modalidade de fluxo** da modalidade de enquete, de onde sai a fila de tarefas da enquete)
+  - enquete: `tipo,nome,codigo,modalidadecodigo,subturmas,usuarios,datainicio,datafim,anonima`
+    (o `codigo` é gerado pelo sistema e serve só de referência na exportação; a modalidade de fluxo vem da **modalidade**, por isso não há coluna de tipo aqui)
   - ocupação/setor: `tipo,nome,codigo,descricao`
   - vínculo: `tipo,usuario,ocupacoes,setores` (usuário por username ou id)
   - tipo de unidade didática: `tipo,nome,codigo,descricao`
@@ -2212,22 +2208,22 @@ diário na etapa **Diário de instrução**.
     no documento ODT; o `codigo` das três etapas do currículo é gerado pelo
     sistema: `Unidade_didática_`/`Ementa_`/`Conteúdo_de_aprendizagem_` + 4 números, com a coluna só de
     referência)
-  - modelo de fluxo: `tipo,nome,codigo,descricao,modalidades,tarefas` (mesma fila
+  - modalidade de fluxo: `tipo,nome,codigo,descricao,modalidades,tarefas` (mesma fila
     do tipo de enquete e as modalidades separadas por `|`, por nome ou código;
     código `TIFM` automático, coluna só de referência)
-  - modelo de check-list: `tipo,nome,codigo,descricao,itens` (JSON de lista com
-    `ordem` e `texto`; código `Modelo_de_check-list_` automático, coluna só de referência)
-  - modelo de informe: `tipo,nome,codigo,descricao,tipocodigo,campos` (o
-    `tipocodigo` é o código de um **modelo de fluxo** da modalidade informe e
+  - modalidade de check-list: `tipo,nome,codigo,descricao,itens` (JSON de lista com
+    `ordem` e `texto`; código `Modalidade_de_check-list_` automático, coluna só de referência)
+  - modalidade de informe: `tipo,nome,codigo,descricao,tipocodigo,campos` (o
+    `tipocodigo` é o código de uma **modalidade de fluxo** da modalidade informe e
     `campos` é o JSON de lista com `nome` e `tipo` — `texto` para textarea e
     `input` para a linha única; tipo ausente vira `texto` e tipo desconhecido
     recusa a linha; código `MINF` automático, coluna só de referência)
-  - informe: `tipo,codigo,tipocodigo,modelocodigo,descricao,checklist` (o informe
+  - informe: `tipo,codigo,tipocodigo,modalidadecodigo,descricao,checklist` (o informe
     não tem nome: a descrição identifica; `codigo` é **obrigatório**, `Informe_` + 4
-    números). `modelocodigo` é opcional (vazio = sem check-list) e `checklist` é o
-    snapshot `[{texto, cumprido}]` — vazio copia os itens do modelo, preenchido
+    números). `modalidadecodigo` é opcional (vazio = sem check-list) e `checklist` é o
+    snapshot `[{texto, cumprido}]` — vazio copia os itens da modalidade, preenchido
     mantém o `cumprido` de cada item na reimportação. O `tipocodigo` continua na
-    coluna porque a importação do informe não passa pelo **modelo de informe**
+    coluna porque a importação do informe não passa pela **modalidade de informe**
     (MINF): o informe importado não tem campos e o tipo vem da própria coluna
   - quadro: `tipo,nome,codigo,descricao`, especialidade:
     `tipo,nome,codigo,descricao,quadros` e certificação:
@@ -2240,20 +2236,20 @@ diário na etapa **Diário de instrução**.
     `tipo,nome,codigo,descricao,ocupacao,competencias,certificacoes` e contexto
     de emprego: `tipo,nome,codigo,descricao,ocupacoes,competencias`
     (`Perfil_ocupacional_`/`CXEP`; as competências do contexto são opcionais e podem ir vazias)
-  - agenda: `tipo,codigo,descricao` e modelo de horário:
-    `tipo,codigo,descricao,eventos` (`Agenda`/`Modelo de horário`; os dois são
+  - agenda: `tipo,codigo,descricao` e modalidade de horário:
+    `tipo,codigo,descricao,eventos` (`Agenda`/`Modalidade de horário`; os dois são
     identificados pelo código e **não têm coluna `nome`**); `eventos` é
     um JSON de lista com `name`, `starttime` e `endtime` (`HH:MM`)
-  - programação: `tipo,agendacodigo,modelocodigo,dias` (sem nome e sem código
+  - programação: `tipo,agendacodigo,modalidadecodigo,dias` (sem nome e sem código
     próprios: o rótulo exibido é o código da agenda; `dias` é um JSON de lista com
     `data` (`aaaa-mm-dd`) e `eventos` com `name`, `starttime`, `endtime` e
     `unidadeids`)
-  - modelo de publicação: `tipo,nome,codigo,descricao,tipocodigo,template,slots`
-    (código `Nova_publicação_` automático; `tipocodigo` é o código de um **modelo de fluxo**,
+  - modalidade de publicação: `tipo,nome,codigo,descricao,tipocodigo,template,slots`
+    (código `Nova_publicação_` automático; `tipocodigo` é o código de uma **modalidade de fluxo**,
     `template` é a frase com tokens `{{token}}` e
     `slots` é um JSON de lista com `token` e `tipo`). Não existe entidade de tipo
-    de publicação: a etapa saiu e o tipo da publicação é o modelo de fluxo
-  - publicação: `tipo,modelocodigo,valores` (`valores` é um JSON de objeto
+    de publicação: a etapa saiu e o tipo da publicação é a modalidade de fluxo
+  - publicação: `tipo,modalidadecodigo,valores` (`valores` é um JSON de objeto
     token → valor; as listas de usuários/ocupações/unidades vêm na ordem das
     linhas e podem repetir o mesmo id, e o código `PBLC` é gerado na gravação)
   - currículo: `tipo,nome,codigo,descricao,datainicio` e as etapas simples
@@ -2282,7 +2278,7 @@ diário na etapa **Diário de instrução**.
     legendas marcadas como motivo de ausência viram os motivos, com sigla e código
     copiados,
     e o **tempo limite** em minutos fica na linha única com `tipoid = 0`). A etapa
-    **Tipo** saiu do fluxo: o tipo da lista é um **modelo de fluxo** e não tem entidade.
+    **Tipo** saiu do fluxo: o tipo da lista é uma **modalidade de fluxo** e não tem entidade.
   - lista de presença: `tipo,codigo,tipocodigo,projetocodigo,responsavel,observacoes,eventos,presencas`
     (o `codigo` (`LTPR` + 4 números) serve só de referência; a lista importada
     nasce **sem nome**, com o código como rótulo)
@@ -2301,7 +2297,7 @@ diário na etapa **Diário de instrução**.
     coluna serve só de referência; `curso` é o nome completo do curso do Moodle
     e `alunos` um JSON com `usuario`, `observacao` e `fatos` — os códigos das
     legendas marcadas no estudante, que precisam estar cadastradas como fato
-    observado; valem as regras do formulário: modelo de fluxo da modalidade
+    observado; valem as regras do formulário: modalidade de fluxo da modalidade
     diário e todos os estudantes do curso no arquivo)
   - metodologia didática: `tipo,nome,codigo,sigla,descricao,passos` (o código
     `MTDD` + 4 números é **editável** na tela e vale no arquivo; célula vazia faz
@@ -2311,11 +2307,11 @@ diário na etapa **Diário de instrução**.
   Listas separadas por `|`; saída com `;` e BOM (Excel pt-BR), leitura aceita
   `,` ou `;`. O cabeçalho é lido **por nome**, em qualquer ordem, e precisa ter
   exatamente as colunas da entidade: coluna a mais ou a menos recusa o arquivo.
-- Exportação, modelo, prévia e importação são as ações `exportar` (view),
-  `modelo` (manage), `previa` (manage) e `importar` (manage) do `ajax/api.php`,
-  com o payload `entidade`. O modelo é gerado com o usuário da sessão no
+- Exportação, modalidade, prévia e importação são as ações `exportar` (view),
+  `modalidade` (manage), `previa` (manage) e `importar` (manage) do `ajax/api.php`,
+  com o payload `entidade`. A modalidade é gerada com o usuário da sessão no
   exemplo de fluxo e de vínculo.
-  Não existem `gestao/exportar.php` nem `gestao/modelo.php`.
+  Não existem `gestao/exportar.php` nem `gestao/modalidade.php`.
 - Upload em massa é por etapa: o CSV enviado só pode conter linhas daquela
   entidade (`csv::analisar($csv, $entidade)` e
   `csv::importar($csv, $entidade, $userid)`); linhas de outra entidade viram
@@ -2358,15 +2354,15 @@ tipo;nome;codigo;descricao;usuarios;turmas
 subturma;Subturma exemplo;Subturma_9001;Descrição da subturma;docente01;Turma exemplo
 ```
 
-A enquete **não tem etapa nem entidade de tipo**: o tipo dela é o **modelo de
-fluxo**, cadastrado em Informes (exemplo em **Modelo de fluxo**, abaixo) e
-referenciado pelo **modelo** em `tipocodigo`.
+A enquete **não tem etapa nem entidade de tipo**: o tipo dela é a **modalidade de
+fluxo**, cadastrado em Informes (exemplo em **Modalidade de fluxo**, abaixo) e
+referenciado pela **modalidade** em `tipocodigo`.
 
-**Modelo de enquete** (etapa Modelo):
+**Modalidade de enquete** (etapa Modalidade):
 
 ```csv
 tipo;nome;codigo;descricao;perguntas
-modelo;Modelo de clima;Modelo_de_enquete_0001;Perguntas de exemplo;"[{ ""tipo"": ""escala10"", ""enunciado"": ""Como você avalia o atendimento?"" }]"
+modalidade;Modalidade de clima;Modalidade_de_enquete_0001;Perguntas de exemplo;"[{ ""tipo"": ""escala10"", ""enunciado"": ""Como você avalia o atendimento?"" }]"
 ```
 
 `perguntas` é um JSON em uma única célula: `tipo` é `curta`, `longa`,
@@ -2379,18 +2375,18 @@ mantenha a célula entre aspas e as aspas internas duplicadas, como no exemplo.
 **Enquete** (etapa Enquete):
 
 ```csv
-tipo;nome;codigo;modelocodigo;subturmas;usuarios;datainicio;datafim;anonima
-enquete;;;Modelo_de_enquete_0001;Subturma exemplo;docente01;01/01/2027;31/12/2027;Não
+tipo;nome;codigo;modalidadecodigo;subturmas;usuarios;datainicio;datafim;anonima
+enquete;;;Modalidade_de_enquete_0001;Subturma exemplo;docente01;01/01/2027;31/12/2027;Não
 ```
 
-`modelocodigo` precisa existir (o modelo escolhe o modelo de fluxo) e
+`modalidadecodigo` precisa existir (a modalidade escolhe a modalidade de fluxo) e
 `subturmas` aceita nome ou `Nome#id`; `usuarios` acrescenta destinatários à
 lista das subturmas. As datas são `dd/mm/aaaa` (ou `aaaa-mm-dd`) e o
 encerramento é inclusivo até o fim do dia. O `codigo` (`Enquete_` + 4 números) é
 gerado pelo sistema: deixe vazio na importação; na exportação ele aparece só
 como referência, e a tela mostra o próximo na hora de encaminhar. A coluna
 `nome` é opcional: vazia, o código vira o rótulo do registro. `anonima` aceita
-`Sim`/`Não`. Importar uma enquete copia o fluxo do modelo de fluxo e entrega nas
+`Sim`/`Não`. Importar uma enquete copia o fluxo da modalidade de fluxo e entrega nas
 caixas, como o formulário.
 
 **Ocupação** (etapa Ocupação, em Novos setores, ocupações, perfil e contextos ocupacionais):
@@ -2464,7 +2460,7 @@ upload: unidade → ementa → elemento, porque cada etapa
 resolve as referências da anterior. O tipo da unidade não entra na ordem: a
 categoria em `tipocodigo` cria o cadastro junto com a unidade.
 
-**Modelo de fluxo** (etapa Modelo de fluxo, em Informes):
+**Modalidade de fluxo** (etapa Modalidade de fluxo, em Informes):
 
 ```csv
 tipo;nome;codigo;descricao;modalidades;tarefas
@@ -2477,25 +2473,25 @@ fluxo_tipo;Informe de estágio;;Fluxo do informe;informe;analise:docente01|arqui
 `analise:username` e um único `arquivamento:username` no fim. O código é gerado
 pelo sistema.
 
-**Modelo de check-list** (etapa Modelo de check-list, em Informes):
+**Modalidade de check-list** (etapa Modalidade de check-list, em Informes):
 
 ```csv
 tipo;nome;codigo;descricao;itens
-informe_modelo;Modelo de conferência;;Conferência do informe;"[{ ""ordem"": 1, ""texto"": ""Documentação anexada"" }, { ""ordem"": 2, ""texto"": ""Assinatura do responsável"" }]"
+informe_modalidade;Modalidade de conferência;;Conferência do informe;"[{ ""ordem"": 1, ""texto"": ""Documentação anexada"" }, { ""ordem"": 2, ""texto"": ""Assinatura do responsável"" }]"
 ```
 
 `itens` é um JSON em uma única célula, na ordem da check-list: cada item tem
 `texto` (obrigatório) e `ordem` (renumerada pela gravação). Pelo menos um item é
-obrigatório. O código é `Modelo_de_check-list_` + 4 números, gerado pelo sistema.
+obrigatório. O código é `Modalidade_de_check-list_` + 4 números, gerado pelo sistema.
 
-**Modelo de informe** (etapa Modelo de informe, no Novo informe):
+**Modalidade de informe** (etapa Modalidade de informe, no Novo informe):
 
 ```csv
 tipo;nome;codigo;descricao;tipocodigo;campos
-informe_modelo_texto;Modelo de relato;;Modelo do relato de estágio;TIFM0001;"[{ ""nome"": ""Relato"", ""tipo"": ""texto"" }, { ""nome"": ""Responsável"", ""tipo"": ""input"" }]"
+informe_modalidade_texto;Modalidade de relato;;Modalidade do relato de estágio;TIFM0001;"[{ ""nome"": ""Relato"", ""tipo"": ""texto"" }, { ""nome"": ""Responsável"", ""tipo"": ""input"" }]"
 ```
 
-`tipocodigo` precisa ser o código de um **modelo de fluxo** que atenda a modalidade
+`tipocodigo` precisa ser o código de uma **modalidade de fluxo** que atenda a modalidade
 informe e `campos` é um JSON em uma única célula, na ordem do formulário: cada
 campo tem `nome` e `tipo` (`texto` = textarea, `input` = linha única). Tipo
 ausente vira `texto`; tipo desconhecido e célula vazia recusam a linha. O código
@@ -2504,16 +2500,16 @@ ausente vira `texto`; tipo desconhecido e célula vazia recusam a linha. O códi
 **Informe** (etapa Informe):
 
 ```csv
-tipo;codigo;tipocodigo;modelocodigo;descricao;checklist
+tipo;codigo;tipocodigo;modalidadecodigo;descricao;checklist
 informe;Informe_0001;TIFM0001;;Relato de estágio do semestre;
 ```
 
 O informe **não tem nome**: a descrição identifica o registro. `codigo` é
 obrigatório (diferente das demais etapas) e `tipocodigo` precisa ser o código de
-um modelo de fluxo. `modelocodigo` é **opcional** (vazio = informe sem
+uma modalidade de fluxo. `modalidadecodigo` é **opcional** (vazio = informe sem
 check-list) e `checklist` é o snapshot dos itens
 (`[{"texto": "Documentação anexada", "cumprido": true}]`): vazio copia os itens
-do modelo com `cumprido: false`, preenchido mantém o estado de cada item. Importar
+da modalidade com `cumprido: false`, preenchido mantém o estado de cada item. Importar
 um informe cria também o fluxo nas caixas, como o formulário.
 
 **Quadro** (etapa Quadro, em Especialidades):
@@ -2600,44 +2596,44 @@ tipo;codigo;descricao
 agenda;Agenda_9001;Primeiro semestre de 2027
 ```
 
-Agenda e modelo de horário são identificados pelo código — o arquivo **não tem
+Agenda e modalidade de horário são identificados pelo código — o arquivo **não tem
 coluna `nome`** e a gravação usa o próprio código como rótulo. Como nas demais
 etapas com código automático, o `codigo` do arquivo é conferido mas a gravação
 gera o próximo número (`Agenda_0001`).
 
-**Modelo de horário** (etapa Modelo de horário):
+**Modalidade de horário** (etapa Modalidade de horário):
 
 ```csv
 tipo;codigo;descricao;eventos
-horario_modelo;Modelo_de_horário_9001;Aulas de 50 minutos;"[{ ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"" }]"
+horario_modalidade;Modalidade_de_horário_9001;Aulas de 50 minutos;"[{ ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"" }]"
 ```
 
 `eventos` é um JSON em uma única célula, com `name`, `starttime` e `endtime` em
-`HH:MM` (término depois do início). Como no modelo de enquete, mantenha a célula
+`HH:MM` (término depois do início). Como na modalidade de enquete, mantenha a célula
 entre aspas e as aspas internas duplicadas no Excel/Calc.
 
 **Programação** (etapa Programação):
 
 ```csv
-tipo;agendacodigo;modelocodigo;dias
-programacao;Agenda_0001;Modelo_de_horário_0001;"[{ ""data"": ""2027-03-01"", ""eventos"": [{ ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"", ""unidadeids"": [] }] }]"
+tipo;agendacodigo;modalidadecodigo;dias
+programacao;Agenda_0001;Modalidade_de_horário_0001;"[{ ""data"": ""2027-03-01"", ""eventos"": [{ ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"", ""unidadeids"": [] }] }]"
 ```
 
-`agendacodigo` e `modelocodigo` precisam existir, e `dias` é um JSON de lista
+`agendacodigo` e `modalidadecodigo` precisam existir, e `dias` é um JSON de lista
 com `data` (`aaaa-mm-dd`) e `eventos`. Cada evento aceita `unidadeids`
 (ids de unidades didáticas, opcional); a programação não tem nome nem código
 próprios — o nome exibido é o da agenda, e importar o mesmo arquivo de novo cria
 outra programação.
 
-**Modelo de publicação** (etapa Modelo, em Publicações):
+**Modalidade de publicação** (etapa Modalidade, em Publicações):
 
 ```csv
 tipo;nome;codigo;descricao;tipocodigo;template;slots
-publicacao_modelo;Modelo de comunicado;Nova_publicação_9001;Comunicado interno;TIFM0001;{{usuarios}} foi designado para {{ocupacoes}};"[{ ""token"": ""usuarios"", ""tipo"": ""usuarios"" }, { ""token"": ""ocupacoes"", ""tipo"": ""ocupacoes"" }]"
+publicacao_modalidade;Modalidade de comunicado;Nova_publicação_9001;Comunicado interno;TIFM0001;{{usuarios}} foi designado para {{ocupacoes}};"[{ ""token"": ""usuarios"", ""tipo"": ""usuarios"" }, { ""token"": ""ocupacoes"", ""tipo"": ""ocupacoes"" }]"
 ```
 
-`tipocodigo` precisa ser o **código** de um **modelo de fluxo** já cadastrado
-(`TIFM0001`): não existe entidade de tipo de publicação, então importe o modelo de fluxo pelo atalho **Novo modelo de fluxo, check-list, legenda e ações** antes. O
+`tipocodigo` precisa ser o **código** de uma **modalidade de fluxo** já cadastrado
+(`TIFM0001`): não existe entidade de tipo de publicação, então importe a modalidade de fluxo pelo atalho **Nova modalidade de fluxo, check-list, legenda e ações** antes. O
 `template` é a frase com tokens `{{token}}` e `slots` é um JSON em uma única
 célula, na ordem dos tokens: cada slot tem `token` e `tipo` (`texto`,
 `usuarios`, `ocupacoes` ou `data`). O código é `Nova_publicação_` + 4 números.
@@ -2645,7 +2641,7 @@ célula, na ordem dos tokens: cada slot tem `token` e `tipo` (`texto`,
 **Publicação** (etapa Publicação):
 
 ```csv
-tipo;modelocodigo;valores
+tipo;modalidadecodigo;valores
 publicacao;Nova_publicação_0001;"{ ""usuarios"": [""docente01"", ""discente01""], ""ocupacoes"": [""Coordenação de curso"", ""Docente""] }"
 ```
 
@@ -2796,7 +2792,7 @@ tipo;codigo;tipocodigo;curso;descricao;eventos;alunos
 diario;;TLPR0001;Curso exemplo;Observações do encontro;"[{ ""data"": ""2027-03-01"", ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"" }]";"[{ ""usuario"": ""discente01"", ""observacao"": ""Participou das atividades"", ""fatos"": [""Legenda_0001""] }]"
 ```
 
-`tipocodigo` é o código de um **modelo de fluxo** da modalidade diário; `curso`
+`tipocodigo` é o código de uma **modalidade de fluxo** da modalidade diário; `curso`
 aceita o nome completo do curso, `Nome#id` ou o id. `eventos` localiza na
 programação, pelo dia, horário e nome, as aulas escolhidas no calendário (ao
 menos uma; o evento precisa ser do curso). `alunos` traz **todos** os
@@ -3299,7 +3295,7 @@ verificado.
 | Enquete concluída some da Caixa de saída do responsável | `concluir_etapa` move a entrada para `arquivamento` e `listar(saida)` filtrava só `caixa = saida` | a saída consulta `caixa IN (saida, arquivamento)` e agrupa uma linha por enquete |
 | Formulário da lista de presença “salta”/rola ao marcar P ou A | `input type=radio` visualmente escondido recebia o foco e o navegador rolava até ele no container com rolagem | marcar com botões (`role="radio"` + `aria-checked`), sem input oculto; o foco fica onde foi clicado |
 | Usuários da turma/subturma não acompanham os vínculos escolhidos | carga só no `onMount`, sem reação à troca de grupos/turmas | `$effect` sobre `groupids`/`turmaids` chamando `usuarios_grupos`/`usuarios_turmas`, sem botão de carregar |
-| Detalhes de enquete/modelo mostra “Tipo ou modelo inexistente” (ou outro cadastro) | `DetalhesDrawer` mandava `entidade: 'tipo'` fixo para tipo, modelo e enquete, e `enquete_detalhar` busca na tabela da entidade pedida | enviar a entidade real (`enquete`, `modelo` ou `tipo`; o informe (`Informe_`) usa `enquete`, a mesma `_enquete`) |
+| Detalhes de enquete/modalidade mostra “Tipo ou modalidade inexistente” (ou outro cadastro) | `DetalhesDrawer` mandava `entidade: 'tipo'` fixo para tipo, modalidade e enquete, e `enquete_detalhar` busca na tabela da entidade pedida | enviar a entidade real (`enquete`, `modalidade` ou `tipo`; o informe (`Informe_`) usa `enquete`, a mesma `_enquete`) |
 | Detalhe do Relatório para de responder (não rola, não clica) depois de virar modal central | o `.sys-drawer-direita` ficou **fora** do `<dialog>`; com `showModal()` tudo o que está fora da top layer fica inerte | manter o detalhe como filho do próprio `<dialog>` (é `position: fixed`, então continua abrindo na direita, por cima) |
 | Gestor abre a Análise e recebe “Esta enquete não está em sua caixa de entrada” | `caixa_historico` autorizava só por linha de caixa ou etapa do próprio usuário | `caixa_historico` recebe `vertudo` (`capabilities::can_manage()`), como `analise_listar`/`analise_resultado` (§15) |
 
@@ -3334,12 +3330,11 @@ verificado.
   dezessete atalhos abrindo o mesmo drawer e a sidebar de cada fluxo coerente com
   as seções disponíveis (Upload em massa em unidades, currículo e cursos;
   Arquivo só em unidades; Acesso só nos cinco serviços; Design e Arquivo
-  escondendo as etapas; **Nova publicação com duas etapas**, Modelo e Publicação,
-  sem etapa de tipo de publicação); **Novo modelo de fluxo, check-list, legenda e ações**
-  com as etapas Modelo de fluxo, Modelo de check-list e Legenda (Legenda_, com as
+  escondendo as etapas; **Nova publicação com duas etapas**, Modalidade e Publicação,
+  sem etapa de tipo de publicação); **Nova modalidade de fluxo, check-list, legenda e ações**
+  com as etapas Modalidade de fluxo, Modalidade de check-list e Legenda (Legenda_, com as
   checkboxes de motivo de ausência e fato observado), separado do **Novo
-  informe** (etapas Modelo de informe e Informe, com os campos do
-  modelo — textarea ou input — obrigatórios no formulário)
+  informe** (etapas Modalidade de informe e Informe, com os campos da modalidade — textarea ou input — obrigatórios no formulário)
 - [ ] Itens avaliativos e atividades para neuroaprendizagem: sidebar em duas seções (classificador
   e neuroaprendizagem), unidade → curso do Moodle do vínculo → quizzes/lessons,
   com salvar, lista de cadastradas, edição e exclusão confirmada

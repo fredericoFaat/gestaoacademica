@@ -54,8 +54,8 @@
     // Recarrega as listas cadastradas no fim da etapa depois de encaminhar ou excluir.
     let versaoListas = $state(0);
 
-    // Modelos de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
-    // formulário escolhe o modelo de fluxo e a fila vem dele.
+    // Modalidades de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
+    // formulário escolhe a modalidade de fluxo e a fila vem dele.
     let tipos = $state<TipoFluxo[]>([]);
     // Tempo limite configurado na etapa Motivo de ausência (o backend grava o
     // snapshot na lista).
@@ -289,7 +289,7 @@
         erro = '';
         aviso = '';
         if (!tipoid) {
-            erro = 'Selecione o modelo de fluxo da lista de presença.';
+            erro = 'Selecione a modalidade de fluxo da lista de presença.';
             return;
         }
         if (selecionados.length === 0) {
@@ -462,7 +462,7 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if tipos.length === 0}
         <p class="sys-vazio">
-            Cadastre um <strong>modelo de fluxo</strong> em <strong>Novo modelo de fluxo, check-list, legenda e ações</strong> antes de montar a lista.
+            Cadastre um <strong>modalidade de fluxo</strong> em <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong> antes de montar a lista.
         </p>
     {:else if tempoLimite <= 0}
         <p class="sys-vazio">
@@ -483,16 +483,16 @@
             {/snippet}
 
             {#snippet blocoDados()}
-                <label class="sys-label" for="gs-lp-tipo">Modelo de fluxo</label>
+                <label class="sys-label" for="gs-lp-tipo">Modalidade de fluxo</label>
                 <select id="gs-lp-tipo" class="sys-select" required bind:value={tipoid}>
-                    <option value={0}>Selecione o modelo de fluxo…</option>
+                    <option value={0}>Selecione a modalidade de fluxo…</option>
                     {#each tipos as tipo (tipo.id)}
                         <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
                     {/each}
                 </select>
                 {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
                     <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                        rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`} />
+                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`} />
                 {/if}
             {/snippet}
 

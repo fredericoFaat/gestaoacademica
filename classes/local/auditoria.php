@@ -115,7 +115,7 @@ class auditoria {
     /**
      * Entidade única da trilha para um registro de serviço.
      *
-     * Os serviços usam nomes curtos ('tipo', 'modelo', 'vinculo') que existem em
+     * Os serviços usam nomes curtos ('tipo', 'modalidade', 'vinculo') que existem em
      * mais de uma tabela: tipo de enquete, de competência, de agenda, de
      * publicação e de lista de presença convivem com o mesmo id. Como `listar()`
      * filtra só por entidade e id, gravar o nome curto faz o histórico de um
@@ -134,11 +134,11 @@ class auditoria {
      */
     public static function entidade(string $dominio, string $entidade): string {
         $mapa = [
-            // O tipo da enquete é o **modelo de fluxo** (tabela `_fluxo_tipo`): a
+            // O tipo da enquete é a **modalidade de fluxo** (tabela `_fluxo_tipo`): a
             // trilha grava `fluxo_tipo` como nas demais modalidades. As linhas
             // antigas continuam com `enquete_tipo` — reescrevê-las quebraria a
             // cadeia SHA-256, que inclui `entity`.
-            'enquete' => ['tipo' => 'fluxo_tipo', 'modelo' => 'enquete_modelo', 'enquete' => 'enquete'],
+            'enquete' => ['tipo' => 'fluxo_tipo', 'modalidade' => 'enquete_modalidade', 'enquete' => 'enquete'],
             'competencia' => [
                 'competencia' => 'competencia',
                 'perfil' => 'perfil',
@@ -146,21 +146,21 @@ class auditoria {
             ],
             'programacao' => [
                 'agenda' => 'agenda',
-                'modelo' => 'horario_modelo',
+                'modalidade' => 'horario_modalidade',
                 'programacao' => 'programacao',
             ],
-            // A publicação não tem tipo próprio: o modelo escolhe um modelo de fluxo
-            // (entidade `fluxo_tipo`) e só o modelo e a publicação têm trilha aqui.
+            // A publicação não tem tipo próprio: a modalidade escolhe uma modalidade de fluxo
+            // (entidade `fluxo_tipo`) e só a modalidade e a publicação têm trilha aqui.
             'publicacao' => [
-                'modelo' => 'publicacao_modelo',
+                'modalidade' => 'publicacao_modalidade',
                 'publicacao' => 'publicacao',
             ],
             'informe' => [
                 'tipo' => 'fluxo_tipo',
-                'modelo' => 'informe_modelo',
+                'modalidade' => 'informe_modalidade',
                 'informe' => 'informe',
             ],
-            // O tipo da lista também é um **modelo de fluxo**: só o motivo e a
+            // O tipo da lista também é uma **modalidade de fluxo**: só o motivo e a
             // lista têm tabela própria na trilha.
             'lista_presenca' => [
                 'tipo' => 'fluxo_tipo',

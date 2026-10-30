@@ -1,24 +1,24 @@
 <script lang="ts">
     /**
-     * Etapa Modelo de informe do fluxo de informes (§11).
+     * Etapa Modalidade de informe do fluxo de informes (§11).
      *
-     * O modelo define o **modelo de fluxo** (a fila de tarefas do informe) e os
+     * A modalidade define a **modalidade de fluxo** (a fila de tarefas do informe) e os
      * **campos do informe** que o formulário reproduz. Cada campo escolhe o tipo,
-     * como no modelo de enquete: `texto` (textarea) ou `input` (linha única). Os
+     * como na modalidade de enquete: `texto` (textarea) ou `input` (linha única). Os
      * campos são copiados para o informe no encaminhamento (snapshot), então
-     * editar o modelo depois não muda os informes já enviados.
+     * editar a modalidade depois não muda os informes já enviados.
      *
-     * Os modelos já cadastrados ficam no fim desta mesma etapa (a seção Cadastrados
+     * As modalidades já cadastrados ficam no fim desta mesma etapa (a seção Cadastrados
      * não existe para ela), com exportação, edição e exclusão.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { ModeloInforme, TarefaEnquete, TipoCampoInforme } from './types';
+    import type { ModalidadeInforme, TarefaEnquete, TipoCampoInforme } from './types';
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaModelosInforme from './ListaModelosInforme.svelte';
+    import ListaModalidadesInforme from './ListaModalidadesInforme.svelte';
 
     type TipoInforme = { id: number; name: string; code: string; tarefas: TarefaEnquete[] };
     type CampoNovo = { nome: string; tipo: TipoCampoInforme };
@@ -33,16 +33,16 @@
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
-        /** Modelo em edição carregado pela lista; nulo cria um novo. */
-        registro?: ModeloInforme | null;
+        /** Modalidade em edição carregado pela lista; nulo cria um novo. */
+        registro?: ModalidadeInforme | null;
         aoCancelar?: () => void;
-        /** Erro e edição vindos da lista embutida de modelos cadastrados. */
+        /** Erro e edição vindos da lista embutida de modalidades cadastradas. */
         aoErro: (mensagem: string) => void;
-        aoEditar: (modelo: ModeloInforme) => void;
+        aoEditar: (modalidade: ModalidadeInforme) => void;
     } = $props();
 
-    // Recarrega a lista embutida depois de salvar ou excluir um modelo.
-    let versaoModelos = $state(0);
+    // Recarrega a lista embutida depois de salvar ou excluir uma modalidade.
+    let versaoModalidades = $state(0);
 
     /** Tipos de campo oferecidos na linha, na ordem do seletor. */
     const TIPOS: { valor: TipoCampoInforme; rotulo: string }[] = [
@@ -52,7 +52,7 @@
 
     let nome = $state('');
     let codigo = $state('');
-    // Modelo de fluxo do modelo: define a fila de tarefas do informe que usar o modelo.
+    // Modalidade de fluxo da modalidade: define a fila de tarefas do informe que usar a modalidade.
     let tipoid = $state(0);
     let tipos = $state<TipoInforme[]>([]);
     // Uma linha por campo do informe; a ordem da lista é a ordem do formulário.
@@ -64,9 +64,9 @@
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
 
-    /** Carrega os modelos de fluxo e, na criação, o próximo código MINF. */
+    /** Carrega as modalidades de fluxo e, na criação, o próximo código MINF. */
     onMount(async () => {
-        // O modelo de informe só escolhe modelo de fluxo da modalidade informe.
+        // A modalidade de informe só escolhe modalidade de fluxo da modalidade informe.
         const t = await operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey,
             'fluxo_tipo_listar', { modalidade: 'informe' });
         if (t.ok) {
@@ -85,7 +85,7 @@
             return;
         }
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'informe_proximo_codigo', { campo: 'modelotexto' });
+            'informe_proximo_codigo', { campo: 'modalidadetexto' });
         carregando = false;
         if (c.ok) {
             codigo = c.codigo;
@@ -102,16 +102,16 @@
         campos = campos.filter((_, atual) => atual !== indice);
     }
 
-    /** Valida código, modelo de fluxo e campos antes da confirmação. */
+    /** Valida código, modalidade de fluxo e campos antes da confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
         if (!codigo.trim()) {
-            erro = 'O título do modelo de informe ainda não foi gerado. Atualize a página e tente de novo.';
+            erro = 'O título da modalidade de informe ainda não foi gerada. Atualize a página e tente de novo.';
             return;
         }
         if (!tipoid) {
-            erro = 'Escolha o modelo de fluxo.';
+            erro = 'Escolha a modalidade de fluxo.';
             return;
         }
         if (campos.some((campo) => campo.nome.trim() === '')) {
@@ -121,13 +121,13 @@
         confirmar = true;
     }
 
-    /** Exclusão na lista embutida: recarrega os modelos e avisa pelo toast. */
+    /** Exclusão na lista embutida: recarrega as modalidades e avisa pelo toast. */
     function excluiu(mensagem: string): void {
-        versaoModelos++;
+        versaoModalidades++;
         aoSalvo(mensagem);
     }
 
-    /** Grava o modelo; a API revalida o modelo de fluxo e os campos. */
+    /** Grava a modalidade; a API revalida a modalidade de fluxo e os campos. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
@@ -135,7 +135,7 @@
         const lista = campos
             .map((campo) => ({ nome: campo.nome.trim(), tipo: campo.tipo }))
             .filter((campo) => campo.nome !== '');
-        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modelo_texto_salvar', {
+        const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modalidade_texto_salvar', {
             id: registro?.id ?? 0,
             name: nome.trim(),
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
@@ -149,24 +149,24 @@
             erro = r.error;
             return;
         }
-        versaoModelos++;
-        aoSalvo('Modelo de informe salvo.');
+        versaoModalidades++;
+        aoSalvo('Modalidade de informe salva.');
         if (registro) {
             return;
         }
         // Na criação o componente continua montado: limpa os campos e busca o
-        // próximo MINF para não tentar gravar o mesmo código de novo. O modelo de fluxo
-        // fica escolhido, porque é comum cadastrar vários modelos para o mesmo fluxo.
+        // próximo MINF para não tentar gravar o mesmo código de novo. A modalidade de fluxo
+        // fica escolhido, porque é comum cadastrar vários modalidades para o mesmo fluxo.
         nome = '';
         campos = [{ nome: '', tipo: 'texto' }];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'informe_proximo_codigo', { campo: 'modelotexto' });
+            'informe_proximo_codigo', { campo: 'modalidadetexto' });
         codigo = c.ok ? c.codigo : '';
     }
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modelo de informe' : 'Novo: Modelo de informe'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de informe' : 'Nova: Modalidade de informe'}</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -176,26 +176,26 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-im-tipo">Modelo de fluxo</label>
+            <label class="sys-label" for="gs-im-tipo">Modalidade de fluxo</label>
             <select id="gs-im-tipo" class="sys-select" required bind:value={tipoid}>
-                <option value={0}>Selecione o modelo…</option>
+                <option value={0}>Selecione a modalidade…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name}</option>
                 {/each}
             </select>
             <p class="sys-muted">
-                O modelo de fluxo define quem analisa e arquiva: o informe que usar este modelo entra na fila dele.
-                No informe encaminhado o fluxo não muda — editar o modelo depois vale só para os próximos.
+                A modalidade de fluxo define quem analisa e arquiva: o informe que usar esta modalidade entra na fila dele.
+                No informe encaminhado o fluxo não muda — editar a modalidade depois vale só para os próximos.
             </p>
             {#if tipos.length === 0}
                 <p class="sys-muted">
-                    Nenhum modelo de fluxo cadastrado. Cadastre um em
-                    <strong>Novo modelo de fluxo, check-list, legenda e ações</strong> para poder salvar o modelo.
+                    Nenhuma modalidade de fluxo cadastrada. Cadastre um em
+                    <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong> para poder salvar a modalidade.
                 </p>
             {/if}
             {#if tipoSelecionado && tipoSelecionado.tarefas.length}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas}
-                    rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`} />
+                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`} />
             {/if}
 
             <fieldset class="gs-itens">
@@ -240,12 +240,12 @@
             </div>
         </form>
 
-        <!-- Modelos cadastrados: a tabela da antiga seção Cadastrados, no fim da
+        <!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da
              etapa, com exportação, edição e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Modelos de informe cadastrados">
+        <section class="gs-cadastrados-embutidos" aria-label="Modalidades de informe cadastrados">
             <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Modelos de informe cadastrados</h4>
-            <ListaModelosInforme {config} versao={versaoModelos} {aoEditar} {aoErro}
+            <h4 class="gs-passo-subtitulo">Modalidades de informe cadastrados</h4>
+            <ListaModalidadesInforme {config} versao={versaoModalidades} {aoEditar} {aoErro}
                 aoSucesso={excluiu} />
         </section>
     {/if}
@@ -253,15 +253,15 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar modelo de informe"
-    mensagem={`Salvar o modelo "${nome.trim()}" com ${campos.filter((campo) => campo.nome.trim() !== '').length} campo(s) do informe? A ação será registrada no histórico de auditoria.`}
+    titulo="Salvar modalidade de informe"
+    mensagem={`Salvar a modalidade "${nome.trim()}" com ${campos.filter((campo) => campo.nome.trim() !== '').length} campo(s) do informe? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-im-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Modelo_de_informe_ + 4 números." />
+            ajuda="Gerado automaticamente como Modalidade_de_informe_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
 

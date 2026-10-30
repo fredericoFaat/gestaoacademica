@@ -56,8 +56,8 @@ export interface ResumoEnquete {
     code: string;
     anonima: boolean;
     tipo: string;
-    modeloid: number;
-    modelo: string;
+    modalidadeid: number;
+    modalidade: string;
     datainicio: number;
     datafim: number;
     /** Data de criação: base dos KPIs e do volume mensal de respostas. */
@@ -118,7 +118,7 @@ export interface ResumoPublicacao {
     etapastotal: number;
     etapasconcluidas: number;
     pareceres?: Parecer[];
-    /** Check-list do snapshot: a publicação reusa o modelo do informe (§11). */
+    /** Check-list do snapshot: a publicação reusa a modalidade do informe (§11). */
     checklist?: ItemChecklistInforme[];
 }
 
@@ -126,7 +126,7 @@ export interface ResumoPublicacao {
 export type SituacaoVinculo = 'completo' | 'parcial' | 'sem';
 
 /**
- * Linha do relatório de programação: a entidade final, com agenda, modelo,
+ * Linha do relatório de programação: a entidade final, com agenda, modalidade,
  * dias e eventos.
  */
 export interface ResumoProgramacao {
@@ -134,9 +134,9 @@ export interface ResumoProgramacao {
     agendaid: number;
     agendanome: string;
     agendacode: string;
-    modeloid: number;
-    modelonome: string;
-    modelocode: string;
+    modalidadeid: number;
+    modalidadenome: string;
+    modalidadecode: string;
     timecreated: number;
     timemodified: number;
     totaldias: number;

@@ -14,7 +14,7 @@ construída e reaproveitada** pela lista de presença.
 - **Abertura:** o atalho abre o drawer do painel (`Nova programação`), com o
   menu de ícones à esquerda e o conteúdo à direita.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar agendas,
-  modelos e programações; escrita (`local/gestaoacademica:manage`) para
+  modalidades e programações; escrita (`local/gestaoacademica:manage`) para
   cadastrar, editar e excluir.
 - **Quem usa a programação:** o docente, ao montar a **lista de presença**, que
   lê os eventos da programação no calendário (`eventos_do_mes`).
@@ -29,9 +29,9 @@ dos seus eventos.
 
 | Ícone | Seção | O que faz |
 |---|---|---|
-| `+` | **Novo** | Formulário em etapas: Agenda, Modelo de horário e Edição de programação |
-| lista | **Cadastrados** | Lista agendas, modelos e programações, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
-| upload | **Upload em massa** | Modelo, prévia e importação CSV das etapas `agenda`, `horario_modelo` e `programacao` |
+| `+` | **Novo** | Formulário em etapas: Agenda, Modalidade de horário e Edição de programação |
+| lista | **Cadastrados** | Lista agendas, modalidades e programações, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
+| upload | **Upload em massa** | Modalidade, prévia e importação CSV das etapas `agenda`, `horario_modalidade` e `programacao` |
 
 O seletor de etapas aparece no **Novo**, em **Cadastrados** e em **Upload em
 massa**; a barra **Voltar/Próximo** só troca a etapa — não salva nem valida.
@@ -49,18 +49,18 @@ massa**; a barra **Voltar/Próximo** só troca a etapa — não salva nem valida
 
 ---
 
-## 4. Etapa 2 — Modelo de horário
+## 4. Etapa 2 — Modalidade de horário
 
-- **Campos:** código `Modelo de horário` + 4 números (somente leitura), descrição e os
-  **eventos** do modelo.
+- **Campos:** código `Modalidade de horário` + 4 números (somente leitura), descrição e os
+  **eventos** da modalidade.
 - **Eventos:** cada um tem nome, **início** e **término** no formato `HH:MM`
   (`char(5)`), com término depois do início
   (`erro_evento_horario_ordem`). Nome e horários são obrigatórios.
-- O modelo é um molde de turno (por exemplo, “Aulas de 50 minutos”) e pode ser
+- A modalidade é um molde de turno (por exemplo, “Aulas de 50 minutos”) e pode ser
   **replicado** em vários dias da programação.
-- Editar o modelo substitui a lista de eventos dele; excluir o modelo remove os
-  eventos. Modelo em uso por alguma programação não pode ser excluído
-  (`erro_modelo_em_uso`).
+- Editar a modalidade substitui a lista de eventos dele; excluir a modalidade remove os
+  eventos. Modalidade em uso por alguma programação não pode ser excluída
+  (`erro_modalidade_em_uso`).
 
 ---
 
@@ -71,8 +71,8 @@ massa**; a barra **Voltar/Próximo** só troca a etapa — não salva nem valida
 - **Escolha da agenda:** a etapa começa com o dropdown de **agenda**. Ao
   selecioná-la, `programacao_por_agenda` carrega a programação única e os
   dias/eventos já gravados no calendário para edição.
-- **Modelo de horário:** o dropdown escolhe o molde usado no botão
-  **Replicar modelo de horários nos dias selecionados**.
+- **Modalidade de horário:** o dropdown escolhe o molde usado no botão
+  **Replicar modalidade de horários nos dias selecionados**.
 - **Calendário:** `lib/CalendarioMes.svelte` mostra o mês. Clicar no dia apenas
   **marca/desmarca** a seleção — não abre diálogo. Os eventos de um dia ficam
   no botão **Detalhes** da lista de dias selecionados, que abre o modal do dia
@@ -81,10 +81,10 @@ massa**; a barra **Voltar/Próximo** só troca a etapa — não salva nem valida
   início) e uma ou mais **unidades didáticas** em multiselect, validadas
   contra `local_gestaoacademica_unidade_curricular`
   (`erro_programacao_unidade_invalida`).
-- **Replicar modelo:** copia os eventos do modelo escolhido para **cada dia
+- **Replicar modalidade:** copia os eventos da modalidade escolhida para **cada dia
   selecionado**, sem duplicar evento idêntico (mesmo nome e horário).
-- **Gravação:** `salvar_programacao()` exige agenda e modelo existentes
-  (`erro_programacao_agenda_*`, `erro_programacao_modelo_*`) e ao menos um dia
+- **Gravação:** `salvar_programacao()` exige agenda e modalidade existentes
+  (`erro_programacao_agenda_*`, `erro_programacao_modalidade_*`) e ao menos um dia
   (`erro_programacao_dias_obrigatorios`). O `id` do cliente é ignorado: a
   gravação é sempre na linha única da agenda e **substitui** os dias e eventos
   dela em uma transação.
@@ -99,13 +99,13 @@ massa**; a barra **Voltar/Próximo** só troca a etapa — não salva nem valida
 Agenda (Agenda) ──► cria a PROGRAMAÇÃO VAZIA da agenda (1 por agenda)
         │
         ▼
-Modelo de horário (Modelo de horário) ── eventos: nome + início + término
+Modalidade de horário (Modalidade de horário) ── eventos: nome + início + término
         │
         ▼
 Edição de programação
         │   escolhe a agenda ──► carrega dias/eventos gravados
         │   seleciona dias no calendário
-        │   replica o modelo (sem duplicar evento idêntico)
+        │   replica a modalidade (sem duplicar evento idêntico)
         │   ajusta eventos do dia + unidades didáticas
         ▼
 salvar_programacao ──► substitui dias e eventos da agenda
@@ -118,10 +118,10 @@ Calendário da agenda  ──►  listas de presença (eventos_do_mes)
 
 1. **Agenda.** A agenda nasce com a programação vazia que será editada na
    etapa 3.
-2. **Modelo.** O molde de horários define os eventos que serão replicados nos
+2. **Modalidade.** O molde de horários define os eventos que serão replicados nos
    dias escolhidos.
 3. **Montagem.** O usuário escolhe a agenda, marca os dias no calendário,
-   replica o modelo e ajusta os eventos de cada dia (inclusive as unidades
+   replica a modalidade e ajusta os eventos de cada dia (inclusive as unidades
    curriculares).
 4. **Gravação.** A programação é salva substituindo os dias e eventos anteriores
    daquela agenda; nenhuma outra agenda é afetada.
@@ -134,7 +134,7 @@ Calendário da agenda  ──►  listas de presença (eventos_do_mes)
 
 - Excluir uma **programação** remove os dias e os eventos dela.
 - Excluir uma **agenda** remove a programação, os dias e os eventos dela.
-- Excluir um **modelo** remove os eventos dele.
+- Excluir uma **modalidade** remove os eventos dele.
 
 ---
 
@@ -142,21 +142,21 @@ Calendário da agenda  ──►  listas de presença (eventos_do_mes)
 
 | Tela | O que mostra |
 |---|---|
-| **Gestão › Cadastrados** | Agenda, modelo de horário e programação, com edição, detalhe somente leitura e exclusão confirmada. |
+| **Gestão › Cadastrados** | Agenda, modalidade de horário e programação, com edição, detalhe somente leitura e exclusão confirmada. |
 | **Edição de programação** | Calendário do mês com o **dia atual** marcado, os dias selecionados e a contagem de eventos de cada dia. |
 | **Gestão › Nova lista de presença** | Calendário do mês com os eventos da programação, que alimentam a lista. |
-| **Detalhe da programação** | Agenda, modelo, dias, eventos e unidades didáticas, além do histórico de auditoria. |
+| **Detalhe da programação** | Agenda, modalidade, dias, eventos e unidades didáticas, além do histórico de auditoria. |
 
 ---
 
 ## 9. Contrato técnico
 
-- **Serviço:** `classes/local/servicos/programacao.php` (agenda, modelo,
+- **Serviço:** `classes/local/servicos/programacao.php` (agenda, modalidade,
   programação, dias, eventos e exclusões). O calendário da programação mostra
   **só** os dias e eventos gravados na programação: os eventos do calendário do
   Moodle não são exibidos na grade.
 - **Tabelas:** `local_gestaoacademica_agenda`,
-  `_horario_modelo`, `_horario_modelo_evento`,
+  `_horario_modalidade`, `_horario_modalidade_evento`,
   `_programacao` (única por agenda), `_programacao_dia` (único por programação
   e dia) e `_programacao_evento` (`unidadeids` em JSON). Horários são `char(5)`
   no formato `HH:MM`. A tabela `_agenda_tipo` (TAGD) saiu do plugin.
@@ -164,10 +164,10 @@ Calendário da agenda  ──►  listas de presença (eventos_do_mes)
   `programacao_proximo_codigo`, `programacao_salvar`,
   `programacao_por_agenda` e `programacao_excluir`.
 - **CSV por etapa:** `agenda` (`tipo,codigo,descricao`),
-  `horario_modelo` (`eventos` em JSON com `name`, `starttime` e `endtime`) e
-  `programacao` (`agendacodigo`, `modelocodigo` e `dias` em JSON com `data` e
+  `horario_modalidade` (`eventos` em JSON com `name`, `starttime` e `endtime`) e
+  `programacao` (`agendacodigo`, `modalidadecodigo` e `dias` em JSON com `data` e
   `eventos`, incluindo `unidadeids`). A programação não tem nome nem código: o
   nome exibido é o da agenda.
 - **Auditoria (§10):** `programacao_salvar` e `programacao_excluir` entram na
-  trilha encadeada; as entidades da trilha são `agenda`, `modelo` e
+  trilha encadeada; as entidades da trilha são `agenda`, `modalidade` e
   `programacao`.

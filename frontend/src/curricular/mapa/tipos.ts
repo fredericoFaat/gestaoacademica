@@ -1,7 +1,7 @@
 import type { Node } from '@xyflow/svelte';
 
 /**
- * Modelo do mapa curricular: as cinco entidades do currículo viram nós e os
+ * Modalidade do mapa curricular: as cinco entidades do currículo viram nós e os
  * vínculos entre elas viram arestas. As regras de cardinalidade ficam aqui para
  * o canvas, a paleta e o painel de propriedades usarem a mesma definição.
  */

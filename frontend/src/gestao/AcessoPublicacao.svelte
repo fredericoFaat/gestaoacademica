@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { ModeloPublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
+    import type { ModalidadePublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
@@ -23,15 +23,15 @@
         aoSalvo: (mensagem: string) => void;
     } = $props();
 
-    let modelos = $state<ModeloPublicacao[]>([]);
+    let modalidades = $state<ModalidadePublicacao[]>([]);
     let tipos = $state<TipoPublicacao[]>([]);
     let usuarios = $state<Opcao[]>([]);
     let ocupacoes = $state<Opcao[]>([]);
     let acoes = $state<Opcao[]>([]);
     let unidades = $state<Opcao[]>([]);
-    let modeloid = $state(0);
-    // Modelo de check-list opcional: o mesmo cadastro do informe (§11).
-    let informemodeloid = $state(0);
+    let modalidadeid = $state(0);
+    // Modalidade de check-list opcional: o mesmo cadastro do informe (§11).
+    let informemodalidadeid = $state(0);
     // A data guarda um valor por token; as listas (usuários, ocupações, ações e
     // unidades) formam linhas pareadas, como no formulário de Nova publicação.
     let textos = $state<Record<string, string>>({});
@@ -41,38 +41,38 @@
     let erro = $state('');
     let confirmar = $state(false);
 
-    let modelo = $derived(modelos.find((item) => item.id === modeloid) ?? null);
-    let slots = $derived(modelo?.slots ?? []);
+    let modalidade = $derived(modalidades.find((item) => item.id === modalidadeid) ?? null);
+    let slots = $derived(modalidade?.slots ?? []);
     let slotsLista = $derived(slots.filter((slot) => ehSlotLista(slot)));
     let opcoesDasListas = $derived({ usuarios, ocupacoes, acoes, unidades });
-    let tipoDoModelo = $derived(
-        modelo ? (tipos.find((tipo) => tipo.id === modelo?.tipoid) ?? null) : null,
+    let tipoDoModalidade = $derived(
+        modalidade ? (tipos.find((tipo) => tipo.id === modalidade?.tipoid) ?? null) : null,
     );
-    let previa = $derived.by(() => previaDoTexto(modelo, textos, linhas, opcoesDasListas));
+    let previa = $derived.by(() => previaDoTexto(modalidade, textos, linhas, opcoesDasListas));
 
     /** Opções do select conforme o tipo do slot. */
     function opcoesDoSlot(slot: SlotPublicacao): Opcao[] {
         return opcoesDaLista(slot, opcoesDasListas);
     }
 
-    /** Zera o preenchimento do modelo escolhido, com uma chave por token. */
-    function prepararPreenchimento(alvo: ModeloPublicacao | null): void {
+    /** Zera o preenchimento da modalidade escolhida, com uma chave por token. */
+    function prepararPreenchimento(alvo: ModalidadePublicacao | null): void {
         const pronto = preenchimentoInicial(alvo);
         textos = pronto.textos;
         linhas = pronto.linhas;
         erro = '';
     }
 
-    /** Troca de modelo zera o preenchimento antes da primeira renderização dele. */
-    function selecionarModelo(evento: Event): void {
-        modeloid = Number((evento.currentTarget as HTMLSelectElement).value);
-        prepararPreenchimento(modelos.find((item) => item.id === modeloid) ?? null);
+    /** Troca de modalidade zera o preenchimento antes da primeira renderização dele. */
+    function selecionarModalidade(evento: Event): void {
+        modalidadeid = Number((evento.currentTarget as HTMLSelectElement).value);
+        prepararPreenchimento(modalidades.find((item) => item.id === modalidadeid) ?? null);
     }
 
-    /** Carrega modelos, tipos (prévia do fluxo), usuários, ocupações, ações e unidades. */
+    /** Carrega modalidades, tipos (prévia do fluxo), usuários, ocupações, ações e unidades. */
     onMount(async () => {
         const [p, u, e, n] = await Promise.all([
-            operationApi<{ modelos: ModeloPublicacao[]; tipos: TipoPublicacao[] }>(
+            operationApi<{ modalidades: ModalidadePublicacao[]; tipos: TipoPublicacao[] }>(
                 config.apiUrl, config.sesskey, 'publicacao_listar'),
             operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios'),
@@ -88,7 +88,7 @@
             erro = p.error;
             return;
         }
-        modelos = p.modelos;
+        modalidades = p.modalidades;
         tipos = p.tipos;
         if (u.ok) {
             usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: `${usuario.nome} · ${usuario.email}` }));
@@ -115,25 +115,25 @@
     /** Valida o preenchimento e abre a confirmação de gravação (§8/§9). */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
-        erro = validarPreenchimento(modelo, textos, linhas);
+        erro = validarPreenchimento(modalidade, textos, linhas);
         if (erro) {
             return;
         }
         confirmar = true;
     }
 
-    /** Encaminha a publicação à primeira tarefa do fluxo do tipo do modelo. */
+    /** Encaminha a publicação à primeira tarefa do fluxo do tipo da modalidade. */
     async function enviar(): Promise<void> {
         confirmar = false;
-        if (!modelo) {
+        if (!modalidade) {
             return;
         }
         salvando = true;
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'publicacao',
-            modeloid: modelo.id,
-            informemodeloid,
+            modalidadeid: modalidade.id,
+            informemodalidadeid,
             valores: valoresDoPayload(slots, textos, linhas),
         });
         salvando = false;
@@ -145,22 +145,22 @@
         limpar();
     }
 
-    /** Limpar: zera o modelo escolhido, o check-list e o preenchimento do modelo. */
+    /** Limpar: zera a modalidade escolhida, o check-list e o preenchimento da modalidade. */
     function limpar(): void {
-        modeloid = 0;
-        informemodeloid = 0;
+        modalidadeid = 0;
+        informemodalidadeid = 0;
         prepararPreenchimento(null);
     }
 </script>
 
-<!-- Formulário alternativo de envio da publicação: escolhe o modelo, preenche os
+<!-- Formulário alternativo de envio da publicação: escolhe a modalidade, preenche os
      tokens e encaminha pelo mesmo contrato de publicacao_salvar (AGENTS.md §8, §12). -->
 <div class="gs-acesso">
     <header class="gs-acesso-hero">
         <span class="gs-acesso-icone" aria-hidden="true"><IconePublicacao /></span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-acesso-titulo">Enviar publicação</h3>
-            <p class="sys-muted">Publique um comunicado a partir de um modelo, de forma rápida e simples.</p>
+            <p class="sys-muted">Publique um comunicado a partir de uma modalidade, de forma rápida e simples.</p>
         </div>
         <ul class="gs-acesso-selos" aria-label="Vantagens do envio">
             <li>Rápido</li>
@@ -175,46 +175,46 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-    {:else if modelos.length === 0}
+    {:else if modalidades.length === 0}
         <p class="sys-vazio">
-            Nenhum modelo de publicação cadastrado. Cadastre um modelo na etapa <strong>Modelo</strong> para poder
+            Nenhuma modalidade de publicação cadastrada. Cadastre uma modalidade na etapa <strong>Modalidade</strong> para poder
             publicar.
         </p>
     {:else}
         <form class="gs-acesso-form" onsubmit={pedirConfirmacao} aria-labelledby="gs-acesso-titulo">
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modelo
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade
                 </legend>
                 <p class="sys-muted">
-                    O modelo define a frase, os campos e o modelo de fluxo — quem analisa e arquiva a publicação.
+                    A modalidade define a frase, os campos e a modalidade de fluxo — quem analisa e arquiva a publicação.
                 </p>
 
-                <label class="sys-label" for="gs-acesso-modelo">Modelo</label>
-                <select id="gs-acesso-modelo" class="sys-select" required value={modeloid}
-                    onchange={selecionarModelo}>
-                    <option value={0}>Selecione o modelo…</option>
-                    {#each modelos as item (item.id)}
+                <label class="sys-label" for="gs-acesso-modalidade">Modalidade</label>
+                <select id="gs-acesso-modalidade" class="sys-select" required value={modalidadeid}
+                    onchange={selecionarModalidade}>
+                    <option value={0}>Selecione a modalidade…</option>
+                    {#each modalidades as item (item.id)}
                         <option value={item.id}>{item.name} · {item.code}</option>
                     {/each}
                 </select>
 
-                {#if modelo}
+                {#if modalidade}
                     <p class="sys-muted">
-                        {modelo.description || 'Modelo sem descrição.'}
-                        {#if modelo.tiponome}· Modelo de fluxo: {modelo.tiponome}{/if}
+                        {modalidade.description || 'Modalidade sem descrição.'}
+                        {#if modalidade.tiponome}· Modalidade de fluxo: {modalidade.tiponome}{/if}
                     </p>
-                    <p class="gs-pub-template"><code>{modelo.template}</code></p>
+                    <p class="gs-pub-template"><code>{modalidade.template}</code></p>
 
-                    {#if tipoDoModelo && (tipoDoModelo.tarefas ?? []).length > 0}
-                        <FluxoTipo tarefas={tipoDoModelo.tarefas ?? []}
-                            rotulo={`Fluxo do modelo de fluxo “${tipoDoModelo.name}”`}
+                    {#if tipoDoModalidade && (tipoDoModalidade.tarefas ?? []).length > 0}
+                        <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
+                            rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.name}”`}
                             nota="A publicação entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
                     {/if}
                 {/if}
             </fieldset>
 
-            {#if modelo}
+            {#if modalidade}
                 <fieldset class="gs-acesso-bloco">
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">2</span> Conteúdo da publicação
@@ -306,7 +306,7 @@
                     </div>
 
                     <!-- Check-list opcional: mesmo cadastro do informe (§11). -->
-                    <SeletorChecklist {config} bind:modeloId={informemodeloid} sufixoId="acesso-pub"
+                    <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="acesso-pub"
                         aoErro={(mensagem) => (erro = mensagem)} />
                 </fieldset>
             {/if}
@@ -320,7 +320,7 @@
                 <button type="button" class="sys-btn sys-btn-outline" onclick={limpar}>
                     Limpar
                 </button>
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando || !modelo}
+                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando || !modalidade}
                     aria-busy={salvando}>
                     Encaminhar publicação
                 </button>
@@ -332,7 +332,7 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar publicação"
-    mensagem={`Registrar a publicação do modelo "${modelo?.name ?? ''}" e encaminhá-la à caixa de entrada do responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar a publicação da modalidade "${modalidade?.name ?? ''}" e encaminhá-la à caixa de entrada do responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={enviar}
     aoCancelar={() => (confirmar = false)}

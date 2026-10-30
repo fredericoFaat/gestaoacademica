@@ -24,17 +24,17 @@ use local_gestaoacademica\local\capabilities;
  * Tipo e informe usam as tabelas de enquete com `modalidade = informe`; assim
  * caixas, etapas, pareceres e as telas de Análise/Arquivo são as mesmas.
  *
- * O fluxo é tipo → modelo de check-list → informe. O modelo é reutilizável e,
+ * O fluxo é tipo → modalidade de check-list → informe. A modalidade é reutilizável e,
  * no encaminhamento, os itens são copiados para o informe (snapshot, como a
- * fila de tarefas do tipo): editar o modelo depois não muda os informes já
- * enviados. O modelo é opcional — o informe pode ser encaminhado sem
+ * fila de tarefas do tipo): editar a modalidade depois não muda os informes já
+ * enviados. A modalidade é opcional — o informe pode ser encaminhado sem
  * check-list.
  *
- * O **modelo de informe** (MINF) é outro cadastro: define o **modelo de fluxo**
+ * A **modalidade de informe** (MINF) é outro cadastro: define a **modalidade de fluxo**
  * (a fila de tarefas) e os **campos do informe**, cada um como textarea (`texto`)
  * ou linha única (`input`). O informe copia os campos com o valor preenchido
- * (snapshot em `campos`, com o tipo), então editar o modelo não altera os
- * informes já encaminhados. Como o tipo vem do modelo escolhido, a etapa
+ * (snapshot em `campos`, com o tipo), então editar a modalidade não altera os
+ * informes já encaminhados. Como o tipo vem da modalidade escolhida, a etapa
  * Informe e o Acesso não oferecem o tipo (§11).
  *
  * @package    local_gestaoacademica
@@ -44,28 +44,28 @@ use local_gestaoacademica\local\capabilities;
 class informes {
     /** Modalidade gravada no tipo e no registro. */
     public const MODALIDADE = 'informe';
-    /** Prefixo do código do tipo: legível, como o do modelo de informe. */
-    public const PREFIXO_TIPO = 'Modelo_de_fluxo_';
+    /** Prefixo do código do tipo: legível, como o da modalidade de informe. */
+    public const PREFIXO_TIPO = 'Modalidade_de_fluxo_';
     /** Prefixo do código do informe. */
     public const PREFIXO_INFORME = 'Informe_';
-    /** Prefixo do código do modelo de check-list. */
-    public const PREFIXO_MODELO = 'Modelo_de_check-list_';
-    /** Tabela do modelo de check-list. */
-    public const TABELA_MODELO = 'local_gestaoacademica_informe_modelo';
-    /** Prefixo do código do modelo de informe (áreas de texto). */
-    // O modelo de informe é identificado pelo próprio código (não há campo Nome):
+    /** Prefixo do código da modalidade de check-list. */
+    public const PREFIXO_MODALIDADE = 'Modalidade_de_check-list_';
+    /** Tabela da modalidade de check-list. */
+    public const TABELA_MODALIDADE = 'local_gestaoacademica_informe_modalidade';
+    /** Prefixo do código da modalidade de informe (áreas de texto). */
+    // A modalidade de informe é identificado pelo próprio código (não há campo Nome):
     // o prefixo é o rótulo legível mostrado nas listas e nos seletores.
-    public const PREFIXO_MODELO_TEXTO = 'Modelo_de_informe_';
-    /** Tabela do modelo de informe (áreas de texto). */
-    public const TABELA_MODELO_TEXTO = 'local_gestaoacademica_informe_modelo_texto';
+    public const PREFIXO_MODALIDADE_TEXTO = 'Modalidade_de_informe_';
+    /** Tabela da modalidade de informe (áreas de texto). */
+    public const TABELA_MODALIDADE_TEXTO = 'local_gestaoacademica_informe_modalidade_texto';
     /** Limite de caracteres do texto de um item da check-list. */
     public const MAX_ITEM = 500;
-    /** Limite de caracteres da descrição do modelo de informe. */
-    public const MAX_DESCRICAO_MODELO = 1000;
+    /** Limite de caracteres da descrição da modalidade de informe. */
+    public const MAX_DESCRICAO_MODALIDADE = 1000;
     /** Limite de caracteres do nome de um campo do informe. */
     public const MAX_AREA = 100;
     /**
-     * Tipos de campo do informe, como no modelo de enquete: `texto` é a textarea e
+     * Tipos de campo do informe, como na modalidade de enquete: `texto` é a textarea e
      * `input` é a linha única. O tipo é do **campo**, não do valor preenchido.
      */
     public const TIPOS_CAMPO = ['texto', 'input'];
@@ -77,61 +77,61 @@ class informes {
     public const EXTENSOES = ['pdf', 'doc', 'docx', 'odt', 'jpg', 'jpeg', 'png'];
 
     /**
-     * Próximo código da etapa: modelo de fluxo para tipo, Modelo_de_check-list_ para modelo, Informe_ para informe.
+     * Próximo código da etapa: modalidade de fluxo para tipo, Modalidade_de_check-list_ para modalidade, Informe_ para informe.
      *
-     * @param string $campo tipo|modelo|informe
+     * @param string $campo tipo|modalidade|informe
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
         return match ($campo) {
             'tipo' => comum::proximo_codigo(enquetes::TABELA_TIPO, self::PREFIXO_TIPO),
-            'modelo' => comum::proximo_codigo(self::TABELA_MODELO, self::PREFIXO_MODELO),
-            'modelotexto' => comum::proximo_codigo(self::TABELA_MODELO_TEXTO, self::PREFIXO_MODELO_TEXTO),
+            'modalidade' => comum::proximo_codigo(self::TABELA_MODALIDADE, self::PREFIXO_MODALIDADE),
+            'modalidadetexto' => comum::proximo_codigo(self::TABELA_MODALIDADE_TEXTO, self::PREFIXO_MODALIDADE_TEXTO),
             'informe' => comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_INFORME),
             default => throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica'),
         };
     }
 
     /**
-     * Modelos de check-list cadastrados, com os itens na ordem.
+     * Modalidades de check-list cadastrados, com os itens na ordem.
      *
      * @return array
      */
-    public static function listar_modelos(): array {
+    public static function listar_modalidades(): array {
         global $DB;
-        $modelos = $DB->get_records(self::TABELA_MODELO, null, 'name ASC, id ASC');
-        return array_values(array_map(static fn($modelo): array => [
-            'id' => (int) $modelo->id,
-            'name' => (string) $modelo->name,
-            'code' => (string) $modelo->code,
-            'description' => (string) ($modelo->description ?? ''),
-            'itens' => self::decodificar_itens($modelo->itens ?? ''),
-            'timecreated' => (int) $modelo->timecreated,
-            'timemodified' => (int) $modelo->timemodified,
-        ], $modelos));
+        $modalidades = $DB->get_records(self::TABELA_MODALIDADE, null, 'name ASC, id ASC');
+        return array_values(array_map(static fn($modalidade): array => [
+            'id' => (int) $modalidade->id,
+            'name' => (string) $modalidade->name,
+            'code' => (string) $modalidade->code,
+            'description' => (string) ($modalidade->description ?? ''),
+            'itens' => self::decodificar_itens($modalidade->itens ?? ''),
+            'timecreated' => (int) $modalidade->timecreated,
+            'timemodified' => (int) $modalidade->timemodified,
+        ], $modalidades));
     }
 
     /**
-     * Grava o modelo de check-list (cadastro novo ou edição).
+     * Grava a modalidade de check-list (cadastro novo ou edição).
      *
-     * O código é gerado no servidor como Modelo_de_check-list_ + 4 números e, na edição, o código
+     * O código é gerado no servidor como Modalidade_de_check-list_ + 4 números e, na edição, o código
      * já gravado é preservado: a numeração não avança ao editar (§6).
      *
      * @param array $dados id (0 cria), name, code, description, itens
      * @param int $userid
-     * @return int id do modelo
+     * @return int id da modalidade
      */
-    public static function salvar_modelo(array $dados, int $userid): int {
+    public static function salvar_modalidade(array $dados, int $userid): int {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
         // O cadastro não tem campo Nome na tela: o código é o rótulo (como no
-        // modelo de informe). Na edição o nome já gravado é preservado.
+        // modalidade de informe). Na edição o nome já gravado é preservado.
         $nome = trim((string) ($dados['name'] ?? ''));
         $itens = self::normalizar_itens($dados['itens'] ?? []);
         $agora = time();
 
         if ($id > 0) {
-            $atual = $DB->get_record(self::TABELA_MODELO, ['id' => $id], '*', MUST_EXIST);
+            $atual = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $id], '*', MUST_EXIST);
             if ($nome === '') {
                 $nome = (string) $atual->name;
             }
@@ -140,8 +140,8 @@ class informes {
             if ($codigo === '') {
                 $codigo = (string) $atual->code;
             }
-            comum::garantir_codigo_unico(self::TABELA_MODELO, $codigo, $id);
-            $DB->update_record(self::TABELA_MODELO, (object) [
+            comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $codigo, $id);
+            $DB->update_record(self::TABELA_MODALIDADE, (object) [
                 'id' => $id,
                 'name' => \core_text::substr($nome, 0, 255),
                 'code' => \core_text::substr($codigo, 0, 80),
@@ -155,13 +155,13 @@ class informes {
 
         $codigo = trim((string) ($dados['code'] ?? ''));
         if ($codigo === '') {
-            $codigo = self::proximo_codigo('modelo');
+            $codigo = self::proximo_codigo('modalidade');
         }
-        comum::garantir_codigo_unico(self::TABELA_MODELO, $codigo);
+        comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $codigo);
         if ($nome === '') {
             $nome = $codigo;
         }
-        return (int) $DB->insert_record(self::TABELA_MODELO, (object) [
+        return (int) $DB->insert_record(self::TABELA_MODALIDADE, (object) [
             'name' => \core_text::substr($nome, 0, 255),
             'code' => \core_text::substr($codigo, 0, 80),
             'description' => (string) ($dados['description'] ?? ''),
@@ -173,48 +173,48 @@ class informes {
     }
 
     /**
-     * Exclui um modelo de check-list que ainda não foi usado por nenhum registro.
+     * Exclui uma modalidade de check-list que ainda não foi usada por nenhum registro.
      *
-     * O vínculo é por `informemodeloid`, que a publicação compartilha com o
-     * informe: apagar um modelo em uso deixaria o registro de qualquer das duas
+     * O vínculo é por `informemodalidadeid`, que a publicação compartilha com o
+     * informe: apagar uma modalidade em uso deixaria o registro de qualquer das duas
      * modalidades apontando para um cadastro inexistente.
      *
      * @param int $id
      */
-    public static function excluir_modelo(int $id): void {
+    public static function excluir_modalidade(int $id): void {
         global $DB;
-        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodeloid' => $id])) {
-            throw new \moodle_exception('erro_modelo_checklist_em_uso', 'local_gestaoacademica');
+        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodalidadeid' => $id])) {
+            throw new \moodle_exception('erro_modalidade_checklist_em_uso', 'local_gestaoacademica');
         }
-        $DB->delete_records(self::TABELA_MODELO, ['id' => $id]);
+        $DB->delete_records(self::TABELA_MODALIDADE, ['id' => $id]);
     }
 
     /**
-     * Nome do modelo de check-list, para as listagens e os detalhes.
+     * Nome da modalidade de check-list, para as listagens e os detalhes.
      *
-     * @param int $modeloid
+     * @param int $modalidadeid
      * @return string
      */
-    public static function nome_modelo(int $modeloid): string {
+    public static function nome_modalidade(int $modalidadeid): string {
         global $DB;
-        if ($modeloid <= 0) {
+        if ($modalidadeid <= 0) {
             return '';
         }
-        return (string) ($DB->get_field(self::TABELA_MODELO, 'name', ['id' => $modeloid]) ?: '');
+        return (string) ($DB->get_field(self::TABELA_MODALIDADE, 'name', ['id' => $modalidadeid]) ?: '');
     }
 
     /**
-     * Modelos de informe (áreas de texto) cadastrados, com as áreas na ordem.
+     * Modalidades de informe (áreas de texto) cadastrados, com as áreas na ordem.
      *
      * @return array
      */
-    public static function listar_modelos_texto(): array {
+    public static function listar_modalidades_texto(): array {
         global $DB;
-        $modelos = $DB->get_records(self::TABELA_MODELO_TEXTO, null, 'name ASC, id ASC');
-        // O modelo de fluxo do modelo define o fluxo do informe: a lista leva o nome
+        $modalidades = $DB->get_records(self::TABELA_MODALIDADE_TEXTO, null, 'name ASC, id ASC');
+        // A modalidade de fluxo da modalidade define o fluxo do informe: a lista leva o nome
         // **e a fila** dele (tarefas + responsáveis) para as telas que herdam o tipo
         // (Informe e Acesso), que mostram a prévia do fluxo, e para Cadastrados.
-        // Todos os tipos entram: o tipo escolhido por um modelo antigo pode não
+        // Todos os tipos entram: o tipo escolhido por uma modalidade antigo pode não
         // estar marcado para a modalidade informe e a prévia continua correta.
         $tipos = [];
         foreach (enquetes::listar_tipos() as $tipo) {
@@ -223,64 +223,64 @@ class informes {
                 'tarefas' => $tipo->tarefas ?? [],
             ];
         }
-        return array_values(array_map(static fn($modelo): array => [
-            'id' => (int) $modelo->id,
-            'name' => (string) $modelo->name,
-            'description' => (string) ($modelo->description ?? ''),
-            'code' => (string) $modelo->code,
-            'areas' => self::decodificar_areas($modelo->areas ?? ''),
-            'tipoid' => (int) ($modelo->tipoid ?? 0),
-            'tiponome' => (string) ($tipos[(int) ($modelo->tipoid ?? 0)]['nome'] ?? ''),
+        return array_values(array_map(static fn($modalidade): array => [
+            'id' => (int) $modalidade->id,
+            'name' => (string) $modalidade->name,
+            'description' => (string) ($modalidade->description ?? ''),
+            'code' => (string) $modalidade->code,
+            'areas' => self::decodificar_areas($modalidade->areas ?? ''),
+            'tipoid' => (int) ($modalidade->tipoid ?? 0),
+            'tiponome' => (string) ($tipos[(int) ($modalidade->tipoid ?? 0)]['nome'] ?? ''),
             // Fila herdada, com o nome do responsável de cada tarefa.
-            'tarefas' => $tipos[(int) ($modelo->tipoid ?? 0)]['tarefas'] ?? [],
-            'timecreated' => (int) $modelo->timecreated,
-            'timemodified' => (int) $modelo->timemodified,
-        ], $modelos));
+            'tarefas' => $tipos[(int) ($modalidade->tipoid ?? 0)]['tarefas'] ?? [],
+            'timecreated' => (int) $modalidade->timecreated,
+            'timemodified' => (int) $modalidade->timemodified,
+        ], $modalidades));
     }
 
     /**
-     * Grava o modelo de informe (cadastro novo ou edição).
+     * Grava a modalidade de informe (cadastro novo ou edição).
      *
      * O código é gerado no servidor como MINF + 4 números e, na edição, o código
      * já gravado é preservado: a numeração não avança ao editar (§6).
      *
-     * O **modelo de fluxo** é obrigatório: é ele que define a fila do informe. A
+     * A **modalidade de fluxo** é obrigatória: é ela que define a fila do informe. A
      * troca do tipo na edição vale só para os próximos informes — os já
      * encaminhados mantêm o snapshot do fluxo.
      *
      * @param array $dados id (0 cria), name, description, code, areas, tipoid
      * @param int $userid
-     * @return int id do modelo
+     * @return int id da modalidade
      */
-    public static function salvar_modelo_texto(array $dados, int $userid): int {
+    public static function salvar_modalidade_texto(array $dados, int $userid): int {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
-        // O modelo de informe não pede nome na tela: o código MINF é o rótulo,
+        // A modalidade de informe não pede nome na tela: o código MINF é o rótulo,
         // como na lista de presença. Na edição o nome gravado é preservado.
         $nome = trim((string) ($dados['name'] ?? ''));
         $tipoid = (int) ($dados['tipoid'] ?? 0);
         if ($tipoid <= 0) {
-            throw new \moodle_exception('erro_modelo_informe_tipo_obrigatorio', 'local_gestaoacademica');
+            throw new \moodle_exception('erro_modalidade_informe_tipo_obrigatorio', 'local_gestaoacademica');
         }
-        // O tipo precisa ser um modelo de fluxo da modalidade informe: id de enquete,
+        // O tipo precisa ser uma modalidade de fluxo da modalidade informe: id de enquete,
         // de publicação, de lista de presença ou de registro excluído não entra.
         if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
-            throw new \moodle_exception('erro_modelo_informe_tipo_invalido', 'local_gestaoacademica');
+            throw new \moodle_exception('erro_modalidade_informe_tipo_invalido', 'local_gestaoacademica');
         }
-        // A sigla saiu do cadastro: o modelo é identificado pelo nome e tem uma
+        // A sigla saiu do cadastro: a modalidade é identificado pelo nome e tem uma
         // descrição livre, como os demais cadastros de nome, código e descrição.
         $descricao = \core_text::substr(trim((string) ($dados['description'] ?? '')), 0,
-            self::MAX_DESCRICAO_MODELO);
+            self::MAX_DESCRICAO_MODALIDADE);
         $areas = self::normalizar_areas($dados['areas'] ?? []);
-        // Modelo sem campo nenhum não tem o que reproduzir no informe: a mesma regra
+        // Modalidade sem campo nenhum não tem o que reproduzir no informe: a mesma regra
         // da tela e da importação CSV.
         if (!$areas) {
-            throw new \moodle_exception('erro_modelo_informe_campos', 'local_gestaoacademica');
+            throw new \moodle_exception('erro_modalidade_informe_campos', 'local_gestaoacademica');
         }
         $agora = time();
 
         if ($id > 0) {
-            $atual = $DB->get_record(self::TABELA_MODELO_TEXTO, ['id' => $id], '*', MUST_EXIST);
+            $atual = $DB->get_record(self::TABELA_MODALIDADE_TEXTO, ['id' => $id], '*', MUST_EXIST);
             if ($nome === '') {
                 $nome = (string) $atual->name;
             }
@@ -289,8 +289,8 @@ class informes {
             if ($codigo === '') {
                 $codigo = (string) $atual->code;
             }
-            comum::garantir_codigo_unico(self::TABELA_MODELO_TEXTO, $codigo, $id);
-            $DB->update_record(self::TABELA_MODELO_TEXTO, (object) [
+            comum::garantir_codigo_unico(self::TABELA_MODALIDADE_TEXTO, $codigo, $id);
+            $DB->update_record(self::TABELA_MODALIDADE_TEXTO, (object) [
                 'id' => $id,
                 'name' => \core_text::substr($nome, 0, 255),
                 'description' => $descricao === '' ? null : $descricao,
@@ -305,12 +305,12 @@ class informes {
 
         $codigo = trim((string) ($dados['code'] ?? ''));
         if ($codigo === '') {
-            $codigo = self::proximo_codigo('modelotexto');
+            $codigo = self::proximo_codigo('modalidadetexto');
         }
-        comum::garantir_codigo_unico(self::TABELA_MODELO_TEXTO, $codigo);
-        // Sem nome digitado, o código é o rótulo do modelo.
+        comum::garantir_codigo_unico(self::TABELA_MODALIDADE_TEXTO, $codigo);
+        // Sem nome digitado, o código é o rótulo da modalidade.
         $nome = $nome !== '' ? $nome : $codigo;
-        return (int) $DB->insert_record(self::TABELA_MODELO_TEXTO, (object) [
+        return (int) $DB->insert_record(self::TABELA_MODALIDADE_TEXTO, (object) [
             'name' => \core_text::substr($nome, 0, 255),
             'description' => $descricao === '' ? null : $descricao,
             'code' => \core_text::substr($codigo, 0, 80),
@@ -323,76 +323,76 @@ class informes {
     }
 
     /**
-     * Exclui um modelo de informe que ainda não foi usado por nenhum registro.
+     * Exclui uma modalidade de informe que ainda não foi usada por nenhum registro.
      *
      * @param int $id
      */
-    public static function excluir_modelo_texto(int $id): void {
+    public static function excluir_modalidade_texto(int $id): void {
         global $DB;
-        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodelotextoid' => $id])) {
-            throw new \moodle_exception('erro_modelo_informe_em_uso', 'local_gestaoacademica');
+        if ($DB->record_exists(enquetes::TABELA_ENQUETE, ['informemodalidadetextoid' => $id])) {
+            throw new \moodle_exception('erro_modalidade_informe_em_uso', 'local_gestaoacademica');
         }
-        $DB->delete_records(self::TABELA_MODELO_TEXTO, ['id' => $id]);
+        $DB->delete_records(self::TABELA_MODALIDADE_TEXTO, ['id' => $id]);
     }
 
     /**
-     * Nome do modelo de informe, para listagens e detalhes.
+     * Nome da modalidade de informe, para listagens e detalhes.
      *
-     * @param int $modeloid
+     * @param int $modalidadeid
      * @return string
      */
-    public static function nome_modelo_texto(int $modeloid): string {
+    public static function nome_modalidade_texto(int $modalidadeid): string {
         global $DB;
-        if ($modeloid <= 0) {
+        if ($modalidadeid <= 0) {
             return '';
         }
-        return (string) ($DB->get_field(self::TABELA_MODELO_TEXTO, 'name', ['id' => $modeloid]) ?: '');
+        return (string) ($DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'name', ['id' => $modalidadeid]) ?: '');
     }
 
     /**
-     * Nomes dos modelos de informe em **uma** consulta, por id.
+     * Nomes das modalidades de informe em **uma** consulta, por id.
      *
      * A Caixa, os arquivamentos pendentes e a listagem de informes mostram o nome
-     * do modelo de cada registro; chamar `nome_modelo_texto()` por item fazia uma
+     * da modalidade de cada registro; chamar `nome_modalidade_texto()` por item fazia uma
      * consulta por linha (§12).
      *
      * @param int[] $ids
-     * @return array<int, string> id do modelo => nome (os ids inexistentes ficam de fora)
+     * @return array<int, string> id da modalidade => nome (os ids inexistentes ficam de fora)
      */
-    public static function nomes_modelos_texto(array $ids): array {
+    public static function nomes_modalidades_texto(array $ids): array {
         global $DB;
         $ids = comum::ids_array($ids);
         if (!$ids) {
             return [];
         }
         $saida = [];
-        foreach ($DB->get_records_list(self::TABELA_MODELO_TEXTO, 'id', $ids, '', 'id, name') as $modelo) {
-            $saida[(int) $modelo->id] = (string) $modelo->name;
+        foreach ($DB->get_records_list(self::TABELA_MODALIDADE_TEXTO, 'id', $ids, '', 'id, name') as $modalidade) {
+            $saida[(int) $modalidade->id] = (string) $modalidade->name;
         }
         return $saida;
     }
 
     /**
-     * Áreas de texto de um modelo de informe, na ordem.
+     * Áreas de texto de uma modalidade de informe, na ordem.
      *
-     * @param int $modeloid
+     * @param int $modalidadeid
      * @return array<int, array{ordem: int, nome: string}>
      */
-    public static function areas_do_modelo_texto(int $modeloid): array {
+    public static function areas_da_modalidade_texto(int $modalidadeid): array {
         global $DB;
-        $registro = $DB->get_record(self::TABELA_MODELO_TEXTO, ['id' => $modeloid], 'id, areas', IGNORE_MISSING);
+        $registro = $DB->get_record(self::TABELA_MODALIDADE_TEXTO, ['id' => $modalidadeid], 'id, areas', IGNORE_MISSING);
         if (!$registro) {
-            throw new \moodle_exception('erro_modelo_informe_invalido', 'local_gestaoacademica');
+            throw new \moodle_exception('erro_modalidade_informe_invalido', 'local_gestaoacademica');
         }
         return self::decodificar_areas($registro->areas ?? '');
     }
 
     /**
-     * Normaliza as áreas (campos do informe) recebidas no cadastro do modelo.
+     * Normaliza as áreas (campos do informe) recebidas no cadastro da modalidade.
      *
      * Aceita a lista de nomes (importação legada), a de objetos {nome} e a de
      * objetos {nome, tipo}. O tipo desconhecido cai em `texto`, que é o campo de
-     * várias linhas — o mesmo comportamento dos modelos cadastrados antes do
+     * várias linhas — o mesmo comportamento das modalidades cadastradas antes do
      * tipo existir. Linha sem nome é ignorada.
      *
      * @param mixed $areas
@@ -419,7 +419,7 @@ class informes {
     }
 
     /**
-     * Lê a coluna `areas` de um modelo, devolvendo só o que é válido.
+     * Lê a coluna `areas` de uma modalidade, devolvendo só o que é válido.
      *
      * @param mixed $conteudo JSON gravado
      * @return array<int, array{ordem: int, nome: string, tipo: string}>
@@ -433,13 +433,13 @@ class informes {
     }
 
     /**
-     * Snapshot das áreas do modelo com o valor enviado em cada uma.
+     * Snapshot das áreas da modalidade com o valor enviado em cada uma.
      *
      * Aceita a lista de objetos {nome, valor} do formulário e a lista simples de
      * textos (importação) alinhada à ordem das áreas. Área sem valor entra vazia.
      *
      * @param mixed $campos
-     * @param array $areas campos do modelo
+     * @param array $areas campos da modalidade
      * @return array<int, array{ordem: int, nome: string, tipo: string, valor: string}>
      */
     private static function normalizar_campos($campos, array $areas): array {
@@ -468,8 +468,8 @@ class informes {
             $saida[] = [
                 'ordem' => $area['ordem'],
                 'nome' => $area['nome'],
-                // O tipo vem do modelo e fica no snapshot: o informe gravado continua
-                // mostrando input/textarea mesmo que o modelo mude depois.
+                // O tipo vem da modalidade e fica no snapshot: o informe gravado continua
+                // mostrando input/textarea mesmo que a modalidade mude depois.
                 'tipo' => $area['tipo'] ?? 'texto',
                 'valor' => $porNome[$area['nome']] ?? '',
             ];
@@ -509,22 +509,22 @@ class informes {
     }
 
     /**
-     * Itens de um modelo, no formato do snapshot do informe.
+     * Itens de uma modalidade, no formato do snapshot do informe.
      *
-     * @param int $modeloid
+     * @param int $modalidadeid
      * @return array<int, array{ordem: int, texto: string}>
      */
-    public static function itens_do_modelo(int $modeloid): array {
+    public static function itens_da_modalidade(int $modalidadeid): array {
         global $DB;
-        $registro = $DB->get_record(self::TABELA_MODELO, ['id' => $modeloid], 'id, itens', IGNORE_MISSING);
+        $registro = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $modalidadeid], 'id, itens', IGNORE_MISSING);
         if (!$registro) {
-            throw new \moodle_exception('erro_modelo_checklist_invalido', 'local_gestaoacademica');
+            throw new \moodle_exception('erro_modalidade_checklist_invalido', 'local_gestaoacademica');
         }
         return self::decodificar_itens($registro->itens ?? '');
     }
 
     /**
-     * Normaliza os itens recebidos no cadastro do modelo.
+     * Normaliza os itens recebidos no cadastro da modalidade.
      *
      * Aceita a lista de textos do formulário e a de objetos {texto} da
      * importação, sempre com pelo menos um item e sem texto vazio.
@@ -551,7 +551,7 @@ class informes {
     }
 
     /**
-     * Lê a coluna `itens` de um modelo, devolvendo só o que é válido.
+     * Lê a coluna `itens` de uma modalidade, devolvendo só o que é válido.
      *
      * @param mixed $conteudo JSON gravado
      * @return array<int, array{ordem: int, texto: string}>
@@ -582,7 +582,7 @@ class informes {
     }
 
     /**
-     * Salva um modelo de fluxo (a fila é validada por tarefas::normalizar).
+     * Salva uma modalidade de fluxo (a fila é validada por tarefas::normalizar).
      *
      * @param array $dados name, code, description, tarefas, id
      * @param int $userid
@@ -594,7 +594,7 @@ class informes {
     }
 
     /**
-     * Exclui um modelo de fluxo que ainda não foi usado.
+     * Exclui uma modalidade de fluxo que ainda não foi usada.
      *
      * @param int $id
      */
@@ -605,7 +605,7 @@ class informes {
     }
 
     /**
-     * Informes encaminhados, com tipo, modelo de check-list, situação e etapa atual.
+     * Informes encaminhados, com tipo, modalidade de check-list, situação e etapa atual.
      *
      * @return array
      */
@@ -618,9 +618,9 @@ class informes {
         }
         $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, name');
         $fluxos = tarefas::fluxo_por_enquetes(array_map(static fn($item): int => (int) $item->id, $informes));
-        // Nome do modelo de informe de todas as linhas em uma consulta (nunca uma por item).
-        $modelostextos = self::nomes_modelos_texto(array_map(
-            static fn($item): int => (int) ($item->informemodelotextoid ?? 0),
+        // Nome da modalidade de informe de todas as linhas em uma consulta (nunca uma por item).
+        $modalidadestextos = self::nomes_modalidades_texto(array_map(
+            static fn($item): int => (int) ($item->informemodalidadetextoid ?? 0),
             $informes
         ));
         $saida = [];
@@ -634,10 +634,10 @@ class informes {
                 'description' => (string) ($informe->description ?? ''),
                 'tipoid' => (int) $informe->tipoid,
                 'tipo' => (string) ($tipos[(int) $informe->tipoid] ?? ''),
-                'informemodeloid' => (int) ($informe->informemodeloid ?? 0),
-                'modelonome' => self::nome_modelo((int) ($informe->informemodeloid ?? 0)),
-                'informemodelotextoid' => (int) ($informe->informemodelotextoid ?? 0),
-                'modelotextonome' => $modelostextos[(int) ($informe->informemodelotextoid ?? 0)] ?? '',
+                'informemodalidadeid' => (int) ($informe->informemodalidadeid ?? 0),
+                'modalidadenome' => self::nome_modalidade((int) ($informe->informemodalidadeid ?? 0)),
+                'informemodalidadetextoid' => (int) ($informe->informemodalidadetextoid ?? 0),
+                'modalidadetextonome' => $modalidadestextos[(int) ($informe->informemodalidadetextoid ?? 0)] ?? '',
                 'campos' => self::decodificar_campos($informe->campos ?? ''),
                 'checklist' => tarefas::checklist($id),
                 'arquivado' => (int) $informe->arquivadaem > 0,
@@ -669,10 +669,10 @@ class informes {
             'description' => (string) ($informe->description ?? ''),
             'tipoid' => (int) $informe->tipoid,
             'tipo' => (string) $DB->get_field(enquetes::TABELA_TIPO, 'name', ['id' => (int) $informe->tipoid]),
-            'informemodeloid' => (int) ($informe->informemodeloid ?? 0),
-            'modelonome' => self::nome_modelo((int) ($informe->informemodeloid ?? 0)),
-            'informemodelotextoid' => (int) ($informe->informemodelotextoid ?? 0),
-            'modelotextonome' => self::nome_modelo_texto((int) ($informe->informemodelotextoid ?? 0)),
+            'informemodalidadeid' => (int) ($informe->informemodalidadeid ?? 0),
+            'modalidadenome' => self::nome_modalidade((int) ($informe->informemodalidadeid ?? 0)),
+            'informemodalidadetextoid' => (int) ($informe->informemodalidadetextoid ?? 0),
+            'modalidadetextonome' => self::nome_modalidade_texto((int) ($informe->informemodalidadetextoid ?? 0)),
             'campos' => self::decodificar_campos($informe->campos ?? ''),
             'checklist' => tarefas::checklist($id),
             'arquivado' => (int) $informe->arquivadaem > 0,
@@ -712,8 +712,8 @@ class informes {
      *
      * Com `id`, atualiza o informe já encaminhado (ver `atualizar()`).
      *
-     * @param array $dados id (0 cria), code, informemodelotextoid (0 sem áreas),
-     *                    tipoid (ignorado quando há modelo de informe), informemodeloid
+     * @param array $dados id (0 cria), code, informemodalidadetextoid (0 sem áreas),
+     *                    tipoid (ignorado quando há modalidade de informe), informemodalidadeid
      *                    (0 sem check-list), campos, description (opcional),
      *                    draftitemid (0 sem anexo)
      * @param int $userid
@@ -729,17 +729,17 @@ class informes {
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
         }
-        // Modelo de informe (áreas de texto): opcional no serviço, mas com modelo as
+        // Modalidade de informe (áreas de texto): opcional no serviço, mas com modalidade as
         // áreas são copiadas agora (snapshot) e o formulário as reproduz na tela.
-        $informemodelotextoid = (int) ($dados['informemodelotextoid'] ?? 0);
-        // O tipo do informe vem do **modelo de informe escolhido** (§11): a etapa
-        // Informe e o Acesso não pedem o tipo, e o modelo é quem define a fila. Sem
-        // modelo de informe — o caso da importação CSV, que traz só o tipo — o tipo
+        $informemodalidadetextoid = (int) ($dados['informemodalidadetextoid'] ?? 0);
+        // O tipo do informe vem da **modalidade de informe escolhida** (§11): a etapa
+        // Informe e o Acesso não pedem o tipo, e a modalidade é quem define a fila. Sem
+        // modalidade de informe — o caso da importação CSV, que traz só o tipo — o tipo
         // vem do próprio payload.
-        if ($informemodelotextoid > 0) {
-            $tipoid = (int) $DB->get_field(self::TABELA_MODELO_TEXTO, 'tipoid', ['id' => $informemodelotextoid]);
+        if ($informemodalidadetextoid > 0) {
+            $tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE_TEXTO, 'tipoid', ['id' => $informemodalidadetextoid]);
             if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
-                throw new \moodle_exception('erro_modelo_informe_tipo_invalido', 'local_gestaoacademica');
+                throw new \moodle_exception('erro_modalidade_informe_tipo_invalido', 'local_gestaoacademica');
             }
         } else {
             $tipoid = (int) ($dados['tipoid'] ?? 0);
@@ -749,24 +749,24 @@ class informes {
         }
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
         // A descrição deixou de ser obrigatória: o conteúdo do informe são as
-        // áreas de texto do modelo. Sem descrição o registro é identificado pelo código.
+        // áreas de texto da modalidade. Sem descrição o registro é identificado pelo código.
         $descricao = trim((string) ($dados['description'] ?? ''));
-        $areas = $informemodelotextoid > 0 ? self::areas_do_modelo_texto($informemodelotextoid) : [];
+        $areas = $informemodalidadetextoid > 0 ? self::areas_da_modalidade_texto($informemodalidadetextoid) : [];
         $campos = self::normalizar_campos($dados['campos'] ?? [], $areas);
         $draftitemid = (int) ($dados['draftitemid'] ?? 0);
         // O anexo é opcional: só valida quando um rascunho foi enviado.
         if ($draftitemid > 0) {
             self::validar_arquivo($draftitemid, $userid);
         }
-        // O modelo de check-list também é opcional; com modelo, os itens são
-        // copiados agora (snapshot): editar o modelo depois não muda o informe.
+        // A modalidade de check-list também é opcional; com modalidade, os itens são
+        // copiados agora (snapshot): editar a modalidade depois não muda o informe.
         // O formato do snapshot é o mesmo para o informe e a publicação (§11).
-        $informemodeloid = (int) ($dados['informemodeloid'] ?? 0);
-        $checklist = $informemodeloid > 0
-            ? tarefas::normalizar_checklist(self::itens_do_modelo($informemodeloid))
+        $informemodalidadeid = (int) ($dados['informemodalidadeid'] ?? 0);
+        $checklist = $informemodalidadeid > 0
+            ? tarefas::normalizar_checklist(self::itens_da_modalidade($informemodalidadeid))
             : [];
         // A importação manda o snapshot já pronto (com o `cumprido` de cada item);
-        // ele tem precedência sobre a cópia do modelo.
+        // ele tem precedência sobre a cópia da modalidade.
         $checklistInformada = tarefas::normalizar_checklist($dados['checklist'] ?? []);
         if ($checklistInformada) {
             $checklist = $checklistInformada;
@@ -776,9 +776,9 @@ class informes {
             'name' => \core_text::substr($descricao !== '' ? $descricao : $codigo, 0, 255),
             'code' => \core_text::substr($codigo, 0, 80),
             'tipoid' => $tipoid,
-            'modeloid' => 0,
-            'informemodeloid' => $informemodeloid,
-            'informemodelotextoid' => $informemodelotextoid,
+            'modalidadeid' => 0,
+            'informemodalidadeid' => $informemodalidadeid,
+            'informemodalidadetextoid' => $informemodalidadetextoid,
             'campos' => json_encode($campos, JSON_UNESCAPED_UNICODE),
             'checklist' => json_encode($checklist, JSON_UNESCAPED_UNICODE),
             'groupids' => '[]',
@@ -820,7 +820,7 @@ class informes {
      *
      * O tipo e o fluxo não mudam: as etapas foram copiadas do tipo no
      * encaminhamento (§11) e trocar o tipo depois deixaria o fluxo da enquete
-     * divergente do tipo exibido. O modelo de check-list também não muda, pelo
+     * divergente do tipo exibido. A modalidade de check-list também não muda, pelo
      * mesmo motivo: o snapshot dos itens já foi copiado. Sem rascunho o anexo
      * atual é mantido; com rascunho ele substitui o anterior.
      *
@@ -838,16 +838,16 @@ class informes {
         if (!$DB->record_exists(enquetes::TABELA_ENQUETE, ['id' => $id, 'modalidade' => self::MODALIDADE])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        $atual = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $id], 'id, name, informemodelotextoid', MUST_EXIST);
+        $atual = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $id], 'id, name, informemodalidadetextoid', MUST_EXIST);
         $descricao = trim((string) ($dados['description'] ?? ''));
         $draftitemid = (int) ($dados['draftitemid'] ?? 0);
         if ($draftitemid > 0) {
             self::validar_arquivo($draftitemid, $userid);
         }
-        // O modelo não muda depois do encaminhamento (o snapshot já foi copiado), mas
+        // A modalidade não muda depois do encaminhamento (o snapshot já foi copiado), mas
         // os valores das áreas podem ser corrigidos na edição.
-        $modelotextoid = (int) ($atual->informemodelotextoid ?? 0);
-        $areas = $modelotextoid > 0 ? self::areas_do_modelo_texto($modelotextoid) : [];
+        $modalidadetextoid = (int) ($atual->informemodalidadetextoid ?? 0);
+        $areas = $modalidadetextoid > 0 ? self::areas_da_modalidade_texto($modalidadetextoid) : [];
         $registro = (object) [
             'id' => $id,
             'name' => \core_text::substr($descricao !== '' ? $descricao : (string) $atual->name, 0, 255),

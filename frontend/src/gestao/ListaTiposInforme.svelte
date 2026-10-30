@@ -30,7 +30,7 @@
     let carregando = $state(true);
     let paraExcluir = $state<Tipo | null>(null);
 
-    /** Carrega os modelos de fluxo com a fila de tarefas. */
+    /** Carrega as modalidades de fluxo com a fila de tarefas. */
     async function carregar(): Promise<void> {
         carregando = true;
         const r = await operationApi<{ tipos: Tipo[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar');
@@ -57,7 +57,7 @@
             aoErro(r.error);
             return;
         }
-        aoSucesso('Modelo de fluxo excluído.');
+        aoSucesso('Modalidade de fluxo excluída.');
     }
 
     /** Texto da fila de tarefas na tabela. */
@@ -74,10 +74,10 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if tipos.length === 0}
-        <p class="sys-vazio">Nenhum modelo de fluxo cadastrado.</p>
+        <p class="sys-vazio">Nenhuma modalidade de fluxo cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Modelo de fluxo">
+            <table class="sys-table" aria-label="Cadastrados: Modalidade de fluxo">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -120,7 +120,7 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir modelo de fluxo"
+    titulo="Excluir modalidade de fluxo"
     mensagem={`Excluir o tipo "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

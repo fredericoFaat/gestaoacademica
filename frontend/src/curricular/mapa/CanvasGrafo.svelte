@@ -1,7 +1,7 @@
 <script lang="ts">
     // Canvas do mapa curricular com o Svelte Flow: nós, arestas, arraste,
     // conexões, pan/zoom e mini-mapa vêm da biblioteca. O painel continua dono do
-    // modelo (`nos`/`arestas`) e das regras de cardinalidade; aqui só traduzimos
+    // modalidade (`nos`/`arestas`) e das regras de cardinalidade; aqui só traduzimos
     // o grafo para os nós/arestas do Svelte Flow e devolvemos as interações.
     import {
         Background,
@@ -48,7 +48,7 @@
         recusados?: string[];
         /** Card do nó: cada mapa (unidade/currículo) traz o seu, na chave `curriculo`. */
         tiposNo: NodeTypes;
-        /** Aresta canônica do par, ou nulo quando o vínculo não existe no modelo. */
+        /** Aresta canônica do par, ou nulo quando o vínculo não existe na modalidade. */
         validarConexao: (de: string, para: string) => ArestaMapa | null;
         /** Nome acessível do mapa. */
         rotulo: string;
@@ -192,7 +192,7 @@
         const ponto = controle?.paraFluxo(evento.clientX, evento.clientY) ?? { x: 40, y: 40 };
         const x = Math.max(0, Math.round(ponto.x - LARGURA_NO / 2));
         const y = Math.max(0, Math.round(ponto.y - ALTURA_NO / 2));
-        // O Svelte Flow guarda a posição do nó: mover só no modelo não o move na tela.
+        // O Svelte Flow guarda a posição do nó: mover só na modalidade não o move na tela.
         if (!alvo) controle?.mover(chave, x, y);
         aoSoltarItem(chave, x, y, alvo);
     }
