@@ -55,7 +55,7 @@
             {:else}
                 <dt>Nome</dt>
                 <dd>{registro.name}</dd>
-                <dt>Código</dt>
+                <dt>Título</dt>
                 <dd>{registro.code}</dd>
                 {#if registro.entidade === 'curso'}
                     <dt>Tipo de curso acadêmico</dt>

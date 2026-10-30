@@ -532,10 +532,30 @@
     /**
      * Título do registro na lista: o informe não tem nome próprio e aparece
      * pelo modelo escolhido, não pelo código gerado na gravação.
+     *
+     * A enquete também não tem mais título: `name` é o código (`Enquete_` + 4
+     * números) e o **código não aparece na Caixa** (§11) — a linha mostra a
+     * modalidade e, abaixo, o período. A lista de presença aparece pelo Título
+     * (`Lista_de_presença_` + 4 números, editável) e, sem ele, pela modalidade.
      */
-    function tituloRegistro(item: { name: string; modalidade?: Modalidade; informemodelotextonome?: string }): string {
+    function tituloRegistro(item: {
+        name: string;
+        code?: string;
+        modalidade?: Modalidade;
+        informemodelotextonome?: string;
+        description?: string;
+    }): string {
+        if (item.modalidade === 'enquete') {
+            // A enquete não tem mais título: `name` é o código. Quando um nome
+            // legado (importação antiga) difere do código, ele identifica a
+            // linha; caso contrário, a modalidade identifica (§11).
+            return item.name && item.name !== item.code ? item.name : 'Enquete';
+        }
         if (item.modalidade === 'informe' && item.informemodelotextonome) {
             return item.informemodelotextonome;
+        }
+        if (item.modalidade === 'lista_presenca') {
+            return item.name && item.name !== item.code ? item.name : 'Lista de presença';
         }
         return item.name;
     }
@@ -551,6 +571,38 @@
         await Promise.all([carregar(), carregarBoletim()]);
     });
 </script>
+
+<!-- Ícones dos selos (Lucide): cada selo é um badge do daisyUI com ícone + texto. -->
+{#snippet iconeSelo(nome: 'relogio' | 'check' | 'arquivo' | 'lista' | 'informe' | 'publicacao' | 'bloqueado')}
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        {#if nome === 'relogio'}
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+        {:else if nome === 'check'}
+            <path d="M20 6 9 17l-5-5" />
+        {:else if nome === 'arquivo'}
+            <rect width="20" height="5" x="2" y="3" rx="1" />
+            <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+            <path d="M10 12h4" />
+        {:else if nome === 'lista'}
+            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+            <path d="m9 14 2 2 4-4" />
+        {:else if nome === 'informe'}
+            <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+            <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+            <path d="M10 9H8" />
+            <path d="M16 13H8" />
+            <path d="M16 17H8" />
+        {:else if nome === 'publicacao'}
+            <path d="m3 11 18-5v12L3 14v-3z" />
+            <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+        {:else}
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        {/if}
+    </svg>
+{/snippet}
 
 <svelte:window onkeydown={aoTeclar} />
 
@@ -660,16 +712,16 @@
                     <div class="gs-item-texto">
                         <strong>{tituloRegistro(item)}</strong>
                         <!-- Código não entra na Caixa: o informe é identificado pelo nome
-                             do modelo de informe e a enquete, pelo título e período. -->
+                             do modelo, a lista de presença pela descrição (o título já é
+                             ela) e a enquete, pelo título e período. -->
                         {#if item.modalidade === 'lista_presenca'}
-                            <span class="sys-badge sys-badge-info">Lista de presença</span>
                             {#if item.description}
-                                <span class="sys-muted">{item.description}</span>
+                                <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('lista')}Lista de presença</span>
                             {/if}
                         {:else if item.modalidade === 'informe'}
-                            <span class="sys-badge sys-badge-info">Informe</span>
+                            <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('informe')}Informe</span>
                         {:else if item.modalidade === 'publicacao'}
-                            <span class="sys-badge sys-badge-info">Publicação</span>
+                            <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('publicacao')}Publicação</span>
                             {#if item.description}
                                 <span class="sys-muted">{item.description}</span>
                             {/if}
@@ -680,15 +732,16 @@
                     {#if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
                         <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
                             onclick={() => abrir(item)}>
-                            Informar motivos<span class="sr-only"> {item.name}</span>
+                            Informar motivos<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                     {:else if cx === 'entrada' && deveResponder(item)}
                         <!-- Respondente que ainda não respondeu: a resposta vem antes
                              do trabalho, mesmo quando a etapa atual é dele também. -->
                         {#if item.situacao !== 'aberta'}
                             <span class={item.situacao === 'aguardando'
-                                ? 'sys-badge sys-badge-warning'
-                                : 'sys-badge sys-badge-ghost'}>
+                                ? 'sys-badge sys-badge-warning gs-selo'
+                                : 'sys-badge sys-badge-ghost gs-selo'}>
+                                {@render iconeSelo(item.situacao === 'aguardando' ? 'relogio' : 'bloqueado')}
                                 {rotuloSituacao(item.situacao)}
                             </span>
                         {/if}
@@ -696,28 +749,29 @@
                             disabled={!item.disponivel}
                             title={item.disponivel ? undefined : rotuloSituacao(item.situacao)}
                             onclick={() => abrir(item)}>
-                            Responder<span class="sr-only"> {item.name}</span>
+                            Responder<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                     {:else if item.arquivamento && cx === 'entrada'}
-                        <span class="sys-badge sys-badge-warning"
-                            title="Enquete analisada: esta entrada é para o arquivamento.">Para arquivo</span>
+                        <span class="sys-badge sys-badge-warning gs-selo"
+                            title="Enquete analisada: esta entrada é para o arquivamento.">{@render iconeSelo('arquivo')}Para arquivo</span>
                         <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
                             onclick={(evento) => abrirArquivo(evento, item)}>
-                            Arquivar<span class="sr-only"> {item.name}</span>
+                            Arquivar<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                     {:else if cx === 'entrada'}
                         {#if item.paraAnalisar || item.analise}
-                            <span class="sys-badge sys-badge-info"
-                                title="Enquete respondida: esta entrada é para a sua análise.">Aguardando análise</span>
+                            <span class="sys-badge sys-badge-info gs-selo"
+                                title="Enquete respondida: esta entrada é para a sua análise.">{@render iconeSelo('relogio')}Aguardando análise</span>
                             <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
                                 onclick={(evento) => abrirAnalise(evento, item)}>
-                                Analisar<span class="sr-only"> {item.name}</span>
+                                Analisar<span class="sr-only"> {tituloRegistro(item)}</span>
                             </button>
                         {:else}
                             {#if item.situacao !== 'aberta'}
                                 <span class={item.situacao === 'aguardando'
-                                    ? 'sys-badge sys-badge-warning'
-                                    : 'sys-badge sys-badge-ghost'}>
+                                    ? 'sys-badge sys-badge-warning gs-selo'
+                                    : 'sys-badge sys-badge-ghost gs-selo'}>
+                                    {@render iconeSelo(item.situacao === 'aguardando' ? 'relogio' : 'bloqueado')}
                                     {rotuloSituacao(item.situacao)}
                                 </span>
                             {/if}
@@ -725,7 +779,7 @@
                                 disabled
                                 title={rotuloSituacao(item.situacao)}
                                 onclick={() => abrir(item)}>
-                                Responder<span class="sr-only"> {item.name}</span>
+                                Responder<span class="sr-only"> {tituloRegistro(item)}</span>
                             </button>
                         {/if}
                     {:else}
@@ -739,33 +793,37 @@
                         ].filter(Boolean).join(', ')}
                         <span class="gs-etapas" aria-label={`Situação: ${rotulo}`}>
                             {#if item.respondida}
-                                <span class="sys-badge sys-badge-success">Respondida</span>
+                                <span class="sys-badge sys-badge-success gs-selo">{@render iconeSelo('check')}Respondida</span>
                             {/if}
                             {#if item.concluida}
-                                <span class="sys-badge sys-badge-success">Tarefa concluída</span>
+                                <span class="sys-badge sys-badge-success gs-selo">{@render iconeSelo('check')}Tarefa concluída</span>
                             {/if}
                         {#if analisada && item.detalheAnalise}
                             <!-- Selo clicável: abre o mesmo drawer do atalho "Análise de ..." da modalidade. -->
-                            <button type="button" class="sys-badge sys-badge-success gs-selo-acao"
+                            <button type="button" class="sys-badge sys-badge-success gs-selo gs-selo-acao"
                                 onclick={(evento) => abrirAnalise(evento, item)}
-                                aria-label={`Analisada: abrir a análise de ${item.name}`}>Analisada</button>
+                                aria-label={`Analisada: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('check')}Analisada</button>
                             {:else}
-                                <span class={analisada ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>{analisada ? 'Analisada' : 'Em análise'}</span>
+                                <span class={analisada ? 'sys-badge sys-badge-success gs-selo' : 'sys-badge sys-badge-warning gs-selo'}>
+                                {@render iconeSelo(analisada ? 'check' : 'relogio')}{analisada ? 'Analisada' : 'Em análise'}
+                            </span>
                             {/if}
                             {#if arquivada && item.detalheArquivo}
                                 <!-- Selo clicável: abre o mesmo drawer do atalho "Arquivo de ..." da modalidade. -->
-                                <button type="button" class="sys-badge sys-badge-success gs-selo-acao"
+                                <button type="button" class="sys-badge sys-badge-success gs-selo gs-selo-acao"
                                     onclick={(evento) => abrirArquivo(evento, item)}
-                                    aria-label={`Arquivada: abrir o arquivo de ${item.name}`}>Arquivada</button>
+                                    aria-label={`Arquivada: abrir o arquivo de ${tituloRegistro(item)}`}>{@render iconeSelo('arquivo')}Arquivada</button>
                             {:else}
-                                <span class={arquivada ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-ghost'}>{arquivada ? 'Arquivada' : 'Para arquivo'}</span>
+                                <span class={arquivada ? 'sys-badge sys-badge-success gs-selo' : 'sys-badge sys-badge-ghost gs-selo'}>
+                                {@render iconeSelo('arquivo')}{arquivada ? 'Arquivada' : 'Para arquivo'}
+                            </span>
                             {/if}
                         </span>
                     {/if}
                     {#if podeDetalhar}
                         <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm"
                             onclick={(evento) => verDetalhes(item, evento)}>
-                            Detalhes<span class="sr-only"> {item.name}</span>
+                            Detalhes<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                     {/if}
                 </li>
@@ -806,6 +864,12 @@
                 {#if historico.enquete.description}
                     <p>{historico.enquete.description}</p>
                 {/if}
+            {:else if historico.enquete.modalidade === 'lista_presenca'}
+                <!-- A lista não tem período de resposta: o código fica fora da Caixa e
+                     a descrição já é o título do drawer. -->
+                {#if historico.enquete.description}
+                    <p class="sys-muted">Lista de presença</p>
+                {/if}
             {:else}
                 <p class="sys-muted">{data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)} · {historico.enquete.respondida ? 'Respondida' : 'Não respondida'}{historico.enquete.anonima ? ' · Anônima' : ''}</p>
             {/if}
@@ -839,13 +903,15 @@
             <div class="gs-modal-cabecalho">
                 <div>
                     <h2 id="gs-caixa-titulo" class="sys-card-title">{tituloRegistro(enquete)}</h2>
-                    <p class="sys-muted gs-modal-subtitulo">
-                        {#if enquete.modalidade === 'lista_presenca'}
-                            Lista de presença
-                        {:else}
-                            {data(enquete.datainicio)} a {data(enquete.datafim)}
-                        {/if}
-                    </p>
+                    {#if enquete.modalidade !== 'lista_presenca' || enquete.description}
+                        <p class="sys-muted gs-modal-subtitulo">
+                            {#if enquete.modalidade === 'lista_presenca'}
+                                Lista de presença
+                            {:else}
+                                {data(enquete.datainicio)} a {data(enquete.datafim)}
+                            {/if}
+                        </p>
+                    {/if}
                 </div>
                 <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
             </div>
@@ -997,8 +1063,8 @@
     aberto={confirmacaoAberta}
     titulo={listaPresenca ? 'Salvar motivos dos ausentes' : 'Enviar resposta'}
     mensagem={listaPresenca
-        ? `Confirmar os motivos dos ausentes da lista "${enquete?.name ?? ''}"? A tarefa será concluída e a lista seguirá para a próxima etapa. A ação será registrada no histórico de auditoria.`
-        : `Confirmar o envio das respostas de "${enquete?.name ?? ''}"? Depois de enviadas, elas não podem ser alteradas. A ação será registrada no histórico de auditoria.`}
+        ? `Confirmar os motivos dos ausentes de "${enquete ? tituloRegistro(enquete) : ''}"? A tarefa será concluída e a lista seguirá para a próxima etapa. A ação será registrada no histórico de auditoria.`
+        : `Confirmar o envio das respostas de "${enquete ? tituloRegistro(enquete) : ''}"? Depois de enviadas, elas não podem ser alteradas. A ação será registrada no histórico de auditoria.`}
     textoConfirmar={listaPresenca ? 'Salvar' : 'Enviar'}
     aoConfirmar={() => {
         confirmacaoAberta = false;
@@ -1070,6 +1136,24 @@
         display: inline-flex;
         flex-wrap: wrap;
         gap: 0.3rem;
+    }
+    /* Selo: badge do daisyUI com o ícone Lucide à esquerda do texto. */
+    .sys-badge.gs-selo {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        height: auto;
+        padding: 0.12rem 0.45rem;
+    }
+    .gs-selo svg {
+        width: 0.9rem;
+        height: 0.9rem;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
     }
     /* Selo que abre o detalhe: continua badge, mas com affordance de botão. */
     .gs-selo-acao {

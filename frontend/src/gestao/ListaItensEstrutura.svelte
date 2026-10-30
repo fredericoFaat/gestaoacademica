@@ -96,18 +96,22 @@
             <table class="sys-table" aria-label={`Cadastrados: ${rotulo}`}>
                 <thead>
                     <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Código</th>
-                        <th scope="col">Sigla</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
+                        {#if entidade === 'setor'}
+                            <th scope="col">Sigla</th>
+                        {/if}
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#each itens as item (item.id)}
                         <tr>
-                            <td>{item.name}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{item.id}</code></td>
                             <td>{item.code}</td>
-                            <td>{item.sigla || SEM_DATA}</td>
+                            {#if entidade === 'setor'}
+                                <td>{item.sigla || SEM_DATA}</td>
+                            {/if}
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={() => aoEditar(item)}>

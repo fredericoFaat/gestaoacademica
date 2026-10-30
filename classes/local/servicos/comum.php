@@ -90,6 +90,51 @@ class comum {
     }
 
     /**
+     * Converte uma data `dd/mm/aaaa` ou `aaaa-mm-dd` em timestamp.
+     *
+     * Era o mesmo bloco copiado na enquete e no currículo. A data inválida é
+     * recusada com `erro_data_invalida`; quem tem mensagem própria para a data
+     * vazia (o currículo exige a data de início) testa o vazio antes de chamar.
+     *
+     * @param string $data
+     * @param bool $fimdodia encerramento até 23:59:59, como na janela da enquete
+     * @return int
+     */
+    public static function data_timestamp(string $data, bool $fimdodia = false): int {
+        $timestamp = self::data_timestamp_ou_nulo($data, $fimdodia);
+        if ($timestamp === null) {
+            throw new \moodle_exception('erro_data_invalida', 'local_gestaoacademica');
+        }
+        return $timestamp;
+    }
+
+    /**
+     * Converte uma data `dd/mm/aaaa` ou `aaaa-mm-dd` em timestamp, ou `null`.
+     *
+     * É a conversão de `data_timestamp()` para quem trata a data inválida em vez
+     * de recusar a gravação: o calendário da programação ignora o dia inválido e
+     * o slot de data da publicação aceita as duas formas (§16).
+     *
+     * @param string $data
+     * @param bool $fimdodia encerramento até 23:59:59, como na janela da enquete
+     * @return int|null
+     */
+    public static function data_timestamp_ou_nulo(string $data, bool $fimdodia = false): ?int {
+        $texto = trim($data);
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $m)
+                && !preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $m)) {
+            return null;
+        }
+        [$ano, $mes, $dia] = strlen($m[1]) === 4
+            ? [(int) $m[1], (int) $m[2], (int) $m[3]]
+            : [(int) $m[3], (int) $m[2], (int) $m[1]];
+        if (!checkdate($mes, $dia, $ano)) {
+            return null;
+        }
+        return $fimdodia ? make_timestamp($ano, $mes, $dia, 23, 59, 59) : make_timestamp($ano, $mes, $dia);
+    }
+
+    /**
      * Remove um id das listas JSON de uma coluna, preservando os demais.
      *
      * Era o mesmo laço copiado em cada serviço que faz cascata: decodifica a
@@ -104,15 +149,35 @@ class comum {
      * @return int total de registros alterados
      */
     public static function remover_id_json(string $tabela, string $campo, int $id, int $userid = 0): int {
+        return $id > 0 ? self::remover_ids_json($tabela, $campo, [$id], $userid) : 0;
+    }
+
+    /**
+     * Remove vários ids das listas JSON de uma coluna, em uma consulta.
+     *
+     * É a mesma rotina de `remover_id_json()`, usada quando a exclusão alcança
+     * mais de um id de uma vez (as unidades que saíram do currículo, por
+     * exemplo) e com o filtro opcional das linhas alcançadas.
+     *
+     * @param string $tabela tabela dona da coluna
+     * @param string $campo coluna com a lista JSON de ids
+     * @param int[] $ids ids a remover
+     * @param int $userid quem executa a cascata; > 0 grava timemodified/usermodified
+     * @param array|null $condicoes filtro das linhas alcançadas (null = todas)
+     * @return int total de registros alterados
+     */
+    public static function remover_ids_json(string $tabela, string $campo, array $ids, int $userid = 0,
+            ?array $condicoes = null): int {
         global $DB;
-        if ($id <= 0) {
+        $ids = self::ids_array($ids);
+        if (!$ids) {
             return 0;
         }
         $alterados = 0;
-        foreach ($DB->get_records($tabela, null, 'id', 'id, ' . $campo) as $registro) {
-            $ids = self::ids_array($registro->{$campo});
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $id));
-            if (count($novos) === count($ids)) {
+        foreach ($DB->get_records($tabela, $condicoes, 'id', 'id, ' . $campo) as $registro) {
+            $atuais = self::ids_array($registro->{$campo});
+            $novos = array_values(array_filter($atuais, static fn(int $valor): bool => !in_array($valor, $ids, true)));
+            if (count($novos) === count($atuais)) {
                 continue;
             }
             if ($userid > 0) {
@@ -205,31 +270,51 @@ class comum {
         global $DB;
 
         $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
+        // `nome_do_codigo`: cadastro sem campo Nome na tela — o código é o rótulo
+        // (a lista de presença, o modelo de enquete de informe e a programação).
+        // Na edição o nome gravado é preservado.
+        $nomeDoCodigo = !empty($opcoes['nome_do_codigo']);
+        if ($nome === '' && !$nomeDoCodigo) {
             throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
         }
         $id = (int) ($dados['id'] ?? 0);
         if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
+        if ($nome === '' && $nomeDoCodigo && $id > 0) {
+            $nome = (string) $DB->get_field($tabela, 'name', ['id' => $id]);
+        }
 
-        if ($id > 0 && empty($opcoes['codigo_do_cliente_na_edicao'])) {
+        // O campo Título é editável em todos os cadastros (§6): o código digitado
+        // vale na criação e na edição. Sem ele, vale a regra antiga — gera no
+        // cadastro novo e preserva o gravado na edição.
+        $codigoDoCliente = trim((string) ($dados['code'] ?? ''));
+        if ($codigoDoCliente !== '') {
+            $codigo = $codigoDoCliente;
+        } else if ($id > 0 && empty($opcoes['codigo_do_cliente_na_edicao'])) {
             $codigo = (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST);
         } else if ($id <= 0 && $prefixo !== '') {
             $codigo = self::proximo_codigo($tabela, $prefixo);
         } else {
-            $codigo = trim((string) ($dados['code'] ?? ''));
+            $codigo = '';
         }
         if ($codigo === '') {
             throw new \moodle_exception('erro_codigo_obrigatorio', 'local_gestaoacademica');
         }
+        // A coluna guarda 80 caracteres: truncar ANTES de testar a unicidade evita
+        // a colisão silenciosa entre títulos que só diferem depois do 80º caractere
+        // (a checagem passaria e a gravação alteraria o valor).
+        $codigo = \core_text::substr($codigo, 0, 80);
         if (!isset($opcoes['validar_codigo']) || $opcoes['validar_codigo']) {
             self::garantir_codigo_unico($tabela, $codigo, $id);
+        }
+        if ($nome === '' && $nomeDoCodigo) {
+            $nome = $codigo;
         }
 
         return [(object) [
             'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
+            'code' => $codigo,
             'description' => (string) ($dados['description'] ?? ''),
             'timemodified' => time(),
             'usermodified' => $userid,

@@ -2,7 +2,7 @@
  * Tipos do Explorador de formação (atalho do cartão de Relatório).
  *
  * O backend devolve o nó e as arestas do grafo; a posição de cada nó é do
- * frontend, como no Design de unidade curricular (§12). Nada aqui é gravado: o
+ * frontend, como no Design de unidade didática (§12). Nada aqui é gravado: o
  * explorador só lê o currículo.
  */
 import type { Node } from '@xyflow/svelte';
@@ -26,7 +26,7 @@ export interface NoGrafo {
     /** `tipo:id` — único no grafo, mesmo com o registro em dois caminhos. */
     chave: string;
     tipo: TipoNoExplorador;
-    /** Nome do tipo ("Unidade curricular", "Competência"...). */
+    /** Nome do tipo ("Unidade didática", "Competência"...). */
     rotulo: string;
     id: number;
     nome: string;

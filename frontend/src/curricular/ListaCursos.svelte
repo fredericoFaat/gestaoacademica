@@ -116,15 +116,16 @@
                 <table class="sys-table" aria-label="Cadastrados: Tipo de curso acadêmico">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <!-- O tipo não tem Nome: o código é o rótulo. -->
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each tipos as tipo (tipo.id)}
                             <tr>
-                                <td>{tipo.name}</td>
+                                <td>{tipo.id}</td>
                                 <td>{tipo.code}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -156,8 +157,9 @@
                 <table class="sys-table" aria-label="Cadastrados: Curso acadêmico">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <th scope="col">Título</th>
                             <th scope="col">Tipo</th>
                             <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -166,6 +168,7 @@
                     <tbody>
                         {#each cursos as curso (curso.id)}
                             <tr>
+                                <td>{curso.id}</td>
                                 <td>{curso.name}</td>
                                 <td>{curso.code}</td>
                                 <td>{curso.tiponome || SEM_DATA}</td>
@@ -200,6 +203,7 @@
                 <table class="sys-table" aria-label="Cadastrados: Vínculo do curso acadêmico">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Curso acadêmico</th>
                             <th scope="col">Projeto pedagógico</th>
                             <th scope="col">Currículo</th>
@@ -212,6 +216,7 @@
                     <tbody>
                         {#each vinculos as vinculo (vinculo.id)}
                             <tr>
+                                <td>{vinculo.id}</td>
                                 <td>{vinculo.cursonome || SEM_DATA}</td>
                                 <td>{vinculo.projetonome || SEM_DATA}</td>
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>

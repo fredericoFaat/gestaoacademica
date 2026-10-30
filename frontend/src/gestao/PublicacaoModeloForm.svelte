@@ -3,14 +3,16 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { DetalhePublicacao, SlotPublicacao, TipoCampoPublicacao, TipoPublicacao } from './types';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import FluxoTipo from './FluxoTipo.svelte';
     import ListaModelosPublicacao from './ListaModelosPublicacao.svelte';
     import type { DadosDetalhe } from './types';
 
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
         { valor: 'usuarios', rotulo: 'Lista de usuários' },
         { valor: 'ocupacoes', rotulo: 'Lista de ocupações' },
-        { valor: 'unidades', rotulo: 'Lista de unidades curriculares' },
+        { valor: 'unidades', rotulo: 'Lista de unidades didáticas' },
         { valor: 'acoes', rotulo: 'Lista de ações' },
         { valor: 'data', rotulo: 'Data' },
     ];
@@ -47,7 +49,8 @@
         aoSalvo(mensagem);
     }
 
-    let nome = $state('');
+    // A etapa não pede nome nem descrição: o código é o rótulo e a descrição já
+    // gravada é preservada na edição (vai no envio sem aparecer na tela).
     let codigo = $state('');
     let descricao = $state('');
     let tipoid = $state(0);
@@ -63,7 +66,7 @@
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
 
-    /** Carrega os tipos de fluxo e, na criação, o próximo código MPBL. */
+    /** Carrega os modelos de fluxo e, na criação, o próximo código do modelo. */
     onMount(async () => {
         const [t, c] = await Promise.all([
             operationApi<{ tipos: TipoPublicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_listar'),
@@ -78,7 +81,6 @@
             tipos = t.tipos;
         }
         if (registro) {
-            nome = registro.name;
             codigo = registro.code ?? '';
             descricao = registro.description ?? '';
             tipoid = Number(registro.tipoid ?? 0);
@@ -119,16 +121,12 @@
         return restante.includes('{{') || restante.includes('}}');
     }
 
-    /** Valida nome, tipo, template e slots antes de abrir a confirmação. */
+    /** Valida tipo, template e slots antes de abrir a confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!nome.trim()) {
-            erro = 'Preencha o nome do modelo.';
-            return;
-        }
         if (!tipoid) {
-            erro = 'Selecione o tipo de fluxo: é a fila de tarefas que recebe as publicações do modelo.';
+            erro = 'Selecione o modelo de fluxo: é a fila de tarefas que recebe as publicações do modelo.';
             return;
         }
         if (!template.trim()) {
@@ -154,7 +152,6 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'modelo',
             id: registro?.id,
-            name: nome.trim(),
             description: descricao,
             tipoid,
             template: template.trim(),
@@ -167,10 +164,9 @@
         }
         sucessoLista('Modelo de publicação salvo.');
         // Na criação o componente continua montado: limpa o formulário e busca o
-        // próximo MPBL para não tentar gravar o mesmo código de novo.
+        // próximo código para não tentar gravar o mesmo título de novo.
         if (!registro) {
             const minha = ++geracao;
-            nome = '';
             descricao = '';
             template = '';
             slots = [];
@@ -194,37 +190,32 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-pm-nome">Nome</label>
-            <input id="gs-pm-nome" class="sys-input" type="text" required maxlength="255"
-                bind:value={nome} />
-
-            <label class="sys-label" for="gs-pm-codigo">Código</label>
-            <input id="gs-pm-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                bind:value={codigo} />
-            <p class="sys-muted">Gerado automaticamente como MPBL + 4 números.</p>
-
-            <label class="sys-label" for="gs-pm-tipo">Tipo de fluxo</label>
+            <label class="sys-label" for="gs-pm-tipo">Modelo de fluxo</label>
             <select id="gs-pm-tipo" class="sys-select" required bind:value={tipoid}>
-                <option value={0}>Selecione o tipo de fluxo…</option>
+                <option value={0}>Selecione o modelo de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
                 {/each}
             </select>
             <p class="sys-muted">
-                O tipo de fluxo define a fila de tarefas da publicação e é cadastrado em
-                <strong>Novo tipo de fluxo, check-list e legenda</strong>.
+                O modelo de fluxo define a fila de tarefas da publicação e é cadastrado em
+                <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>.
             </p>
             {#if tipos.length === 0}
                 <p class="sys-muted">
-                    Nenhum tipo de fluxo cadastrado. Cadastre-o em
-                    <strong>Novo tipo de fluxo, check-list e legenda</strong>: é ele que define as
+                    Nenhum modelo de fluxo cadastrado. Cadastre-o em
+                    <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>: é ele que define as
                     tarefas do fluxo.
                 </p>
             {/if}
 
-            <label class="sys-label" for="gs-pm-descricao">Descrição</label>
-            <textarea id="gs-pm-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
 
+
+            {#if tipoSelecionado}
+                <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
+                    rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`}
+                    nota="A publicação entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas. Depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
+            {/if}
             <label class="sys-label" for="gs-pm-template">Template</label>
             <textarea id="gs-pm-template" class="sys-textarea gs-template" rows="4"
                 placeholder={'{{usuarios}} foi designado para {{ocupacoes}}'}
@@ -259,27 +250,8 @@
                     </ol>
                     <p class="sys-muted">
                         Cada token vira um campo no preenchimento. Listas de usuários, de ocupações,
-                        de ações e de unidades curriculares precisam ter o mesmo número de itens
+                        de ações e de unidades didáticas precisam ter o mesmo número de itens
                         para o pareamento; a data se repete em todas as frases.
-                    </p>
-                </fieldset>
-            {/if}
-
-            {#if tipoSelecionado}
-                <fieldset class="gs-fluxo">
-                    <legend>Fluxo do tipo “{tipoSelecionado.name}”</legend>
-                    <ol class="gs-fluxo-lista">
-                        {#each tipoSelecionado.tarefas ?? [] as tarefa, indice (indice)}
-                            <li>
-                                {indice + 1}. {tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                — {tarefa.usuario ?? 'responsável não informado'}
-                            </li>
-                        {/each}
-                    </ol>
-                    <p class="sys-muted">
-                        A publicação entra na caixa de entrada do responsável pela primeira análise e
-                        segue a ordem das tarefas. Depois do arquivamento, o post aparece no boletim de
-                        Caixas para todos os usuários.
                     </p>
                 </fieldset>
             {/if}
@@ -299,11 +271,16 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modelo de publicação"
-    mensagem={`Salvar o modelo "${nome.trim()}" com ${slots.length} slot(s)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar o modelo ${codigo} com ${slots.length} slot(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-pm-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Gerado automaticamente como Nova_publicação_ + 4 números." />
+    {/snippet}
+</DialogoConfirmacao>
 
 <!-- Modelos cadastrados: a tabela da antiga seção Cadastrados, no fim da etapa,
      com Exportar CSV, Detalhes, Editar e Excluir. -->

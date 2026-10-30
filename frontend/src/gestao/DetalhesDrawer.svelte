@@ -51,13 +51,13 @@
         entidade?: EntidadeEstrutura;
         /** Tipo, modelo ou enquete: usa a ação enquete_detalhar e campos próprios. */
         enquete?: EntidadeEnquete;
-        /** Tipo de fluxo: mesma tabela do tipo de enquete, com fila e descrição próprias. */
+        /** Modelo de fluxo: mesma tabela do tipo de enquete, com fila e descrição próprias. */
         informe?: EntidadeInforme;
         /** Quadro ou especialidade do fluxo de especialidades. */
         especialidade?: EntidadeEspecialidade;
         /** Tipo, competência ou perfil do fluxo de competências e perfis. */
         competencia?: EntidadeCompetencia;
-        /** Tipo de agenda, agenda, modelo de horário ou programação. */
+        /** Agenda, modelo de horário ou programação. */
         programacao?: EntidadeProgramacao;
         /** Tipo, modelo ou publicação do fluxo de publicações. */
         publicacao?: EntidadePublicacao;
@@ -77,7 +77,7 @@
     // Separa os três formatos para o template não misturar campos de cada entidade.
     let estrutura = $derived(entidade ? (detalhe as DetalheEstrutura | null) : null);
     let itemEnquete = $derived(enquete || informe ? (detalhe as DetalheEnquete | null) : null);
-    // Tipo de fluxo (TIFM): mora na mesma tabela do tipo de enquete, mas o
+    // Modelo de fluxo: mora na mesma tabela do tipo de enquete, mas o
     // detalhe dele é a fila de tarefas, não as perguntas do modelo.
     let itemTipoFluxo = $derived(informe === 'tipo' ? (detalhe as TipoFluxo | null) : null);
     let itemEspecialidade = $derived(especialidade ? (detalhe as DetalheEspecialidade | null) : null);
@@ -108,7 +108,7 @@
         historico = [];
         erro = '';
         void (async () => {
-            // O tipo de fluxo mora na mesma tabela do tipo de enquete: o detalhe vem de enquete_detalhar.
+            // O modelo de fluxo mora na mesma tabela do tipo de enquete: o detalhe vem de enquete_detalhar.
             const acao = lp ? 'lista_presenca_detalhar'
                 : pub ? 'publicacao_detalhar'
                 : prog ? 'programacao_detalhar'
@@ -118,7 +118,7 @@
             // Enquete, tipo e modelo moram em tabelas diferentes: enviar sempre 'tipo'
             // buscava o registro na tabela do tipo e o detalhe abria outro cadastro ou
             // respondia "Tipo ou modelo inexistente" para enquetes e modelos.
-            // O informe encaminhado (IFME) usa a mesma `_enquete` da enquete.
+            // O informe encaminhado (Informe_) usa a mesma `_enquete` da enquete.
             const entidadeEnqueteDetalhe = enq ?? (inf === 'informe' ? 'enquete' : 'tipo');
             const payload = lp ? { entidade: lp, id }
                 : pub ? { entidade: pub, id }
@@ -159,7 +159,7 @@
     /**
      * Entidade única da trilha de auditoria (§10) para o registro aberto.
      *
-     * A API grava o nome da tabela lógica (enquete_tipo, agenda_tipo,
+     * A API grava o nome da tabela lógica (enquete_tipo, horario_modelo,
      * publicacao_modelo...) porque 'tipo', 'modelo' e 'vinculo' existem em mais
      * de um cadastro e o histórico filtra por entidade e id. O mapa espelha
      * `auditoria::entidade()` (classes/local/auditoria.php): se um lado mudar,
@@ -178,28 +178,32 @@
     }): string {
         const { listapresenca: lp, publicacao: pub, programacao: prog, competencia: comp,
             especialidade: esp, informe: inf, enquete: enq, entidade: ent, tipo: t } = atual;
+        // O tipo da lista é um modelo de fluxo: a trilha dele é `fluxo_tipo`,
+        // como a do tipo da enquete e a dos informes (§10).
         if (lp) {
             return lp === 'lista' ? 'lista_presenca'
-                : lp === 'motivo' ? 'lista_presenca_motivo' : 'lista_presenca_tipo';
+                : lp === 'motivo' ? 'lista_presenca_motivo' : 'fluxo_tipo';
         }
         if (pub) {
-            // O tipo de publicação saiu do fluxo: o modelo escolhe um tipo de fluxo,
+            // O tipo de publicação saiu do fluxo: o modelo escolhe um modelo de fluxo,
             // cuja trilha é 'fluxo_tipo' (§10).
             return pub === 'publicacao' ? 'publicacao' : 'publicacao_modelo';
         }
         if (prog) {
-            return prog === 'modelo' ? 'horario_modelo' : prog === 'tipo' ? 'agenda_tipo' : prog;
+            return prog === 'modelo' ? 'horario_modelo' : prog;
         }
-        if (comp) {
-            return comp === 'tipo' ? 'competencia_tipo' : comp;
-        }
+        if (comp) return comp;
         if (esp) return esp;
-        // O tipo de fluxo (TIFM) é da mesma tabela do tipo de enquete; o
-        // informe encaminhado (IFME) grava a entidade 'informe'.
+        // O modelo de fluxo é da mesma tabela do tipo de enquete; o
+        // informe encaminhado (Informe_) grava a entidade 'informe'.
         if (inf) {
             return inf === 'informe' ? 'informe' : (inf === 'modelo' ? 'informe_modelo' : 'fluxo_tipo');
         }
-        if (enq) return enq === 'enquete' ? 'enquete' : `enquete_${enq}`;
+        // O tipo da enquete é o modelo de fluxo (mesma tabela dos informes):
+        // `enquete_tipo` ficou só nas linhas antigas da trilha.
+        if (enq) {
+            return enq === 'enquete' ? 'enquete' : (enq === 'modelo' ? 'enquete_modelo' : 'fluxo_tipo');
+        }
         if (ent) return ent;
         return t ?? '';
     }
@@ -232,10 +236,13 @@
             <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
         {:else if estrutura}
             <dl>
-                <dt>Código</dt>
+                <dt>Título</dt>
                 <dd>{estrutura.code || SEM_DATA}</dd>
-                <dt>Sigla</dt>
-                <dd>{estrutura.sigla || SEM_DATA}</dd>
+                {#if estrutura.entidade === 'setor' || estrutura.entidade === 'perfil_ocupacional'
+                    || estrutura.entidade === 'contexto'}
+                    <dt>Sigla</dt>
+                    <dd>{estrutura.sigla || SEM_DATA}</dd>
+                {/if}
                 {#if estrutura.entidade === 'perfil_ocupacional'}
                     <dt>Ocupação</dt>
                     <dd>{estrutura.ocupacaonome || SEM_DATA}</dd>
@@ -263,7 +270,7 @@
             </dl>
         {:else if itemEnquete}
             <dl>
-                <dt>Código</dt>
+                <dt>Título</dt>
                 <dd>{itemEnquete.code || SEM_DATA}</dd>
                 {#if !itemTipoFluxo}
                     <dt>Descrição</dt>
@@ -298,7 +305,7 @@
                     <p class="gs-detalhe-vazio">Nenhuma tarefa definida.</p>
                 {:else}
                     <ol class="gs-detalhe-membros"
-                        aria-label="Tarefas do tipo de fluxo">
+                        aria-label="Tarefas do modelo de fluxo">
                         {#each itemTipoFluxo.tarefas ?? [] as tarefa (tarefa.id ?? tarefa.ordem)}
                             <li>
                                 {tarefa.ordem ? `${tarefa.ordem}. ` : ''}{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
@@ -378,21 +385,18 @@
             <dl>
                 {#if itemProgramacao.entidade === 'programacao'}
                     <dt>Agenda</dt>
-                    <dd>{itemProgramacao.agendanome || SEM_DATA}
-                        <span class="sys-muted">{itemProgramacao.agendacode}</span></dd>
+                    <dd>{itemProgramacao.agendacode || itemProgramacao.agendanome || SEM_DATA}</dd>
                     <dt>Modelo de horários</dt>
-                    <dd>{itemProgramacao.modelonome || SEM_DATA}
-                        <span class="sys-muted">{itemProgramacao.modelocode}</span></dd>
+                    <dd>{itemProgramacao.modelocode || itemProgramacao.modelonome || SEM_DATA}</dd>
                     <dt>Dias programados</dt>
                     <dd>{(itemProgramacao.dias ?? []).length}</dd>
                 {:else}
-                    {#if itemProgramacao.entidade === 'agenda'}
-                        <dt>Tipo de agenda</dt>
-                        <dd>{itemProgramacao.tiponome || SEM_DATA}
-                            <span class="sys-muted">{itemProgramacao.tipocode}</span></dd>
-                    {/if}
-                    <dt>Código</dt>
+                    <dt>Título</dt>
                     <dd>{itemProgramacao.code || SEM_DATA}</dd>
+                    {#if itemProgramacao.entidade === 'agenda'}
+                        <dt>Curso</dt>
+                        <dd>{itemProgramacao.cursonome || SEM_DATA}</dd>
+                    {/if}
                     <dt>Descrição</dt>
                     <dd>{itemProgramacao.description || SEM_DATA}</dd>
                 {/if}
@@ -433,7 +437,7 @@
                                             <span class="gs-detalhe-meta">
                                                 {(evento.unidades ?? []).length > 0
                                                     ? evento.unidades.join(', ')
-                                                    : 'Sem unidade curricular'}
+                                                    : 'Sem unidade didática'}
                                             </span>
                                         </li>
                                     {/each}
@@ -451,11 +455,11 @@
                         <span class="sys-muted">{itemPublicacao.modelocode ?? ''}</span></dd>
                 {/if}
                 {#if itemPublicacao.entidade === 'modelo'}
-                    <dt>Tipo de fluxo</dt>
+                    <dt>Modelo de fluxo</dt>
                     <dd>{itemPublicacao.tiponome || SEM_DATA}</dd>
                 {/if}
                 {#if itemPublicacao.code}
-                    <dt>Código</dt>
+                    <dt>Título</dt>
                     <dd>{itemPublicacao.code}</dd>
                 {/if}
                 <dt>Descrição</dt>
@@ -494,7 +498,7 @@
                                     Tipo: {slot.tipo === 'acoes' ? 'Lista de ações'
                                         : slot.tipo === 'usuarios' ? 'Lista de usuários'
                                         : slot.tipo === 'ocupacoes' ? 'Lista de ocupações'
-                                        : slot.tipo === 'unidades' ? 'Lista de unidades curriculares' : 'Data'}
+                                        : slot.tipo === 'unidades' ? 'Lista de unidades didáticas' : 'Data'}
                                 </p>
                             </li>
                         {/each}
@@ -516,7 +520,7 @@
                                     Tipo: {campo.tipo === 'acoes' ? 'Lista de ações'
                                         : campo.tipo === 'usuarios' ? 'Lista de usuários'
                                         : campo.tipo === 'ocupacoes' ? 'Lista de ocupações'
-                                        : campo.tipo === 'unidades' ? 'Lista de unidades curriculares' : 'Data'}
+                                        : campo.tipo === 'unidades' ? 'Lista de unidades didáticas' : 'Data'}
                                 </p>
                                 <p>{campo.valor || SEM_DATA}</p>
                             </li>
@@ -535,11 +539,11 @@
                 {#if listapresenca === 'motivo'}
                     <dt>Sigla</dt>
                     <dd>{itemListaPresenca.sigla || SEM_DATA}</dd>
-                    <dt>Código</dt>
+                    <dt>Título</dt>
                     <dd>{itemListaPresenca.code}</dd>
                 {:else}
-                    <dt>Código</dt>
-                    <dd>{itemListaPresenca.code}</dd>
+                    <dt>Título</dt>
+                    <dd>{itemListaPresenca.name || itemListaPresenca.code}</dd>
                     <dt>Tipo</dt>
                     <dd>{itemListaPresenca.tiponome || SEM_DATA} ({itemListaPresenca.tempolimite} min)</dd>
                     <dt>Projeto pedagógico</dt>
@@ -592,19 +596,9 @@
             {/if}
         {:else if itemCompetencia}
             <dl>
-                <dt>Código</dt>
+                <dt>Título</dt>
                 <dd>{itemCompetencia.code || SEM_DATA}</dd>
-                {#if itemCompetencia.entidade === 'competencia' || itemCompetencia.entidade === 'perfil'}
-                    <dt>Sigla</dt>
-                    <dd>{itemCompetencia.sigla || SEM_DATA}</dd>
-                {/if}
-                {#if itemCompetencia.entidade === 'competencia'}
-                    <dt>Tipo de competência</dt>
-                    <dd>{itemCompetencia.tiponome || SEM_DATA}</dd>
-                {/if}
-                {#if itemCompetencia.entidade === 'funcao_cognitiva'}
-                    <dt>Tipo de função</dt>
-                    <dd>{itemCompetencia.tiponome || SEM_DATA}</dd>
+                {#if itemCompetencia.entidade !== 'perfil'}
                     <dt>Sigla</dt>
                     <dd>{itemCompetencia.sigla || SEM_DATA}</dd>
                 {/if}
@@ -622,7 +616,7 @@
             </dl>
         {:else if itemEspecialidade}
             <dl>
-                <dt>Código</dt>
+                <dt>Título</dt>
                 <dd>{itemEspecialidade.code || SEM_DATA}</dd>
                 <dt>Sigla</dt>
                 <dd>{itemEspecialidade.sigla || SEM_DATA}</dd>
@@ -648,10 +642,8 @@
             {/if}
         {:else if grupo}
             <dl>
-                <dt>Código</dt>
+                <dt>Título</dt>
                 <dd>{grupo.code}</dd>
-                <dt>Sigla</dt>
-                <dd>{grupo.sigla || SEM_DATA}</dd>
                 <dt>Descrição</dt>
                 <dd>{grupo.description || SEM_DATA}</dd>
             </dl>

@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Análise do documento de unidade curricular (.odt) para a prévia da tela Arquivo.
+ * Análise do documento de unidade didática (.odt) para a prévia da tela Arquivo.
  *
  * Este endpoint **só lê**: valida o arquivo, guarda o documento na área de
  * rascunho do usuário (para a importação poder reler o mesmo arquivo) e devolve
@@ -128,7 +128,7 @@ try {
     // Erro de leitura/estrutura do documento: a mensagem é a da string do plugin.
     gestaoacademica_arquivo_responder(['ok' => false, 'error' => $e->getMessage()], 400);
 } catch (\Throwable $e) {
-    debugging('Falha ao analisar o documento de unidade curricular: ' . $e->getMessage(), DEBUG_DEVELOPER);
+    debugging('Falha ao analisar o documento de unidade didática: ' . $e->getMessage(), DEBUG_DEVELOPER);
     gestaoacademica_arquivo_responder(['ok' => false,
         'error' => get_string('arquivo_erro_leitura', 'local_gestaoacademica')], 500);
 }

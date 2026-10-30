@@ -69,7 +69,7 @@
             texto: 'Texto',
             usuarios: 'Usuários',
             ocupacoes: 'Ocupações',
-            unidades: 'Unidades curriculares',
+            unidades: 'Unidades didáticas',
             data: 'Data',
         };
         return modelo.slots
@@ -89,9 +89,9 @@
             <table class="sys-table" aria-label="Cadastrados: Modelo de publicação">
                 <thead>
                     <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Código</th>
-                        <th scope="col">Tipo de fluxo</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
+                        <th scope="col">Modelo de fluxo</th>
                         <th scope="col">Template</th>
                         <th scope="col">Slots</th>
                         <th scope="col">Ações</th>
@@ -100,7 +100,7 @@
                 <tbody>
                     {#each modelos as m (m.id)}
                         <tr>
-                            <td>{m.name}</td>
+                            <td>{m.id}</td>
                             <td>{m.code}</td>
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td class="gs-template-celula" title={m.template}>{m.template || SEM_DATA}</td>

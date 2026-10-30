@@ -1,24 +1,23 @@
 <script lang="ts">
     /**
-     * Etapas Tipo de legenda e Legenda do atalho "Novo tipo de fluxo, check-list e
-     * legenda" (§11).
+     * Etapa Legenda do atalho "Novo modelo de fluxo, check-list, legenda e ações" (§11).
      *
-     * O tipo é um cadastro simples (nome, código e descrição) — a sigla saiu da
-     * etapa; a legenda tem os mesmos campos, mais a sigla e o tipo de legenda em
-     * dropdown de seleção única.
+     * A legenda não tem tipo: ela é marcada como **motivo de ausência** da lista
+     * de presença e/ou **fato observado** do diário de instrução, e essas duas
+     * marcações substituem o antigo dropdown. O código Legenda_ é o rótulo e a sigla
+     * é o rótulo curto usado no diário.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { EntidadeLegenda, RegistroLegenda } from './types';
+    import type { RegistroLegenda } from './types';
     import BotaoExportar from './BotaoExportar.svelte';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaLegendas from './ListaLegendas.svelte';
-    import SeletorUnico from './SeletorUnico.svelte';
 
     let {
         config,
-        entidade,
         aoSalvo,
         registro = null,
         aoCancelar,
@@ -26,10 +25,8 @@
         aoEditar,
     }: {
         config: ConfigApp;
-        /** Etapa ativa: o tipo de legenda ou a legenda. */
-        entidade: EntidadeLegenda;
         aoSalvo: (mensagem: string) => void;
-        /** Registro em edição carregado pela lista; nulo cria um novo. */
+        /** Legenda em edição carregada pela lista; nulo cria uma nova. */
         registro?: RegistroLegenda | null;
         aoCancelar?: () => void;
         /** Erro e edição da lista embutida da etapa. */
@@ -43,47 +40,32 @@
     /** Sigla opcional da legenda, com o mesmo limite dos demais cadastros (§6). */
     const MAX_SIGLA = 8;
 
-    let nome = $state('');
     let sigla = $state('');
     let codigo = $state('');
-    let descricao = $state('');
-    // Tipo de legenda da legenda (só na etapa Legenda).
-    let tipoid = $state(0);
-    let tipos = $state<RegistroLegenda[]>([]);
+    // Usos da legenda: motivo de ausência na lista e fato observado no diário.
+    let motivoausencia = $state(false);
+    let fatoobservado = $state(false);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
 
-    let ehLegenda = $derived(entidade === 'legenda');
-
-    /** Carrega os tipos de legenda e o próximo código da etapa. */
+    /** Carrega o próximo código Legenda_ na criação; na edição o código vem do registro. */
     onMount(async () => {
-        const [t, c] = await Promise.all([
-            ehLegenda
-                ? operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey, 'legenda_listar',
-                    { entidade: 'tipo' })
-                : Promise.resolve(null),
-            registro
-                ? Promise.resolve(null)
-                : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'legenda_proximo_codigo',
-                    { campo: entidade }),
-        ]);
-        carregando = false;
-        if (t && !t.ok) {
-            erro = t.error;
-        } else if (t) {
-            tipos = t.registros;
-        }
         if (registro) {
-            // Edição: o código vem do registro e o backend preserva o gravado (§6).
-            nome = registro.name;
             sigla = registro.sigla ?? '';
             codigo = registro.code;
-            descricao = registro.description ?? '';
-            tipoid = registro.tipoid ?? 0;
-        } else if (c?.ok) {
-            codigo = c.codigo;
+            motivoausencia = Boolean(registro.motivoausencia);
+            fatoobservado = Boolean(registro.fatoobservado);
+            carregando = false;
+            return;
+        }
+        const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
+            'legenda_proximo_codigo');
+        carregando = false;
+        codigo = c.ok ? c.codigo : '';
+        if (!c.ok) {
+            erro = c.error;
         }
     });
 
@@ -91,53 +73,50 @@
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!nome.trim()) {
-            erro = ehLegenda ? 'Preencha o nome da legenda.' : 'Preencha o nome do tipo de legenda.';
+        if (!codigo.trim()) {
+            erro = 'O título da legenda ainda não foi gerado. Atualize a página e tente de novo.';
             return;
         }
-        if (ehLegenda && sigla.trim().length > MAX_SIGLA) {
+        if (sigla.trim().length > MAX_SIGLA) {
             erro = `A sigla deve ter no máximo ${MAX_SIGLA} caracteres.`;
             return;
         }
-        if (ehLegenda && !tipoid) {
-            erro = 'Escolha o tipo de legenda.';
+        if (!motivoausencia && !fatoobservado) {
+            erro = 'Marque ao menos um uso da legenda: motivo de ausência ou fato observado.';
             return;
         }
         confirmar = true;
     }
 
-    /** Grava o registro; a API valida o tipo de legenda e o código automático. */
+    /** Grava a legenda; a API revalida código, sigla e usos. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'legenda_salvar', {
-            entidade,
             id: registro?.id ?? 0,
-            name: nome.trim(),
-            // O tipo de legenda não tem sigla: o campo só existe na legenda.
-            sigla: ehLegenda ? sigla.trim() : '',
             code: codigo.trim(),
-            description: descricao,
-            tipoid,
+            sigla: sigla.trim(),
+            motivoausencia,
+            fatoobservado,
         });
         salvando = false;
         if (!r.ok) {
             erro = r.error;
             return;
         }
-        aoSalvo(ehLegenda ? 'Legenda salva.' : 'Tipo de legenda salvo.');
+        aoSalvo('Legenda salva.');
         versaoListas++;
         if (registro) {
             return;
         }
         // Na criação o componente continua montado: limpa os campos e busca o
-        // próximo código da etapa para não tentar gravar o mesmo de novo.
-        nome = '';
+        // próximo código para não tentar gravar o mesmo de novo.
         sigla = '';
-        descricao = '';
+        motivoausencia = false;
+        fatoobservado = false;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'legenda_proximo_codigo', { campo: entidade });
+            'legenda_proximo_codigo');
         codigo = c.ok ? c.codigo : '';
     }
 
@@ -149,11 +128,7 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {registro
-            ? (ehLegenda ? 'Editar: Legenda' : 'Editar: Tipo de legenda')
-            : (ehLegenda ? 'Nova: Legenda' : 'Novo: Tipo de legenda')}
-    </h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Legenda' : 'Nova: Legenda'}</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -163,33 +138,22 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for={`gs-lg-nome-${entidade}`}>Nome</label>
-            <input id={`gs-lg-nome-${entidade}`} class="sys-input" type="text" required maxlength="255"
-                bind:value={nome} />
+            <label class="sys-label" for="gs-lg-sigla">Sigla</label>
+            <input id="gs-lg-sigla" class="sys-input" type="text" maxlength={MAX_SIGLA}
+                bind:value={sigla} />
+            <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
 
-            {#if ehLegenda}
-                <label class="sys-label" for={`gs-lg-sigla-${entidade}`}>Sigla</label>
-                <input id={`gs-lg-sigla-${entidade}`} class="sys-input" type="text" maxlength={MAX_SIGLA}
-                    bind:value={sigla} />
-                <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
-            {/if}
-
-            <label class="sys-label" for={`gs-lg-codigo-${entidade}`}>Código</label>
-            <input id={`gs-lg-codigo-${entidade}`} class="sys-input" type="text" required maxlength="32" readonly
-                bind:value={codigo} />
-            <p class="sys-muted">
-                Gerado automaticamente como {ehLegenda ? 'LEGD' : 'TLEQ'} + 4 números — não pode ser editado.
-            </p>
-
-            {#if ehLegenda}
-                <SeletorUnico rotulo="Tipo de legenda" bind:selecionado={tipoid}
-                    opcoes={tipos.map((tipo) => ({ id: tipo.id, nome: `${tipo.name} · ${tipo.code}` }))}
-                    textoVazio="Nenhum tipo de legenda cadastrado. Cadastre um na etapa Tipo de legenda." />
-            {/if}
-
-            <label class="sys-label" for={`gs-lg-descricao-${entidade}`}>Descrição</label>
-            <textarea id={`gs-lg-descricao-${entidade}`} class="sys-textarea" rows="4"
-                bind:value={descricao}></textarea>
+            <fieldset class="gs-usos">
+                <legend>Usos da legenda</legend>
+                <label class="gs-uso">
+                    <input type="checkbox" bind:checked={motivoausencia} />
+                    <span>Motivos de ausência</span>
+                </label>
+                <label class="gs-uso">
+                    <input type="checkbox" bind:checked={fatoobservado} />
+                    <span>Fatos observados</span>
+                </label>
+            </fieldset>
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
@@ -202,18 +166,12 @@
         </form>
 
         <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no
-             fim do próprio formulário, com exportação, edição e exclusão. A legenda
-             é entidade de CSV (§16); o tipo de legenda não tem arquivo. -->
-        <section class="gs-cadastrados-embutidos"
-            aria-label={ehLegenda ? 'Legendas cadastradas' : 'Tipos de legenda cadastrados'}>
+             fim do próprio formulário, com exportação, edição e exclusão. -->
+        <section class="gs-cadastrados-embutidos" aria-label="Legendas cadastradas">
             <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">
-                {ehLegenda ? 'Legendas cadastradas' : 'Tipos de legenda cadastrados'}
-            </h4>
-            {#if ehLegenda}
-                <BotaoExportar {config} entidade="legenda" {aoErro} />
-            {/if}
-            <ListaLegendas {config} {entidade} versao={versaoListas} {aoEditar} {aoErro}
+            <h4 class="gs-passo-subtitulo">Legendas cadastradas</h4>
+            <BotaoExportar {config} entidade="legenda" {aoErro} />
+            <ListaLegendas {config} versao={versaoListas} {aoEditar} {aoErro}
                 aoSucesso={excluiu} />
         </section>
     {/if}
@@ -221,9 +179,34 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo={ehLegenda ? 'Salvar legenda' : 'Salvar tipo de legenda'}
-    mensagem={`Salvar "${nome.trim()}"? A ação será registrada no histórico de auditoria.`}
+    titulo="Salvar legenda"
+    mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-lg-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Gerado automaticamente como Legenda_ + 4 números" />
+    {/snippet}
+</DialogoConfirmacao>
+
+<style>
+    .gs-usos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem 1.5rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        padding: 0.75rem;
+    }
+    .gs-usos legend {
+        font-weight: 650;
+        padding: 0 0.35rem;
+    }
+    .gs-uso {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+</style>

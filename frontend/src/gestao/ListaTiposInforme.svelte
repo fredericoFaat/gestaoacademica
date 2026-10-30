@@ -30,7 +30,7 @@
     let carregando = $state(true);
     let paraExcluir = $state<Tipo | null>(null);
 
-    /** Carrega os tipos de fluxo com a fila de tarefas. */
+    /** Carrega os modelos de fluxo com a fila de tarefas. */
     async function carregar(): Promise<void> {
         carregando = true;
         const r = await operationApi<{ tipos: Tipo[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar');
@@ -57,7 +57,7 @@
             aoErro(r.error);
             return;
         }
-        aoSucesso('Tipo de fluxo excluído.');
+        aoSucesso('Modelo de fluxo excluído.');
     }
 
     /** Texto da fila de tarefas na tabela. */
@@ -74,14 +74,14 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if tipos.length === 0}
-        <p class="sys-vazio">Nenhum tipo de fluxo cadastrado.</p>
+        <p class="sys-vazio">Nenhum modelo de fluxo cadastrado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Tipo de fluxo">
+            <table class="sys-table" aria-label="Cadastrados: Modelo de fluxo">
                 <thead>
                     <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Código</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
                         <th scope="col">Modalidades</th>
                         <th scope="col">Tarefas</th>
                         <th scope="col">Ações</th>
@@ -90,7 +90,7 @@
                 <tbody>
                     {#each tipos as t (t.id)}
                         <tr>
-                            <td>{t.name}</td>
+                            <td>{t.id}</td>
                             <td>{t.code}</td>
                             <td>{rotulosModalidades(t.modalidades) || SEM_DATA}</td>
                             <td>{fila(t)}</td>
@@ -120,7 +120,7 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir tipo de fluxo"
+    titulo="Excluir modelo de fluxo"
     mensagem={`Excluir o tipo "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

@@ -121,9 +121,18 @@
                 projetocode?: string;
                 cursonome: string;
                 observacoes: string;
+                /** Diário de instrução: a mesma modalidade da lista, sem presença. */
+                diario?: boolean;
+                fatos?: { id: number; legendaid: number; name: string; sigla: string; code: string }[];
             } | null;
             eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
-            alunos: { id: number; userid: number; nome: string; email: string; presenca: 'P' | 'A'; motivo: string }[];
+            alunos: {
+                id: number; userid: number; nome: string; email: string; presenca: 'P' | 'A'; motivo: string;
+                /** Diário: observação do docente e fatos observados do estudante. */
+                observacao?: string;
+                fatolegendaids?: number[];
+                fatos?: string[];
+            }[];
         };
         pareceres: Parecer[];
         pareceratual: { parecer: string; timemodified: number } | null;
@@ -728,16 +737,23 @@
                 {/snippet}
 
                 {#if resultado.enquete.modalidade === 'lista_presenca'}
+                    {@const diario = resultado.lista?.lista?.diario === true}
                     <section aria-labelledby="gs-resultado-titulo">
-                        <h4 id="gs-resultado-titulo">Lista de presença</h4>
+                        <!-- O diário de instrução é a mesma modalidade da lista: sem
+                             presença P/A, o conteúdo é a observação e os fatos. -->
+                        <h4 id="gs-resultado-titulo">{diario ? 'Diário de instrução' : 'Lista de presença'}</h4>
                         {#if resultado.lista?.lista}
                             <dl class="gs-relatorio-respostas">
-                                <dt>Projeto pedagógico</dt>
-                                <dd>{resultado.lista.lista.projetonome || SEM_DATA}</dd>
+                                {#if !diario}
+                                    <dt>Projeto pedagógico</dt>
+                                    <dd>{resultado.lista.lista.projetonome || SEM_DATA}</dd>
+                                {/if}
                                 <dt>Curso</dt>
                                 <dd>{resultado.lista.lista.cursonome || SEM_DATA}</dd>
-                                <dt>Tempo limite</dt>
-                                <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
+                                {#if !diario}
+                                    <dt>Tempo limite</dt>
+                                    <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
+                                {/if}
                                 <dt>Observações do docente</dt>
                                 <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
                             </dl>
@@ -752,18 +768,49 @@
                                 {/each}
                             </ul>
                         {/if}
-                        <h5>Presenças</h5>
-                        {#if (resultado.lista?.alunos ?? []).length === 0}
-                            <p class="sys-muted">Nenhum estudante.</p>
+                        {#if diario}
+                            <h5>Fatos observados</h5>
+                            {#if (resultado.lista?.lista?.fatos ?? []).length === 0}
+                                <p class="sys-muted">Nenhum fato observado registrado.</p>
+                            {:else}
+                                <ul class="gs-lista-simples">
+                                    {#each resultado.lista?.lista?.fatos ?? [] as fato (fato.id)}
+                                        <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name} ({fato.code})</li>
+                                    {/each}
+                                </ul>
+                            {/if}
+                            <h5>Estudantes</h5>
+                            {#if (resultado.lista?.alunos ?? []).length === 0}
+                                <p class="sys-muted">Nenhum estudante.</p>
+                            {:else}
+                                <ul class="gs-lista-simples">
+                                    {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
+                                        <li>
+                                            <strong>{aluno.nome}</strong>
+                                            {#if aluno.observacao}
+                                                <span class="sys-muted"> — {aluno.observacao}</span>
+                                            {/if}
+                                            {#if (aluno.fatos ?? []).length > 0}
+                                                <span class="sys-muted"> · Fatos: {aluno.fatos?.join(', ')}</span>
+                                            {/if}
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {/if}
                         {:else}
-                            <ul class="gs-lista-simples">
-                                {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
-                                    <li>
-                                        {aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                        {aluno.motivo ? ` · ${aluno.motivo}` : ''}
-                                    </li>
-                                {/each}
-                            </ul>
+                            <h5>Presenças</h5>
+                            {#if (resultado.lista?.alunos ?? []).length === 0}
+                                <p class="sys-muted">Nenhum estudante.</p>
+                            {:else}
+                                <ul class="gs-lista-simples">
+                                    {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
+                                        <li>
+                                            {aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                            {aluno.motivo ? ` · ${aluno.motivo}` : ''}
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {/if}
                         {/if}
                     </section>
                 {:else if resultado.enquete.modalidade === 'informe'}
@@ -874,7 +921,7 @@
                 <div class="gs-analise-cards">
                     <div class="sys-card">
                         <div class="sys-card-body">
-                            <p class="gs-analise-card-rotulo">Código</p>
+                            <p class="gs-analise-card-rotulo">Título</p>
                             <p class="gs-analise-card-valor">{detalheResultado.enquete.code || SEM_DATA}</p>
                         </div>
                     </div>

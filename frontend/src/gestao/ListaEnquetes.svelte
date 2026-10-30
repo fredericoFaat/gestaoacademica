@@ -69,8 +69,8 @@
             <table class="sys-table" aria-label="Cadastrados: Enquete">
                 <thead>
                     <tr>
+                        <th scope="col">ID</th>
                         <th scope="col">Título</th>
-                        <th scope="col">Código</th>
                         <th scope="col">Abertura</th>
                         <th scope="col">Encerramento</th>
                         <th scope="col">Anônima</th>
@@ -80,7 +80,7 @@
                 <tbody>
                     {#each enquetes as e (e.id)}
                         <tr>
-                            <td>{e.name}</td>
+                            <td>{e.id}</td>
                             <td>{e.code}</td>
                             <td>{data(e.datainicio)}</td>
                             <td>{data(e.datafim)}</td>

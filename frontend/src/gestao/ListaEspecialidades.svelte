@@ -106,8 +106,8 @@
                 <table class="sys-table" aria-label="Cadastrados: Certificação">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -115,7 +115,7 @@
                     <tbody>
                         {#each certificacoes as certificacao (certificacao.id)}
                             <tr>
-                                <td>{certificacao.name}</td>
+                                <td>{certificacao.id}</td>
                                 <td>{certificacao.code}</td>
                                 <td>{certificacao.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
@@ -151,8 +151,8 @@
                 <table class="sys-table" aria-label="Cadastrados: Quadro">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -160,7 +160,7 @@
                     <tbody>
                         {#each quadros as quadro (quadro.id)}
                             <tr>
-                                <td>{quadro.name}</td>
+                                <td>{quadro.id}</td>
                                 <td>{quadro.code}</td>
                                 <td>{quadro.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
@@ -196,8 +196,8 @@
                 <table class="sys-table" aria-label="Cadastrados: Especialidade">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
                             <th scope="col">Quadros</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -206,7 +206,7 @@
                     <tbody>
                         {#each especialidades as especialidade (especialidade.id)}
                             <tr>
-                                <td>{especialidade.name}</td>
+                                <td>{especialidade.id}</td>
                                 <td>{especialidade.code}</td>
                                 <td>{especialidade.sigla || SEM_DATA}</td>
                                 <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : SEM_DATA}</td>

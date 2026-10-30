@@ -23,8 +23,7 @@ namespace local_gestaoacademica\local\servicos;
  * A ocupação é a origem do filtro das publicações por ocupação e a
  * base do perfil ocupacional, que reúne competências e certificações. O contexto de
  * emprego escolhe ocupações e competências opcionais, e mora aqui desde que a função
- * operacional saiu do plugin: o fluxo é o atalho "Novos setores, ocupações, ações,
- * perfil e contextos ocupacionais" da Gestão de serviços.
+ * operacional saiu do plugin: o fluxo é o atalho "Novos setores, ocupações, perfil e contextos ocupacionais" da Gestão de serviços.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -45,11 +44,11 @@ class estrutura {
     public const TABELA_CONTEXTO = 'local_gestaoacademica_contexto_emprego';
 
     /** Prefixo do código automático do setor. */
-    public const PREFIXO_SETOR = 'STOR';
+    public const PREFIXO_SETOR = 'Setor_';
     /** Prefixo do código automático da ocupação. */
-    public const PREFIXO_OCUPACAO = 'OCUP';
+    public const PREFIXO_OCUPACAO = 'Ocupação_';
     /** Prefixo do código automático da ação. */
-    public const PREFIXO_ACAO = 'ACAO';
+    public const PREFIXO_ACAO = 'Ação_';
     /** Prefixo do código automático do perfil ocupacional. */
     public const PREFIXO_PERFIL_OCUPACIONAL = 'POCU';
     /** Prefixo do código automático do contexto ocupacional. */
@@ -104,6 +103,9 @@ class estrutura {
         return comum::salvar_cadastro($tabela, $dados, $userid, '', [
             'sigla' => true,
             'codigo_do_cliente_na_edicao' => $tabela === self::TABELA_ACAO,
+            // Setor, ocupação e ação não pedem nome na tela: o código é o rótulo
+            // (o nome já gravado é preservado na edição).
+            'nome_do_codigo' => true,
         ]);
     }
 
@@ -185,6 +187,9 @@ class estrutura {
         return comum::salvar_cadastro(self::TABELA_PERFIL_OCUPACIONAL, $dados, $userid,
             self::PREFIXO_PERFIL_OCUPACIONAL, [
                 'sigla' => true,
+                // O perfil não pede nome na tela: o código é o rótulo (o nome já
+                // gravado é preservado na edição).
+                'nome_do_codigo' => true,
                 'extras' => [
                     'ocupacaoid' => $ocupacaoid,
                     'competenciaids' => json_encode($competenciaids),
@@ -214,6 +219,9 @@ class estrutura {
         comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_contexto_competencia_invalida');
         return comum::salvar_cadastro(self::TABELA_CONTEXTO, $dados, $userid, self::PREFIXO_CONTEXTO, [
             'sigla' => true,
+            // O contexto não pede nome na tela: o código é o rótulo (o nome já
+            // gravado é preservado na edição).
+            'nome_do_codigo' => true,
             'extras' => [
                 'ocupacaoids' => json_encode($ocupacaoids),
                 'competenciaids' => json_encode($competenciaids),

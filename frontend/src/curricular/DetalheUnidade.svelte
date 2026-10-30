@@ -32,14 +32,14 @@
         <dl>
             <dt>Nome</dt>
             <dd>{registro.name}</dd>
-            <dt>Código</dt>
+            <dt>Título</dt>
             <dd>{registro.code}</dd>
             {#if registro.entidade === 'unidade'}
-                <dt>Tipo de unidade curricular</dt>
+                <dt>Tipo de unidade didática</dt>
                 <dd>{registro.tiponome || SEM_DATA}</dd>
             {/if}
             {#if registro.entidade === 'ementa'}
-                <dt>Unidades curriculares</dt>
+                <dt>Unidades didáticas</dt>
                 <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : SEM_DATA}</dd>
                 <dt>Conteúdos de aprendizagem</dt>
                 <dd>

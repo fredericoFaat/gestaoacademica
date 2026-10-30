@@ -75,8 +75,8 @@
             <table class="sys-table" aria-label="Cadastrados: Modelo de check-list">
                 <thead>
                     <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Código</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
                         <th scope="col">Itens</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
@@ -84,7 +84,7 @@
                 <tbody>
                     {#each modelos as modelo (modelo.id)}
                         <tr>
-                            <td>{modelo.name}</td>
+                            <td>{modelo.id}</td>
                             <td>{modelo.code}</td>
                             <td>{modelo.itens.map((item) => item.texto).join(' · ')}</td>
                             <td class="gs-acoes">

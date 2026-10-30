@@ -118,7 +118,7 @@ class tarefas {
      */
     private static function validar_usuarios(array $userids): void {
         global $DB;
-        $ids = array_values(array_unique(array_map('intval', $userids)));
+        $ids = comum::ids_array($userids);
         if (!$ids) {
             throw new \moodle_exception('erro_tarefa_sem_usuario', 'local_gestaoacademica');
         }
@@ -266,7 +266,7 @@ class tarefas {
      */
     public static function fluxo_por_enquetes(array $enqueteids): array {
         global $DB;
-        $ids = array_values(array_unique(array_filter(array_map('intval', $enqueteids), static fn(int $id): bool => $id > 0)));
+        $ids = comum::ids_array($enqueteids);
         $saida = [];
         foreach ($ids as $id) {
             $saida[$id] = ['etapas' => [], 'atual' => null];

@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import MultiSelect from './MultiSelect.svelte';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaEspecialidades from './ListaEspecialidades.svelte';
     import type {
@@ -70,6 +71,8 @@
     let confirmar = $state(false);
 
     let ehEspecialidade = $derived(passo === 'especialidade');
+    // Quadro, especialidade e certificação são identificados pelo código: nenhuma
+    // etapa pede nome nem descrição.
     let editando = $derived(registro?.entidade === passo);
 
     /** Carrega os quadros cadastrados para a multisseleção da especialidade. */
@@ -161,12 +164,8 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!nome.trim()) {
-            erro = 'Preencha o nome.';
-            return;
-        }
         if (!codigo.trim()) {
-            erro = 'Preencha o código.';
+            erro = 'Preencha o título.';
             return;
         }
         if (ehEspecialidade && quadroids.length === 0) {
@@ -243,20 +242,10 @@
     {/if}
 
     <form class="gs-campos" onsubmit={pedirConfirmacao}>
-        <label class="sys-label" for="epc-nome">Nome</label>
-        <input id="epc-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-
-        <label class="sys-label" for="epc-codigo">Código</label>
-        <input id="epc-codigo" class="sys-input" type="text" required maxlength="32" readonly
-            bind:value={codigo} placeholder={`${PREFIXO[passo]}0001`} />
-        <p class="sys-muted">Gerado automaticamente como {PREFIXO[passo]} + 4 números.</p>
-
         <label class="sys-label" for="epc-sigla">Sigla</label>
         <input id="epc-sigla" class="sys-input" type="text" maxlength="8"
             bind:value={sigla} placeholder="Até 8 caracteres" />
 
-        <label class="sys-label" for="epc-descricao">Descrição</label>
-        <textarea id="epc-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
 
         {#if ehEspecialidade}
             {#if carregandoQuadros}
@@ -291,10 +280,15 @@
     aberto={confirmar}
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[passo].toLowerCase()}`}
     mensagem={editando
-        ? `Confirmar as alterações em "${nome}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro de ${ROTULO[passo].toLowerCase()} "${nome}"? A gravação será registrada no histórico de auditoria.`}
+        ? `Confirmar as alterações em "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`
+        : `Confirmar o cadastro de ${ROTULO[passo].toLowerCase()} "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="epc-codigo-confirmacao" bind:valor={codigo}
+            ajuda={`Gerado automaticamente como ${PREFIXO[passo]} + 4 números.`} />
+    {/snippet}
+</DialogoConfirmacao>
 

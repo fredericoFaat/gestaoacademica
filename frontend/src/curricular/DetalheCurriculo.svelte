@@ -44,7 +44,7 @@
             {#if registro.entidade !== 'vinculo'}
                 <dt>Nome</dt>
                 <dd>{registro.name}</dd>
-                <dt>Código</dt>
+                <dt>Título</dt>
                 <dd>{registro.code}</dd>
             {/if}
             {#if registro.entidade === 'curriculo'}
@@ -54,7 +54,7 @@
             {#if registro.entidade === 'vinculo'}
                 <dt>Currículo</dt>
                 <dd>{registro.curriculonome || SEM_DATA}</dd>
-                <dt>Unidade curricular</dt>
+                <dt>Unidade didática</dt>
                 <dd>{registro.unidadecurricularnome || SEM_DATA}</dd>
                 <dt>Carga horária</dt>
                 <dd>{registro.cargahoraria}</dd>
@@ -68,7 +68,7 @@
                 <dd>{registro.prerequisitos.length > 0 ? registro.prerequisitos.join(', ') : SEM_DATA}</dd>
             {/if}
             {#if registro.entidade === 'avaliacao'}
-                <dt>Unidades curriculares</dt>
+                <dt>Unidades didáticas</dt>
                 <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : SEM_DATA}</dd>
                 <dt>Tipos de avaliação</dt>
                 <dd>{registro.tipos.length > 0 ? registro.tipos.join(', ') : SEM_DATA}</dd>

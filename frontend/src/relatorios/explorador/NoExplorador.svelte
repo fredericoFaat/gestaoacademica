@@ -1,7 +1,7 @@
 <script lang="ts">
     // Card de um nó do Explorador de formação (Svelte Flow). Somente leitura:
     // o clique seleciona o nó no painel e o botão Expandir pede os vizinhos ao
-    // backend. O card segue o desenho dos nós do Design de unidade curricular
+    // backend. O card segue o desenho dos nós do Design de unidade didática
     // (borda lateral pela cor do tipo), com o selo Te/Pr e o código.
     import { Handle, Position, type NodeProps } from '@xyflow/svelte';
     import type { NoExploradorFlow } from './types';
@@ -19,7 +19,7 @@
         <span class="gs-explorador-tipo">{no.rotulo}</span>
         <strong>{no.nome || 'Sem nome'}</strong>
         <span class="gs-explorador-meta">
-            {no.codigo || 'sem código'}{no.meta ? ` · ${no.meta}` : ''}
+            {no.codigo || 'sem título'}{no.meta ? ` · ${no.meta}` : ''}
         </span>
         {#if no.selos.length > 0}
             <span class="gs-explorador-selos">

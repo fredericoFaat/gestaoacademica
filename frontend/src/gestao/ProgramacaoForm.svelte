@@ -2,17 +2,16 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaProgramacao from './ListaProgramacao.svelte';
     import ProgramacaoCalendario from './ProgramacaoCalendario.svelte';
     import type {
-        Agenda,
         DetalheProgramacao,
         EntidadeProgramacao,
         HorarioModelo,
         HorarioModeloEvento,
         RegistroProgramacao,
-        TipoAgenda,
     } from './types';
 
     let {
@@ -39,9 +38,8 @@
     // Recarrega a lista embutida depois de criar, editar ou excluir um registro.
     let versaoListas = $state(0);
 
-    const PREFIXO: Record<string, string> = { tipo: 'TAGD', agenda: 'AGDA', modelo: 'MHRO' };
+    const PREFIXO: Record<string, string> = { agenda: 'Agenda_', modelo: 'Modelo_de_horário_' };
     const ROTULO: Record<EntidadeProgramacao, string> = {
-        tipo: 'Tipo de agenda',
         agenda: 'Agenda',
         modelo: 'Modelo de horário',
         programacao: 'Programação',
@@ -56,19 +54,19 @@
 
     // Título do bloco de cadastrados que fica no fim de cada etapa.
     const LISTA: Record<EntidadeProgramacao, string> = {
-        tipo: 'Tipos de agenda cadastrados',
         agenda: 'Agendas cadastradas',
         modelo: 'Modelos de horário cadastrados',
         programacao: 'Programações cadastradas',
     };
 
-    let nome = $state('');
+    // Agenda e modelo de horário não têm campo Nome: o código gerado é o rótulo
+    // do registro e o servidor o grava em `name`.
     let codigo = $state('');
     let descricao = $state('');
+    // Curso do Moodle da agenda, escolhido no dropdown da etapa.
+    let cursoid = $state(0);
+    let cursos = $state<{ id: number; fullname: string; shortname: string }[]>([]);
     let eventos = $state<HorarioModeloEvento[]>([]);
-    // A agenda é sempre de um tipo de agenda: o dropdown vem da etapa Tipo.
-    let tipos = $state<TipoAgenda[]>([]);
-    let tipoid = $state(0);
     let carregando = $state(false);
     let erro = $state('');
     let salvando = $state(false);
@@ -76,20 +74,7 @@
 
     let editando = $derived(Number((registro as { id?: number } | null)?.id ?? 0) > 0);
     let ehModelo = $derived(entidade === 'modelo');
-    let ehAgenda = $derived(entidade === 'agenda');
-
-    /** Carrega os tipos de agenda para o dropdown (a etapa Tipo é o catálogo). */
-    async function carregarTipos(): Promise<void> {
-        const r = await operationApi<{ tipos: TipoAgenda[] }>(
-            config.apiUrl, config.sesskey, 'programacao_listar', {},
-        );
-        if (r.ok) {
-            tipos = r.tipos;
-        } else {
-            erro = r.error;
-        }
-    }
-
+    // A agenda e o modelo de horário são identificados pelo próprio código.
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
     let geracaoCodigo = 0;
 
@@ -107,23 +92,33 @@
         }
     }
 
+    /** Cursos do Moodle do dropdown da agenda (o mesmo no Novo e no Acesso). */
+    async function carregarCursos(): Promise<void> {
+        const r = await operationApi<{ cursos: { id: number; fullname: string; shortname: string }[] }>(
+            config.apiUrl, config.sesskey, 'programacao_listar',
+        );
+        if (r.ok) {
+            cursos = r.cursos ?? [];
+        } else {
+            erro = r.error;
+        }
+    }
+
     onMount(() => {
         if (entidade === 'programacao') {
             carregando = false;
             return;
         }
+        if (entidade === 'agenda') {
+            void carregarCursos();
+        }
         const atual = registro as RegistroProgramacao | null;
         const preencher = async (): Promise<void> => {
-            // Os tipos precisam existir antes de a agenda vincular o valor do select.
-            if (ehAgenda) {
-                await carregarTipos();
-            }
             if (atual && atual.entidade === entidade) {
-                nome = atual.name;
                 codigo = atual.code;
                 descricao = atual.description ?? '';
                 if (entidade === 'agenda') {
-                    tipoid = (atual as Agenda).tipoid ?? 0;
+                    cursoid = (atual as { courseid?: number }).courseid ?? 0;
                 }
                 if (entidade === 'modelo') {
                     eventos = (atual as HorarioModelo).eventos.map((evento) => ({ ...evento }));
@@ -149,16 +144,12 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (nome.trim() === '') {
-            erro = 'Informe o nome.';
-            return;
-        }
         if (entidade !== 'programacao' && codigo.trim() === '') {
-            erro = 'Informe o código.';
+            erro = 'Informe o título.';
             return;
         }
-        if (ehAgenda && tipoid <= 0) {
-            erro = 'Selecione o tipo da agenda.';
+        if (entidade === 'agenda' && cursoid <= 0) {
+            erro = 'Selecione o curso da agenda.';
             return;
         }
         if (ehModelo) {
@@ -181,12 +172,13 @@
         salvando = true;
         erro = '';
         const dados: Record<string, unknown> = {
-            name: nome.trim(),
             code: codigo.trim(),
             description: descricao.trim(),
         };
         if (editando) dados.id = (registro as { id: number }).id;
-        if (ehAgenda) dados.tipoid = Number(tipoid);
+        if (entidade === 'agenda') {
+            dados.courseid = cursoid;
+        }
         if (ehModelo) {
             dados.eventos = eventos.map((item, indice) => ({
                 name: item.name.trim(),
@@ -207,10 +199,9 @@
         versaoListas++;
         aoSalvo(`${ROTULO[entidade]} ${editando ? 'atualizado' : 'criado'}.`);
         if (!editando) {
-            nome = '';
             descricao = '';
+            cursoid = 0;
             eventos = [];
-            if (ehAgenda) tipoid = 0;
             await atualizarCodigo();
         }
     }
@@ -222,11 +213,10 @@
     }
 
     function cancelar(): void {
-        nome = '';
         codigo = '';
         descricao = '';
+        cursoid = 0;
         eventos = [];
-        if (ehAgenda) tipoid = 0;
         aoCancelar?.();
     }
 </script>
@@ -246,34 +236,6 @@
             <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
         {:else}
             <form class="gs-campos" onsubmit={pedirConfirmacao}>
-                <label class="sys-label" for={`gs-${entidade}-nome`}>Nome</label>
-                <input id={`gs-${entidade}-nome`} class="sys-input" type="text" required maxlength="255"
-                    bind:value={nome} />
-
-                {#if ehAgenda}
-                    <label class="sys-label" for="gs-agenda-tipo">Tipo de agenda</label>
-                    <select id="gs-agenda-tipo" class="sys-input" required bind:value={tipoid}>
-                        <option value={0} disabled>Selecione um tipo de agenda</option>
-                        {#each tipos as tipo (tipo.id)}
-                            <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
-                        {/each}
-                    </select>
-                    {#if tipos.length === 0}
-                        <p class="sys-muted">Nenhum tipo de agenda cadastrado: crie um na etapa Tipo de agenda.</p>
-                    {/if}
-                {/if}
-
-                <label class="sys-label" for={`gs-${entidade}-codigo`}>Código</label>
-                <input id={`gs-${entidade}-codigo`} class="sys-input" type="text" readonly
-                    aria-describedby={`gs-${entidade}-codigo-ajuda`} bind:value={codigo} />
-                <p id={`gs-${entidade}-codigo-ajuda`} class="sys-muted">
-                    Gerado automaticamente como {PREFIXO[entidade]} + 4 números.
-                </p>
-
-                <label class="sys-label" for={`gs-${entidade}-descricao`}>Descrição</label>
-                <textarea id={`gs-${entidade}-descricao`} class="sys-textarea" rows="4"
-                    bind:value={descricao}></textarea>
-
                 {#if ehModelo}
                     <div class="gs-eventos-modelo">
                         <div class="gs-eventos-cabecalho">
@@ -307,6 +269,16 @@
                     </div>
                 {/if}
 
+                {#if entidade === 'agenda'}
+                    <label class="sys-label" for="gs-agenda-curso">Curso</label>
+                    <select id="gs-agenda-curso" class="sys-select" bind:value={cursoid} required>
+                        <option value={0}>Selecione o curso</option>
+                        {#each cursos as curso (curso.id)}
+                            <option value={curso.id}>{curso.fullname} ({curso.shortname})</option>
+                        {/each}
+                    </select>
+                {/if}
+
                 <div class="gs-rodape">
                     {#if editando}
                         <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
@@ -320,9 +292,14 @@
 
     <DialogoConfirmacao aberto={confirmar} titulo={`Salvar ${ROTULO[entidade].toLowerCase()}`}
         mensagem={editando
-            ? `Confirmar as alterações em "${nome}"?`
-            : `Criar o registro "${nome}" com o código ${codigo}?`}
-        textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmar = false)} />
+            ? `Confirmar as alterações no registro ${codigo}?`
+            : `Criar o registro ${codigo}?`}
+        textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmar = false)}>
+        {#snippet detalhe()}
+            <CodigoConfirmacao id={`gs-${entidade}-codigo-confirmacao`} bind:valor={codigo}
+                ajuda={`Gerado automaticamente como ${PREFIXO[entidade].trim()} + 4 números.`} />
+        {/snippet}
+    </DialogoConfirmacao>
 {/if}
 
 <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim do

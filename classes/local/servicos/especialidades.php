@@ -154,8 +154,11 @@ class especialidades {
      * @return int
      */
     public static function salvar_quadro(array $dados, int $userid): int {
-        // O código vem do cliente porque a etapa é importável por CSV (§16).
-        return comum::salvar_cadastro(self::TABELA_QUADRO, $dados, $userid, '', ['sigla' => true]);
+        // O código vem do cliente porque a etapa é importável por CSV (§16) e o
+        // quadro não pede nome na tela: o código é o rótulo (o nome já gravado é
+        // preservado na edição).
+        return comum::salvar_cadastro(self::TABELA_QUADRO, $dados, $userid, '',
+            ['sigla' => true, 'nome_do_codigo' => true]);
     }
 
     /**
@@ -174,6 +177,9 @@ class especialidades {
         comum::validar_ids($quadroids, self::TABELA_QUADRO, 'erro_quadro_invalido');
         return comum::salvar_cadastro(self::TABELA_ESPECIALIDADE, $dados, $userid, '', [
             'sigla' => true,
+            // A especialidade não pede nome na tela: o código é o rótulo (o nome já
+            // gravado é preservado na edição).
+            'nome_do_codigo' => true,
             'extras' => ['quadroids' => json_encode($quadroids)],
         ]);
     }
@@ -186,7 +192,10 @@ class especialidades {
      * @return int
      */
     public static function salvar_certificacao(array $dados, int $userid): int {
-        return comum::salvar_cadastro(self::TABELA_CERTIFICACAO, $dados, $userid, '', ['sigla' => true]);
+        // A certificação não pede nome na tela: o código é o rótulo (o nome já
+        // gravado é preservado na edição).
+        return comum::salvar_cadastro(self::TABELA_CERTIFICACAO, $dados, $userid, '',
+            ['sigla' => true, 'nome_do_codigo' => true]);
     }
 
     /**

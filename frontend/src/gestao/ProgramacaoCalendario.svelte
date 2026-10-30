@@ -422,7 +422,7 @@
             <select id="gs-programacao-agenda" class="sys-input" bind:value={agendaid} disabled={agendas.length === 0}>
                 <option value={0}>Selecione…</option>
                 {#each agendas as agenda (agenda.id)}
-                    <option value={agenda.id}>{agenda.name} ({agenda.code})</option>
+                    <option value={agenda.id}>{agenda.code || agenda.name}</option>
                 {/each}
             </select>
 
@@ -439,25 +439,19 @@
             <select id="gs-programacao-modelo" class="sys-input" bind:value={modeloid} disabled={modelos.length === 0}>
                 <option value={0}>Selecione…</option>
                 {#each modelos as modelo (modelo.id)}
-                    <option value={modelo.id}>{modelo.name} ({modelo.code})</option>
+                    <option value={modelo.id}>{modelo.code || modelo.name}</option>
                 {/each}
             </select>
 
             <!-- A contagem vale para o dia marcado e para o desmarcado (rascunho guardado). -->
-            {#snippet conteudoDia(celula: Celula, marcado: boolean)}
-                {@const totalEventos = totalEventosDoDia(celula.data)}
-                {#if totalEventos > 0}
-                    <span class="gs-dia-eventos" class:gs-dia-eventos-ativo={marcado} aria-hidden="true">{totalEventos}</span>
-                {/if}
-            {/snippet}
 
             <CalendarioMes titulo="Dias da programação" rotulo={rotuloMes} {celulas} aoAnterior={mesAnterior}
                 aoSeguinte={mesSeguinte} aoDia={alternarDia} rotuloDia={rotuloDiaProgramacao}
-                selecionado={(data: number) => selecionados.includes(data)} conteudo={conteudoDia} />
+                selecionado={(data: number) => selecionados.includes(data)}
+                contagem={(data: number) => totalEventosDoDia(data)} />
 
             <p class="gs-calendario-legenda sys-muted">
                 Clique em um dia para selecioná-lo; use Detalhes para abrir os eventos e incluir novos.
-                <span class="gs-legenda-item"><span class="gs-legenda-eventos" aria-hidden="true">3</span> Eventos da programação</span>
             </p>
 
             <div class="gs-replicar">
@@ -516,7 +510,7 @@
                             <span class="gs-evento-unidades">
                                 {evento.unidadeids.length > 0
                                     ? evento.unidadeids.map((id) => unidades.find((u) => u.id === id)?.nome ?? `#${id}`).join(', ')
-                                    : 'Sem unidade curricular'}
+                                    : 'Sem unidade didática'}
                             </span>
                         </div>
                         <div class="gs-evento-dia-acoes">
@@ -567,9 +561,9 @@
             </div>
         </div>
 
-        <MultiSelect rotulo="Unidades curriculares" opcoes={unidades}
+        <MultiSelect rotulo="Unidades didáticas" opcoes={unidades}
             bind:selecionados={formEvento.unidadeids}
-            textoVazio="Nenhuma unidade curricular cadastrada." />
+            textoVazio="Nenhuma unidade didática cadastrada." />
 
         <div class="gs-rodape">
             <button type="button" class="sys-btn sys-btn-outline" onclick={fecharEvento}>Cancelar</button>
@@ -590,40 +584,12 @@
     textoConfirmar="Salvar" aoConfirmar={salvar} aoCancelar={() => (confirmar = false)} />
 
 <style>
-    .gs-dia-eventos,
-    .gs-legenda-eventos {
-        display: inline-block;
-        min-width: 1rem;
-        padding: 0 0.2rem;
-        border-radius: 999px;
-        background: var(--sys-texto);
-        color: var(--sys-superficie);
-        font-size: 0.62rem;
-        font-weight: 700;
-        line-height: 1rem;
-        text-align: center;
-    }
-    .gs-dia-eventos {
-        position: absolute;
-        right: 0.25rem;
-        bottom: 0.2rem;
-    }
-    /* Dia marcado: o selo inverte para continuar legível sobre o azul cheio. */
-    .gs-dia-eventos-ativo {
-        background: var(--color-primary-content);
-        color: var(--color-primary);
-    }
     .gs-calendario-legenda {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 0.75rem;
         font-size: 0.8rem;
-    }
-    .gs-legenda-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.3rem;
     }
     .gs-replicar {
         display: flex;
@@ -675,9 +641,8 @@
         gap: 0.5rem;
         margin-bottom: 0.6rem;
     }
-    .gs-modal-largo {
-        width: min(680px, calc(100vw - 2rem));
-    }
+    /* `.gs-modal-largo` fica em `gestao/app.css`: a lista de presença e o diário
+       abrem o mesmo modal do dia. */
     .gs-evento-form {
         display: grid;
         gap: 0.5rem;

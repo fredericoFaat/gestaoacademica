@@ -33,9 +33,9 @@ class gestor {
 
     /** Prefixo do código automático por tipo. */
     private const PREFIXO = [
-        self::TIPO_GRUPO => 'GRPO',
-        self::TIPO_TURMA => 'TRMA',
-        self::TIPO_SUBTURMA => 'STMA',
+        self::TIPO_GRUPO => 'Grupo_',
+        self::TIPO_TURMA => 'Turma_',
+        self::TIPO_SUBTURMA => 'Subturma_',
     ];
 
     /**
@@ -76,8 +76,18 @@ class gestor {
         $tabela = 'local_gestaoacademica_' . $tipo;
         // Nome, código (preservado na edição) e o esqueleto do registro vêm da
         // rotina comum; a unicidade é testada depois dos campos JSON, como antes.
-        [$registro, $id] = comum::registro_cadastro($tabela, $dados, $userid, '', ['validar_codigo' => false]);
-        $registro->sigla = comum::sigla($dados['sigla'] ?? '');
+        // Grupo, turma e subturma não pedem nome na tela: o código é o rótulo (o
+        // nome já gravado é preservado na edição).
+        [$registro, $id] = comum::registro_cadastro($tabela, $dados, $userid, '',
+            ['validar_codigo' => false, 'nome_do_codigo' => true]);
+        // Grupo, turma e subturma não têm mais Sigla na tela (§16): sem o campo no
+        // payload, a sigla já gravada é preservada na edição e o registro novo nasce
+        // vazio (a coluna existe para os registros antigos).
+        if (array_key_exists('sigla', $dados)) {
+            $registro->sigla = comum::sigla($dados['sigla']);
+        } else if ($id <= 0) {
+            $registro->sigla = '';
+        }
 
         // Vínculos são snapshots em JSON (AGENTS.md §16). Cada tipo tem só os seus campos.
         $registro->userids = comum::ids_json($dados['userids'] ?? []);
@@ -168,8 +178,8 @@ class gestor {
      * @return int[]
      */
     private static function uniao_campo(string $tabela, string $campo, $ids, \moodle_database $db): array {
-        $ids = is_array($ids) ? array_values(array_unique(array_map('intval', $ids))) : [];
-        $ids = array_filter($ids, static fn(int $id): bool => $id > 0);
+        // A limpeza da lista é a de `comum::ids_array()` (§16).
+        $ids = comum::ids_array($ids);
         if (!$ids) {
             return [];
         }

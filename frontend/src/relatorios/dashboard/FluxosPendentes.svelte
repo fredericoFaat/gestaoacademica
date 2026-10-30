@@ -4,6 +4,7 @@
      * parado ao mais recente. "Ver todos" abre a grade de relatórios, já que a
      * tabela mistura as três modalidades.
      */
+    import { SEM_DATA } from '../../lib/datas';
     import type { Modalidade, FluxoPendente } from './types';
 
     let { fluxos, relatoriosUrl }: { fluxos: FluxoPendente[]; relatoriosUrl: string } = $props();
@@ -57,7 +58,7 @@
                                 </td>
                                 <td><span class="sys-badge sys-badge-ghost">{MODALIDADE_ROTULO[fluxo.modalidade]}</span></td>
                                 <td>{rotuloEtapa(fluxo)}</td>
-                                <td>{fluxo.responsavel || '—'}</td>
+                                <td>{fluxo.responsavel || SEM_DATA}</td>
                                 <td class="dash-tempo">{rotuloTempo(fluxo.tempo)}</td>
                             </tr>
                         {/each}

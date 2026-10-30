@@ -4,15 +4,17 @@
     import type { ConfigApp } from '../lib/mount';
     import type { DadosDetalhe, DetalheEnquete, SubturmaOpcao, Usuario } from './types';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
+    import FluxoTipo from './FluxoTipo.svelte';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaEnquetes from './ListaEnquetes.svelte';
     import ListaModelosEnquete from './ListaModelosEnquete.svelte';
 
     // A etapa fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
     // As etapas e a navegação Voltar/Próximo ficam no shell do drawer.
-    /** Etapas do drawer: o modelo escolhe o tipo de fluxo e a enquete herda dele. */
+    /** Etapas do drawer: o modelo de enquete escolhe o modelo de fluxo e a enquete herda dele. */
     type Entidade = 'modelo' | 'enquete';
-    /** Tarefa da fila do tipo de fluxo: análise (em ordem) ou arquivamento (a última). */
+    /** Tarefa da fila do modelo de fluxo: análise (em ordem) ou arquivamento (a última). */
     type TipoTarefa = 'analise' | 'arquivamento';
     type Tarefa = { tipo: TipoTarefa; userid: number };
     let {
@@ -40,7 +42,7 @@
     // Recarrega a lista embutida depois de salvar ou excluir um cadastro.
     let versaoListas = $state(0);
 
-    // Modelo: nome, código TMEQ e perguntas. Perguntas têm tipo e enunciado; alternativas só nos tipos que pedem.
+    // Modelo: código, modelo de fluxo e perguntas. Perguntas têm tipo e enunciado; alternativas só nos tipos que pedem.
     type TipoPergunta = 'curta' | 'longa' | 'alternativas5' | 'numerica' | 'escala10' | 'likert5' | 'rotulo';
     const rotulosPergunta: Record<TipoPergunta, string> = {
         curta: 'Resposta curta',
@@ -55,7 +57,6 @@
     type PerguntaModeloForm = { tipo: TipoPergunta; enunciado: string; alternativas: string[]; pagina: number };
     let nomeModelo = $state('');
     let codigoModelo = $state('');
-    let descricaoModelo = $state('');
     let perguntas = $state<PerguntaModeloForm[]>([]);
     // Páginas do modelo: primeiro se cria a página, depois as perguntas entram nela.
     // Sem página criada o botão de adicionar pergunta fica indisponível.
@@ -67,17 +68,18 @@
     /** Página aguardando a confirmação da exclusão (a remoção apaga as perguntas dela). */
     let paginaRemover = $state(0);
     let tipoNova = $state<TipoPergunta>('curta');
-    // Tipo de fluxo do modelo: define a fila de tarefas da enquete encaminhada.
+    // Modelo de fluxo do modelo de enquete: define a fila de tarefas da enquete encaminhada.
     // A lista só traz os tipos marcados para **Enquete** (`enquete_listar`).
     let tipoFluxoModeloId = $state(0);
 
-    // Enquete: modelo (dropdown, 1 seleção), título, subturmas (multiseleção) e datas.
+    // Enquete: modelo (dropdown, 1 seleção), código gerado, subturmas (multiseleção) e datas.
     let tiposLista = $state<{ id: number; name: string; code: string; tarefas: Tarefa[] }[]>([]);
     let modelosLista = $state<{ id: number; name: string; tipoid: number }[]>([]);
     // Subturmas com os usuários do snapshot: a tela mostra e ajusta os destinatários.
     let subturmasLista = $state<SubturmaOpcao[]>([]);
     let modeloId = $state(0);
-    let tituloEnquete = $state('');
+    /** Código Enquete_ da enquete nova; na edição vem do registro e não muda. */
+    let codigoEnquete = $state('');
     let subturmaids = $state<number[]>([]);
     /** Usuários da subturma retirados e usuários acrescentados na tela. */
     let removidos = $state<number[]>([]);
@@ -88,7 +90,7 @@
     let assinaturaAberta = $state(false);
 
     // A lista de usuários vem do Moodle para mostrar o responsável de cada tarefa
-    // do tipo de fluxo na prévia e os destinatários escolhidos.
+    // do modelo de fluxo na prévia e os destinatários escolhidos.
     let usuarios = $state<Usuario[]>([]);
 
     let erro = $state('');
@@ -103,6 +105,7 @@
             usuarios = u.usuarios.map((x) => ({ ...x, id: Number(x.id) }));
         }
         await atualizarCodigoModelo();
+        await atualizarCodigoEnquete();
         await carregarDropdownsEnquete();
     });
 
@@ -125,7 +128,7 @@
             }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'subturma' }),
         ]);
         if (en.ok) {
-            // A fila do tipo de fluxo vem junto: o modelo e a nova enquete mostram
+            // A fila do modelo de fluxo vem junto: o modelo e a nova enquete mostram
             // a prévia do fluxo do tipo escolhido.
             tiposLista = en.tipos.map((t) => ({
                 id: Number(t.id),
@@ -212,7 +215,6 @@
             // O código do registro em edição não pode ser trocado pelo próximo da etapa.
             geracaoCodigoModelo++;
             codigoModelo = r.code ?? '';
-            descricaoModelo = r.description ?? '';
             tipoFluxoModeloId = Number(r.tipoid ?? 0);
             perguntas = (r.perguntas ?? []).map((p) => ({
                 tipo: p.tipo as TipoPergunta,
@@ -225,7 +227,9 @@
             paginaAtual = totalPaginas > 0 ? 1 : 0;
             return;
         }
-        tituloEnquete = r.name ?? '';
+        // O código da enquete em edição não pode ser trocado pelo próximo da etapa.
+        geracaoCodigoEnquete++;
+        codigoEnquete = r.code ?? '';
         modeloId = Number(r.modeloid ?? 0);
         subturmaids = (r.subturmaids ?? []).map(Number);
         // O gravado é a lista final: a diferença para os usuários da subturma
@@ -254,7 +258,6 @@
         idAplicado = 0;
         if (entidade === 'modelo') {
             nomeModelo = '';
-            descricaoModelo = '';
             tipoFluxoModeloId = 0;
             perguntas = [];
             totalPaginas = 0;
@@ -262,7 +265,6 @@
             perguntasAbertas = false;
             void atualizarCodigoModelo();
         } else {
-            tituloEnquete = '';
             modeloId = 0;
             subturmaids = [];
             removidos = [];
@@ -270,24 +272,26 @@
             dataInicio = '';
             dataFim = '';
             anonima = false;
+            void atualizarCodigoEnquete();
         }
         aoCancelar?.();
     }
 
-    /** Tipo de fluxo do modelo em edição ou sendo criado. */
+    /** Modelo de fluxo do modelo de enquete em edição ou sendo criado. */
     const tipoFluxoDoModelo = $derived(tiposLista.find((tipo) => tipo.id === tipoFluxoModeloId) ?? null);
 
-    /** Modelo escolhido na etapa Enquete; o tipo de fluxo dele define a fila. */
+    /** Modelo escolhido na etapa Enquete; o modelo de fluxo dele define a fila. */
     const modeloSelecionado = $derived(modelosLista.find((m) => m.id === modeloId) ?? null);
 
-    /** Fila do tipo de fluxo do modelo escolhido, para a prévia do fluxo. */
+    /** Fila do modelo de fluxo escolhido, para a prévia do fluxo. */
     const fluxoSelecionado = $derived(
         tiposLista.find((tipo) => tipo.id === (modeloSelecionado?.tipoid ?? 0))?.tarefas ?? [],
     );
 
     // Respostas atrasadas do próximo código não podem sobrescrever o código
-    // do modelo que está sendo editado.
+    // do modelo ou da enquete que está sendo editado.
     let geracaoCodigoModelo = 0;
+    let geracaoCodigoEnquete = 0;
 
     /** Perguntas da página aberta no modal: cada página mostra só as suas. */
     const perguntasDaPagina = $derived(perguntas.filter((p) => p.pagina === paginaAtual));
@@ -386,7 +390,7 @@
     async function salvarModelo(): Promise<void> {
         erro = '';
         if (!tipoFluxoModeloId) {
-            erro = 'Escolha o tipo de fluxo do modelo: é ele que define as tarefas da enquete.';
+            erro = 'Escolha o modelo de fluxo: é ele que define as tarefas da enquete.';
             return;
         }
         if (totalPaginas === 0) {
@@ -414,7 +418,8 @@
             ...(editando ? { id: registro!.id } : {}),
             name: nomeModelo,
             code: codigoModelo,
-            description: descricaoModelo,
+            // O formulário não pede descrição: ao editar, a já gravada é mantida.
+            description: (editando ? (registro?.description ?? '') : ''),
             tipoid: tipoFluxoModeloId,
             perguntas,
         });
@@ -426,7 +431,6 @@
         versaoListas++;
         aoSalvo(editando ? 'Modelo de enquete atualizado.' : 'Modelo de enquete salvo.');
         nomeModelo = '';
-        descricaoModelo = '';
         tipoFluxoModeloId = 0;
         perguntas = [];
         totalPaginas = 0;
@@ -441,7 +445,7 @@
         assinaturaAberta = true;
     }
 
-    /** Grava a enquete depois da confirmação. Na criação, o código é gerado pelo backend (ENQU). */
+    /** Grava a enquete depois da confirmação. Na criação, o código é gerado pelo backend (Enquete_). */
     async function confirmarEnquete(): Promise<void> {
         assinaturaAberta = false;
         erro = '';
@@ -450,7 +454,7 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_salvar', {
             entidade: 'enquete',
             ...(editando ? { id: registro!.id } : {}),
-            name: tituloEnquete,
+            code: codigoEnquete,
             modeloid: modeloId,
             subturmaids,
             removidos,
@@ -466,16 +470,25 @@
         }
         versaoListas++;
         aoSalvo(editando ? 'Enquete atualizada.' : 'Enquete encaminhada.');
-        tituloEnquete = '';
         subturmaids = [];
         removidos = [];
         adicionados = [];
         dataInicio = '';
         dataFim = '';
         anonima = false;
+        await atualizarCodigoEnquete();
     }
 
-    /** Código automático TMEQ, editável pelo usuário. */
+    /** Código automático Enquete_ da enquete nova (somente leitura na tela). */
+    async function atualizarCodigoEnquete(): Promise<void> {
+        const minha = ++geracaoCodigoEnquete;
+        const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
+            'enquete_proximo_codigo', { entidade: 'enquete' });
+        if (minha !== geracaoCodigoEnquete) return;
+        if (r.ok) codigoEnquete = r.codigo;
+    }
+
+    /** Código automático do modelo de enquete, somente leitura na tela. */
     async function atualizarCodigoModelo(): Promise<void> {
         const minha = ++geracaoCodigoModelo;
         const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'enquete_proximo_codigo', { entidade: 'modelo' });
@@ -508,31 +521,18 @@
                 {/each}
             </select>
             <p class="sys-muted">
-                O <strong>tipo de fluxo</strong> da enquete vem do modelo escolhido — é ele que
+                O <strong>modelo de fluxo</strong> da enquete vem do modelo de enquete escolhido — é ele que
                 define quem analisa e quem arquiva.
             </p>
 
             {#if fluxoSelecionado.length}
-                <section class="gs-fluxo" aria-label="Fluxo definido pelo tipo de fluxo do modelo">
-                    <p class="sys-label">Fluxo do tipo de fluxo do modelo</p>
-                    <ol class="gs-tarefas-lista">
-                        {#each fluxoSelecionado as tarefa, i (i)}
-                            <li class="gs-tarefa">
-                                <span class="sys-badge sys-badge-ghost">{i + 1}</span>
-                                <span class="gs-tarefa-tipo">{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</span>
-                                <span class="sys-muted">{nomeUsuario(tarefa.userid)}</span>
-                            </li>
-                        {/each}
-                    </ol>
-                </section>
+                <FluxoTipo tarefas={fluxoSelecionado} rotulo="Fluxo do modelo de fluxo"
+                    nomeUsuario={nomeUsuario} />
             {/if}
 
             {#if registro}
-                <p class="sys-muted">Modelo, título e destinatários não mudam depois do encaminhamento; ajuste apenas as datas e a identificação.</p>
+                <p class="sys-muted">Modelo, título e destinatários não mudam depois do encaminhamento; ajuste apenas as datas.</p>
             {/if}
-
-            <label class="sys-label" for="enq-titulo">Título</label>
-            <input id="enq-titulo" class="sys-input" type="text" required bind:value={tituloEnquete} disabled={!!registro} />
 
             <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
                 bind:subturmaids bind:removidos bind:adicionados desabilitado={!!registro} />
@@ -567,48 +567,30 @@
 
     {#if entidade === 'modelo'}
         <form class="gs-campos" onsubmit={pedirConfirmacaoModelo}>
-            <label class="sys-label" for="enq-modelo-nome">Nome</label>
-            <input id="enq-modelo-nome" class="sys-input" type="text" required bind:value={nomeModelo} />
-
-            <label class="sys-label" for="enq-modelo-codigo">Código</label>
-            <input id="enq-modelo-codigo" class="sys-input" type="text" required readonly bind:value={codigoModelo}
-                placeholder="TMEQ0001" />
-
-            <label class="sys-label" for="enq-modelo-tipo">Tipo de fluxo</label>
+            <!-- O modelo não pede nome: o código gerado é o rótulo. -->
+            <label class="sys-label" for="enq-modelo-tipo">Modelo de fluxo</label>
             <select id="enq-modelo-tipo" class="sys-select" required bind:value={tipoFluxoModeloId}>
-                <option value={0} disabled>Escolha o tipo de fluxo</option>
+                <option value={0} disabled>Escolha o modelo de fluxo</option>
                 {#each tiposLista as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name}</option>
                 {/each}
             </select>
             {#if tiposLista.length === 0}
                 <p class="sys-vazio">
-                    Nenhum tipo de fluxo marcado para Enquete. Cadastre um em
-                    <strong>Novo tipo de fluxo, check-list e legenda</strong>.
+                    Nenhum modelo de fluxo marcado para Enquete. Cadastre um em
+                    <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>.
                 </p>
             {/if}
             <p class="sys-muted">
-                O tipo de fluxo define as tarefas da enquete e é cadastrado em
-                <strong>Novo tipo de fluxo, check-list e legenda</strong>. Só aparecem aqui os tipos marcados para
+                O modelo de fluxo define as tarefas da enquete e é cadastrado em
+                <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>. Só aparecem aqui os modelos marcados para
                 <strong>Enquete</strong>.
             </p>
             {#if tipoFluxoDoModelo}
-                <section class="gs-fluxo" aria-label="Fluxo definido pelo tipo de fluxo escolhido">
-                    <p class="sys-label">Fluxo do tipo de fluxo</p>
-                    <ol class="gs-tarefas-lista">
-                        {#each tipoFluxoDoModelo.tarefas as tarefa, i (i)}
-                            <li class="gs-tarefa">
-                                <span class="sys-badge sys-badge-ghost">{i + 1}</span>
-                                <span class="gs-tarefa-tipo">{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</span>
-                                <span class="sys-muted">{nomeUsuario(tarefa.userid)}</span>
-                            </li>
-                        {/each}
-                    </ol>
-                </section>
+                <FluxoTipo tarefas={tipoFluxoDoModelo.tarefas ?? []}
+                    rotulo={`Fluxo do modelo de fluxo “${tipoFluxoDoModelo.name}”`}
+                    nomeUsuario={nomeUsuario} />
             {/if}
-
-            <label class="sys-label" for="enq-modelo-descricao">Descrição</label>
-            <textarea id="enq-modelo-descricao" class="sys-textarea" rows="3" bind:value={descricaoModelo}></textarea>
 
             <section class="gs-perguntas-resumo" aria-label="Perguntas do modelo">
                 <p class="sys-label">Perguntas</p>
@@ -751,19 +733,29 @@
     textoConfirmar="Encaminhar"
     aoConfirmar={confirmarEnquete}
     aoCancelar={() => (assinaturaAberta = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="enq-codigo-confirmacao" bind:valor={codigoEnquete}
+            ajuda="Gerado automaticamente como Enquete_ + 4 números" />
+    {/snippet}
+</DialogoConfirmacao>
 
 <DialogoConfirmacao
     aberto={confirmacaoModelo}
     titulo="Salvar modelo"
-    mensagem={`Confirmar o cadastro do modelo "${nomeModelo}"? A gravação será registrada no histórico de auditoria.`}
+    mensagem={`Confirmar o cadastro do modelo ${codigoModelo}? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => {
         confirmacaoModelo = false;
         void salvarModelo();
     }}
     aoCancelar={() => (confirmacaoModelo = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="enq-modelo-codigo-confirmacao" bind:valor={codigoModelo}
+            ajuda="Gerado automaticamente como Modelo_de_enquete_ + 4 números." />
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     .gs-form {
@@ -823,22 +815,5 @@
         gap: 0.5rem;
         flex-wrap: wrap;
     }
-    /* Fila de tarefas do tipo e prévia do fluxo na enquete. */
-    .gs-tarefas-lista {
-        display: grid;
-        gap: 0.4rem;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-    }
-    .gs-tarefa {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-    }
-    .gs-tarefa-tipo {
-        min-width: 7.5rem;
-        font-weight: 600;
-    }
+    /* A prévia do fluxo é o `FluxoTipo`, que traz o desenho e as regras. */
 </style>

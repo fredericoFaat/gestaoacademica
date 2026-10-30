@@ -22,10 +22,10 @@ namespace local_gestaoacademica\local\servicos;
  * O grafo é montado sob demanda, nó a nó. O backend devolve **vizinhos** de um
  * nó já existente (`expandir`) ou os pontos de partida (`iniciar`) e o resultado
  * da busca (`buscar`); quem guarda posições e o desenho é o Svelte Flow, como no
- * Design de unidade curricular (§12).
+ * Design de unidade didática (§12).
  *
  * Cadeia de formação:
- * curso acadêmico → currículo → unidade curricular → ementa → conteúdo de
+ * curso acadêmico → currículo → unidade didática → ementa → conteúdo de
  * aprendizagem → competência; a competência se liga aos perfis de egresso, aos
  * contextos de emprego e aos perfis ocupacionais que a exigem, e esses voltam
  * para as competências e as ocupações.
@@ -42,7 +42,7 @@ class explorador {
     public const ROTULOS = [
         'curso' => 'Curso acadêmico',
         'curriculo' => 'Currículo',
-        'unidade' => 'Unidade curricular',
+        'unidade' => 'Unidade didática',
         'ementa' => 'Ementa',
         'conteudo' => 'Conteúdo de aprendizagem',
         'competencia' => 'Competência',
@@ -137,7 +137,7 @@ class explorador {
                     $periodo = (string) ($periodos[(int) $vinculo->periodotipoid] ?? '');
                     $meta = trim(implode(' · ', array_filter([$modulo, $periodo], 'strlen')));
                     $nos[] = self::no('unidade', $unidade, $meta, $selos, true);
-                    $arestas[] = self::aresta($origem, 'unidade:' . (int) $unidade->id, 'unidade curricular');
+                    $arestas[] = self::aresta($origem, 'unidade:' . (int) $unidade->id, 'unidade didática');
                 }
                 break;
 

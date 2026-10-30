@@ -13,6 +13,7 @@
         valoresDoPayload as valoresDoPayloadEm,
     } from './publicacao';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import FluxoTipo from './FluxoTipo.svelte';
     import ListaPublicacoes from './ListaPublicacoes.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import type { DadosDetalhe } from './types';
@@ -226,7 +227,7 @@
             {#if modelo}
                 <p class="sys-muted">
                     {modelo.description || 'Modelo sem descrição.'}
-                    {#if modelo.tiponome}· Tipo de fluxo: {modelo.tiponome}{/if}
+                    {#if modelo.tiponome}· Modelo de fluxo: {modelo.tiponome}{/if}
                 </p>
                 <p class="gs-pub-template"><code>{modelo.template}</code></p>
 
@@ -325,22 +326,9 @@
                     aoErro={(mensagem) => (erro = mensagem)} />
 
                 {#if tipoDoModelo}
-                    <fieldset class="gs-fluxo">
-                        <legend>Fluxo do tipo de fluxo “{tipoDoModelo.name}”</legend>
-                        <ol class="gs-fluxo-lista">
-                            {#each tipoDoModelo.tarefas ?? [] as tarefa, indice (indice)}
-                                <li>
-                                    {indice + 1}. {tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                    — {tarefa.usuario ?? 'responsável não informado'}
-                                </li>
-                            {/each}
-                        </ol>
-                        <p class="sys-muted">
-                            A publicação entra na caixa de entrada do responsável pela primeira tarefa
-                            e, depois do arquivamento, o post aparece no boletim de Caixas para todos os
-                            usuários.
-                        </p>
-                    </fieldset>
+                    <FluxoTipo tarefas={tipoDoModelo.tarefas ?? []}
+                        rotulo={`Fluxo do modelo de fluxo “${tipoDoModelo.name}”`}
+                        nota="A publicação entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
                 {/if}
             {/if}
 

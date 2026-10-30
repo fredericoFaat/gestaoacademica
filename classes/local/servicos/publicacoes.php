@@ -44,7 +44,9 @@ class publicacoes {
     public const MODALIDADE = 'publicacao';
 
     /** Prefixo do código do modelo de publicação. */
-    public const PREFIXO_MODELO = 'MPBL';
+    // O modelo de publicação é identificado pelo próprio código (não há campo
+    // Nome): o prefixo segue o padrão dos demais modelos — Nome_ + 4 números.
+    public const PREFIXO_MODELO = 'Nova_publicação_';
 
     /** Prefixo do código da publicação (a tabela exige código único). */
     public const PREFIXO_PUBLICACAO = 'PBLC';
@@ -64,7 +66,7 @@ class publicacoes {
     /** Slot com uma lista de ocupações da estrutura organizacional. */
     public const OCUPACOES = 'ocupacoes';
 
-    /** Slot com uma lista de unidades curriculares. */
+    /** Slot com uma lista de unidades didáticas. */
     public const UNIDADES = 'unidades';
 
     /** Slot de data. */
@@ -77,10 +79,10 @@ class publicacoes {
     public const PADRAO_TOKEN = '/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/u';
 
     /**
-     * Próximo código do modelo de publicação (MPBL + 4 números).
+     * Próximo código do modelo de publicação (Nova_publicação_ + 4 números).
      *
-     * A publicação não tem tipo próprio: ela usa um **tipo de fluxo** (criado no
-     * atalho "Novo tipo de fluxo, check-list e legenda") e o modelo é quem o
+     * A publicação não tem tipo próprio: ela usa um **modelo de fluxo** (criado no
+     * atalho "Novo modelo de fluxo, check-list, legenda e ações") e o modelo é quem o
      * escolhe — não há código de tipo na tela.
      *
      * @return string
@@ -90,7 +92,7 @@ class publicacoes {
     }
 
     /**
-     * Tipos de fluxo que podem ser escolhidos por um modelo de publicação.
+     * Modelos de fluxo que podem ser escolhidos por um modelo de publicação.
      *
      * @return array
      */
@@ -182,11 +184,18 @@ class publicacoes {
     public static function salvar_modelo(array $dados, int $userid): int {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
+        // A tela não pede nome nem descrição: o código é o rótulo do modelo. Na
+        // edição o nome já gravado é preservado, para não perder o rótulo dos
+        // modelos antigos.
         $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
+        if ($nome === '' && $id > 0) {
+            $nome = (string) $DB->get_field(self::TABELA_MODELO, 'name', ['id' => $id], MUST_EXIST);
         }
-        // O modelo escolhe um **tipo de fluxo** (o mesmo dos informes): é ele que
+        $descricao = (string) ($dados['description'] ?? '');
+        if ($descricao === '' && $id > 0) {
+            $descricao = (string) $DB->get_field(self::TABELA_MODELO, 'description', ['id' => $id]);
+        }
+        // O modelo escolhe um **modelo de fluxo** (o mesmo dos informes): é ele que
         // define a fila de análise e arquivamento da publicação (§11).
         $tipoid = (int) ($dados['tipoid'] ?? 0);
         if ($tipoid <= 0) {
@@ -201,7 +210,7 @@ class publicacoes {
         $agora = time();
         $registro = new \stdClass();
         $registro->name = $nome;
-        $registro->description = (string) ($dados['description'] ?? '');
+        $registro->description = $descricao;
         $registro->tipoid = $tipoid;
         $registro->template = $template;
         $registro->slots = json_encode($slots, JSON_UNESCAPED_UNICODE);
@@ -211,14 +220,21 @@ class publicacoes {
         if ($id > 0) {
             $atual = $DB->get_record(self::TABELA_MODELO, ['id' => $id], '*', MUST_EXIST);
             $registro->id = $id;
-            // O código é gerado pelo sistema: na edição, preserva o já gravado.
-            $registro->code = $atual->code;
+            // O Título é editável (§6): o digitado vale na edição; vazio preserva o gravado.
+            $codigo = trim((string) ($dados['code'] ?? ''));
+            $registro->code = $codigo !== '' ? $codigo : $atual->code;
+            comum::garantir_codigo_unico(self::TABELA_MODELO, $registro->code, $id);
             $DB->update_record(self::TABELA_MODELO, $registro);
             return $id;
         }
 
         $registro->code = trim((string) ($dados['code'] ?? '')) !== ''
             ? trim((string) $dados['code']) : self::proximo_codigo();
+        if ($registro->name === '') {
+            // Cadastro novo sem nome: o código é o rótulo, como na agenda e no
+            // modelo de horário.
+            $registro->name = $registro->code;
+        }
         comum::garantir_codigo_unico(self::TABELA_MODELO, $registro->code);
         $registro->timecreated = $agora;
         return (int) $DB->insert_record(self::TABELA_MODELO, $registro);
@@ -363,7 +379,7 @@ class publicacoes {
     }
 
     /**
-     * Unidades curriculares em que o usuário é docente por publicação em vigor.
+     * Unidades didáticas em que o usuário é docente por publicação em vigor.
      *
      * Uma publicação conta quando está arquivada, tem slot de unidades e um
      * slot de data (usado como término da vigência), cita o usuário numa linha
@@ -372,7 +388,7 @@ class publicacoes {
      * na tela, gravada em todas as listas do post na mesma ordem.
      *
      * @param int $userid
-     * @return int[] ids das unidades curriculares
+     * @return int[] ids das unidades didáticas
      */
     public static function unidades_em_vigor(int $userid): array {
         global $DB;
@@ -498,7 +514,7 @@ class publicacoes {
     private static array $nomes = ['usuarios' => [], 'ocupacoes' => [], 'acoes' => [], 'unidades' => []];
 
     /**
-     * Nomes de usuários, ocupações ou unidades curriculares, resolvidos em lote.
+     * Nomes de usuários, ocupações ou unidades didáticas, resolvidos em lote.
      *
      * @param string $tipo publicacoes::USUARIOS, OCUPACOES ou UNIDADES
      * @param int[] $ids
@@ -598,12 +614,10 @@ class publicacoes {
         if (ctype_digit($valor)) {
             return (int) $valor;
         }
-        foreach (['d/m/Y', 'Y-m-d'] as $formato) {
-            $data = \DateTime::createFromFormat($formato, $valor);
-            if ($data !== false) {
-                $data->setTime(0, 0, 0);
-                return $data->getTimestamp();
-            }
+        // As duas formas aceitas no plugin, pela conversão única de `comum` (§16).
+        $ts = comum::data_timestamp_ou_nulo($valor);
+        if ($ts !== null) {
+            return $ts;
         }
         $ts = strtotime($valor);
         return $ts === false ? null : $ts;
@@ -761,7 +775,9 @@ class publicacoes {
         $agora = time();
         $publicacao = new \stdClass();
         $publicacao->name = $modelo['name'];
-        $publicacao->code = comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_PUBLICACAO);
+        $codigoDigitado = trim((string) ($dados['code'] ?? ''));
+        $publicacao->code = $codigoDigitado !== ''
+            ? $codigoDigitado : comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_PUBLICACAO);
         comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $publicacao->code);
         $publicacao->tipoid = (int) $modelo['tipoid'];
         $publicacao->modeloid = $modeloid;

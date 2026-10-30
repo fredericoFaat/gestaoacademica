@@ -51,8 +51,8 @@
     let geracao = 0;
 
     const TITULO_EXCLUSAO: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'Excluir tipo de unidade curricular',
-        unidade: 'Excluir unidade curricular',
+        tipo_uc: 'Excluir tipo de unidade didática',
+        unidade: 'Excluir unidade didática',
         ementa: 'Excluir ementa',
         tipo_conteudo: 'Excluir tipo de conteúdo de aprendizagem',
         elemento: 'Excluir conteúdo de aprendizagem',
@@ -105,8 +105,8 @@
             return;
         }
         const mensagens: Record<EntidadeUnidade, string> = {
-            tipo_uc: 'Tipo de unidade curricular excluído.',
-            unidade: 'Unidade curricular excluída.',
+            tipo_uc: 'Tipo de unidade didática excluído.',
+            unidade: 'Unidade didática excluída.',
             ementa: 'Ementa excluída.',
             tipo_conteudo: 'Tipo de conteúdo de aprendizagem excluído.',
             elemento: 'Conteúdo de aprendizagem excluído.',
@@ -127,21 +127,22 @@
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'tipo_uc'}
         {#if tipos.length === 0}
-            <p class="sys-vazio">Nenhum tipo de unidade curricular cadastrado.</p>
+            <p class="sys-vazio">Nenhum tipo de unidade didática cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Tipo de unidade curricular">
+                <table class="sys-table" aria-label="Cadastrados: Tipo de unidade didática">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <!-- O tipo não tem Nome: o código é o rótulo. -->
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each tipos as tipo (tipo.id)}
                             <tr>
-                                <td>{tipo.name}</td>
+                                <td>{tipo.id}</td>
                                 <td>{tipo.code}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -167,14 +168,15 @@
         {/if}
     {:else if entidade === 'unidade'}
         {#if unidades.length === 0}
-            <p class="sys-vazio">Nenhuma unidade curricular cadastrada.</p>
+            <p class="sys-vazio">Nenhuma unidade didática cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Unidade curricular">
+                <table class="sys-table" aria-label="Cadastrados: Unidade didática">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <th scope="col">Título</th>
                             <th scope="col">Tipo</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -182,6 +184,7 @@
                     <tbody>
                         {#each unidades as unidade (unidade.id)}
                             <tr>
+                                <td>{unidade.id}</td>
                                 <td>{unidade.name}</td>
                                 <td>{unidade.code}</td>
                                 <td>{unidade.tiponome || SEM_DATA}</td>
@@ -215,9 +218,10 @@
                 <table class="sys-table" aria-label="Cadastrados: Ementa">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
-                            <th scope="col">Unidades curriculares</th>
+                            <th scope="col">Título</th>
+                            <th scope="col">Unidades didáticas</th>
                             <th scope="col">Conteúdos de aprendizagem</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -225,6 +229,7 @@
                     <tbody>
                         {#each ementas as ementa (ementa.id)}
                             <tr>
+                                <td>{ementa.id}</td>
                                 <td>{ementa.name}</td>
                                 <td>{ementa.code}</td>
                                 <td>{ementa.unidades.length > 0 ? ementa.unidades.join(', ') : SEM_DATA}</td>
@@ -259,15 +264,16 @@
                 <table class="sys-table" aria-label="Cadastrados: Tipo de conteúdo de aprendizagem">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <!-- O tipo não tem Nome: o código é o rótulo. -->
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each tiposconteudo as tipo (tipo.id)}
                             <tr>
-                                <td>{tipo.name}</td>
+                                <td>{tipo.id}</td>
                                 <td>{tipo.code}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -299,8 +305,9 @@
                 <table class="sys-table" aria-label="Cadastrados: Conteúdo de aprendizagem">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <th scope="col">Título</th>
                             <th scope="col">Ementas</th>
                             <th scope="col">Te/Pr</th>
                             <th scope="col">Competências</th>
@@ -311,6 +318,7 @@
                     <tbody>
                         {#each elementos as elemento (elemento.id)}
                             <tr>
+                                <td>{elemento.id}</td>
                                 <td>{elemento.name}</td>
                                 <td>{elemento.code}</td>
                                 <td>{elemento.ementas.length > 0 ? elemento.ementas.join(', ') : SEM_DATA}</td>

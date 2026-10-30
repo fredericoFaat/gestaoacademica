@@ -3,13 +3,13 @@
      * Detalhe somente leitura do diário de instrução (§12).
      *
      * Drawer da direita, não modal: fecha só por Fechar e pelo Esc em camadas do
-     * App. Mostra o tipo de fluxo, o curso, os fatos observados do tipo, o fluxo
+     * App. Mostra o modelo de fluxo, o curso, os fatos observados do tipo, o fluxo
      * (etapas e responsáveis) e cada estudante com a observação e os fatos dele.
      */
     import { tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import { dataHora, SEM_DATA } from '../lib/datas';
+    import { dataCurta, dataHora, SEM_DATA } from '../lib/datas';
     import type { DiarioResumo, DetalheDiario } from './types';
 
     let { config, registro, aoFechar }: {
@@ -72,9 +72,9 @@
             <p class="sys-muted" role="status">Carregando…</p>
         {:else if detalhe}
             <dl>
-                <dt>Código</dt>
+                <dt>Título</dt>
                 <dd>{detalhe.code}</dd>
-                <dt>Tipo de fluxo</dt>
+                <dt>Modelo de fluxo</dt>
                 <dd>{detalhe.tiponome || SEM_DATA}</dd>
                 <dt>Curso do Moodle</dt>
                 <dd>{detalhe.cursonome || SEM_DATA}</dd>
@@ -90,6 +90,22 @@
                 <dd>{dataHora(detalhe.timecreated)}</dd>
             </dl>
 
+            <h3 class="sys-card-title">Eventos da programação</h3>
+            {#if (detalhe.eventos ?? []).length === 0}
+                <p class="sys-vazio">Nenhum evento da programação registrado no diário.</p>
+            {:else}
+                <ul class="gs-fatos">
+                    {#each detalhe.eventos ?? [] as evento (evento.id)}
+                        <li>
+                            <strong>{evento.nome}</strong>
+                            <span class="sys-muted">
+                                {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                            </span>
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+
             <h3 class="sys-card-title">Fatos observados</h3>
             {#if detalhe.fatos.length === 0}
                 <p class="sys-vazio">Nenhum fato observado no diário.</p>
@@ -98,7 +114,7 @@
                     {#each detalhe.fatos as fato (fato.id)}
                         <li>
                             <strong>{fato.name}</strong>
-                            <span class="sys-muted">{fato.sigla || '—'} · {fato.code}</span>
+                            <span class="sys-muted">{fato.sigla || SEM_DATA} · {fato.code}</span>
                         </li>
                     {/each}
                 </ul>

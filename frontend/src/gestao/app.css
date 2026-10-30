@@ -239,3 +239,47 @@
         margin-left: 0;
     }
 }
+
+/* Modal do dia no calendário (lista de presença e programação). */
+.gs-modal-largo {
+    width: min(680px, calc(100vw - 2rem));
+}
+
+/* Eventos escolhidos no calendário (lista de presença e diário de instrução). */
+.gs-selecionados,
+.gs-estudantes {
+    display: grid;
+    gap: 0.5rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+    padding: 0.75rem;
+}
+.gs-selecionados legend,
+.gs-estudantes legend {
+    font-weight: 650;
+    padding: 0 0.35rem;
+}
+.gs-eventos-lista,
+.gs-estudantes-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+.gs-evento-item,
+.gs-estudante {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+}
+.gs-evento-info,
+.gs-estudante-nome {
+    display: grid;
+    gap: 0.15rem;
+}

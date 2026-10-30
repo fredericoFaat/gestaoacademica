@@ -3,11 +3,13 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
+    import FluxoTipo from './FluxoTipo.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import type { SubturmaOpcao, Usuario } from './types';
 
     /** Tarefa da fila do tipo: análise (em ordem) ou arquivamento (sempre a última). */
-    type Tarefa = { tipo: string; userid: number };
+    type Tarefa = { tipo: 'analise' | 'arquivamento'; userid: number };
     type TipoEnquete = { id: number; name: string; tarefas: Tarefa[] };
     type ModeloEnquete = { id: number; name: string; tipoid: number; perguntas: { tipo: string; enunciado: string }[] };
 
@@ -25,7 +27,8 @@
 
     let tipoid = $state(0);
     let modeloid = $state(0);
-    let nome = $state('');
+    /** Código Enquete_ da enquete, gerado pelo servidor e somente leitura na tela. */
+    let codigo = $state('');
     let subturmaids = $state<number[]>([]);
     /** Usuários da subturma retirados e usuários acrescentados na tela. */
     let removidos = $state<number[]>([]);
@@ -58,8 +61,18 @@
         return usuarios.find((usuario) => usuario.id === id)?.nome ?? `Usuário #${id}`;
     }
 
+    /** Próximo código Enquete_, o rótulo da enquete no lugar do antigo título. */
+    async function atualizarCodigo(): Promise<void> {
+        const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
+            'enquete_proximo_codigo', { entidade: 'enquete' });
+        if (r.ok) {
+            codigo = r.codigo;
+        }
+    }
+
     /** Tipos, modelos, subturmas e responsáveis para os dropdowns e a prévia do fluxo. */
     onMount(async () => {
+        await atualizarCodigo();
         const [en, sub, us] = await Promise.all([
             operationApi<{ tipos: TipoEnquete[]; modelos: ModeloEnquete[] }>(
                 config.apiUrl,
@@ -113,8 +126,8 @@
             erro = 'Escolha o modelo da enquete.';
             return;
         }
-        if (!nome.trim()) {
-            erro = 'Dê um título à enquete.';
+        if (!codigo.trim()) {
+            erro = 'O título da enquete ainda não foi gerado. Atualize a página e tente de novo.';
             return;
         }
         if (subturmaids.length === 0) {
@@ -139,7 +152,7 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_salvar', {
             entidade: 'enquete',
-            name: nome.trim(),
+            code: codigo.trim(),
             tipoid,
             modeloid,
             subturmaids,
@@ -156,13 +169,13 @@
         }
         aoSalvo('Enquete encaminhada aos destinatários escolhidos.');
         limpar();
+        await atualizarCodigo();
     }
 
     /** Limpar: zera o preenchimento e volta a escolher tipo e modelo. */
     function limpar(): void {
         erro = '';
         modeloid = 0;
-        nome = '';
         subturmaids = [];
         removidos = [];
         adicionados = [];
@@ -204,18 +217,18 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if tipos.length === 0 || modelos.length === 0}
         <p class="sys-vazio">
-            Para encaminhar uma enquete é preciso ter um <strong>tipo</strong> e um <strong>modelo</strong> cadastrados
-            nas etapas Tipo e Modelo deste fluxo.
+            Para encaminhar uma enquete é preciso ter um <strong>modelo de enquete</strong> cadastrado na etapa Modelo
+            e um <strong>modelo de fluxo</strong> de enquete disponível para ele.
         </p>
     {:else}
         <form class="gs-acesso-form" onsubmit={pedirConfirmacao} aria-labelledby="gs-acesso-titulo">
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Tipo e modelo
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modelo
                 </legend>
-                <p class="sys-muted">O tipo define quem analisa e arquiva; o modelo define as perguntas.</p>
-
-
+                <p class="sys-muted">
+                    O modelo define as perguntas; o modelo de fluxo dele define quem analisa e arquiva.
+                </p>
 
                 <label class="sys-label" for="gs-acesso-modelo">Modelo</label>
                 <select id="gs-acesso-modelo" class="sys-select" required bind:value={modeloid}>
@@ -229,13 +242,11 @@
                         {modeloSelecionado.perguntas.length}
                         {modeloSelecionado.perguntas.length === 1 ? 'pergunta' : 'perguntas'} no modelo escolhido.
                     </p>
-                    {#if tipoSelecionado}
-                        <p class="sys-muted">Tipo de fluxo herdado: {tipoSelecionado.name}</p>
-                        <ol class="gs-acesso-fluxo-lista">
-                            {#each fluxo as tarefa, indice (indice)}
-                                <li>{tarefa.tipo === "analise" ? "Analise" : "Arquivamento"} - {nomeUsuario(tarefa.userid)}</li>
-                            {/each}
-                        </ol>
+                    {#if tipoSelecionado && fluxo.length > 0}
+                        <FluxoTipo tarefas={fluxo}
+                            rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`}
+                            nomeUsuario={nomeUsuario}
+                            nota="A enquete entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas até o arquivamento." />
                     {/if}
                 {/if}
             </fieldset>
@@ -244,10 +255,6 @@
                 <legend class="gs-acesso-legenda">
                     <span class="gs-acesso-numero" aria-hidden="true">2</span> Dados da enquete
                 </legend>
-
-                <label class="sys-label" for="gs-acesso-nome">Título</label>
-                <input id="gs-acesso-nome" class="sys-input" type="text" required maxlength="254"
-                    placeholder="Ex.: Avaliação do semestre 2027.1" bind:value={nome} />
 
                 <DestinatariosEnquete {subturmas} {usuarios}
                     bind:subturmaids bind:removidos bind:adicionados />
@@ -272,11 +279,6 @@
                 </label>
             </fieldset>
 
-            <p class="gs-acesso-codigo">
-                Código da enquete: <strong>gerado no envio</strong>
-                <span class="sys-muted">(ENQU + 4 números)</span>
-            </p>
-
             <div class="gs-acesso-acoes">
                 <button type="button" class="sys-btn sys-btn-outline" onclick={limpar}>
                     Limpar
@@ -292,8 +294,13 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar enquete"
-    mensagem={`Confirmar o envio da enquete "${nome.trim()}" à(s) ${subturmaids.length} subturma(s) escolhida(s)? O fluxo do tipo "${tipoSelecionado?.name ?? ''}" será copiado e a primeira análise receberá a enquete. A ação será registrada no histórico de auditoria.`}
+    mensagem={`Confirmar o envio da enquete "${codigo.trim()}" à(s) ${subturmaids.length} subturma(s) escolhida(s)? O fluxo do modelo de fluxo "${tipoSelecionado?.name ?? ''}" será copiado e a primeira análise receberá a enquete. A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={enviar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-acesso-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Gerado automaticamente como Enquete_ + 4 números" />
+    {/snippet}
+</DialogoConfirmacao>

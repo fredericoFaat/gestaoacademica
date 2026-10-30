@@ -1,6 +1,6 @@
 import type { EntidadeCsv } from '../gestao/types';
 
-/** Etapas do fluxo de unidades curriculares. */
+/** Etapas do fluxo de unidades didáticas. */
 export type EntidadeUnidade = 'tipo_uc' | 'unidade' | 'ementa' | 'tipo_conteudo' | 'elemento';
 
 /**
@@ -19,7 +19,7 @@ export type EntidadeCurriculo =
     | 'avaliacao_tipo'
     | 'avaliacao';
 
-/** Tipo de unidade curricular (TUCR + 4 dígitos). */
+/** Tipo de unidade didática (TUCR + 4 dígitos). */
 export interface TipoUnidadeCurricular {
     id: number;
     entidade: 'tipo_uc';
@@ -30,7 +30,7 @@ export interface TipoUnidadeCurricular {
     timemodified: number;
 }
 
-/** Unidade curricular (UCLR + 4 dígitos), ligada a um único tipo. */
+/** Unidade didática (UCLR + 4 dígitos), ligada a um único tipo. */
 export interface UnidadeCurricular {
     id: number;
     entidade: 'unidade';
@@ -43,7 +43,7 @@ export interface UnidadeCurricular {
     timemodified: number;
 }
 
-/** Ementa (EMTA + 4 dígitos), com as unidades curriculares escolhidas. */
+/** Ementa (EMTA + 4 dígitos), com as unidades didáticas escolhidas. */
 export interface Ementa {
     id: number;
     entidade: 'ementa';
@@ -95,7 +95,7 @@ export interface ElementoCurricular {
     timemodified: number;
 }
 
-/** Registro de qualquer uma das etapas de unidades curriculares. */
+/** Registro de qualquer uma das etapas de unidades didáticas. */
 export type RegistroUnidade =
     | TipoUnidadeCurricular
     | UnidadeCurricular
@@ -137,7 +137,7 @@ export interface Curriculo {
     timemodified: number;
 }
 
-/** Vínculo entre currículo e unidade curricular, com carga horária, módulo, período, cursos e pré-requisitos. */
+/** Vínculo entre currículo e unidade didática, com carga horária, módulo, período, cursos e pré-requisitos. */
 export interface VinculoCurriculo {
     id: number;
     entidade: 'vinculo';
@@ -203,7 +203,7 @@ export interface QuizMoodle {
     cursonome: string;
 }
 
-/** Curso do Moodle oferecido no vínculo da unidade curricular. */
+/** Curso do Moodle oferecido no vínculo da unidade didática. */
 export interface CursoMoodle {
     id: number;
     name: string;
@@ -299,7 +299,7 @@ export type RegistroPedagogico =
     | RegistroCursoAcademico;
 
 /**
- * Importação do documento da unidade curricular (tela Arquivo).
+ * Importação do documento da unidade didática (tela Arquivo).
  *
  * O documento traz só códigos: `tipocodigo`/`tipoid` identificam o tipo de
  * unidade, e cada conteúdo aponta para o tipo de conteúdo e para as
@@ -330,7 +330,7 @@ export interface EmentaArquivo {
     conteudos: ConteudoArquivo[];
 }
 
-/** Unidade curricular lida do documento. */
+/** Unidade didática lida do documento. */
 export interface PlanoArquivo {
     tipocodigo: string;
     tipoid: number;

@@ -353,7 +353,7 @@
                             <h3 class="sys-card-title">{noSelecionado.nome || 'Sem nome'}</h3>
                             <p class="sys-muted gs-explorador-painel-tipo">{noSelecionado.rotulo}</p>
                             <dl class="gs-explorador-detalhes">
-                                <dt>Código</dt>
+                                <dt>Título</dt>
                                 <dd>{noSelecionado.codigo || SEM_DATA}</dd>
                                 {#if noSelecionado.meta}
                                     <dt>Identificação</dt>

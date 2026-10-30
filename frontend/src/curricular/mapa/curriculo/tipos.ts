@@ -2,7 +2,7 @@ import type { Node } from '@xyflow/svelte';
 import type { ArestaMapa, MarcadorMapa, NoMapaBase } from '../tipos';
 
 /**
- * Modelo do mapa do currículo: currículo, vínculo (unidade curricular no
+ * Modelo do mapa do currículo: currículo, vínculo (unidade didática no
  * currículo), tipo de módulo, tipo de período, avaliação e tipo de avaliação.
  *
  * As arestas são os vínculos reais: o currículo recebe os vínculos, cada
@@ -24,7 +24,7 @@ export type EntidadeCurriculoMapa =
 /** Nó do mapa do currículo, com os campos próprios de vínculo e avaliação. */
 export interface NoCurriculoMapa extends NoMapaBase {
     entidade: EntidadeCurriculoMapa;
-    /** Vínculo: unidade curricular vinculada (0 enquanto rascunho). */
+    /** Vínculo: unidade didática vinculada (0 enquanto rascunho). */
     unidadecurricularid?: number;
     /** Vínculo: carga horária, somente números. */
     cargahoraria?: string;
@@ -59,7 +59,7 @@ export const ORDEM_ENTIDADES: EntidadeCurriculoMapa[] = [
 
 export const ROTULO_ENTIDADE: Record<EntidadeCurriculoMapa, string> = {
     curriculo: 'Currículo',
-    vinculo: 'Unidade curricular do currículo',
+    vinculo: 'Unidade didática do currículo',
     modulo: 'Tipo de módulo',
     periodo: 'Tipo de período',
     avaliacao: 'Avaliação',

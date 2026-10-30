@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita do currículo (AGENTS.md §16).
  *
- * O tipo (TUCR) é cadastrado primeiro; a unidade curricular (UCLR) escolhe um
+ * O tipo (TUCR) é cadastrado primeiro; a unidade didática (UCLR) escolhe um
  * tipo; a ementa (EMTA) escolhe várias unidades; o tipo de conteúdo de
  * aprendizagem (TCAP) classifica o nível seguinte; e o conteúdo de aprendizagem
  * (ELCR) escolhe várias ementas, competências e tipos de conteúdo. Os códigos
@@ -31,9 +31,9 @@ namespace local_gestaoacademica\local\servicos;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class unidades {
-    /** Tabela de tipos de unidade curricular. */
+    /** Tabela de tipos de unidade didática. */
     public const TABELA_TIPO = 'local_gestaoacademica_unidade_curricular_tipo';
-    /** Tabela de unidades curriculares. */
+    /** Tabela de unidades didáticas. */
     public const TABELA_UNIDADE = 'local_gestaoacademica_unidade_curricular';
     /** Tabela de ementas. */
     public const TABELA_EMENTA = 'local_gestaoacademica_unidade_curricular_ementa';
@@ -44,7 +44,7 @@ class unidades {
 
     /** Prefixo do código automático do tipo. */
     public const PREFIXO_TIPO = 'TUCR';
-    /** Prefixo do código automático da unidade curricular. */
+    /** Prefixo do código automático da unidade didática. */
     public const PREFIXO_UNIDADE = 'UCLR';
     /** Prefixo do código automático da ementa. */
     public const PREFIXO_EMENTA = 'EMTA';
@@ -53,9 +53,9 @@ class unidades {
     /** Prefixo do código automático do tipo de conteúdo de aprendizagem. */
     public const PREFIXO_TIPO_CONTEUDO = 'TCAP';
 
-    /** Etapa do tipo de unidade curricular. */
+    /** Etapa do tipo de unidade didática. */
     public const TIPO = 'tipo_uc';
-    /** Etapa da unidade curricular. */
+    /** Etapa da unidade didática. */
     public const UNIDADE = 'unidade';
     /** Etapa da ementa. */
     public const EMENTA = 'ementa';
@@ -84,7 +84,7 @@ class unidades {
     }
 
     /**
-     * Tipos de unidade curricular cadastrados, na ordem do nome.
+     * Tipos de unidade didática cadastrados, na ordem do nome.
      *
      * @return array
      */
@@ -112,7 +112,7 @@ class unidades {
     }
 
     /**
-     * Unidades curriculares cadastradas, com o nome do tipo escolhido.
+     * Unidades didáticas cadastradas, com o nome do tipo escolhido.
      *
      * @return array
      */
@@ -129,7 +129,7 @@ class unidades {
     }
 
     /**
-     * Ementas cadastradas, com as unidades curriculares e os elementos que as usam.
+     * Ementas cadastradas, com as unidades didáticas e os elementos que as usam.
      *
      * @return array
      */
@@ -214,14 +214,17 @@ class unidades {
     }
 
     /**
-     * Valida e grava um tipo de unidade curricular.
+     * Valida e grava um tipo de unidade didática.
      *
      * @param array $dados name, description, id
      * @param int $userid
      * @return int
      */
     public static function salvar_tipo(array $dados, int $userid): int {
-        return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO);
+        // O tipo de unidade não tem campo Nome na tela: o código é o rótulo (§16).
+        return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO, [
+            'nome_do_codigo' => true,
+        ]);
     }
 
     /**
@@ -232,11 +235,14 @@ class unidades {
      * @return int
      */
     public static function salvar_tipo_conteudo(array $dados, int $userid): int {
-        return comum::salvar_cadastro(self::TABELA_TIPO_CONTEUDO, $dados, $userid, self::PREFIXO_TIPO_CONTEUDO);
+        // O tipo de conteúdo não tem campo Nome: o código TCAP é o rótulo.
+        return comum::salvar_cadastro(self::TABELA_TIPO_CONTEUDO, $dados, $userid, self::PREFIXO_TIPO_CONTEUDO, [
+            'nome_do_codigo' => true,
+        ]);
     }
 
     /**
-     * Valida e grava uma unidade curricular ligada a um tipo existente.
+     * Valida e grava uma unidade didática ligada a um tipo existente.
      *
      * @param array $dados name, description, tipoid, id
      * @param int $userid
@@ -257,7 +263,7 @@ class unidades {
     }
 
     /**
-     * Valida e grava uma ementa, com as unidades curriculares em JSON.
+     * Valida e grava uma ementa, com as unidades didáticas em JSON.
      *
      * @param array $dados name, description, unidadecurricularids, id
      * @param int $userid
@@ -393,7 +399,7 @@ class unidades {
     }
 
     /**
-     * Ids das unidades curriculares de cada ementa.
+     * Ids das unidades didáticas de cada ementa.
      *
      * @return array<int, int[]> id da ementa => ids das unidades
      */
@@ -407,7 +413,7 @@ class unidades {
     }
 
     /**
-     * Unidades curriculares das ementas de um elemento, sem repetição e na ordem.
+     * Unidades didáticas das ementas de um elemento, sem repetição e na ordem.
      *
      * @param int[] $ementaids
      * @param array<int, int[]> $mapa id da ementa => ids das unidades
@@ -444,7 +450,7 @@ class unidades {
     }
 
     /**
-     * Remove uma unidade curricular da lista JSON das ementas que a usavam.
+     * Remove uma unidade didática da lista JSON das ementas que a usavam.
      *
      * @param int $unidadeid
      * @param int $userid

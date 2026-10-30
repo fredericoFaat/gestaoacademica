@@ -72,8 +72,9 @@
             <table class="sys-table" aria-label="Cadastrados: Diário de instrução">
                 <thead>
                     <tr>
-                        <th scope="col">Código</th>
-                        <th scope="col">Tipo de fluxo</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
+                        <th scope="col">Modelo de fluxo</th>
                         <th scope="col">Curso</th>
                         <th scope="col">Estudantes</th>
                         <th scope="col">Situação</th>
@@ -84,6 +85,7 @@
                 <tbody>
                     {#each registros as registro (registro.id)}
                         <tr>
+                            <td>{registro.id}</td>
                             <td>{registro.code}</td>
                             <td>{registro.tiponome || SEM_DATA}</td>
                             <td>{registro.cursonome || SEM_DATA}</td>

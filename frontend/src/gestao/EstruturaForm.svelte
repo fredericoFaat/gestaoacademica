@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaAcoes from './ListaAcoes.svelte';
     import ListaOcupacoes from './ListaOcupacoes.svelte';
@@ -33,7 +34,8 @@
     // Recarrega a lista embutida depois de salvar ou excluir um registro.
     let versaoListas = $state(0);
 
-    // Setor, ocupação e ação têm a mesma forma: nome, código, sigla e descrição
+    // Setor, ocupação e ação têm a mesma forma: título e descrição; a sigla é
+    // opcional só no setor (ocupação e ação não pedem sigla).
     // (AGENTS.md §16). O perfil ocupacional e o contexto ocupacional têm telas
     // próprias, mas continuam sendo passos do mesmo fluxo.
     type Item = 'setor' | 'ocupacao' | 'acao';
@@ -42,7 +44,7 @@
 
     // Este formulário só é montado nos passos com a forma simples.
     let item = $derived<Item>(passo as Item);
-    const prefixo: Record<Item, string> = { setor: 'STOR', ocupacao: 'OCUP', acao: 'ACAO' };
+    const prefixo: Record<Item, string> = { setor: 'Setor_', ocupacao: 'Ocupação_', acao: 'Ação_' };
     const rotulo: Record<Item, string> = { setor: 'Setor', ocupacao: 'Ocupação', acao: 'Ação' };
     // Ação é feminino: a mensagem é escrita por item para não sair "Ação salvo".
     const mensagemSalvo: Record<Item, string> = {
@@ -59,7 +61,7 @@
 
     let nome = $state('');
     let codigo = $state('');
-    // Sigla opcional do setor, ocupação ou ação, com até 8 caracteres.
+    // Sigla opcional do setor, com até 8 caracteres.
     let sigla = $state('');
     let descricao = $state('');
     let erro = $state('');
@@ -67,22 +69,19 @@
     // Confirmação do Salvar (§8): o item só grava depois do aceite.
     let confirmacaoItem = $state(false);
 
-    // A ação é o único item com código editável: nasce automático (ACAO + 4
+    // A ação é o único item com código editável: nasce automático (Ação_ + 4
     // números), mas o cadastro pode trocá-lo depois. Setor e ocupação continuam
     // com o código automático somente leitura.
-    let codigoEditavel = $derived(item === 'acao');
+    // Setor, ocupação e ação são identificados pelo código: nenhuma etapa pede
+    // nome nem descrição.
 
     /** Abre a confirmação do item antes de gravar. */
     function pedirConfirmacaoItem(evento: SubmitEvent): void {
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (nome.trim() === '') {
-            erro = 'Informe o nome.';
-            return;
-        }
         if (codigo.trim() === '') {
-            erro = 'Informe o código.';
+            erro = 'Informe o título.';
             return;
         }
         confirmacaoItem = true;
@@ -186,27 +185,11 @@
     {/if}
 
     <form class="gs-campos" onsubmit={pedirConfirmacaoItem}>
-        <label class="sys-label" for="est-nome">Nome</label>
-        <input id="est-nome" class="sys-input" type="text" required bind:value={nome} />
-
-        <label class="sys-label" for="est-sigla">Sigla</label>
-        <input id="est-sigla" class="sys-input" type="text" maxlength="8"
-            bind:value={sigla} placeholder="Até 8 caracteres" />
-
-        <label class="sys-label" for="est-codigo">Código</label>
-        <input id="est-codigo" class="sys-input" type="text" required readonly={!codigoEditavel}
-            aria-describedby="est-codigo-ajuda" bind:value={codigo}
-            placeholder={prefixo[item] + '0001'} />
-        <p id="est-codigo-ajuda" class="sys-muted">
-            {#if codigoEditavel}
-                Gerado automaticamente como ACAO + 4 números crescentes; pode ser editado.
-            {:else}
-                Gerado automaticamente como {prefixo[item]} + 4 números.
-            {/if}
-        </p>
-
-        <label class="sys-label" for="est-descricao">Descrição</label>
-        <textarea id="est-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
+        {#if item === 'setor'}
+            <label class="sys-label" for="est-sigla">Sigla</label>
+            <input id="est-sigla" class="sys-input" type="text" maxlength="8"
+                bind:value={sigla} placeholder="Até 8 caracteres" />
+        {/if}
 
         <div class="gs-rodape">
             {#if registro?.entidade === item}
@@ -238,15 +221,20 @@
     aberto={confirmacaoItem}
     titulo={registro?.entidade === item ? 'Salvar alterações' : 'Salvar cadastro'}
     mensagem={registro?.entidade === item
-        ? `Confirmar as alterações em "${nome}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro "${nome}"? A gravação será registrada no histórico de auditoria.`}
+        ? `Confirmar as alterações em "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`
+        : `Confirmar o cadastro "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => {
         confirmacaoItem = false;
         void salvar();
     }}
     aoCancelar={() => (confirmacaoItem = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="est-codigo-confirmacao" bind:valor={codigo}
+            ajuda={`Gerado automaticamente como ${prefixo[item]} + 4 números; pode ser editado.`} />
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     .gs-form {

@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import type { RegistroProjeto } from './types';
 
@@ -71,7 +72,7 @@
             return;
         }
         if (!codigo.trim()) {
-            erro = 'Preencha o código.';
+            erro = 'Preencha o título.';
             return;
         }
         confirmar = true;
@@ -130,11 +131,6 @@
             <label class="sys-label" for="ppr-nome">Nome</label>
             <input id="ppr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
 
-            <label class="sys-label" for="ppr-codigo">Código</label>
-            <input id="ppr-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                bind:value={codigo} placeholder={`${PREFIXO}0001`} />
-            <p class="sys-muted">Gerado automaticamente como {PREFIXO} + 4 números.</p>
-
             <label class="sys-label" for="ppr-descricao">Descrição</label>
             <textarea id="ppr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
 
@@ -159,5 +155,10 @@
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="ppr-codigo-confirmacao" bind:valor={codigo}
+            ajuda={`Gerado automaticamente como ${PREFIXO} + 4 números.`} />
+    {/snippet}
+</DialogoConfirmacao>
 

@@ -20,11 +20,11 @@ namespace local_gestaoacademica\local\servicos;
  * Porta de escrita do currículo da gestão curricular (AGENTS.md §16).
  *
  * O tipo de módulo (TMOD) e o tipo de período (TPER) são cadastrados primeiro;
- * o currículo (CCLO) recebe as unidades curriculares vinculadas (com carga
+ * o currículo (CCLO) recebe as unidades didáticas vinculadas (com carga
  * horária, módulo, período e cursos do Moodle). O pré-requisito é da unidade
  * curricular vinculada: cada vínculo guarda as outras unidades do mesmo
  * currículo que precisam ser cursadas antes. O tipo de avaliação (TAVA)
- * alimenta a avaliação (AAPR), que aponta as unidades curriculares e,
+ * alimenta a avaliação (AAPR), que aponta as unidades didáticas e,
  * opcionalmente, quizzes dos cursos vinculados a elas.
  *
  * Os códigos são gerados pelo servidor (prefixo + 4 dígitos crescentes) e chegam
@@ -41,7 +41,7 @@ class curriculos {
     public const TABELA_PERIODO = 'local_gestaoacademica_curriculo_periodo_tipo';
     /** Tabela dos currículos. */
     public const TABELA_CURRICULO = 'local_gestaoacademica_curriculo';
-    /** Tabela dos vínculos entre currículo e unidade curricular. */
+    /** Tabela dos vínculos entre currículo e unidade didática. */
     public const TABELA_VINCULO = 'local_gestaoacademica_curriculo_vinculo';
     /** Tabela dos tipos de avaliação. */
     public const TABELA_AVALIACAO_TIPO = 'local_gestaoacademica_curriculo_avaliacao_tipo';
@@ -67,8 +67,6 @@ class curriculos {
     public const CURRICULO = 'curriculo';
     /** Etapa dos vínculos do currículo. */
     public const VINCULO = 'vinculo';
-    /** Etapa dos pré-requisitos do currículo. */
-    public const PREREQUISITO = 'prerequisito';
     /** Etapa do tipo de avaliação. */
     public const AVALIACAO_TIPO = 'avaliacao_tipo';
     /** Etapa da avaliação. */
@@ -107,7 +105,7 @@ class curriculos {
             'curriculos' => self::listar_curriculos(),
             'vinculos' => self::listar_vinculos(),
             'avaliacoes' => self::listar_avaliacoes(),
-            // Unidades curriculares vêm do currículo já cadastrado, não de tabela nova.
+            // Unidades didáticas vêm do currículo já cadastrado, não de tabela nova.
             'unidades' => unidades::listar_unidades(),
             'cursos' => self::listar_cursos(),
         ];
@@ -121,7 +119,10 @@ class curriculos {
      * @return int
      */
     public static function salvar_modulo(array $dados, int $userid): int {
-        return comum::salvar_cadastro(self::TABELA_MODULO, $dados, $userid, self::PREFIXO_MODULO);
+        // Tipo de módulo, de período e de avaliação não têm campo Nome na tela.
+        return comum::salvar_cadastro(self::TABELA_MODULO, $dados, $userid, self::PREFIXO_MODULO, [
+            'nome_do_codigo' => true,
+        ]);
     }
 
     /**
@@ -132,7 +133,9 @@ class curriculos {
      * @return int
      */
     public static function salvar_periodo(array $dados, int $userid): int {
-        return comum::salvar_cadastro(self::TABELA_PERIODO, $dados, $userid, self::PREFIXO_PERIODO);
+        return comum::salvar_cadastro(self::TABELA_PERIODO, $dados, $userid, self::PREFIXO_PERIODO, [
+            'nome_do_codigo' => true,
+        ]);
     }
 
     /**
@@ -143,14 +146,15 @@ class curriculos {
      * @return int
      */
     public static function salvar_avaliacao_tipo(array $dados, int $userid): int {
-        return comum::salvar_cadastro(self::TABELA_AVALIACAO_TIPO, $dados, $userid, self::PREFIXO_AVALIACAO_TIPO);
+        return comum::salvar_cadastro(self::TABELA_AVALIACAO_TIPO, $dados, $userid,
+            self::PREFIXO_AVALIACAO_TIPO, ['nome_do_codigo' => true]);
     }
 
     /**
      * Valida e grava um currículo, com os pré-requisitos em JSON.
      *
      * A data de início é obrigatória. Os pré-requisitos não pertencem ao
-     * currículo: eles ficam no vínculo da unidade curricular.
+     * currículo: eles ficam no vínculo da unidade didática.
      *
      * @param array $dados name, description, datainicio, id
      * @param int $userid
@@ -164,13 +168,13 @@ class curriculos {
     }
 
     /**
-     * Grava as unidades curriculares pré-requisito de uma unidade vinculada ao currículo.
+     * Grava as unidades didáticas pré-requisito de uma unidade vinculada ao currículo.
      *
      * Só valem unidades do mesmo currículo: a lista é limitada aos vínculos dele
      * e a própria unidade não pode ser pré-requisito de si.
      *
-     * @param int $vinculoid vínculo da unidade curricular que recebe os pré-requisitos
-     * @param array $ids unidades curriculares pré-requisito
+     * @param int $vinculoid vínculo da unidade didática que recebe os pré-requisitos
+     * @param array $ids unidades didáticas pré-requisito
      * @param int $userid
      * @return int id do vínculo
      */
@@ -247,7 +251,7 @@ class curriculos {
      *
      * A tela envia a lista completa: linhas com id são atualizadas, linhas sem id
      * são criadas e as que sumiram da lista são excluídas. É o que permite
-     * editar os vínculos e acrescentar mais unidades curriculares (§16).
+     * editar os vínculos e acrescentar mais unidades didáticas (§16).
      *
      * @param int $curriculoid
      * @param array $linhas cada linha com id?, unidadecurricularid, cargahoraria, modulotipoid, periodotipoid, courseids
@@ -437,7 +441,7 @@ class curriculos {
     }
 
     /**
-     * Remove as referências a uma unidade curricular excluída.
+     * Remove as referências a uma unidade didática excluída.
      *
      * Chamado por `unidades::excluir()`: os vínculos que apontavam para a unidade
      * deixam de existir e as avaliações perdem o id da lista JSON (§16).
@@ -471,7 +475,7 @@ class curriculos {
     }
 
     /**
-     * Quizzes dos cursos vinculados às unidades curriculares escolhidas.
+     * Quizzes dos cursos vinculados às unidades didáticas escolhidas.
      *
      * A lista só traz cursos em que a unidade foi vinculada (§16): é o que a
      * nova avaliação oferece para relacionar com quizzes do Moodle.
@@ -654,25 +658,8 @@ class curriculos {
      * @param int $curriculoid currículo de origem da remoção, 0 para todos
      */
     private static function limpar_prerequisitos_removidos(array $unidadeids, int $userid, int $curriculoid = 0): void {
-        global $DB;
-        $unidadeids = array_values(array_unique(array_map('intval', $unidadeids)));
-        if (!$unidadeids) {
-            return;
-        }
         $condicoes = $curriculoid > 0 ? ['curriculoid' => $curriculoid] : null;
-        foreach ($DB->get_records(self::TABELA_VINCULO, $condicoes, 'id', 'id, prerequisitoids') as $vinculo) {
-            $ids = comum::ids_array($vinculo->prerequisitoids);
-            $novos = array_values(array_filter($ids, static fn(int $id): bool => !in_array($id, $unidadeids, true)));
-            if (count($novos) === count($ids)) {
-                continue;
-            }
-            $DB->update_record(self::TABELA_VINCULO, (object) [
-                'id' => (int) $vinculo->id,
-                'prerequisitoids' => json_encode($novos),
-                'timemodified' => time(),
-                'usermodified' => $userid,
-            ]);
-        }
+        comum::remover_ids_json(self::TABELA_VINCULO, 'prerequisitoids', $unidadeids, $userid, $condicoes);
     }
 
     /**
@@ -810,18 +797,12 @@ class curriculos {
      * @return int
      */
     private static function data_timestamp(string $data): int {
-        $texto = trim($data);
-        if ($texto === '') {
+        // O currículo exige a data: o vazio tem mensagem própria e a conversão é a
+        // de `comum::data_timestamp()` (§16).
+        if (trim($data) === '') {
             throw new \moodle_exception('erro_curriculo_data_obrigatoria', 'local_gestaoacademica');
         }
-        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $m) && !preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $m)) {
-            throw new \moodle_exception('erro_data_invalida', 'local_gestaoacademica');
-        }
-        [$ano, $mes, $dia] = strlen($m[1]) === 4 ? [(int) $m[1], (int) $m[2], (int) $m[3]] : [(int) $m[3], (int) $m[2], (int) $m[1]];
-        if (!checkdate($mes, $dia, $ano)) {
-            throw new \moodle_exception('erro_data_invalida', 'local_gestaoacademica');
-        }
-        return make_timestamp($ano, $mes, $dia);
+        return comum::data_timestamp($data);
     }
 
     /**

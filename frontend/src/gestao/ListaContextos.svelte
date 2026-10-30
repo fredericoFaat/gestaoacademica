@@ -78,8 +78,8 @@
             <table class="sys-table" aria-label="Cadastrados: Contexto ocupacional">
                 <thead>
                     <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Código</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
                         <th scope="col">Sigla</th>
                         <th scope="col">Ocupações</th>
                         <th scope="col">Competências</th>
@@ -89,7 +89,7 @@
                 <tbody>
                     {#each itens as item (item.id)}
                         <tr>
-                            <td>{item.name}</td>
+                            <td>{item.id}</td>
                             <td>{item.code}</td>
                             <td>{item.sigla || SEM_DATA}</td>
                             <td>{item.ocupacoes.length > 0 ? item.ocupacoes.join(', ') : SEM_DATA}</td>

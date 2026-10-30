@@ -40,7 +40,7 @@ $config = [
     'section' => $section,
     'sesskey' => sesskey(),
     'apiUrl' => (new \moodle_url('/local/gestaoacademica/ajax/api.php'))->out(false),
-    // Análise do documento da unidade curricular (seção Arquivo): só lê o arquivo.
+    // Análise do documento da unidade didática (seção Arquivo): só lê o arquivo.
     'arquivoUrl' => (new \moodle_url('/local/gestaoacademica/ajax/arquivo.php'))->out(false),
     'textoVazio' => get_string('empty_' . $section, 'local_gestaoacademica'),
     // Itens avaliativos e neuroaprendizagem: sem manage a tela mostra a

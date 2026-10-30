@@ -12,7 +12,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { aprisionarFoco } from '../lib/foco';
-    import { dataCurta, dataHora } from '../lib/datas';
+    import { dataCurta, dataHora, SEM_DATA } from '../lib/datas';
 
     let { config, aoFechar }: { config: ConfigApp; aoFechar: () => void } = $props();
 
@@ -220,7 +220,7 @@
                                                                     <td>
                                                                         {questao.conteudos.length > 0
                                                                             ? questao.conteudos.join(' · ')
-                                                                            : '—'}
+                                                                            : SEM_DATA}
                                                                     </td>
                                                                 </tr>
                                                             {/each}

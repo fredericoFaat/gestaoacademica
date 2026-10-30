@@ -14,13 +14,12 @@ até o arquivamento e a entrega no **Boletim**.
 - **Abertura:** o atalho abre o drawer do painel (`Nova publicação`), com o menu
   de ícones à esquerda e o conteúdo à direita.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar modelos,
-  publicações e os tipos de fluxo do dropdown; escrita
+  publicações e os modelos de fluxo do dropdown; escrita
   (`local/gestaoacademica:manage`) para cadastrar, encaminhar, editar e excluir.
   A análise, o arquivamento e a leitura do **Boletim** não usam `view`: valem a
   **etapa atual** do próprio usuário e a leitura liberada a qualquer usuário
   logado para o boletim.
-- **Quem analisa e quem arquiva:** definido na **fila de tarefas do tipo de
-  fluxo** escolhido pelo modelo, cada tarefa com um usuário responsável.
+- **Quem analisa e quem arquiva:** definido na **fila de tarefas do modelo de fluxo** escolhido pelo modelo de publicação, cada tarefa com um usuário responsável.
 - **Quem lê:** todo usuário ativo do site recebe a publicação arquivada no
   **Boletim** da seção Caixas.
 
@@ -28,10 +27,10 @@ A publicação é uma modalidade do mesmo fluxo de tarefas: usa as tabelas da
 enquete com `modalidade = publicacao`, como o informe. Não existem tabelas
 paralelas de tarefa, etapa, caixa ou parecer.
 
-**A publicação não tem tipo próprio.** O tipo de fluxo (TIFM, cadastrado em
-**Novo tipo de fluxo, check-list e legenda**) é o mesmo dos informes e é
+**A publicação não tem tipo próprio.** O modelo de fluxo (TIFM, cadastrado em
+**Novo modelo de fluxo, check-list, legenda e ações**) é o mesmo dos informes e é
 escolhido no **modelo**; a etapa Tipo de publicação foi removida. Os tipos de
-publicação que existiam foram reclassificados como tipos de fluxo
+publicação que existiam foram reclassificados como modelos de fluxo
 (`db/upgrade.php`), então modelos e publicações antigos continuam apontando
 para o mesmo fluxo.
 
@@ -53,12 +52,12 @@ etapa — não salva nem valida.
 
 ## 3. Etapa 1 — Modelo
 
-Cadastra a frase com tokens, os campos que o autor preenche e **o tipo de fluxo
+Cadastra a frase com tokens, os campos que o autor preenche e **o modelo de fluxo
 que define quem analisa e quem arquiva**.
 
-- **Campos:** nome, código `MPBL` + 4 números (somente leitura), **tipo de fluxo**
+- **Campos:** nome, código `Nova_publicação_` + 4 números (somente leitura), **modelo de fluxo**
   (dropdown único, com os tipos TIFM), descrição, **template** e **slots**.
-- **Fila de tarefas do tipo de fluxo** (`FilaTarefas.svelte` →
+- **Fila de tarefas do modelo de fluxo** (`FilaTarefas.svelte` →
   `local_gestaoacademica_enquete_tarefa`, com `modalidade = informe`):
   - **uma ou mais análises**, na ordem em que devem acontecer;
   - **exatamente um arquivamento**, sempre por último;
@@ -66,7 +65,7 @@ que define quem analisa e quem arquiva**.
 
   `tarefas::normalizar()` é a validação única e recusa fila sem análise, sem
   arquivamento, com arquivamento duplicado ou tarefa depois do arquivamento.
-  A fila é editada no atalho **Novo tipo de fluxo, check-list e legenda**; o
+  A fila é editada no atalho **Novo modelo de fluxo, check-list, legenda e ações**; o
   modelo só escolhe um dos tipos já cadastrados
   (`erro_modelo_publicacao_tipo_obrigatorio`/`_invalido`).
 - **Template:** frase com um ou mais tokens no formato `{{token}}`. Chave
@@ -76,13 +75,13 @@ que define quem analisa e quem arquiva**.
   - `texto` — texto livre;
   - `usuarios` — lista de usuários do Moodle;
   - `ocupacoes` — lista de ocupações da estrutura organizacional;
-  - `unidades` — lista de unidades curriculares;
+  - `unidades` — lista de unidades didáticas;
   - `acoes` — lista de ações da estrutura organizacional;
   - `data` — data, gravada como `aaaa-mm-dd`.
 - Modelo já usado por alguma publicação não pode ser excluído
   (`erro_modelo_publicacao_em_uso`); o código é preservado na edição.
 - **Reclassificação:** `publicacoes::salvar_modelo()` só aceita um tipo de
-  `modalidade = informe`; o tipo de fluxo em uso por um modelo não é excluído.
+  `modalidade = informe`; o modelo de fluxo em uso por uma publicação não é excluído.
 
 ---
 
@@ -92,7 +91,7 @@ que define quem analisa e quem arquiva**.
 
 - **Campos:** **modelo** (dropdown único), o **template** em leitura, um campo
   por slot de texto/data e uma **tabela de linhas** para os slots de lista.
-- **Tipo de fluxo:** não é pedido na tela — vem do modelo escolhido, que também
+- **Modelo de fluxo:** não é pedido na tela — vem do modelo escolhido, que também
   traz a prévia da fila de tarefas.
 - **Linhas:** cada linha tem um valor de **cada** slot de lista (por exemplo
   pessoa + ocupação + unidade na mesma linha) e a frase é renderizada uma vez por
@@ -111,11 +110,11 @@ que define quem analisa e quem arquiva**.
 A gravação (`publicacoes::salvar()`) acontece em **uma transação**:
 
 1. insere a publicação em `local_gestaoacademica_enquete`
-   (`modalidade = publicacao`, código `PBLC`, `tipoid` = tipo de fluxo do
+   (`modalidade = publicacao`, código `PBLC`, `tipoid` = modelo de fluxo do
    modelo);
 2. renderiza o texto e grava o post em
    `local_gestaoacademica_publicacao_post` (texto + valores em JSON);
-3. copia a fila do tipo de fluxo para `local_gestaoacademica_enquete_etapa`
+3. copia a fila do modelo de fluxo para `local_gestaoacademica_enquete_etapa`
    (`tarefas::copiar_para_enquete()`), cada etapa nasce `pendente`;
 4. entrega a publicação na caixa de **entrada** do responsável pela primeira
    análise (`caixas::entregar_etapa_inicial()`).
@@ -131,10 +130,10 @@ gravada pela API depois da transação.
 ## 5. O fluxo (destaque)
 
 ```
-Tipo de fluxo (fila de tarefas)
+Modelo de fluxo (fila de tarefas)
         │  escolhido no modelo
         ▼
-Modelo (tipo de fluxo + template + slots tipados)
+Modelo (modelo de fluxo + template + slots tipados)
         │
         ▼
 Publicação ── valores por linha ──► texto renderizado + valores (JSON)
@@ -230,10 +229,10 @@ modelos de `informe_modelo_listar` e mostra a prévia dos itens. O modelo é
 ## 7. Contrato técnico
 
 - **Serviço:** `classes/local/servicos/publicacoes.php` (modelo, publicação,
-  renderização, post, boletim e remoção de usuário citado). Os tipos de fluxo
+  renderização, post, boletim e remoção de usuário citado). Os modelos de fluxo
   vêm de `informes::listar_tipos()`; a check-list usa as funções de `tarefas` e
   o cadastro de `informes::itens_do_modelo()`/`informes::nome_modelo()`.
-- **Tabelas:** `local_gestaoacademica_publicacao_modelo` (tipo de fluxo,
+- **Tabelas:** `local_gestaoacademica_publicacao_modelo` (modelo de fluxo,
   template e slots em JSON) e `local_gestaoacademica_publicacao_post` (texto
   renderizado e valores em JSON). O fluxo reusa `_fluxo_tipo`, `_enquete`,
   `_enquete_tarefa`, `_enquete_etapa`, `_caixa`, `_movimento` e `_parecer` com
@@ -245,14 +244,13 @@ modelos de `informe_modelo_listar` e mostra a prévia dos itens. O modelo é
   `etapa_concluir`, `boletim_listar` e `checklist_atualizar` (sem capability:
   vale a etapa atual do fluxo). `publicacao_salvar`/`publicacao_excluir` só
   aceitam as entidades `modelo` e `publicacao`.
-- **CSV por etapa:** `publicacao_modelo` (`tipocodigo` — código de um tipo de
-  fluxo —, `template` e `slots` em JSON) e `publicacao` (`modelocodigo` e
+- **CSV por etapa:** `publicacao_modelo` (`tipocodigo` — código de um modelo de fluxo —, `template` e `slots` em JSON) e `publicacao` (`modelocodigo` e
   `valores` em JSON, com listas na ordem das linhas). O código `PBLC` é gerado
   na gravação. O antigo `publicacao_tipo` saiu de `csv::ENTIDADES`.
 - **Auditoria (§10):** `publicacao_salvar`, `publicacao_excluir`,
   `parecer_salvar` e `etapa_concluir` entram na trilha encadeada; o texto e os
   valores do post não são copiados para a trilha. As entidades são
-  `publicacao_modelo` e `publicacao` (o tipo de fluxo usa `fluxo_tipo`).
+  `publicacao_modelo` e `publicacao` (o modelo de fluxo usa `fluxo_tipo`).
 - **Privacidade:** o `valores` do post guarda ids de usuários. A exclusão de
   dados do usuário chama `publicacoes::remover_usuario()`/
   `remover_usuarios()`, que retira a **posição** do usuário de todas as listas e

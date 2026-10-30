@@ -3,7 +3,7 @@
      * Cadastrados da etapa Modelo de informe (§11).
      *
      * Mesmo desenho das demais listas, com **Exportar CSV**: o modelo é o tipo de
-     * fluxo (a fila do informe), a descrição e os campos do formulário. Editar abre
+     * fluxo (a fila do informe) e os campos do formulário. Editar abre
      * a etapa com o registro carregado; Excluir pede confirmação e a API recusa
      * modelo em uso.
      */
@@ -42,7 +42,7 @@
     let paginaAtual = $derived(Math.min(pagina, totalPaginas));
     let visiveis = $derived(modelos.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
 
-    /** Carrega os modelos de informe com o tipo de fluxo e as áreas de texto. */
+    /** Carrega os modelos de informe com o modelo de fluxo e as áreas de texto. */
     async function carregar(): Promise<void> {
         carregando = true;
         const r = await operationApi<{ modelos: ModeloInforme[] }>(config.apiUrl,
@@ -85,10 +85,9 @@
             <table class="sys-table" aria-label="Cadastrados: Modelo de informe">
                 <thead>
                     <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Descrição</th>
-                        <th scope="col">Código</th>
-                        <th scope="col">Tipo de fluxo</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
+                        <th scope="col">Modelo de fluxo</th>
                         <th scope="col">Campos do informe</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
@@ -96,8 +95,7 @@
                 <tbody>
                     {#each visiveis as modelo (modelo.id)}
                         <tr>
-                            <td>{modelo.name}</td>
-                            <td>{modelo.description || SEM_DATA}</td>
+                            <td>{modelo.id}</td>
                             <td>{modelo.code}</td>
                             <td>{modelo.tiponome || SEM_DATA}</td>
                             <td>

@@ -16,7 +16,7 @@ destacando **como o currículo é montado** e como ele chega aos cursos.
 - **Permissões:** leitura (`local/gestaoacademica:view`) e escrita
   (`local/gestaoacademica:manage`).
 - **Quem usa:** a coordenação acadêmica, que monta a grade do curso com as
-  unidades curriculares já cadastradas no fluxo de unidades.
+  unidades didáticas já cadastradas no fluxo de unidades.
 
 O currículo **não tem fluxo de tarefas**: não é analisado nem arquivado. Ele é
 usado pelo **vínculo do curso** (junto com projeto pedagógico e perfil de
@@ -75,7 +75,7 @@ arrastar e soltar e valida tudo na prévia antes de gravar.
 
 ### 3.4 Vínculos
 
-- **Campos por linha:** **unidade curricular**, **carga horária** (somente
+- **Campos por linha:** **unidade didática**, **carga horária** (somente
   números), **tipo de módulo**, **tipo de período** e, opcionalmente, os
   **cursos do Moodle**.
 - A tela envia a **lista completa** do currículo; o serviço reconcilia por id —
@@ -105,7 +105,7 @@ arrastar e soltar e valida tudo na prévia antes de gravar.
 ### 3.7 Avaliação
 
 - **Campos:** nome, código `AAPR` + 4 números (somente leitura), descrição,
-  **unidades curriculares** e **tipos de avaliação** (multiselect) e,
+  **unidades didáticas** e **tipos de avaliação** (multiselect) e,
   opcionalmente, **quizzes**.
 - `curriculo_quizzes` só devolve quizzes dos cursos vinculados às unidades
   escolhidas (vínculos do currículo), então a tela nunca oferece quiz de curso
@@ -116,7 +116,7 @@ arrastar e soltar e valida tudo na prévia antes de gravar.
 ## 4. Design de currículo
 
 `DesignCurriculo.svelte` é o mapa completo do currículo, na mesma grade de três
-colunas do Design de unidade curricular, com o mesmo canvas
+colunas do Design de unidade didática, com o mesmo canvas
 (`mapa/CanvasGrafo.svelte`), card `mapa/curriculo/NoCurriculoCard.svelte` e
 painel `mapa/curriculo/PropriedadesCurriculo.svelte`.
 
@@ -202,7 +202,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
 - Excluir um **vínculo** (pela etapa ou pelo Design) é recusado quando é a
   última unidade do currículo ou quando há mudanças pendentes; ao sair, o id da
   unidade é retirado dos pré-requisitos e das avaliações.
-- Excluir uma **unidade curricular** chama `curriculos::remover_unidade()`, que
+- Excluir uma **unidade didática** chama `curriculos::remover_unidade()`, que
   apaga os vínculos e retira o id dos JSON de pré-requisitos e avaliações.
 - Tipo de módulo/período em uso por vínculo e tipo de avaliação usado por
   avaliação são recusados.
@@ -224,7 +224,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
 
 - **Serviço:** `classes/local/servicos/curriculos.php` (tipos, currículo,
   vínculos, pré-requisitos, avaliações, quizzes e exclusões) e
-  `unidades.php` (unidades curriculares usadas nos vínculos).
+  `unidades.php` (unidades didáticas usadas nos vínculos).
 - **Tabelas:** `local_gestaoacademica_curriculo_modulo_tipo` (TMOD),
   `_curriculo_periodo_tipo` (TPER), `_curriculo` (CCLO, com `datainicio`),
   `_curriculo_vinculo` (currículo + unidade + carga horária + módulo + período +

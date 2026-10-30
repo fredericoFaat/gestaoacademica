@@ -8,7 +8,7 @@ export interface Posicao {
 /**
  * Layout hierárquico do mapa: cada entidade ocupa a coluna do seu nível e os
  * nós do mesmo nível são empilhados na ordem do nome. Os níveis vêm do modelo
- * do mapa (unidade curricular ou currículo), porque as colunas mudam.
+ * do mapa (unidade didática ou currículo), porque as colunas mudam.
  *
  * @param nos nós com chave, entidade e nome
  * @param niveis coluna de cada entidade

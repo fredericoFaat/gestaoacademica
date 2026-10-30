@@ -2,6 +2,8 @@
     /**
      * Painel de detalhe exibido após clique em fatia/barra/ponto do gráfico.
      */
+    import { SEM_DATA } from '../datas';
+
     let {
         titulo = '',
         itens = [],
@@ -28,7 +30,7 @@
                 {#each itens as item (item.rotulo)}
                     <div>
                         <dt>{item.rotulo}</dt>
-                        <dd>{item.valor ?? '—'}</dd>
+                        <dd>{item.valor ?? SEM_DATA}</dd>
                     </div>
                 {/each}
             </dl>
@@ -100,7 +102,7 @@
     }
 
     .gc-detalhe-lista dt {
-        color: var(--sys-muted, #666);
+        color: var(--sys-muted);
         margin: 0;
     }
 

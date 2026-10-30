@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaPerfisOcupacionais from './ListaPerfisOcupacionais.svelte';
     import MultiSelect from './MultiSelect.svelte';
@@ -129,12 +130,8 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!nome.trim()) {
-            erro = 'Preencha o nome.';
-            return;
-        }
         if (!codigo.trim()) {
-            erro = 'Preencha o código.';
+            erro = 'Preencha o título.';
             return;
         }
         if (ocupacaoid <= 0) {
@@ -243,20 +240,9 @@
             <MultiSelect rotulo="Certificações" opcoes={opcoesCertificacoes}
                 bind:selecionados={certificacaoids} textoVazio="Nenhuma certificação cadastrada." />
 
-            <label class="sys-label" for="perf-nome">Nome</label>
-            <input id="perf-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-
-            <label class="sys-label" for="perf-codigo">Código</label>
-            <input id="perf-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                bind:value={codigo} placeholder={`${PREFIXO}0001`} />
-            <p class="sys-muted">Gerado automaticamente como {PREFIXO} + 4 números.</p>
-
             <label class="sys-label" for="perf-sigla">Sigla</label>
             <input id="perf-sigla" class="sys-input" type="text" maxlength="8"
                 bind:value={sigla} placeholder="Até 8 caracteres" />
-
-            <label class="sys-label" for="perf-descricao">Descrição</label>
-            <textarea id="perf-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
 
             <div class="gs-rodape">
                 {#if editando}
@@ -283,9 +269,14 @@
     aberto={confirmar}
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO.toLowerCase()}`}
     mensagem={editando
-        ? `Confirmar as alterações em "${nome}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro de ${ROTULO.toLowerCase()} "${nome}"? A gravação será registrada no histórico de auditoria.`}
+        ? `Confirmar as alterações em "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`
+        : `Confirmar o cadastro de ${ROTULO.toLowerCase()} "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="perf-codigo-confirmacao" bind:valor={codigo}
+            ajuda={`Gerado automaticamente como ${PREFIXO} + 4 números.`} />
+    {/snippet}
+</DialogoConfirmacao>

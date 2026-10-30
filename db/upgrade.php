@@ -76,13 +76,9 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102563) {
-        // Gestão pedagógica: tipo de competência (TCMP) e competência (COMP)
-        // ligada a um tipo. Só cria as tabelas novas; o install.xml segue como
-        // fonte do schema.
-        $tabelaTipoCompetencia = new \xmldb_table('local_gestaoacademica_competencia_tipo');
-        if (!$dbman->table_exists($tabelaTipoCompetencia)) {
-            $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_competencia_tipo');
-        }
+        // Gestão pedagógica: competência (COMP). Só cria a tabela nova; o
+        // install.xml segue como fonte do schema. (O tipo de competência, que
+        // nasceu aqui, foi removido do plugin no passo 2026102862.)
         $tabelaCompetencia = new \xmldb_table('local_gestaoacademica_competencia');
         if (!$dbman->table_exists($tabelaCompetencia)) {
             $dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_gestaoacademica_competencia');
@@ -1300,6 +1296,166 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         }
 
         upgrade_plugin_savepoint(true, 2026102818, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102862) {
+        // A etapa Tipo de competência saiu do fluxo: a competência é identificada
+        // pelo próprio código e não depende mais de um tipo. Remove o índice e a
+        // coluna `tipoid` da competência e a tabela de tipos, que fica sem uso.
+        $tabelaCompetencia = new \xmldb_table('local_gestaoacademica_competencia');
+        $indiceTipo = new \xmldb_index('tipoid', XMLDB_INDEX_NOTUNIQUE, ['tipoid']);
+        if ($dbman->index_exists($tabelaCompetencia, $indiceTipo)) {
+            $dbman->drop_index($tabelaCompetencia, $indiceTipo);
+        }
+        $campoTipo = new \xmldb_field('tipoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null, 'description');
+        if ($dbman->field_exists($tabelaCompetencia, $campoTipo)) {
+            $dbman->drop_field($tabelaCompetencia, $campoTipo);
+        }
+        $tabelaTipoCompetencia = new \xmldb_table('local_gestaoacademica_competencia_tipo');
+        if ($dbman->table_exists($tabelaTipoCompetencia)) {
+            $dbman->drop_table($tabelaTipoCompetencia);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102862, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102865) {
+        // A etapa Tipo de função saiu do fluxo: a função cognitiva é identificada
+        // pelo próprio código e não depende mais de um tipo. Remove o índice e a
+        // coluna `tipoid` da função e a tabela de tipos, que fica sem uso.
+        $tabelaFuncao = new \xmldb_table('local_gestaoacademica_funcao_cognitiva');
+        $indiceTipoFuncao = new \xmldb_index('tipoid', XMLDB_INDEX_NOTUNIQUE, ['tipoid']);
+        if ($dbman->index_exists($tabelaFuncao, $indiceTipoFuncao)) {
+            $dbman->drop_index($tabelaFuncao, $indiceTipoFuncao);
+        }
+        $campoTipoFuncao = new \xmldb_field('tipoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null, 'description');
+        if ($dbman->field_exists($tabelaFuncao, $campoTipoFuncao)) {
+            $dbman->drop_field($tabelaFuncao, $campoTipoFuncao);
+        }
+        $tabelaTipoFuncao = new \xmldb_table('local_gestaoacademica_funcao_cognitiva_tipo');
+        if ($dbman->table_exists($tabelaTipoFuncao)) {
+            $dbman->drop_table($tabelaTipoFuncao);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102865, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102867) {
+        // A etapa Tipo de legenda saiu do fluxo: a legenda não pertence mais a um
+        // tipo e ganha duas marcações de uso — motivo de ausência e fato observado —,
+        // que substituem o filtro por tipo no Motivo de ausência e no Diário.
+        $tabelaLegenda = new \xmldb_table('local_gestaoacademica_legenda');
+        $campoMotivo = new \xmldb_field('motivoausencia', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'description');
+        if (!$dbman->field_exists($tabelaLegenda, $campoMotivo)) {
+            $dbman->add_field($tabelaLegenda, $campoMotivo);
+        }
+        $campoFato = new \xmldb_field('fatoobservado', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'motivoausencia');
+        if (!$dbman->field_exists($tabelaLegenda, $campoFato)) {
+            $dbman->add_field($tabelaLegenda, $campoFato);
+        }
+        // A marcação de uso vem do que já existia: legenda usada em fato do diário
+        // passa a "fato observado" e a usada em motivo de ausência passa a "motivo",
+        // para as legendas antigas não sumirem das duas telas.
+        $legendasfato = $DB->get_fieldset_sql(
+            'SELECT DISTINCT legendaid FROM {local_gestaoacademica_diario_fato} WHERE legendaid > 0');
+        foreach ($legendasfato as $legendaid) {
+            $DB->set_field('local_gestaoacademica_legenda', 'fatoobservado', 1, ['id' => (int) $legendaid]);
+        }
+        $legendasmotivo = $DB->get_fieldset_sql(
+            'SELECT DISTINCT legendaid FROM {local_gestaoacademica_lista_presenca_motivo} WHERE legendaid > 0');
+        foreach ($legendasmotivo as $legendaid) {
+            $DB->set_field('local_gestaoacademica_legenda', 'motivoausencia', 1, ['id' => (int) $legendaid]);
+        }
+        $indiceTipoLegenda = new \xmldb_index('tipoid', XMLDB_INDEX_NOTUNIQUE, ['tipoid']);
+        if ($dbman->index_exists($tabelaLegenda, $indiceTipoLegenda)) {
+            $dbman->drop_index($tabelaLegenda, $indiceTipoLegenda);
+        }
+        $campoTipoLegenda = new \xmldb_field('tipoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'description');
+        if ($dbman->field_exists($tabelaLegenda, $campoTipoLegenda)) {
+            $dbman->drop_field($tabelaLegenda, $campoTipoLegenda);
+        }
+        $tabelaTipoLegenda = new \xmldb_table('local_gestaoacademica_legenda_tipo');
+        if ($dbman->table_exists($tabelaTipoLegenda)) {
+            $dbman->drop_table($tabelaTipoLegenda);
+        }
+        $tabelaFato = new \xmldb_table('local_gestaoacademica_diario_fato');
+        $campoTipoFato = new \xmldb_field('tipolegendaid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'listaid');
+        if ($dbman->field_exists($tabelaFato, $campoTipoFato)) {
+            $dbman->drop_field($tabelaFato, $campoTipoFato);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102867, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102901) {
+        // A programação perdeu a etapa Modelo de agenda: a agenda é identificada
+        // pelo próprio código ("Agenda" + 4 números) e não escolhe mais um modelo
+        // de agenda. A coluna `tipoid` sai da agenda (com o índice) e a tabela do
+        // modelo de agenda é apagada, como no tipo de competência e no tipo de
+        // legenda. O install.xml continua sendo a fonte do schema.
+        $tabelaAgenda = new \xmldb_table('local_gestaoacademica_agenda');
+        $indiceTipoAgenda = new \xmldb_index('tipoid', XMLDB_INDEX_NOTUNIQUE, ['tipoid']);
+        if ($dbman->table_exists($tabelaAgenda) && $dbman->index_exists($tabelaAgenda, $indiceTipoAgenda)) {
+            $dbman->drop_index($tabelaAgenda, $indiceTipoAgenda);
+        }
+        $campoTipoAgenda = new \xmldb_field('tipoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        if ($dbman->table_exists($tabelaAgenda) && $dbman->field_exists($tabelaAgenda, $campoTipoAgenda)) {
+            $dbman->drop_field($tabelaAgenda, $campoTipoAgenda);
+        }
+        $tabelaModeloAgenda = new \xmldb_table('local_gestaoacademica_agenda_tipo');
+        if ($dbman->table_exists($tabelaModeloAgenda)) {
+            $dbman->drop_table($tabelaModeloAgenda);
+        }
+
+        upgrade_plugin_savepoint(true, 2026102901, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102910) {
+        // Título (code) passa a aceitar 80 caracteres em todos os cadastros (§6).
+        // O campo participa de índice único em quase todas as tabelas: o índice é
+        // dropado, a precisão alterada e o índice recriado — sem isso o Moodle
+        // lança ddldependencyerror (§21).
+        foreach ($DB->get_tables(false) as $tabela => $ignorado) {
+            if (strpos($tabela, 'local_gestaoacademica_') !== 0) {
+                continue;
+            }
+            $colunas = $DB->get_columns($tabela);
+            if (!isset($colunas['code']) || (int) $colunas['code']->max_length >= 80) {
+                continue;
+            }
+            $xmldbtable = new xmldb_table($tabela);
+            $campo = new xmldb_field('code', XMLDB_TYPE_CHAR, '80', null, null, null, null, 'id');
+            if (!$dbman->field_exists($xmldbtable, $campo)) {
+                continue;
+            }
+            // O índice único `code` é o único que cita o campo: solta antes de
+            // alterar e recria depois.
+            $indice = new xmldb_index('code', true, ['code']);
+            $temindice = $dbman->index_exists($xmldbtable, $indice);
+            if ($temindice) {
+                $dbman->drop_index($xmldbtable, $indice);
+            }
+            $dbman->change_field_precision($xmldbtable, $campo);
+            if ($temindice) {
+                $dbman->add_index($xmldbtable, $indice);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026102910, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102914) {
+        // Agenda com curso do Moodle: o dropdown da etapa Agenda (§16).
+        $tabela = new xmldb_table('local_gestaoacademica_agenda');
+        $campo = new xmldb_field('courseid', XMLDB_TYPE_INTEGER, '10', null,
+            XMLDB_NOTNULL, null, '0', 'description');
+        if (!$dbman->field_exists($tabela, $campo)) {
+            $dbman->add_field($tabela, $campo);
+        }
+        $indice = new xmldb_index('courseid', false, ['courseid']);
+        if (!$dbman->index_exists($tabela, $indice)) {
+            $dbman->add_index($tabela, $indice);
+        }
+        upgrade_plugin_savepoint(true, 2026102914, 'local', 'gestaoacademica');
     }
 
     return true;

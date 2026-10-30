@@ -21,8 +21,8 @@ defined('MOODLE_INTERNAL') || die();
 /**
  * Serviço da programação de agendas (AGENTS.md §16).
  *
- * O fluxo tem quatro etapas: tipo de agenda (TAGD), agenda (AGDA), modelo de
- * horário (MHRO) e a programação em si. O código de cada cadastro é gerado aqui,
+ * O fluxo tem três etapas: agenda ("Agenda"), modelo de horário ("Modelo de
+ * horário") e a programação em si. O código de cada cadastro é gerado aqui,
  * no servidor, com prefixo e quatro números crescentes; o cliente nunca escolhe
  * nem altera o código. Cada agenda tem uma única programação, criada junto com
  * ela; a etapa de edição carrega os dias e eventos já gravados dessa agenda.
@@ -33,13 +33,11 @@ defined('MOODLE_INTERNAL') || die();
  */
 class programacao {
     /** Etapas do fluxo. */
-    public const TIPO = 'tipo';
     public const AGENDA = 'agenda';
     public const MODELO = 'modelo';
     public const PROGRAMACAO = 'programacao';
 
     /** Tabelas do fluxo. */
-    public const TABELA_TIPO = 'local_gestaoacademica_agenda_tipo';
     public const TABELA_AGENDA = 'local_gestaoacademica_agenda';
     public const TABELA_MODELO = 'local_gestaoacademica_horario_modelo';
     public const TABELA_MODELO_EVENTO = 'local_gestaoacademica_horario_modelo_evento';
@@ -48,13 +46,13 @@ class programacao {
     public const TABELA_EVENTO = 'local_gestaoacademica_programacao_evento';
 
     /** Prefixos dos códigos automáticos. */
-    public const PREFIXO_TIPO = 'TAGD';
-    public const PREFIXO_AGENDA = 'AGDA';
-    public const PREFIXO_MODELO = 'MHRO';
+    // A agenda é identificada pelo próprio texto do código, sem sigla (como o
+    // modelo de fluxo): o rótulo na tela é "Agenda_0001".
+    public const PREFIXO_AGENDA = 'Agenda_';
+    public const PREFIXO_MODELO = 'Modelo_de_horário_';
 
     /** Tabela e prefixo de cada etapa; a programação não tem código (AGENTS.md §16). */
     private const MAPA = [
-        self::TIPO => [self::TABELA_TIPO, self::PREFIXO_TIPO],
         self::AGENDA => [self::TABELA_AGENDA, self::PREFIXO_AGENDA],
         self::MODELO => [self::TABELA_MODELO, self::PREFIXO_MODELO],
         self::PROGRAMACAO => [self::TABELA_PROGRAMACAO, null],
@@ -63,7 +61,7 @@ class programacao {
     /**
      * Próximo código da etapa, no formato PREFIXO + 4 números crescentes.
      *
-     * @param string $campo tipo, agenda ou modelo
+     * @param string $campo agenda ou modelo
      * @return string
      */
     public static function proximo_codigo(string $campo): string {
@@ -71,23 +69,16 @@ class programacao {
     }
 
     /**
-     * Carrega as quatro listas do fluxo.
+     * Carrega as três listas do fluxo.
      *
      * @return array
      */
     public static function listar(): array {
         global $DB;
 
-        $tipos = [];
-        $tiposPorId = [];
-        foreach ($DB->get_records(self::TABELA_TIPO, null, 'name ASC, id ASC') as $registro) {
-            $tipos[] = self::formatar($registro, self::TIPO);
-            $tiposPorId[(int) $registro->id] = $registro;
-        }
-
         $agendas = [];
         foreach ($DB->get_records(self::TABELA_AGENDA, null, 'name ASC, id ASC') as $registro) {
-            $agendas[] = self::formatar($registro, self::AGENDA, [], $tiposPorId);
+            $agendas[] = self::formatar($registro, self::AGENDA);
         }
 
         $eventosPorModelo = self::eventos_por_modelo();
@@ -105,7 +96,6 @@ class programacao {
         }
 
         return [
-            'tipos' => $tipos,
             'agendas' => $agendas,
             'modelos' => $modelos,
             'programacoes' => $programacoes,
@@ -115,7 +105,7 @@ class programacao {
     /**
      * Detalha uma etapa do fluxo.
      *
-     * @param string $campo tipo, agenda, modelo ou programacao
+     * @param string $campo agenda, modelo ou programacao
      * @param int $id
      * @return array
      */
@@ -140,25 +130,11 @@ class programacao {
         $eventos = $campo === self::MODELO
             ? self::eventos_do_modelo($id)
             : [];
-        $tiposPorId = $campo === self::AGENDA
-            ? $DB->get_records(self::TABELA_TIPO, null, '', 'id, name, code')
-            : [];
-        return self::formatar($registro, $campo, $eventos, $tiposPorId);
+        return self::formatar($registro, $campo, $eventos);
     }
 
     /**
-     * Salva um tipo de agenda (TAGD).
-     *
-     * @param array $dados
-     * @param int $userid
-     * @return int
-     */
-    public static function salvar_tipo(array $dados, int $userid): int {
-        return self::salvar_registro(self::TIPO, $dados, $userid);
-    }
-
-    /**
-     * Salva uma agenda (AGDA).
+     * Salva uma agenda ("Agenda" + 4 números).
      *
      * @param array $dados
      * @param int $userid
@@ -166,6 +142,10 @@ class programacao {
      */
     public static function salvar_agenda(array $dados, int $userid): int {
         global $DB;
+
+        // Curso do Moodle escolhido no dropdown da etapa Agenda. Opcional no
+        // serviço porque o CSV da agenda não traz a coluna (§16).
+        $dados['courseid'] = self::curso_valido($dados['courseid'] ?? 0);
 
         $transacao = $DB->start_delegated_transaction();
         try {
@@ -182,7 +162,7 @@ class programacao {
     }
 
     /**
-     * Salva um modelo de horário (MHRO) com os eventos escolhidos.
+     * Salva um modelo de horário ("Modelo de horário" + 4 números) com os eventos escolhidos.
      *
      * @param array $dados
      * @param int $userid
@@ -331,7 +311,7 @@ class programacao {
     /**
      * Exclui uma etapa do fluxo, com as cascatas que ela exige.
      *
-     * @param string $campo tipo, agenda, modelo ou programacao
+     * @param string $campo agenda, modelo ou programacao
      * @param int $id
      * @param int $userid
      */
@@ -343,18 +323,9 @@ class programacao {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
 
-        if ($campo === self::TIPO
-            && $DB->record_exists(self::TABELA_AGENDA, ['tipoid' => $id])) {
-            throw new \moodle_exception('erro_tipo_agenda_em_uso', 'local_gestaoacademica');
-        }
         if ($campo === self::MODELO
             && $DB->record_exists(self::TABELA_PROGRAMACAO, ['modeloid' => $id])) {
             throw new \moodle_exception('erro_modelo_horario_em_uso', 'local_gestaoacademica');
-        }
-
-        if ($campo === self::TIPO) {
-            $DB->delete_records($tabela, ['id' => $id]);
-            return;
         }
 
         $transacao = $DB->start_delegated_transaction();
@@ -381,36 +352,62 @@ class programacao {
     }
 
     /**
-     * Salva os campos comuns de tipo, agenda e modelo, gerando o código no servidor.
+     * Cursos do Moodle oferecidos no dropdown da agenda.
      *
-     * A gravação é a mesma de `comum::salvar_cadastro()`; a agenda acrescenta o
-     * tipo obrigatório e o código duplicado (duas requisições simultâneas) vira
-     * mensagem de erro própria.
+     * @return array lista de {id, fullname, shortname}
+     */
+    public static function cursos(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records_select('course', 'id > 1 AND visible = 1', null,
+                'fullname ASC', 'id, fullname, shortname') as $curso) {
+            $saida[] = [
+                'id' => (int) $curso->id,
+                'fullname' => (string) $curso->fullname,
+                'shortname' => (string) $curso->shortname,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Valida o curso da agenda: 0 vale como "sem curso" (CSV antigo).
      *
-     * @param string $campo tipo|agenda|modelo
+     * @param mixed $valor
+     * @return int
+     */
+    private static function curso_valido($valor): int {
+        global $DB;
+        $courseid = (int) $valor;
+        if ($courseid <= 0) {
+            return 0;
+        }
+        if (!$DB->record_exists('course', ['id' => $courseid])) {
+            throw new \moodle_exception('erro_agenda_curso_invalido', 'local_gestaoacademica');
+        }
+        return $courseid;
+    }
+
+    /**
+     * Salva os campos comuns de agenda e modelo, gerando o código no servidor.
+     *
+     * A gravação é a mesma de `comum::salvar_cadastro()`; o código duplicado
+     * (duas requisições simultâneas) vira mensagem de erro própria.
+     *
+     * @param string $campo agenda|modelo
      * @param array $dados
      * @param int $userid
      * @return int
      */
     private static function salvar_registro(string $campo, array $dados, int $userid): int {
-        global $DB;
-
-        $extras = [];
-        // A agenda pertence a um tipo de agenda: a escolha é obrigatória e precisa existir.
-        if ($campo === self::AGENDA) {
-            $tipoid = (int) ($dados['tipoid'] ?? 0);
-            if ($tipoid <= 0) {
-                throw new \moodle_exception('erro_agenda_tipo_obrigatorio', 'local_gestaoacademica');
-            }
-            if (!$DB->record_exists(self::TABELA_TIPO, ['id' => $tipoid])) {
-                throw new \moodle_exception('erro_agenda_tipo_invalido', 'local_gestaoacademica');
-            }
-            $extras['tipoid'] = $tipoid;
-        }
-
         try {
             return comum::salvar_cadastro(self::tabela($campo), $dados, $userid, self::prefixo($campo), [
-                'extras' => $extras,
+                // Agenda e modelo de horário são identificados pelo código: a tela
+                // não tem campo Nome. Só a agenda guarda o curso escolhido.
+                'nome_do_codigo' => true,
+                'extras' => $campo === self::AGENDA
+                    ? ['courseid' => (int) ($dados['courseid'] ?? 0)]
+                    : [],
             ]);
         } catch (\dml_write_exception $e) {
             // Duas requisições simultâneas podem disputar o mesmo código.
@@ -513,7 +510,7 @@ class programacao {
     }
 
     /**
-     * Normaliza os eventos de um dia, com as unidades curriculares validadas.
+     * Normaliza os eventos de um dia, com as unidades didáticas validadas.
      *
      * @param mixed $eventos
      * @return array
@@ -595,21 +592,16 @@ class programacao {
     }
 
     /**
-     * Converte a data do calendário (AAAA-MM-DD) no timestamp da meia-noite.
+     * Converte a data do calendário no timestamp da meia-noite.
+     *
+     * Aceita `aaaa-mm-dd` e `dd/mm/aaaa`, pela conversão única de
+     * `comum::data_timestamp_ou_nulo()` (§16).
      *
      * @param string $data
      * @return int zero quando a data é inválida
      */
     private static function data_para_timestamp(string $data): int {
-        $data = trim($data);
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $data)) {
-            return 0;
-        }
-        $objeto = \DateTime::createFromFormat('!Y-m-d', $data);
-        if ($objeto === false || $objeto->format('Y-m-d') !== $data) {
-            return 0;
-        }
-        return $objeto->getTimestamp();
+        return comum::data_timestamp_ou_nulo($data) ?? 0;
     }
 
     /**
@@ -708,7 +700,7 @@ class programacao {
     }
 
     /**
-     * Dias de uma programação, com os eventos e as unidades curriculares resolvidas.
+     * Dias de uma programação, com os eventos e as unidades didáticas resolvidas.
      *
      * @param int $programacaoid
      * @return array
@@ -773,16 +765,15 @@ class programacao {
     }
 
     /**
-     * Formata um tipo, uma agenda ou um modelo de horário.
+     * Formata uma agenda ou um modelo de horário.
      *
      * @param \stdClass $registro
      * @param string $campo
      * @param array $eventos eventos do modelo
-     * @param array $tiposPorId tipos de agenda indexados pelo id (para a agenda)
      * @return array
      */
-    private static function formatar(\stdClass $registro, string $campo, array $eventos = [],
-            array $tiposPorId = []): array {
+    private static function formatar(\stdClass $registro, string $campo, array $eventos = []): array {
+        global $DB;
         $saida = [
             'id' => (int) $registro->id,
             'entidade' => $campo,
@@ -796,11 +787,12 @@ class programacao {
             $saida['eventos'] = $eventos;
         }
         if ($campo === self::AGENDA) {
-            $tipoid = (int) ($registro->tipoid ?? 0);
-            $tipo = $tiposPorId[$tipoid] ?? null;
-            $saida['tipoid'] = $tipoid;
-            $saida['tiponome'] = $tipo ? (string) $tipo->name : '';
-            $saida['tipocode'] = $tipo ? (string) $tipo->code : '';
+            // O curso é o dropdown da etapa Agenda; a lista e o detalhe mostram o nome.
+            $courseid = (int) ($registro->courseid ?? 0);
+            $saida['courseid'] = $courseid;
+            $saida['cursonome'] = $courseid > 0
+                ? (string) $DB->get_field('course', 'fullname', ['id' => $courseid])
+                : '';
         }
         return $saida;
     }

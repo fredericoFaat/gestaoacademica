@@ -12,10 +12,9 @@ export type EntidadeCsv =
     | 'tipo_uc' | 'unidade' | 'ementa' | 'tipo_conteudo' | 'elemento'
     | 'fluxo_tipo' | 'informe_modelo' | 'informe_modelo_texto' | 'informe'
     | 'quadro' | 'especialidade' | 'certificacao'
-    | 'competencia_tipo' | 'competencia' | 'perfil'
-    | 'funcao_cognitiva_tipo' | 'funcao_cognitiva'
+    | 'competencia' | 'perfil' | 'funcao_cognitiva'
     | 'perfil_ocupacional' | 'contexto'
-    | 'agenda_tipo' | 'agenda' | 'horario_modelo' | 'programacao'
+    | 'agenda' | 'horario_modelo' | 'programacao'
     | 'publicacao_modelo' | 'publicacao'
     | 'curriculo_modulo_tipo' | 'curriculo_periodo_tipo' | 'curriculo' | 'curriculo_vinculo'
     | 'curriculo_prerequisito' | 'curriculo_avaliacao_tipo' | 'curriculo_avaliacao'
@@ -28,7 +27,7 @@ export type EntidadeCsv =
     | 'metodologia';
 
 /**
- * Curso do Moodle vinculado à unidade curricular (dropdown da neuroaprendizagem
+ * Curso do Moodle vinculado à unidade didática (dropdown da neuroaprendizagem
  * e demais telas que escolhem o curso vinculado).
  */
 export interface CursoMoodleNeuro {
@@ -44,7 +43,7 @@ export interface AtividadeNeuro {
 }
 
 /**
- * Atividades para a neuroaprendizagem: a unidade curricular, o curso do Moodle
+ * Atividades para a neuroaprendizagem: a unidade didática, o curso do Moodle
  * vinculado a ela e os quizzes/lessons escolhidos (§16).
  */
 export interface RegistroNeuroAtividade {
@@ -170,12 +169,12 @@ export interface Auditoria {
 /**
  * Entidades do fluxo de enquetes (etapas Modelo e Enquete).
  *
- * A enquete não tem tipo próprio: o modelo escolhe um **tipo de fluxo** e a
+ * A enquete não tem tipo próprio: o modelo escolhe um **modelo de fluxo** e a
  * etapa Tipo de enquete foi removida.
  */
 export type EntidadeEnquete = 'modelo' | 'enquete';
 
-/** Entidades do fluxo de informes (etapas Tipo de fluxo e Informe). */
+/** Entidades do fluxo de informes (etapas Modelo de fluxo e Informe). */
 export type EntidadeInforme = 'tipo' | 'modelo' | 'informe';
 
 /** Item de um modelo de check-list do informe (cadastro reutilizável). */
@@ -191,21 +190,21 @@ export interface ItemChecklistInforme {
     cumprido: boolean;
 }
 
-/** Etapas do cadastro de legendas: o tipo de legenda (TLEQ) e a legenda (LEGD). */
-export type EntidadeLegenda = 'tipo' | 'legenda';
+/** Etapa do cadastro de legendas: a legenda (Legenda_). */
+export type EntidadeLegenda = 'legenda';
 
-/** Tipo de legenda ou legenda cadastrada. */
+/** Legenda cadastrada: vira motivo de ausência e/ou fato observado. */
 export interface RegistroLegenda {
     id: number;
     entidade: EntidadeLegenda;
     name: string;
     code: string;
-    /** Sigla da legenda; o tipo de legenda não tem o campo. */
-    sigla?: string;
+    /** Sigla opcional, usada como rótulo curto no diário. */
+    sigla: string;
     description: string;
-    /** Legenda: tipo de legenda a que pertence. */
-    tipoid?: number;
-    tiponome?: string;
+    /** Marcações de uso: motivo de ausência e fato observado. */
+    motivoausencia: boolean;
+    fatoobservado: boolean;
     timecreated?: number;
     timemodified?: number;
 }
@@ -225,7 +224,7 @@ export interface AreaModeloInforme {
 }
 
 /**
- * Modelo de informe (MINF + 4 dígitos): o tipo de fluxo e os campos do
+ * Modelo de informe (MINF + 4 dígitos): o modelo de fluxo e os campos do
  * formulário (cada um como textarea ou input).
  */
 export interface ModeloInforme {
@@ -234,9 +233,11 @@ export interface ModeloInforme {
     description: string;
     code: string;
     areas: AreaModeloInforme[];
-    /** Tipo de fluxo do modelo: define a fila de tarefas do informe. */
+    /** Modelo de fluxo do modelo: define a fila de tarefas do informe. */
     tipoid?: number;
     tiponome?: string;
+    /** Fila herdada do modelo de fluxo, com o responsável de cada tarefa. */
+    tarefas?: TarefaEnquete[];
     timecreated?: number;
     timemodified?: number;
 }
@@ -250,7 +251,7 @@ export interface CampoInforme {
     valor: string;
 }
 
-/** Modelo de check-list do informe (MCLS + 4 dígitos). */
+/** Modelo de check-list do informe (Modelo_de_check-list_ + 4 dígitos). */
 export interface ModeloChecklistInforme {
     id: number;
     entidade: 'modelo';
@@ -264,21 +265,9 @@ export interface ModeloChecklistInforme {
 
 /** Etapas do fluxo de competências, perfis e funções cognitivas. */
 export type EntidadeCompetencia =
-    | 'tipo' | 'competencia' | 'perfil'
-    | 'funcao_cognitiva_tipo' | 'funcao_cognitiva';
+    | 'competencia' | 'perfil' | 'funcao_cognitiva';
 
-/** Tipo de competência (TCMP + 4 dígitos). */
-export interface TipoCompetencia {
-    id: number;
-    entidade: 'tipo';
-    name: string;
-    code: string;
-    description: string;
-    timecreated: number;
-    timemodified: number;
-}
-
-/** Competência (COMP + 4 dígitos), ligada a um único tipo. */
+/** Competência (COMP + 4 dígitos): o próprio código a identifica. */
 export interface Competencia {
     id: number;
     entidade: 'competencia';
@@ -287,8 +276,6 @@ export interface Competencia {
     /** Sigla da competência (até 8 caracteres), opcional. */
     sigla: string;
     description: string;
-    tipoid: number;
-    tiponome: string;
     timecreated: number;
     timemodified: number;
 }
@@ -308,26 +295,13 @@ export interface Perfil {
     timemodified: number;
 }
 
-/** Tipo de função cognitiva (TFCG + 4 dígitos). */
-export interface FuncaoCognitivaTipo {
-    id: number;
-    entidade: 'funcao_cognitiva_tipo';
-    name: string;
-    code: string;
-    description: string;
-    timecreated: number;
-    timemodified: number;
-}
-
-/** Função cognitiva (FCOG + 4 dígitos), ligada a um único tipo de função. */
+/** Função cognitiva (FCOG + 4 dígitos): o próprio código a identifica. */
 export interface FuncaoCognitiva {
     id: number;
     entidade: 'funcao_cognitiva';
     name: string;
     code: string;
     description: string;
-    tipoid: number;
-    tiponome: string;
     /** Sigla curta da função (até 8 caracteres), opcional. */
     sigla: string;
     timecreated: number;
@@ -335,9 +309,7 @@ export interface FuncaoCognitiva {
 }
 
 /** Registro de qualquer uma das etapas de competências, perfis e funções cognitivas. */
-export type RegistroCompetencia =
-    | TipoCompetencia | Competencia | Perfil
-    | FuncaoCognitivaTipo | FuncaoCognitiva;
+export type RegistroCompetencia = Competencia | Perfil | FuncaoCognitiva;
 
 /** Resposta de competencia_detalhar para o drawer somente leitura. */
 export interface DetalheCompetencia {
@@ -492,7 +464,7 @@ export interface DetalheEnquete {
     code: string;
     description?: string;
     perguntas?: PerguntaModelo[];
-    /** Tipo de fluxo do modelo (define a fila da enquete) e o nome dele. */
+    /** Modelo de fluxo do modelo (define a fila da enquete) e o nome dele. */
     tipoid?: number;
     tiponome?: string;
     modeloid?: number;
@@ -580,30 +552,19 @@ export interface DadosSubturma {
     userids: number[];
 }
 
-/** Entidades do fluxo de programação (etapas Tipo de agenda, Agenda, Modelo e Programação). */
-export type EntidadeProgramacao = 'tipo' | 'agenda' | 'modelo' | 'programacao';
+/** Entidades do fluxo de programação (etapas Agenda, Modelo e Programação). */
+export type EntidadeProgramacao = 'agenda' | 'modelo' | 'programacao';
 
-/** Tipo de agenda (TAGD + 4 dígitos). */
-export interface TipoAgenda {
-    id: number;
-    entidade: 'tipo';
-    name: string;
-    code: string;
-    description: string;
-    timecreated: number;
-    timemodified: number;
-}
-
-/** Agenda (AGDA + 4 dígitos), sempre ligada a um tipo de agenda. */
+/** Agenda ("Agenda" + 4 dígitos), identificada pelo próprio código. */
 export interface Agenda {
     id: number;
     entidade: 'agenda';
     name: string;
     code: string;
     description: string;
-    tipoid: number;
-    tiponome: string;
-    tipocode: string;
+    /** Curso do Moodle da agenda (0 = sem curso). */
+    courseid: number;
+    cursonome: string;
     timecreated: number;
     timemodified: number;
 }
@@ -617,7 +578,7 @@ export interface HorarioModeloEvento {
     sortorder?: number;
 }
 
-/** Modelo de horário (MHRO + 4 dígitos), com os eventos do dia. */
+/** Modelo de horário ("Modelo de horário" + 4 dígitos), com os eventos do dia. */
 export interface HorarioModelo {
     id: number;
     entidade: 'modelo';
@@ -629,7 +590,7 @@ export interface HorarioModelo {
     timemodified: number;
 }
 
-/** Evento de um dia programado, com as unidades curriculares escolhidas. */
+/** Evento de um dia programado, com as unidades didáticas escolhidas. */
 export interface ProgramacaoEvento {
     id: number;
     name: string;
@@ -666,7 +627,7 @@ export interface Programacao {
 }
 
 /** Registro de qualquer uma das etapas do fluxo de programação. */
-export type RegistroProgramacao = TipoAgenda | Agenda | HorarioModelo | Programacao;
+export type RegistroProgramacao = Agenda | HorarioModelo | Programacao;
 
 /** Resposta de programacao_detalhar para o drawer somente leitura. */
 export interface DetalheProgramacao {
@@ -676,6 +637,9 @@ export interface DetalheProgramacao {
     code?: string;
     description?: string;
     eventos?: HorarioModeloEvento[];
+    /** Curso da agenda, no detalhe de agenda. */
+    courseid?: number;
+    cursonome?: string;
     tipoid?: number;
     tiponome?: string;
     tipocode?: string;
@@ -694,7 +658,7 @@ export interface DetalheProgramacao {
 /**
  * Etapas do fluxo de publicações: Modelo e Publicação.
  *
- * A publicação não tem tipo próprio: o modelo escolhe um **tipo de fluxo** (o
+ * A publicação não tem tipo próprio: o modelo escolhe um **modelo de fluxo** (o
  * mesmo tipo dos informes) e é ele que define a fila de tarefas.
  */
 export type EntidadePublicacao = 'modelo' | 'publicacao';
@@ -718,7 +682,7 @@ export interface CampoPublicacao {
 }
 
 /**
- * Tipo de fluxo (TIFM + 4 dígitos), com a fila de tarefas.
+ * Modelo de fluxo ("Modelo de fluxo " + 4 dígitos), com a fila de tarefas.
  *
  * É o tipo escolhido pelo modelo de publicação; a etapa dele não existe no
  * fluxo de publicações.
@@ -734,7 +698,7 @@ export interface TipoPublicacao {
     timemodified?: number;
 }
 
-/** Modelo de publicação (MPBL + 4 dígitos), sempre ligado a um tipo de fluxo. */
+/** Modelo de publicação (Nova_publicação_ + 4 dígitos), sempre ligado a um modelo de fluxo. */
 export interface ModeloPublicacao {
     id: number;
     entidade: 'modelo';
@@ -812,13 +776,13 @@ export interface DetalhePublicacao {
 /**
  * Etapas do fluxo de listas de presença: motivo e lista.
  *
- * A lista de presença não tem tipo próprio: o tipo é um **tipo de fluxo**,
+ * A lista de presença não tem tipo próprio: o tipo é um **modelo de fluxo**,
  * escolhido no formulário da lista, e a etapa Tipo saiu da tela.
  */
 export type EntidadeListaPresenca = 'motivo' | 'lista';
 
 /**
- * Tipo de fluxo (TIFM), com a fila de tarefas.
+ * Modelo de fluxo ("Modelo de fluxo " + 4 dígitos), com a fila de tarefas.
  *
  * Usado pelos fluxos que não têm tipo próprio: a enquete (pelo modelo), a
  * publicação (pelo modelo) e a lista de presença (no próprio formulário).
@@ -836,7 +800,7 @@ export interface TipoFluxo {
     timemodified?: number;
 }
 
-/** Motivo de ausência (MTLP), criado a partir de uma legenda (LEGD). */
+/** Motivo de ausência (MTLP), criado a partir de uma legenda (Legenda_). */
 export interface MotivoListaPresenca {
     id: number;
     entidade: 'motivo';
@@ -861,7 +825,7 @@ export interface ListaPresencaEventoMoodle {
     agendanome: string;
     unidadeids: number[];
     unidadesdocente: number[];
-    /** Nome das unidades curriculares da docência em vigor (o que a tela mostra). */
+    /** Nome das unidades didáticas da docência em vigor (o que a tela mostra). */
     unidades?: string[];
     courseids: number[];
     cursos?: string[];
@@ -913,6 +877,7 @@ export interface ListaPresencaResumo {
 
 /** Lista completa para detalhe, Análise, Arquivo e Caixa. */
 export interface DetalheListaPresenca extends ListaPresencaResumo {
+    name: string;
     arquivadaem?: number;
     tempolimite: number;
     projetocode?: string;
@@ -932,8 +897,8 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
 }
 
 /**
- * Etapas do fluxo do diário de instrução: os fatos observados (as legendas do
- * tipo de legenda escolhido) e o diário montado.
+ * Etapas do fluxo do diário de instrução: os fatos observados (as legendas
+ * marcadas como fato observado) e o diário montado.
  */
 /** Metodologia didática (MTDD): cadastro simples com o passo a passo em HTML. */
 export interface Metodologia {
@@ -955,7 +920,6 @@ export interface DiarioFato {
     id: number;
     /** Legenda que originou o fato. */
     legendaid: number;
-    tipolegendaid: number;
     name: string;
     sigla: string;
     code: string;
@@ -991,6 +955,8 @@ export interface DiarioResumo {
 export interface DetalheDiario extends DiarioResumo {
     arquivadaem: number;
     fatos: DiarioFato[];
+    /** Eventos da programação escolhidos no calendário (a aula registrada). */
+    eventos: ListaPresencaEvento[];
     alunos: DiarioAluno[];
     etapas?: EtapaEnquete[];
     etapaatual?: EtapaEnquete | null;
@@ -1001,13 +967,13 @@ export type DadosDetalhe = {
     tipo?: TipoCadastro;
     entidade?: EntidadeEstrutura;
     enquete?: EntidadeEnquete;
-    /** Tipo de fluxo: detalhe somente leitura da fila e do histórico. */
+    /** Modelo de fluxo: detalhe somente leitura da fila e do histórico. */
     informe?: EntidadeInforme;
     /** Quadro ou especialidade: detalhe somente leitura da descrição e dos quadros. */
     especialidade?: EntidadeEspecialidade;
     /** Tipo, competência ou perfil: detalhe somente leitura de competências e perfis. */
     competencia?: EntidadeCompetencia;
-    /** Tipo de agenda, agenda, modelo de horário ou programação. */
+    /** Agenda, modelo de horário ou programação. */
     programacao?: EntidadeProgramacao;
     /** Tipo, modelo ou publicação do fluxo de publicações. */
     publicacao?: EntidadePublicacao;

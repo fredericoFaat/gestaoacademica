@@ -2,8 +2,8 @@
     /**
      * Etapa Motivo de ausência da lista de presença (§11).
      *
-     * O motivo não é digitado: o usuário escolhe o **tipo de legenda** e marca as
-     * legendas dele. Cada legenda vira um motivo, copiando nome, sigla e código,
+     * O motivo não é digitado: o usuário marca as legendas cadastradas como
+     * **motivo de ausência**. Cada legenda vira um motivo, copiando nome, sigla e código,
      * e o serviço guarda a origem (`legendaid`) para não duplicar na reimportação.
      * O **tempo limite** da lista também fica aqui, desde que o tipo de lista de
      * presença saiu do fluxo.
@@ -14,6 +14,7 @@
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import type { DadosDetalhe, MotivoListaPresenca, RegistroLegenda } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
@@ -29,10 +30,8 @@
     // Recarrega a lista embutida depois de criar ou excluir um motivo.
     let versaoMotivos = $state(0);
 
-    let tiposLegenda = $state<RegistroLegenda[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
     let motivos = $state<MotivoListaPresenca[]>([]);
-    let tipolegendaid = $state(0);
     // Legendas marcadas para virar motivo, na ordem em que aparecem.
     let marcadas = $state<number[]>([]);
     let tempolimite = $state(0);
@@ -41,45 +40,34 @@
     let erro = $state('');
     let confirmar = $state(false);
 
-    /** Legendas do tipo escolhido, na ordem do nome. */
+    /** Legendas marcadas como motivo de ausência, na ordem do nome. */
     let legendasDoTipo = $derived(
-        legendas.filter((legenda) => legenda.tipoid === tipolegendaid),
+        legendas.filter((legenda) => legenda.motivoausencia),
     );
     /** Ids de legendas que já geraram um motivo (a reimportação não duplica). */
     let jaCriadas = $derived(
         new Set(motivos.map((motivo) => Number(motivo.legendaid ?? 0)).filter((id) => id > 0)),
     );
 
-    /** Carrega os tipos de legenda, as legendas, os motivos e o tempo limite. */
+    /** Carrega as legendas de motivo de ausência, os motivos e o tempo limite. */
     onMount(async () => {
-        const [t, l, lista] = await Promise.all([
+        const [l, lista] = await Promise.all([
             operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
-                'legenda_listar', { entidade: 'tipo' }),
-            operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
-                'legenda_listar', { entidade: 'legenda' }),
+                'legenda_listar', { uso: 'motivoausencia' }),
             operationApi<{ motivos: MotivoListaPresenca[]; tempolimite: number }>(
                 config.apiUrl, config.sesskey, 'lista_presenca_listar'),
         ]);
         carregando = false;
-        if (t.ok) {
-            tiposLegenda = t.registros;
-        } else {
-            erro = t.error;
-        }
         if (l.ok) {
             legendas = l.registros;
+        } else {
+            erro = l.error;
         }
         if (lista.ok) {
             motivos = lista.motivos ?? [];
             tempolimite = Number(lista.tempolimite ?? 0);
         }
     });
-
-    /** Ao escolher o tipo, carrega as legendas dele já marcadas. */
-    function selecionarTipo(): void {
-        erro = '';
-        marcadas = legendasDoTipo.map((legenda) => legenda.id);
-    }
 
     /** Alterna a legenda marcada. */
     function alternar(id: number): void {
@@ -88,14 +76,10 @@
             : [...marcadas, id];
     }
 
-    /** Valida tipo, legendas e tempo limite antes de abrir a confirmação. */
+    /** Valida legendas e tempo limite antes de abrir a confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!tipolegendaid) {
-            erro = 'Escolha o tipo de legenda para carregar as legendas.';
-            return;
-        }
         if (marcadas.length === 0) {
             erro = 'Marque ao menos uma legenda para criar os motivos de ausência.';
             return;
@@ -115,7 +99,6 @@
         const r = await operationApi<{ criados?: number }>(config.apiUrl, config.sesskey,
             'lista_presenca_salvar', {
                 entidade: 'motivo',
-                tipolegendaid,
                 legendaids: marcadas,
                 tempolimite,
             });
@@ -155,40 +138,31 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-lpm-tipo-legenda">Tipo de legenda</label>
-            <select id="gs-lpm-tipo-legenda" class="sys-select" required bind:value={tipolegendaid}
-                onchange={selecionarTipo}>
-                <option value={0}>Selecione o tipo de legenda…</option>
-                {#each tiposLegenda as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
-                {/each}
-            </select>
-            <p class="sys-muted">
-                As legendas do tipo escolhido viram motivos de ausência, com a sigla e o código
-                de cada legenda.
-            </p>
-
-            {#if tipolegendaid > 0}
-                {#if legendasDoTipo.length === 0}
-                    <p class="sys-vazio">Este tipo de legenda não tem legendas cadastradas.</p>
-                {:else}
-                    <fieldset class="gs-legendas">
-                        <legend>Legendas do tipo</legend>
+            {#if legendasDoTipo.length === 0}
+                <p class="sys-vazio">
+                    Nenhuma legenda marcada como motivo de ausência. Marque o uso em
+                    <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>.
+                </p>
+            {:else}
+                <p class="sys-muted">
+                    Cada legenda marcada vira um motivo de ausência, com a sigla e o título dela.
+                </p>
+                <fieldset class="gs-legendas">
+                    <legend>Legendas de motivo de ausência</legend>
                         {#each legendasDoTipo as legenda (legenda.id)}
                             {@const jaCriada = jaCriadas.has(legenda.id)}
                             <label class="gs-legenda">
                                 <input type="checkbox" checked={marcadas.includes(legenda.id)}
                                     onchange={() => alternar(legenda.id)} />
                                 <span class="gs-legenda-nome">{legenda.name}</span>
-                                <code class="gs-legenda-sigla">{legenda.sigla || '—'}</code>
+                                <code class="gs-legenda-sigla">{legenda.sigla || SEM_DATA}</code>
                                 <code class="gs-legenda-codigo">{legenda.code}</code>
                                 {#if jaCriada}
                                     <span class="sys-badge sys-badge-success">Já é motivo</span>
                                 {/if}
                             </label>
-                        {/each}
-                    </fieldset>
-                {/if}
+                    {/each}
+                </fieldset>
             {/if}
 
             <label class="sys-label" for="gs-lpm-tempo">Tempo limite (minutos)</label>

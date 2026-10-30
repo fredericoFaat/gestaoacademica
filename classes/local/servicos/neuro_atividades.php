@@ -22,7 +22,7 @@ defined('MOODLE_INTERNAL') || die();
  * Porta de leitura e escrita das atividades para a neuroaprendizagem.
  *
  * A tela (seção de neuroaprendizagem do fluxo "Itens avaliativos e
- * neuroaprendizagem") escolhe a unidade curricular, o curso do Moodle vinculado
+ * neuroaprendizagem") escolhe a unidade didática, o curso do Moodle vinculado
  * a ela e, dentro desse curso, os quizzes e as lessons que alimentam o relatório
  * de neuroaprendizagem. A seleção fica em
  * `local_gestaoacademica_neuro_atividade`, uma linha por par unidade + curso: o
@@ -42,7 +42,7 @@ class neuro_atividades {
     public const ENTIDADE = 'neuro_atividade';
 
     /**
-     * Unidades curriculares cadastradas (primeiro dropdown).
+     * Unidades didáticas cadastradas (primeiro dropdown).
      *
      * @return array id, name e code, em ordem de nome
      */
@@ -60,7 +60,7 @@ class neuro_atividades {
     }
 
     /**
-     * Cursos do Moodle vinculados à unidade curricular (segundo dropdown).
+     * Cursos do Moodle vinculados à unidade didática (segundo dropdown).
      *
      * O vínculo da unidade com o currículo guarda `courseids`; a mesma unidade
      * pode aparecer em mais de um currículo, então a lista reúne todos.
@@ -147,18 +147,6 @@ class neuro_atividades {
     }
 
     /**
-     * Uma atividade, com os ids e os nomes do que foi escolhido.
-     *
-     * @param int $id
-     * @return array
-     */
-    public static function detalhar(int $id): array {
-        global $DB;
-        $registro = $DB->get_record(self::TABELA, ['id' => $id], '*', MUST_EXIST);
-        return self::montar($registro);
-    }
-
-    /**
      * Grava a seleção da unidade e do curso; a linha do par é reaproveitada.
      *
      * @param array $dados id, unidadecurricularid, courseid, quizids, lessonids
@@ -220,7 +208,7 @@ class neuro_atividades {
     }
 
     /**
-     * Confere a unidade curricular e o curso do Moodle vinculado a ela.
+     * Confere a unidade didática e o curso do Moodle vinculado a ela.
      *
      * @param int $unidadeid
      * @param int $courseid

@@ -13,7 +13,7 @@
     let recusado = $derived(data.marcador.recusados.includes(data.no.chave));
     let temEntrada = $derived(paisDe(no.entidade).length > 0);
     let temSaida = $derived(filhosDe(no.entidade).length > 0);
-    // O vínculo mostra a carga horária junto da unidade curricular.
+    // O vínculo mostra a carga horária junto da unidade didática.
     let meta = $derived(
         `${SIGLA_ENTIDADE[no.entidade]} · ${no.codigo || 'rascunho'}`
         + (no.entidade === 'vinculo' && no.cargahoraria ? ` · ${no.cargahoraria}h` : ''),

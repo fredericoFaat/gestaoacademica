@@ -1,4 +1,6 @@
 <script lang="ts">
+    import type { Snippet } from 'svelte';
+
     // Diálogo de confirmação compartilhado (AGENTS.md §8): só apresenta;
     // a decisão fica no pai via aoConfirmar/aoCancelar.
     let {
@@ -6,6 +8,7 @@
         titulo,
         mensagem,
         textoConfirmar = 'Confirmar',
+        detalhe,
         aoConfirmar,
         aoCancelar,
     }: {
@@ -13,6 +16,8 @@
         titulo: string;
         mensagem: string;
         textoConfirmar?: string;
+        /** Conteúdo extra entre a mensagem e os botões (ex.: o código do registro). */
+        detalhe?: Snippet;
         aoConfirmar: () => void;
         aoCancelar: () => void;
     } = $props();
@@ -55,6 +60,11 @@
     <div class="sys-card-body">
         <h3 id="gs-confirma-titulo" class="sys-card-title">{titulo}</h3>
         <p class="sys-card-texto">{mensagem}</p>
+        {#if detalhe}
+            <div class="gs-confirmacao-detalhe">
+                {@render detalhe()}
+            </div>
+        {/if}
         <div class="gs-rodape">
             <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
             <button type="button" class="sys-btn sys-btn-outline sys-btn-error" onclick={aoConfirmar}>
@@ -65,6 +75,10 @@
 </dialog>
 
 <style>
+    .gs-confirmacao-detalhe {
+        margin-top: 0.75rem;
+    }
+
     .gs-rodape {
         display: flex;
         flex-wrap: wrap;

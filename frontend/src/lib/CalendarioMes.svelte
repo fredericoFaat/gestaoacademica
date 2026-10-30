@@ -20,7 +20,7 @@
         rotuloDia,
         selecionado = undefined,
         ferramentas = undefined,
-        conteudo = undefined,
+        contagem = undefined,
     }: {
         titulo: string;
         rotulo: string;
@@ -33,8 +33,8 @@
         selecionado?: (data: number) => boolean;
         /** Controles extras à esquerda da navegação (ex.: filtro de agenda). */
         ferramentas?: Snippet;
-        /** Marcas dentro do botão do dia; recebe a célula e se ela está marcada. */
-        conteudo?: Snippet<[Celula, boolean]>;
+        /** Quantidade de eventos do dia: o calendário desenha o badge do daisyUI. */
+        contagem?: (data: number) => number;
     } = $props();
 
     // Hoje é marcado na grade (contorno amarelo) e no nome acessível do dia: sem
@@ -78,8 +78,11 @@
                                 aria-label={`${rotuloDia(celula)}${celula.data === hoje ? ', hoje' : ''}`}
                                 onclick={() => aoDia(celula.data)}>
                                 {celula.dia}
-                                {#if conteudo}
-                                    {@render conteudo(celula, marcado)}
+                                {#if contagem}
+                                    {@const total = contagem(celula.data)}
+                                    {#if total > 0}
+                                        <span class="sys-badge sys-badge-sm gs-dia-badge" aria-hidden="true">{total}</span>
+                                    {/if}
                                 {/if}
                             </button>
                         {/if}
@@ -123,10 +126,17 @@
     .gs-calendario td {
         padding: 0.15rem;
     }
+    /* Número e contagem na mesma linha: o badge fica colado ao dia. */
     .gs-dia {
         position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 0.15rem;
         width: 100%;
         min-height: 2.4rem;
+        padding: 0.1rem;
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);
         background: var(--sys-superficie);
@@ -141,6 +151,21 @@
         border-color: var(--color-primary);
         color: var(--color-primary-content);
         font-weight: 600;
+    }
+    /* Contagem de eventos: badge do daisyUI ao lado do número do dia. */
+    .gs-dia .gs-dia-badge {
+        height: 1.05rem;
+        min-width: 1.05rem;
+        padding: 0 0.25rem;
+        font-size: 0.65rem;
+        background: var(--sys-dark);
+        border-color: var(--sys-dark);
+        color: #fff;
+    }
+    .gs-dia-selecionado .gs-dia-badge {
+        background: var(--color-primary-content);
+        border-color: var(--color-primary-content);
+        color: var(--color-primary);
     }
     /* Dia atual: anel amarelo do kit, que continua visível quando o dia está marcado. */
     .gs-dia-hoje {

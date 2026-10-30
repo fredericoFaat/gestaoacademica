@@ -62,7 +62,6 @@ class provider implements
         'local_gestaoacademica_publicacao_modelo',
         'local_gestaoacademica_informe_modelo',
         'local_gestaoacademica_informe_modelo_texto',
-        'local_gestaoacademica_legenda_tipo',
         'local_gestaoacademica_legenda',
         'local_gestaoacademica_metodologia_didatica',
         'local_gestaoacademica_publicacao_post',
@@ -74,10 +73,8 @@ class provider implements
         'local_gestaoacademica_quadro',
         'local_gestaoacademica_especialidade',
         'local_gestaoacademica_certificacao',
-        'local_gestaoacademica_competencia_tipo',
         'local_gestaoacademica_competencia',
         'local_gestaoacademica_perfil',
-        'local_gestaoacademica_funcao_cognitiva_tipo',
         'local_gestaoacademica_funcao_cognitiva',
         'local_gestaoacademica_perfil_ocupacional',
         'local_gestaoacademica_contexto_emprego',
@@ -101,7 +98,6 @@ class provider implements
         'local_gestaoacademica_movimento',
         'local_gestaoacademica_enquete_tarefa',
         'local_gestaoacademica_enquete_etapa',
-        'local_gestaoacademica_agenda_tipo',
         'local_gestaoacademica_agenda',
         'local_gestaoacademica_horario_modelo',
         'local_gestaoacademica_programacao',
@@ -255,15 +251,6 @@ class provider implements
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_legenda_tipo',
-            [
-                'name' => 'privacy:metadata:local_gestaoacademica_legenda_tipo',
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_legenda_tipo'
-        );
-
-        $collection->add_database_table(
             'local_gestaoacademica_legenda',
             [
                 'name' => 'privacy:metadata:local_gestaoacademica_legenda',
@@ -414,14 +401,6 @@ class provider implements
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_competencia_tipo',
-            [
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_competencia_tipo'
-        );
-
-        $collection->add_database_table(
             'local_gestaoacademica_competencia',
             [
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
@@ -436,14 +415,6 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_perfil'
-        );
-
-        $collection->add_database_table(
-            'local_gestaoacademica_funcao_cognitiva_tipo',
-            [
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_funcao_cognitiva_tipo'
         );
 
         $collection->add_database_table(
@@ -654,17 +625,6 @@ class provider implements
                 'timecreated' => 'privacy:metadata:local_gestaoacademica:timecreated',
             ],
             'privacy:metadata:local_gestaoacademica_auditoria'
-        );
-
-        $collection->add_database_table(
-            'local_gestaoacademica_agenda_tipo',
-            [
-                'name' => 'privacy:metadata:local_gestaoacademica:name',
-                'code' => 'privacy:metadata:local_gestaoacademica:code',
-                'description' => 'privacy:metadata:local_gestaoacademica:description',
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_agenda_tipo'
         );
 
         $collection->add_database_table(

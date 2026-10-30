@@ -7,6 +7,7 @@
      * detalhe abaixo do gráfico. Sem biblioteca externa (§6 AGENTS).
      */
     import { DIAS_SEMANA } from '../../lib/calendario';
+    import { SEM_DATA } from '../../lib/datas';
     import PieChart from '../../lib/graficos/PieChart.svelte';
     import BarChart from '../../lib/graficos/BarChart.svelte';
     import RadarChart from '../../lib/graficos/RadarChart.svelte';
@@ -329,7 +330,7 @@
                     {#each serieTaxa as mes (mes.mes)}
                         <li>
                             <span class="dash-area-mes">{rotuloMes(mes.mes)}</span>
-                            <span class="dash-area-taxa">{mes.taxa === null ? '—' : `${mes.taxa}%`}</span>
+                            <span class="dash-area-taxa">{mes.taxa === null ? SEM_DATA : `${mes.taxa}%`}</span>
                             <span class="sys-muted dash-area-base">{mes.respondidos}/{mes.enviados}</span>
                         </li>
                     {/each}
@@ -508,7 +509,7 @@
 
     .dash-coluna-rotulo {
         font-size: 0.72rem;
-        color: var(--sys-muted, #666);
+        color: var(--sys-muted);
         text-transform: uppercase;
     }
 
@@ -578,7 +579,7 @@
 
     .dash-area-mes {
         text-transform: uppercase;
-        color: var(--sys-muted, #666);
+        color: var(--sys-muted);
     }
 
     .dash-area-taxa {

@@ -471,7 +471,7 @@
                                     {:else if conteudos.length === 0}
                                         <p class="sys-muted">
                                             Nenhum conteúdo de aprendizagem cadastrado. Cadastre em Gestão curricular ›
-                                            Nova unidade curricular › Conteúdo de aprendizagem.
+                                            Nova unidade didática › Conteúdo de aprendizagem.
                                         </p>
                                     {:else}
                                         <p class="gs-classificador-item-meta">

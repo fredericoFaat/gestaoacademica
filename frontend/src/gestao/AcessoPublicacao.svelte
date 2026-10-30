@@ -4,6 +4,7 @@
     import type { ConfigApp } from '../lib/mount';
     import type { ModeloPublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import FluxoTipo from './FluxoTipo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import {
@@ -183,10 +184,10 @@
         <form class="gs-acesso-form" onsubmit={pedirConfirmacao} aria-labelledby="gs-acesso-titulo">
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modelo e tipo
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modelo
                 </legend>
                 <p class="sys-muted">
-                    O modelo define a frase e os campos; o tipo define quem analisa e arquiva a publicação.
+                    O modelo define a frase, os campos e o modelo de fluxo — quem analisa e arquiva a publicação.
                 </p>
 
                 <label class="sys-label" for="gs-acesso-modelo">Modelo</label>
@@ -201,26 +202,14 @@
                 {#if modelo}
                     <p class="sys-muted">
                         {modelo.description || 'Modelo sem descrição.'}
-                        {#if modelo.tiponome}· Tipo de fluxo: {modelo.tiponome}{/if}
+                        {#if modelo.tiponome}· Modelo de fluxo: {modelo.tiponome}{/if}
                     </p>
                     <p class="gs-pub-template"><code>{modelo.template}</code></p>
 
-                    {#if tipoDoModelo}
-                        <div class="gs-acesso-fluxo">
-                            <p class="gs-acesso-fluxo-titulo">Fluxo do tipo “{tipoDoModelo.name}”</p>
-                            <ol class="gs-acesso-fluxo-lista">
-                                {#each tipoDoModelo.tarefas ?? [] as tarefa, indice (indice)}
-                                    <li>
-                                        {tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                        — {tarefa.usuario ?? 'responsável não informado'}
-                                    </li>
-                                {/each}
-                            </ol>
-                            <p class="sys-muted">
-                                A publicação entra na caixa de entrada do responsável pela primeira tarefa e, depois do
-                                arquivamento, o post aparece no boletim de Caixas.
-                            </p>
-                        </div>
+                    {#if tipoDoModelo && (tipoDoModelo.tarefas ?? []).length > 0}
+                        <FluxoTipo tarefas={tipoDoModelo.tarefas ?? []}
+                            rotulo={`Fluxo do modelo de fluxo “${tipoDoModelo.name}”`}
+                            nota="A publicação entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
                     {/if}
                 {/if}
             </fieldset>
@@ -323,7 +312,7 @@
             {/if}
 
             <p class="gs-acesso-codigo">
-                Código da publicação: <strong>gerado no envio</strong>
+                Título da publicação: <strong>gerado no envio</strong>
                 <span class="sys-muted">(PBLC + 4 números)</span>
             </p>
 

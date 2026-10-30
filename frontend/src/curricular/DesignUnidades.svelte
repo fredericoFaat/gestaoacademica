@@ -1,5 +1,5 @@
 <script lang="ts">
-    // Design de unidade curricular: mapa interativo (canvas) no lugar do
+    // Design de unidade didática: mapa interativo (canvas) no lugar do
     // formulário em etapas. O grafo é uma UI sobre as APIs existentes
     // (`unidade_listar`/`unidade_salvar`/`unidade_excluir` e
     // `competencia_listar`), com o mesmo contrato de gravação, confirmação e
@@ -154,7 +154,7 @@
     }
 
     function assinatura(no: NoMapa): string {
-        return JSON.stringify({ nome: no.nome, descricao: no.descricao, vinculos: vinculosDe(no.chave) });
+        return JSON.stringify({ nome: no.nome, codigo: no.codigo, descricao: no.descricao, vinculos: vinculosDe(no.chave) });
     }
 
     function snapshot(): Record<string, string> {
@@ -315,7 +315,7 @@
             return;
         }
 
-        // A unidade curricular tem um tipo só: o novo vínculo substitui o anterior.
+        // A unidade didática tem um tipo só: o novo vínculo substitui o anterior.
         if (par.de === 'tipo_uc') {
             arestas = arestas.filter((aresta) => aresta.para !== destino);
         }
@@ -336,7 +336,7 @@
         no.y = Math.round(y);
     }
 
-    function alterarCampo(chave: string, campo: 'nome' | 'descricao', valor: string): void {
+    function alterarCampo(chave: string, campo: 'nome' | 'descricao' | 'codigo', valor: string): void {
         const no = porChave(chave);
         if (!no) return;
         no[campo] = valor;
@@ -388,10 +388,10 @@
                     + `(${no.codigo || 'rascunho'}).`;
             }
             if (no.entidade === 'unidade' && entradas(no.chave, 'tipo_uc').length === 0) {
-                return `Ligue a unidade curricular “${no.nome}” a um tipo de unidade curricular.`;
+                return `Ligue a unidade didática “${no.nome}” a um tipo de unidade didática.`;
             }
             if (no.entidade === 'ementa' && entradas(no.chave, 'unidade').length === 0) {
-                return `Ligue a ementa “${no.nome}” a ao menos uma unidade curricular.`;
+                return `Ligue a ementa “${no.nome}” a ao menos uma unidade didática.`;
             }
             if (no.entidade === 'elemento' && entradas(no.chave, 'ementa').length === 0) {
                 return `Ligue o conteúdo de aprendizagem “${no.nome}” a ao menos uma ementa.`;
@@ -450,6 +450,7 @@
             for (const no of fila) {
                 const dados: Record<string, unknown> = {
                     name: no.nome.trim(),
+                    code: no.codigo.trim(),
                     description: no.descricao,
                 };
                 if (no.id > 0) dados.id = no.id;
@@ -491,7 +492,7 @@
         aoSalvo(gravados === 1
             ? 'Design: 1 item do mapa curricular gravado.'
             : `Design: ${gravados} itens do mapa curricular gravados.`);
-        aviso = 'Estrutura gravada. Os códigos novos já aparecem no mapa.';
+        aviso = 'Estrutura gravada. Os títulos novos já aparecem no mapa.';
     }
 
     function descartarNo(chave: string): void {
@@ -639,7 +640,7 @@
             {#if vista === 'mapa'}
                 <CanvasGrafo bind:this={canvas} {nos} {arestas} {selecao} {recusados}
                     tiposNo={TIPOS_NO} validarConexao={validarConexao} rotulo="Mapa curricular"
-                    descricaoId="gs-mapa-dica" vazio="O mapa está vazio. Crie um tipo de unidade curricular na paleta para começar o currículo."
+                    descricaoId="gs-mapa-dica" vazio="O mapa está vazio. Crie um tipo de unidade didática na paleta para começar o currículo."
                     aoSelecionar={(nova) => (selecao = nova)} aoMoverNo={moverNo}
                     aoLigar={ligar} aoSoltarItem={soltarItem} />
             {:else}
@@ -677,7 +678,7 @@
                     {/each}
                     {#if nos.length === 0}
                         <p class="sys-vazio">
-                            O mapa está vazio. Crie um tipo de unidade curricular na paleta.
+                            O mapa está vazio. Crie um tipo de unidade didática na paleta.
                         </p>
                     {/if}
                 </div>

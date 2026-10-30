@@ -1,16 +1,16 @@
-# Unidade curricular — funcionamento e fluxo
+# Unidade didática — funcionamento e fluxo
 
-Documento de referência do fluxo de **unidades curriculares**, da **Gestão
+Documento de referência do fluxo de **unidades didáticas**, da **Gestão
 curricular** (`gestao.php`). Descreve as cinco etapas de cadastro, o
 mapa do **Design** e a importação do documento padrão na seção **Arquivo**,
-destacando **como uma unidade curricular é montada** e reaproveitada pelo
+destacando **como uma unidade didática é montada** e reaproveitada pelo
 currículo.
 
 ---
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão curricular → atalho **Nova unidade curricular** (ícone
+- **Página:** Gestão curricular → atalho **Nova unidade didática** (ícone
   `book-open`).
 - **Abertura:** o atalho abre o drawer do painel, com o menu de ícones à
   esquerda e o conteúdo à direita.
@@ -20,7 +20,7 @@ currículo.
 - **Quem usa:** a coordenação acadêmica, que cadastra o tipo, a unidade, a
   ementa, o tipo de conteúdo e o conteúdo de aprendizagem.
 
-A unidade curricular **não tem fluxo de tarefas**: não é analisada nem
+A unidade didática **não tem fluxo de tarefas**: não é analisada nem
 arquivada. Ela é a base usada pelo **currículo**, pela **programação** (unidades
 dos eventos), pela **lista de presença** (docência em vigor) e pelos
 **currículos dos cursos**.
@@ -38,23 +38,23 @@ dos eventos), pela **lista de presença** (docência em vigor) e pelos
 | arquivo | **Arquivo** | Importa o documento padrão `.odt` da unidade |
 
 A ordem do menu é **Novo, Cadastrados, Upload em massa, Design e Arquivo** —
-essas duas últimas seções só existem no fluxo de unidade curricular. Em
+essas duas últimas seções só existem no fluxo de unidade didática. Em
 **Design** e **Arquivo** os steps e a barra **Voltar/Próximo** ficam escondidos;
-o título do drawer passa a `Design: unidade curricular` e
-`Arquivo: unidade curricular`.
+o título do drawer passa a `Design: unidade didática` e
+`Arquivo: unidade didática`.
 
 ---
 
 ## 3. Etapas do cadastro
 
-### 3.1 Tipo de unidade curricular
+### 3.1 Tipo de unidade didática
 
 - **Campos:** nome, código `TUCR` + 4 números (gerado pelo servidor, somente
   leitura) e descrição.
 - Toda unidade pertence a um tipo. Tipo em uso por alguma unidade não pode ser
   excluído.
 
-### 3.2 Unidade curricular
+### 3.2 Unidade didática
 
 - **Campos:** nome, código `UCLR` + 4 números (somente leitura), descrição e
   **tipo** (dropdown único, obrigatório).
@@ -63,10 +63,10 @@ o título do drawer passa a `Design: unidade curricular` e
 ### 3.3 Ementa
 
 - **Campos:** nome, código `EMTA` + 4 números (somente leitura), descrição e as
-  **unidades curriculares** (multiselect).
+  **unidades didáticas** (multiselect).
 - A ementa pode ser usada por mais de uma unidade; a lista de ids é um
   **snapshot JSON** no momento da gravação.
-- Excluir uma unidade curricular remove o id dela do JSON das ementas; excluir
+- Excluir uma unidade didática remove o id dela do JSON das ementas; excluir
   uma ementa remove o id dela do JSON dos conteúdos de aprendizagem.
 
 ### 3.4 Tipo de conteúdo de aprendizagem
@@ -134,7 +134,7 @@ e propriedades do nó selecionado.
 A seção **Arquivo** importa o documento `.odt` (ou `.fodt`) da unidade e **não**
 tem etapas.
 
-- **Documento:** seção *A. Identificação* (código do tipo de unidade curricular,
+- **Documento:** seção *A. Identificação* (código do tipo de unidade didática,
   nome da unidade e as ementas) e um bloco *B. Desdobramento da(s) ementa(s)* por
   ementa, com o título da ementa e a tabela
   `CONTEÚDOS DE APRENDIZAGEM | Código do tipo de conteúdo de aprendizagem |
@@ -153,7 +153,7 @@ tem etapas.
 - **Prévia × gravação:** **Analisar arquivo** envia o documento a
   `ajax/arquivo.php`, que guarda no rascunho do usuário e devolve
   `{draftitemid, planos, pendencias, bloqueado}` — nada é gravado nem auditado
-  ali. **Importar unidade curricular** fica desabilitado enquanto houver
+  ali. **Importar unidade didática** fica desabilitado enquanto houver
   pendência de erro e, após a confirmação, chama `unidade_arquivo_importar`, que
   relê o rascunho, reparseia o arquivo, grava em **uma transação**, audita uma
   linha (ação `unidade_arquivo_importar`, entidade `unidade`) e apaga o
@@ -165,10 +165,10 @@ tem etapas.
 ## 6. O fluxo (destaque)
 
 ```
-Tipo de unidade curricular (TUCR)
+Tipo de unidade didática (TUCR)
         │
         ▼
-Unidade curricular (UCLR) ── tipo obrigatório
+Unidade didática (UCLR) ── tipo obrigatório
         │
         ├──────────────► Ementa (EMTA) ── unidades (JSON)
         │                        │
@@ -192,7 +192,7 @@ Programação (unidades dos eventos) ──► lista de presença
 
 ### Passo a passo
 
-1. **Base.** O tipo de unidade curricular é cadastrado antes da unidade; a
+1. **Base.** O tipo de unidade didática é cadastrado antes da unidade; a
    unidade guarda o nome, o código automático e o tipo.
 2. **Ementa.** A ementa liga uma ou mais unidades e serve de base para o
    conteúdo.

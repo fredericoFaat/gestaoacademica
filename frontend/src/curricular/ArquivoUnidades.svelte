@@ -1,5 +1,6 @@
 <script lang="ts">
     import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import type {
@@ -111,7 +112,7 @@
 
 <div class="gs-arquivo">
     <p class="sys-muted">
-        Envie o documento no padrão do plano de unidade curricular (<strong>.odt</strong> ou
+        Envie o documento no padrão do plano de unidade didática (<strong>.odt</strong> ou
         <strong>.fodt</strong>), com a seção <em>A. Identificação</em> e os blocos
         <em>B. Desdobramento da(s) ementa(s)</em>. Os códigos do documento precisam existir no
         cadastro; a análise mostra o que falta antes de gravar.
@@ -122,7 +123,7 @@
     {/if}
 
     <form class="gs-campos" onsubmit={(evento) => { evento.preventDefault(); void analisar(); }}>
-        <label class="sys-label" for="gs-arquivo-documento">Arquivo da unidade curricular</label>
+        <label class="sys-label" for="gs-arquivo-documento">Arquivo da unidade didática</label>
         <input id="gs-arquivo-documento" class="sys-input" type="file" accept=".odt,.fodt"
             bind:this={entrada} onchange={escolher} disabled={analisando} />
         <div class="gs-arquivo-acoes">
@@ -198,7 +199,7 @@
             <div class="gs-arquivo-acoes">
                 <button type="button" class="sys-btn sys-btn-primary" onclick={pedirImportacao}
                     disabled={analise.bloqueado || importando} aria-busy={importando}>
-                    Importar unidade curricular
+                    Importar unidade didática
                 </button>
                 {#if analise.bloqueado}
                     <p class="sys-muted">
@@ -213,7 +214,7 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Importar plano de unidade curricular"
+    titulo="Importar plano de unidade didática"
     mensagem={`Confirmar a importação de ${analise?.planos.length ?? 0} unidade(s), ${totalConteudos} conteúdo(s)? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Importar"
     aoConfirmar={importar}
@@ -222,7 +223,7 @@
 
 <!-- Cartão de uma unidade lida do documento. -->
 {#snippet cartaoPlano(plano: PlanoArquivo)}
-    <section class="sys-card" aria-label={`Unidade curricular ${plano.unidade}`}>
+    <section class="sys-card" aria-label={`Unidade didática ${plano.unidade}`}>
         <div class="sys-card-body">
             <h3 class="sys-card-title">
                 {plano.unidade || 'Unidade sem nome'}
@@ -233,7 +234,7 @@
                 {/if}
             </h3>
             <dl class="gs-arquivo-ident">
-                <dt>Tipo de unidade curricular</dt>
+                <dt>Tipo de unidade didática</dt>
                 <dd>
                     {#if plano.tiponome}
                         {plano.tiponome} <span class="sys-muted">{plano.tipocodigo}</span>
@@ -293,7 +294,7 @@
                                         </td>
                                         <td>{conteudo.competencias.length > 0
                                             ? conteudo.competencias.join(', ')
-                                            : '—'}</td>
+                                            : SEM_DATA}</td>
                                         <td>
                                             {#if conteudo.existente}
                                                 <span class="sys-badge sys-badge-ghost">já cadastrado</span>

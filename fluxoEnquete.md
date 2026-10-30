@@ -33,22 +33,23 @@ publicação e lista de presença reusam as mesmas tabelas com outra
 
 | Ícone | Seção | O que faz |
 |---|---|---|
-| `+` | **Novo** | Formulário em etapas: Tipo, Modelo e Enquete |
-| lista | **Cadastrados** | Lista tipos, modelos e enquetes, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
-| upload | **Upload em massa** | Modelo, prévia e importação CSV das etapas `tipo`, `modelo` e `enquete` |
+| `+` | **Novo** | Formulário em etapas: Modelo de fluxo, Modelo e Enquete |
+| lista | **Cadastrados** | Lista modelos de fluxo, modelos e enquetes, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
+| upload | **Upload em massa** | Modelo, prévia e importação CSV das etapas `fluxo_tipo`, `modelo` e `enquete` |
 
-O seletor de etapas (`Tipo` → `Modelo` → `Enquete`) aparece no **Novo**, em
+O seletor de etapas (`Modelo de fluxo` → `Modelo` → `Enquete`) aparece no **Novo**, em
 **Cadastrados** e em **Upload em massa**; a barra **Voltar/Próximo** só troca a
 etapa — não salva nem valida.
 
 ---
 
-## 3. Etapa 1 — Tipo
+## 3. Etapa 1 — Modelo de fluxo
 
-Cadastra o tipo que define **quem analisa e quem arquiva**.
+Cadastra o modelo de fluxo que define **quem analisa e quem arquiva**.
 
-- **Campos:** nome, código `TENQ` + 4 números (gerado pelo servidor, somente
-  leitura), descrição e a **fila de tarefas**.
+- **Campos:** código `Modelo de fluxo` + 4 números (gerado pelo servidor,
+  somente leitura), descrição, **modalidades** e a **fila de tarefas**. Não há
+  campo Nome: o código é o rótulo do registro.
 - **Fila de tarefas** (`FilaTarefas.svelte` → `local_gestaoacademica_enquete_tarefa`):
   - **uma ou mais análises**, na ordem em que devem acontecer;
   - **exatamente um arquivamento**, sempre por último;
@@ -59,7 +60,7 @@ Cadastra o tipo que define **quem analisa e quem arquiva**.
   arquivamento (`erro_tarefa_arquivamento_obrigatorio`). Tipo sem fila não
   encaminha (`erro_tipo_sem_tarefas`).
 
-- **Edição de um tipo já usado:** a fila nova vale só para as próximas
+- **Edição de um modelo de fluxo já usado:** a fila nova vale só para as próximas
   enquetes. As já encaminhadas mantêm o **snapshot** das etapas e o detalhe do
   tipo avisa quantas enquetes existem.
 
@@ -69,8 +70,9 @@ Cadastra o tipo que define **quem analisa e quem arquiva**.
 
 Cadastra o questionário que a enquete aplica.
 
-- **Campos:** nome, código `TMEQ` + 4 números (gerado pelo servidor, somente
-  leitura), descrição e as **perguntas**.
+- **Campos:** código `Modelo de enquete` + 4 números (gerado pelo servidor,
+  somente leitura), descrição, **modelo de fluxo** e as **perguntas**. Não há
+  campo Nome: o código é o rótulo do registro.
 - **Perguntas** (`local_gestaoacademica_enquete_modelo.perguntas`, em JSON), na
   ordem em que aparecem:
   - `curta` e `longa`: resposta em texto livre;
@@ -89,10 +91,11 @@ Cadastra o questionário que a enquete aplica.
 
 É o encaminhamento. Aqui a enquete nasce com código, destinatários e fluxo.
 
-- **Campos:** nome, **tipo** (dropdown único), **modelo** (dropdown único),
-  **grupos** (multiselect), **início** e **fim** (abertura e encerramento) e
-  **anônima**.
-- **Código:** `ENQU` + 4 números, gerado pelo servidor e somente leitura.
+- **Campos:** **código** (`Enquete_` + 4 números, gerado pelo servidor e somente
+  leitura), **modelo** (dropdown único), **grupos** (multiselect), **início** e
+  **fim** (abertura e encerramento) e **anônima**.
+- **Código no lugar do antigo Título:** a enquete não pede Título — o campo é o
+  **Código**, gerado no servidor, e o modelo de fluxo vem do modelo escolhido.
 - **Janela de resposta:** `datainicio` e `datafim`; o encerramento vale até o
   fim do dia. Responder antes da abertura é recusado
   (`erro_enquete_nao_aberta`) e depois do fim também (`erro_enquete_fechada`).
@@ -119,19 +122,20 @@ A gravação (`enquetes::salvar_enquete()`) acontece em **uma transação**:
 Se qualquer passo falhar, nada fica gravado. A trilha de auditoria (§10) é
 gravada pela API depois da transação.
 
-- **Edição:** depois de encaminhada, só **início** e **fim** podem mudar. Tipo,
-  modelo, grupos, nome e o snapshot das etapas são preservados; a tela avisa que
-  tipo, modelo, título e grupos não mudam depois do encaminhamento.
+- **Edição:** depois de encaminhada, só **início** e **fim** podem mudar.
+  Modelo de fluxo, modelo, grupos, código e o snapshot das etapas são
+  preservados; a tela avisa que modelo de fluxo, modelo, código e grupos não
+  mudam depois do encaminhamento.
 - **Exclusão:** apaga caixas, movimentos, respostas, pareceres e etapas da
-  enquete na mesma transação. Tipo e modelo em uso por alguma enquete não podem
-  ser excluídos (`erro_tipo_em_uso`, `erro_modelo_em_uso`).
+  enquete na mesma transação. Modelo de fluxo e modelo em uso por alguma
+  enquete não podem ser excluídos (`erro_tipo_em_uso`, `erro_modelo_em_uso`).
 
 ---
 
 ## 6. O fluxo (destaque)
 
 ```
-Tipo (fila de tarefas)
+Modelo de fluxo (fila de tarefas)
         │
         ▼
 Enquete ── snapshot das etapas ──► _enquete_etapa
@@ -208,7 +212,7 @@ arquivadaem / arquivadapor  ──►  fluxo encerrado
 
 | Tela | O que mostra |
 |---|---|
-| **Caixas** | Caixa de entrada (responder / trabalho da análise) e caixa de saída (o que o usuário respondeu ou concluiu), em uma linha por enquete, identificada pelo título e período — o **código** não aparece (nem no detalhe, nem no modal de resposta). O **Detalhes** (histórico com o mapa do fluxo, sem pareceres) é da gestão: sem `manage` o botão não aparece. |
+| **Caixas** | Caixa de entrada (responder / trabalho da análise) e caixa de saída (o que o usuário respondeu ou concluiu), em uma linha por enquete, identificada pelo **período** — o **código** não aparece (nem no detalhe, nem no modal de resposta). O **Detalhes** (histórico com o mapa do fluxo, sem pareceres) é da gestão: sem `manage` o botão não aparece. |
 | **Análise** | Todas as enquetes em que o usuário tem **alguma** etapa de análise — atual, futura ou já concluída por ele —, separadas em “Em análise” e “Analisadas”. O botão **Análise** abre o modal com os resultados, os usuários do envio e os pareceres; **Detalhes** (só com `manage`) abre o drawer à direita com o fluxo e o histórico. |
 | **Arquivo** | Enquetes cuja etapa de arquivamento atual é do usuário, separadas em pendentes e arquivadas, com finalização. |
 | **Relatório** | Relatório de enquetes em **modal central**: filtro por tipo e situação, resumo (enviados, respondidos, pendentes e taxa) e respostas obtidas; o resultado consolidado (estatísticas, gráficos por questão, CSV, impressão e auditoria) abre no drawer da direita, pelo botão **Detalhes** — que só aparece com `manage`. |

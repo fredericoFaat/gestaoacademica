@@ -21,7 +21,7 @@
         aoAtualizar,
     }: {
         config: ConfigApp;
-        /** Id do registro no fluxo (informe IFME ou publicação PBLC). */
+        /** Id do registro no fluxo (informe Informe_ ou publicação PBLC). */
         enqueteid: number;
         itens?: ItemChecklistInforme[];
         /** Só o responsável pela etapa atual marca; os demais veem o estado. */

@@ -147,7 +147,7 @@
             .map((aresta) => aresta.para);
     }
 
-    /** Identidade da unidade curricular de um vínculo (0 quando rascunho). */
+    /** Identidade da unidade didática de um vínculo (0 quando rascunho). */
     function unidadeDe(chave: string): number {
         return porChave(chave)?.unidadecurricularid ?? 0;
     }
@@ -155,6 +155,7 @@
     function assinatura(no: NoCurriculoMapa): string {
         const base = {
             nome: no.nome,
+            codigo: no.codigo,
             descricao: no.descricao,
             cargahoraria: no.cargahoraria ?? '',
             unidade: no.unidadecurricularid ?? 0,
@@ -423,7 +424,7 @@
 
     function alterarCampo(
         chave: string,
-        campo: 'nome' | 'descricao' | 'cargahoraria' | 'datainicio',
+        campo: 'nome' | 'descricao' | 'codigo' | 'cargahoraria' | 'datainicio',
         valor: string,
     ): void {
         const no = porChave(chave);
@@ -500,7 +501,7 @@
         for (const no of pendentes) {
             if (no.entidade === 'vinculo') {
                 if (!no.unidadecurricularid) {
-                    return 'Selecione a unidade curricular de cada vínculo.';
+                    return 'Selecione a unidade didática de cada vínculo.';
                 }
                 if (!/^\d+$/.test(no.cargahoraria ?? '')) {
                     return `Informe a carga horária da unidade “${no.nome || 'sem nome'}”, somente com números.`;
@@ -525,7 +526,7 @@
             }
             if (no.entidade === 'avaliacao') {
                 if (saidas(no.chave, 'vinculo').length === 0) {
-                    return `Ligue a avaliação “${no.nome}” a ao menos uma unidade curricular.`;
+                    return `Ligue a avaliação “${no.nome}” a ao menos uma unidade didática.`;
                 }
                 if (saidas(no.chave, 'avaliacao_tipo').length === 0) {
                     return `Ligue a avaliação “${no.nome}” a ao menos um tipo de avaliação.`;
@@ -539,7 +540,7 @@
             const curriculo = entradaDe(no.chave, 'curriculo');
             const chaveUnica = `${curriculo}:${no.unidadecurricularid}`;
             if (vistas.has(chaveUnica)) {
-                return `A unidade curricular “${no.nome}” aparece duas vezes no mesmo currículo.`;
+                return `A unidade didática “${no.nome}” aparece duas vezes no mesmo currículo.`;
             }
             vistas.add(chaveUnica);
         }
@@ -626,7 +627,7 @@
             const restantes = linhasDoCurriculo(curriculo).filter((linha) => linha.id !== no.id);
             if (!curriculo || restantes.length === 0) {
                 excluindo = false;
-                erro = 'O currículo precisa de ao menos uma unidade curricular. Exclua o currículo ou '
+                erro = 'O currículo precisa de ao menos uma unidade didática. Exclua o currículo ou '
                     + 'mantenha outra unidade.';
                 return;
             }
@@ -641,7 +642,7 @@
             }
             selecao = null;
             await carregar();
-            aoSalvo('Unidade curricular removida do currículo pelo mapa.');
+            aoSalvo('Unidade didática removida do currículo pelo mapa.');
             aviso = 'Vínculo excluído e pré-requisitos limpos.';
             return;
         }
@@ -671,6 +672,7 @@
             for (const no of fila) {
                 const dados: Record<string, unknown> = {
                     name: no.nome.trim(),
+                    code: no.codigo.trim(),
                     description: no.descricao,
                     entidade,
                 };
@@ -832,7 +834,7 @@
             aoSalvo(gravados === 1
                 ? 'Design: 1 item do mapa do currículo gravado.'
                 : `Design: ${gravados} itens do mapa do currículo gravados.`);
-            aviso = 'Estrutura gravada. Os códigos novos já aparecem no mapa.';
+            aviso = 'Estrutura gravada. Os títulos novos já aparecem no mapa.';
         } catch (falha) {
             salvando = false;
             // A gravação é sequencial: recarrega o que já foi persistido para a
@@ -923,7 +925,7 @@
     {:else}
         <div class="gs-mapa-grade">
             <PaletaMapa {nos} ordem={ORDEM_ENTIDADES} rotulos={ROTULO_ENTIDADE} criaveis={CRIAVEIS}
-                dica="Arraste um item para o canvas para posicioná-lo — ou solte sobre outro nó para criar o vínculo. Unidade curricular é a mesma do fluxo Nova unidade curricular."
+                dica="Arraste um item para o canvas para posicioná-lo — ou solte sobre outro nó para criar o vínculo. Unidade didática é a mesma do fluxo Nova unidade didática."
                 aoFocar={focar} aoCriar={(entidade) => criar(entidade as EntidadeCurriculoMapa)} />
 
             {#if vista === 'mapa'}

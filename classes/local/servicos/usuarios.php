@@ -75,7 +75,7 @@ class usuarios {
      */
     public static function membros_por_coortes(array $cohortids): array {
         global $DB;
-        $cohortids = array_values(array_unique(array_filter(array_map('intval', $cohortids), static fn(int $id): bool => $id > 0)));
+        $cohortids = comum::ids_array($cohortids);
         $mapa = array_fill_keys($cohortids, []);
         if (!$cohortids) {
             return $mapa;
@@ -130,7 +130,7 @@ class usuarios {
      */
     public static function por_ids(array $userids): array {
         global $DB;
-        $userids = array_values(array_unique(array_filter(array_map('intval', $userids), static fn(int $id): bool => $id > 0)));
+        $userids = comum::ids_array($userids);
         if (!$userids) {
             return [];
         }

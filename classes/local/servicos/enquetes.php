@@ -36,17 +36,17 @@ class enquetes {
     public const TABELA_RESPOSTA = 'local_gestaoacademica_resposta';
 
     /**
-     * Modalidades que um tipo de fluxo pode atender, na ordem da tela.
+     * Modalidades que um modelo de fluxo pode atender, na ordem da tela.
      *
-     * O tipo de fluxo é cadastrado uma vez e marcado para os fluxos em que pode
+     * O modelo de fluxo é cadastrado uma vez e marcado para os fluxos em que pode
      * ser escolhido; o dropdown de cada fluxo recebe só os tipos da sua modalidade.
      */
     public const MODALIDADES = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
 
-    /** Prefixo do código automático por entidade. */
-    public const PREFIXO_TIPO = 'TENQ';
     /** Prefixo do código automático do modelo. */
-    public const PREFIXO_MODELO = 'TMEQ';
+    // O modelo de enquete é identificado pelo próprio código (não há campo Nome),
+    // então o prefixo é o rótulo legível que as listas e os seletores mostram.
+    public const PREFIXO_MODELO = 'Modelo_de_enquete_';
 
     /**
      * Tipos de pergunta aceitos e o número de alternativas fixas de cada um.
@@ -121,7 +121,7 @@ class enquetes {
     }
 
     /**
-     * Modalidades gravadas no tipo de fluxo.
+     * Modalidades gravadas no modelo de fluxo.
      *
      * Tipo anterior às caixas de seleção (sem `modalidades`) atende todos os
      * fluxos: era assim que os dropdowns o ofereciam.
@@ -158,7 +158,7 @@ class enquetes {
     }
 
     /**
-     * O tipo de fluxo atende a modalidade?
+     * O modelo de fluxo atende a modalidade?
      *
      * @param int $tipoid
      * @param string $modalidade
@@ -176,7 +176,7 @@ class enquetes {
     /**
      * Modelos de enquete, para a lista e o dropdown. As perguntas vêm decodificadas.
      *
-     * O modelo carrega o **tipo de fluxo**: é ele que define a fila de tarefas da
+     * O modelo carrega o **modelo de fluxo**: é ele que define a fila de tarefas da
      * enquete encaminhada, e o nome do tipo vem junto para a lista de Cadastrados.
      *
      * @return array
@@ -230,7 +230,7 @@ class enquetes {
             $saida['enquetes'] = $DB->count_records(self::TABELA_ENQUETE, ['tipoid' => (int) $registro->id]);
         } else if ($entidade === 'modelo') {
             $saida['perguntas'] = json_decode((string) $registro->perguntas, true) ?: [];
-            // Tipo de fluxo do modelo: a fila que a enquete encaminhada vai percorrer.
+            // Modelo de fluxo do modelo: a fila que a enquete encaminhada vai percorrer.
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
             $saida['tiponome'] = (string) ($DB->get_field(self::TABELA_TIPO, 'name',
                 ['id' => (int) ($registro->tipoid ?? 0)]) ?: '');
@@ -374,7 +374,10 @@ class enquetes {
     public static function salvar_tipo(array $dados, int $userid): int {
         global $DB;
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum.
-        [$registro, $id] = comum::registro_cadastro(self::TABELA_TIPO, $dados, $userid);
+        // O cadastro não tem campo Nome na tela: o código é o rótulo (como no
+        // modelo de informe) e o nome já gravado é preservado na edição.
+        [$registro, $id] = comum::registro_cadastro(self::TABELA_TIPO, $dados, $userid, '',
+            ['nome_do_codigo' => true]);
         // Um tipo sem modalidade não apareceria em dropdown nenhum.
         $modalidades = self::normalizar_modalidades($dados['modalidades'] ?? []);
         if (!$modalidades) {
@@ -395,9 +398,9 @@ class enquetes {
     }
 
     /**
-     * Valida e grava um modelo com o tipo de fluxo e as perguntas.
+     * Valida e grava um modelo com o modelo de fluxo e as perguntas.
      *
-     * O modelo escolhe um **tipo de fluxo** (o mesmo dos informes): é dele a fila
+     * O modelo escolhe um **modelo de fluxo** (o mesmo dos informes): é dele a fila
      * de análise e arquivamento da enquete encaminhada (§11).
      *
      * @param array $dados name, code, description, tipoid, perguntas, id
@@ -414,8 +417,9 @@ class enquetes {
             throw new \moodle_exception('erro_modelo_enquete_tipo_invalido', 'local_gestaoacademica');
         }
         // Nome, código (preservado na edição) e unicidade vêm da rotina comum;
-        // as perguntas são validadas depois, como antes.
-        [$registro, $id] = comum::registro_cadastro(self::TABELA_MODELO, $dados, $userid);
+        // o modelo não tem campo Nome na tela, então o código é o rótulo.
+        [$registro, $id] = comum::registro_cadastro(self::TABELA_MODELO, $dados, $userid, '',
+            ['nome_do_codigo' => true]);
         $registro->tipoid = $tipoid;
         $registro->perguntas = json_encode(self::validar_perguntas($dados['perguntas'] ?? []));
         return self::gravar(self::TABELA_MODELO, $registro, $id);
@@ -504,7 +508,7 @@ class enquetes {
      * Valida e grava uma enquete. Na edição só as datas mudam (a enquete já foi encaminhada).
      *
      * @param array $dados name, modeloid, subturmaids, removidos, adicionados,
-     *                    datainicio, datafim, anonima, id (groupids: CSV legado)
+     *                    datainicio, datafim, anonima, id
      * @param int $userid
      * @return int
      */
@@ -526,17 +530,29 @@ class enquetes {
                 'timemodified' => time(),
                 'usermodified' => $userid,
             ];
+            // O Título também é editável na edição (§6); vazio preserva o gravado.
+            $codigo = trim((string) ($dados['code'] ?? ''));
+            if ($codigo !== '') {
+                comum::garantir_codigo_unico(self::TABELA_ENQUETE, $codigo, $id);
+                $registro->code = $codigo;
+            }
             $DB->update_record(self::TABELA_ENQUETE, $registro);
             return $id;
         }
 
+        // A enquete é identificada pelo código Enquete_, gerado no servidor: a tela não
+        // pede Título (§6). O nome recebido só é usado na importação CSV; sem ele, o
+        // código é o rótulo do registro, como nos demais cadastros.
+        $codigo = trim((string) ($dados['code'] ?? ''));
+        if ($codigo === '') {
+            $codigo = self::proximo_codigo(self::TABELA_ENQUETE, 'Enquete_');
+        }
+        comum::garantir_codigo_unico(self::TABELA_ENQUETE, $codigo);
         $nome = trim((string) ($dados['name'] ?? ''));
         if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
+            $nome = $codigo;
         }
-        // O pedido não define código para a enquete: ele é gerado automaticamente, sem edição.
-        $codigo = self::proximo_codigo(self::TABELA_ENQUETE, 'ENQU');
-        // O tipo de fluxo vem do **modelo**, nunca do cliente: a etapa Tipo de
+        // O modelo de fluxo vem do **modelo**, nunca do cliente: a etapa Tipo de
         // enquete saiu da UI e o modelo é quem define a fila das tarefas (§11).
         $modeloid = (int) ($dados['modeloid'] ?? 0);
         self::garantir_existe(self::TABELA_MODELO, $modeloid);
@@ -548,16 +564,11 @@ class enquetes {
 
         // Destinatários: a tela escolhe subturmas e ajusta a lista final
         // (retirando quem veio da subturma e acrescentando outras pessoas, §11).
-        // A importação CSV legada ainda envia `groupids`: nesse caso os
-        // destinatários saem do snapshot dos grupos, como antes.
         $subturmas = comum::ids_array($dados['subturmaids'] ?? []);
-        $gruposLegados = comum::ids_array($dados['groupids'] ?? []);
-        if (!$subturmas && !$gruposLegados) {
+        if (!$subturmas) {
             throw new \moodle_exception('erro_subturma_obrigatoria', 'local_gestaoacademica');
         }
-        $base = $subturmas
-            ? gestor::usuarios_de_subturmas($subturmas)
-            : gestor::usuarios_de_grupos($gruposLegados);
+        $base = gestor::usuarios_de_subturmas($subturmas);
         $removidos = comum::ids_array($dados['removidos'] ?? []);
         $adicionados = comum::ids_array($dados['adicionados'] ?? []);
         $destinatarios = array_values(array_unique(array_merge(
@@ -575,11 +586,10 @@ class enquetes {
 
         $registro = (object) [
             'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
+            'code' => \core_text::substr($codigo, 0, 80),
             'tipoid' => $tipoid,
             'modeloid' => $modeloid,
-            // `groupids` fica só para a origem legada; a enquete usa subturmas.
-            'groupids' => comum::ids_json($gruposLegados),
+            'groupids' => '[]',
             'subturmaids' => comum::ids_json($subturmas),
             // Lista final de quem recebe, já com as remoções e adições da tela.
             'userids' => json_encode($destinatarios),
@@ -609,20 +619,14 @@ class enquetes {
     /**
      * Converte uma data dd/mm/aaaa ou aaaa-mm-dd em timestamp. O encerramento vai até o fim do dia.
      *
+     * A conversão é a de `comum::data_timestamp()` (§16): um só formato aceito.
+     *
      * @param mixed $data
      * @param bool $fimdodia
      * @return int
      */
     private static function data_timestamp($data, bool $fimdodia): int {
-        $texto = trim((string) $data);
-        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $m) && !preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $m)) {
-            throw new \moodle_exception('erro_data_invalida', 'local_gestaoacademica');
-        }
-        [$ano, $mes, $dia] = strlen($m[1]) === 4 ? [(int) $m[1], (int) $m[2], (int) $m[3]] : [(int) $m[3], (int) $m[2], (int) $m[1]];
-        if (!checkdate($mes, $dia, $ano)) {
-            throw new \moodle_exception('erro_data_invalida', 'local_gestaoacademica');
-        }
-        return $fimdodia ? make_timestamp($ano, $mes, $dia, 23, 59, 59) : make_timestamp($ano, $mes, $dia);
+        return comum::data_timestamp((string) $data, $fimdodia);
     }
 
     /**

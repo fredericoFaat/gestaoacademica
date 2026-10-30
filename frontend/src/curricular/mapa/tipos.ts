@@ -11,7 +11,7 @@ export type EntidadeNo = 'tipo_uc' | 'unidade' | 'ementa' | 'elemento' | 'compet
 
 /**
  * Campos que qualquer nó do mapa tem. O canvas e a paleta são compartilhados
- * entre o mapa da unidade curricular e o do currículo, que acrescentam campos
+ * entre o mapa da unidade didática e o do currículo, que acrescentam campos
  * próprios ao nó.
  */
 export interface NoMapaBase {
@@ -73,8 +73,8 @@ export const ORDEM_ENTIDADES: EntidadeNo[] = ['tipo_uc', 'unidade', 'ementa', 'e
 export const ORDEM_SALVAR: EntidadeNo[] = ['tipo_uc', 'unidade', 'ementa', 'elemento'];
 
 export const ROTULO_ENTIDADE: Record<EntidadeNo, string> = {
-    tipo_uc: 'Tipo de unidade curricular',
-    unidade: 'Unidade curricular',
+    tipo_uc: 'Tipo de unidade didática',
+    unidade: 'Unidade didática',
     ementa: 'Ementa',
     elemento: 'Conteúdo de aprendizagem',
     competencia: 'Competência',

@@ -21,7 +21,7 @@ defined('MOODLE_INTERNAL') || die();
 /**
  * Porta de leitura e escrita da tela Avaliação da aprendizagem (gestão curricular).
  *
- * A tela é uma única página do drawer: curso acadêmico, unidade curricular e o
+ * A tela é uma única página do drawer: curso acadêmico, unidade didática e o
  * curso do Moodle vinculado à unidade; daí saem os estudantes (inscritos no
  * curso e na turma do curso acadêmico), os campos de nota da unidade e da
  * avaliação da unidade, e a réplica da nota de uma atividade do livro de notas.
@@ -29,7 +29,7 @@ defined('MOODLE_INTERNAL') || die();
  * As notas ficam em `local_gestaoacademica_avaliacao_nota`, uma linha por
  * estudante e por coluna: `avaliacaoid = 0` é a nota da própria unidade e um
  * `avaliacaoid` > 0 é a nota daquela avaliação (cada avaliação cobre uma ou mais
- * unidades curriculares, em `_curriculo_avaliacao.unidadecurricularids`). A nota
+ * unidades didáticas, em `_curriculo_avaliacao.unidadecurricularids`). A nota
  * é anulável: o campo criado pelo botão existe antes de receber valor.
  *
  * @package    local_gestaoacademica
@@ -42,9 +42,6 @@ class avaliacao_aprendizagem {
 
     /** Entidade da trilha de auditoria. */
     public const ENTIDADE = 'avaliacao_nota';
-
-    /** Coluna da nota da própria unidade curricular (sem avaliação). */
-    public const NOTA_UNIDADE = 0;
 
     /**
      * Cursos acadêmicos que têm currículo vinculado (os únicos com unidades).
@@ -70,7 +67,7 @@ class avaliacao_aprendizagem {
     }
 
     /**
-     * Unidades curriculares dos currículos vinculados ao curso acadêmico.
+     * Unidades didáticas dos currículos vinculados ao curso acadêmico.
      *
      * @param int $cursoid
      * @return array id, name e code
@@ -105,7 +102,7 @@ class avaliacao_aprendizagem {
      * curso do Moodle escolhido, porque o vínculo aceita mais de um.
      *
      * @param int $cursoid curso acadêmico
-     * @param int $unidadeid unidade curricular
+     * @param int $unidadeid unidade didática
      * @return array id, fullname e shortname
      */
     public static function cursos_moodle(int $cursoid, int $unidadeid): array {
@@ -148,7 +145,7 @@ class avaliacao_aprendizagem {
      * papel de estudante no curso (§11).
      *
      * @param int $cursoid curso acadêmico
-     * @param int $unidadeid unidade curricular
+     * @param int $unidadeid unidade didática
      * @param int $courseid curso do Moodle escolhido
      * @return array id, nome, email e username
      */
@@ -201,7 +198,7 @@ class avaliacao_aprendizagem {
     }
 
     /**
-     * Avaliações da unidade curricular (lista do dropdown de avaliação).
+     * Avaliações da unidade didática (lista do dropdown de avaliação).
      *
      * A avaliação não pertence a um currículo: ela cita as unidades em JSON, então
      * a lista reúne as que incluem a unidade escolhida.

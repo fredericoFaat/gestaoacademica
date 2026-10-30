@@ -12,6 +12,7 @@
     import type { ConfigApp } from '../lib/mount';
     import type { Metodologia } from './types';
     import BotaoExportar from './BotaoExportar.svelte';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaMetodologias from './ListaMetodologias.svelte';
     import { sanitizarHtml } from './htmlSeguro';
@@ -86,7 +87,7 @@
             return;
         }
         if (!codigo.trim()) {
-            erro = 'Preencha o código da metodologia didática.';
+            erro = 'Preencha o título da metodologia didática.';
             return;
         }
         if (sigla.trim().length > MAX_SIGLA) {
@@ -163,13 +164,6 @@
                 bind:value={sigla} />
             <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
 
-            <label class="sys-label" for="gs-md-codigo">Código</label>
-            <input id="gs-md-codigo" class="sys-input" type="text" required maxlength="32"
-                bind:value={codigo} />
-            <p class="sys-muted">
-                Sugerido automaticamente como MTDD + 4 números — o código pode ser editado.
-            </p>
-
             <label class="sys-label" for="gs-md-descricao">Descrição</label>
             <textarea id="gs-md-descricao" class="sys-textarea" rows="4"
                 bind:value={descricao}></textarea>
@@ -230,7 +224,12 @@
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-md-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Sugerido automaticamente como MTDD + 4 números — o título pode ser editado." />
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     /* O campo recebe código, não texto: fonte monoespaçada ajuda a conferir as tags. */

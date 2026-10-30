@@ -70,7 +70,8 @@
             <table class="sys-table" aria-label="Cadastrados: Lista de presença">
                 <thead>
                     <tr>
-                        <th scope="col">Código</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
                         <th scope="col">Projeto</th>
                         <th scope="col">Curso</th>
                         <th scope="col">Estudantes</th>
@@ -82,7 +83,8 @@
                 <tbody>
                     {#each listas as lista (lista.enqueteid)}
                         <tr>
-                            <td>{lista.code}</td>
+                            <td>{lista.id}</td>
+                            <td>{lista.name || lista.code}</td>
                             <td>{lista.projetonome || SEM_DATA}</td>
                             <td>{lista.cursonome || SEM_DATA}</td>
                             <td>{lista.estudantes}</td>
@@ -105,12 +107,12 @@
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={(e) => aoDetalhar(
                                         { listapresenca: 'lista', registro: lista }, e.currentTarget as HTMLElement)}>
-                                    Detalhes<span class="sr-only"> {lista.code}</span>
+                                    Detalhes<span class="sr-only"> {lista.name || lista.code}</span>
                                 </button>
                                 {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = lista)}>
-                                    Excluir<span class="sr-only"> {lista.code}</span>
+                                    Excluir<span class="sr-only"> {lista.name || lista.code}</span>
                                 </button>
                             </td>
                         </tr>

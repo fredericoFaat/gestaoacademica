@@ -77,9 +77,10 @@
             <table class="sys-table" aria-label="Cadastrados: Metodologia didática">
                 <thead>
                     <tr>
+                        <th scope="col">ID</th>
                         <th scope="col">Nome</th>
                         <th scope="col">Sigla</th>
-                        <th scope="col">Código</th>
+                        <th scope="col">Título</th>
                         <th scope="col">Descrição</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
@@ -87,6 +88,7 @@
                 <tbody>
                     {#each registros as registro (registro.id)}
                         <tr>
+                            <td>{registro.id}</td>
                             <td>{registro.name}</td>
                             <td>{registro.sigla || SEM_DATA}</td>
                             <td>{registro.code}</td>

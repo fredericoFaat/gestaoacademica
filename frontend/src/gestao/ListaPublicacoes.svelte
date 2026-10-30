@@ -78,10 +78,11 @@
             <table class="sys-table" aria-label="Cadastrados: Publicação">
                 <thead>
                     <tr>
-                        <th scope="col">Código</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
                         <th scope="col">Modelo</th>
                         <th scope="col">Texto</th>
-                        <th scope="col">Tipo de fluxo</th>
+                        <th scope="col">Modelo de fluxo</th>
                         <th scope="col">Modelo de check-list</th>
                         <th scope="col">Check-list</th>
                         <th scope="col">Enviada em</th>
@@ -93,6 +94,7 @@
                 <tbody>
                     {#each publicacoes as item (item.id)}
                         <tr>
+                            <td>{item.id}</td>
                             <td>{item.code}</td>
                             <td>{item.modelonome || item.name}</td>
                             <td class="gs-post-texto" title={item.texto}>{item.texto || SEM_DATA}</td>

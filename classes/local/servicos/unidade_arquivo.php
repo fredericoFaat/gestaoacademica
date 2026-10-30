@@ -17,7 +17,7 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Importação da unidade curricular a partir do documento padrão (.odt).
+ * Importação da unidade didática a partir do documento padrão (.odt).
  *
  * A leitura do arquivo segue o documento que a coordenação publica
  * (unidadeCurricular.odt):
@@ -733,7 +733,7 @@ class unidade_arquivo {
     }
 
     /**
-     * Ementas vinculadas a uma unidade curricular.
+     * Ementas vinculadas a uma unidade didática.
      *
      * @param int $unidadeid
      * @return \stdClass[]

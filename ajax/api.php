@@ -111,15 +111,15 @@ function gestaoacademica_api_auditar(
 /**
  * Etapa do fluxo de competências, perfis e funções cognitivas enviada na requisição.
  *
- * A tela manda o campo em `entidade`; valor desconhecido cai no tipo de
- * competência, como antes das etapas novas.
+ * A tela manda o campo em `entidade`; valor desconhecido cai na competência, a
+ * etapa inicial do fluxo.
  *
  * @param array $payload corpo da requisição
  * @return string uma das etapas de competencias::CAMPOS
  */
 function gestaoacademica_api_campo_competencia(array $payload): string {
-    $entidade = (string) ($payload['entidade'] ?? competencias::TIPO);
-    return in_array($entidade, competencias::CAMPOS, true) ? $entidade : competencias::TIPO;
+    $entidade = (string) ($payload['entidade'] ?? competencias::COMPETENCIA);
+    return in_array($entidade, competencias::CAMPOS, true) ? $entidade : competencias::COMPETENCIA;
 }
 
 /**
@@ -234,14 +234,12 @@ $operacoes = [
     'estrutura_salvar' => capabilities::MANAGE,
     'estrutura_excluir' => capabilities::MANAGE,
     'estrutura_proximo_codigo' => capabilities::VIEW,
-    'estrutura_vinculo' => capabilities::MANAGE,
     'especialidade_listar' => capabilities::VIEW,
     'especialidade_detalhar' => capabilities::VIEW,
     'especialidade_proximo_codigo' => capabilities::VIEW,
     'especialidade_salvar' => capabilities::MANAGE,
     'especialidade_excluir' => capabilities::MANAGE,
     'legenda_listar' => capabilities::VIEW,
-    'legenda_detalhar' => capabilities::VIEW,
     'legenda_proximo_codigo' => capabilities::VIEW,
     'legenda_salvar' => capabilities::MANAGE,
     'legenda_excluir' => capabilities::MANAGE,
@@ -277,7 +275,7 @@ $operacoes = [
     'lista_presenca_eventos' => null,
     'lista_presenca_projetos' => null,
     'lista_presenca_estudantes' => null,
-    // A 4.ª etapa carrega a programação da agenda escolhida.
+    // A 3.ª etapa carrega a programação da agenda escolhida.
     'programacao_por_agenda' => null,
     // Lista de presença na Caixa: a autorização é a linha da caixa/primeira etapa.
     'lista_presenca_obter' => null,
@@ -290,13 +288,15 @@ $operacoes = [
     'diario_listar' => capabilities::VIEW,
     'diario_detalhar' => capabilities::VIEW,
     'diario_salvar' => null,
+    'diario_fatos' => null,
+    'diario_fato_salvar' => capabilities::MANAGE,
     'diario_excluir' => capabilities::MANAGE,
     'unidade_listar' => null,
     'unidade_detalhar' => capabilities::VIEW,
     'unidade_proximo_codigo' => capabilities::VIEW,
     'unidade_salvar' => capabilities::MANAGE,
     'unidade_excluir' => capabilities::MANAGE,
-    // Importação do documento de unidade curricular (tela Arquivo da Gestão curricular).
+    // Importação do documento de unidade didática (tela Arquivo da Gestão curricular).
     'unidade_arquivo_importar' => capabilities::MANAGE,
     'curriculo_listar' => capabilities::VIEW,
     'curriculo_proximo_codigo' => capabilities::VIEW,
@@ -332,7 +332,6 @@ $operacoes = [
     'neuro_quizzes' => capabilities::VIEW,
     'neuro_lessons' => capabilities::VIEW,
     'neuro_atividade_listar' => capabilities::VIEW,
-    'neuro_atividade_detalhar' => capabilities::VIEW,
     'neuro_atividade_salvar' => capabilities::MANAGE,
     'neuro_atividade_excluir' => capabilities::MANAGE,
     // Caixa: qualquer usuário logado; o login já é exigido acima e cada operação usa só a própria caixa.
@@ -420,12 +419,12 @@ try {
         case 'fluxo_tipo_salvar':
             $idTipoInforme = informes::salvar_tipo($payload, (int) $USER->id);
             gestaoacademica_api_auditar('fluxo_tipo_salvar', 'fluxo_tipo', $idTipoInforme,
-                'Tipo de fluxo salvo: ' . (string) ($payload['name'] ?? ''), $payload);
+                'Modelo de fluxo salvo: ' . (string) ($payload['code'] ?? ''), $payload);
             gestaoacademica_api_responder(['ok' => true, 'id' => $idTipoInforme]);
         case 'fluxo_tipo_excluir':
             informes::excluir_tipo((int) ($payload['id'] ?? 0));
             gestaoacademica_api_auditar('fluxo_tipo_excluir', 'fluxo_tipo', (int) ($payload['id'] ?? 0),
-                'Tipo de fluxo excluído.');
+                'Modelo de fluxo excluído.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'informe_modelo_listar':
             gestaoacademica_api_responder(['ok' => true, 'modelos' => informes::listar_modelos()]);
@@ -433,8 +432,8 @@ try {
             $idModeloInforme = informes::salvar_modelo($payload, (int) $USER->id);
             gestaoacademica_api_auditar('informe_modelo_salvar',
                 auditoria::entidade('informe', 'modelo'), $idModeloInforme,
-                'Modelo de check-list salvo: ' . (string) ($payload['name'] ?? ''), [
-                    'name' => (string) ($payload['name'] ?? ''),
+                'Modelo de check-list salvo: ' . (string) ($payload['code'] ?? ''), [
+                    'code' => (string) ($payload['code'] ?? ''),
                     'itens' => count(is_array($payload['itens'] ?? null) ? $payload['itens'] : []),
                 ]);
             gestaoacademica_api_responder(['ok' => true, 'id' => $idModeloInforme]);
@@ -547,8 +546,8 @@ try {
                 ]);
             gestaoacademica_api_responder(['ok' => true] + $relacoesClassificadas);
         case 'enquete_listar':
-            // Os **tipos de fluxo** e os modelos alimentam os dropdowns (o modelo escolhe
-            // o tipo de fluxo); enquetes, a lista de Cadastrados de enquete. Só os tipos
+            // Os **modelos de fluxo** e os modelos alimentam os dropdowns (o modelo escolhe
+            // o modelo de fluxo); enquetes, a lista de Cadastrados de enquete. Só os tipos
             // marcados para **Enquete**: cada Novo modelo oferece apenas a sua modalidade.
             gestaoacademica_api_responder(['ok' => true, 'tipos' => enquetes::listar_tipos('enquete'),
                 'modelos' => enquetes::listar_modelos(), 'enquetes' => enquetes::listar_enquetes()]);
@@ -587,7 +586,7 @@ try {
                 (int) ($payload['enqueteid'] ?? 0)
             )]);
         case 'relatorio_programacao':
-            // Programação: dias, eventos e unidades curriculares, somente leitura.
+            // Programação: dias, eventos e unidades didáticas, somente leitura.
             gestaoacademica_api_responder(['ok' => true, 'programacao' => relatorios::detalhar_programacao(
                 (int) ($payload['programacaoid'] ?? 0)
             )]);
@@ -655,11 +654,11 @@ try {
                 'Exclusão de ' . $entidadeExcluida . ' de enquete #' . $idExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'enquete_proximo_codigo':
-            // Só o modelo (TMEQ) tem código na tela: a etapa Tipo de enquete saiu e o
-            // código da enquete é gerado na gravação.
-            gestaoacademica_api_responder(['ok' => true, 'codigo' => enquetes::proximo_codigo(
-                enquetes::TABELA_MODELO, enquetes::PREFIXO_MODELO
-            )]);
+            // O modelo de enquete e a enquete (Enquete_) mostram o próximo código na tela:
+            // os dois são somente leitura e gerados no servidor (§6).
+            gestaoacademica_api_responder(['ok' => true, 'codigo' => (string) ($payload['entidade'] ?? '') === 'enquete'
+                ? enquetes::proximo_codigo(enquetes::TABELA_ENQUETE, 'Enquete_')
+                : enquetes::proximo_codigo(enquetes::TABELA_MODELO, enquetes::PREFIXO_MODELO)]);
         case 'estrutura_listar':
             // Setor, ocupação e ação alimentam as listas e as etapas; os perfis
             // ocupacionais e os contextos alimentam as suas próprias etapas.
@@ -713,17 +712,6 @@ try {
             gestaoacademica_api_auditar('estrutura_salvar', $entidadeSalva, $id,
                 $rotulosEstrutura[$entidadeSalva] . ' salvo: ' . (string) ($payload['name'] ?? ''), $payload);
             gestaoacademica_api_responder(['ok' => true, 'id' => $id]);
-        case 'estrutura_vinculo':
-            $id = estrutura::salvar_vinculo($payload, (int) $USER->id);
-            // Sem nome de usuário no histórico: o id já identifica o vínculo (§16).
-            gestaoacademica_api_auditar('estrutura_vinculo',
-                auditoria::entidade('estrutura', 'vinculo'), $id,
-                'Vínculo salvo para o usuário #' . (int) ($payload['userid'] ?? 0) . '.', [
-                'userid' => (int) ($payload['userid'] ?? 0),
-                'ocupacaoids' => $payload['ocupacaoids'] ?? [],
-                'setorids' => $payload['setorids'] ?? [],
-            ]);
-            gestaoacademica_api_responder(['ok' => true, 'id' => $id]);
         case 'especialidade_listar':
             // Quadros alimentam a multisseleção da especialidade; quadros,
             // especialidades e certificações alimentam as listas de Cadastrados.
@@ -758,34 +746,27 @@ try {
                 'Exclusão de ' . $campoExcluido . ' #' . $idExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'legenda_listar':
+            // `uso` opcional filtra as legendas marcadas; valor desconhecido não
+            // filtra nada em vez de acessar uma coluna inexistente.
+            $usoLegenda = (string) ($payload['uso'] ?? '');
+            if (!in_array($usoLegenda, [legendas::USO_MOTIVO, legendas::USO_FATO], true)) {
+                $usoLegenda = '';
+            }
             gestaoacademica_api_responder(['ok' => true, 'registros' => legendas::listar(
-                (string) ($payload['entidade'] ?? 'tipo')
-            )]);
-        case 'legenda_detalhar':
-            gestaoacademica_api_responder(['ok' => true, 'registro' => legendas::detalhar(
-                (string) ($payload['entidade'] ?? 'tipo'),
-                (int) ($payload['id'] ?? 0)
+                $usoLegenda === '' ? null : $usoLegenda
             )]);
         case 'legenda_proximo_codigo':
-            gestaoacademica_api_responder(['ok' => true, 'codigo' => legendas::proximo_codigo(
-                (string) ($payload['campo'] ?? 'tipo')
-            )]);
+            gestaoacademica_api_responder(['ok' => true, 'codigo' => legendas::proximo_codigo()]);
         case 'legenda_salvar':
-            // A entidade vem no payload e o serviço valida (tipo|legenda); a trilha
-            // grava o nome da tabela lógica (§10).
-            $entidadeLegenda = ((string) ($payload['entidade'] ?? 'tipo')) === 'legenda' ? 'legenda' : 'legenda_tipo';
             $idLegenda = legendas::salvar($payload, (int) $USER->id);
-            gestaoacademica_api_auditar('legenda_salvar', $entidadeLegenda, $idLegenda,
-                ucfirst(str_replace('_', ' ', $entidadeLegenda)) . ' salvo: ' . (string) ($payload['name'] ?? ''),
-                $payload);
+            gestaoacademica_api_auditar('legenda_salvar', 'legenda', $idLegenda,
+                'Legenda salva: ' . (string) ($payload['code'] ?? ''), $payload);
             gestaoacademica_api_responder(['ok' => true, 'id' => $idLegenda]);
         case 'legenda_excluir':
-            $campoLegenda = ((string) ($payload['entidade'] ?? 'tipo')) === 'legenda' ? 'legenda' : 'tipo';
             $idLegendaExcluido = (int) ($payload['id'] ?? 0);
-            legendas::excluir($campoLegenda, $idLegendaExcluido, (int) $USER->id);
-            gestaoacademica_api_auditar('legenda_excluir',
-                $campoLegenda === 'legenda' ? 'legenda' : 'legenda_tipo', $idLegendaExcluido,
-                'Exclusão de ' . $campoLegenda . ' #' . $idLegendaExcluido . '.');
+            legendas::excluir($idLegendaExcluido, (int) $USER->id);
+            gestaoacademica_api_auditar('legenda_excluir', 'legenda', $idLegendaExcluido,
+                'Exclusão da legenda #' . $idLegendaExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'metodologia_listar':
             gestaoacademica_api_responder(['ok' => true, 'registros' => metodologias::listar()]);
@@ -812,13 +793,11 @@ try {
                 'Exclusão da metodologia didática #' . $idMetodologiaExcluida . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'competencia_listar':
-            // Tipos, competências e tipos de função alimentam os seletores; as listas
-            // restantes alimentam Cadastrados.
+            // Competências alimentam o multiselect do perfil; as demais listas
+            // alimentam Cadastrados.
             gestaoacademica_api_responder(['ok' => true,
-                'tipos' => competencias::listar_tipos(),
                 'competencias' => competencias::listar_competencias(),
                 'perfis' => competencias::listar_perfis(),
-                'funcaotipos' => competencias::listar_funcao_tipos(),
                 'funcoescognitivas' => competencias::listar_funcoes_cognitivas()]);
         case 'competencia_detalhar':
             gestaoacademica_api_responder(['ok' => true, 'registro' => competencias::detalhar(
@@ -827,15 +806,14 @@ try {
             )]);
         case 'competencia_proximo_codigo':
             gestaoacademica_api_responder(['ok' => true, 'codigo' => competencias::proximo_codigo(
-                (string) ($payload['campo'] ?? competencias::TIPO)
+                (string) ($payload['campo'] ?? competencias::COMPETENCIA)
             )]);
         case 'competencia_salvar':
             $campoCompetencia = gestaoacademica_api_campo_competencia($payload);
             $id = match ($campoCompetencia) {
-                competencias::COMPETENCIA => competencias::salvar_competencia($payload, (int) $USER->id),
-                competencias::FUNCAO_TIPO => competencias::salvar_funcao_tipo($payload, (int) $USER->id),
+                competencias::PERFIL => competencias::salvar_perfil($payload, (int) $USER->id),
                 competencias::FUNCAO_COGNITIVA => competencias::salvar_funcao_cognitiva($payload, (int) $USER->id),
-                default => competencias::salvar_tipo($payload, (int) $USER->id),
+                default => competencias::salvar_competencia($payload, (int) $USER->id),
             };
             gestaoacademica_api_auditar('competencia_salvar',
                 auditoria::entidade('competencia', $campoCompetencia), $id,
@@ -864,17 +842,17 @@ try {
                 'Exclusão de perfil #' . $idPerfilExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'programacao_listar':
-            // As quatro listas alimentam as etapas e a aba Cadastrados da programação.
-            gestaoacademica_api_responder(['ok' => true] + programacao::listar());
+            // As três listas alimentam as etapas e a aba Cadastrados da programação.
+            gestaoacademica_api_responder(['ok' => true, 'cursos' => programacao::cursos()]
+                + programacao::listar());
         case 'programacao_detalhar':
             $campoDetalheProgramacao = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoDetalheProgramacao, [
-                programacao::TIPO,
                 programacao::AGENDA,
                 programacao::MODELO,
                 programacao::PROGRAMACAO,
             ], true)) {
-                $campoDetalheProgramacao = programacao::TIPO;
+                $campoDetalheProgramacao = programacao::AGENDA;
             }
             gestaoacademica_api_responder(['ok' => true,
                 'registro' => programacao::detalhar(
@@ -882,13 +860,13 @@ try {
                     (int) ($payload['id'] ?? 0)
                 )]);
         case 'programacao_por_agenda':
-            // A 4.ª etapa é a edição da programação da agenda; devolve a linha
+            // A 3.ª etapa é a edição da programação da agenda; devolve a linha
             // única com seus dias e eventos (ou null numa agenda antiga).
             gestaoacademica_api_responder(['ok' => true,
                 'registro' => programacao::por_agenda((int) ($payload['agendaid'] ?? 0))]);
         case 'programacao_proximo_codigo':
             gestaoacademica_api_responder(['ok' => true, 'codigo' => programacao::proximo_codigo(
-                (string) ($payload['campo'] ?? programacao::TIPO)
+                (string) ($payload['campo'] ?? programacao::AGENDA)
             )]);
         case 'programacao_salvar':
             // Acesso: sem manage só a programação da agenda escolhida, nunca o
@@ -899,21 +877,18 @@ try {
             }
             $campoProgramacao = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoProgramacao, [
-                programacao::TIPO,
                 programacao::AGENDA,
                 programacao::MODELO,
                 programacao::PROGRAMACAO,
             ], true)) {
-                $campoProgramacao = programacao::TIPO;
+                $campoProgramacao = programacao::AGENDA;
             }
             $idProgramacao = match ($campoProgramacao) {
-                programacao::AGENDA => programacao::salvar_agenda($payload, (int) $USER->id),
                 programacao::MODELO => programacao::salvar_modelo($payload, (int) $USER->id),
                 programacao::PROGRAMACAO => programacao::salvar_programacao($payload, (int) $USER->id),
-                default => programacao::salvar_tipo($payload, (int) $USER->id),
+                default => programacao::salvar_agenda($payload, (int) $USER->id),
             };
             $descricaoProgramacao = match ($campoProgramacao) {
-                programacao::TIPO => 'Tipo de agenda salvo: ' . (string) ($payload['name'] ?? ''),
                 programacao::AGENDA => 'Agenda salva: ' . (string) ($payload['name'] ?? ''),
                 programacao::MODELO => 'Modelo de horário salvo: ' . (string) ($payload['name'] ?? ''),
                 default => 'Programação salva para a agenda #' . (int) ($payload['agendaid'] ?? 0) . '.',
@@ -925,12 +900,11 @@ try {
         case 'programacao_excluir':
             $campoProgramacaoExcluido = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoProgramacaoExcluido, [
-                programacao::TIPO,
                 programacao::AGENDA,
                 programacao::MODELO,
                 programacao::PROGRAMACAO,
             ], true)) {
-                $campoProgramacaoExcluido = programacao::TIPO;
+                $campoProgramacaoExcluido = programacao::AGENDA;
             }
             $idProgramacaoExcluido = (int) ($payload['id'] ?? 0);
             programacao::excluir($campoProgramacaoExcluido, $idProgramacaoExcluido, (int) $USER->id);
@@ -939,8 +913,8 @@ try {
                 'Exclusão de ' . $campoProgramacaoExcluido . ' #' . $idProgramacaoExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
         case 'publicacao_listar':
-            // Os tipos de fluxo e os modelos alimentam os dropdowns (o modelo escolhe
-            // o tipo de fluxo); publicações, a lista de Cadastrados.
+            // Os modelos de fluxo e os modelos alimentam os dropdowns (o modelo escolhe
+            // o modelo de fluxo); publicações, a lista de Cadastrados.
             gestaoacademica_api_responder(['ok' => true,
                 'tipos' => publicacoes::listar_tipos(),
                 'modelos' => publicacoes::listar_modelos(),
@@ -956,7 +930,7 @@ try {
                     (int) ($payload['id'] ?? 0)
                 )]);
         case 'publicacao_proximo_codigo':
-            // Só o modelo (MPBL) tem código na tela; o da publicação é gerado na
+            // Só o modelo tem código na tela; o da publicação é gerado na
             // gravação e o formulário não o exibe.
             gestaoacademica_api_responder(['ok' => true, 'codigo' => publicacoes::proximo_codigo()]);
         case 'publicacao_salvar':
@@ -976,9 +950,15 @@ try {
             } else {
                 $idPublicacao = publicacoes::salvar($payload, (int) $USER->id);
             }
+            // A tela do modelo não pede nome: a trilha identifica pelo rótulo
+            // gravado (o código no cadastro novo, o nome antigo na edição).
+            global $DB;
+            $rotuloModeloPublicacao = $entidadePublicacao === 'modelo'
+                ? (string) $DB->get_field(publicacoes::TABELA_MODELO, 'name', ['id' => $idPublicacao])
+                : '';
             $descricaoPublicacao = match ($entidadePublicacao) {
                 'modelo' => ($editandoPublicacao ? 'Modelo de publicação editado: ' : 'Modelo de publicação salvo: ')
-                    . (string) ($payload['name'] ?? ''),
+                    . $rotuloModeloPublicacao,
                 default => 'Publicação encaminhada com o modelo #' . (int) ($payload['modeloid'] ?? 0) . '.',
             };
             gestaoacademica_api_auditar('publicacao_salvar',
@@ -1011,7 +991,7 @@ try {
             gestaoacademica_api_responder(['ok' => true,
                 'csv' => publicacoes::boletim_csv((int) $USER->id)]);
         case 'lista_presenca_listar':
-            // Tipos de fluxo e motivos alimentam os dropdowns; as listas, Cadastrados.
+            // Modelos de fluxo e motivos alimentam os dropdowns; as listas, Cadastrados.
             gestaoacademica_api_responder(['ok' => true] + listas_presenca::listar());
         case 'lista_presenca_detalhar':
             $entidadeLista = (string) ($payload['entidade'] ?? '');
@@ -1022,9 +1002,10 @@ try {
             };
             gestaoacademica_api_responder(['ok' => true, 'registro' => $registroLista]);
         case 'lista_presenca_proximo_codigo':
-            gestaoacademica_api_responder(['ok' => true, 'codigo' => listas_presenca::proximo_codigo(
-                (string) ($payload['campo'] ?? listas_presenca::LISTA)
-            )]);
+            // `codigo` (LTPR) é interno; a tela mostra e edita o `titulo`.
+            gestaoacademica_api_responder(['ok' => true,
+                'codigo' => listas_presenca::proximo_codigo((string) ($payload['campo'] ?? listas_presenca::LISTA)),
+                'titulo' => listas_presenca::proximo_titulo()]);
         case 'lista_presenca_salvar':
             // Acesso: sem manage só a lista nova; motivo e edição são da gestão.
             if (!capabilities::can_manage()
@@ -1033,10 +1014,9 @@ try {
             }
             $entidadeListaSalva = (string) ($payload['entidade'] ?? '');
             if ($entidadeListaSalva === listas_presenca::MOTIVO) {
-                // A etapa Motivo de ausência cria os motivos a partir das legendas do
-                // tipo de legenda escolhido e grava o tempo limite da lista.
+                // A etapa Motivo de ausência cria os motivos a partir das legendas
+                // marcadas como motivo de ausência e grava o tempo limite da lista.
                 $criadosLista = listas_presenca::sincronizar_motivos(
-                    (int) ($payload['tipolegendaid'] ?? 0),
                     $payload['legendaids'] ?? [],
                     (int) $USER->id
                 );
@@ -1045,8 +1025,7 @@ try {
                     auditoria::entidade('lista_presenca', $entidadeListaSalva), 0,
                     'Motivos de ausência criados a partir das legendas: ' . $criadosLista
                         . ' motivo(s); tempo limite da lista em ' . (int) ($payload['tempolimite'] ?? 0) . ' minuto(s).',
-                    ['tipolegendaid' => (int) ($payload['tipolegendaid'] ?? 0),
-                        'legendas' => count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : []),
+                    ['legendas' => count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : []),
                         'criados' => $criadosLista,
                         'tempolimite' => (int) ($payload['tempolimite'] ?? 0)]);
                 gestaoacademica_api_responder(['ok' => true, 'id' => 0, 'criados' => $criadosLista]);
@@ -1116,9 +1095,19 @@ try {
                 . ': ' . count($motivosLista) . ' estudante(s).');
             gestaoacademica_api_responder(['ok' => true] + $resultadoLista);
         case 'diario_cursos':
-            // O formulário recebe os cursos do Moodle e os tipos de fluxo da fila.
+            // O formulário recebe os cursos do Moodle, os modelos de fluxo da fila
+            // e os fatos observados já cadastrados.
             gestaoacademica_api_responder(['ok' => true, 'cursos' => diarios::cursos(),
-                'tipos' => diarios::tipos_fluxo()]);
+                'tipos' => diarios::tipos_fluxo(), 'fatos' => diarios::fatos()]);
+        case 'diario_fatos':
+            gestaoacademica_api_responder(['ok' => true, 'fatos' => diarios::fatos()]);
+        case 'diario_fato_salvar':
+            $criadosFato = diarios::sincronizar_fatos($payload['legendaids'] ?? [], (int) $USER->id);
+            gestaoacademica_api_auditar('diario_fato_salvar', auditoria::entidade('diario', 'fato'), 0,
+                'Fatos observados cadastrados a partir das legendas: ' . $criadosFato . ' fato(s).',
+                ['legendas' => count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : []),
+                    'criados' => $criadosFato]);
+            gestaoacademica_api_responder(['ok' => true, 'criados' => $criadosFato]);
         case 'diario_estudantes':
             gestaoacademica_api_responder(['ok' => true, 'estudantes' => diarios::estudantes(
                 (int) ($payload['cursoid'] ?? 0)
@@ -1203,9 +1192,9 @@ try {
             );
             $primeiraUnidade = (int) ($importado['unidades'][0]['id'] ?? 0);
             // A trilha usa a mesma entidade da gravação manual ('unidade'), para o
-            // detalhe da unidade curricular mostrar a importação junto do histórico.
+            // detalhe da unidade didática mostrar a importação junto do histórico.
             gestaoacademica_api_auditar('unidade_arquivo_importar', unidades::UNIDADE, $primeiraUnidade,
-                'Importação do plano de unidade curricular ' . $importado['arquivo']
+                'Importação do plano de unidade didática ' . $importado['arquivo']
                     . ': ' . count($importado['unidades']) . ' unidade(s), '
                     . $importado['ementas'] . ' ementa(s), '
                     . $importado['conteudos'] . ' conteúdo(s).', [
@@ -1235,7 +1224,7 @@ try {
                 (string) ($payload['campo'] ?? curriculos::MODULO)
             )]);
         case 'curriculo_quizzes':
-            // Só os quizzes dos cursos vinculados às unidades curriculares escolhidas (§16).
+            // Só os quizzes dos cursos vinculados às unidades didáticas escolhidas (§16).
             gestaoacademica_api_responder(['ok' => true, 'quizzes' => curriculos::quizzes_das_unidades(
                 is_array($payload['unidadecurricularids'] ?? null) ? $payload['unidadecurricularids'] : []
             )]);
@@ -1279,13 +1268,13 @@ try {
                 ]);
             gestaoacademica_api_responder(['ok' => true, 'vinculos' => $totalVinculos]);
         case 'curriculo_prerequisitos_salvar':
-            // O pré-requisito é da unidade curricular vinculada ao currículo, não do currículo.
+            // O pré-requisito é da unidade didática vinculada ao currículo, não do currículo.
             $idVinculoPrerequisito = (int) ($payload['vinculoid'] ?? 0);
             $prerequisitoids = is_array($payload['prerequisitoids'] ?? null) ? $payload['prerequisitoids'] : [];
             curriculos::salvar_prerequisitos($idVinculoPrerequisito, $prerequisitoids, (int) $USER->id);
             gestaoacademica_api_auditar('curriculo_prerequisitos_salvar',
                 auditoria::entidade('curriculo', 'vinculo'), $idVinculoPrerequisito,
-                'Pré-requisitos da unidade curricular do vínculo #' . $idVinculoPrerequisito . ' salvos.', [
+                'Pré-requisitos da unidade didática do vínculo #' . $idVinculoPrerequisito . ' salvos.', [
                     'vinculoid' => $idVinculoPrerequisito,
                     'prerequisitoids' => $prerequisitoids,
                 ]);
@@ -1441,9 +1430,6 @@ try {
             )]);
         case 'neuro_atividade_listar':
             gestaoacademica_api_responder(['ok' => true, 'atividades' => neuro_atividades::listar()]);
-        case 'neuro_atividade_detalhar':
-            gestaoacademica_api_responder(['ok' => true,
-                'registro' => neuro_atividades::detalhar((int) ($payload['id'] ?? 0))]);
         case 'neuro_atividade_salvar':
             $salvaNeuro = neuro_atividades::salvar($payload, (int) $USER->id);
             gestaoacademica_api_auditar('neuro_atividade_salvar', neuro_atividades::ENTIDADE, $salvaNeuro['id'],
@@ -1558,6 +1544,20 @@ try {
             gestaoacademica_api_auditar('salvar', $tipo, $id, ucfirst($tipo) . ' salvo: ' . (string) ($payload['name'] ?? ''), $payload);
             gestaoacademica_api_responder(['ok' => true, 'id' => $id]);
     }
+} catch (\dml_missing_record_exception $e) {
+    // Id que já não existe (registro excluído por outra pessoa, aba aberta há
+    // muito tempo): a mensagem do dml é de depuração — em inglês e com nome de
+    // tabela — e não vai para a tela (§14). O cliente recebe o erro de domínio.
+    debugging($e->getMessage(), DEBUG_DEVELOPER);
+    gestaoacademica_api_responder([
+        'ok' => false,
+        'error' => get_string('erro_referencia_invalida', 'local_gestaoacademica'),
+    ], 400);
+} catch (\dml_exception $e) {
+    // Falha de escrita/leitura no banco que nenhum serviço traduziu: o texto do
+    // SQL também não é mensagem para o usuário.
+    debugging($e->getMessage(), DEBUG_DEVELOPER);
+    gestaoacademica_api_responder(['ok' => false, 'error' => 'Erro interno. Tente novamente.'], 500);
 } catch (\moodle_exception $e) {
     // Exceção de domínio: a mensagem é neutra e já vem traduzida.
     gestaoacademica_api_responder(['ok' => false, 'error' => $e->getMessage()], 400);

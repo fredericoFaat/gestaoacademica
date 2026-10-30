@@ -1,7 +1,7 @@
 <script lang="ts">
     // Painel de propriedades do mapa do currículo: edita o nó selecionado e é o
     // caminho de teclado para criar/remover vínculos (alternativa ao arraste).
-    // O vínculo reúne unidade curricular, carga horária e cursos; módulo,
+    // O vínculo reúne unidade didática, carga horária e cursos; módulo,
     // período e pré-requisitos são arestas, como a avaliação cobre vínculos e
     // tipos de avaliação (AGENTS.md §16).
     import MultiSelect from '../../../gestao/MultiSelect.svelte';
@@ -38,7 +38,7 @@
         arestas: ArestaMapa[];
         unidades: UnidadeCurricular[];
         cursos: CursoMoodle[];
-        aoCampo: (chave: string, campo: 'nome' | 'descricao' | 'cargahoraria' | 'datainicio', valor: string) => void;
+        aoCampo: (chave: string, campo: 'nome' | 'descricao' | 'codigo' | 'cargahoraria' | 'datainicio', valor: string) => void;
         aoUnidade: (chave: string, unidadecurricularid: number) => void;
         aoCursos: (chave: string, courseids: number[]) => void;
         aoLigar: (de: string, para: string) => void;
@@ -182,17 +182,17 @@
         </p>
 
         {#if no.entidade === 'vinculo'}
-            <label class="sys-label" for="gs-prop-unidade">Unidade curricular</label>
+            <label class="sys-label" for="gs-prop-unidade">Unidade didática</label>
             <select id="gs-prop-unidade" class="sys-select" value={no.unidadecurricularid ?? 0}
                 onchange={(evento) => aoUnidade(no.chave, Number(evento.currentTarget.value))}>
-                <option value={0}>Selecione a unidade curricular…</option>
+                <option value={0}>Selecione a unidade didática…</option>
                 {#each opcoesUnidades as unidade (unidade.id)}
                     <option value={unidade.id}>{unidade.nome}</option>
                 {/each}
             </select>
             <p class="sys-muted gs-props-dica">
                 {no.id === 0
-                    ? 'Cada unidade curricular entra uma vez por currículo.'
+                    ? 'Cada unidade didática entra uma vez por currículo.'
                     : 'Trocar a unidade mantém o vínculo e atualiza a identificação no mapa.'}
             </p>
 
@@ -209,9 +209,13 @@
             <input id="gs-prop-nome" class="sys-input" type="text" maxlength="255" value={no.nome}
                 oninput={(evento) => aoCampo(no.chave, 'nome', evento.currentTarget.value)} />
 
-            <label class="sys-label" for="gs-prop-codigo">Código</label>
-            <input id="gs-prop-codigo" class="sys-input" type="text" readonly
-                value={no.codigo || `${PREFIXO_CODIGO[no.entidade]}____`} />
+            <label class="sys-label" for="gs-prop-codigo">Título</label>
+            <input id="gs-prop-codigo" class="sys-input" type="text" maxlength="80" value={no.codigo}
+                placeholder={`${PREFIXO_CODIGO[no.entidade]}____`}
+                oninput={(evento) => aoCampo(no.chave, 'codigo', evento.currentTarget.value)} />
+            <p class="sys-muted gs-props-dica">
+                Sugerido pelo servidor ao criar; o valor digitado é o gravado.
+            </p>
 
             {#if no.entidade === 'curriculo'}
                 <label class="sys-label" for="gs-prop-data">Data de início</label>
@@ -298,7 +302,7 @@
                 </p>
             {:else if no.entidade === 'avaliacao'}
                 <p class="sys-muted gs-props-dica">
-                    A avaliação cobre as unidades curriculares dos vínculos escolhidos e os tipos de avaliação.
+                    A avaliação cobre as unidades didáticas dos vínculos escolhidos e os tipos de avaliação.
                 </p>
             {/if}
         {/if}

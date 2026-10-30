@@ -24,7 +24,7 @@
         no: NoMapa | null;
         nos: NoMapa[];
         arestas: ArestaMapa[];
-        aoCampo: (chave: string, campo: 'nome' | 'descricao', valor: string) => void;
+        aoCampo: (chave: string, campo: 'nome' | 'descricao' | 'codigo', valor: string) => void;
         aoLigar: (de: string, para: string) => void;
         aoDesligar: (aresta: ArestaMapa) => void;
         aoExcluir: (chave: string) => void;
@@ -128,13 +128,12 @@
             disabled={!editavel} value={no.nome}
             oninput={(evento) => aoCampo(no.chave, 'nome', evento.currentTarget.value)} />
 
-        <label class="sys-label" for="gs-prop-codigo">Código</label>
-        <input id="gs-prop-codigo" class="sys-input" type="text" readonly
-            value={no.codigo || `${PREFIXO_CODIGO[no.entidade]}____`} />
+        <label class="sys-label" for="gs-prop-codigo">Título</label>
+        <input id="gs-prop-codigo" class="sys-input" type="text" maxlength="80" disabled={!editavel}
+            value={no.codigo} placeholder={`${PREFIXO_CODIGO[no.entidade]}____`}
+            oninput={(evento) => aoCampo(no.chave, 'codigo', evento.currentTarget.value)} />
         <p class="sys-muted gs-props-dica">
-            {no.id === 0
-                ? 'O código é gerado pelo servidor ao salvar a estrutura.'
-                : 'Código gerado pelo servidor: não é editável.'}
+            Sugerido pelo servidor ao criar; o valor digitado é o gravado.
         </p>
 
         <label class="sys-label" for="gs-prop-descricao">Descrição</label>
@@ -193,7 +192,7 @@
             {/each}
             {#if no.entidade === 'unidade'}
                 <p class="sys-muted gs-props-dica">
-                    A unidade curricular tem um tipo só: um novo vínculo substitui o anterior.
+                    A unidade didática tem um tipo só: um novo vínculo substitui o anterior.
                 </p>
             {/if}
         {/if}

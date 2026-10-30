@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import MultiSelect from '../gestao/MultiSelect.svelte';
     import type { Opcao } from '../gestao/types';
@@ -41,6 +42,8 @@
     };
 
     let nome = $state('');
+    // O tipo de curso acadêmico não tem campo Nome: o código é o rótulo.
+    let semNome = $derived(entidade === 'curso_tipo');
     let codigo = $state('');
     let descricao = $state('');
     let tipoid = $state(0);
@@ -188,12 +191,12 @@
             confirmar = true;
             return;
         }
-        if (!nome.trim()) {
+        if (!semNome && !nome.trim()) {
             erro = 'Preencha o nome.';
             return;
         }
         if (!codigo.trim()) {
-            erro = 'Preencha o código.';
+            erro = 'Preencha o título.';
             return;
         }
         confirmar = true;
@@ -237,7 +240,8 @@
         }
 
         const dados: Record<string, unknown> = {
-            name: nome.trim(),
+            // Nos tipos sem Nome o servidor grava o código como rótulo.
+            name: semNome ? '' : nome.trim(),
             code: codigo.trim(),
             description: descricao,
             entidade,
@@ -335,20 +339,17 @@
                 <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
                     bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
             {:else}
-                <label class="sys-label" for="crs-nome">Nome</label>
-                <input id="crs-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-
-                <label class="sys-label" for="crs-codigo">Código</label>
-                <input id="crs-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                    bind:value={codigo} placeholder={`${PREFIXO[entidade]}0001`} />
-                <p class="sys-muted">Gerado automaticamente como {PREFIXO[entidade]} + 4 números.</p>
+                {#if !semNome}
+                    <label class="sys-label" for="crs-nome">Nome</label>
+                    <input id="crs-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
+                {/if}
 
                 {#if entidade === 'curso'}
                     <label class="sys-label" for="crs-tipo">Tipo de curso acadêmico</label>
                     <select id="crs-tipo" class="sys-select" bind:value={tipoid}>
                         <option value={0}>Sem tipo definido</option>
                         {#each tipos as tipo (tipo.id)}
-                            <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                            <option value={tipo.id}>{tipo.code || tipo.name}</option>
                         {/each}
                     </select>
                 {/if}
@@ -378,5 +379,10 @@
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="crs-codigo-confirmacao" bind:valor={codigo}
+            ajuda={`Gerado automaticamente como ${PREFIXO[entidade]} + 4 números.`} />
+    {/snippet}
+</DialogoConfirmacao>
 

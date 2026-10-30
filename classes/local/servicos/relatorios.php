@@ -729,8 +729,8 @@ class relatorios {
     }
 
     /**
-     * Resumo das programações: a entidade final do fluxo, com a agenda, o tipo de
-     * agenda, o modelo de horário, os dias, os eventos e as unidades curriculares.
+     * Resumo das programações: a entidade final do fluxo, com a agenda, o modelo
+     * de horário, os dias, os eventos e as unidades didáticas.
      *
      * Dias, eventos e unidades saem em consultas por lote (sem consulta por
      * programação) e alimentam as colunas da tabela e os gráficos da tela.
@@ -742,11 +742,9 @@ class relatorios {
 
         $sql = "SELECT p.id, p.agendaid, p.modeloid, p.timecreated, p.timemodified,
                        a.name AS agendanome, a.code AS agendacode,
-                       t.id AS tipoid, t.name AS tiponome,
                        m.name AS modelonome, m.code AS modelocode
                   FROM {" . programacao::TABELA_PROGRAMACAO . "} p
                   JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
-                  JOIN {" . programacao::TABELA_TIPO . "} t ON t.id = a.tipoid
                   JOIN {" . programacao::TABELA_MODELO . "} m ON m.id = p.modeloid
               ORDER BY a.name ASC, p.id ASC";
         $programacoes = $DB->get_records_sql($sql);
@@ -778,8 +776,6 @@ class relatorios {
                 'agendaid' => (int) $programa->agendaid,
                 'agendanome' => (string) $programa->agendanome,
                 'agendacode' => (string) $programa->agendacode,
-                'tipoid' => (int) $programa->tipoid,
-                'tiponome' => (string) $programa->tiponome,
                 'modeloid' => (int) $programa->modeloid,
                 'modelonome' => (string) $programa->modelonome,
                 'modelocode' => (string) $programa->modelocode,
@@ -804,7 +800,7 @@ class relatorios {
 
     /**
      * Detalhe somente leitura de uma programação: agenda, modelo, dias com os
-     * eventos e as unidades curriculares, além das métricas do período.
+     * eventos e as unidades didáticas, além das métricas do período.
      *
      * @param int $programacaoid
      * @return array
@@ -817,11 +813,9 @@ class relatorios {
         }
         $sql = "SELECT p.id, p.agendaid, p.modeloid, p.timecreated, p.timemodified,
                        a.name AS agendanome, a.code AS agendacode,
-                       t.name AS tiponome,
                        m.name AS modelonome, m.code AS modelocode
                   FROM {" . programacao::TABELA_PROGRAMACAO . "} p
                   JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
-                  JOIN {" . programacao::TABELA_TIPO . "} t ON t.id = a.tipoid
                   JOIN {" . programacao::TABELA_MODELO . "} m ON m.id = p.modeloid
                  WHERE p.id = :id";
         $registro = $DB->get_record_sql($sql, ['id' => $programacaoid]);
@@ -867,7 +861,6 @@ class relatorios {
                 'id' => (int) $registro->agendaid,
                 'name' => (string) $registro->agendanome,
                 'code' => (string) $registro->agendacode,
-                'tipo' => (string) $registro->tiponome,
             ],
             'modelo' => [
                 'id' => (int) $registro->modeloid,
@@ -1041,7 +1034,7 @@ class relatorios {
      * currículo com as unidades (ementas, conteúdos e competências), avaliações,
      * perfil de egresso, turmas e especialidades.
      *
-     * Tudo sai em consultas por lote — nenhuma consulta por unidade curricular.
+     * Tudo sai em consultas por lote — nenhuma consulta por unidade didática.
      *
      * @param int $cursoid
      * @return array
@@ -1216,7 +1209,7 @@ class relatorios {
     }
 
     /**
-     * Unidades curriculares do currículo com módulo, período, carga,
+     * Unidades didáticas do currículo com módulo, período, carga,
      * pré-requisitos, cursos do Moodle, ementas, conteúdos e competências.
      *
      * @param int $curriculoid
@@ -1308,7 +1301,7 @@ class relatorios {
     }
 
     /**
-     * Avaliações ligadas às unidades curriculares do currículo.
+     * Avaliações ligadas às unidades didáticas do currículo.
      *
      * @param int $curriculoid
      * @param int[] $unidadeids unidades do currículo

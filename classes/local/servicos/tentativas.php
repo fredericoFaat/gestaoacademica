@@ -110,7 +110,7 @@ class tentativas {
     public static function questoes(array $userids): array {
         global $DB;
 
-        $uids = array_values(array_unique(array_filter(array_map('intval', $userids))));
+        $uids = comum::ids_array($userids);
         if (!$uids) {
             return [];
         }

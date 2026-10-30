@@ -108,7 +108,10 @@ class cursos {
      * @return int
      */
     public static function salvar_tipo(array $dados, int $userid): int {
-        return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO);
+        // O tipo de curso não tem campo Nome na tela: o código TCSO é o rótulo.
+        return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO, [
+            'nome_do_codigo' => true,
+        ]);
     }
 
     /**

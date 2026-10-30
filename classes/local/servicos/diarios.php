@@ -23,11 +23,14 @@ namespace local_gestaoacademica\local\servicos;
  * caixas) com `diario = 1`, para o registro seguir o mesmo fluxo do tipo de
  * fluxo escolhido. O que muda:
  *
- * - a etapa **Fato observado** escolhe um **tipo de legenda** e as legendas
- *   dele; cada legenda vira um fato observado (nome, sigla e código copiados, em
+ * - a etapa **Fato observado** mostra as legendas marcadas como **fato
+ *   observado**; cada uma vira um fato (nome, sigla e código copiados, em
  *   `_diario_fato`);
- * - não há evento da programação nem presença P/A: cada estudante do curso tem
- *   uma **observação** (textarea) e os **fatos observados** marcados;
+ * - não há presença P/A: cada estudante do curso tem uma **observação**
+ *   (textarea) e os **fatos observados** marcados;
+ * - os **eventos da programação** do curso são escolhidos no calendário, como na
+ *   lista de presença, e gravados em `_lista_presenca_evento` (o diário tem a
+ *   própria linha de lista, com `diario = 1`);
  * - a primeira tarefa do fluxo continua com o responsável definido no tipo —
  *   não há estudante responsável.
  *
@@ -62,7 +65,7 @@ class diarios {
     }
 
     /**
-     * Tipos de fluxo oferecidos no formulário: o diário segue a fila do tipo.
+     * Modelos de fluxo oferecidos no formulário: o diário segue a fila do tipo.
      *
      * @return array
      */
@@ -79,6 +82,95 @@ class diarios {
      */
     public static function estudantes(int $cursoid): array {
         return listas_presenca::estudantes_do_curso($cursoid);
+    }
+
+    /**
+     * Fatos observados cadastrados.
+     *
+     * O fato observado é a legenda marcada como fato observado. A etapa **Fato
+     * observado** cadastra as legendas antes de montar o diário — o mesmo desenho
+     * do motivo de ausência —, gravando-as em `_diario_fato` com `listaid = 0`
+     * (linha de catálogo, sem diário). O diário continua gravando o snapshot com o
+     * próprio `listaid`; as duas origens contam como cadastro, então uma legenda
+     * já usada em um diário (inclusive o importado por CSV) aparece cadastrada.
+     *
+     * @return array [{legendaid, name, sigla, code}]
+     */
+    public static function fatos(): array {
+        global $DB;
+        $saida = [];
+        $vistos = [];
+        $registros = $DB->get_records(self::TABELA_FATO, null, 'name ASC, legendaid ASC',
+            'id, legendaid, name, sigla, code');
+        foreach ($registros as $registro) {
+            $legendaid = (int) $registro->legendaid;
+            if ($legendaid <= 0 || isset($vistos[$legendaid])) {
+                continue;
+            }
+            $vistos[$legendaid] = true;
+            $saida[] = [
+                'legendaid' => $legendaid,
+                'name' => (string) $registro->name,
+                'sigla' => (string) $registro->sigla,
+                'code' => (string) $registro->code,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Cadastra um fato observado para cada legenda escolhida.
+     *
+     * Só as legendas marcadas como **fato observado** entram (`erro_diario_fato_invalido`
+     * para as demais). A legenda que já é fato — em qualquer diário ou no catálogo —
+     * não é duplicada: reimportar as mesmas legendas não cria outra linha.
+     *
+     * @param mixed $legendaids ids das legendas marcadas
+     * @param int $userid
+     * @return int quantos fatos foram criados
+     */
+    public static function sincronizar_fatos($legendaids, int $userid): int {
+        global $DB;
+        $ids = comum::ids_array($legendaids);
+        if (!$ids) {
+            throw new \moodle_exception('erro_diario_sem_fato', 'local_gestaoacademica');
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'fat');
+        $legendas = $DB->get_records_select(legendas::TABELA_LEGENDA,
+            "id $insql AND fatoobservado = 1", $params, 'name ASC, id ASC');
+        if (count($legendas) !== count($ids)) {
+            throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
+        }
+        $existentes = array_map('intval', $DB->get_fieldset_select(self::TABELA_FATO, 'legendaid',
+            'legendaid ' . $DB->get_in_or_equal($ids, SQL_PARAMS_QM)[0], $ids));
+        $agora = time();
+        $criados = 0;
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            foreach ($legendas as $legenda) {
+                if (in_array((int) $legenda->id, $existentes, true)) {
+                    continue;
+                }
+                $DB->insert_record(self::TABELA_FATO, (object) [
+                    // 0 = catálogo da etapa Fato observado: o diário em si grava o
+                    // snapshot com o listaid dele.
+                    'listaid' => 0,
+                    'legendaid' => (int) $legenda->id,
+                    'name' => \core_text::substr((string) $legenda->name, 0, 255),
+                    'sigla' => \core_text::substr((string) ($legenda->sigla ?? ''), 0, 32),
+                    'code' => \core_text::substr((string) $legenda->code, 0, 80),
+                    'timecreated' => $agora,
+                    'timemodified' => $agora,
+                    'usermodified' => $userid,
+                ]);
+                $criados++;
+            }
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
+        return $criados;
     }
 
     /**
@@ -152,7 +244,6 @@ class diarios {
             $fatos[] = [
                 'id' => (int) $fato->id,
                 'legendaid' => (int) $fato->legendaid,
-                'tipolegendaid' => (int) $fato->tipolegendaid,
                 'name' => (string) $fato->name,
                 'sigla' => (string) $fato->sigla,
                 'code' => (string) $fato->code,
@@ -216,6 +307,7 @@ class diarios {
             'cursonome' => (string) ($DB->get_field('course', 'fullname',
                 ['id' => (int) $lista->cursoid]) ?: ''),
             'fatos' => $fatos,
+            'eventos' => listas_presenca::eventos_da_lista((int) $lista->id),
             'alunos' => $alunos,
             'etapas' => $etapas,
             'etapaatual' => $etapaatual,
@@ -227,7 +319,8 @@ class diarios {
     /**
      * Grava o diário, os fatos e as observações e entrega a primeira tarefa.
      *
-     * @param array $dados tipoid, tipolegendaid, legendaids, cursoid, description, alunos
+     * @param array $dados tipoid, legendaids, cursoid, description,
+     *                    eventos (ids da programação) e alunos
      * @param int $userid
      * @return int id em `_enquete`
      */
@@ -241,19 +334,15 @@ class diarios {
             throw new \moodle_exception('erro_diario_tipo_fluxo_invalido', 'local_gestaoacademica');
         }
 
-        $tipolegendaid = (int) ($dados['tipolegendaid'] ?? 0);
-        if ($tipolegendaid <= 0) {
-            throw new \moodle_exception('erro_diario_tipo_legenda_obrigatorio', 'local_gestaoacademica');
-        }
-        comum::validar_ids([$tipolegendaid], legendas::TABELA_TIPO, 'erro_diario_tipo_legenda_invalido');
         $legendaids = comum::ids_array($dados['legendaids'] ?? []);
         if (!$legendaids) {
             throw new \moodle_exception('erro_diario_sem_fato', 'local_gestaoacademica');
         }
+        // Só as legendas marcadas como fato observado viram fato do diário: o id de
+        // uma legenda de motivo de ausência é recusado.
         [$insql, $params] = $DB->get_in_or_equal($legendaids, SQL_PARAMS_NAMED, 'leg');
-        $params['tipoid'] = $tipolegendaid;
         $legendas = $DB->get_records_select(legendas::TABELA_LEGENDA,
-            "id $insql AND tipoid = :tipoid", $params, 'name ASC, id ASC');
+            "id $insql AND fatoobservado = 1", $params, 'name ASC, id ASC');
         if (count($legendas) !== count($legendaids)) {
             throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
         }
@@ -265,6 +354,23 @@ class diarios {
         if (!$DB->record_exists('course', ['id' => $cursoid])) {
             throw new \moodle_exception('erro_diario_curso_invalido', 'local_gestaoacademica');
         }
+        // Eventos da programação escolhidos no calendário: o diário é de uma aula,
+        // então a seleção é obrigatória e precisa ser do curso escolhido.
+        $eventoids = comum::ids_array($dados['eventos'] ?? []);
+        if (!$eventoids) {
+            throw new \moodle_exception('erro_diario_eventos', 'local_gestaoacademica');
+        }
+        $eventos = self::eventos_validos($eventoids, $cursoid);
+        // Docência em vigor: a lista de presença recusa lançar em aula de outro
+        // docente e o calendário só mostra as aulas dele, então o diário segue a
+        // mesma regra aqui — o calendário é filtro de tela, não autorização.
+        $unidadesdocente = publicacoes::unidades_em_vigor($userid);
+        foreach ($eventos as $evento) {
+            if (!array_intersect($evento['unidadeids'], $unidadesdocente)) {
+                throw new \moodle_exception('erro_diario_sem_docencia', 'local_gestaoacademica');
+            }
+        }
+
         $estudantes = self::estudantes($cursoid);
         if (!$estudantes) {
             throw new \moodle_exception('erro_diario_sem_estudantes', 'local_gestaoacademica');
@@ -285,8 +391,14 @@ class diarios {
                     throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
                 }
             }
+            $observacao = trim((string) ($aluno['observacao'] ?? ''));
+            // O diário é o registro do que foi observado: estudante sem
+            // observação e sem fato não registra nada, então a gravação recusa.
+            if ($observacao === '' && !$fatos) {
+                throw new \moodle_exception('erro_diario_estudante_vazio', 'local_gestaoacademica');
+            }
             $recebidos[$alunoid] = [
-                'observacao' => (string) ($aluno['observacao'] ?? ''),
+                'observacao' => $observacao,
                 'fatolegendaids' => $fatos,
             ];
         }
@@ -299,7 +411,10 @@ class diarios {
         $agora = time();
         $transacao = $DB->start_delegated_transaction();
         try {
-            $codigo = self::proximo_codigo();
+            $codigo = trim((string) ($dados['code'] ?? ''));
+            if ($codigo === '') {
+                $codigo = self::proximo_codigo();
+            }
             comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
             $enqueteid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, (object) [
                 'name' => $codigo,
@@ -335,7 +450,6 @@ class diarios {
             foreach ($legendas as $legenda) {
                 $DB->insert_record(self::TABELA_FATO, (object) [
                     'listaid' => $listaid,
-                    'tipolegendaid' => $tipolegendaid,
                     'legendaid' => (int) $legenda->id,
                     'name' => \core_text::substr((string) $legenda->name, 0, 255),
                     'sigla' => \core_text::substr((string) ($legenda->sigla ?? ''), 0, 32),
@@ -343,6 +457,25 @@ class diarios {
                     'timecreated' => $agora,
                     'timemodified' => $agora,
                     'usermodified' => $userid,
+                ]);
+            }
+
+            // Os eventos ficam na tabela da lista de presença: o diário usa a mesma
+            // linha de lista, e o detalhe e o CSV leem daqui.
+            $ordem = 0;
+            foreach ($eventos as $evento) {
+                $DB->insert_record(listas_presenca::TABELA_EVENTO, (object) [
+                    'listaid' => $listaid,
+                    'eventoid' => $evento['id'],
+                    'data' => $evento['data'],
+                    'name' => $evento['name'],
+                    'starttime' => $evento['starttime'],
+                    'endtime' => $evento['endtime'],
+                    'unidadeids' => json_encode($evento['unidadeids']),
+                    'courseids' => json_encode($evento['courseids']),
+                    'sortorder' => $ordem++,
+                    'timecreated' => $agora,
+                    'timemodified' => $agora,
                 ]);
             }
 
@@ -362,7 +495,7 @@ class diarios {
 
             tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
             // O diário não troca o responsável da primeira tarefa: quem responde
-            // é o responsável definido no tipo de fluxo.
+            // é o responsável definido no modelo de fluxo.
             caixas::entregar_etapa_inicial($enqueteid, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
@@ -382,6 +515,52 @@ class diarios {
         $lista = self::lista_do_diario($enqueteid);
         $DB->delete_records(self::TABELA_FATO, ['listaid' => (int) $lista->id]);
         listas_presenca::excluir_lista($enqueteid);
+    }
+
+    /**
+     * Eventos da programação escolhidos para o diário, com o dia resolvido.
+     *
+     * Cada evento precisa existir e pertencer ao curso escolhido: o curso vem das
+     * unidades didáticas do evento (`cursos_das_unidades`), a mesma regra que a
+     * lista de presença usa para aceitar os eventos.
+     *
+     * @param int[] $eventoids
+     * @param int $cursoid
+     * @return array
+     */
+    private static function eventos_validos(array $eventoids, int $cursoid): array {
+        global $DB;
+        [$insql, $params] = $DB->get_in_or_equal($eventoids, SQL_PARAMS_NAMED, 'evt');
+        $sql = "SELECT ev.id, ev.name, ev.starttime, ev.endtime, ev.unidadeids, d.data
+                  FROM {" . programacao::TABELA_EVENTO . "} ev
+                  JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
+                 WHERE ev.id $insql";
+        $registros = $DB->get_records_sql($sql, $params);
+        $saida = [];
+        foreach ($eventoids as $eventoid) {
+            if (!isset($registros[$eventoid])) {
+                throw new \moodle_exception('erro_diario_evento_invalido', 'local_gestaoacademica');
+            }
+            $evento = $registros[$eventoid];
+            $unidades = comum::ids_array(json_decode((string) $evento->unidadeids, true));
+            $cursos = listas_presenca::cursos_das_unidades($unidades);
+            if (!in_array($cursoid, $cursos, true)) {
+                throw new \moodle_exception('erro_diario_evento_curso', 'local_gestaoacademica');
+            }
+            $saida[] = [
+                'id' => (int) $evento->id,
+                'data' => (int) $evento->data,
+                'name' => (string) $evento->name,
+                'starttime' => (string) $evento->starttime,
+                'endtime' => (string) $evento->endtime,
+                'unidadeids' => $unidades,
+                'courseids' => $cursos,
+            ];
+        }
+        // Ordem cronológica, como o calendário mostra.
+        usort($saida, static fn(array $a, array $b): int => [$a['data'], $a['starttime'], $a['id']]
+            <=> [$b['data'], $b['starttime'], $b['id']]);
+        return $saida;
     }
 
     /**

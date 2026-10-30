@@ -88,12 +88,12 @@
                     onchange={escolher}>
                     <option value={0}>Selecione a agenda…</option>
                     {#each agendas as agenda (agenda.id)}
-                        <option value={agenda.id}>{agenda.name} · {agenda.code}</option>
+                        <option value={agenda.id}>{agenda.code || agenda.name}</option>
                     {/each}
                 </select>
                 <p class="sys-muted">
                     Ao selecionar, o calendário abre com os eventos existentes. Clique em um dia para
-                    ver os eventos e editar nome, horário e unidades curriculares.
+                    ver os eventos e editar nome, horário e unidades didáticas.
                 </p>
             </fieldset>
         </div>

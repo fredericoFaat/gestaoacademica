@@ -134,21 +134,22 @@ class auditoria {
      */
     public static function entidade(string $dominio, string $entidade): string {
         $mapa = [
-            'enquete' => ['tipo' => 'enquete_tipo', 'modelo' => 'enquete_modelo', 'enquete' => 'enquete'],
+            // O tipo da enquete é o **modelo de fluxo** (tabela `_fluxo_tipo`): a
+            // trilha grava `fluxo_tipo` como nas demais modalidades. As linhas
+            // antigas continuam com `enquete_tipo` — reescrevê-las quebraria a
+            // cadeia SHA-256, que inclui `entity`.
+            'enquete' => ['tipo' => 'fluxo_tipo', 'modelo' => 'enquete_modelo', 'enquete' => 'enquete'],
             'competencia' => [
-                'tipo' => 'competencia_tipo',
                 'competencia' => 'competencia',
                 'perfil' => 'perfil',
-                'funcao_cognitiva_tipo' => 'funcao_cognitiva_tipo',
                 'funcao_cognitiva' => 'funcao_cognitiva',
             ],
             'programacao' => [
-                'tipo' => 'agenda_tipo',
                 'agenda' => 'agenda',
                 'modelo' => 'horario_modelo',
                 'programacao' => 'programacao',
             ],
-            // A publicação não tem tipo próprio: o modelo escolhe um tipo de fluxo
+            // A publicação não tem tipo próprio: o modelo escolhe um modelo de fluxo
             // (entidade `fluxo_tipo`) e só o modelo e a publicação têm trilha aqui.
             'publicacao' => [
                 'modelo' => 'publicacao_modelo',
@@ -159,11 +160,16 @@ class auditoria {
                 'modelo' => 'informe_modelo',
                 'informe' => 'informe',
             ],
+            // O tipo da lista também é um **modelo de fluxo**: só o motivo e a
+            // lista têm tabela própria na trilha.
             'lista_presenca' => [
-                'tipo' => 'lista_presenca_tipo',
+                'tipo' => 'fluxo_tipo',
                 'motivo' => 'lista_presenca_motivo',
                 'lista' => 'lista_presenca',
             ],
+            // O fato observado do diário é cadastrado na etapa própria (catálogo)
+            // e não tem detalhe: a trilha usa o nome da tabela.
+            'diario' => ['fato' => 'diario_fato'],
             'curriculo' => ['vinculo' => 'curriculo_vinculo'],
             'estrutura' => ['vinculo' => 'estrutura_vinculo'],
         ];

@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import MultiSelect from '../gestao/MultiSelect.svelte';
     import type { Competencia, Opcao } from '../gestao/types';
@@ -37,8 +38,8 @@
         elemento: 'ELCR',
     };
     const ROTULO: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'Tipo de unidade curricular',
-        unidade: 'Unidade curricular',
+        tipo_uc: 'Tipo de unidade didática',
+        unidade: 'Unidade didática',
         ementa: 'Ementa',
         tipo_conteudo: 'Tipo de conteúdo de aprendizagem',
         elemento: 'Conteúdo de aprendizagem',
@@ -69,6 +70,10 @@
     let ehUnidade = $derived(entidade === 'unidade');
     let ehEmenta = $derived(entidade === 'ementa');
     let ehElemento = $derived(entidade === 'elemento');
+    // Tipo de unidade e tipo de conteúdo não têm campo Nome: o código é o rótulo.
+    let semNome = $derived(entidade === 'tipo_uc' || entidade === 'tipo_conteudo');
+    // Nome exibido nas confirmações: o registro sem nome é identificado pelo código.
+    let rotuloRegistro = $derived(nome.trim() || codigo);
     let opcoesUnidades = $derived<Opcao[]>(
         unidades.map((unidade) => ({ id: unidade.id, nome: `${unidade.name} · ${unidade.code}` })),
     );
@@ -79,7 +84,7 @@
         competencias.map((competencia) => ({ id: competencia.id, nome: `${competencia.name} · ${competencia.code}` })),
     );
     let opcoesTiposConteudo = $derived<Opcao[]>(
-        tiposconteudo.map((tipo) => ({ id: tipo.id, nome: `${tipo.name} · ${tipo.code}` })),
+        tiposconteudo.map((tipo) => ({ id: tipo.id, nome: tipo.code || tipo.name })),
     );
     // Sem a base da etapa não há como cadastrar o próximo nível do currículo.
     let semBase = $derived(
@@ -164,20 +169,20 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!nome.trim()) {
+        if (!semNome && !nome.trim()) {
             erro = 'Preencha o nome.';
             return;
         }
         if (!codigo.trim()) {
-            erro = 'Preencha o código.';
+            erro = 'Preencha o título.';
             return;
         }
         if (ehUnidade && !tipoid) {
-            erro = 'Selecione o tipo da unidade curricular.';
+            erro = 'Selecione o tipo da unidade didática.';
             return;
         }
         if (ehEmenta && unidadecurricularids.length === 0) {
-            erro = 'Selecione ao menos uma unidade curricular.';
+            erro = 'Selecione ao menos uma unidade didática.';
             return;
         }
         if (ehElemento && ementaids.length === 0) {
@@ -202,7 +207,8 @@
         erro = '';
         const eraEdicao = editando;
         const dados: Record<string, unknown> = {
-            name: nome.trim(),
+            // Nos tipos sem Nome o servidor grava o código como rótulo.
+            name: semNome ? '' : nome.trim(),
             code: codigo.trim(),
             description: descricao,
         };
@@ -276,11 +282,11 @@
     {:else if semBase}
         <p class="sys-vazio">
             {#if ehUnidade}
-                Nenhum tipo de unidade curricular cadastrado. Cadastre um tipo na etapa
-                <strong>Tipo de unidade curricular</strong> para poder criar uma unidade.
+                Nenhum tipo de unidade didática cadastrado. Cadastre um tipo na etapa
+                <strong>Tipo de unidade didática</strong> para poder criar uma unidade.
             {:else if ehEmenta}
-                Nenhuma unidade curricular cadastrada. Cadastre uma unidade na etapa
-                <strong>Unidade curricular</strong> para poder criar uma ementa.
+                Nenhuma unidade didática cadastrada. Cadastre uma unidade na etapa
+                <strong>Unidade didática</strong> para poder criar uma ementa.
             {:else}
                 Cadastre ao menos uma ementa e um tipo de conteúdo de aprendizagem
                 para poder criar um conteúdo de aprendizagem.
@@ -289,18 +295,18 @@
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             {#if ehUnidade}
-                <label class="sys-label" for="ucr-tipo">Tipo de unidade curricular</label>
+                <label class="sys-label" for="ucr-tipo">Tipo de unidade didática</label>
                 <select id="ucr-tipo" class="sys-select" required bind:value={tipoid}>
                     <option value={0}>Selecione o tipo…</option>
                     {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                        <option value={tipo.id}>{tipo.code || tipo.name}</option>
                     {/each}
                 </select>
             {/if}
 
             {#if ehEmenta}
-                <MultiSelect rotulo="Unidades curriculares" opcoes={opcoesUnidades}
-                    bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade curricular cadastrada." />
+                <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
+                    bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
             {/if}
 
             {#if ehElemento}
@@ -308,13 +314,10 @@
                     bind:selecionados={ementaids} textoVazio="Nenhuma ementa cadastrada." />
             {/if}
 
-            <label class="sys-label" for="ucr-nome">Nome</label>
-            <input id="ucr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-
-            <label class="sys-label" for="ucr-codigo">Código</label>
-            <input id="ucr-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                bind:value={codigo} placeholder={`${PREFIXO[entidade]}0001`} />
-            <p class="sys-muted">Gerado automaticamente como {PREFIXO[entidade]} + 4 números.</p>
+            {#if !semNome}
+                <label class="sys-label" for="ucr-nome">Nome</label>
+                <input id="ucr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
+            {/if}
 
             <label class="sys-label" for="ucr-descricao">Descrição</label>
             <textarea id="ucr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
@@ -378,10 +381,15 @@
     aberto={confirmar}
     titulo={editando ? 'Salvar alterações' : `Salvar ${ROTULO[entidade].toLowerCase()}`}
     mensagem={editando
-        ? `Confirmar as alterações em "${nome}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()} "${nome}"? A gravação será registrada no histórico de auditoria.`}
+        ? `Confirmar as alterações em "${rotuloRegistro}"? A gravação será registrada no histórico de auditoria.`
+        : `Confirmar o cadastro de ${ROTULO[entidade].toLowerCase()} "${rotuloRegistro}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="ucr-codigo-confirmacao" bind:valor={codigo}
+            ajuda={`Gerado automaticamente como ${PREFIXO[entidade]} + 4 números.`} />
+    {/snippet}
+</DialogoConfirmacao>
 

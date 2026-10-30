@@ -5,7 +5,7 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import BotaoExportar from './BotaoExportar.svelte';
-    import type { Agenda, EntidadeCsv, EntidadeProgramacao, HorarioModelo, Programacao, RegistroProgramacao, TipoAgenda } from './types';
+    import type { Agenda, EntidadeCsv, EntidadeProgramacao, HorarioModelo, Programacao, RegistroProgramacao } from './types';
 
     let {
         config,
@@ -26,21 +26,18 @@
     } = $props();
 
     const ROTULO: Record<EntidadeProgramacao, string> = {
-        tipo: 'Tipo de agenda',
         agenda: 'Agenda',
         modelo: 'Modelo de horário',
         programacao: 'Programação',
     };
 
-    // A etapa "tipo" da tela chama-se "agenda_tipo" no CSV, e "modelo" é "horario_modelo".
+    // A etapa "modelo" da tela chama-se "horario_modelo" no CSV.
     const CSV: Record<EntidadeProgramacao, EntidadeCsv> = {
-        tipo: 'agenda_tipo',
         agenda: 'agenda',
         modelo: 'horario_modelo',
         programacao: 'programacao',
     };
 
-    let tipos = $state<TipoAgenda[]>([]);
     let agendas = $state<Agenda[]>([]);
     let modelos = $state<HorarioModelo[]>([]);
     let programacoes = $state<Programacao[]>([]);
@@ -52,7 +49,6 @@
         const minha = ++geracao;
         carregando = true;
         const r = await operationApi<{
-            tipos: TipoAgenda[];
             agendas: Agenda[];
             modelos: HorarioModelo[];
             programacoes: Programacao[];
@@ -60,7 +56,6 @@
         if (minha !== geracao) return;
         carregando = false;
         if (r.ok) {
-            tipos = r.tipos;
             agendas = r.agendas;
             modelos = r.modelos;
             programacoes = r.programacoes;
@@ -96,48 +91,6 @@
     <BotaoExportar {config} entidade={CSV[entidade]} {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
-    {:else if entidade === 'tipo'}
-        {#if tipos.length === 0}
-            <p class="sys-vazio">Nenhum tipo de agenda cadastrado.</p>
-        {:else}
-            <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Tipo de agenda">
-                    <thead>
-                        <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
-                            <th scope="col">Descrição</th>
-                            <th scope="col"><span class="sys-muted">Ações</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each tipos as tipo (tipo.id)}
-                            <tr>
-                                <td>{tipo.name}</td>
-                                <td>{tipo.code}</td>
-                                <td>{tipo.description || SEM_DATA}</td>
-                                <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
-                                        onclick={() => aoEditar(tipo)}>
-                                        Editar<span class="sr-only"> {tipo.name}</span>
-                                    </button>
-                                    {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
-                                        onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {tipo.name}</span>
-                                    </button>
-                                    {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
-                                        onclick={() => (paraExcluir = tipo)}>
-                                        Excluir<span class="sr-only"> {tipo.name}</span>
-                                    </button>
-                                </td>
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
-            </div>
-        {/if}
     {:else if entidade === 'agenda'}
         {#if agendas.length === 0}
             <p class="sys-vazio">Nenhuma agenda cadastrada.</p>
@@ -146,23 +99,18 @@
                 <table class="sys-table" aria-label="Cadastrados: Agenda">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Tipo de agenda</th>
-                            <th scope="col">Código</th>
-                            <th scope="col">Descrição</th>
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
+                            <th scope="col">Curso</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each agendas as agenda (agenda.id)}
                             <tr>
-                                <td>{agenda.name}</td>
-                                <td>
-                                    {agenda.tiponome || SEM_DATA}
-                                    {#if agenda.tipocode}<span class="sys-muted">{agenda.tipocode}</span>{/if}
-                                </td>
+                                <td>{agenda.id}</td>
                                 <td>{agenda.code}</td>
-                                <td>{agenda.description || SEM_DATA}</td>
+                                <td>{agenda.cursonome || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(agenda)}>
@@ -193,8 +141,8 @@
                 <table class="sys-table" aria-label="Cadastrados: Modelo de horário">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col">Eventos</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -202,7 +150,7 @@
                     <tbody>
                         {#each modelos as modelo (modelo.id)}
                             <tr>
-                                <td>{modelo.name}</td>
+                                <td>{modelo.id}</td>
                                 <td>{modelo.code}</td>
                                 <td>{modelo.eventos.length > 0
                                     ? modelo.eventos.map((evento) => `${evento.name} (${evento.starttime}–${evento.endtime})`).join(', ')
@@ -237,6 +185,7 @@
                 <table class="sys-table" aria-label="Cadastrados: Programação">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Agenda</th>
                             <th scope="col">Modelo de horários</th>
                             <th scope="col">Dias</th>
@@ -246,29 +195,24 @@
                     <tbody>
                         {#each programacoes as programacao (programacao.id)}
                             <tr>
-                                <td>
-                                    {programacao.agendanome || SEM_DATA}
-                                    <span class="sys-muted">{programacao.agendacode}</span>
-                                </td>
-                                <td>
-                                    {programacao.modelonome || SEM_DATA}
-                                    <span class="sys-muted">{programacao.modelocode}</span>
-                                </td>
+                                <td>{programacao.id}</td>
+                                <td>{programacao.agendacode || programacao.agendanome || SEM_DATA}</td>
+                                <td>{programacao.modelocode || programacao.modelonome || SEM_DATA}</td>
                                 <td>{programacao.totaldias}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(programacao)}>
-                                        Editar<span class="sr-only"> {programacao.agendanome}</span>
+                                        Editar<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(programacao, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {programacao.agendanome}</span>
+                                        Detalhes<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = programacao)}>
-                                        Excluir<span class="sr-only"> {programacao.agendanome}</span>
+                                        Excluir<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>
                                 </td>
                             </tr>

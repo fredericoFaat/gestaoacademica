@@ -171,7 +171,7 @@ class questionarios {
     private static function conteudos_por_questao(array $questionids): array {
         global $DB;
 
-        $ids = array_values(array_unique(array_filter(array_map('intval', $questionids))));
+        $ids = comum::ids_array($questionids);
         if (!$ids) {
             return [];
         }

@@ -2,10 +2,11 @@
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import { mesAnterior as mesAnteriorDe, chave, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
-    import { dataCurta, mesAno } from '../lib/datas';
+    import { dataCurta, mesAno, SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import FluxoTipo from './FluxoTipo.svelte';
     import ListaPresencas from './ListaPresencas.svelte';
     import type {
         Agenda,
@@ -53,16 +54,15 @@
     // Recarrega as listas cadastradas no fim da etapa depois de encaminhar ou excluir.
     let versaoListas = $state(0);
 
-    // Tipos de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
-    // formulário escolhe o tipo de fluxo e a fila vem dele.
+    // Modelos de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
+    // formulário escolhe o modelo de fluxo e a fila vem dele.
     let tipos = $state<TipoFluxo[]>([]);
     // Tempo limite configurado na etapa Motivo de ausência (o backend grava o
     // snapshot na lista).
     let tempolimite = $state(0);
     let agendas = $state<Agenda[]>([]);
-    // A lista não tem campo Nome: o registro é identificado pelo código (§11).
-    let codigo = $state('');
-    let descricao = $state('');
+    // Título da lista: gerado como Lista_de_presença_ + 4 números e editável.
+    let titulo = $state('');
     let tipoid = $state(0);
     let agendaid = $state(0);
     let observacoes = $state('');
@@ -88,8 +88,6 @@
     let requisicaoEventos = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
-    let filaTipo = $derived((tipoSelecionado?.tarefas ?? []).map((tarefa) =>
-        `${tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}: ${tarefa.usuario ?? `Usuário #${tarefa.userid}`}`));
     let tempoLimite = $derived(tempolimite);
     let celulas = $derived(montarCalendario(referencia));
     let rotuloMes = $derived(mesAno(referencia));
@@ -281,7 +279,7 @@
         erro = '';
         aviso = '';
         if (!tipoid) {
-            erro = 'Selecione o tipo da lista de presença.';
+            erro = 'Selecione o modelo de fluxo da lista de presença.';
             return;
         }
         if (selecionados.length === 0) {
@@ -308,6 +306,10 @@
             erro = 'Selecione o estudante responsável pela primeira tarefa entre os listados.';
             return;
         }
+        if (!titulo.trim()) {
+            erro = 'Preencha o título da lista de presença.';
+            return;
+        }
         confirmar = true;
     }
 
@@ -317,8 +319,7 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'lista_presenca_salvar', {
             entidade: 'lista',
-            code: codigo.trim(),
-            description: descricao,
+            name: titulo.trim(),
             tipoid,
             projetoid,
             responsavelid,
@@ -346,7 +347,7 @@
     }
 
     async function reiniciar(): Promise<void> {
-        descricao = '';
+        titulo = '';
         observacoes = '';
         selecionados = [];
         projetos = [];
@@ -354,17 +355,22 @@
         estudantes = [];
         alunos = {};
         responsavelid = 0;
-        const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'lista_presenca_proximo_codigo', { campo: 'lista' });
-        codigo = c.ok ? c.codigo : '';
+        await carregarProximoTitulo();
         await carregarEventos();
     }
 
+    /** Título sugerido pelo servidor: Lista_de_presença_ + 4 números (editável). */
+    async function carregarProximoTitulo(): Promise<void> {
+        const r = await operationApi<{ titulo: string }>(config.apiUrl, config.sesskey,
+            'lista_presenca_proximo_codigo', { campo: 'lista' });
+        titulo = r.ok ? (r.titulo ?? '') : '';
+    }
+
     onMount(async () => {
-        const [lista, prog, codigoLista] = await Promise.all([
+        const [lista, prog, tituloLista] = await Promise.all([
             operationApi<{ tipos: TipoFluxo[]; tempolimite: number }>(config.apiUrl, config.sesskey, 'lista_presenca_listar'),
             operationApi<{ agendas: Agenda[] }>(config.apiUrl, config.sesskey, 'programacao_listar'),
-            operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
+            operationApi<{ titulo: string }>(config.apiUrl, config.sesskey,
                 'lista_presenca_proximo_codigo', { campo: 'lista' }),
         ]);
         carregando = false;
@@ -377,8 +383,8 @@
         if (prog.ok) {
             agendas = prog.agendas;
         }
-        if (codigoLista.ok) {
-            codigo = codigoLista.codigo;
+        if (tituloLista.ok) {
+            titulo = tituloLista.titulo ?? '';
         }
         await carregarEventos();
     });
@@ -437,8 +443,7 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if tipos.length === 0}
         <p class="sys-vazio">
-            Cadastre um <strong>tipo de fluxo</strong> em <strong>Novo tipo de fluxo, check-list e
-            legenda</strong> antes de montar a lista.
+            Cadastre um <strong>modelo de fluxo</strong> em <strong>Novo modelo de fluxo, check-list, legenda e ações</strong> antes de montar a lista.
         </p>
     {:else if tempoLimite <= 0}
         <p class="sys-vazio">
@@ -447,13 +452,6 @@
     {:else}
         <form class={ehAcesso ? 'gs-acesso-form' : 'gs-campos'} onsubmit={pedirConfirmacao}
             aria-labelledby={ehAcesso ? 'gs-acesso-titulo' : undefined}>
-            {#snippet conteudoDia(celula: Celula)}
-                {@const doDia = eventosPorDia.get(celula.data) ?? []}
-                {#if doDia.length > 0}
-                    <span class="gs-dia-marca" aria-hidden="true"></span>
-                    <span class="gs-dia-contagem" aria-hidden="true">{doDia.length}</span>
-                {/if}
-            {/snippet}
 
             {#snippet ferramentasCalendario()}
                 <label class="sr-only" for="gs-lp-agenda">Filtrar por agenda</label>
@@ -466,25 +464,24 @@
             {/snippet}
 
             {#snippet blocoDados()}
-                {#if !ehAcesso}
-                    <label class="sys-label" for="gs-lp-codigo">Código</label>
-                    <input id="gs-lp-codigo" class="sys-input" type="text" required maxlength="32" readonly bind:value={codigo} />
-                    <p class="sys-muted">Gerado automaticamente como LTPR + 4 números.</p>
-                {/if}
-
-                <label class="sys-label" for="gs-lp-tipo">Tipo de fluxo</label>
+                <label class="sys-label" for="gs-lp-tipo">Modelo de fluxo</label>
                 <select id="gs-lp-tipo" class="sys-select" required bind:value={tipoid}>
-                    <option value={0}>Selecione o tipo de fluxo…</option>
+                    <option value={0}>Selecione o modelo de fluxo…</option>
                     {#each tipos as tipo (tipo.id)}
                         <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
                     {/each}
                 </select>
-                {#if filaTipo.length > 0}
-                    <p class="sys-muted">Fluxo: {filaTipo.join(' → ')}</p>
+                {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
+                    <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
+                        rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`} />
                 {/if}
 
-                <label class="sys-label" for="gs-lp-descricao">Descrição</label>
-                <textarea id="gs-lp-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
+                <label class="sys-label" for="gs-lp-titulo">Título</label>
+                <input id="gs-lp-titulo" class="sys-input" type="text" maxlength="80" required
+                    bind:value={titulo} />
+                <p class="sys-muted">
+                    Gerado automaticamente como Lista_de_presença_ + 4 números; pode ser editado.
+                </p>
             {/snippet}
 
             {#snippet blocoEventos()}
@@ -494,7 +491,8 @@
 
                 <CalendarioMes titulo="Eventos da programação" rotulo={rotuloMes} {celulas} aoAnterior={mesAnterior}
                     aoSeguinte={mesSeguinte} aoDia={abrirDia} rotuloDia={rotuloDiaPresenca}
-                    ferramentas={ferramentasCalendario} conteudo={conteudoDia} />
+                    ferramentas={ferramentasCalendario}
+                    contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
 
                 {#if selecionados.length > 0}
                     <fieldset class="gs-selecionados">
@@ -536,7 +534,7 @@
                     {/each}
                 </select>
                 {#if selecionados.length > 0 && projetos.length === 0 && !carregandoProjetos}
-                    <p class="sys-muted">Nenhum projeto pedagógico relacionado às unidades curriculares dos eventos.</p>
+                    <p class="sys-muted">Nenhum projeto pedagógico relacionado às unidades didáticas dos eventos.</p>
                 {/if}
 
                 {#if projetoid > 0}
@@ -704,73 +702,15 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar lista de presença"
-    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.name ?? '—'}" com ${selecionados.length} evento(s) e ${estudantes.length} estudante(s), encaminhando-a ao responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.name ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${estudantes.length} estudante(s), encaminhando-a ao responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+></DialogoConfirmacao>
 
 <style>
-    .gs-dia-marca {
-        position: absolute;
-        right: 0.3rem;
-        bottom: 0.3rem;
-        width: 0.4rem;
-        height: 0.4rem;
-        border-radius: 999px;
-        background: currentColor;
-    }
-    .gs-dia-contagem {
-        position: absolute;
-        top: 0.15rem;
-        right: 0.2rem;
-        min-width: 0.95rem;
-        padding: 0 0.15rem;
-        border-radius: 999px;
-        background: var(--sys-acento);
-        color: var(--sys-texto);
-        font-size: 0.62rem;
-        font-weight: 700;
-        line-height: 0.95rem;
-        text-align: center;
-    }
-    .gs-selecionados,
-    .gs-estudantes {
-        display: grid;
-        gap: 0.5rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-    }
-    .gs-selecionados legend,
-    .gs-estudantes legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
-    }
-    .gs-eventos-lista,
-    .gs-estudantes-lista {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: 0.5rem;
-    }
-    .gs-evento-item,
-    .gs-estudante {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        padding: 0.5rem 0.6rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-    }
-    .gs-evento-info,
-    .gs-estudante-nome {
-        display: grid;
-        gap: 0.15rem;
-    }
+    /* Calendário, eventos escolhidos e estudantes vêm de `gestao/app.css`: as
+       mesmas classes são usadas pelo diário de instrução. */
     .gs-presenca {
         display: inline-flex;
         gap: 0.35rem;
@@ -787,8 +727,5 @@
         justify-content: space-between;
         gap: 0.5rem;
         margin-bottom: 0.6rem;
-    }
-    .gs-modal-largo {
-        width: min(680px, calc(100vw - 2rem));
     }
 </style>

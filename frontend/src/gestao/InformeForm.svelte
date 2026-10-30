@@ -2,7 +2,7 @@
     /**
      * Etapa Informe do fluxo de informes (§11).
      *
-     * O **tipo de fluxo não é escolhido aqui**: ele vem do modelo de informe
+     * O **modelo de fluxo não é escolhido aqui**: ele vem do modelo de informe
      * selecionado (`informemodelotextoid`), que carrega o tipo e as áreas de texto.
      * A tela só mostra o fluxo do tipo do modelo, para conferência — o servidor
      * deriva o tipo do modelo na gravação.
@@ -15,7 +15,9 @@
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import type { CampoInforme, InformeResumo, ModeloInforme, TarefaEnquete } from './types';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import FluxoTipo from './FluxoTipo.svelte';
     import ListaInformes from './ListaInformes.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
@@ -67,13 +69,19 @@
     // e aparece como texto.
     let tipoid = $derived(!registro ? (modeloSelecionado?.tipoid ?? 0) : registro.tipoid);
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
+    // A fila herdada vem junto do modelo de informe (tarefas + responsáveis); a
+    // lista de tipos é o reserva quando o modelo antigo não a trouxer.
+    let fluxoHerdado = $derived(modeloSelecionado?.tarefas ?? tipoSelecionado?.tarefas ?? []);
+    let nomeFluxo = $derived(modeloSelecionado?.tiponome || tipoSelecionado?.name || '');
 
-    /** Carrega os tipos, os modelos de informe e, na criação, o próximo código IFME. */
+    /** Carrega os tipos, os modelos de informe e, na criação, o próximo código Informe_. */
     onMount(async () => {
         const [t, m, c] = await Promise.all([
-            // Só os tipos que atendem o informe (§11).
-            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar',
-                { modalidade: 'informe' }),
+            // Todos os modelos de fluxo: o fluxo mostrado é o do tipo do modelo
+            // escolhido, mesmo quando o tipo é antigo e não está marcado para a
+            // modalidade informe. A lista aqui é só de consulta — a gravação
+            // continua derivando o tipo do modelo no servidor.
+            operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey, 'fluxo_tipo_listar'),
             operationApi<{ modelos: ModeloInforme[] }>(config.apiUrl, config.sesskey, 'informe_modelo_texto_listar'),
             registro
                 ? Promise.resolve(null)
@@ -123,7 +131,7 @@
         evento.preventDefault();
         erro = '';
         if (!codigo.trim()) {
-            erro = 'Preencha o código do informe.';
+            erro = 'Preencha o título do informe.';
             return;
         }
         if (!registro && !informemodelotextoid) {
@@ -131,7 +139,7 @@
             return;
         }
         if (!registro && !tipoid) {
-            erro = 'O modelo escolhido não tem tipo de fluxo. Edite o modelo na etapa Modelo de informe e escolha um tipo.';
+            erro = 'O modelo de informe escolhido não tem modelo de fluxo. Edite-o na etapa Modelo de informe e escolha um modelo de fluxo.';
             return;
         }
         confirmar = true;
@@ -197,18 +205,13 @@
     {:else if !registro && modelos.length === 0}
         <p class="sys-vazio">
             Nenhum modelo de informe cadastrado. Cadastre um modelo na etapa
-            <strong>Modelo de informe</strong> — ele traz o <strong>tipo de fluxo</strong>
+            <strong>Modelo de informe</strong> — ele traz o <strong>modelo de fluxo</strong>
             (quem analisa e arquiva) e os campos do formulário.
         </p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-if-codigo">Código</label>
-            <input id="gs-if-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                bind:value={codigo} />
-            <p class="sys-muted">Gerado automaticamente como IFME + 4 números.</p>
-
             {#if registro}
-                <span class="sys-label">Tipo de fluxo</span>
+                <span class="sys-label">Modelo de fluxo</span>
                 <p>{registro.tipo || SEM_DATA}</p>
                 <span class="sys-label">Modelo de check-list</span>
                 <p>{registro.modelonome || 'Sem check-list'}</p>
@@ -231,34 +234,21 @@
                     {/each}
                 </select>
                 <p class="sys-muted">
-                    O modelo define o <strong>tipo de fluxo</strong> do informe — quem analisa e arquiva — e os
+                    O modelo define o <strong>modelo de fluxo</strong> do informe — quem analisa e arquiva — e os
                     campos do formulário.
                 </p>
                 {#if modeloSelecionado && !modeloSelecionado.tipoid}
                     <div class="sys-alert sys-alert-error" role="alert">
-                        O modelo escolhido não tem tipo de fluxo. Edite o modelo na etapa <strong>Modelo de informe</strong>
-                        e escolha um tipo antes de encaminhar.
+                        O modelo de informe escolhido não tem modelo de fluxo. Edite-o na etapa
+                        <strong>Modelo de informe</strong> e escolha um modelo de fluxo antes de encaminhar.
                     </div>
                 {/if}
-                <!-- Fluxo herdado do modelo, no mesmo desenho da nova enquete: tipo de
-                     fluxo, tarefas na ordem e o responsável de cada uma. -->
-                {#if tipoSelecionado && tipoSelecionado.tarefas.length > 0}
-                    <section class="gs-fluxo" aria-label={`Fluxo do tipo de fluxo ${tipoSelecionado.name}`}>
-                        <p class="sys-label">Fluxo do tipo de fluxo “{tipoSelecionado.name}”</p>
-                        <ol class="gs-tarefas-lista">
-                            {#each tipoSelecionado.tarefas as tarefa, indice (indice)}
-                                <li class="gs-tarefa">
-                                    <span class="sys-badge sys-badge-ghost">{indice + 1}</span>
-                                    <span class="gs-tarefa-tipo">{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</span>
-                                    <span class="sys-muted">{tarefa.usuario ?? 'responsável não informado'}</span>
-                                </li>
-                            {/each}
-                        </ol>
-                        <p class="sys-muted">
-                            O informe entra na caixa de entrada do responsável pela primeira análise e segue a ordem
-                            das tarefas até o arquivamento.
-                        </p>
-                    </section>
+                <!-- Fluxo herdado do modelo, no desenho único da Nova enquete:
+                     as tarefas na ordem e o responsável de cada uma. -->
+                {#if fluxoHerdado.length > 0}
+                    <FluxoTipo tarefas={fluxoHerdado}
+                        rotulo={`Fluxo do modelo de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`}
+                        nota="O informe entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas até o arquivamento." />
                 {/if}
 
                 <!-- Modelo de check-list: componente único, compartilhado com a
@@ -328,7 +318,12 @@
     textoConfirmar={registro ? 'Salvar' : 'Encaminhar'}
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-if-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Gerado automaticamente como Informe_ + 4 números." />
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     .gs-campos-modelo {

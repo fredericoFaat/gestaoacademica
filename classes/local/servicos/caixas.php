@@ -84,25 +84,28 @@ class caixas {
      * futuro) e quem já tem qualquer linha na caixa — por exemplo, quem já respondeu e
      * voltou ao grupo — não recebe outra.
      *
-     * @param int $grupoid
-     * @param int[] $userids usuários que entraram no grupo
-     * @param int $feitopor quem salvou o grupo
+     * @param int $origemid id da subturma (ou do grupo, nas enquetes legadas)
+     * @param int[] $userids usuários que entraram na origem
+     * @param int $feitopor quem salvou a origem
+     * @param string $campo `subturmaids` (padrão) ou `groupids` para as enquetes antigas
      * @return int total de caixas criadas
      */
-    public static function entregar_novos_membros(int $grupoid, array $userids, int $feitopor): int {
+    public static function entregar_novos_membros(int $origemid, array $userids, int $feitopor,
+            string $campo = 'subturmaids'): int {
         global $DB;
         $userids = comum::ids_array($userids);
-        if ($grupoid <= 0 || !$userids) {
+        if ($origemid <= 0 || !$userids) {
             return 0;
         }
-        // As enquetes em andamento são poucas: decodificar o snapshot de grupos aqui é
+        // As enquetes em andamento são poucas: decodificar o snapshot da origem aqui é
         // mais seguro do que um LIKE na coluna JSON, que casaria [16] com [116].
         $abertas = $DB->get_records_select(enquetes::TABELA_ENQUETE,
             'modalidade = :modalidade AND arquivadaem = 0 AND datafim >= :agora',
-            ['modalidade' => 'enquete', 'agora' => time()], '', 'id, groupids, userids');
+            ['modalidade' => 'enquete', 'agora' => time()], '', 'id, subturmaids, groupids, userids');
         $criadas = 0;
         foreach ($abertas as $enquete) {
-            if (!in_array($grupoid, comum::ids_array($enquete->groupids), true)) {
+            $origens = comum::ids_array($enquete->{$campo});
+            if (!in_array($origemid, $origens, true)) {
                 continue;
             }
             foreach ($userids as $uid) {
@@ -110,8 +113,8 @@ class caixas {
                     $criadas++;
                 }
             }
-            // A enquete legada ainda lista os grupos como origem: a lista final de
-            // destinatários acompanha quem entrou, senão a resposta seria recusada.
+            // A lista final de destinatários acompanha quem entrou: a resposta
+            // revalida o snapshot, senão ela seria recusada.
             $atuais = comum::ids_array($enquete->userids);
             $novos = array_values(array_unique(array_merge($atuais, $userids)));
             if ($novos !== $atuais) {
@@ -134,21 +137,22 @@ class caixas {
      * Não grava movimentação: o que mudou foi o grupo, não o fluxo da enquete, e a
      * gravação do grupo já entra na trilha de auditoria (§10).
      *
-     * @param int $grupoid
-     * @param int[] $userids usuários que saíram do grupo
+     * @param int $origemid id da subturma (ou do grupo, nas enquetes legadas)
+     * @param int[] $userids usuários que saíram da origem
+     * @param string $campo `subturmaids` (padrão) ou `groupids` para as enquetes antigas
      * @return int total de linhas removidas
      */
-    public static function retirar_removidos(int $grupoid, array $userids): int {
+    public static function retirar_removidos(int $origemid, array $userids, string $campo = 'subturmaids'): int {
         global $DB;
         $userids = comum::ids_array($userids);
-        if ($grupoid <= 0 || !$userids) {
+        if ($origemid <= 0 || !$userids) {
             return 0;
         }
         // Só as linhas de entrada desses usuários: as do restante da caixa não entram.
         [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'uid');
         $params['caixa'] = self::ENTRADA;
         $params['modalidade'] = 'enquete';
-        $sql = "SELECT c.id, c.enqueteid, c.userid, e.groupids
+        $sql = "SELECT c.id, c.enqueteid, c.userid, e.subturmaids, e.groupids
                   FROM {" . self::TABELA_CAIXA . "} c
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = c.enqueteid
                  WHERE c.caixa = :caixa AND c.userid $insql AND e.modalidade = :modalidade";
@@ -156,16 +160,18 @@ class caixas {
         $cache = [];
         foreach ($DB->get_records_sql($sql, $params) as $linha) {
             $enqueteid = (int) $linha->enqueteid;
-            $groupids = comum::ids_array($linha->groupids);
-            if (!in_array($grupoid, $groupids, true)) {
+            $origens = comum::ids_array($linha->{$campo});
+            if (!in_array($origemid, $origens, true)) {
                 continue;
             }
             if (!isset($cache[$enqueteid])) {
-                // Quem também está em outro grupo da enquete continua destinatário.
-                $outros = array_values(array_filter($groupids, static fn(int $id): bool => $id !== $grupoid));
+                // Quem também está em outra origem da enquete continua destinatário.
+                $outros = array_values(array_filter($origens, static fn(int $id): bool => $id !== $origemid));
                 $etapa = tarefas::etapa_atual($enqueteid);
                 $cache[$enqueteid] = [
-                    'destinatarios' => gestor::usuarios_de_grupos($outros),
+                    'destinatarios' => $campo === 'groupids'
+                        ? gestor::usuarios_de_grupos($outros)
+                        : gestor::usuarios_de_subturmas($outros),
                     'etapa' => $etapa ? (int) $etapa->userid : 0,
                 ];
             }
@@ -176,8 +182,7 @@ class caixas {
             $DB->delete_records(self::TABELA_CAIXA, ['id' => (int) $linha->id]);
             $removidas++;
         }
-        // As enquetes legadas citam grupos: a lista final de destinatários passa a
-        // ser a união dos grupos que restaram, como antes da subturma.
+        // A lista final de destinatários passa a ser a união das origens que restaram.
         foreach ($cache as $enqueteid => $info) {
             $DB->set_field(enquetes::TABELA_ENQUETE, 'userids', json_encode($info['destinatarios']),
                 ['id' => (int) $enqueteid]);
@@ -697,6 +702,13 @@ class caixas {
             }
         }
 
+        // Nome do modelo de informe em uma consulta para toda a caixa: buscá-lo
+        // dentro do laço fazia uma consulta por linha da lista (§12).
+        $modelostextos = informes::nomes_modelos_texto(array_map(
+            static fn($registro): int => (int) ($registro->informemodelotextoid ?? 0),
+            $registros
+        ));
+
         // Uma linha por enquete: quem respondeu e depois analisou tem duas linhas.
         $grupos = [];
         foreach ($registros as $registro) {
@@ -741,7 +753,7 @@ class caixas {
                 'modeloid' => (int) $registro->modeloid,
                 // Informe sem descrição é identificado pelo modelo dele na Caixa.
                 'informemodelotextonome' => (string) ($registro->modalidade ?? 'enquete') === informes::MODALIDADE
-                    ? informes::nome_modelo_texto((int) ($registro->informemodelotextoid ?? 0))
+                    ? ($modelostextos[(int) ($registro->informemodelotextoid ?? 0)] ?? '')
                     : '',
                 'datainicio' => (int) $registro->datainicio,
                 'datafim' => (int) $registro->datafim,
@@ -1193,6 +1205,11 @@ class caixas {
         $params['pendente'] = 0;
         $enquetes = $DB->get_records_select(enquetes::TABELA_ENQUETE, "id $insql AND arquivadaem = :pendente", $params,
             'name', 'id, name, code, datainicio, datafim, modalidade, description, informemodelotextoid');
+        // Uma consulta para os nomes dos modelos de informe de todos os pendentes.
+        $modelostextos = informes::nomes_modelos_texto(array_map(
+            static fn($enquete): int => (int) ($enquete->informemodelotextoid ?? 0),
+            $enquetes
+        ));
         $saida = [];
         foreach ($enquetes as $enquete) {
             $saida[] = [
@@ -1202,7 +1219,7 @@ class caixas {
                 'modalidade' => (string) ($enquete->modalidade ?? 'enquete'),
                 'description' => (string) ($enquete->description ?? ''),
                 'informemodelotextonome' => (string) ($enquete->modalidade ?? 'enquete') === informes::MODALIDADE
-                    ? informes::nome_modelo_texto((int) ($enquete->informemodelotextoid ?? 0))
+                    ? ($modelostextos[(int) ($enquete->informemodelotextoid ?? 0)] ?? '')
                     : '',
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,

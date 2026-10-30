@@ -95,7 +95,7 @@
     .gs-unico-opcao:hover,
     .gs-unico-ativa {
         background: var(--sys-dark);
-        color: #fff;
+        color: var(--sys-superficie);
     }
     @media (prefers-reduced-motion: reduce) {
         .gs-unico-lista {

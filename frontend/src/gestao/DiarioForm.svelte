@@ -4,27 +4,52 @@
      *
      * Duplica o formulário da lista de presença com as mudanças do diário:
      *
-     * - não há evento da programação nem presença P/A;
-     * - os **fatos observados** vêm do **tipo de legenda** escolhido: cada legenda
-     *   do tipo vira um fato (nome, sigla e código copiados pelo servidor);
+     * - não há presença P/A;
+     * - os **eventos da programação** do curso escolhido aparecem no **calendário**
+     *   do mês, como na lista de presença, e os dias escolhidos são gravados com o
+     *   diário (a aula a que a observação se refere);
+     * - a etapa **Fato observado** cadastra as **legendas marcadas como fato
+     *   observado**, como a etapa Motivo de ausência da lista: marca-se a legenda e
+     *   o servidor grava o fato (nome, sigla e código copiados); as que já estão
+     *   cadastradas aparecem com o selo "Já é fato observado";
      * - cada estudante do curso do Moodle tem uma **observação** (textarea) e o
      *   multiselect dos fatos observados;
      * - o fluxo é o do tipo escolhido: o diário não troca o responsável pela
      *   primeira tarefa, então não há seleção de estudante responsável.
      */
-    import { onMount } from 'svelte';
+    import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { chave, inicioDoMes, mesAnterior as mesAnteriorDe, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
+    import CalendarioMes from '../lib/CalendarioMes.svelte';
+    import { dataCurta, mesAno, SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from './BotaoExportar.svelte';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import FluxoTipo from './FluxoTipo.svelte';
     import ListaDiarios from './ListaDiarios.svelte';
     import MultiSelect from './MultiSelect.svelte';
-    import type { DiarioResumo, EntidadeDiario, Opcao, RegistroLegenda, TipoFluxo } from './types';
+    import type {
+        Agenda,
+        DiarioResumo,
+        EntidadeDiario,
+        ListaPresencaEventoMoodle,
+        Opcao,
+        RegistroLegenda,
+        TipoFluxo,
+    } from './types';
 
     interface Curso {
         id: number;
         fullname: string;
         shortname: string;
+    }
+
+    interface FatoObservado {
+        legendaid: number;
+        name: string;
+        sigla: string;
+        code: string;
     }
 
     interface Estudante {
@@ -47,19 +72,25 @@
         versao?: number;
     } = $props();
 
-    // A etapa Fato observado escolhe o tipo de legenda (as legendas dele viram os
-    // fatos); a etapa Diário escolhe o curso e preenche cada estudante. O estado é
-    // único para as duas etapas, que o mesmo componente mantém montado.
+    // A etapa Fato observado mostra as legendas marcadas como fato observado (são
+    // elas que viram os fatos); a etapa Diário escolhe o curso e preenche cada
+    // estudante. O estado é único para as duas etapas, que o mesmo componente
+    // mantém montado.
     let ehFato = $derived(etapa === 'fato');
 
     let tipos = $state<TipoFluxo[]>([]);
-    let tiposLegenda = $state<RegistroLegenda[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
+    // Fatos observados já cadastrados (etapa Fato observado).
+    let fatos = $state<FatoObservado[]>([]);
+    // Legendas marcadas na etapa Fato observado para virar fato.
+    let marcadas = $state<number[]>([]);
     let cursos = $state<Curso[]>([]);
+    // Agenda escolhida: o calendário mostra só os eventos dela, como na lista.
+    let agendas = $state<Agenda[]>([]);
+    let agendaid = $state(0);
     let estudantes = $state<Estudante[]>([]);
-    // Tipos de fluxo e tipo de legenda escolhidos.
+    // Modelo de fluxo escolhido.
     let tipoid = $state(0);
-    let tipolegendaid = $state(0);
     let cursoid = $state(0);
     // O diário não tem campo Nome: o código (DINT + 4 números) é o rótulo.
     let codigo = $state('');
@@ -67,20 +98,114 @@
     // Observação de cada estudante e os fatos observados marcados nele.
     let observacoes = $state<Record<number, string>>({});
     let fatosPorEstudante = $state<Record<number, number[]>>({});
+    // Calendário do mês com os eventos da programação do curso escolhido: os dias
+    // marcados são a aula a que o diário se refere, como na lista de presença.
+    let referencia = $state<Date>(inicioDoMes(new Date()));
+    let eventos = $state<ListaPresencaEventoMoodle[]>([]);
+    let selecionados = $state<ListaPresencaEventoMoodle[]>([]);
     let carregando = $state(true);
     let carregandoEstudantes = $state(false);
+    let carregandoEventos = $state(false);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+    let confirmarFatos = $state(false);
+    // Dia aberto no modal dos eventos e a requisição corrente (descarta resposta atrasada).
+    let diaAberto = $state<number | null>(null);
+    let dialogoDia: HTMLDialogElement | undefined = $state();
+    let requisicaoEventos = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
-    let filaTipo = $derived((tipoSelecionado?.tarefas ?? []).map((tarefa) =>
-        `${tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}: ${tarefa.usuario ?? `Usuário #${tarefa.userid}`}`));
-    let legendasDoTipo = $derived(legendas.filter((legenda) => legenda.tipoid === tipolegendaid));
-    let opcoesFato = $derived<Opcao[]>(legendasDoTipo.map((legenda) => ({
-        id: legenda.id,
-        nome: `${legenda.sigla ? `${legenda.sigla} · ` : ''}${legenda.name} (${legenda.code})`,
+    // Legendas marcadas como fato observado: a origem dos fatos da etapa.
+    let legendasDoTipo = $derived(legendas.filter((legenda) => legenda.fatoobservado));
+    // Ids de legendas que já são fato observado (o cadastro não duplica).
+    let jaCadastradas = $derived(new Set(fatos.map((fato) => Number(fato.legendaid))));
+    // O diário só oferece os fatos cadastrados na etapa anterior, como os motivos.
+    let opcoesFato = $derived<Opcao[]>(fatos.map((fato) => ({
+        id: fato.legendaid,
+        nome: `${fato.sigla ? `${fato.sigla} · ` : ''}${fato.name} (${fato.code})`,
     })));
+    let celulas = $derived(montarCalendario(referencia));
+    let rotuloMes = $derived(mesAno(referencia));
+    /** Só os eventos do curso escolhido: o diário é de uma turma. */
+    let eventosDoCurso = $derived(eventos.filter((evento) => evento.courseids.includes(cursoid)));
+    let eventosPorDia = $derived.by(() => {
+        const mapa = new Map<number, ListaPresencaEventoMoodle[]>();
+        for (const evento of eventosDoCurso) {
+            const lista = mapa.get(evento.data) ?? [];
+            lista.push(evento);
+            mapa.set(evento.data, lista);
+        }
+        return mapa;
+    });
+    let diaDetalhe = $derived(eventosPorDia.get(diaAberto ?? 0) ?? []);
+
+    function mesAnterior(): void {
+        referencia = mesAnteriorDe(referencia);
+    }
+
+    function mesSeguinte(): void {
+        referencia = mesSeguinteDe(referencia);
+    }
+
+    /** Nome acessível do dia: data e quantidade de eventos do curso. */
+    function rotuloDiaDiario(celula: Celula): string {
+        const doDia = eventosPorDia.get(celula.data) ?? [];
+        return `${dataCurta(celula.data)}${doDia.length > 0 ? `, ${doDia.length} evento(s)` : ''}`;
+    }
+
+    /** Eventos da agenda escolhida no mês, nas unidades em que o usuário é docente. */
+    async function carregarEventos(): Promise<void> {
+        if (!agendaid) {
+            eventos = [];
+            carregandoEventos = false;
+            return;
+        }
+        const inicio = chave(referencia);
+        const fim = chave(new Date(referencia.getFullYear(), referencia.getMonth() + 1, 0)) + 86399;
+        const requisicao = ++requisicaoEventos;
+        carregandoEventos = true;
+        const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
+            config.apiUrl, config.sesskey, 'lista_presenca_eventos', { agendaid, inicio, fim },
+        );
+        if (requisicao !== requisicaoEventos) return;
+        carregandoEventos = false;
+        if (!r.ok) {
+            erro = r.error;
+            eventos = [];
+            return;
+        }
+        eventos = r.eventos;
+    }
+
+    async function abrirDia(data: number): Promise<void> {
+        diaAberto = data;
+        await tick();
+        if (dialogoDia && !dialogoDia.open) dialogoDia.showModal();
+    }
+
+    function fecharDia(): void {
+        diaAberto = null;
+        if (dialogoDia?.open) dialogoDia.close();
+    }
+
+    function alternarEvento(evento: ListaPresencaEventoMoodle): void {
+        erro = '';
+        if (selecionados.some((item) => item.id === evento.id)) {
+            selecionados = selecionados.filter((item) => item.id !== evento.id);
+            return;
+        }
+        selecionados = [...selecionados, evento].sort((a, b) =>
+            a.data - b.data || a.starttime.localeCompare(b.starttime));
+    }
+
+    /** Trocar o curso invalida os eventos escolhidos de outro curso. */
+    function limparSelecaoDeOutroCurso(): void {
+        const validos = selecionados.filter((evento) => evento.courseids.includes(cursoid));
+        if (validos.length !== selecionados.length) {
+            selecionados = validos;
+        }
+    }
 
     async function carregarEstudantes(): Promise<void> {
         if (!cursoid) {
@@ -108,38 +233,88 @@
         fatosPorEstudante = fatos;
     }
 
-    /** Ao escolher o tipo de legenda as legendas dele viram os fatos observados. */
-    function trocarTipoLegenda(): void {
-        // As legendas do tipo anterior não valem mais em nenhum estudante.
-        const validos = new Set(legendasDoTipo.map((legenda) => legenda.id));
-        const limpos: Record<number, number[]> = {};
-        for (const [userid, ids] of Object.entries(fatosPorEstudante)) {
-            limpos[Number(userid)] = ids.filter((id) => validos.has(id));
+    /** Alterna a legenda da etapa Fato observado. */
+    function alternarFato(id: number): void {
+        marcadas = marcadas.includes(id)
+            ? marcadas.filter((valor) => valor !== id)
+            : [...marcadas, id];
+    }
+
+    /** Recarrega os fatos observados cadastrados. */
+    async function carregarFatos(): Promise<void> {
+        const r = await operationApi<{ fatos: FatoObservado[] }>(config.apiUrl, config.sesskey, 'diario_fatos');
+        if (r.ok) {
+            fatos = r.fatos ?? [];
         }
-        fatosPorEstudante = limpos;
+    }
+
+    /** Etapa Fato observado: exige ao menos uma legenda marcada. */
+    function pedirConfirmacaoFatos(evento: SubmitEvent): void {
+        evento.preventDefault();
+        erro = '';
+        if (marcadas.length === 0) {
+            erro = 'Marque ao menos uma legenda para cadastrar como fato observado.';
+            return;
+        }
+        confirmarFatos = true;
+    }
+
+    /** Cadastra as legendas marcadas como fatos observados. */
+    async function salvarFatos(): Promise<void> {
+        confirmarFatos = false;
+        salvando = true;
+        erro = '';
+        const r = await operationApi<{ criados?: number }>(config.apiUrl, config.sesskey,
+            'diario_fato_salvar', { legendaids: marcadas });
+        salvando = false;
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        const criados = Number(r.criados ?? 0);
+        aoSalvo(criados > 0
+            ? `${criados} fato(s) observado(s) cadastrado(s) a partir das legendas.`
+            : 'Nenhum fato novo: as legendas marcadas já estavam cadastradas.');
+        marcadas = [];
+        await carregarFatos();
     }
 
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
         if (!tipoid) {
-            erro = 'Selecione o tipo de fluxo do diário.';
+            erro = 'Selecione o modelo de fluxo do diário.';
             return;
         }
-        if (!tipolegendaid) {
-            erro = 'Selecione o tipo de legenda para carregar os fatos observados.';
+        if (fatos.length === 0) {
+            erro = 'Nenhum fato observado cadastrado: cadastre as legendas na etapa Fato observado antes de montar o diário.';
             return;
         }
-        if (legendasDoTipo.length === 0) {
-            erro = 'Este tipo de legenda não tem legendas cadastradas: cadastre ao menos uma antes de montar o diário.';
+        if (!agendaid) {
+            erro = 'Selecione a agenda da programação do diário.';
             return;
         }
         if (!cursoid) {
             erro = 'Selecione o curso do Moodle do diário.';
             return;
         }
+        if (selecionados.length === 0) {
+            erro = 'Selecione ao menos um evento da programação no calendário.';
+            return;
+        }
         if (estudantes.length === 0) {
             erro = 'Não há estudantes inscritos no curso selecionado.';
+            return;
+        }
+        // O diário é o registro do observado: estudante sem observação e sem fato
+        // não registra nada. O servidor recusa a mesma coisa (`erro_diario_estudante_vazio`).
+        const semconteudo = estudantes.filter((estudante) =>
+            (observacoes[estudante.id] ?? '').trim() === ''
+            && (fatosPorEstudante[estudante.id] ?? []).length === 0);
+        if (semconteudo.length > 0) {
+            erro = semconteudo.length === 1
+                ? `Escreva a observação ou marque ao menos um fato observado de ${semconteudo[0].nome}.`
+                : 'Escreva a observação ou marque ao menos um fato observado de cada estudante.';
             return;
         }
         confirmar = true;
@@ -153,9 +328,9 @@
             code: codigo.trim(),
             description: descricao,
             tipoid,
-            tipolegendaid,
-            legendaids: legendasDoTipo.map((legenda) => legenda.id),
+            legendaids: fatos.map((fato) => fato.legendaid),
             cursoid,
+            eventos: selecionados.map((evento) => evento.id),
             alunos: estudantes.map((estudante) => ({
                 userid: estudante.id,
                 observacao: observacoes[estudante.id] ?? '',
@@ -175,6 +350,7 @@
         descricao = '';
         observacoes = {};
         fatosPorEstudante = {};
+        selecionados = [];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'diario_proximo_codigo');
         codigo = c.ok ? c.codigo : '';
@@ -182,27 +358,28 @@
     }
 
     onMount(async () => {
-        const [dados, tiposLegendaR, legendasR, codigoR] = await Promise.all([
-            operationApi<{ cursos: Curso[]; tipos: TipoFluxo[] }>(config.apiUrl, config.sesskey, 'diario_cursos'),
+        const [dados, legendasR, codigoR, progR] = await Promise.all([
+            operationApi<{ cursos: Curso[]; tipos: TipoFluxo[]; fatos: FatoObservado[] }>(
+                config.apiUrl, config.sesskey, 'diario_cursos'),
             operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
-                'legenda_listar', { entidade: 'tipo' }),
-            operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
-                'legenda_listar', { entidade: 'legenda' }),
+                'legenda_listar', { uso: 'fatoobservado' }),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'diario_proximo_codigo'),
+            operationApi<{ agendas: Agenda[] }>(config.apiUrl, config.sesskey, 'programacao_listar'),
         ]);
         carregando = false;
         codigo = codigoR.ok ? codigoR.codigo : '';
         if (dados.ok) {
             cursos = dados.cursos;
             tipos = dados.tipos;
+            fatos = dados.fatos ?? [];
         } else {
             erro = dados.error;
         }
-        if (tiposLegendaR.ok) {
-            tiposLegenda = tiposLegendaR.registros;
-        }
         if (legendasR.ok) {
             legendas = legendasR.registros;
+        }
+        if (progR.ok) {
+            agendas = progR.agendas;
         }
     });
 
@@ -210,6 +387,28 @@
         // Ao trocar o curso, busca os estudantes inscritos nele.
         cursoid;
         void carregarEstudantes();
+    });
+
+    $effect(() => {
+        // Recarrega o calendário ao trocar o mês ou a agenda; o curso filtra a lista.
+        referencia;
+        agendaid;
+        void carregarEventos();
+    });
+
+    $effect(() => {
+        // Trocar o curso poda os eventos escolhidos de outra turma.
+        cursoid;
+        limparSelecaoDeOutroCurso();
+    });
+
+    $effect(() => {
+        // Trocar a agenda troca os eventos: a seleção da agenda anterior sai.
+        agendaid;
+        const mantidos = selecionados.filter((evento) => evento.agendaid === agendaid);
+        if (mantidos.length !== selecionados.length) {
+            selecionados = mantidos;
+        }
     });
 </script>
 
@@ -224,60 +423,64 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if tipos.length === 0}
         <p class="sys-vazio">
-            Cadastre um <strong>tipo de fluxo</strong> em <strong>Novo tipo de fluxo, check-list e
-            legenda</strong> antes de montar o diário.
+            Cadastre um <strong>modelo de fluxo</strong> em <strong>Novo modelo de fluxo, check-list, legenda e ações</strong> antes de montar o diário.
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+        <form class="gs-campos" onsubmit={ehFato ? pedirConfirmacaoFatos : pedirConfirmacao}>
             {#if !ehFato}
-            <label class="sys-label" for="gs-di-codigo">Código</label>
-            <input id="gs-di-codigo" class="sys-input" type="text" required maxlength="32" readonly bind:value={codigo} />
-            <p class="sys-muted">Gerado automaticamente como DINT + 4 números.</p>
-
-            <label class="sys-label" for="gs-di-tipo">Tipo de fluxo</label>
+            <label class="sys-label" for="gs-di-tipo">Modelo de fluxo</label>
             <select id="gs-di-tipo" class="sys-select" required bind:value={tipoid}>
-                <option value={0}>Selecione o tipo de fluxo…</option>
+                <option value={0}>Selecione o modelo de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
                 {/each}
             </select>
-            {#if filaTipo.length > 0}
-                <p class="sys-muted">Fluxo: {filaTipo.join(' → ')}</p>
+            {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
+                <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
+                    rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`} />
             {/if}
 
             <label class="sys-label" for="gs-di-descricao">Descrição</label>
             <textarea id="gs-di-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
             {/if}
 
-            <label class="sys-label" for="gs-di-tipo-legenda">Tipo de legenda</label>
-            <select id="gs-di-tipo-legenda" class="sys-select" bind:value={tipolegendaid}
-                onchange={trocarTipoLegenda}>
-                <option value={0}>Selecione o tipo de legenda…</option>
-                {#each tiposLegenda as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
-                {/each}
-            </select>
-
-            {#if tipolegendaid > 0}
+            {#if ehFato}
                 {#if legendasDoTipo.length === 0}
-                    <p class="sys-vazio">Este tipo de legenda não tem legendas cadastradas.</p>
+                    <p class="sys-vazio">
+                        Nenhuma legenda marcada como fato observado. Marque o uso em
+                        <strong>Novo modelo de fluxo, check-list, legenda e ações</strong>.
+                    </p>
                 {:else}
+                    <p class="sys-muted">
+                        Marque as legendas que devem ser cadastradas como fatos observados. Cada uma
+                        vira um fato do diário, com a sigla e o título dela.
+                    </p>
                     <fieldset class="gs-fatos">
-                        <legend>Fatos observados do tipo</legend>
-                        <p class="sys-muted">
-                            Cada legenda do tipo se torna um fato observado, com a sigla e o código dela.
-                        </p>
+                        <legend>Legendas de fato observado</legend>
                         <ul class="gs-fatos-lista">
                             {#each legendasDoTipo as legenda (legenda.id)}
+                                {@const jaCadastrada = jaCadastradas.has(legenda.id)}
                                 <li class="gs-fato">
-                                    <span class="gs-fato-nome">{legenda.name}</span>
-                                    <code class="gs-fato-sigla">{legenda.sigla || '—'}</code>
+                                    <label class="gs-fato-escolha">
+                                        <input type="checkbox" checked={marcadas.includes(legenda.id)}
+                                            onchange={() => alternarFato(legenda.id)} />
+                                        <span class="gs-fato-nome">{legenda.name}</span>
+                                    </label>
+                                    <code class="gs-fato-sigla">{legenda.sigla || SEM_DATA}</code>
                                     <code class="gs-fato-codigo">{legenda.code}</code>
+                                    {#if jaCadastrada}
+                                        <span class="sys-badge sys-badge-success">Já é fato observado</span>
+                                    {/if}
                                 </li>
                             {/each}
                         </ul>
                     </fieldset>
                 {/if}
+            {:else if fatos.length === 0}
+                <p class="sys-alert sys-alert-warning" role="status">
+                    Nenhum fato observado cadastrado. Cadastre as legendas na etapa
+                    <strong>Fato observado</strong> antes de montar o diário.
+                </p>
             {/if}
 
             {#if !ehFato}
@@ -289,7 +492,56 @@
                 {/each}
             </select>
 
+            <label class="sys-label" for="gs-di-agenda">Agenda da programação</label>
+            <select id="gs-di-agenda" class="sys-select" required bind:value={agendaid}>
+                <option value={0}>Selecione a agenda…</option>
+                {#each agendas as agenda (agenda.id)}
+                    <option value={agenda.id}>{agenda.name}</option>
+                {/each}
+            </select>
+
             {#if cursoid > 0}
+                <!-- Calendário do mês com as aulas do curso: os dias escolhidos são
+                     gravados com o diário, como os eventos da lista de presença. -->
+
+                {#if !agendaid}
+                    <p class="sys-vazio">
+                        Selecione a agenda da programação para ver os eventos do curso no calendário.
+                    </p>
+                {:else}
+                    {#if carregandoEventos}
+                        <p class="sys-muted" role="status" aria-busy="true">Carregando os eventos…</p>
+                    {/if}
+
+                    <CalendarioMes titulo="Eventos da programação do curso" rotulo={rotuloMes} {celulas}
+                        aoAnterior={mesAnterior} aoSeguinte={mesSeguinte} aoDia={abrirDia}
+                        rotuloDia={rotuloDiaDiario}
+                        contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
+
+                {#if selecionados.length > 0}
+                    <fieldset class="gs-selecionados">
+                        <legend>Eventos selecionados</legend>
+                        <ul class="gs-eventos-lista">
+                            {#each selecionados as evento (evento.id)}
+                                <li class="gs-evento-item">
+                                    <span class="gs-evento-info">
+                                        <strong>{evento.name}</strong>
+                                        <span class="sys-muted">
+                                            {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
+                                            {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
+                                        </span>
+                                    </span>
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        onclick={() => alternarEvento(evento)}>
+                                        Remover<span class="sr-only"> {evento.name}</span>
+                                    </button>
+                                </li>
+                            {/each}
+                        </ul>
+                    </fieldset>
+                {/if}
+                {/if}
+
                 <fieldset class="gs-estudantes">
                     <legend>Estudantes do curso</legend>
                     {#if carregandoEstudantes}
@@ -312,8 +564,7 @@
                                     <MultiSelect rotulo={`Fatos observados de ${estudante.nome}`}
                                         opcoes={opcoesFato}
                                         bind:selecionados={fatosPorEstudante[estudante.id]}
-                                        textoVazio="Escolha o tipo de legenda para carregar os fatos observados."
-                                        desabilitado={tipolegendaid === 0} />
+                                        textoVazio="Nenhuma legenda marcada como fato observado." />
                                 </li>
                             {/each}
                         </ul>
@@ -329,7 +580,14 @@
                 <BotaoExportar {config} entidade={ehFato ? 'legenda' : 'diario'} {aoErro} />
             </div>
 
-            {#if !ehFato}
+            {#if ehFato}
+            <div class="gs-rodape">
+                <button type="submit" class="sys-btn sys-btn-primary"
+                    disabled={salvando || marcadas.length === 0} aria-busy={salvando}>
+                    Salvar
+                </button>
+            </div>
+            {:else}
             <div class="gs-rodape">
                 <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
                     Encaminhar diário
@@ -352,10 +610,55 @@
     {/if}
 </div>
 
+<!-- Dia do calendário: eventos do curso naquela data, com Selecionar/Remover. -->
+<dialog bind:this={dialogoDia} class="sys-modal gs-modal-largo" aria-labelledby="gs-di-dia-titulo"
+    oncancel={(evento) => { evento.preventDefault(); fecharDia(); }}>
+    <div class="sys-card-body">
+        <div class="gs-modal-cabecalho">
+            <h3 id="gs-di-dia-titulo" class="sys-card-title">
+                {diaAberto ? dataCurta(diaAberto) : 'Dia'}
+            </h3>
+            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDia}>Fechar</button>
+        </div>
+
+        {#if diaDetalhe.length === 0}
+            <p class="sys-vazio">Nenhum evento da programação deste curso nesta data.</p>
+        {:else}
+            <ul class="gs-eventos-lista">
+                {#each diaDetalhe as evento (evento.id)}
+                    {@const marcado = selecionados.some((item) => item.id === evento.id)}
+                    <li class="gs-evento-item">
+                        <div class="gs-evento-info">
+                            <strong>{evento.name}</strong>
+                            <span class="sys-muted">
+                                {evento.starttime}–{evento.endtime} · {evento.agendanome}
+                                {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
+                            </span>
+                        </div>
+                        <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                            onclick={() => alternarEvento(evento)}>
+                            {marcado ? 'Remover' : 'Selecionar'}
+                        </button>
+                    </li>
+                {/each}
+            </ul>
+        {/if}
+    </div>
+</dialog>
+
+<DialogoConfirmacao aberto={confirmarFatos} titulo="Salvar fatos observados"
+    mensagem={`Cadastrar ${marcadas.length} legenda(s) como fato observado? As que já estão cadastradas são mantidas e a ação será registrada no histórico de auditoria.`}
+    textoConfirmar="Salvar" aoConfirmar={salvarFatos} aoCancelar={() => (confirmarFatos = false)} />
+
 <DialogoConfirmacao aberto={confirmar} titulo="Encaminhar diário de instrução"
-    mensagem={`Encaminhar o diário ao fluxo do tipo escolhido, com ${legendasDoTipo.length} fato(s) observado(s) e ${estudantes.length} estudante(s)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Encaminhar o diário ao fluxo do tipo escolhido, com ${selecionados.length} evento(s) da programação, ${fatos.length} fato(s) observado(s) e ${estudantes.length} estudante(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
-    aoConfirmar={() => void salvar()} aoCancelar={() => (confirmar = false)} />
+    aoConfirmar={() => void salvar()} aoCancelar={() => (confirmar = false)}>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-di-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Gerado automaticamente como DINT + 4 números." />
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     .gs-fatos {
@@ -375,12 +678,21 @@
     }
     .gs-fato {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 0.5rem;
         font-size: 0.85rem;
     }
-    .gs-fato-nome {
+    /* Checkbox + nome: o alvo de clique acompanha o título da legenda. */
+    .gs-fato-escolha {
+        display: flex;
         flex: 1;
+        align-items: center;
+        gap: 0.5rem;
+        cursor: pointer;
+    }
+    .gs-fato-nome {
+        font-weight: 600;
     }
     .gs-fato-sigla,
     .gs-fato-codigo {

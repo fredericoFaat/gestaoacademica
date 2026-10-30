@@ -2,7 +2,7 @@
     /**
      * Etapa Modelo de informe do fluxo de informes (§11).
      *
-     * O modelo define o **tipo de fluxo** (a fila de tarefas do informe) e os
+     * O modelo define o **modelo de fluxo** (a fila de tarefas do informe) e os
      * **campos do informe** que o formulário reproduz. Cada campo escolhe o tipo,
      * como no modelo de enquete: `texto` (textarea) ou `input` (linha única). Os
      * campos são copiados para o informe no encaminhamento (snapshot), então
@@ -15,7 +15,9 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { ModeloInforme, TarefaEnquete, TipoCampoInforme } from './types';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import FluxoTipo from './FluxoTipo.svelte';
     import ListaModelosInforme from './ListaModelosInforme.svelte';
 
     type TipoInforme = { id: number; name: string; code: string; tarefas: TarefaEnquete[] };
@@ -49,9 +51,8 @@
     ];
 
     let nome = $state('');
-    let descricao = $state('');
     let codigo = $state('');
-    // Tipo de fluxo do modelo: define a fila de tarefas do informe que usar o modelo.
+    // Modelo de fluxo do modelo: define a fila de tarefas do informe que usar o modelo.
     let tipoid = $state(0);
     let tipos = $state<TipoInforme[]>([]);
     // Uma linha por campo do informe; a ordem da lista é a ordem do formulário.
@@ -63,9 +64,9 @@
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
 
-    /** Carrega os tipos de fluxo e, na criação, o próximo código MINF. */
+    /** Carrega os modelos de fluxo e, na criação, o próximo código MINF. */
     onMount(async () => {
-        // O modelo de informe só escolhe tipo de fluxo da modalidade informe.
+        // O modelo de informe só escolhe modelo de fluxo da modalidade informe.
         const t = await operationApi<{ tipos: TipoInforme[] }>(config.apiUrl, config.sesskey,
             'fluxo_tipo_listar', { modalidade: 'informe' });
         if (t.ok) {
@@ -75,7 +76,6 @@
         }
         if (registro) {
             nome = registro.name;
-            descricao = registro.description ?? '';
             codigo = registro.code;
             tipoid = registro.tipoid ?? 0;
             campos = registro.areas.length
@@ -102,16 +102,16 @@
         campos = campos.filter((_, atual) => atual !== indice);
     }
 
-    /** Valida nome, código, tipo de fluxo e campos antes da confirmação. */
+    /** Valida código, modelo de fluxo e campos antes da confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!nome.trim() || !codigo.trim()) {
-            erro = 'Preencha o nome do modelo de informe.';
+        if (!codigo.trim()) {
+            erro = 'O título do modelo de informe ainda não foi gerado. Atualize a página e tente de novo.';
             return;
         }
         if (!tipoid) {
-            erro = 'Escolha o tipo de fluxo do modelo.';
+            erro = 'Escolha o modelo de fluxo.';
             return;
         }
         if (campos.some((campo) => campo.nome.trim() === '')) {
@@ -127,7 +127,7 @@
         aoSalvo(mensagem);
     }
 
-    /** Grava o modelo; a API revalida o tipo de fluxo, a descrição e os campos. */
+    /** Grava o modelo; a API revalida o modelo de fluxo e os campos. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
@@ -138,7 +138,8 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modelo_texto_salvar', {
             id: registro?.id ?? 0,
             name: nome.trim(),
-            description: descricao,
+            // O formulário não pede descrição: ao editar, a já gravada é mantida.
+            description: registro?.description ?? '',
             code: codigo.trim(),
             tipoid,
             areas: lista,
@@ -154,10 +155,9 @@
             return;
         }
         // Na criação o componente continua montado: limpa os campos e busca o
-        // próximo MINF para não tentar gravar o mesmo código de novo. O tipo de fluxo
+        // próximo MINF para não tentar gravar o mesmo código de novo. O modelo de fluxo
         // fica escolhido, porque é comum cadastrar vários modelos para o mesmo fluxo.
         nome = '';
-        descricao = '';
         campos = [{ nome: '', tipo: 'texto' }];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'informe_proximo_codigo', { campo: 'modelotexto' });
@@ -176,46 +176,26 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-im-nome">Nome</label>
-            <input id="gs-im-nome" class="sys-input" type="text" required maxlength="255"
-                bind:value={nome} />
-
-            <label class="sys-label" for="gs-im-descricao">Descrição</label>
-            <textarea id="gs-im-descricao" class="sys-textarea" rows="4" maxlength="1000"
-                bind:value={descricao}></textarea>
-            <p class="sys-muted">Opcional. Explica para que serve o modelo e quando usá-lo.</p>
-
-            <label class="sys-label" for="gs-im-codigo">Código</label>
-            <input id="gs-im-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                bind:value={codigo} />
-            <p class="sys-muted">Gerado automaticamente como MINF + 4 números.</p>
-
-            <label class="sys-label" for="gs-im-tipo">Tipo de fluxo</label>
+            <label class="sys-label" for="gs-im-tipo">Modelo de fluxo</label>
             <select id="gs-im-tipo" class="sys-select" required bind:value={tipoid}>
-                <option value={0}>Selecione o tipo…</option>
+                <option value={0}>Selecione o modelo…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.name}</option>
                 {/each}
             </select>
             <p class="sys-muted">
-                O tipo define quem analisa e arquiva: o informe que usar este modelo entra na fila dele. No informe
-                encaminhado o fluxo não muda — editar o modelo depois vale só para os próximos.
+                O modelo de fluxo define quem analisa e arquiva: o informe que usar este modelo entra na fila dele.
+                No informe encaminhado o fluxo não muda — editar o modelo depois vale só para os próximos.
             </p>
             {#if tipos.length === 0}
                 <p class="sys-muted">
-                    Nenhum tipo de fluxo cadastrado. Cadastre um em
-                    <strong>Novo tipo de fluxo, check-list e legenda</strong> para poder salvar o modelo.
+                    Nenhum modelo de fluxo cadastrado. Cadastre um em
+                    <strong>Novo modelo de fluxo, check-list, legenda e ações</strong> para poder salvar o modelo.
                 </p>
             {/if}
             {#if tipoSelecionado && tipoSelecionado.tarefas.length}
-                <ul class="gs-fluxo-lista" aria-label={`Fluxo do tipo ${tipoSelecionado.name}`}>
-                    {#each tipoSelecionado.tarefas as tarefa, indice (indice)}
-                        <li>
-                            {indice + 1}. {tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                            — {tarefa.usuario ?? 'responsável não informado'}
-                        </li>
-                    {/each}
-                </ul>
+                <FluxoTipo tarefas={tipoSelecionado.tarefas}
+                    rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`} />
             {/if}
 
             <fieldset class="gs-itens">
@@ -278,7 +258,12 @@
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-im-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Gerado automaticamente como Modelo_de_informe_ + 4 números." />
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     .gs-itens {

@@ -34,7 +34,7 @@
     import DetalheMetodologia from './DetalheMetodologia.svelte';
     import ClassificadorItens from './ClassificadorItens.svelte';
     // Itens avaliativos e neuroaprendizagem ficam na pasta curricular, junto das
-    // telas que eles alimentam (unidades curriculares e avaliação da aprendizagem).
+    // telas que eles alimentam (unidades didáticas e avaliação da aprendizagem).
     import NeuroAtividadesForm from '../curricular/NeuroAtividadesForm.svelte';
     import ListaNeuroAtividades from '../curricular/ListaNeuroAtividades.svelte';
     // Gestão curricular: as telas de unidades, currículo e cursos entraram no
@@ -81,11 +81,10 @@
         | EntidadeListaPresenca | EntidadeDiario | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico
         | EntidadeUnidade | PassoLegenda | 'metodologia';
     /**
-     * Etapas de legenda do atalho do tipo de fluxo. O valor do passo tem nome
-     * próprio porque `tipo` já é o tipo de fluxo; o serviço recebe a entidade dele
-     * (`tipo` | `legenda`) na chamada da API.
+     * Etapa da legenda no atalho do modelo de fluxo, separada do modelo de fluxo
+     * (`tipo`) e do modelo de check-list.
      */
-    type PassoLegenda = 'legenda_tipo' | 'legenda';
+    type PassoLegenda = 'legenda';
     type ItemPasso = { valor: PassoFluxo; rotulo: string };
     /** Fluxos de gestão curricular, com as suas próprias etapas. */
     type FluxoCurricular = 'unidades' | 'curriculos' | 'cursos' | 'avaliacao';
@@ -138,14 +137,16 @@
     // Fluxo de informes: tipo, modelo de check-list e informe, no mesmo drawer.
     let informeAberto = $state(false);
     let etapaInforme = $state<EntidadeInforme>('informe');
-    // Atalho "Novo tipo de fluxo, check-list e legenda": o tipo de fluxo, o modelo
-    // de check-list, o tipo de legenda e a legenda, separados do Novo informe (que
-    // ficou com a etapa Informe).
+    // Atalho "Novo modelo de fluxo, check-list, legenda e ações": o modelo de fluxo, o modelo
+    // de check-list e a legenda, separados do Novo informe (que ficou com a etapa
+    // Informe).
     let informeFluxoAberto = $state(false);
-    let etapaInformeFluxo = $state<'tipo' | 'modelo' | 'legenda_tipo' | 'legenda'>('tipo');
-    // Tipo de legenda ou legenda em edição, vindo da lista de Cadastrados.
+    let etapaInformeFluxo = $state<'tipo' | 'modelo' | 'legenda' | 'acao'>('tipo');
+    // A etapa Ação usa o EstruturaForm, que recebe o passo por bind.
+    let passoAcao = $state<Passo>('acao');
+    // Legenda em edição, vinda da lista de Cadastrados.
     let legendaEditando = $state<RegistroLegenda | null>(null);
-    // Tipo de fluxo em edição: o formulário abre já preenchido com a fila.
+    // Modelo de fluxo em edição: o formulário abre já preenchido com a fila.
     let informeTipoEditando = $state<TipoFluxo | null>(null);
     // Informe em edição, vindo da lista de Cadastrados.
     let informeEditando = $state<InformeResumo | null>(null);
@@ -158,16 +159,16 @@
     let passoEspecialidade = $state<EntidadeEspecialidade>('quadro');
     // Quadro ou especialidade em edição: o formulário abre já preenchido.
     let especialidadeEditando = $state<RegistroEspecialidade | null>(null);
-    // Fluxo de competências, perfis e funções cognitivas: tipo, competência, perfil,
+    // Fluxo de competências, perfis e funções cognitivas: competência, perfil,
     // tipo de função e função cognitiva, no mesmo drawer.
     let competenciaAberta = $state(false);
-    let etapaCompetencia = $state<EntidadeCompetencia>('tipo');
+    let etapaCompetencia = $state<EntidadeCompetencia>('competencia');
     // Tipo, competência ou perfil em edição: o formulário abre já preenchido.
     let competenciaEditando = $state<RegistroCompetencia | null>(null);
-    // Fluxo de programação: tipo de agenda, agenda, modelo de horário e programação.
+    // Fluxo de programação: agenda, modelo de horário e programação.
     let programacaoAberta = $state(false);
-    let etapaProgramacao = $state<EntidadeProgramacao>('tipo');
-    // Registro da programação em edição: o tipo/agenda/modelo vem da lista e a
+    let etapaProgramacao = $state<EntidadeProgramacao>('agenda');
+    // Registro da programação em edição: a agenda ou o modelo vem da lista e a
     // programação vem completa do detalhe, com dias e eventos.
     let programacaoEditando = $state<RegistroProgramacao | DetalheProgramacao | null>(null);
     // Fluxo de publicações: tipo, modelo e publicação, no mesmo drawer.
@@ -176,7 +177,7 @@
     // Tipo ou modelo de publicação em edição: o formulário abre já preenchido.
     let publicacaoEditando = $state<DetalhePublicacao | null>(null);
     // Fluxo de listas de presença: motivo e lista, no mesmo drawer. O tipo é um
-    // tipo de fluxo, escolhido no próprio formulário da lista.
+    // modelo de fluxo, escolhido no próprio formulário da lista.
     let listaPresencaAberta = $state(false);
     let etapaListaPresenca = $state<EntidadeListaPresenca>('motivo');
     // Fluxo do diário de instrução: os fatos observados e o diário montado.
@@ -213,7 +214,7 @@
         { valor: 'cadastrados', rotulo: 'Cadastrados' },
         { valor: 'upload', rotulo: 'Upload em massa' },
         // Seções da gestão curricular: o mapa (Design) e a importação do ODT da
-        // unidade curricular (Arquivo) existem só no fluxo de unidades.
+        // unidade didática (Arquivo) existem só no fluxo de unidades.
         { valor: 'design', rotulo: 'Design' },
         { valor: 'arquivo', rotulo: 'Arquivo' },
         // Seção exclusiva dos fluxos de enquete, informe, publicação, programação e lista
@@ -231,11 +232,10 @@
     const passosEstrutura: ItemPasso[] = [
         { valor: 'setor', rotulo: 'Setor' },
         { valor: 'ocupacao', rotulo: 'Ocupação' },
-        { valor: 'acao', rotulo: 'Ação' },
         { valor: 'perfil_ocupacional', rotulo: 'Perfil ocupacional' },
         { valor: 'contexto', rotulo: 'Contexto ocupacional' },
     ];
-    // A enquete não tem etapa de tipo: o modelo escolhe um tipo de fluxo, que
+    // A enquete não tem etapa de tipo: o modelo escolhe um modelo de fluxo, que
     // define a fila de tarefas.
     const passosEnquete: ItemPasso[] = [
         { valor: 'modelo', rotulo: 'Modelo de enquete' },
@@ -247,10 +247,10 @@
         { valor: 'informe', rotulo: 'Informe' },
     ];
     const passosInformeFluxo: ItemPasso[] = [
-        { valor: 'tipo', rotulo: 'Tipo de fluxo' },
+        { valor: 'tipo', rotulo: 'Modelo de fluxo' },
         { valor: 'modelo', rotulo: 'Modelo de check-list' },
-        { valor: 'legenda_tipo', rotulo: 'Tipo de legenda' },
         { valor: 'legenda', rotulo: 'Legenda' },
+        { valor: 'acao', rotulo: 'Ação' },
     ];
     const passosEspecialidade: ItemPasso[] = [
         { valor: 'quadro', rotulo: 'Quadro' },
@@ -258,43 +258,40 @@
         { valor: 'certificacao', rotulo: 'Certificações' },
     ];
     const passosCompetencia: ItemPasso[] = [
-        { valor: 'tipo', rotulo: 'Tipo de competência' },
         { valor: 'competencia', rotulo: 'Competência' },
         { valor: 'perfil', rotulo: 'Perfil' },
-        { valor: 'funcao_cognitiva_tipo', rotulo: 'Tipo de função' },
         { valor: 'funcao_cognitiva', rotulo: 'Função cognitiva' },
     ];
     const passosProgramacao: ItemPasso[] = [
-        { valor: 'tipo', rotulo: 'Tipo de agenda' },
         { valor: 'agenda', rotulo: 'Agenda' },
         { valor: 'modelo', rotulo: 'Modelo de horário' },
         { valor: 'programacao', rotulo: 'Edição de programação' },
     ];
-    // A publicação não tem etapa de tipo: o modelo escolhe um tipo de fluxo, que
+    // A publicação não tem etapa de tipo: o modelo escolhe um modelo de fluxo, que
     // define a fila de tarefas.
     const passosPublicacao: ItemPasso[] = [
-        { valor: 'modelo', rotulo: 'Modelo' },
+        { valor: 'modelo', rotulo: 'Modelo de publicação' },
         { valor: 'publicacao', rotulo: 'Publicação' },
     ];
-    // A lista de presença não tem etapa de tipo: o tipo de fluxo é escolhido no
+    // A lista de presença não tem etapa de tipo: o modelo de fluxo é escolhido no
     // próprio formulário, junto dos eventos e das presenças.
     const passosListaPresenca: ItemPasso[] = [
         { valor: 'motivo', rotulo: 'Motivo' },
         { valor: 'lista', rotulo: 'Lista de presença' },
     ];
     // O diário não tem etapa de motivo nem seleção de responsável: os fatos
-    // observados vêm do tipo de legenda escolhido no próprio formulário.
+    // observados são as legendas marcadas como fato observado.
     const passosDiario: ItemPasso[] = [
         { valor: 'fato', rotulo: 'Fato observado' },
         { valor: 'diario', rotulo: 'Diário de instrução' },
     ];
     // A metodologia didática tem um passo só: o cadastro inteiro.
     const passosMetodologia: ItemPasso[] = [
-        { valor: 'metodologia', rotulo: 'Nova metodologia didática' },
+        { valor: 'metodologia', rotulo: 'Metodologia didática' },
     ];
     const passosUnidades: ItemPasso[] = [
-        { valor: 'tipo_uc', rotulo: 'Tipo de unidade curricular' },
-        { valor: 'unidade', rotulo: 'Unidade curricular' },
+        { valor: 'tipo_uc', rotulo: 'Tipo de unidade didática' },
+        { valor: 'unidade', rotulo: 'Unidade didática' },
         { valor: 'ementa', rotulo: 'Ementa' },
         { valor: 'tipo_conteudo', rotulo: 'Tipo de conteúdo de aprendizagem' },
         { valor: 'elemento', rotulo: 'Conteúdo de aprendizagem' },
@@ -317,21 +314,21 @@
     // Rótulos do fluxo de unidades: mapas em vez de cadeia de ternários, como nos
     // demais fluxos. O título muda por etapa e por seção (Novo x Cadastrados).
     const CADASTRADOS_UNIDADES: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'Tipos de unidade curricular cadastrados',
-        unidade: 'Unidades curriculares cadastradas',
+        tipo_uc: 'Tipos de unidade didática cadastrados',
+        unidade: 'Unidades didáticas cadastradas',
         ementa: 'Ementas cadastradas',
         tipo_conteudo: 'Tipos de conteúdo de aprendizagem cadastrados',
         elemento: 'Conteúdos de aprendizagem cadastrados',
     };
     const NOVO_UNIDADES: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'Novo tipo de unidade curricular',
-        unidade: 'Nova unidade curricular',
+        tipo_uc: 'Novo tipo de unidade didática',
+        unidade: 'Nova unidade didática',
         ementa: 'Nova ementa',
         tipo_conteudo: 'Novo tipo de conteúdo de aprendizagem',
         elemento: 'Novo conteúdo de aprendizagem',
     };
     const NOMES_DESIGN: Record<FluxoCurricular, string> = {
-        unidades: 'unidade curricular',
+        unidades: 'unidade didática',
         curriculos: 'currículo',
         cursos: 'cursos e projetos pedagógicos',
         avaliacao: 'avaliação da aprendizagem',
@@ -347,7 +344,7 @@
         periodo: 'tipo de período',
         curriculo: 'currículo',
         vinculo: 'vínculos do currículo',
-        prerequisito: 'pré-requisitos da unidade curricular',
+        prerequisito: 'pré-requisitos da unidade didática',
         avaliacao_tipo: 'tipo de avaliação',
         avaliacao: 'avaliação',
     };
@@ -402,13 +399,13 @@
     let rotuloEtapas = $derived(
         fluxo === 'metodologia' ? 'Etapa da metodologia didática'
             : fluxo === 'diario' ? 'Etapas do diário de instrução'
-            : fluxoCurricular === 'unidades' ? 'Etapas da unidade curricular'
+            : fluxoCurricular === 'unidades' ? 'Etapas da unidade didática'
             : fluxoCurricular === 'curriculos' ? 'Etapas do currículo'
                 : fluxoCurricular === 'cursos' ? 'Etapas de cursos e projetos pedagógicos'
                     : fluxo === 'listapresenca' ? 'Etapas da lista de presença'
                         : fluxo === 'publicacao' ? 'Etapas da publicação'
                             : fluxo === 'programacao' ? 'Etapas da programação'
-                                : fluxo === 'informefluxo' ? 'Etapas do tipo de fluxo, check-list e legenda'
+                                : fluxo === 'informefluxo' ? 'Etapas do modelo de fluxo, check-list, legenda e ações'
                                     : fluxo === 'informe' ? 'Etapas do informe'
                                     : fluxo === 'enquete' ? 'Etapas da enquete'
                                         : fluxo === 'estrutura' ? 'Etapas da estrutura'
@@ -426,12 +423,14 @@
                 return 'Avaliação da aprendizagem';
             }
             if (secaoAtiva === 'upload') {
-                return 'Upload em massa: unidade curricular';
+                // O título segue o fluxo: o Upload em massa existe em unidades,
+                // currículo e cursos, e cada um tem a sua etapa de importação.
+                return `Upload em massa: ${NOMES_DESIGN[fluxoCurricular]}`;
             }
             // A seção Design tem etapas próprias: o título não pode seguir a etapa
             // do formulário, que fica escondida nesse modo.
             if (secaoAtiva === 'arquivo') {
-                return 'Arquivo: unidade curricular';
+                return 'Arquivo: unidade didática';
             }
             if (secaoAtiva === 'design') {
                 return `Design: ${NOMES_DESIGN[fluxoCurricular]}`;
@@ -456,11 +455,15 @@
         return metodologiaAberta ? 'Nova metodologia didática'
             : diarioAberto ? 'Novo diário de instrução'
             : listaPresencaAberta ? 'Nova lista de presença'
-            : publicacaoAberta ? 'Nova publicação'
+            : publicacaoAberta ? (etapaPublicacao === 'modelo'
+                // A primeira etapa cadastra o modelo, não a publicação: o título
+                // acompanha o formulário.
+                ? (publicacaoEditando ? 'Editar: Modelo de publicação' : 'Novo modelo de publicação')
+                : 'Nova publicação')
                 : programacaoAberta ? (secaoAtiva === 'acesso' ? 'Abrir programação'
                     : etapaProgramacao === 'programacao' ? 'Novo: Edição de programação' : 'Nova programação')
                     : informeFluxoAberto
-                        ? 'Novo tipo de fluxo, check-list e legenda'
+                        ? 'Novo modelo de fluxo, check-list, legenda e ações'
                     : informeAberto
                         // As duas etapas levam os cadastrados no fim do próprio
                         // formulário: o título é sempre o do Novo/Editar.
@@ -468,7 +471,7 @@
                             ? (informeModeloTextoEditando ? 'Editar: Modelo de informe' : 'Novo: Modelo de informe')
                             : (informeEditando ? 'Editar informe' : 'Novo informe'))
                         : enqueteAberta ? 'Nova enquete'
-                            : estruturaAberta ? 'Novos setores, ocupações, ações, perfil e contextos ocupacionais'
+                            : estruturaAberta ? 'Novos setores, ocupações, perfil e contextos ocupacionais'
                                 : especialidadeAberta ? 'Novos quadros, especialidades e certificações'
                                     : competenciaAberta ? 'Novas competências, perfis e funções cognitivas'
                                         : 'Novos grupos, turmas e subturmas';
@@ -485,20 +488,20 @@
             ? (etapaPublicacao === 'modelo' ? 'publicacao_modelo' : 'publicacao')
             : fluxo === 'informefluxo'
                 ? (etapaInformeFluxo === 'tipo' ? 'fluxo_tipo'
-                    : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modelo')
-            // Diário de instrução: a etapa Fato observado importa as legendas do tipo
-            // de legenda e a etapa Diário importa o registro entregue ao fluxo.
+                    : etapaInformeFluxo === 'acao' ? 'acao'
+                        : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modelo')
+            // Diário de instrução: a etapa Fato observado importa as legendas e a
+            // etapa Diário importa o registro entregue ao fluxo.
             : fluxo === 'diario'
                 ? (etapaDiario === 'fato' ? 'legenda' : 'diario')
             // O Novo informe tem as duas etapas em csv::ENTIDADES: o modelo (MINF) e
-            // o informe (IFME), cada uma com o seu arquivo.
+            // o informe (Informe_), cada uma com o seu arquivo.
             : fluxo === 'informe'
                 ? (etapaInforme === 'modelo' ? 'informe_modelo_texto' : 'informe')
                 : fluxo === 'competencia'
-                    ? (etapaCompetencia === 'tipo' ? 'competencia_tipo' : etapaCompetencia)
+                    ? etapaCompetencia
                     : fluxo === 'programacao'
-                        ? (etapaProgramacao === 'tipo' ? 'agenda_tipo'
-                            : etapaProgramacao === 'modelo' ? 'horario_modelo' : etapaProgramacao)
+                        ? (etapaProgramacao === 'modelo' ? 'horario_modelo' : etapaProgramacao)
                         : passoAtual as EntidadeCsv,
     );
 
@@ -513,11 +516,15 @@
         itensAberto = modo === 'itens';
         itensSecao = 'classificador';
         estruturaAberta = modo === 'estrutura';
+        // A etapa Ação mora no atalho de modelo de fluxo; a estrutura abre em Setor.
+        if (passoEstrutura === 'acao') {
+            passoEstrutura = 'setor';
+        }
         enqueteAberta = modo === 'enquete';
         informeAberto = modo === 'informe';
         informeFluxoAberto = modo === 'informefluxo';
         // Cada atalho abre o seu fluxo na primeira etapa: o Novo informe direto no
-        // informe, o tipo de fluxo, check-list e legenda no tipo de fluxo.
+        // informe, o modelo de fluxo, check-list e legenda na etapa do modelo de fluxo.
         etapaInforme = 'informe';
         etapaInformeFluxo = 'tipo';
         especialidadeAberta = modo === 'especialidade';
@@ -755,6 +762,13 @@
         estruturaEditando = null;
     }
 
+    /** Abre a ação na última etapa do atalho de modelo de fluxo, check-list, legenda e ações. */
+    function editarAcao(item: ItemEstrutura): void {
+        etapaInformeFluxo = 'acao';
+        estruturaEditando = { entidade: 'acao', item };
+        secaoAtiva = 'novo';
+    }
+
     /** Abre o perfil ocupacional ou o contexto ocupacional na etapa dele. */
     function editarPerfilOcupacional(registro: RegistroPerfilOcupacional): void {
         passoEstrutura = 'perfil_ocupacional';
@@ -794,7 +808,7 @@
         enqueteEditando = null;
     }
 
-    /** Abre o tipo de fluxo na etapa Tipo, com a fila completa vinda do backend. */
+    /** Abre o modelo de fluxo na etapa Tipo, com a fila completa vinda do backend. */
     async function editarTipoInforme(id: number): Promise<void> {
         const r = await operationApi<{ registro: TipoFluxo }>(
             config.apiUrl, config.sesskey, 'enquete_detalhar', { entidade: 'tipo', id },
@@ -815,9 +829,9 @@
         secaoAtiva = 'novo';
     }
 
-    /** Abre o tipo de legenda ou a legenda na etapa dele, com os campos da lista. */
+    /** Abre a legenda na etapa dela, com os campos da lista. */
     function editarLegenda(registro: RegistroLegenda): void {
-        etapaInformeFluxo = registro.entidade === 'legenda' ? 'legenda' : 'legenda_tipo';
+        etapaInformeFluxo = 'legenda';
         legendaEditando = registro;
         secaoAtiva = 'novo';
     }
@@ -959,7 +973,7 @@
 
     /** Salvar limpa a edição das etapas de cadastro e recarrega as listas. */
     function salvoProgramacao(mensagem: string): void {
-        // A 4.ª etapa é a edição da programação da agenda: manter a agenda
+        // A 3.ª etapa é a edição da programação da agenda: manter a agenda
         // selecionada evita remontar o calendário logo depois de salvar.
         if (etapaProgramacao !== 'programacao') {
             programacaoEditando = null;
@@ -1093,13 +1107,9 @@
                 informeTipoEditando = null;
                 informeModeloEditando = null;
                 legendaEditando = null;
-                // As duas etapas de legenda não têm entidade de CSV: o Upload em massa
-                // não pode continuar ativo ao entrar nelas.
-                if (secaoAtiva === 'upload' && (valor === 'legenda_tipo' || valor === 'legenda')) {
-                    secaoAtiva = 'novo';
-                }
+                estruturaEditando = null;
             }
-            etapaInformeFluxo = valor as 'tipo' | 'modelo' | 'legenda_tipo' | 'legenda';
+            etapaInformeFluxo = valor as 'tipo' | 'modelo' | 'legenda' | 'acao';
         } else if (fluxo === 'informe') {
             if (valor !== etapaInforme) {
                 informeEditando = null;
@@ -1171,7 +1181,12 @@
             return valor === 'acesso';
         }
         if (fluxoCurricular !== null) {
-            if (valor === 'novo' || valor === 'cadastrados' || valor === 'design') {
+            // Design existe em unidades e currículo: as telas de cursos e de
+            // avaliação da aprendizagem ainda não têm mapa.
+            if (valor === 'design') {
+                return fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos';
+            }
+            if (valor === 'novo' || valor === 'cadastrados') {
                 return true;
             }
             // Upload em massa acompanha as etapas com entidade de CSV (unidades,
@@ -1188,11 +1203,9 @@
         if (valor === 'upload') {
             // Todas as etapas dos serviços estão em csv::ENTIDADES — inclusive a lista
             // de presença, o modelo de informe (MINF), o diário de instrução (as
-            // legendas do Fato observado e o próprio diário), a legenda do tipo de
-            // fluxo e a metodologia didática. A única exceção é a etapa **Tipo de
-            // legenda**, que não tem entidade: o tipo é cadastrado no formulário, não
-            // no arquivo.
-            return !(fluxo === 'informefluxo' && etapaInformeFluxo === 'legenda_tipo');
+            // legendas do Fato observado e o próprio diário), a legenda do modelo de
+            // fluxo e a metodologia didática.
+            return true;
         }
         if (valor === 'acesso') {
             return listaPresencaAberta || informeAberto || enqueteAberta || publicacaoAberta
@@ -1285,7 +1298,7 @@
                 <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
                 <path d="M12 12V8" />
             </svg>
-            <span>Novos setores, ocupações, ações, perfil e contextos ocupacionais</span>
+            <span>Novos setores, ocupações, perfil e contextos ocupacionais</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'especialidade')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1302,7 +1315,7 @@
             </svg>
             <span>Novas competências, perfis e funções cognitivas</span>
         </button>
-        <!-- Tipo de fluxo, modelo de check-list, tipo de legenda e legenda são a
+        <!-- Modelo de fluxo, modelo de check-list e legenda são a
              configuração do fluxo: cadastro, não serviço de envio. Ícone Lucide
              `workflow`. -->
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informefluxo')}>
@@ -1311,7 +1324,7 @@
                 <path d="M7 11v4a2 2 0 0 0 2 2h4" />
                 <rect width="8" height="8" x="13" y="13" rx="2" />
             </svg>
-            <span>Novo tipo de fluxo, check-list e legenda</span>
+            <span>Novo modelo de fluxo, check-list, legenda e ações</span>
         </button>
         <!-- Metodologia didática: cadastro de apoio ao planejamento. Ícone Lucide
              `lightbulb`. -->
@@ -1335,7 +1348,7 @@
                 <path d="M12 7v14" />
                 <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
             </svg>
-            <span>Nova unidade curricular</span>
+            <span>Nova unidade didática</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curriculos')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1458,7 +1471,7 @@
                                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                                 </svg>
                             {:else if item.valor === 'design'}
-                                <!-- Lucide `pen-tool`: mapa da unidade curricular e do currículo. -->
+                                <!-- Lucide `pen-tool`: mapa da unidade didática e do currículo. -->
                                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                                     <path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z" />
                                     <path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18" />
@@ -1466,7 +1479,7 @@
                                     <circle cx="11" cy="11" r="2" />
                                 </svg>
                             {:else if item.valor === 'arquivo'}
-                                <!-- Lucide `archive`: importação do documento da unidade curricular. -->
+                                <!-- Lucide `archive`: importação do documento da unidade didática. -->
                                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                                     <rect width="20" height="5" x="2" y="3" rx="1" />
                                     <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
@@ -1533,28 +1546,22 @@
                     {:else if secaoAtiva === 'design'}
                         {#if fluxoCurricular === 'unidades'}
                             <DesignUnidades {config} aoSalvo={salvoCurricular} />
-                        {:else if fluxoCurricular === 'curriculos'}
-                            <DesignCurriculo {config} aoSalvo={salvoCurricular} />
                         {:else}
-                            <p class="sys-vazio">Em construção</p>
+                            <DesignCurriculo {config} aoSalvo={salvoCurricular} />
                         {/if}
                     {:else if secaoAtiva === 'arquivo'}
-                        {#if fluxoCurricular === 'unidades'}
-                            <ArquivoUnidades {config} aoSalvo={salvoCurricular} />
-                        {:else}
-                            <p class="sys-vazio">Em construção</p>
-                        {/if}
+                        <ArquivoUnidades {config} aoSalvo={salvoCurricular} />
                     {:else if secaoAtiva === 'upload'}
                         {#if fluxoCurricular === 'unidades'}
                             <p class="sys-muted">
-                                Envie um arquivo CSV com as linhas da etapa escolhida. O código das cinco
+                                Envie um arquivo CSV com as linhas da etapa escolhida. O título das cinco
                                 etapas é gerado pelo sistema: a coluna <code>codigo</code> é só referência.
                                 Importe na ordem do currículo — tipo, unidade, ementa, tipo de conteúdo e elemento.
                             </p>
                             <UploadMassa {config} entidade={etapaCurricular as EntidadeUnidade} aoImportado={salvoCurricular} />
                         {:else if fluxoCurricular === 'curriculos'}
                             <p class="sys-muted">
-                                Envie um arquivo CSV com as linhas da etapa escolhida. O código das etapas é
+                                Envie um arquivo CSV com as linhas da etapa escolhida. O título das etapas é
                                 gerado pelo sistema: a coluna <code>codigo</code> é só referência. Importe na
                                 ordem do fluxo — tipo de módulo, tipo de período, currículo, vínculo,
                                 pré-requisitos, tipo de avaliação e avaliação.
@@ -1562,14 +1569,12 @@
                             <UploadMassa {config} entidade={passoUpload} aoImportado={salvoCurricular} />
                         {:else if fluxoCurricular === 'cursos'}
                             <p class="sys-muted">
-                                Envie um arquivo CSV com as linhas da etapa escolhida. O código do tipo e do
+                                Envie um arquivo CSV com as linhas da etapa escolhida. O título do tipo e do
                                 curso acadêmico é gerado pelo sistema: a coluna <code>codigo</code> é só
                                 referência. Importe na ordem do fluxo — tipo de curso, curso, projeto
                                 pedagógico e vínculo do curso.
                             </p>
                             <UploadMassa {config} entidade={passoUpload} aoImportado={salvoCurricular} />
-                        {:else}
-                            <p class="sys-vazio">Em construção</p>
                         {/if}
                     {:else if secaoAtiva === 'novo'}
                         {#key `${fluxoCurricular}-${etapaCurricular}-${curricularEditando?.id ?? 0}`}
@@ -1657,10 +1662,13 @@
                             registro={informeModeloEditando} aoCancelar={cancelarEdicaoModeloInforme}
                             aoErro={erro} aoEditar={editarModeloInforme} />
                     {/key}
-                {:else if informeFluxoAberto && secaoAtiva === 'novo'}
+                {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'acao'}
+                    <EstruturaForm {config} aoSalvo={salvoEstrutura} bind:passo={passoAcao}
+                        registro={estruturaEditando} aoCancelar={cancelarEdicaoEstrutura}
+                        aoErro={erro} aoEditar={editarAcao} {aoDetalhar} />
+                {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'legenda'}
                     {#key `${etapaInformeFluxo}-${legendaEditando?.id ?? 0}`}
-                        <LegendaForm {config} entidade={etapaInformeFluxo === 'legenda' ? 'legenda' : 'tipo'}
-                            registro={legendaEditando} aoSalvo={salvoInforme}
+                        <LegendaForm {config} registro={legendaEditando} aoSalvo={salvoInforme}
                             aoCancelar={cancelarEdicaoLegenda} aoErro={erro}
                             aoEditar={editarLegenda} />
                     {/key}

@@ -78,7 +78,8 @@
             <table class="sys-table" aria-label="Atividades de neuroaprendizagem cadastradas">
                 <thead>
                     <tr>
-                        <th scope="col">Unidade curricular</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Unidade didática</th>
                         <th scope="col">Curso do Moodle</th>
                         <th scope="col">Quizzes</th>
                         <th scope="col">Lessons</th>
@@ -88,6 +89,7 @@
                 <tbody>
                     {#each atividades as atividade (atividade.id)}
                         <tr>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{atividade.id}</code></td>
                             <td>{atividade.unidadenome || SEM_DATA}</td>
                             <td>{atividade.cursonome || SEM_DATA}</td>
                             <td>{nomes(atividade.quizzes)}</td>

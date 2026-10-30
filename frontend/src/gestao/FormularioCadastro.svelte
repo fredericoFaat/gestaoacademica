@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import MultiSelect from './MultiSelect.svelte';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaCadastrados from './ListaCadastrados.svelte';
     import type {
@@ -62,7 +63,6 @@
         // O código do registro em edição não pode ser trocado pelo próximo da etapa.
         geracaoCodigo++;
         codigo = d.code;
-        sigla = d.sigla ?? '';
         descricao = d.description;
         userids = d.userids ?? [];
         cohortids = d.cohortids ?? [];
@@ -85,9 +85,9 @@
         subturma: 'Subturma',
     };
     const prefixoCodigo: Record<TipoCadastro, string> = {
-        grupo: 'GRPO',
-        turma: 'TRMA',
-        subturma: 'STMA',
+        grupo: 'Grupo',
+        turma: 'Turma',
+        subturma: 'Subturma',
     };
     // Título da lista embutida de cada tipo.
     const LISTA: Record<TipoCadastro, string> = {
@@ -98,8 +98,7 @@
 
     let nome = $state('');
     let codigo = $state('');
-    // Sigla opcional do cadastro, com até 8 caracteres.
-    let sigla = $state('');
+    // Grupo, turma e subturma não têm mais o campo Sigla (§16).
     let descricao = $state('');
 
     let usuarios = $state<Usuario[]>([]);
@@ -226,7 +225,7 @@
         erro = '';
         salvando = true;
 
-        const base = { name: nome, code: codigo, sigla, description: descricao, tipo: tipoAtivo, id: idEditando };
+        const base = { name: nome, code: codigo, description: descricao, tipo: tipoAtivo, id: idEditando };
         let payload: Record<string, unknown>;
         if (tipoAtivo === 'grupo') {
             payload = { ...base, userids, cohortids };
@@ -258,7 +257,6 @@
     function limpar(): void {
         idEditando = 0;
         nome = '';
-        sigla = '';
         descricao = '';
         userids = [];
         cohortids = [];
@@ -271,7 +269,7 @@
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
         {#if registro}
-            Editando: {registro.name}
+            Editando: {registro.name || registro.code}
         {:else}
             Novo: {rotulosTipo[tipoAtivo]}
         {/if}
@@ -282,20 +280,6 @@
     {/if}
 
     <form class="gs-campos" onsubmit={pedirConfirmacao}>
-        <label class="sys-label" for="gs-nome">Nome</label>
-        <input id="gs-nome" class="sys-input" type="text" required bind:value={nome} />
-
-        <label class="sys-label" for="gs-codigo">Código</label>
-        <input id="gs-codigo" class="sys-input" type="text" required readonly bind:value={codigo}
-            placeholder={prefixoCodigo[tipoAtivo] + '0001'} />
-
-        <label class="sys-label" for="gs-sigla">Sigla</label>
-        <input id="gs-sigla" class="sys-input" type="text" maxlength="8"
-            bind:value={sigla} placeholder="Até 8 caracteres" />
-
-        <label class="sys-label" for="gs-descricao">Descrição</label>
-        <textarea id="gs-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
-
         {#if tipoAtivo === 'grupo'}
             <MultiSelect rotulo="Usuários" opcoes={usuarios.map((u) => ({ id: u.id, nome: u.nome }))}
                 bind:selecionados={userids} />
@@ -341,15 +325,20 @@
     aberto={confirmacaoAberta}
     titulo={registro ? 'Salvar alterações' : 'Salvar cadastro'}
     mensagem={registro
-        ? `Confirmar as alterações em "${registro.name}"? A gravação será registrada no histórico de auditoria.`
-        : `Confirmar o cadastro de ${rotulosTipo[tipoAtivo].toLowerCase()} "${nome}"? A gravação será registrada no histórico de auditoria.`}
+        ? `Confirmar as alterações em "${registro.name || registro.code}"? A gravação será registrada no histórico de auditoria.`
+        : `Confirmar o cadastro de ${rotulosTipo[tipoAtivo].toLowerCase()} "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => {
         confirmacaoAberta = false;
         void salvar();
     }}
     aoCancelar={() => (confirmacaoAberta = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-codigo-confirmacao" bind:valor={codigo}
+            ajuda={`Gerado automaticamente como ${prefixoCodigo[tipoAtivo]} + 4 números.`} />
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     .gs-form {

@@ -30,7 +30,7 @@
         <dl>
             <dt>Nome</dt>
             <dd>{registro.name}</dd>
-            <dt>Código</dt>
+            <dt>Título</dt>
             <dd>{registro.code}</dd>
             <dt>Descrição</dt>
             <dd>{registro.description || SEM_DATA}</dd>

@@ -53,7 +53,7 @@
 
 <div class="gs-paleta">
     <h3 class="gs-paleta-titulo">Paleta</h3>
-    <input type="search" class="sys-input" placeholder="Buscar nome ou código…"
+    <input type="search" class="sys-input" placeholder="Buscar nome ou título…"
         aria-label="Buscar no mapa" bind:value={filtro} />
 
     {#each grupos as grupo (grupo.entidade)}

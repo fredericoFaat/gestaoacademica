@@ -70,9 +70,9 @@
             <table class="sys-table" aria-label="Cadastrados: Modelo de enquete">
                 <thead>
                     <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Código</th>
-                        <th scope="col">Tipo de fluxo</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
+                        <th scope="col">Modelo de fluxo</th>
                         <th scope="col">Perguntas</th>
                         <th scope="col">Ações</th>
                     </tr>
@@ -80,7 +80,7 @@
                 <tbody>
                     {#each modelos as m (m.id)}
                         <tr>
-                            <td>{m.name}</td>
+                            <td>{m.id}</td>
                             <td>{m.code}</td>
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td>{(m.perguntas ?? []).length}</td>

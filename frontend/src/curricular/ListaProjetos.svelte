@@ -76,8 +76,9 @@
             <table class="sys-table" aria-label="Cadastrados: Projeto pedagógico de curso">
                 <thead>
                     <tr>
+                        <th scope="col">ID</th>
                         <th scope="col">Nome</th>
-                        <th scope="col">Código</th>
+                        <th scope="col">Título</th>
                         <th scope="col">Descrição</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
@@ -85,6 +86,7 @@
                 <tbody>
                     {#each projetos as projeto (projeto.id)}
                         <tr>
+                            <td>{projeto.id}</td>
                             <td>{projeto.name}</td>
                             <td>{projeto.code}</td>
                             <td>{projeto.description || SEM_DATA}</td>

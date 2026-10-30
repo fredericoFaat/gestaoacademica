@@ -74,7 +74,7 @@
             <p class="sys-muted" role="status">Carregando…</p>
         {:else if detalhe}
             <dl>
-                <dt>Código</dt>
+                <dt>Título</dt>
                 <dd>{detalhe.code || SEM_DATA}</dd>
                 <dt>Sigla</dt>
                 <dd>{detalhe.sigla || SEM_DATA}</dd>

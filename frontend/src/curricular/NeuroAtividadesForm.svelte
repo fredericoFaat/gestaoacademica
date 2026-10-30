@@ -1,6 +1,6 @@
 <script lang="ts">
     // Atividades para a neuroaprendizagem (seção de neuroaprendizagem do fluxo
-    // "Itens avaliativos e neuroaprendizagem"): unidade curricular → curso do
+    // "Itens avaliativos e neuroaprendizagem"): unidade didática → curso do
     // Moodle vinculado → quizzes e lessons do curso, em multiseleção. A gravação
     // é uma linha por par unidade + curso (AGENTS.md §6, §9 e §14).
     import { onMount } from 'svelte';
@@ -166,18 +166,18 @@
         {registro ? 'Editar: atividades para neuroaprendizagem' : 'Nova: atividades para neuroaprendizagem'}
     </h3>
     <p class="sys-muted">
-        Escolha a unidade curricular e o curso do Moodle vinculado a ela; depois marque os
+        Escolha a unidade didática e o curso do Moodle vinculado a ela; depois marque os
         quizzes e as lessons do curso que alimentam o relatório de neuroaprendizagem.
     </p>
 
     <form class="gs-campos na-campos" onsubmit={(evento) => { evento.preventDefault(); confirmar = true; }}>
-        <SeletorUnico rotulo="Unidade curricular" opcoes={unidades} bind:selecionado={unidadeId}
-            placeholder="Selecione a unidade curricular"
-            textoVazio="Nenhuma unidade curricular cadastrada." />
+        <SeletorUnico rotulo="Unidade didática" opcoes={unidades} bind:selecionado={unidadeId}
+            placeholder="Selecione a unidade didática"
+            textoVazio="Nenhuma unidade didática cadastrada." />
 
         <SeletorUnico rotulo="Curso do Moodle vinculado" opcoes={opcoesCursos} bind:selecionado={courseId}
             placeholder="Selecione o curso do Moodle"
-            textoVazio="Nenhum curso do Moodle vinculado à unidade curricular." />
+            textoVazio="Nenhum curso do Moodle vinculado à unidade didática." />
 
         <MultiSelect rotulo="Quizzes do curso" opcoes={quizzes} bind:selecionados={quizids}
             textoVazio="Nenhum quiz neste curso do Moodle." />

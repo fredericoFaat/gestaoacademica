@@ -2,6 +2,7 @@
     import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import MultiSelect from '../gestao/MultiSelect.svelte';
     import type { Opcao } from '../gestao/types';
@@ -105,7 +106,9 @@
     let ehVinculo = $derived(entidade === 'vinculo');
     let ehPrerequisito = $derived(entidade === 'prerequisito');
     let ehAvaliacao = $derived(entidade === 'avaliacao');
-    // O pré-requisito é da unidade curricular vinculada: o registro chega como vínculo.
+    // Tipo de módulo, de período e de avaliação não têm campo Nome: o código é o rótulo.
+    let semNome = $derived(entidade === 'modulo' || entidade === 'periodo' || entidade === 'avaliacao_tipo');
+    // O pré-requisito é da unidade didática vinculada: o registro chega como vínculo.
     let editando = $derived(
         registro !== null && (registro.entidade === entidade || (ehPrerequisito && registro.entidade === 'vinculo')),
     );
@@ -117,7 +120,7 @@
         cursos.map((curso) => ({ id: curso.id, nome: `${curso.name} · ${curso.code}` })),
     );
     let opcoesAvaliacaoTipos = $derived<Opcao[]>(
-        avaliacaotipos.map((tipo) => ({ id: tipo.id, nome: `${tipo.name} · ${tipo.code}` })),
+        avaliacaotipos.map((tipo) => ({ id: tipo.id, nome: tipo.code || tipo.name })),
     );
     let opcoesQuizzes = $derived<Opcao[]>(
         quizzes.map((quiz) => ({ id: quiz.id, nome: `${quiz.cursonome} · ${quiz.name}` })),
@@ -289,7 +292,7 @@
         }
     }
 
-    /** Trocar a unidade curricular carrega os pré-requisitos já gravados nela. */
+    /** Trocar a unidade didática carrega os pré-requisitos já gravados nela. */
     function trocarVinculo(): void {
         erro = '';
         const vinculo = vinculosDoCurriculo.find((item) => item.id === vinculoid);
@@ -317,12 +320,12 @@
         if (salvando) return;
         erro = '';
         if (ehSimples || ehAvaliacao) {
-            if (!nome.trim()) {
+            if (!semNome && !nome.trim()) {
                 erro = 'Preencha o nome.';
                 return;
             }
             if (!codigo.trim()) {
-                erro = 'Preencha o código.';
+                erro = 'Preencha o título.';
                 return;
             }
         }
@@ -337,22 +340,22 @@
             }
         }
         if (ehPrerequisito && !vinculoid) {
-            erro = 'Selecione a unidade curricular que vai receber os pré-requisitos.';
+            erro = 'Selecione a unidade didática que vai receber os pré-requisitos.';
             return;
         }
         if (ehVinculo) {
             if (linhas.length === 0) {
-                erro = 'Adicione ao menos uma unidade curricular ao currículo.';
+                erro = 'Adicione ao menos uma unidade didática ao currículo.';
                 return;
             }
             const vistas = new Set<number>();
             for (const linha of linhas) {
                 if (!linha.unidadecurricularid) {
-                    erro = 'Selecione a unidade curricular de cada vínculo.';
+                    erro = 'Selecione a unidade didática de cada vínculo.';
                     return;
                 }
                 if (vistas.has(linha.unidadecurricularid)) {
-                    erro = 'A mesma unidade curricular não pode ser vinculada duas vezes.';
+                    erro = 'A mesma unidade didática não pode ser vinculada duas vezes.';
                     return;
                 }
                 vistas.add(linha.unidadecurricularid);
@@ -372,7 +375,7 @@
         }
         if (ehAvaliacao) {
             if (unidadecurricularids.length === 0) {
-                erro = 'Selecione ao menos uma unidade curricular.';
+                erro = 'Selecione ao menos uma unidade didática.';
                 return;
             }
             if (avaliacaotipoids.length === 0) {
@@ -426,12 +429,13 @@
             await recarregar();
             // Mantém a unidade escolhida com o que ficou gravado.
             trocarVinculo();
-            aoSalvo('Pré-requisitos da unidade curricular salvos.');
+            aoSalvo('Pré-requisitos da unidade didática salvos.');
             return;
         }
 
         const dados: Record<string, unknown> = {
-            name: nome.trim(),
+            // Nos tipos sem Nome o servidor grava o código como rótulo.
+            name: semNome ? '' : nome.trim(),
             code: codigo.trim(),
             description: descricao,
             entidade,
@@ -498,12 +502,12 @@
     {:else if semBase}
         <p class="sys-vazio">
             {#if ehVinculo}
-                Cadastre um tipo de módulo, um tipo de período, um currículo e uma unidade curricular
+                Cadastre um tipo de módulo, um tipo de período, um currículo e uma unidade didática
                 para poder criar vínculos.
             {:else if ehPrerequisito}
-                Cadastre um currículo com unidades curriculares vinculadas para poder escolher os pré-requisitos.
+                Cadastre um currículo com unidades didáticas vinculadas para poder escolher os pré-requisitos.
             {:else}
-                Cadastre uma unidade curricular e um tipo de avaliação para poder criar uma avaliação.
+                Cadastre uma unidade didática e um tipo de avaliação para poder criar uma avaliação.
             {/if}
         </p>
     {:else}
@@ -520,13 +524,10 @@
             {/if}
 
             {#if ehSimples || ehAvaliacao}
-                <label class="sys-label" for="ccr-nome">Nome</label>
-                <input id="ccr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-
-                <label class="sys-label" for="ccr-codigo">Código</label>
-                <input id="ccr-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                    bind:value={codigo} placeholder={`${PREFIXO[entidade]}0001`} />
-                <p class="sys-muted">Gerado automaticamente como {PREFIXO[entidade]} + 4 números.</p>
+                {#if !semNome}
+                    <label class="sys-label" for="ccr-nome">Nome</label>
+                    <input id="ccr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
+                {/if}
 
                 <label class="sys-label" for="ccr-descricao">Descrição</label>
                 <textarea id="ccr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
@@ -538,8 +539,8 @@
             {/if}
 
             {#if ehAvaliacao}
-                <MultiSelect rotulo="Unidades curriculares" opcoes={opcoesUnidades}
-                    bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade curricular cadastrada." />
+                <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
+                    bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
                 <MultiSelect rotulo="Tipos de avaliação" opcoes={opcoesAvaliacaoTipos}
                     bind:selecionados={avaliacaotipoids} textoVazio="Nenhum tipo de avaliação cadastrado." />
                 <MultiSelect rotulo="Quizzes dos cursos vinculados (opcional)" opcoes={opcoesQuizzes}
@@ -548,46 +549,46 @@
             {/if}
 
             {#if ehPrerequisito}
-                <label class="sys-label" for="ccr-prerequisito-unidade">Unidade curricular</label>
+                <label class="sys-label" for="ccr-prerequisito-unidade">Unidade didática</label>
                 <select id="ccr-prerequisito-unidade" class="sys-select" required
                     bind:value={vinculoid} onchange={trocarVinculo}>
-                    <option value={0}>Selecione a unidade curricular…</option>
+                    <option value={0}>Selecione a unidade didática…</option>
                     {#each vinculosDoCurriculo as vinculo (vinculo.id)}
                         <option value={vinculo.id}>{vinculo.unidadecurricularnome}</option>
                     {/each}
                 </select>
 
                 {#if curriculoid && vinculosDoCurriculo.length === 0}
-                    <p class="sys-vazio">Este currículo ainda não tem unidades curriculares vinculadas.</p>
+                    <p class="sys-vazio">Este currículo ainda não tem unidades didáticas vinculadas.</p>
                 {:else if vinculoid}
                     <MultiSelect rotulo="Pré-requisitos (opcional)" opcoes={opcoesPrerequisitos}
                         bind:selecionados={prerequisitoids}
-                        textoVazio="Nenhuma outra unidade curricular vinculada a este currículo." />
+                        textoVazio="Nenhuma outra unidade didática vinculada a este currículo." />
                 {:else}
-                    <p class="sys-muted">Selecione a unidade curricular que vai receber os pré-requisitos.</p>
+                    <p class="sys-muted">Selecione a unidade didática que vai receber os pré-requisitos.</p>
                 {/if}
             {/if}
 
             {#if ehVinculo}
                 <div class="gs-vinculos-cabecalho">
-                    <span class="sys-label">Unidades curriculares vinculadas</span>
+                    <span class="sys-label">Unidades didáticas vinculadas</span>
                     <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionarLinha}>
-                        Adicionar unidade curricular
+                        Adicionar unidade didática
                     </button>
                 </div>
 
                 {#if linhas.length === 0}
-                    <p class="sys-vazio">Nenhuma unidade curricular vinculada. Use o botão acima para adicionar.</p>
+                    <p class="sys-vazio">Nenhuma unidade didática vinculada. Use o botão acima para adicionar.</p>
                 {/if}
 
                 {#each linhas as linha (linha.chave)}
                     <fieldset class="gs-vinculo">
                         <legend class="sys-muted">Vínculo {linhas.indexOf(linha) + 1}</legend>
 
-                        <label class="sys-label" for={`ccr-vinculo-unidade-${linha.chave}`}>Unidade curricular</label>
+                        <label class="sys-label" for={`ccr-vinculo-unidade-${linha.chave}`}>Unidade didática</label>
                         <select id={`ccr-vinculo-unidade-${linha.chave}`} class="sys-select" required
                             bind:value={linha.unidadecurricularid}>
-                            <option value={0}>Selecione a unidade curricular…</option>
+                            <option value={0}>Selecione a unidade didática…</option>
                             {#each unidades as unidade (unidade.id)}
                                 <option value={unidade.id}>{unidade.name} · {unidade.code}</option>
                             {/each}
@@ -603,7 +604,7 @@
                             bind:value={linha.modulotipoid}>
                             <option value={0}>Selecione o módulo…</option>
                             {#each modulos as modulo (modulo.id)}
-                                <option value={modulo.id}>{modulo.name} · {modulo.code}</option>
+                                <option value={modulo.id}>{modulo.code || modulo.name}</option>
                             {/each}
                         </select>
 
@@ -612,7 +613,7 @@
                             bind:value={linha.periodotipoid}>
                             <option value={0}>Selecione o período…</option>
                             {#each periodos as periodo (periodo.id)}
-                                <option value={periodo.id}>{periodo.name} · {periodo.code}</option>
+                                <option value={periodo.id}>{periodo.code || periodo.name}</option>
                             {/each}
                         </select>
 
@@ -650,7 +651,14 @@
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        {#if PREFIXO[entidade]}
+            <CodigoConfirmacao id="ccr-codigo-confirmacao" bind:valor={codigo}
+                ajuda={`Gerado automaticamente como ${PREFIXO[entidade]} + 4 números.`} />
+        {/if}
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     .gs-vinculos-cabecalho {

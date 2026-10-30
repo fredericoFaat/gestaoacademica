@@ -2,7 +2,8 @@
     /**
      * Cadastrados da etapa **Motivo de ausência** da lista de presença.
      *
-     * O motivo nasce das legendas de um tipo de legenda, então não há Editar:
+     * O motivo nasce das legendas marcadas como motivo de ausência, então não há
+     * Editar:
      * nome, sigla e código são os da legenda. Excluir continua na lista e é
      * recusado quando o motivo já foi usado por uma presença.
      */
@@ -77,16 +78,16 @@
             <table class="sys-table" aria-label="Cadastrados: Motivo de ausência">
                 <thead>
                     <tr>
-                        <th scope="col">Nome</th>
+                        <th scope="col">ID</th>
                         <th scope="col">Sigla</th>
-                        <th scope="col">Código</th>
+                        <th scope="col">Título</th>
                         <th scope="col">Ações</th>
                     </tr>
                 </thead>
                 <tbody>
                     {#each motivos as motivo (motivo.id)}
                         <tr>
-                            <td>{motivo.name}</td>
+                            <td>{motivo.id}</td>
                             <td>{motivo.sigla}</td>
                             <td>{motivo.code}</td>
                             <td class="gs-acoes">

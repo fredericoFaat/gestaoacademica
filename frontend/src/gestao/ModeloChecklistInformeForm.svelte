@@ -9,6 +9,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { ModeloChecklistInforme } from './types';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaModelosChecklistInforme from './ListaModelosChecklistInforme.svelte';
 
@@ -33,9 +34,7 @@
     // Recarrega a lista embutida depois de salvar ou excluir um modelo.
     let versaoListas = $state(0);
 
-    let nome = $state('');
     let codigo = $state('');
-    let descricao = $state('');
     // Uma linha por item; a ordem da lista é a ordem da check-list.
     let itens = $state<string[]>(['']);
     let carregando = $state(true);
@@ -43,12 +42,10 @@
     let erro = $state('');
     let confirmar = $state(false);
 
-    /** Carrega o próximo código MCLS na criação; na edição o código vem do registro. */
+    /** Carrega o próximo código Modelo_de_check-list_ na criação; na edição o código vem do registro. */
     onMount(async () => {
         if (registro) {
-            nome = registro.name;
             codigo = registro.code;
-            descricao = registro.description ?? '';
             itens = registro.itens.length ? registro.itens.map((item) => item.texto) : [''];
             carregando = false;
             return;
@@ -73,12 +70,12 @@
         itens = itens.filter((_, atual) => atual !== indice);
     }
 
-    /** Valida nome, código e itens antes de abrir a confirmação de gravação. */
+    /** Valida código e itens antes de abrir a confirmação de gravação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (!nome.trim() || !codigo.trim()) {
-            erro = 'Preencha o nome e o código do modelo de check-list.';
+        if (!codigo.trim()) {
+            erro = 'O título do modelo de check-list ainda não foi gerado. Atualize a página e tente de novo.';
             return;
         }
         if (!itens.some((texto) => texto.trim() !== '')) {
@@ -100,9 +97,9 @@
         const lista = itens.map((texto) => texto.trim()).filter((texto) => texto !== '');
         const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modelo_salvar', {
             id: registro?.id ?? 0,
-            name: nome.trim(),
             code: codigo.trim(),
-            description: descricao,
+            // O formulário não pede descrição: ao editar, a já gravada é mantida.
+            description: registro?.description ?? '',
             itens: lista.map((texto) => ({ texto })),
         });
         salvando = false;
@@ -116,9 +113,7 @@
             return;
         }
         // Na criação o componente continua montado: limpa os campos e busca o
-        // próximo MCLS para não tentar gravar o mesmo código de novo.
-        nome = '';
-        descricao = '';
+        // próximo Modelo_de_check-list_ para não tentar gravar o mesmo código de novo.
         itens = [''];
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'informe_proximo_codigo', { campo: 'modelo' });
@@ -143,18 +138,6 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-mc-nome">Nome</label>
-            <input id="gs-mc-nome" class="sys-input" type="text" required maxlength="255"
-                bind:value={nome} />
-
-            <label class="sys-label" for="gs-mc-codigo">Código</label>
-            <input id="gs-mc-codigo" class="sys-input" type="text" required maxlength="32" readonly
-                bind:value={codigo} />
-            <p class="sys-muted">Gerado automaticamente como MCLS + 4 números.</p>
-
-            <label class="sys-label" for="gs-mc-descricao">Descrição</label>
-            <textarea id="gs-mc-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
-
             <fieldset class="gs-itens">
                 <legend>Itens da check-list</legend>
                 {#each itens as texto, indice (indice)}
@@ -200,11 +183,16 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Salvar modelo de check-list"
-    mensagem={`Salvar o modelo "${nome.trim()}" com ${itens.filter((texto) => texto.trim() !== '').length} item(ns)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Salvar o modelo de check-list "${codigo.trim()}" com ${itens.filter((texto) => texto.trim() !== '').length} item(ns)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-/>
+>
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-mc-codigo-confirmacao" bind:valor={codigo}
+            ajuda="Gerado automaticamente como Modelo_de_check-list_ + 4 números." />
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     .gs-itens {

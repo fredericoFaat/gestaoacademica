@@ -30,7 +30,7 @@ use local_gestaoacademica\local\capabilities;
  * enviados. O modelo é opcional — o informe pode ser encaminhado sem
  * check-list.
  *
- * O **modelo de informe** (MINF) é outro cadastro: define o **tipo de fluxo**
+ * O **modelo de informe** (MINF) é outro cadastro: define o **modelo de fluxo**
  * (a fila de tarefas) e os **campos do informe**, cada um como textarea (`texto`)
  * ou linha única (`input`). O informe copia os campos com o valor preenchido
  * (snapshot em `campos`, com o tipo), então editar o modelo não altera os
@@ -44,16 +44,18 @@ use local_gestaoacademica\local\capabilities;
 class informes {
     /** Modalidade gravada no tipo e no registro. */
     public const MODALIDADE = 'informe';
-    /** Prefixo do código do tipo. */
-    public const PREFIXO_TIPO = 'TIFM';
+    /** Prefixo do código do tipo: legível, como o do modelo de informe. */
+    public const PREFIXO_TIPO = 'Modelo_de_fluxo_';
     /** Prefixo do código do informe. */
-    public const PREFIXO_INFORME = 'IFME';
+    public const PREFIXO_INFORME = 'Informe_';
     /** Prefixo do código do modelo de check-list. */
-    public const PREFIXO_MODELO = 'MCLS';
+    public const PREFIXO_MODELO = 'Modelo_de_check-list_';
     /** Tabela do modelo de check-list. */
     public const TABELA_MODELO = 'local_gestaoacademica_informe_modelo';
     /** Prefixo do código do modelo de informe (áreas de texto). */
-    public const PREFIXO_MODELO_TEXTO = 'MINF';
+    // O modelo de informe é identificado pelo próprio código (não há campo Nome):
+    // o prefixo é o rótulo legível mostrado nas listas e nos seletores.
+    public const PREFIXO_MODELO_TEXTO = 'Modelo_de_informe_';
     /** Tabela do modelo de informe (áreas de texto). */
     public const TABELA_MODELO_TEXTO = 'local_gestaoacademica_informe_modelo_texto';
     /** Limite de caracteres do texto de um item da check-list. */
@@ -75,7 +77,7 @@ class informes {
     public const EXTENSOES = ['pdf', 'doc', 'docx', 'odt', 'jpg', 'jpeg', 'png'];
 
     /**
-     * Próximo código da etapa: TIFM para tipo, MCLS para modelo, IFME para informe.
+     * Próximo código da etapa: modelo de fluxo para tipo, Modelo_de_check-list_ para modelo, Informe_ para informe.
      *
      * @param string $campo tipo|modelo|informe
      * @return string
@@ -112,7 +114,7 @@ class informes {
     /**
      * Grava o modelo de check-list (cadastro novo ou edição).
      *
-     * O código é gerado no servidor como MCLS + 4 números e, na edição, o código
+     * O código é gerado no servidor como Modelo_de_check-list_ + 4 números e, na edição, o código
      * já gravado é preservado: a numeração não avança ao editar (§6).
      *
      * @param array $dados id (0 cria), name, code, description, itens
@@ -122,20 +124,27 @@ class informes {
     public static function salvar_modelo(array $dados, int $userid): int {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
+        // O cadastro não tem campo Nome na tela: o código é o rótulo (como no
+        // modelo de informe). Na edição o nome já gravado é preservado.
         $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
         $itens = self::normalizar_itens($dados['itens'] ?? []);
         $agora = time();
 
         if ($id > 0) {
             $atual = $DB->get_record(self::TABELA_MODELO, ['id' => $id], '*', MUST_EXIST);
+            if ($nome === '') {
+                $nome = (string) $atual->name;
+            }
+            // O Título é editável (§6): o código digitado vale também na edição.
+            $codigo = trim((string) ($dados['code'] ?? ''));
+            if ($codigo === '') {
+                $codigo = (string) $atual->code;
+            }
+            comum::garantir_codigo_unico(self::TABELA_MODELO, $codigo, $id);
             $DB->update_record(self::TABELA_MODELO, (object) [
                 'id' => $id,
                 'name' => \core_text::substr($nome, 0, 255),
-                // O código gravado é o do registro: o enviado pelo cliente é ignorado.
-                'code' => (string) $atual->code,
+                'code' => \core_text::substr($codigo, 0, 80),
                 'description' => (string) ($dados['description'] ?? ''),
                 'itens' => json_encode($itens, JSON_UNESCAPED_UNICODE),
                 'timemodified' => $agora,
@@ -149,9 +158,12 @@ class informes {
             $codigo = self::proximo_codigo('modelo');
         }
         comum::garantir_codigo_unico(self::TABELA_MODELO, $codigo);
+        if ($nome === '') {
+            $nome = $codigo;
+        }
         return (int) $DB->insert_record(self::TABELA_MODELO, (object) [
             'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
+            'code' => \core_text::substr($codigo, 0, 80),
             'description' => (string) ($dados['description'] ?? ''),
             'itens' => json_encode($itens, JSON_UNESCAPED_UNICODE),
             'timecreated' => $agora,
@@ -199,12 +211,17 @@ class informes {
     public static function listar_modelos_texto(): array {
         global $DB;
         $modelos = $DB->get_records(self::TABELA_MODELO_TEXTO, null, 'name ASC, id ASC');
-        // O tipo de fluxo do modelo define o fluxo do informe: a lista leva o nome
-        // dele para as telas que herdam o tipo (Informe e Acesso) e para Cadastrados.
-        // Só os tipos que atendem o informe: o restante fica nos outros fluxos.
+        // O modelo de fluxo do modelo define o fluxo do informe: a lista leva o nome
+        // **e a fila** dele (tarefas + responsáveis) para as telas que herdam o tipo
+        // (Informe e Acesso), que mostram a prévia do fluxo, e para Cadastrados.
+        // Todos os tipos entram: o tipo escolhido por um modelo antigo pode não
+        // estar marcado para a modalidade informe e a prévia continua correta.
         $tipos = [];
-        foreach (enquetes::listar_tipos(self::MODALIDADE) as $tipo) {
-            $tipos[(int) $tipo->id] = (string) $tipo->name;
+        foreach (enquetes::listar_tipos() as $tipo) {
+            $tipos[(int) $tipo->id] = [
+                'nome' => (string) $tipo->name,
+                'tarefas' => $tipo->tarefas ?? [],
+            ];
         }
         return array_values(array_map(static fn($modelo): array => [
             'id' => (int) $modelo->id,
@@ -213,7 +230,9 @@ class informes {
             'code' => (string) $modelo->code,
             'areas' => self::decodificar_areas($modelo->areas ?? ''),
             'tipoid' => (int) ($modelo->tipoid ?? 0),
-            'tiponome' => (string) ($tipos[(int) ($modelo->tipoid ?? 0)] ?? ''),
+            'tiponome' => (string) ($tipos[(int) ($modelo->tipoid ?? 0)]['nome'] ?? ''),
+            // Fila herdada, com o nome do responsável de cada tarefa.
+            'tarefas' => $tipos[(int) ($modelo->tipoid ?? 0)]['tarefas'] ?? [],
             'timecreated' => (int) $modelo->timecreated,
             'timemodified' => (int) $modelo->timemodified,
         ], $modelos));
@@ -225,7 +244,7 @@ class informes {
      * O código é gerado no servidor como MINF + 4 números e, na edição, o código
      * já gravado é preservado: a numeração não avança ao editar (§6).
      *
-     * O **tipo de fluxo** é obrigatório: é ele que define a fila do informe. A
+     * O **modelo de fluxo** é obrigatório: é ele que define a fila do informe. A
      * troca do tipo na edição vale só para os próximos informes — os já
      * encaminhados mantêm o snapshot do fluxo.
      *
@@ -236,15 +255,14 @@ class informes {
     public static function salvar_modelo_texto(array $dados, int $userid): int {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
+        // O modelo de informe não pede nome na tela: o código MINF é o rótulo,
+        // como na lista de presença. Na edição o nome gravado é preservado.
         $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
         $tipoid = (int) ($dados['tipoid'] ?? 0);
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_modelo_informe_tipo_obrigatorio', 'local_gestaoacademica');
         }
-        // O tipo precisa ser um tipo de fluxo da modalidade informe: id de enquete,
+        // O tipo precisa ser um modelo de fluxo da modalidade informe: id de enquete,
         // de publicação, de lista de presença ou de registro excluído não entra.
         if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
             throw new \moodle_exception('erro_modelo_informe_tipo_invalido', 'local_gestaoacademica');
@@ -263,12 +281,20 @@ class informes {
 
         if ($id > 0) {
             $atual = $DB->get_record(self::TABELA_MODELO_TEXTO, ['id' => $id], '*', MUST_EXIST);
+            if ($nome === '') {
+                $nome = (string) $atual->name;
+            }
+            // O Título é editável (§6): o código digitado vale também na edição.
+            $codigo = trim((string) ($dados['code'] ?? ''));
+            if ($codigo === '') {
+                $codigo = (string) $atual->code;
+            }
+            comum::garantir_codigo_unico(self::TABELA_MODELO_TEXTO, $codigo, $id);
             $DB->update_record(self::TABELA_MODELO_TEXTO, (object) [
                 'id' => $id,
                 'name' => \core_text::substr($nome, 0, 255),
                 'description' => $descricao === '' ? null : $descricao,
-                // O código gravado é o do registro: o enviado pelo cliente é ignorado.
-                'code' => (string) $atual->code,
+                'code' => \core_text::substr($codigo, 0, 80),
                 'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
                 'tipoid' => $tipoid,
                 'timemodified' => $agora,
@@ -282,10 +308,12 @@ class informes {
             $codigo = self::proximo_codigo('modelotexto');
         }
         comum::garantir_codigo_unico(self::TABELA_MODELO_TEXTO, $codigo);
+        // Sem nome digitado, o código é o rótulo do modelo.
+        $nome = $nome !== '' ? $nome : $codigo;
         return (int) $DB->insert_record(self::TABELA_MODELO_TEXTO, (object) [
             'name' => \core_text::substr($nome, 0, 255),
             'description' => $descricao === '' ? null : $descricao,
-            'code' => \core_text::substr($codigo, 0, 32),
+            'code' => \core_text::substr($codigo, 0, 80),
             'areas' => json_encode($areas, JSON_UNESCAPED_UNICODE),
             'tipoid' => $tipoid,
             'timecreated' => $agora,
@@ -319,6 +347,29 @@ class informes {
             return '';
         }
         return (string) ($DB->get_field(self::TABELA_MODELO_TEXTO, 'name', ['id' => $modeloid]) ?: '');
+    }
+
+    /**
+     * Nomes dos modelos de informe em **uma** consulta, por id.
+     *
+     * A Caixa, os arquivamentos pendentes e a listagem de informes mostram o nome
+     * do modelo de cada registro; chamar `nome_modelo_texto()` por item fazia uma
+     * consulta por linha (§12).
+     *
+     * @param int[] $ids
+     * @return array<int, string> id do modelo => nome (os ids inexistentes ficam de fora)
+     */
+    public static function nomes_modelos_texto(array $ids): array {
+        global $DB;
+        $ids = comum::ids_array($ids);
+        if (!$ids) {
+            return [];
+        }
+        $saida = [];
+        foreach ($DB->get_records_list(self::TABELA_MODELO_TEXTO, 'id', $ids, '', 'id, name') as $modelo) {
+            $saida[(int) $modelo->id] = (string) $modelo->name;
+        }
+        return $saida;
     }
 
     /**
@@ -531,7 +582,7 @@ class informes {
     }
 
     /**
-     * Salva um tipo de fluxo (a fila é validada por tarefas::normalizar).
+     * Salva um modelo de fluxo (a fila é validada por tarefas::normalizar).
      *
      * @param array $dados name, code, description, tarefas, id
      * @param int $userid
@@ -543,7 +594,7 @@ class informes {
     }
 
     /**
-     * Exclui um tipo de fluxo que ainda não foi usado.
+     * Exclui um modelo de fluxo que ainda não foi usado.
      *
      * @param int $id
      */
@@ -567,6 +618,11 @@ class informes {
         }
         $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, name');
         $fluxos = tarefas::fluxo_por_enquetes(array_map(static fn($item): int => (int) $item->id, $informes));
+        // Nome do modelo de informe de todas as linhas em uma consulta (nunca uma por item).
+        $modelostextos = self::nomes_modelos_texto(array_map(
+            static fn($item): int => (int) ($item->informemodelotextoid ?? 0),
+            $informes
+        ));
         $saida = [];
         foreach ($informes as $informe) {
             $id = (int) $informe->id;
@@ -581,7 +637,7 @@ class informes {
                 'informemodeloid' => (int) ($informe->informemodeloid ?? 0),
                 'modelonome' => self::nome_modelo((int) ($informe->informemodeloid ?? 0)),
                 'informemodelotextoid' => (int) ($informe->informemodelotextoid ?? 0),
-                'modelotextonome' => self::nome_modelo_texto((int) ($informe->informemodelotextoid ?? 0)),
+                'modelotextonome' => $modelostextos[(int) ($informe->informemodelotextoid ?? 0)] ?? '',
                 'campos' => self::decodificar_campos($informe->campos ?? ''),
                 'checklist' => tarefas::checklist($id),
                 'arquivado' => (int) $informe->arquivadaem > 0,
@@ -718,7 +774,7 @@ class informes {
 
         $registro = (object) [
             'name' => \core_text::substr($descricao !== '' ? $descricao : $codigo, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 32),
+            'code' => \core_text::substr($codigo, 0, 80),
             'tipoid' => $tipoid,
             'modeloid' => 0,
             'informemodeloid' => $informemodeloid,

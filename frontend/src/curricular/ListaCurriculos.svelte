@@ -45,7 +45,7 @@
     let carregando = $state(true);
     let paraExcluir = $state<RegistroCurriculo | null>(null);
     let geracao = 0;
-    // O vínculo não tem nome próprio: a etiqueta vem da unidade curricular.
+    // O vínculo não tem nome próprio: a etiqueta vem da unidade didática.
     let rotuloExclusao = $derived(
         paraExcluir === null ? ''
             : paraExcluir.entidade === 'vinculo' ? paraExcluir.unidadecurricularnome : paraExcluir.name,
@@ -130,15 +130,16 @@
                 <table class="sys-table" aria-label="Cadastrados: Tipo de módulo">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <!-- O tipo não tem Nome: o código é o rótulo. -->
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each modulos as modulo (modulo.id)}
                             <tr>
-                                <td>{modulo.name}</td>
+                                <td>{modulo.id}</td>
                                 <td>{modulo.code}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -170,15 +171,16 @@
                 <table class="sys-table" aria-label="Cadastrados: Tipo de período">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <!-- O tipo não tem Nome: o código é o rótulo. -->
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each periodos as periodo (periodo.id)}
                             <tr>
-                                <td>{periodo.name}</td>
+                                <td>{periodo.id}</td>
                                 <td>{periodo.code}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -210,8 +212,9 @@
                 <table class="sys-table" aria-label="Cadastrados: Currículo">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <th scope="col">Título</th>
                             <th scope="col">Data de início</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -219,6 +222,7 @@
                     <tbody>
                         {#each curriculos as curriculo (curriculo.id)}
                             <tr>
+                                <td>{curriculo.id}</td>
                                 <td>{curriculo.name}</td>
                                 <td>{curriculo.code}</td>
                                 <td>{data(curriculo.datainicio)}</td>
@@ -246,14 +250,15 @@
         {/if}
     {:else if entidade === 'vinculo'}
         {#if vinculos.length === 0}
-            <p class="sys-vazio">Nenhuma unidade curricular vinculada a um currículo.</p>
+            <p class="sys-vazio">Nenhuma unidade didática vinculada a um currículo.</p>
         {:else}
             <div class="overflow-x-auto">
                 <table class="sys-table" aria-label="Cadastrados: Vínculos do currículo">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Currículo</th>
-                            <th scope="col">Unidade curricular</th>
+                            <th scope="col">Unidade didática</th>
                             <th scope="col">Carga horária</th>
                             <th scope="col">Módulo</th>
                             <th scope="col">Período</th>
@@ -264,6 +269,7 @@
                     <tbody>
                         {#each vinculos as vinculo (vinculo.id)}
                             <tr>
+                                <td>{vinculo.id}</td>
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>
                                 <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
                                 <td>{vinculo.cargahoraria}</td>
@@ -294,14 +300,15 @@
         {/if}
     {:else if entidade === 'prerequisito'}
         {#if vinculos.length === 0}
-            <p class="sys-vazio">Nenhuma unidade curricular vinculada a um currículo.</p>
+            <p class="sys-vazio">Nenhuma unidade didática vinculada a um currículo.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Pré-requisitos da unidade curricular">
+                <table class="sys-table" aria-label="Cadastrados: Pré-requisitos da unidade didática">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Currículo</th>
-                            <th scope="col">Unidade curricular</th>
+                            <th scope="col">Unidade didática</th>
                             <th scope="col">Pré-requisitos</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -309,6 +316,7 @@
                     <tbody>
                         {#each vinculos as vinculo (vinculo.id)}
                             <tr>
+                                <td>{vinculo.id}</td>
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>
                                 <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
                                 <td>{vinculo.prerequisitos.length > 0 ? vinculo.prerequisitos.join(', ') : SEM_DATA}</td>
@@ -338,15 +346,16 @@
                 <table class="sys-table" aria-label="Cadastrados: Tipo de avaliação">
                     <thead>
                         <tr>
-                            <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
+                            <!-- O tipo não tem Nome: o código é o rótulo. -->
+                            <th scope="col">ID</th>
+                            <th scope="col">Título</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each avaliacaotipos as tipo (tipo.id)}
                             <tr>
-                                <td>{tipo.name}</td>
+                                <td>{tipo.id}</td>
                                 <td>{tipo.code}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -378,9 +387,10 @@
                 <table class="sys-table" aria-label="Cadastrados: Avaliação">
                     <thead>
                         <tr>
+                            <th scope="col">ID</th>
                             <th scope="col">Nome</th>
-                            <th scope="col">Código</th>
-                            <th scope="col">Unidades curriculares</th>
+                            <th scope="col">Título</th>
+                            <th scope="col">Unidades didáticas</th>
                             <th scope="col">Tipos</th>
                             <th scope="col">Quizzes</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -389,6 +399,7 @@
                     <tbody>
                         {#each avaliacoes as avaliacao (avaliacao.id)}
                             <tr>
+                                <td>{avaliacao.id}</td>
                                 <td>{avaliacao.name}</td>
                                 <td>{avaliacao.code}</td>
                                 <td>{avaliacao.unidades.length > 0 ? avaliacao.unidades.join(', ') : SEM_DATA}</td>

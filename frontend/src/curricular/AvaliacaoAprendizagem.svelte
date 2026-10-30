@@ -1,6 +1,6 @@
 <script lang="ts">
     // Avaliação da aprendizagem (Gestão curricular): tela única do drawer, sem
-    // etapas. Curso académico → unidade curricular → curso do Moodle vinculado
+    // etapas. Curso académico → unidade didática → curso do Moodle vinculado
     // carregam os estudantes (inscritos no curso e na turma do curso); daí saem
     // os campos de nota da unidade, os da avaliação da unidade e a réplica da
     // nota de uma atividade do livro de notas (AGENTS.md §6, §9 e §14).
@@ -67,9 +67,9 @@
     // estudante, que só vale depois de as três escolhas estarem feitas.
     const mensagemEstudantes = $derived(
         cursoId <= 0
-            ? 'Selecione o curso acadêmico para carregar as unidades curriculares.'
+            ? 'Selecione o curso acadêmico para carregar as unidades didáticas.'
             : unidadeId <= 0
-                ? 'Selecione a unidade curricular para carregar o curso do Moodle vinculado.'
+                ? 'Selecione a unidade didática para carregar o curso do Moodle vinculado.'
                 : cursoMoodleId <= 0
                     ? 'Selecione o curso do Moodle para carregar os estudantes da turma do curso.'
                     : 'Nenhum estudante inscrito no curso do Moodle que também esteja na turma do curso.',
@@ -361,14 +361,14 @@
 <div class="gs-form">
     <h3 class="gs-passo-titulo">Avaliação da aprendizagem</h3>
     <p class="sys-muted">
-        Escolha o curso acadêmico, a unidade curricular e o curso do Moodle vinculado. Os
+        Escolha o curso acadêmico, a unidade didática e o curso do Moodle vinculado. Os
         estudantes são os inscritos nesse curso do Moodle que também estão na turma do curso.
     </p>
 
     <div class="gs-campos ga-campos">
         <SeletorUnico rotulo="Curso acadêmico" opcoes={cursos} bind:selecionado={cursoId}
             placeholder="Selecione o curso" textoVazio="Nenhum curso com currículo vinculado." />
-        <SeletorUnico rotulo="Unidade curricular" opcoes={unidades} bind:selecionado={unidadeId}
+        <SeletorUnico rotulo="Unidade didática" opcoes={unidades} bind:selecionado={unidadeId}
             placeholder="Selecione a unidade" textoVazio="Nenhuma unidade no currículo do curso." />
         <SeletorUnico rotulo="Curso do Moodle" opcoes={opcoesCursosMoodle} bind:selecionado={cursoMoodleId}
             placeholder="Selecione o curso do Moodle"
@@ -435,11 +435,11 @@
     </fieldset>
 
     <fieldset class="gs-fluxo ga-bloco">
-        <legend>Avaliação da unidade curricular</legend>
+        <legend>Avaliação da unidade didática</legend>
         <div class="gs-campos ga-campos">
             <SeletorUnico rotulo="Avaliação" opcoes={avaliacoes} bind:selecionado={avaliacaoId}
                 placeholder="Selecione a avaliação"
-                textoVazio="Nenhuma avaliação cadastrada para esta unidade curricular." />
+                textoVazio="Nenhuma avaliação cadastrada para esta unidade didática." />
         </div>
         <div class="gs-rodape">
             <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"

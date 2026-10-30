@@ -69,7 +69,8 @@
             <table class="sys-table" aria-label="Cadastrados: Informe">
                 <thead>
                     <tr>
-                        <th scope="col">Código</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Modelo de check-list</th>
                         <th scope="col">Descrição</th>
@@ -81,6 +82,7 @@
                 <tbody>
                     {#each informes as informe (informe.id)}
                         <tr>
+                            <td>{informe.id}</td>
                             <td>{informe.code}</td>
                             <td>{informe.tipo}</td>
                             <td>

@@ -1,8 +1,7 @@
 # Novo informe — funcionamento e fluxo
 
-Documento de referência dos atalhos **Novo tipo de fluxo, check-list e
-legenda** (a configuração: tipo de fluxo, modelo de check-list, tipo de legenda
-e legenda) e **Novo informe** (o registro), da **Gestão** (`gestao.php`).
+Documento de referência dos atalhos **Novo modelo de fluxo, check-list, legenda e ações** (a configuração: modelo de fluxo, modelo de check-list, legenda e ações) e
+**Novo informe** (o registro), da **Gestão** (`gestao.php`).
 Descreve as seções do drawer, o que cada etapa grava e, principalmente, **como o
 informe caminha pelo fluxo de tarefas** depois de enviado.
 
@@ -17,11 +16,11 @@ informe caminha pelo fluxo de tarefas** depois de enviado.
   informes; escrita (`local/gestaoacademica:manage`) para cadastrar tipo,
   encaminhar, editar e excluir. As operações usam `fluxo_tipo_*` e
   `informe_*` (mais `legenda_*` e `informe_modelo_*`) em `ajax/api.php`.
-- **Quem analisa e quem arquiva:** definido na **fila de tarefas do tipo**, não
-  pela ocupação do usuário. Cada tarefa aponta um usuário responsável.
+- **Quem analisa e quem arquiva:** definido na **fila de tarefas do modelo de
+  fluxo**, não pela ocupação do usuário. Cada tarefa aponta um usuário responsável.
 
 O informe é uma das modalidades do fluxo de tarefas do plugin. Ele reusa as
-tabelas do tipo de fluxo com `modalidade = informe` (`_fluxo_tipo` e `_enquete`),
+tabelas do modelo de fluxo com `modalidade = informe` (`_fluxo_tipo` e `_enquete`),
 então caixa, etapas, pareceres e arquivo são os mesmos — não existe tabela
 paralela de fluxo.
 
@@ -31,20 +30,20 @@ paralela de fluxo.
 
 | Ícone | Seção | O que faz |
 |---|---|---|
-| `+` | **Novo** | Formulário da etapa ativa: tipo de fluxo, modelo de check-list, tipo de legenda, legenda (no atalho de configuração) ou informe (no **Novo informe**), em etapas |
-| lista | **Cadastrados** | Lista a etapa ativa — tipos, modelos de check-list, tipos de legenda, legendas ou informes —, com **Editar** e **Excluir** (o tipo de fluxo tem também **Detalhes**, só com `manage`, §12) |
-| upload | **Upload em massa** | Modelo, prévia e importação CSV das etapas `fluxo_tipo`, `informe_modelo` e `informe`. Fica escondida nas etapas de legenda (TLEQ e LEGD), que não têm CSV, e no modelo de informe |
+| `+` | **Novo** | Formulário da etapa ativa: modelo de fluxo, modelo de check-list, legenda (no atalho de configuração) ou informe (no **Novo informe**), em etapas |
+| lista | **Cadastrados** | Lista a etapa ativa — tipos, modelos de check-list, legendas ou informes —, com **Editar** e **Excluir** (o modelo de fluxo tem também **Detalhes**, só com `manage`, §12) |
+| upload | **Upload em massa** | Modelo, prévia e importação CSV das etapas `fluxo_tipo`, `informe_modelo`, `legenda` e `informe`. Fica escondida no modelo de informe |
 | chave | **Acesso** | Formulário alternativo, em tela única: escolhe o tipo e o modelo, descreve, anexa (opcional) e envia |
 
 O seletor de etapas aparece em **Novo**, **Cadastrados** e **Upload em massa**:
-no atalho de configuração são `Tipo de fluxo` → `Modelo de check-list` →
-`Tipo de legenda` → `Legenda`; no **Novo informe** são `Modelo de informe` →
+no atalho de configuração são `Modelo_de_fluxo_` → `Modelo de check-list` →
+`Legenda`; no **Novo informe** são `Modelo de informe` →
 `Informe`. Na seção
 **Acesso** ele fica oculto: ali o envio é feito de uma vez, no mesmo formulário.
 
 ---
 
-## 3. Etapa 1 — Tipo de fluxo
+## 3. Etapa 1 — Modelo de fluxo
 
 Cadastra o tipo que define **quem analisa e quem arquiva**.
 
@@ -85,45 +84,51 @@ Cadastro reutilizável dos itens que serão conferidos no informe.
 
 ---
 
-## 5. Etapas 3 e 4 — Tipo de legenda (TLEQ) e Legenda (LEGD)
+## 5. Etapa 3 — Legenda (LEGD)
 
-As duas últimas etapas do atalho de configuração, no mesmo drawer.
+A última etapa do atalho de configuração, no mesmo drawer.
 
-- **Tipo de legenda** (tabela `local_gestaoacademica_legenda_tipo`): nome,
-  **sigla opcional de até 8 caracteres** (`comum::sigla()`, `erro_sigla`),
-  código `TLEQ` + 4 números gerado pelo servidor (somente leitura) e descrição.
-- **Legenda** (tabela `local_gestaoacademica_legenda`): os mesmos campos, com
-  código `LEGD` + 4 números, mais o **tipo de legenda** em dropdown de escolha
-  única (`SeletorUnico.svelte`), obrigatório — sem ele a gravação para com
-  `erro_legenda_tipo_obrigatorio`, e id inexistente com
-  `erro_legenda_tipo_invalido`.
+- **Legenda** (tabela `local_gestaoacademica_legenda`): **sigla opcional de até
+  8 caracteres** (`comum::sigla()`, `erro_sigla`), código `LEGD` + 4 números
+  gerado pelo servidor (somente leitura) e as duas **checkboxes de uso** —
+  **Motivos de ausência** (`motivoausencia`) e **Fatos observados**
+  (`fatoobservado`) —, no lugar do antigo dropdown de tipo de legenda. Ao menos
+  uma precisa vir marcada (`erro_legenda_uso_obrigatorio`). O formulário **não
+  tem campos Nome nem Descrição**: o código é o rótulo do registro.
+- **Onde a legenda aparece:** a etapa **Motivo de ausência** da lista de
+  presença lista só as legendas marcadas como motivo de ausência; a etapa
+  **Fato observado** do diário de instrução, só as marcadas como fato
+  observado. As duas recusam legenda sem a marcação correspondente.
 - **Serviço:** `classes/local/servicos/legendas.php` (`proximo_codigo`,
-  `listar`, `salvar`, `detalhar`, `excluir`). A etapa vai em `entidade`
-  (`tipo` | `legenda`) e o código do cliente é ignorado: o servidor gera pelo
-  maior sufixo gravado e a edição preserva o código (§6).
-- **Exclusão:** tipo com legenda cadastrada é recusado
-  (`erro_tipo_legenda_em_uso`); a legenda pode ser excluída direto, porque
-  nenhum outro cadastro a cita.
-- **Telas:** `LegendaForm.svelte` (o tipo de legenda só aparece na etapa
-  Legenda) e `ListaLegendas.svelte` em **Cadastrados**, com **Editar** e
-  **Excluir** confirmado (§8).
+  `listar($uso)`, `salvar`, `detalhar`, `excluir`). O código do cliente é
+  ignorado: o servidor gera pelo maior sufixo gravado e a edição preserva o
+  código (§6).
+- **Exclusão:** a legenda pode ser excluída direto, porque nenhum outro
+  cadastro a cita — fatos e motivos guardam cópia de nome, sigla e código.
+- **Telas:** `LegendaForm.svelte` (com a lista embutida no fim da etapa) e
+  `ListaLegendas.svelte`, com **Editar** e **Excluir** confirmado (§8). A lista
+  mostra **Código**, **Sigla** e **Usos**.
+- **CSV:** a legenda é entidade (`tipo,nome,codigo,sigla,descricao,
+  motivoausencia,fatoobservado`), com **Exportar CSV** na lista e **Upload em
+  massa** na etapa; as marcações aceitam `Sim`/`Não`. As colunas `nome` e
+  `descricao` existem só no arquivo (dado de importação): a tela não as pede.
 
 ---
 
-## 6. Etapa 5 — Modelo de informe (MINF)
+## 6. Modelo de informe (MINF) — 1ª etapa do Novo informe
 
 O cadastro que define **o fluxo e o formulário** do informe: é ele que carrega o
-**tipo de fluxo**.
+**modelo de fluxo**.
 
 - **Campos:** nome, **sigla opcional de até 5 caracteres**, código `MINF` + 4
-  números (gerado pelo servidor, somente leitura), **tipo de fluxo em dropdown
+  números (gerado pelo servidor, somente leitura), **modelo de fluxo em dropdown
   obrigatório** e as **áreas de texto** (uma linha por área, com
   Acrescentar/Remover; pelo menos uma, nome de até 100 caracteres).
 - **Tabela:** `local_gestaoacademica_informe_modelo_texto` (`tipoid` + `areas`
   em JSON `[{ordem, nome}]`).
-- **Tipo de fluxo:** `informes::salvar_modelo_texto()` exige um tipo da modalidade
-  informe (`erro_modelo_informe_tipo_obrigatorio` e
-  `erro_modelo_informe_tipo_invalido`). Trocar o tipo na edição vale só para os
+- **Modelo de fluxo:** `informes::salvar_modelo_texto()` exige um modelo de fluxo
+  da modalidade informe (`erro_modelo_informe_tipo_obrigatorio` e
+  `erro_modelo_informe_tipo_invalido`). Trocar o modelo na edição vale só para os
   **próximos** informes: os já encaminhados mantêm o snapshot da fila.
 - **Código:** na edição o código gravado é preservado (a numeração não avança).
 - **Exclusão:** recusada quando algum informe já usa o modelo
@@ -133,20 +138,20 @@ O cadastro que define **o fluxo e o formulário** do informe: é ele que carrega
 
 ---
 
-## 7. Etapa 6 — Informe
+## 7. Informe — 2ª etapa do Novo informe
 
 Encaminha o informe ao fluxo **do modelo de informe escolhido**.
 
-- **Campos:** **modelo de informe** (dropdown; traz o tipo de fluxo e as áreas
+- **Campos:** **modelo de informe** (dropdown; traz o modelo de fluxo e as áreas
   de texto), **modelo de check-list opcional** (com a prévia dos itens), as áreas
   de texto do modelo, a **descrição** e um **anexo opcional** (PDF, DOC, DOCX,
   ODT, JPG ou PNG; até 10 MB).
-- **Tipo de fluxo:** a etapa **não** tem dropdown de tipo. O `tipoid` do informe é
+- **Modelo de fluxo:** a etapa **não** tem dropdown de tipo. O `tipoid` do informe é
   o do modelo escolhido: `informes::salvar()` o deriva de
   `_informe_modelo_texto.tipoid` e ignora o que vier do cliente. Sem modelo de
   informe — o caso da importação CSV, que não traz o MINF —, o tipo vem do
   payload (`tipocodigo`).
-- **Código:** `IFME` + 4 números, gerado pelo servidor e exibido somente para
+- **Código:** `Informe_` + 4 números, gerado pelo servidor e exibido somente para
   leitura. Na edição o código (e o tipo) não mudam.
 - **Anexo:** o arquivo sobe para o **rascunho** do usuário por
   `ajax/upload.php` (multipart, `sesskey` + `arquivo`) e só sai do rascunho na
@@ -194,8 +199,8 @@ Falha em qualquer passo desfaz tudo (rollback), inclusive o anexo já movido.
 
 Formulário alternativo ao fluxo em etapas, com o mesmo contrato de gravação:
 
-1. **Modelo de informe** — dropdown; ao escolher, aparecem o **tipo de fluxo**
-   dele (com a prévia da fila) e as áreas de texto a preencher. O tipo de fluxo
+1. **Modelo de informe** — dropdown; ao escolher, aparecem o **modelo de fluxo**
+   dele (com a prévia da fila) e as áreas de texto a preencher. O modelo de fluxo
    não é pedido aqui, como na etapa Informe.
 2. **Check-list (opcional)** — escolha do modelo; ao escolher, aparecem os
    itens que serão copiados.
@@ -219,7 +224,7 @@ tipo ou modelo e as demais gravações continuam exigindo a capability de escrit
 ## 9. O fluxo (destaque)
 
 ```
-                       (tipo de fluxo)
+                       (modelo de fluxo)
   fila do tipo:  [ Análise 1 ] → [ Análise 2 ] → … → [ Arquivamento ]
                          │              │                  │
                          │              │                  └─ por último, obrigatório
@@ -291,7 +296,7 @@ Regras que valem em todas as etapas:
 
 | Tela | O que mostra do informe |
 |---|---|
-| **Caixa** (`caixas.php`) | Entrada: informe aguardando a análise do usuário. Saída: o que ele já analisou (histórico). A linha mostra o selo **Informe** e a descrição (que é o próprio nome do informe) — o **código IFME não aparece**. A check-list aparece no drawer **Detalhes**, somente leitura, e o botão é da gestão (sem `manage` não aparece). Não há resposta de questionário para informe. |
+| **Caixa** (`caixas.php`) | Entrada: informe aguardando a análise do usuário. Saída: o que ele já analisou (histórico). A linha mostra o selo **Informe** e a descrição (que é o próprio nome do informe) — o **código Informe_ não aparece**. A check-list aparece no drawer **Detalhes**, somente leitura, e o botão é da gestão (sem `manage` não aparece). Não há resposta de questionário para informe. |
 | **Análise** (atalho **Análise de informe**, no cartão do Relatório) | Botão **Análise** (modal central com descrição, anexo, check-list marcável, usuários, pareceres e conclusão) e **Detalhes** (só com `manage`; drawer com cabeçalho, mapa do fluxo, participantes e histórico). |
 | **Arquivo** (atalho **Arquivo de informe**, no cartão do Relatório) | Informes cuja etapa de arquivamento é do usuário: pendentes e arquivados, com finalização e check-list marcável. |
 | **Relatório** (`relatorio.php`) | Relatório de informe em **modal central**: filtro por tipo e situação, coluna da check-list (cumpridos) e a lista dos itens; o detalhe (texto, fluxo, pareceres) abre no drawer da direita, pelo botão **Detalhes** — que só aparece com `manage`. |
@@ -306,12 +311,12 @@ Regras que valem em todas as etapas:
 | Serviço de escrita | `classes/local/servicos/informes.php` (`salvar`, `salvar_tipo`, `salvar_modelo`, `excluir_modelo`, `itens_do_modelo`, `nome_modelo`, `excluir`, `arquivo_info`, `pode_ver`). A check-list em si (ler, normalizar, marcar) fica em `tarefas`, compartilhada com a publicação |
 | Fila e etapas | `classes/local/servicos/tarefas.php` (`normalizar`, `copiar_para_enquete`, `etapa_atual`, `concluir_etapa`) |
 | Caixa, pareceres e arquivamento | `classes/local/servicos/caixas.php` (`entregar_etapa_inicial`, `concluir_etapa`, `analise_resultado`, `pendentes_arquivo`) |
-| Tabelas | `_fluxo_tipo` (tipos de fluxo e de enquete), `_enquete` (`modalidade = informe`, com `informemodelotextoid`, `campos`, `informemodeloid` e `checklist`), `_informe_modelo_texto` (MINF, com `tipoid` e `areas`), `_informe_modelo`, `_legenda_tipo`, `_legenda`, `_enquete_tarefa`, `_enquete_etapa`, `_caixa`, `_movimento`, `_parecer` |
+| Tabelas | `_fluxo_tipo` (modelos de fluxo e de enquete), `_enquete` (`modalidade = informe`, com `informemodelotextoid`, `campos`, `informemodeloid` e `checklist`), `_informe_modelo_texto` (MINF, com `tipoid` e `areas`), `_informe_modelo`, `_legenda`, `_enquete_tarefa`, `_enquete_etapa`, `_caixa`, `_movimento`, `_parecer` |
 | Anexo | `ajax/upload.php` (rascunho), `lib.php` (pluginfile), área `local_gestaoacademica`/`informe`/`itemid` |
-| Ações da API | `fluxo_tipo_listar`, `fluxo_tipo_salvar`, `fluxo_tipo_excluir`, `informe_modelo_listar`, `informe_modelo_salvar`, `informe_modelo_excluir`, `legenda_listar`, `legenda_detalhar`, `legenda_proximo_codigo`, `legenda_salvar`, `legenda_excluir`, `informe_proximo_codigo` (`tipo`/`modelo`/`informe`), `informe_listar`, `informe_detalhar`, `informe_salvar`, `informe_excluir`, `checklist_atualizar` (sem capability: etapa atual; a mesma ação serve ao informe e à publicação) |
+| Ações da API | `fluxo_tipo_listar`, `fluxo_tipo_salvar`, `fluxo_tipo_excluir`, `informe_modelo_listar`, `informe_modelo_salvar`, `informe_modelo_excluir`, `legenda_listar`, `legenda_proximo_codigo`, `legenda_salvar`, `legenda_excluir`, `informe_proximo_codigo` (`tipo`/`modelo`/`informe`), `informe_listar`, `informe_detalhar`, `informe_salvar`, `informe_excluir`, `checklist_atualizar` (sem capability: etapa atual; a mesma ação serve ao informe e à publicação) |
 | Telas | `InformeTipoForm.svelte`, `ModeloChecklistInformeForm.svelte`, `LegendaForm.svelte`, `ListaLegendas.svelte`, `InformeModeloForm.svelte`, `InformeForm.svelte`, `AcessoInforme.svelte`, `ListaTiposInforme`, `ListaModelosChecklistInforme`, `ListaInformes`, `ChecklistInforme.svelte` |
-| CSV | entidades `fluxo_tipo`, `informe_modelo` e `informe` em `csv::ENTIDADES` (o anexo não trafega no CSV; as etapas de legenda não têm CSV) |
-| Auditoria | entidades `fluxo_tipo`, `informe_modelo`, `informe`, `legenda_tipo` e `legenda` (§10) |
+| CSV | entidades `fluxo_tipo`, `informe_modelo`, `legenda` e `informe` em `csv::ENTIDADES` (o anexo não trafega no CSV) |
+| Auditoria | entidades `fluxo_tipo`, `informe_modelo`, `informe` e `legenda` (§10) |
 
 ---
 
