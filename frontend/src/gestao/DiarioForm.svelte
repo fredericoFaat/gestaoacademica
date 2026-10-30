@@ -457,7 +457,7 @@
                                         <MultiSelect rotulo={`Fatos observados de ${estudante.nome}`}
                                             opcoes={opcoesFato}
                                             bind:selecionados={fatosPorEstudante[estudante.id]}
-                                            textoVazio="Nenhum fato observado cadastrado." />
+                                            textoVazio="Nenhuma legenda marcada como fato observado." />
                                     </div>
                                 </li>
                             {/each}
