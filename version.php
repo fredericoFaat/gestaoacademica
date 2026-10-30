@@ -648,7 +648,7 @@ $plugin->component = 'local_gestaoacademica';
 // título antigo depois de corrigir o Título do cadastro.
 // Diário de instrução: o estado vazio do multiselect fala das legendas marcadas
 // como fato observado (não existe mais cadastro de fatos observados).
-$plugin->version   = 2026103022; // Diário aponta as legendas de fato observado
+$plugin->version   = 2026103023; // Lista de presença: etapa "Motivo" renomeada para "Tempo limite"
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

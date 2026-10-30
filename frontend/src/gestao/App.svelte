@@ -280,7 +280,7 @@
     // A lista de presença não tem etapa de tipo: a modalidade de fluxo é escolhida no
     // próprio formulário, junto dos eventos e das presenças.
     const passosListaPresenca: ItemPasso[] = [
-        { valor: 'motivo', rotulo: 'Motivo' },
+        { valor: 'motivo', rotulo: 'Tempo limite' },
         { valor: 'lista', rotulo: 'Lista de presença' },
     ];
     // O diário tem uma etapa só: sem motivo e sem seleção de responsável, os
