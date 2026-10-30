@@ -26,7 +26,7 @@ namespace local_gestaoacademica\local\servicos;
  *     CÓDIGO DO TIPO DE UNIDADE CURRICULAR | UNIDADE CURRICULAR | EMENTA(S)
  *   B. DESDOBRAMENTO DA(S) EMENTA(S)
  *     <título da ementa>
- *     CONTEÚDOS DE APRENDIZAGEM | Código do tipo de conteúdo | Código da competência
+ *     CONTEÚDOS CURRICULARES | Código do tipo de conteúdo | Código da competência
  *     <conteúdo>                  | Tipo_de_conteúdo_0001                  | COMP0001
  *
  * O parser não conhece o Moodle: `ler()` devolve a estrutura do documento e
@@ -42,10 +42,11 @@ namespace local_gestaoacademica\local\servicos;
  *   **reaproveitados**, para que reimportar o mesmo documento não duplique nada;
  * - o título do bloco B identifica a ementa da seção A; se não houver
  *   correspondência, a ementa é criada com o título do bloco;
- * - as competências são opcionais no conteúdo de aprendizagem, como no documento.
+ * - as competências são opcionais no conteúdo curricular, como no documento.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class unidade_arquivo {
@@ -545,12 +546,28 @@ class unidade_arquivo {
     private static function e_bloco_ementa(array $linhas): bool {
         foreach ($linhas as $linha) {
             foreach ($linha as $celula) {
-                if (str_contains(self::rotulo($celula), 'conteudosdeaprendizagem')) {
+                if (self::e_cabecalho_conteudos($celula)) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * A célula é o cabeçalho da tabela de conteúdos do bloco B?
+     *
+     * O documento padrão usa **CONTEÚDOS CURRICULARES** desde a troca do nome da
+     * entidade; documentos antigos continuam com o rótulo anterior, então os dois
+     * são aceitos na leitura.
+     *
+     * @param array $celula
+     * @return bool
+     */
+    private static function e_cabecalho_conteudos(array $celula): bool {
+        $rotulo = self::rotulo($celula);
+        return str_contains($rotulo, 'conteudoscurriculares')
+            || str_contains($rotulo, 'conteudosdeaprendizagem');
     }
 
     /**
@@ -601,7 +618,7 @@ class unidade_arquivo {
         foreach ($linhas as $indice => $linha) {
             $ehCabecalho = false;
             foreach ($linha as $celula) {
-                if (str_contains(self::rotulo($celula), 'conteudosdeaprendizagem')) {
+                if (self::e_cabecalho_conteudos($celula)) {
                     $ehCabecalho = true;
                     break;
                 }
@@ -750,7 +767,7 @@ class unidade_arquivo {
     }
 
     /**
-     * Conteúdos de aprendizagem de uma ementa, indexados pela chave do nome.
+     * Conteúdos curriculares de uma ementa, indexados pela chave do nome.
      *
      * @param int $ementaid
      * @return array chave => \stdClass

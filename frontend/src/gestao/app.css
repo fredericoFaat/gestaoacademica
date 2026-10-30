@@ -44,22 +44,6 @@
 .gs-acesso-chamada p {
     margin: 0.2rem 0 0;
 }
-.gs-acesso-selos {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    margin: 0 0 0 auto;
-    padding: 0;
-    list-style: none;
-}
-.gs-acesso-selos li {
-    padding: 0.2rem 0.65rem;
-    border-radius: 999px;
-    background: var(--color-base-200);
-    color: var(--sys-brand-darker);
-    font-size: 0.75rem;
-    font-weight: 650;
-}
 .gs-acesso-form {
     display: grid;
     gap: 1rem;
@@ -234,9 +218,6 @@
 @media (max-width: 600px) {
     .gs-acesso-hero {
         flex-wrap: wrap;
-    }
-    .gs-acesso-selos {
-        margin-left: 0;
     }
 }
 

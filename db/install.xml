@@ -748,7 +748,7 @@
         <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_conteudo_aprendizagem_tipo" COMMENT="Tipos de conteúdo de aprendizagem do currículo">
+    <TABLE NAME="local_gestaoacademica_conteudo_aprendizagem_tipo" COMMENT="Tipos de conteúdo curricular do currículo">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
@@ -765,7 +765,7 @@
         <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_unidade_curricular_elemento" COMMENT="Conteúdos de aprendizagem, com ementas, competências e tipos de conteúdo escolhidos">
+    <TABLE NAME="local_gestaoacademica_unidade_curricular_elemento" COMMENT="Conteúdos curriculares, com ementas, competências e tipos de conteúdo escolhidos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
@@ -773,7 +773,7 @@
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das ementas escolhidas, em JSON"/>
         <FIELD NAME="competenciaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das competências escolhidas, em JSON"/>
-        <FIELD NAME="tipoconteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos tipos de conteúdo de aprendizagem escolhidos, em JSON"/>
+        <FIELD NAME="tipoconteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos tipos de conteúdo curricular escolhidos, em JSON"/>
         <FIELD NAME="teoria" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Te: conteúdo teórico (1 = marcado)"/>
         <FIELD NAME="pratica" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Pr: conteúdo prático (1 = marcado)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -987,26 +987,6 @@
         <INDEX NAME="tipoid" UNIQUE="true" FIELDS="tipoid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_lista_presenca_motivo" COMMENT="Motivos de ausência usados nas listas de presença">
-      <FIELDS>
-        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="sigla" TYPE="char" LENGTH="32" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
-        <FIELD NAME="legendaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Legenda que originou o motivo; 0 = cadastro manual"/>
-        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-      </FIELDS>
-      <KEYS>
-        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
-      </KEYS>
-      <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
-        <INDEX NAME="legendaid" UNIQUE="false" FIELDS="legendaid"/>
-      </INDEXES>
-    </TABLE>
     <TABLE NAME="local_gestaoacademica_lista_presenca" COMMENT="Lista de presença vinculada a uma enquete do fluxo">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
@@ -1082,7 +1062,7 @@
         <FIELD NAME="listaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="presenca" TYPE="char" LENGTH="1" NOTNULL="true" DEFAULT="P" SEQUENCE="false" COMMENT="P presente ou A ausente"/>
-        <FIELD NAME="motivoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="motivolegendaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Legenda marcada como motivo de ausência escolhida para o estudante"/>
         <FIELD NAME="observacao" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Texto do diário de instrução para o estudante"/>
         <FIELD NAME="fatolegendaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das legendas marcadas como fato observado, em JSON"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1096,15 +1076,14 @@
         <INDEX NAME="listaid" UNIQUE="false" FIELDS="listaid"/>
         <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
         <INDEX NAME="lista_usuario" UNIQUE="true" FIELDS="listaid, userid"/>
-        <INDEX NAME="motivoid" UNIQUE="false" FIELDS="motivoid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_classificador_relacao" COMMENT="Relação entre uma questão do banco e uma função cognitiva ou um conteúdo de aprendizagem">
+    <TABLE NAME="local_gestaoacademica_classificador_relacao" COMMENT="Relação entre uma questão do banco e uma função cognitiva ou um conteúdo curricular">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="questionid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Questão do banco do Moodle"/>
         <FIELD NAME="tiporelacao" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="funcao" SEQUENCE="false" COMMENT="funcao ou conteudo"/>
-        <FIELD NAME="relacaoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id da função cognitiva ou do conteúdo de aprendizagem"/>
+        <FIELD NAME="relacaoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id da função cognitiva ou do conteúdo curricular"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1194,6 +1173,80 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_tri_item" COMMENT="Parâmetros de TRI de cada questão do Moodle, por questionário ou conjunto (quizid = 0)">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="questionid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Questão do banco do Moodle"/>
+        <FIELD NAME="quizid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Questionário da calibração (0 = conjunto global)"/>
+        <FIELD NAME="modelo" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="rasch" SEQUENCE="false" COMMENT="Modelo da calibração (rasch, 2pl, ...)"/>
+        <FIELD NAME="a" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Discriminação do item (fixa em 1 no Rasch)"/>
+        <FIELD NAME="b" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Dificuldade do item"/>
+        <FIELD NAME="c" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Acerto casual (3PL)"/>
+        <FIELD NAME="thresholds" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Thresholds do modelo politômico, em JSON"/>
+        <FIELD NAME="respostas" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Respostas válidas usadas na calibração"/>
+        <FIELD NAME="erropadrao" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="false" SEQUENCE="false" COMMENT="Erro-padrão de b"/>
+        <FIELD NAME="infit" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="false" SEQUENCE="false" COMMENT="Estatística de ajuste infit"/>
+        <FIELD NAME="outfit" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="false" SEQUENCE="false" COMMENT="Estatística de ajuste outfit"/>
+        <FIELD NAME="calibradoem" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Data da última calibração"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="questao_quiz_modelo" UNIQUE="true" FIELDS="questionid, quizid, modelo"/>
+        <INDEX NAME="quizid" UNIQUE="false" FIELDS="quizid"/>
+        <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_tri_pessoa" COMMENT="Habilidade (θ) estimada de cada respondente por questionário ou conjunto (quizid = 0)">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Respondente"/>
+        <FIELD NAME="quizid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Questionário da estimativa (0 = conjunto global)"/>
+        <FIELD NAME="attemptid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tentativa usada na estimativa (0 = sem tentativa única)"/>
+        <FIELD NAME="modelo" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="rasch" SEQUENCE="false" COMMENT="Modelo da estimativa"/>
+        <FIELD NAME="theta" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Habilidade estimada"/>
+        <FIELD NAME="erropadrao" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="false" SEQUENCE="false" COMMENT="Erro-padrão de θ"/>
+        <FIELD NAME="nitens" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Itens válidos usados na estimativa"/>
+        <FIELD NAME="calibradoem" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="usuario_quiz_modelo" UNIQUE="true" FIELDS="userid, quizid, modelo"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
+        <INDEX NAME="quizid" UNIQUE="false" FIELDS="quizid"/>
+        <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_historico_status" COMMENT="Situação acadêmica do estudante em curso acadêmico, unidade didática ou conteúdo curricular">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Estudante a quem a situação se refere"/>
+        <FIELD NAME="tiporef" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="curso" SEQUENCE="false" COMMENT="Tipo da referência: curso, unidade ou conteudo"/>
+        <FIELD NAME="refid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id do curso acadêmico, da unidade didática ou do conteúdo curricular"/>
+        <FIELD NAME="status" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="nao_concluido" SEQUENCE="false" COMMENT="Situação acadêmica: concluido, nao_concluido ou em_andamento"/>
+        <FIELD NAME="observacao" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Observação da gestão sobre a situação"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="usuario_referencia" UNIQUE="true" FIELDS="userid, tiporef, refid"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
         <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
       </INDEXES>
     </TABLE>

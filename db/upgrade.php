@@ -117,7 +117,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026102566) {
         // Gestão pedagógica: tipo de unidade curricular (TUCR), unidade
-        // curricular (UCLR), ementa (EMTA) e conteúdo de aprendizagem (ELCR), com
+        // curricular (UCLR), ementa (EMTA) e conteúdo curricular (ELCR), com
         // as listas JSON de vínculos. O install.xml segue como fonte do schema.
         foreach ([
             'local_gestaoacademica_unidade_curricular_tipo',
@@ -578,8 +578,8 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102628) {
-        // Currículo: tipo de conteúdo de aprendizagem (TCAP) e a lista JSON dos
-        // tipos escolhidos no conteúdo de aprendizagem (ELCR). O install.xml segue
+        // Currículo: tipo de conteúdo curricular (TCAP) e a lista JSON dos
+        // tipos escolhidos no conteúdo curricular (ELCR). O install.xml segue
         // como fonte do schema; os conteúdos já gravados ficam sem tipo até serem
         // editados (a coluna é opcional no banco, a exigência é da etapa).
         $tabelaTipoConteudo = new \xmldb_table('local_gestaoacademica_conteudo_aprendizagem_tipo');
@@ -615,7 +615,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026102645) {
         // Corpo docente: relação entre uma questão do banco do Moodle e as funções
-        // cognitivas e os conteúdos de aprendizagem (até quatro de cada). Só cria
+        // cognitivas e os conteúdos curriculares (até quatro de cada). Só cria
         // a tabela nova; o cadastro das funções e dos conteúdos já existe no
         // plugin e o install.xml continua sendo a fonte do schema.
         $tabelaClassificador = new \xmldb_table('local_gestaoacademica_classificador_relacao');
@@ -1108,7 +1108,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102804) {
-        // O conteúdo de aprendizagem passa a declarar a natureza da aula: **Te**
+        // O conteúdo curricular passa a declarar a natureza da aula: **Te**
         // (teoria) e/ou **Pr** (prática). As duas colunas nascem 0 (conteúdos
         // antigos ficam sem marcação e são apontados na tela até serem editados).
         // `xmldb_field` recebe (nome, tipo, precisão, null, XMLDB_NOTNULL, null,
@@ -1595,5 +1595,119 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026103007, 'local', 'gestaoacademica');
     }
 
+    if ($oldversion < 2026103010) {
+        // Teoria de Resposta ao Item: parâmetros do item (_tri_item) e habilidade
+        // do respondente (_tri_pessoa). As duas tabelas nascem vazias — só o
+        // schema entra aqui; calibração, estimativa e tela vêm nas etapas
+        // seguintes. Os índices únicos são a regra de unicidade de verdade:
+        // um parâmetro por questão/questionário/modelo e um θ por
+        // respondente/questionário/modelo.
+        $tabela = new xmldb_table('local_gestaoacademica_tri_item');
+        if (!$dbman->table_exists($tabela)) {
+            $tabela->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+            $tabela->add_field('questionid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('quizid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('modelo', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'rasch');
+            $tabela->add_field('a', XMLDB_TYPE_NUMBER, '10,4', null, XMLDB_NOTNULL, null, '1');
+            $tabela->add_field('b', XMLDB_TYPE_NUMBER, '10,4', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('c', XMLDB_TYPE_NUMBER, '10,4', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('thresholds', XMLDB_TYPE_TEXT, null, null, null, null, null);
+            $tabela->add_field('respostas', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('erropadrao', XMLDB_TYPE_NUMBER, '10,4', null, null, null, null);
+            $tabela->add_field('infit', XMLDB_TYPE_NUMBER, '10,4', null, null, null, null);
+            $tabela->add_field('outfit', XMLDB_TYPE_NUMBER, '10,4', null, null, null, null);
+            $tabela->add_field('calibradoem', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $tabela->add_index('questao_quiz_modelo', XMLDB_INDEX_UNIQUE, ['questionid', 'quizid', 'modelo']);
+            $tabela->add_index('quizid', XMLDB_INDEX_NOTUNIQUE, ['quizid']);
+            $tabela->add_index('usermodified', XMLDB_INDEX_NOTUNIQUE, ['usermodified']);
+            $dbman->create_table($tabela);
+        }
+
+        $tabela = new xmldb_table('local_gestaoacademica_tri_pessoa');
+        if (!$dbman->table_exists($tabela)) {
+            $tabela->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+            $tabela->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('quizid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('attemptid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('modelo', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'rasch');
+            $tabela->add_field('theta', XMLDB_TYPE_NUMBER, '10,4', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('erropadrao', XMLDB_TYPE_NUMBER, '10,4', null, null, null, null);
+            $tabela->add_field('nitens', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('calibradoem', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $tabela->add_index('usuario_quiz_modelo', XMLDB_INDEX_UNIQUE, ['userid', 'quizid', 'modelo']);
+            $tabela->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
+            $tabela->add_index('quizid', XMLDB_INDEX_NOTUNIQUE, ['quizid']);
+            $tabela->add_index('usermodified', XMLDB_INDEX_NOTUNIQUE, ['usermodified']);
+            $dbman->create_table($tabela);
+        }
+
+        upgrade_plugin_savepoint(true, 2026103010, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026103011) {
+        // Histórico acadêmico discente: situação acadêmica atribuída pela gestão a
+        // curso acadêmico, unidade didática e conteúdo curricular. A situação
+        // do Moodle não é copiada para cá (sai da conclusão do curso); o índice
+        // único garante uma situação por estudante e referência.
+        $tabela = new xmldb_table('local_gestaoacademica_historico_status');
+        if (!$dbman->table_exists($tabela)) {
+            $tabela->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+            $tabela->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('tiporef', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'curso');
+            $tabela->add_field('refid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('status', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'nao_concluido');
+            $tabela->add_field('observacao', XMLDB_TYPE_TEXT, null, null, null, null, null);
+            $tabela->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $tabela->add_index('usuario_referencia', XMLDB_INDEX_UNIQUE, ['userid', 'tiporef', 'refid']);
+            $tabela->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
+            $tabela->add_index('usermodified', XMLDB_INDEX_NOTUNIQUE, ['usermodified']);
+            $dbman->create_table($tabela);
+        }
+
+        upgrade_plugin_savepoint(true, 2026103011, 'local', 'gestaoacademica');
+    }
+    if ($oldversion < 2026103012) {
+        // Lista de presença: o motivo do ausente passa a ser a legenda marcada
+        // como motivo de ausência (id em `motivolegendaid`). A coluna `motivoid`
+        // fica para as listas antigas, que guardavam o motivo copiado da legenda.
+        $tabela = new xmldb_table('local_gestaoacademica_lista_presenca_aluno');
+        $campo = new xmldb_field('motivolegendaid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'motivoid');
+        if (!$dbman->field_exists($tabela, $campo)) {
+            $dbman->add_field($tabela, $campo);
+        }
+
+        upgrade_plugin_savepoint(true, 2026103012, 'local', 'gestaoacademica');
+    }
+    if ($oldversion < 2026103013) {
+        // Motivo de ausência aposentado: a lista usa as legendas marcadas como
+        // motivo de ausência (`_lista_presenca_aluno.motivolegendaid`). A tabela
+        // MTLP e a coluna `motivoid` existiam só para as listas antigas.
+        $tabelaAluno = new xmldb_table('local_gestaoacademica_lista_presenca_aluno');
+        $indice = new xmldb_index('motivoid', XMLDB_INDEX_NOTUNIQUE, ['motivoid']);
+        if ($dbman->index_exists($tabelaAluno, $indice)) {
+            $dbman->drop_index($tabelaAluno, $indice);
+        }
+        $campo = new xmldb_field('motivoid');
+        if ($dbman->field_exists($tabelaAluno, $campo)) {
+            $dbman->drop_field($tabelaAluno, $campo);
+        }
+        $tabelaMotivo = new xmldb_table('local_gestaoacademica_lista_presenca_motivo');
+        if ($dbman->table_exists($tabelaMotivo)) {
+            $dbman->drop_table($tabelaMotivo);
+        }
+
+        upgrade_plugin_savepoint(true, 2026103013, 'local', 'gestaoacademica');
+    }
     return true;
 }

@@ -441,11 +441,6 @@
                     Monte a lista dos seus eventos e encaminhe ao responsável pela primeira tarefa.
                 </p>
             </div>
-            <ul class="gs-acesso-selos" aria-label="Vantagens do envio">
-                <li>Rápido</li>
-                <li>Fácil</li>
-                <li>Seguro</li>
-            </ul>
         </header>
     {:else}
         <h3 class="gs-passo-titulo">Novo: Lista de presença</h3>

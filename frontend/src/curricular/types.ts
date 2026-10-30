@@ -52,16 +52,16 @@ export interface Ementa {
     description: string;
     unidadecurricularids: number[];
     unidades: string[];
-    /** Ids dos conteúdos de aprendizagem que usam esta ementa. */
+    /** Ids dos conteúdos curriculares que usam esta ementa. */
     elementosids: number[];
-    /** Conteúdos de aprendizagem que usam esta ementa, na mesma ordem dos ids. */
+    /** Conteúdos curriculares que usam esta ementa, na mesma ordem dos ids. */
     elementos: string[];
     timecreated: number;
     timemodified: number;
 }
 
 /**
- * Conteúdo de aprendizagem (Conteúdo_de_aprendizagem_ + 4 dígitos), com ementas, competências e
+ * Conteúdo curricular (Conteúdo_curricular_ + 4 dígitos), com ementas, competências e
  * tipos de conteúdo.
  */
 export interface ElementoCurricular {
@@ -314,7 +314,7 @@ export interface ConteudoArquivo {
     existente: boolean;
 }
 
-/** Ementa lida do documento, com os conteúdos de aprendizagem dela. */
+/** Ementa lida do documento, com os conteúdos curriculares dela. */
 export interface EmentaArquivo {
     nome: string;
     id: number;

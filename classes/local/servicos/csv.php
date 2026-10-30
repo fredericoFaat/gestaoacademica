@@ -28,6 +28,7 @@ namespace local_gestaoacademica\local\servicos;
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class csv {
@@ -51,12 +52,12 @@ class csv {
         'curriculo_prerequisito', 'curriculo_avaliacao_tipo', 'curriculo_avaliacao',
         // Cursos acadêmicos e projetos pedagógicos.
         'curso_tipo', 'curso', 'projeto', 'curso_vinculo',
-        // Lista de presença: motivo de ausência e a lista entregue às caixas. O tipo
-        // saiu da UI (é uma modalidade de fluxo) e não tem entidade própria.
-        'lista_presenca_motivo', 'lista_presenca',
-        // Diário de instrução: a etapa **Fato observado** tem as legendas marcadas
-        // como fato observado (é delas que saem os fatos) e a etapa **Diário de
-        // instrução** tem o registro entregue ao fluxo.
+        // Lista de presença: a lista entregue às caixas. O tipo é uma modalidade de
+        // fluxo e o motivo de ausente é a legenda, então nenhum dos dois tem entidade.
+        'lista_presenca',
+        // Diário de instrução: o registro entregue ao fluxo, e a legenda (marcada
+        // como fato observado no atalho da modalidade de fluxo, check-list, legenda
+        // e ações).
         'legenda', 'diario',
         // Metodologia didática: cadastro único (nome, sigla, código, descrição e o
         // passo a passo em HTML).
@@ -82,7 +83,7 @@ class csv {
         'tipo_uc' => ['tipo', 'codigo', 'descricao'],
         'unidade' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo'],
         'ementa' => ['tipo', 'nome', 'codigo', 'descricao', 'unidades'],
-        // Conteúdo de aprendizagem: além das relações, leva a natureza da aula
+        // Conteúdo curricular: além das relações, leva a natureza da aula
         // (**Te** e/ou **Pr**), obrigatória como no formulário.
         'elemento' => ['tipo', 'nome', 'codigo', 'descricao', 'teoria', 'pratica', 'ementas',
             'competencias', 'tiposconteudo'],
@@ -141,10 +142,8 @@ class csv {
         'projeto' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao'],
         'curso_vinculo' => ['tipo', 'cursocodigo', 'projetocodigo', 'curriculocodigo',
             'perfilcodigo', 'turmas', 'especialidades'],
-        // Lista de presença: o motivo de ausência e a lista, que aponta os eventos
-        // da programação e a presença de cada estudante. O `tipocodigo` da lista é
-        // o código de uma **modalidade de fluxo**.
-        'lista_presenca_motivo' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao'],
+        // Lista de presença: aponta os eventos da programação e a presença de cada
+        // estudante. O `tipocodigo` é o código de uma **modalidade de fluxo**.
         // A lista não traz título no arquivo: o serviço gera Lista_de_presença_ + 4
         // números e o código LTPR da coluna é só referência.
         'lista_presenca' => ['tipo', 'codigo', 'tipocodigo', 'projetocodigo', 'responsavel',
@@ -178,7 +177,7 @@ class csv {
         'tipo_uc' => 'Tipo_de_unidade_',
         'unidade' => 'Unidade_didática_',
         'ementa' => 'Ementa_',
-        'elemento' => 'Conteúdo_de_aprendizagem_',
+        'elemento' => 'Conteúdo_curricular_',
         'fluxo_tipo' => 'Modalidade_de_fluxo_',
         'informe_modalidade' => 'Modalidade_de_check-list_',
         'informe_modalidade_texto' => 'MINF',
@@ -190,7 +189,7 @@ class csv {
         'perfil' => 'Perfil_de_egresso_',
         'funcao_cognitiva' => 'Função_cognitiva__',
         'perfil_ocupacional' => 'Perfil_ocupacional_',
-        'contexto' => 'CXEP',
+        'contexto' => 'Contexto_ocupacional_',
         'agenda' => 'Agenda_',
         'horario_modalidade' => 'Modalidade_de_horário_',
         'publicacao_modalidade' => 'Modalidade_de_publicação_',
@@ -202,7 +201,6 @@ class csv {
         'curso_tipo' => 'Modalidade_de_curso_',
         'curso' => 'Curso_',
         'projeto' => 'Projeto_',
-        'lista_presenca_motivo' => 'MTLP',
         'lista_presenca' => 'LTPR',
         'legenda' => 'Legenda_',
         'diario' => 'DINT',
@@ -222,7 +220,7 @@ class csv {
         'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo', 'curriculo_vinculo',
         'curriculo_prerequisito', 'curriculo_avaliacao_tipo', 'curriculo_avaliacao',
         'curso_tipo', 'curso', 'projeto', 'curso_vinculo',
-        'lista_presenca_motivo', 'lista_presenca',
+        'lista_presenca',
         // Legenda (Legenda_) e diário (DINT): o código é gerado pelo serviço e a
         // coluna do arquivo é só referência.
         'legenda', 'diario',
@@ -362,7 +360,6 @@ class csv {
                     'curso' => cursos::salvar_curso($linha, $userid),
                     'projeto' => projetos::salvar_projeto($linha, $userid),
                     'curso_vinculo' => cursos::salvar_vinculo($linha, $userid),
-                    'lista_presenca_motivo' => listas_presenca::salvar_motivo($linha, $userid),
                     'lista_presenca' => listas_presenca::salvar_lista($linha, $userid),
                     'legenda' => legendas::salvar($linha, $userid),
                     'diario' => diarios::salvar($linha, $userid),
@@ -1035,13 +1032,6 @@ class csv {
             return $linhas;
         }
 
-        if ($entidade === 'lista_presenca_motivo') {
-            foreach (listas_presenca::listar_motivos() as $motivo) {
-                $linhas[] = [$entidade, $motivo['name'], $motivo['code'], $motivo['sigla'], $motivo['description']];
-            }
-            return $linhas;
-        }
-
         if ($entidade === 'lista_presenca') {
             foreach (listas_presenca::listar_listas() as $resumo) {
                 $enqueteid = (int) $resumo['enqueteid'];
@@ -1356,7 +1346,6 @@ class csv {
                 self::token_ou_exemplo('local_gestaoacademica_turma', 'Turma9001'),
                 self::token_ou_exemplo(especialidades::TABELA_ESPECIALIDADE, 'Especialidade_9001'),
             ],
-            'lista_presenca_motivo' => [$entidade, 'Motivo de ausência exemplo', $codigo, 'MOT', 'Descrição de exemplo'],
             'legenda' => [
                 $entidade,
                 $codigo,
@@ -1412,7 +1401,7 @@ class csv {
             ],
             'elemento' => [
                 $entidade,
-                'Conteúdo de aprendizagem exemplo',
+                'Conteúdo curricular exemplo',
                 $codigo,
                 'Descrição de exemplo',
                 'Sim',
@@ -1690,7 +1679,7 @@ class csv {
                 'description' => $linha['descricao'],
             ], 'erros' => []],
             // A ação tem sigla própria no cadastro (o cabeçalho dela traz a coluna),
-            // como o motivo de ausência e a certificação. Sem esta rota a linha caía
+            // como a certificação. Sem esta rota a linha caía
             // no `default` (vínculo) e a prévia cobrava um usuário que a etapa não tem.
             'acao' => ['dados' => [
                 'name' => $linha['nome'],
@@ -1728,7 +1717,6 @@ class csv {
             'curriculo_avaliacao' => self::preparar_curriculo_avaliacao($linha),
             'curso' => self::preparar_curso($linha),
             'curso_vinculo' => self::preparar_curso_vinculo($linha),
-            'lista_presenca_motivo' => self::preparar_motivo_lista_presenca($linha),
             'lista_presenca' => self::preparar_lista_presenca($linha),
             'legenda' => self::preparar_legenda($linha),
             'diario' => self::preparar_diario($linha),
@@ -2051,7 +2039,7 @@ class csv {
     }
 
     /**
-     * Conteúdo de aprendizagem: ementas e competências por nome/id.
+     * Conteúdo curricular: ementas e competências por nome/id.
      *
      * @param array $linha
      * @return array
@@ -2059,7 +2047,8 @@ class csv {
     /**
      * Booleano do CSV: Sim/Não (também aceita 1/0, true/false e s/n).
      *
-     * O campo vazio é falso: a validação de Te/Pr exige ao menos um marcado.
+     * O campo vazio é falso: a natureza (Te/Pr) é opcional no conteúdo de
+     * aprendizagem, então as duas células vazias gravam o conteúdo sem marcação.
      *
      * @param string $valor
      * @return int 1 ou 0
@@ -2081,20 +2070,15 @@ class csv {
         foreach ($competencias['nao_encontrados'] as $token) {
             $erros[] = 'Competência não encontrada: ' . $token;
         }
-        // As competências são opcionais no conteúdo de aprendizagem (§16).
+        // As competências são opcionais no conteúdo curricular (§16).
         $tiposconteudo = self::resolver_ids((string) $linha['tiposconteudo'], unidades::TABELA_TIPO_CONTEUDO, 'name');
         foreach ($tiposconteudo['nao_encontrados'] as $token) {
-            $erros[] = 'Tipo de conteúdo de aprendizagem não encontrado: ' . $token;
+            $erros[] = 'Tipo de conteúdo curricular não encontrado: ' . $token;
         }
-        if (!$tiposconteudo['ids']) {
-            $erros[] = 'Informe ao menos um tipo de conteúdo de aprendizagem.';
-        }
-        // Te e Pr são obrigatórios em conjunto: ao menos um marcado (§6).
+        // Tipo de conteúdo e natureza (Te/Pr) são opcionais, como no formulário: as
+        // células podem vir vazias, e o que vier precisa existir/marcar.
         $teoria = self::sim_nao((string) ($linha['teoria'] ?? ''));
         $pratica = self::sim_nao((string) ($linha['pratica'] ?? ''));
-        if (!$teoria && !$pratica) {
-            $erros[] = 'Marque Te (teoria) e/ou Pr (prática) do conteúdo de aprendizagem.';
-        }
         return ['dados' => [
             'name' => $linha['nome'],
             'description' => $linha['descricao'],
@@ -2838,22 +2822,6 @@ class csv {
             'turmaids' => $turmas['ids'],
             'especialidadeids' => $especialidades['ids'],
         ], 'erros' => []];
-    }
-
-    /**
-     * Motivo de ausência: leva a sigla, como o certificado.
-     *
-     * @param array $linha
-     * @return array
-     */
-    private static function preparar_motivo_lista_presenca(array $linha): array {
-        $sigla = trim((string) $linha['sigla']);
-        return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'sigla' => $sigla,
-            'description' => $linha['descricao'],
-        ], 'erros' => $sigla === '' ? ['Informe a sigla do motivo.'] : []];
     }
 
     /**

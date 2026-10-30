@@ -82,7 +82,7 @@ export const ROTULO_ENTIDADE: Record<EntidadeNo, string> = {
     tipo_uc: 'Tipo de unidade didática',
     unidade: 'Unidade didática',
     ementa: 'Ementa',
-    elemento: 'Conteúdo de aprendizagem',
+    elemento: 'Conteúdo curricular',
     competencia: 'Competência',
 };
 
@@ -98,7 +98,7 @@ export const PREFIXO_CODIGO: Record<EntidadeNo, string> = {
     tipo_uc: 'Tipo_de_unidade_',
     unidade: 'Unidade_didática_',
     ementa: 'Ementa_',
-    elemento: 'Conteúdo_de_aprendizagem_',
+    elemento: 'Conteúdo_curricular_',
     competencia: 'Competência_',
 };
 

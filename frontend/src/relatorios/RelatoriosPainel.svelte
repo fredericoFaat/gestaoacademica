@@ -41,12 +41,14 @@
     import PainelInformes from './paineis/PainelInformes.svelte';
     import PainelPublicacoes from './paineis/PainelPublicacoes.svelte';
     import PainelListas from './paineis/PainelListas.svelte';
+    import PainelTri from './paineis/PainelTri.svelte';
     // O Dashboard saiu da seção própria e virou card desta página, abaixo do
     // divisor que separa os atalhos (acima) do painel (abaixo) — AGENTS.md §1.
     import DashboardPainel from './dashboard/App.svelte';
     // Relatórios por estudante: cada atalho abre o seu drawer do assistente,
     // pelo canto esquerdo (§12).
     import NeuroRelatorio from './NeuroRelatorio.svelte';
+    import HistoricoDiscente from './HistoricoDiscente.svelte';
     // Explorador de formação: atalho do cartão, no mesmo drawer do assistente.
     import ExploradorFormacao from './ExploradorFormacao.svelte';
 import PieChart from '../lib/graficos/PieChart.svelte';
@@ -59,7 +61,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     let { config }: { config: ConfigApp } = $props();
 
-    type Secao = 'relatorios' | 'respostas';
+    type Secao = 'relatorios' | 'respostas' | 'tri';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
     type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'publicacao' | 'programacao' | 'curso';
@@ -160,6 +162,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             eventos: { id: number; nome: string; data: number; starttime: string; endtime: string }[];
             alunos: {
                 userid: number; nome: string; email: string; presenca: string; motivo: string;
+                /** Sigla da legenda marcada como motivo de ausência. */
+                motivosigla: string;
                 /** Diário: observação do docente e fatos observados do estudante. */
                 observacao?: string;
                 fatolegendaids?: number[];
@@ -410,6 +414,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let questionariosGatilho = $state<HTMLElement>();
     let exploradorAberto = $state(false);
     let exploradorGatilho = $state<HTMLElement>();
+    let historicoAberto = $state(false);
+    let historicoGatilho = $state<HTMLElement>();
 
     let enqueteAbertaId = $state<number | null>(null);
     let relatorio = $state<Relatorio | null>(null);
@@ -2036,6 +2042,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         void carregar();
     }
 
+    /** Sidebar: Análise de itens (TRI), painel próprio no lugar do relatório. */
+    function abrirTri(evento: MouseEvent): void {
+        gatilho = evento.currentTarget as HTMLElement;
+        secaoAtiva = 'tri';
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        vista = 'detalhado';
+    }
+
     /** Abre o Relatório detalhado na seção que já estava ativa (card do Dashboard). */
     function abrirDetalhado(): void {
         vista = 'detalhado';
@@ -2120,6 +2135,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function fecharExplorador(): void {
         exploradorAberto = false;
         void tick().then(() => exploradorGatilho?.focus());
+    }
+    /** Histórico acadêmico discente: atalho do cartão, drawer do assistente. */
+    function abrirHistorico(evento: MouseEvent): void {
+        historicoGatilho = evento.currentTarget as HTMLElement;
+        historicoAberto = true;
+    }
+
+    function fecharHistorico(): void {
+        historicoAberto = false;
+        void tick().then(() => historicoGatilho?.focus());
     }
 
     /**
@@ -2454,9 +2479,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     linhas.push([aluno.nome, aluno.email, aluno.observacao ?? '', (aluno.fatos ?? []).join(' | ')]);
                 }
             } else {
-                linhas.push(['Estudante', 'E-mail', 'Presença', 'Motivo']);
+                linhas.push(['Estudante', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo']);
                 for (const aluno of registro.lista.alunos) {
-                    linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente', aluno.motivo]);
+                    linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente',
+                        aluno.motivosigla, aluno.motivo]);
                 }
             }
             linhas.push([]);
@@ -2583,9 +2609,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (!registro?.lista) {
             return;
         }
-        const linhas: string[][] = [['Estudante', 'E-mail', 'Presença', 'Motivo']];
+        const linhas: string[][] = [['Estudante', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo']];
         for (const aluno of alunosFiltrados) {
-            linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente', aluno.motivo]);
+            linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente',
+                aluno.motivosigla, aluno.motivo]);
         }
         baixarCsv(`lista-presenca-${registro.enquete.code.toLowerCase()}-estudantes.csv`, linhas);
     }
@@ -2739,6 +2766,55 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 </script>
 
 
+{#snippet icone(nome: string)}
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        {#if nome === 'enquete'}
+            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+            <path d="M12 11h4" /><path d="M12 16h4" /><path d="M8 11h.01" /><path d="M8 16h.01" />
+        {:else if nome === 'informe'}
+            <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+            <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+            <path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" />
+        {:else if nome === 'lista_presenca'}
+            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+            <path d="m9 14 2 2 4-4" />
+        {:else if nome === 'publicacao'}
+            <path d="m3 11 18-5v12L3 14v-3z" />
+            <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+        {:else if nome === 'programacao'}
+            <path d="M8 2v4" /><path d="M16 2v4" />
+            <rect width="18" height="18" x="3" y="4" rx="2" />
+            <path d="M3 10h18" /><path d="M8 14h.01" /><path d="M12 14h.01" />
+            <path d="M16 14h.01" /><path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />
+        {:else if nome === 'curso'}
+            <path d="M14 22v-4a2 2 0 1 0-4 0v4" />
+            <path d="m18 10 3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.382a1 1 0 0 1 .553-.894L6 10" />
+            <path d="M18 5v17" />
+            <path d="m4 6 7.106-3.553a2 2 0 0 1 1.788 0L20 6" />
+            <path d="M6 5v17" /><circle cx="12" cy="9" r="2" />
+        {:else if nome === 'respostas'}
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        {:else if nome === 'neuro'}
+            <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
+            <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
+        {:else if nome === 'questionarios'}
+            <path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" />
+            <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
+        {:else if nome === 'explorador'}
+            <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+            <path d="m8.59 13.51 6.83 3.98" /><path d="m15.41 6.51-6.82 3.98" />
+        {:else if nome === 'tri'}
+            <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+            <path d="m19 9-5 5-4-4-3 3" />
+        {:else}
+            <rect width="20" height="5" x="2" y="3" rx="1" />
+            <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+            <path d="M10 12h4" />
+        {/if}
+    </svg>
+{/snippet}
 {#if vista === 'dashboard'}
 <section class="gs-app">
     <!-- Grupos no mesmo cartão: os relatórios por estudante acima e as telas de
@@ -2783,6 +2859,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     <path d="m15.41 6.51-6.82 3.98" />
                 </svg>
                 <span>Explorador de formação</span>
+            </button>
+            <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                onclick={abrirHistorico}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+                    <path d="M22 10v6" />
+                    <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
+                </svg>
+                <span>Histórico acadêmico discente</span>
             </button>
         </div>
 
@@ -2893,54 +2978,73 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         {#if podeVer}
             <!-- Sidebar das seções: relatórios, Análise e Arquivo (§1). Trocar de item
                  não sai da página nem abre camada: a vista muda no lugar. -->
-            <nav class="gs-detalhado-menu" aria-label="Seções do relatório detalhado">
-                <div class="gs-detalhado-grupo" role="group" aria-label="Relatórios">
-                    <h3 class="gs-detalhado-titulo">Relatórios</h3>
+            <nav class="gs-menu gs-detalhado-menu" aria-label="Seções do relatório detalhado">
+                <div class="gs-menu-grupo" role="group" aria-label="Relatórios">
                     {#each RELATORIOS_DETALHADOS as item (item.modo)}
-                        <button type="button" class="sys-btn sys-btn-sm gs-detalhado-item"
-                            class:sys-btn-primary={relatorioAtivo(item.modo)}
-                            class:sys-btn-outline={!relatorioAtivo(item.modo)}
+                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                            class:gs-menu-ativo={relatorioAtivo(item.modo)}
+                            aria-label={`Relatório de ${item.rotulo}`} data-dica={`Relatório de ${item.rotulo}`}
                             aria-current={relatorioAtivo(item.modo) ? 'page' : undefined}
-                            onclick={(evento) => abrirRelatorio(evento, item.modo)}>{item.rotulo}</button>
+                            onclick={(evento) => abrirRelatorio(evento, item.modo)}>
+                            {@render icone(item.modo)}
+                        </button>
                     {/each}
-                    <button type="button" class="sys-btn sys-btn-sm gs-detalhado-item"
-                        class:sys-btn-primary={respostasAtivo()}
-                        class:sys-btn-outline={!respostasAtivo()}
+                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        class:gs-menu-ativo={respostasAtivo()}
+                        aria-label="Respostas de enquetes" data-dica="Respostas de enquetes"
                         aria-current={respostasAtivo() ? 'page' : undefined}
-                        onclick={(evento) => abrirRespostas(evento)}>Respostas de enquetes</button>
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm gs-detalhado-item"
-                        onclick={abrirNeuro}>Relatório de neuroaprendizagem</button>
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm gs-detalhado-item"
-                        onclick={abrirQuestionarios}>Relatório de questionários</button>
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm gs-detalhado-item"
-                        onclick={abrirExplorador}>Explorador de formação</button>
+                        onclick={(evento) => abrirRespostas(evento)}>
+                        {@render icone('respostas')}
+                    </button>
+                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        aria-label="Relatório de neuroaprendizagem" data-dica="Relatório de neuroaprendizagem"
+                        onclick={abrirNeuro}>
+                        {@render icone('neuro')}
+                    </button>
+                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        aria-label="Relatório de questionários" data-dica="Relatório de questionários"
+                        onclick={abrirQuestionarios}>
+                        {@render icone('questionarios')}
+                    </button>
+                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        aria-label="Explorador de formação" data-dica="Explorador de formação"
+                        onclick={abrirExplorador}>
+                        {@render icone('explorador')}
+                    </button>
+                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        class:gs-menu-ativo={secaoAtiva === 'tri'}
+                        aria-label="Análise de itens (TRI)" data-dica="Análise de itens (TRI)"
+                        aria-current={secaoAtiva === 'tri' ? 'page' : undefined}
+                        onclick={abrirTri}>
+                        {@render icone('tri')}
+                    </button>
                 </div>
-
+            
                 {#if podeAnalisar}
-                    <div class="gs-detalhado-grupo" role="group" aria-label="Análise">
-                        <h3 class="gs-detalhado-titulo">Análise</h3>
+                    <hr class="gs-detalhado-divisor" />
+                    <div class="gs-menu-grupo" role="group" aria-label="Análise">
                         {#each MODALIDADES_RELATORIO as item (item.valor)}
-                            <button type="button" class="sys-btn sys-btn-sm gs-detalhado-item"
-                                class:sys-btn-primary={secaoAtivaDa('analise', item.valor)}
-                                class:sys-btn-outline={!secaoAtivaDa('analise', item.valor)}
+                            <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                                class:gs-menu-ativo={secaoAtivaDa('analise', item.valor)}
+                                aria-label={`Análise de ${item.rotulo}`} data-dica={`Análise de ${item.rotulo}`}
                                 aria-current={secaoAtivaDa('analise', item.valor) ? 'page' : undefined}
                                 onclick={(evento) => abrirAnalise(evento, item.valor)}>
-                                Análise de {item.rotulo}
+                                {@render icone(item.valor)}
                             </button>
                         {/each}
                     </div>
                 {/if}
-
+            
                 {#if podeArquivar}
-                    <div class="gs-detalhado-grupo" role="group" aria-label="Arquivo">
-                        <h3 class="gs-detalhado-titulo">Arquivo</h3>
+                    <hr class="gs-detalhado-divisor" />
+                    <div class="gs-menu-grupo" role="group" aria-label="Arquivo">
                         {#each MODALIDADES_RELATORIO as item (item.valor)}
-                            <button type="button" class="sys-btn sys-btn-sm gs-detalhado-item"
-                                class:sys-btn-primary={secaoAtivaDa('arquivo', item.valor)}
-                                class:sys-btn-outline={!secaoAtivaDa('arquivo', item.valor)}
+                            <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                                class:gs-menu-ativo={secaoAtivaDa('arquivo', item.valor)}
+                                aria-label={`Arquivo de ${item.rotulo}`} data-dica={`Arquivo de ${item.rotulo}`}
                                 aria-current={secaoAtivaDa('arquivo', item.valor) ? 'page' : undefined}
                                 onclick={(evento) => abrirArquivo(evento, item.valor)}>
-                                Arquivo de {item.rotulo}
+                                {@render icone('arquivo')}
                             </button>
                         {/each}
                     </div>
@@ -2969,6 +3073,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     naPagina
                     modoInicial={arquivoAlvo}
                     aoAtualizar={atualizarRelatorios} />
+            {:else if secaoAtiva === 'tri'}
+                <PainelTri config={config} />
             {:else}
                 <div class="gs-painel-relatorio">
                     <div class="sys-faixa-escura">
@@ -4414,7 +4520,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                                 </ul>
                                                                             {/if}
                                                                             {#if unidade.conteudos.length}
-                                                                                <p class="gs-curso-rotulo">Conteúdos de aprendizagem</p>
+                                                                                <p class="gs-curso-rotulo">Conteúdos curriculares</p>
                                                                                 <ul class="gs-curso-lista">
                                                                                     {#each unidade.conteudos as conteudo (conteudo)}
                                                                                         <li>{conteudo}</li>
@@ -4797,6 +4903,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                 <th scope="col">Estudante</th>
                                                                 <th scope="col">E-mail</th>
                                                                 <th scope="col">Presença</th>
+                                                                <th scope="col">Sigla</th>
                                                                 <th scope="col">Motivo</th>
                                                             </tr>
                                                         </thead>
@@ -4812,6 +4919,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                             {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
                                                                         </span>
                                                                     </td>
+                                                                    <td>{aluno.motivosigla || SEM_DATA}</td>
                                                                     <td>{aluno.motivo || SEM_DATA}</td>
                                                                 </tr>
                                                             {/each}
@@ -5339,6 +5447,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
         aoFechar={fecharExplorador} />
 {/if}
+{#if historicoAberto}
+    <HistoricoDiscente
+        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+        podeGerir={config.podeGerir === true}
+        aoFechar={fecharHistorico} />
+{/if}
 
 <ToastStack bind:this={toasts} />
 
@@ -5372,39 +5486,31 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     /* Página de Relatório detalhado (§1): a sidebar das seções fica à esquerda e o
        conteúdo à direita, na mesma página do Dashboard — sem camada nem fundo. */
+    /* Sidebar só de ícones (§12): a coluna fica na largura do botão de
+       2,25rem e o tooltip do `data-dica` abre à direita, sobre o conteúdo. */
     .gs-detalhado {
         display: grid;
-        grid-template-columns: 15rem minmax(0, 1fr);
+        grid-template-columns: 3.5rem minmax(0, 1fr);
         gap: 1rem;
         align-items: start;
     }
 
     .gs-detalhado-menu {
-        display: grid;
-        gap: 0.75rem;
-        min-width: 0;
+        gap: 0.6rem;
     }
 
-    .gs-detalhado-grupo {
-        display: grid;
-        gap: 0.3rem;
-        min-width: 0;
+    .gs-detalhado-menu .gs-menu-grupo {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.35rem;
     }
 
-    .gs-detalhado-titulo {
-        margin: 0;
-        font-size: 0.78rem;
-        font-weight: 650;
-        letter-spacing: 0.03em;
-        text-transform: uppercase;
-        color: var(--sys-muted);
-    }
-
-    /* Item da sidebar: botão de largura inteira, texto à esquerda. */
-    .gs-detalhado-item {
+    .gs-detalhado-divisor {
         width: 100%;
-        justify-content: flex-start;
-        text-align: left;
+        margin: 0;
+        border: 0;
+        border-top: 1px solid var(--color-base-300);
     }
 
     .gs-detalhado-corpo {
@@ -5430,6 +5536,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     @media (max-width: 900px) {
         .gs-detalhado {
             grid-template-columns: minmax(0, 1fr);
+        }
+
+        /* No mobile a sidebar vira uma linha de ícones acima do conteúdo. */
+        .gs-detalhado-menu,
+        .gs-detalhado-menu .gs-menu-grupo {
+            flex-direction: row;
+            flex-wrap: wrap;
+            justify-content: flex-start;
         }
     }
 

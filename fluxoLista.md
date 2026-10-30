@@ -14,7 +14,7 @@ o envio até o arquivamento.
 - **Abertura:** o atalho abre o drawer do painel (`Nova lista de presença`), com
   o menu de ícones à esquerda e o conteúdo à direita.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar as modalidades
-  de fluxo, os motivos e as listas; escrita (`local/gestaoacademica:manage`)
+  de fluxo, as legendas de motivo de ausência e as listas; escrita (`local/gestaoacademica:manage`)
   para cadastrar, enviar e excluir. A marcação dos motivos, a análise e o
   arquivamento não usam essas capabilities: valem a **linha da caixa** e a
   **etapa atual** do próprio usuário (§14/§15 do AGENTS.md).
@@ -40,14 +40,15 @@ paralelas de etapa, caixa ou parecer.
 | chave | **Acesso** | Formulário alternativo de envio (`variante="acesso"`), para quem só tem o acesso |
 | upload | **Upload em massa** | Arquivo de exemplo, prévia e importação CSV da etapa ativa |
 
-A seção **Cadastrados** não existe neste fluxo: os motivos cadastrados ficam no
-fim da etapa Motivo, junto de **Exportar CSV**, **Detalhes** e **Excluir**, e as
-listas no fim da etapa Lista (§13 do `AGENTS.md`). As etapas são **Motivo de
+A seção **Cadastrados** não existe neste fluxo: a etapa **Motivo de ausência** só
+mostra as legendas marcadas como motivo de ausência e o tempo limite (não há
+cadastro de motivo para listar), e as **listas** ficam no fim da etapa Lista
+(§13 do `AGENTS.md`). As etapas são **Motivo de
 ausência** e **Lista de presença** — não há mais etapa Tipo, porque o tipo da
 lista é uma **modalidade de fluxo**.
 
-**CSV:** as etapas têm entidade própria (`lista_presenca_motivo` e
-`lista_presenca`, em §16 do `AGENTS.md`); o tipo da lista **não** é entidade,
+**CSV:** a lista tem entidade própria (`lista_presenca`, em §16 do `AGENTS.md`) e a
+etapa Motivo de ausência não tem CSV; o tipo da lista **não** é entidade,
 porque é uma modalidade de fluxo importado pelo atalho **Nova modalidade de fluxo,
 check-list, legenda e ações**. A seção **Upload em massa** importa a etapa escolhida,
 aceita arrastar e soltar e valida tudo na prévia antes de gravar. A etapa ativa
@@ -82,27 +83,26 @@ quem arquiva**.
 
 ## 4. Etapa 1 — Motivo de ausência
 
-O motivo **não é digitado**: o usuário marca as **legendas** cadastradas como
-**motivo de ausência** e cada uma vira um motivo, copiando nome, sigla e código.
+A etapa **não cadastra motivo**: ela lê as **legendas** marcadas como **Motivo de
+ausência** em **Nova modalidade de fluxo, check-list, legenda e ações**
+(`legenda_listar` com `uso`, em `legendas::listar(legendas::USO_MOTIVO)`). São
+essas legendas que o responsável pela primeira tarefa escolhe para cada estudante
+ausente — a lista aponta direto para a legenda, sem cadastro intermediário.
 
-- **Legendas:** só aparecem as marcadas com o uso *Motivo de ausência* em
-  **Nova modalidade de fluxo, check-list, legenda e ações** (`legenda_listar` com `uso`). A
-  coluna `legendaid` guarda a origem, então reimportar as mesmas legendas não
-  duplica o motivo.
-- **Código e sigla:** `MTLP` + 4 números (gerado pelo servidor, somente
-  leitura); a sigla vem da legenda (obrigatória, até 32 caracteres) e aparece
-  entre parênteses ao lado do nome no seletor da Caixa:
-  `Atestado médico (ATMD)`.
+- **Sem lista de motivos:** a etapa mostra as legendas disponíveis (nome, sigla e
+  código, somente leitura) e nada é copiado: criar, editar ou excluir a legenda no
+  fluxo dela reflete na próxima lista, e listas já informadas guardam o id da
+  legenda escolhida.
+- **Motivo do ausente:** `_lista_presenca_aluno.motivolegendaid`. Não existe
+  cadastro de motivo (MTLP): a lista aponta para a legenda.
 - **Tempo limite:** entre 1 minuto e 1440 minutos (24 horas), no mesmo
   formulário. O prazo é contado a partir do **início do primeiro evento** da
   lista, e não do momento do cadastro. Sem tempo limite configurado a lista não
   é montada (`erro_lista_presenca_tempo`). O valor fica numa linha única da
   tabela satélite `local_gestaoacademica_lista_presenca_tipo` (`tipoid = 0`),
   que antes guardava o tempo por tipo, e a lista copia o valor como snapshot.
-- **Cadastrados no fim da etapa:** `ListaMotivosPresenca` traz **Exportar CSV**,
-  **Detalhes** e **Excluir** (confirmação do §8) sem trocar de seção.
-- Motivo em uso por alguma presença não é excluído; a exclusão mantém o
-  histórico das listas já gravadas.
+- **CSV:** a etapa não tem entidade; o **Upload em massa** aparece só na etapa
+  Lista de presença.
 
 ---
 
@@ -209,8 +209,9 @@ arquivadaem / arquivadapor  ──►  fluxo encerrado
 2. **Motivos.** `lista_presenca_obter` só devolve a lista para quem tem a linha
    na caixa; `pode_motivos` é verdadeiro apenas para o responsável pela **etapa
    1 pendente**. A tela mostra os estudantes (com filtro “Mostrar somente os
-   ausentes”) e um seletor de motivo por ausente.
-   `lista_presenca_motivos_salvar` grava o `motivoid` de **todos** os ausentes
+   ausentes”) e um seletor com as **legendas marcadas como motivo de ausência**
+   para cada ausente. `lista_presenca_motivos_salvar` grava o `motivolegendaid` de
+   **todos** os ausentes
    (`erro_lista_presenca_motivo_obrigatorio`) e, na mesma transação, conclui a
    etapa 1 (`caixas::concluir_etapa()`), entregando a lista ao responsável pela
    análise seguinte.
@@ -237,7 +238,7 @@ confirma as presenças e complementa os motivos.
 | **Análise** | Atalho **Análise de lista de presença**: listas em que o usuário tem alguma etapa de análise (atual, futura ou concluída por ele), separadas em “Em análise” e “Analisadas”. O botão **Análise** abre o modal com eventos, presenças e motivos; **Detalhes** (só com `manage`) abre o drawer à direita com o mapa do fluxo e o histórico. |
 | **Arquivo** | Atalho **Arquivo de lista de presença**: listas cuja etapa de arquivamento atual é do usuário, com finalização. |
 | **Relatório** | **Relatório de lista de presença** em **modal central**: eventos, estudantes e etapa atual; o resultado consolidado abre no drawer da direita com mapa do fluxo, pareceres, CSV de impressão e auditoria, pelo botão **Detalhes** — que só aparece com `manage`. |
-| **Gestão › Novo** | Motivos cadastrados no fim da etapa Motivo e listas no fim da etapa Lista, com edição, detalhe somente leitura e exclusão confirmada. |
+| **Gestão › Novo** | Legendas de motivo de ausência e tempo limite na etapa Motivo; listas no fim da etapa Lista, com edição, detalhe somente leitura e exclusão confirmada. |
 
 A lista de presença tem listas próprias: **não** aparece no Arquivo de enquete
 nem na Análise de enquete.
@@ -249,12 +250,12 @@ nem na Análise de enquete.
 - **Serviço:** `classes/local/servicos/listas_presenca.php` (tempo limite,
   motivo, lista, eventos, alunos, motivos dos ausentes, resultado e exclusão).
 - **Tabelas:** `local_gestaoacademica_lista_presenca_tipo` (só a linha única do
-  tempo limite), `_lista_presenca_motivo`, `_lista_presenca`,
+  tempo limite), `_lista_presenca`,
   `_lista_presenca_evento` e `_lista_presenca_aluno`. O fluxo reusa
   `_fluxo_tipo`, `_enquete`, `_enquete_tarefa`, `_enquete_etapa`, `_caixa`,
   `_movimento` e `_parecer` com `modalidade = lista_presenca`.
 - **Ações da API:** `lista_presenca_listar`, `lista_presenca_detalhar`,
-  `lista_presenca_motivo_*`, `lista_presenca_proximo_codigo`,
+  `lista_presenca_proximo_codigo`,
   `lista_presenca_salvar`, `lista_presenca_excluir`,
   `lista_presenca_eventos` (`eventos_do_mes`), `lista_presenca_projetos`,
   `lista_presenca_estudantes`, `lista_presenca_obter` (Caixa) e

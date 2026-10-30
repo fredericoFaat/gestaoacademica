@@ -31,7 +31,7 @@
     // Recarrega a lista embutida depois de salvar ou excluir um contexto.
     let versaoListas = $state(0);
 
-    const PREFIXO = 'CXEP';
+    const PREFIXO = 'Contexto_ocupacional_';
     const ROTULO = 'Contexto ocupacional';
 
     let nome = $state('');
@@ -92,7 +92,7 @@
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
     let geracaoCodigo = 0;
 
-    /** Código automático do contexto (CXEP + 4 números), somente leitura. */
+    /** Código automático do contexto (Contexto_ocupacional_ + 4 números). */
     async function atualizarCodigo(): Promise<void> {
         const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(

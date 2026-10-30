@@ -19,6 +19,7 @@
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -110,7 +111,7 @@ $plugin->component = 'local_gestaoacademica';
 // Gestão curricular: função operacional (FOOP) e contexto ocupacional (CXEP),
 // com multiseleção de especialidades e funções.
 // Gestão curricular: tipo de unidade didática (Tipo_de_unidade_), unidade (UCLR), ementa
-// (Ementa_) e conteúdo de aprendizagem (Conteúdo_de_aprendizagem_), com multiseleção de vínculos.
+// (Ementa_) e conteúdo curricular (Conteúdo_curricular_), com multiseleção de vínculos.
 // Gestão curricular: atalho "Novo currículo" com módulo (Módulo_), tipo de
 // período (Período_), currículo (Currículo_), vínculos por unidade didática, pré-requisitos,
 // tipo de avaliação (Tipo_de_avaliação_) e avaliação (Avaliação_).
@@ -207,8 +208,8 @@ $plugin->component = 'local_gestaoacademica';
 // passo de migração das linhas já gravadas no upgrade.
 // Contexto ocupacional: competências escolhidas em multiselect com consulta
 // (coluna competenciaids), na cascata da exclusão da competência e no CSV da etapa.
-// Currículo: etapa Tipo de conteúdo de aprendizagem (Tipo_de_conteúdo_) e o multiselect de
-// tipos no conteúdo de aprendizagem (coluna tipoconteudoids).
+// Currículo: etapa Tipo de conteúdo curricular (Tipo_de_conteúdo_) e o multiselect de
+// tipos no conteúdo curricular (coluna tipoconteudoids).
 // Competências e perfis: etapas Tipo de função (TFCG) e Função cognitiva (Função_cognitiva__),
 // com a seleção única do tipo de função no dropdown com consulta.
 // Detalhe da enquete na Gestão de serviços: o drawer pedia a entidade 'tipo' para
@@ -241,7 +242,7 @@ $plugin->component = 'local_gestaoacademica';
 // opcional — que encaminha o informe ao fluxo do tipo escolhido.
 // Corpo docente: nova seção no menu e no cartão da Principal, com o
 // classificador de itens avaliativos (questões do Moodle relacionadas a até
-// quatro funções cognitivas e a até quatro conteúdos de aprendizagem).
+// quatro funções cognitivas e a até quatro conteúdos curriculares).
 // Função cognitiva ganhou o campo sigla (até 8 caracteres), exibido na lista,
 // no detalhe e no formulário do cadastro.
 // Grupos, turmas, subturmas, setores, cargos, funções operacionais, contextos de
@@ -461,7 +462,7 @@ $plugin->component = 'local_gestaoacademica';
 // formulário e a etapa Tipo de lista de presença sai. O motivo de ausência passa
 // a ser criado a partir das legendas de um tipo de legenda (`legendaid`) e o
 // tempo limite, antes do tipo de lista, sobe para a etapa Motivo de ausência.
-// O conteúdo de aprendizagem passa a ser marcado como **Te** (teoria) e/ou
+// O conteúdo curricular passa a ser marcado como **Te** (teoria) e/ou
 // **Pr** (prática): as colunas `teoria`/`pratica` entram no cadastro, no CSV do
 // elemento e na coluna do documento ODT da unidade didática.
 // Diário de instrução: atalho da Gestão que reaproveita a lista de presença
@@ -625,7 +626,22 @@ $plugin->component = 'local_gestaoacademica';
 // Modalidade de avaliação do currículo: código `Modalidade_de_avaliação_` + 4
 // números (antes `Tipo_de_avaliação_`).
 // Metodologia didática: código `Metodologia_` + 4 números (antes `MTDD`).
-$plugin->version   = 2026103009; // Títulos: vínculo do curso (Vínculo_de_curso_) e metodologia (Metodologia_)
+// Teoria de Resposta ao Item: calibração Rasch (JMLE) e estimativa de θ,
+// gravação em `_tri_item`/`_tri_pessoa` e o painel Análise de itens (TRI) no
+// Relatório detalhado (tri_questionarios, tri_matriz, tri_parametros, tri_calibrar).
+// Histórico acadêmico discente: situação Moodle (conclusão do curso) e situação
+// acadêmica em curso, unidade e conteúdo, com notas e auditoria.
+// Contexto ocupacional: o código automático passa de CXEP para
+// Contexto_ocupacional_ + 4 números (os registros antigos mantêm o código gravado).
+// Conteúdo curricular: o rótulo "Natureza do conteúdo" passa a "Abordagem"
+// (formulário e detalhe), com Te/Pr mantidos como as marcações da abordagem.
+// O conteúdo curricular substitui o nome anterior em telas, strings, CSV,
+// documentação e no prefixo do código (Conteúdo_curricular_ + 4 números);
+// os registros antigos mantêm o código gravado.
+// Créditos de autoria nos cabeçalhos dos arquivos PHP (version, lib e classes)
+// e no README do plugin.
+// Diário de instrução: a tela usa as legendas marcadas como fato observado e a etapa de cadastro dos fatos observados saiu.
+$plugin->version   = 2026103019; // Diário de instrução usa as legendas de fato observado
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

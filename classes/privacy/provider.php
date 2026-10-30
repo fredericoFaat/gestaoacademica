@@ -46,6 +46,7 @@ use local_gestaoacademica\local\servicos\tarefas;
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements
@@ -102,12 +103,13 @@ class provider implements
         'local_gestaoacademica_horario_modalidade',
         'local_gestaoacademica_programacao',
         'local_gestaoacademica_lista_presenca_tipo',
-        'local_gestaoacademica_lista_presenca_motivo',
         'local_gestaoacademica_lista_presenca',
         'local_gestaoacademica_lista_presenca_aluno',
         'local_gestaoacademica_diario_fato',
         'local_gestaoacademica_classificador_relacao',
         'local_gestaoacademica_neuro_parecer',
+        'local_gestaoacademica_tri_item',
+        'local_gestaoacademica_historico_status',
     ];
 
     /**
@@ -127,6 +129,8 @@ class provider implements
         'local_gestaoacademica_auditoria',
         'local_gestaoacademica_lista_presenca_aluno',
         'local_gestaoacademica_avaliacao_nota',
+        'local_gestaoacademica_tri_pessoa',
+        'local_gestaoacademica_historico_status',
     ];
 
     /**
@@ -308,6 +312,39 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_neuro_parecer'
+        );
+        $collection->add_database_table(
+            'local_gestaoacademica_historico_status',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica_historico_status:userid',
+                'status' => 'privacy:metadata:local_gestaoacademica_historico_status:status',
+                'observacao' => 'privacy:metadata:local_gestaoacademica_historico_status:observacao',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_historico_status'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_tri_pessoa',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'theta' => 'privacy:metadata:local_gestaoacademica:tri_theta',
+                'erropadrao' => 'privacy:metadata:local_gestaoacademica:tri_theta',
+                'nitens' => 'privacy:metadata:local_gestaoacademica:tri_itens',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_tri_pessoa'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_tri_item',
+            [
+                'questionid' => 'privacy:metadata:local_gestaoacademica:tri_questao',
+                'b' => 'privacy:metadata:local_gestaoacademica:tri_parametros',
+                'respostas' => 'privacy:metadata:local_gestaoacademica:tri_itens',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_tri_item'
         );
 
         $collection->add_database_table(
@@ -703,18 +740,6 @@ class provider implements
         );
 
         $collection->add_database_table(
-            'local_gestaoacademica_lista_presenca_motivo',
-            [
-                'name' => 'privacy:metadata:local_gestaoacademica:name',
-                'sigla' => 'privacy:metadata:local_gestaoacademica:sigla',
-                'code' => 'privacy:metadata:local_gestaoacademica:code',
-                'description' => 'privacy:metadata:local_gestaoacademica:description',
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_lista_presenca_motivo'
-        );
-
-        $collection->add_database_table(
             'local_gestaoacademica_lista_presenca',
             [
                 'observacoes' => 'privacy:metadata:local_gestaoacademica:observacoes',
@@ -740,7 +765,7 @@ class provider implements
             [
                 'userid' => 'privacy:metadata:local_gestaoacademica:userid',
                 'presenca' => 'privacy:metadata:local_gestaoacademica:presenca',
-                'motivoid' => 'privacy:metadata:local_gestaoacademica:motivoid',
+                'motivolegendaid' => 'privacy:metadata:local_gestaoacademica:motivolegendaid',
                 'observacao' => 'privacy:metadata:local_gestaoacademica:observacao',
                 'fatolegendaids' => 'privacy:metadata:local_gestaoacademica:fatolegendaids',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
@@ -914,6 +939,31 @@ class provider implements
             );
         }
 
+        // Habilidades estimadas pelo modelo de TRI para o próprio usuário.
+        $thetas = $DB->get_records('local_gestaoacademica_tri_pessoa', ['userid' => $userid], 'id');
+        if ($thetas) {
+            $dados = [];
+            foreach ($thetas as $theta) {
+                $questionario = (int) $theta->quizid > 0
+                    ? $DB->get_field('quiz', 'name', ['id' => $theta->quizid])
+                    : null;
+                $dados[] = (object) [
+                    'questionario' => $questionario ?: '',
+                    'modelo' => $theta->modelo,
+                    'theta' => (string) $theta->theta,
+                    'erro_padrao' => $theta->erropadrao === null ? '' : (string) $theta->erropadrao,
+                    'itens' => (int) $theta->nitens,
+                    'calibrado_em' => (int) $theta->calibradoem
+                        ? transform::datetime($theta->calibradoem)
+                        : null,
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:tri_thetas', 'local_gestaoacademica')],
+                (object) ['habilidades' => $dados]
+            );
+        }
+
         // Pareceres de neuroaprendizagem registrados sobre o próprio usuário.
         $pareceresNeuro = $DB->get_records('local_gestaoacademica_neuro_parecer', ['userid' => $userid], 'id');
         if ($pareceresNeuro) {
@@ -928,6 +978,24 @@ class provider implements
             $escritor->export_data(
                 [$plugin, get_string('privacy:export:neuro_pareceres', 'local_gestaoacademica')],
                 (object) ['pareceres' => $dados]
+            );
+        }
+        // Situação acadêmica atribuída pela gestão ao próprio usuário.
+        $situacoesHistorico = $DB->get_records('local_gestaoacademica_historico_status', ['userid' => $userid], 'id');
+        if ($situacoesHistorico) {
+            $dados = [];
+            foreach ($situacoesHistorico as $situacaoHistorico) {
+                $dados[] = (object) [
+                    'tipo' => $situacaoHistorico->tiporef,
+                    'referencia' => (int) $situacaoHistorico->refid,
+                    'situacao' => $situacaoHistorico->status,
+                    'observacao' => (string) $situacaoHistorico->observacao,
+                    'modificado_em' => transform::datetime($situacaoHistorico->timemodified),
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:historico_situacao', 'local_gestaoacademica')],
+                (object) ['situacoes' => $dados]
             );
         }
 

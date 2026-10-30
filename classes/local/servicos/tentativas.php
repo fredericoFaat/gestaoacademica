@@ -28,6 +28,7 @@ defined('MOODLE_INTERNAL') || die();
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class tentativas {
@@ -70,23 +71,96 @@ class tentativas {
      * @return array indexado pelo id da tentativa
      */
     public static function do_usuario(int $userid): array {
+        return self::consultar(['qa.userid = :userid'], ['userid' => $userid]);
+    }
+
+    /**
+     * Tentativas finalizadas em lote, pela mesma regra de do_usuario().
+     *
+     * Existe para as leituras que precisam de mais de um estudante de uma vez
+     * (a matriz de respostas da TRI, por exemplo): uma consulta por usuário não
+     * escala e, pior, repetiria em outro serviço o critério de "tentativa
+     * concluída" — que é implementação única desta classe. O lote monta apenas
+     * os filtros e delega para a mesma consulta base de do_usuario(), então o
+     * estado `finished`, a nota do último passo e o formato da linha não mudam.
+     *
+     * @param int[] $quizids questionários do Moodle; vazio = todos
+     * @param int[] $courseids cursos do Moodle; vazio = todos
+     * @param int[] $userids respondentes; vazio = todos
+     * @param int $limite máximo de tentativas; 0 = sem teto
+     * @return array indexado pelo id da tentativa
+     */
+    public static function lote(array $quizids = [], array $courseids = [], array $userids = [],
+                                int $limite = 0): array {
         global $DB;
 
-        $sql = "SELECT qa.id, qa.uniqueid, qa.attempt, qa.sumgrades, qa.timestart,
+        $condicoes = [];
+        $params = [];
+
+        $quizids = comum::ids_array($quizids);
+        if ($quizids) {
+            [$insql, $inparams] = $DB->get_in_or_equal($quizids, SQL_PARAMS_NAMED, 'quiz');
+            $condicoes[] = "qa.quiz $insql";
+            $params += $inparams;
+        }
+
+        $courseids = comum::ids_array($courseids);
+        if ($courseids) {
+            // O curso filtra pela tabela do questionário, já juntada na consulta
+            // base: a tentativa não guarda o curso diretamente.
+            [$insql, $inparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'curso');
+            $condicoes[] = "q.course $insql";
+            $params += $inparams;
+        }
+
+        $userids = comum::ids_array($userids);
+        if ($userids) {
+            [$insql, $inparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'usuario');
+            $condicoes[] = "qa.userid $insql";
+            $params += $inparams;
+        }
+
+        return self::consultar($condicoes, $params, $limite);
+    }
+
+    /**
+     * Consulta base das tentativas finalizadas.
+     *
+     * A regra de "tentativa concluída" fica **aqui**, uma vez só: o estado
+     * `finished` e a data de conclusão derivada de `timefinish` com reserva em
+     * `timemodified`. do_usuario() e lote() chamam esta consulta, para as duas
+     * não divergirem quando a regra mudar.
+     *
+     * @param string[] $condicoes condições extras já montadas (com os joins da base)
+     * @param array $params parâmetros nomeados das condições extras
+     * @param int $limite máximo de tentativas; 0 = sem teto
+     * @return array indexado pelo id da tentativa
+     */
+    private static function consultar(array $condicoes, array $params, int $limite = 0): array {
+        global $DB;
+
+        $sql = "SELECT qa.id, qa.userid, qa.uniqueid, qa.attempt, qa.sumgrades, qa.timestart,
                        CASE WHEN qa.timefinish > 0 THEN qa.timefinish ELSE qa.timemodified END AS timeconcluida,
                        q.id AS quizid, q.name AS quizname, c.id AS courseid, c.fullname AS coursename
                   FROM {quiz_attempts} qa
                   JOIN {quiz} q ON q.id = qa.quiz
                   JOIN {course} c ON c.id = q.course
-                 WHERE qa.userid = :userid
-                   AND qa.state = :estado
-              ORDER BY qa.timestart ASC, qa.id ASC";
-        $registros = $DB->get_records_sql($sql, ['userid' => $userid, 'estado' => 'finished']);
+                 WHERE qa.state = :estado";
+        if ($condicoes) {
+            $sql .= ' AND ' . implode(' AND ', $condicoes);
+        }
+        $sql .= " ORDER BY qa.userid ASC, qa.timestart ASC, qa.id ASC";
+
+        $params['estado'] = 'finished';
+        $registros = $DB->get_records_sql($sql, $params, 0, max(0, $limite));
 
         $saida = [];
         foreach ($registros as $registro) {
             $saida[(int) $registro->id] = [
                 'id' => (int) $registro->id,
+                // O respondente é do lote: do_usuario() já devolvia a tentativa
+                // sem ele, porque o usuário era o parâmetro.
+                'userid' => (int) $registro->userid,
                 'uid' => (int) $registro->uniqueid,
                 'attempt' => (int) $registro->attempt,
                 'quizid' => (int) $registro->quizid,

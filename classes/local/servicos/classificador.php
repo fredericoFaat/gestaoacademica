@@ -20,7 +20,7 @@ namespace local_gestaoacademica\local\servicos;
  * Classificador de itens avaliativos (seção Corpo docente).
  *
  * Relaciona uma questão do banco do Moodle com as funções cognitivas e os
- * conteúdos de aprendizagem da gestão acadêmica. É a porta de escrita dessa
+ * conteúdos curriculares da gestão acadêmica. É a porta de escrita dessa
  * relação: a tela nunca grava direto na tabela.
  *
  * A relação usa uma tabela única com `tiporelacao`, em vez de uma tabela por
@@ -31,6 +31,7 @@ namespace local_gestaoacademica\local\servicos;
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class classificador {
@@ -38,17 +39,17 @@ class classificador {
     public const TABELA = 'local_gestaoacademica_classificador_relacao';
     /** Tabela das funções cognitivas. */
     public const TABELA_FUNCAO = 'local_gestaoacademica_funcao_cognitiva';
-    /** Tabela dos conteúdos de aprendizagem. */
+    /** Tabela dos conteúdos curriculares. */
     public const TABELA_CONTEUDO = 'local_gestaoacademica_unidade_curricular_elemento';
 
     /** Tipo de relação com a função cognitiva. */
     public const FUNCAO = 'funcao';
-    /** Tipo de relação com o conteúdo de aprendizagem. */
+    /** Tipo de relação com o conteúdo curricular. */
     public const CONTEUDO = 'conteudo';
 
     /** Limite de funções cognitivas por questão. */
     public const MAX_FUNCOES = 4;
-    /** Limite de conteúdos de aprendizagem por questão. */
+    /** Limite de conteúdos curriculares por questão. */
     public const MAX_CONTEUDOS = 4;
 
     /**
@@ -219,7 +220,7 @@ class classificador {
     }
 
     /**
-     * Catálogo de conteúdos de aprendizagem para seleção.
+     * Catálogo de conteúdos curriculares para seleção.
      *
      * @return array
      */
@@ -365,7 +366,7 @@ class classificador {
      *
      * @param int $questao id da questão
      * @param array $funcaoids funções cognitivas escolhidas
-     * @param array $conteudoids conteúdos de aprendizagem escolhidos
+     * @param array $conteudoids conteúdos curriculares escolhidos
      * @param int $userid usuário que gravou
      * @return array{funcaoids: int[], conteudoids: int[]}
      */

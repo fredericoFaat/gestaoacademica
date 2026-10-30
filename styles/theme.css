@@ -14,16 +14,16 @@
     color-scheme: light;
     --color-primary: #003a79;
     --color-primary-content: #ffffff;
-    --color-accent: #f6c445;
+    --color-accent: #83a9e6;
     --color-accent-content: #22343a;
     --color-base-100: #ffffff;
     --color-base-200: #eaf1f8;
     --color-base-300: #bfd0e1;
     --color-base-content: #22343a;
-    --color-error: #b42318;
-    --color-success: #1f7a4d;
-    --color-warning: #b26a00;
-    --color-info: #1d5fa8;
+    --color-error: #d6554b;
+    --color-success: #599c7b;
+    --color-warning: #a8834c;
+    --color-info: #80a4e8;
     --radius-selector: 0.5rem;
     --radius-field: 0.5rem;
     --radius-box: 0.75rem;
@@ -34,7 +34,7 @@
     --sys-brand: #003a79;
     --sys-brand-darker: #002d5e;
     --sys-dark: #003a79;
-    --sys-acento: #f6c445;
+    --sys-acento: #83a9e6;
     --sys-texto: #22343a;
     --sys-muted: #647487;
     --sys-superficie: #ffffff;
@@ -42,6 +42,12 @@
     --sys-raio: 0.5rem;
     --sys-raio-card: 0.75rem;
     --sys-sombra-card: 0 1px 3px rgb(15 23 42 / 0.12), 0 4px 12px rgb(15 23 42 / 0.06);
+}
+
+/* Badge: o padding do daisyUI é apertado demais para os selos do kit (tipo de
+   modalidade na Caixa, situação acadêmica no histórico): .5rem uniforme (§6). */
+.sys-badge {
+    padding: 0.5rem;
 }
 
 /* Cabeçalho de tela: uma única faixa (AGENTS.md §6). */

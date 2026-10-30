@@ -29,6 +29,7 @@ namespace local_gestaoacademica\local\servicos;
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class competencias {
@@ -283,7 +284,7 @@ class competencias {
         $transacao = $DB->start_delegated_transaction();
         try {
             self::remover_da_perfil($id, $userid);
-            // O conteúdo de aprendizagem (ementas), o contexto ocupacional e o perfil
+            // O conteúdo curricular (ementas), o contexto ocupacional e o perfil
             // ocupacional também guardam competências em JSON.
             unidades::remover_competencia($id, $userid);
             estrutura::remover_competencia($id, $userid);

@@ -421,10 +421,10 @@
                 return `Ligue a ementa “${no.nome}” a ao menos uma unidade didática.`;
             }
             if (no.entidade === 'elemento' && entradas(no.chave, 'ementa').length === 0) {
-                return `Ligue o conteúdo de aprendizagem “${no.nome}” a ao menos uma ementa.`;
+                return `Ligue o conteúdo curricular “${no.nome}” a ao menos uma ementa.`;
             }
             if (no.entidade === 'elemento' && saidas(no.chave, 'competencia').length === 0) {
-                return `Ligue o conteúdo de aprendizagem “${no.nome}” a ao menos uma competência.`;
+                return `Ligue o conteúdo curricular “${no.nome}” a ao menos uma competência.`;
             }
         }
         return '';

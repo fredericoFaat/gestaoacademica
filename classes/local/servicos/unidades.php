@@ -21,13 +21,14 @@ namespace local_gestaoacademica\local\servicos;
  *
  * O tipo (Tipo_de_unidade_) é cadastrado primeiro; a unidade didática (Unidade_didática_) escolhe um
  * tipo; a ementa (Ementa_) escolhe várias unidades; o tipo de conteúdo de
- * aprendizagem (Tipo_de_conteúdo_) classifica o nível seguinte; e o conteúdo de aprendizagem
- * (Conteúdo_de_aprendizagem_) escolhe várias ementas, competências e tipos de conteúdo. Os códigos
+ * aprendizagem (Tipo_de_conteúdo_) classifica o nível seguinte; e o conteúdo curricular
+ * (Conteúdo_curricular_) escolhe várias ementas, competências e tipos de conteúdo. Os códigos
  * são gerados pelo servidor e chegam à tela como campo somente leitura
  * (AGENTS.md §6).
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class unidades {
@@ -37,9 +38,9 @@ class unidades {
     public const TABELA_UNIDADE = 'local_gestaoacademica_unidade_curricular';
     /** Tabela de ementas. */
     public const TABELA_EMENTA = 'local_gestaoacademica_unidade_curricular_ementa';
-    /** Tabela de conteúdos de aprendizagem. */
+    /** Tabela de conteúdos curriculares. */
     public const TABELA_ELEMENTO = 'local_gestaoacademica_unidade_curricular_elemento';
-    /** Tabela de tipos de conteúdo de aprendizagem. */
+    /** Tabela de tipos de conteúdo curricular. */
     public const TABELA_TIPO_CONTEUDO = 'local_gestaoacademica_conteudo_aprendizagem_tipo';
 
     /** Prefixo do código automático do tipo. */
@@ -60,9 +61,9 @@ class unidades {
         'Projeto didático',
     ];
     /**
-     * Tipos fixos do conteúdo de aprendizagem (espelhados em `UnidadesForm.svelte`).
+     * Tipos fixos do conteúdo curricular (espelhados em `UnidadesForm.svelte`).
      *
-     * A etapa Conteúdo de aprendizagem escolhe entre estas três categorias: o
+     * A etapa Conteúdo curricular escolhe entre estas três categorias: o
      * cadastro de tipos deixou de ser multiselect. O tipo é criado na primeira
      * gravação que o usa, com o próximo Tipo_de_conteúdo_, e continua na tabela
      * para o CSV e para os conteúdos antigos.
@@ -76,9 +77,9 @@ class unidades {
     public const PREFIXO_UNIDADE = 'Unidade_didática_';
     /** Prefixo do código automático da ementa. */
     public const PREFIXO_EMENTA = 'Ementa_';
-    /** Prefixo do código automático do conteúdo de aprendizagem. */
-    public const PREFIXO_ELEMENTO = 'Conteúdo_de_aprendizagem_';
-    /** Prefixo do código automático do tipo de conteúdo de aprendizagem. */
+    /** Prefixo do código automático do conteúdo curricular. */
+    public const PREFIXO_ELEMENTO = 'Conteúdo_curricular_';
+    /** Prefixo do código automático do tipo de conteúdo curricular. */
     public const PREFIXO_TIPO_CONTEUDO = 'Tipo_de_conteúdo_';
 
     /** Etapa do tipo de unidade didática. */
@@ -87,9 +88,9 @@ class unidades {
     public const UNIDADE = 'unidade';
     /** Etapa da ementa. */
     public const EMENTA = 'ementa';
-    /** Etapa do conteúdo de aprendizagem. */
+    /** Etapa do conteúdo curricular. */
     public const ELEMENTO = 'elemento';
-    /** Etapa do tipo de conteúdo de aprendizagem. */
+    /** Etapa do tipo de conteúdo curricular. */
     public const TIPO_CONTEUDO = 'tipo_conteudo';
 
     /** Tabela e prefixo de cada etapa (AGENTS.md §16). */
@@ -231,7 +232,7 @@ class unidades {
     }
 
     /**
-     * Conteúdos de aprendizagem cadastrados, com ementas, unidades, competências
+     * Conteúdos curriculares cadastrados, com ementas, unidades, competências
      * e tipos de conteúdo.
      *
      * @return array
@@ -364,15 +365,13 @@ class unidades {
     }
 
     /**
-     * Valida e grava um conteúdo de aprendizagem, com ementas, competências e
+     * Valida e grava um conteúdo curricular, com ementas, competências e
      * tipos de conteúdo em JSON.
      *
-     * As competências são **opcionais**: o plano de aprendizagem em ODT declara
-     * conteúdos sem competência relacionada, e a importação precisa gravar o
-     * conteúdo exatamente como está no documento. A ementa e o tipo de conteúdo
-     * continuam obrigatórios, e o conteúdo precisa ser marcado como **Te**
-     * (teoria) e/ou **Pr** (prática) — o mesmo campo que o documento e o CSV
-     * trazem.
+     * A ementa é obrigatória; as competências, o **tipo de conteúdo** e a
+     * **natureza** (Te/Pr) são opcionais. O plano de aprendizagem pode declarar
+     * conteúdo sem categoria, sem competência e sem marcação de teoria/prática, e
+     * a gravação precisa aceitar o registro como ele está.
      *
      * @param array $dados name, description, ementaids, competenciaids, tipoconteudonome,
      *                    tipoconteudoids (CSV/legado), teoria, pratica, id
@@ -394,12 +393,6 @@ class unidades {
         $pratica = !empty($dados['pratica']) ? 1 : 0;
         if (!$ementaids) {
             throw new \moodle_exception('erro_elemento_ementa_obrigatoria', 'local_gestaoacademica');
-        }
-        if (!$tipoconteudoids) {
-            throw new \moodle_exception('erro_elemento_tipo_conteudo_obrigatorio', 'local_gestaoacademica');
-        }
-        if (!$teoria && !$pratica) {
-            throw new \moodle_exception('erro_elemento_teoria_pratica', 'local_gestaoacademica');
         }
         comum::validar_ids($ementaids, self::TABELA_EMENTA, 'erro_elemento_ementa_invalida');
         comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_elemento_competencia_invalida');
@@ -473,7 +466,7 @@ class unidades {
     }
 
     /**
-     * Remove uma competência da lista JSON dos conteúdos de aprendizagem.
+     * Remove uma competência da lista JSON dos conteúdos curriculares.
      *
      * Chamado por `competencias::excluir()` para não deixar referência órfã.
      *
@@ -516,7 +509,7 @@ class unidades {
     }
 
     /**
-     * Conteúdos de aprendizagem agrupados pelo id da ementa escolhida.
+     * Conteúdos curriculares agrupados pelo id da ementa escolhida.
      *
      * O vínculo fica no JSON do elemento; percorrer a tabela é o que mostra, no
      * detalhe da ementa, quem a utiliza e permite abrir cada elemento
@@ -546,7 +539,7 @@ class unidades {
     }
 
     /**
-     * Remove uma ementa da lista JSON dos conteúdos de aprendizagem que a usavam.
+     * Remove uma ementa da lista JSON dos conteúdos curriculares que a usavam.
      *
      * @param int $ementaid
      * @param int $userid

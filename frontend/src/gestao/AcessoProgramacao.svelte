@@ -55,11 +55,6 @@
                 Escolha a agenda para editar a programação dela no calendário.
             </p>
         </div>
-        <ul class="gs-acesso-selos" aria-label="Como funciona">
-            <li>Rápido</li>
-            <li>Fácil</li>
-            <li>Seguro</li>
-        </ul>
     </header>
 
     {#if erro}

@@ -26,6 +26,7 @@ namespace local_gestaoacademica\local;
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class auditoria {
@@ -160,16 +161,13 @@ class auditoria {
                 'modalidade' => 'informe_modalidade',
                 'informe' => 'informe',
             ],
-            // O tipo da lista também é uma **modalidade de fluxo**: só o motivo e a
-            // lista têm tabela própria na trilha.
+            // O tipo da lista também é uma **modalidade de fluxo**. A etapa Motivo de
+            // ausência grava o tempo limite em `_lista_presenca_tipo`.
             'lista_presenca' => [
                 'tipo' => 'fluxo_tipo',
-                'motivo' => 'lista_presenca_motivo',
+                'motivo' => 'lista_presenca_tipo',
                 'lista' => 'lista_presenca',
             ],
-            // O fato observado do diário é cadastrado na etapa própria (catálogo)
-            // e não tem detalhe: a trilha usa o nome da tabela.
-            'diario' => ['fato' => 'diario_fato'],
             'curriculo' => ['vinculo' => 'curriculo_vinculo'],
             'estrutura' => ['vinculo' => 'estrutura_vinculo'],
         ];

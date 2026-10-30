@@ -29,6 +29,7 @@ defined('MOODLE_INTERNAL') || die();
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class neuro {
@@ -129,7 +130,7 @@ class neuro {
                 'id' => (int) $tentativa['id'],
                 'quiz' => (string) $tentativa['quiz'],
                 'curso' => (string) $tentativa['curso'],
-                'inicio' => (int) $tentativa['timestart'],
+                'inicio' => (int) $tentativa['inicio'],
                 'fim' => (int) $tentativa['timeconcluida'],
                 'nota' => $tentativa['sumgrades'] === null ? null : (float) $tentativa['sumgrades'],
                 'resultados' => $resultados,

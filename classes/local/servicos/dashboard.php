@@ -32,6 +32,7 @@ defined('MOODLE_INTERNAL') || die();
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class dashboard {
@@ -184,12 +185,12 @@ class dashboard {
             $filtro = ' AND e.timecreated >= :inicio';
             $params['inicio'] = $inicio;
         }
-        $sql = "SELECT l.enqueteid, a.presenca, a.motivoid, COUNT(a.id) AS total
+        $sql = "SELECT l.enqueteid, a.presenca, a.motivolegendaid, COUNT(a.id) AS total
                   FROM {" . listas_presenca::TABELA_ALUNO . "} a
                   JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.id = a.listaid
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = l.enqueteid
                  WHERE e.modalidade = :modalidade" . $filtro . "
-              GROUP BY l.enqueteid, a.presenca, a.motivoid";
+              GROUP BY l.enqueteid, a.presenca, a.motivolegendaid";
 
         $saida = ['presentes' => 0, 'ausentes' => 0, 'comMotivo' => 0, 'total' => 0, 'porLista' => []];
         // Recordset e não get_records_sql: a primeira coluna é o id da enquete, e
@@ -206,7 +207,7 @@ class dashboard {
             } else {
                 $saida['ausentes'] += $total;
                 $saida['porLista'][$enqueteid]['ausentes'] += $total;
-                if ((int) $registro->motivoid > 0) {
+                if ((int) $registro->motivolegendaid > 0) {
                     $saida['comMotivo'] += $total;
                 }
             }

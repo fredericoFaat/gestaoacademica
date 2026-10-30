@@ -249,7 +249,7 @@
         <div class="sys-faixa-escura">
             <h2 id="gs-explorador-titulo">Explorador de formação</h2>
             <p class="sys-muted">
-                Do curso acadêmico ao conteúdo de aprendizagem e às competências — expanda os nós
+                Do curso acadêmico ao conteúdo curricular e às competências — expanda os nós
                 para percorrer currículo, ementas, conteúdos, perfis e contextos.
             </p>
         </div>

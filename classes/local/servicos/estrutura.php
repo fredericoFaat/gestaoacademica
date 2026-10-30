@@ -27,6 +27,7 @@ namespace local_gestaoacademica\local\servicos;
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class estrutura {
@@ -52,7 +53,7 @@ class estrutura {
     /** Prefixo do código automático do perfil ocupacional. */
     public const PREFIXO_PERFIL_OCUPACIONAL = 'Perfil_ocupacional_';
     /** Prefixo do código automático do contexto ocupacional. */
-    public const PREFIXO_CONTEXTO = 'CXEP';
+    public const PREFIXO_CONTEXTO = 'Contexto_ocupacional_';
 
     /** Etapa do setor. */
     public const SETOR = 'setor';
@@ -99,8 +100,10 @@ class estrutura {
     public static function salvar_item(string $tabela, array $dados, int $userid): int {
         // Ação é a única com o código editável: nasce automático (a tela pede o
         // próximo) e pode ser corrigido na edição; setor e ocupação preservam o
-        // código gravado (§6).
-        return comum::salvar_cadastro($tabela, $dados, $userid, '', [
+        // código gravado (§6). O prefixo da tabela vai junto para o Título vazio
+        // gerar o próximo código também no servidor — sem ele, um envio sem código
+        // (o campo só aparece no diálogo de confirmação) era recusado.
+        return comum::salvar_cadastro($tabela, $dados, $userid, self::prefixo_da_tabela($tabela), [
             'sigla' => true,
             'codigo_do_cliente_na_edicao' => $tabela === self::TABELA_ACAO,
             // Setor, ocupação e ação não pedem nome na tela: o código é o rótulo
@@ -463,6 +466,25 @@ class estrutura {
      */
     private static function tabela(string $entidade): string {
         return comum::tabela_do_campo(self::MAPA, $entidade);
+    }
+
+    /**
+     * Prefixo do código automático a partir da tabela do cadastro.
+     *
+     * `salvar_item()` recebe a tabela (não a etapa), mas a geração do Título vazio
+     * precisa do prefixo da etapa correspondente (§6). Tabela fora do mapa (não
+     * deveria acontecer) devolve string vazia e o serviço recusa o código vazio.
+     *
+     * @param string $tabela TABELA_SETOR, TABELA_OCUPACAO ou TABELA_ACAO
+     * @return string
+     */
+    private static function prefixo_da_tabela(string $tabela): string {
+        foreach (self::MAPA as $mapa) {
+            if ($mapa[0] === $tabela && $mapa[1] !== null) {
+                return $mapa[1];
+            }
+        }
+        return '';
     }
 
     /**

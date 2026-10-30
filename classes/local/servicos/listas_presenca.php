@@ -21,8 +21,9 @@ defined('MOODLE_INTERNAL') || die();
 /**
  * Listas de presença (AGENTS.md §16).
  *
- * O fluxo tem três cadastros: tipo (TLPR, com tempo limite e fila de tarefas),
- * motivo de ausência (MTLP) e a lista (LTPR). A lista reusa as tabelas de
+ * O fluxo tem a configuração da etapa Motivo de ausência (legendas marcadas e
+ * tempo limite) e a lista (LTPR). O motivo de cada ausente é a legenda escolhida,
+ * não um cadastro de motivo. A lista reusa as tabelas de
  * enquete, etapas, caixas e pareceres com `modalidade = lista_presenca`, como
  * informes e publicações: o fluxo não é duplicado.
  *
@@ -33,6 +34,7 @@ defined('MOODLE_INTERNAL') || die();
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class listas_presenca {
@@ -41,18 +43,19 @@ class listas_presenca {
 
     /** Prefixos dos códigos automáticos. */
     public const PREFIXO_TIPO = 'TLPR';
-    public const PREFIXO_MOTIVO = 'MTLP';
     public const PREFIXO_LISTA = 'LTPR';
     public const PREFIXO_TITULO = 'Lista_de_presença_';
 
-    /** Etapas do fluxo. */
+    /**
+     * Etapas do fluxo. A etapa Motivo de ausência não tem cadastro próprio: ela
+     * mostra as legendas marcadas e o tempo limite (linha de `_lista_presenca_tipo`).
+     */
     public const TIPO = 'tipo';
     public const MOTIVO = 'motivo';
     public const LISTA = 'lista';
 
     /** Tabelas próprias. */
     public const TABELA_TIPO = 'local_gestaoacademica_lista_presenca_tipo';
-    public const TABELA_MOTIVO = 'local_gestaoacademica_lista_presenca_motivo';
     public const TABELA_LISTA = 'local_gestaoacademica_lista_presenca';
     public const TABELA_EVENTO = 'local_gestaoacademica_lista_presenca_evento';
     public const TABELA_ALUNO = 'local_gestaoacademica_lista_presenca_aluno';
@@ -88,19 +91,15 @@ class listas_presenca {
     }
 
     /**
-     * Próximo código da etapa.
+     * Próximo código da lista (LTPR).
      *
-     * A lista de presença não tem tipo próprio: o tipo é uma modalidade de fluxo e a
-     * etapa Tipo saiu da tela, então só motivo e lista têm código automático.
+     * A lista de presença não tem tipo próprio — o tipo é uma modalidade de fluxo —
+     * e a etapa Motivo de ausência não gera código: os motivos são as legendas.
      *
-     * @param string $campo motivo ou lista
      * @return string
      */
-    public static function proximo_codigo(string $campo): string {
-        return match ($campo) {
-            self::LISTA => comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_LISTA),
-            default => comum::proximo_codigo(self::TABELA_MOTIVO, self::PREFIXO_MOTIVO),
-        };
+    public static function proximo_codigo(): string {
+        return comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_LISTA);
     }
 
     /**
@@ -114,7 +113,7 @@ class listas_presenca {
     public static function listar(): array {
         return [
             'tipos' => enquetes::listar_tipos(self::MODALIDADE),
-            'motivos' => self::listar_motivos(),
+            'legendas' => self::legendas_motivo(),
             'listas' => self::listar_listas(),
             'tempolimite' => self::tempo_limite(),
         ];
@@ -176,182 +175,17 @@ class listas_presenca {
     }
 
     /**
-     * Motivos de ausência.
+     * Legendas cadastradas como **motivo de ausência**.
+     *
+     * São elas que a etapa Motivo de ausência mostra e que o responsável pela
+     * primeira tarefa escolhe para cada ausente: a lista usa a legenda direto,
+     * sem copiar nome, sigla e código para um cadastro de motivo.
      *
      * @return array
      */
-    public static function listar_motivos(): array {
-        global $DB;
-        $saida = [];
-        foreach ($DB->get_records(self::TABELA_MOTIVO, null, 'name ASC, id ASC') as $registro) {
-            $saida[] = self::formatar_motivo($registro);
-        }
-        return $saida;
+    public static function legendas_motivo(): array {
+        return legendas::listar(legendas::USO_MOTIVO);
     }
-
-    /**
-     * Detalhe do motivo.
-     *
-     * @param int $id
-     * @return array
-     */
-    public static function detalhar_motivo(int $id): array {
-        global $DB;
-        return self::formatar_motivo($DB->get_record(self::TABELA_MOTIVO, ['id' => $id], '*', MUST_EXIST));
-    }
-
-    /**
-     * Converte o motivo no formato da API.
-     *
-     * @param \stdClass $registro
-     * @return array
-     */
-    private static function formatar_motivo(\stdClass $registro): array {
-        return [
-            'id' => (int) $registro->id,
-            'entidade' => self::MOTIVO,
-            'name' => (string) $registro->name,
-            'sigla' => (string) $registro->sigla,
-            'code' => (string) $registro->code,
-            'description' => (string) ($registro->description ?? ''),
-            // Legenda que originou o motivo: 0 = cadastro manual (anterior a esta etapa).
-            'legendaid' => (int) ($registro->legendaid ?? 0),
-            'timecreated' => (int) $registro->timecreated,
-            'timemodified' => (int) $registro->timemodified,
-        ];
-    }
-
-    /**
-     * Salva um motivo.
-     *
-     * @param array $dados name, sigla, code, description, id
-     * @param int $userid
-     * @return int
-     */
-    public static function salvar_motivo(array $dados, int $userid): int {
-        global $DB;
-        $id = (int) ($dados['id'] ?? 0);
-        $nome = trim((string) ($dados['name'] ?? ''));
-        $sigla = trim((string) ($dados['sigla'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        if ($sigla === '') {
-            throw new \moodle_exception('erro_lista_presenca_sigla', 'local_gestaoacademica');
-        }
-        if ($id > 0 && !$DB->record_exists(self::TABELA_MOTIVO, ['id' => $id])) {
-            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        // O Título é editável (§6): o digitado vale na criação e na edição.
-        $codigo = trim((string) ($dados['code'] ?? ''));
-        if ($codigo === '' && $id > 0) {
-            $codigo = (string) $DB->get_field(self::TABELA_MOTIVO, 'code', ['id' => $id], MUST_EXIST);
-        }
-        if ($codigo === '') {
-            $codigo = self::proximo_codigo(self::MOTIVO);
-        }
-        comum::garantir_codigo_unico(self::TABELA_MOTIVO, $codigo, $id);
-        $agora = time();
-        $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'sigla' => \core_text::substr($sigla, 0, 32),
-            'code' => \core_text::substr($codigo, 0, 80),
-            'description' => (string) ($dados['description'] ?? ''),
-            'timemodified' => $agora,
-            'usermodified' => $userid,
-        ];
-        if ($id > 0) {
-            $registro->id = $id;
-            $DB->update_record(self::TABELA_MOTIVO, $registro);
-            return $id;
-        }
-        $registro->timecreated = $agora;
-        return (int) $DB->insert_record(self::TABELA_MOTIVO, $registro);
-    }
-
-    /**
-     * Exclui um motivo que não esteja em uso.
-     *
-     * @param int $id
-     */
-    public static function excluir_motivo(int $id): void {
-        global $DB;
-        if ($DB->record_exists(self::TABELA_ALUNO, ['motivoid' => $id])) {
-            throw new \moodle_exception('erro_motivo_lista_presenca_em_uso', 'local_gestaoacademica');
-        }
-        $DB->delete_records(self::TABELA_MOTIVO, ['id' => $id]);
-    }
-
-    /**
-     * Cria um motivo para cada legenda escolhida.
-     *
-     * A etapa Motivo de ausência não digita nome, sigla e código: o usuário marca
-     * as **legendas** cadastradas como motivo de ausência. Cada legenda vira um
-     * motivo, copiando nome, sigla e código da legenda, e a coluna `legendaid`
-     * guarda a origem — assim reimportar as mesmas legendas não duplica o motivo,
-     * e um motivo já criado continua valendo nas presenças antigas.
-     *
-     * @param mixed $legendaids ids das legendas marcadas
-     * @param int $userid
-     * @return int quantos motivos foram criados
-     */
-    public static function sincronizar_motivos($legendaids, int $userid): int {
-        global $DB;
-        $ids = comum::ids_array($legendaids);
-        if (!$ids) {
-            throw new \moodle_exception('erro_motivo_sem_legenda', 'local_gestaoacademica');
-        }
-        // Só as legendas marcadas como motivo de ausência entram: o id de uma
-        // legenda de fato observado é recusado.
-        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'leg');
-        $legendas = $DB->get_records_select(legendas::TABELA_LEGENDA, "id $insql AND motivoausencia = 1",
-            $params, 'name ASC, id ASC');
-        if (count($legendas) !== count($ids)) {
-            throw new \moodle_exception('erro_motivo_legenda_invalida', 'local_gestaoacademica');
-        }
-        // `get_in_or_equal` com o quarto argumento `false` gera **NOT IN**: a
-        // checagem de motivo já criado precisa do IN (padrão), senão cada
-        // gravação duplica os motivos das legendas marcadas.
-        $existentes = $DB->get_fieldset_select(self::TABELA_MOTIVO, 'legendaid',
-            'legendaid ' . $DB->get_in_or_equal($ids, SQL_PARAMS_QM)[0], $ids);
-        $existentes = array_map('intval', $existentes);
-
-        $agora = time();
-        $criados = 0;
-        $transacao = $DB->start_delegated_transaction();
-        try {
-            foreach ($legendas as $legenda) {
-                if (in_array((int) $legenda->id, $existentes, true)) {
-                    continue;
-                }
-                $codigo = (string) $legenda->code;
-                // O código do motivo é único na tabela: se a legenda já tiver sido
-                // copiada com outro código (motivo manual anterior), o novo recebe
-                // o próximo MTLP em vez de estourar a gravação.
-                if ($DB->record_exists(self::TABELA_MOTIVO, ['code' => $codigo])) {
-                    $codigo = self::proximo_codigo(self::MOTIVO);
-                }
-                comum::garantir_codigo_unico(self::TABELA_MOTIVO, $codigo);
-                $DB->insert_record(self::TABELA_MOTIVO, (object) [
-                    'name' => \core_text::substr((string) $legenda->name, 0, 255),
-                    'sigla' => \core_text::substr((string) ($legenda->sigla ?? ''), 0, 32),
-                    'code' => \core_text::substr($codigo, 0, 80),
-                    'description' => (string) ($legenda->description ?? ''),
-                    'legendaid' => (int) $legenda->id,
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                    'usermodified' => $userid,
-                ]);
-                $criados++;
-            }
-            $transacao->allow_commit();
-        } catch (\Throwable $e) {
-            $transacao->rollback($e);
-            throw $e;
-        }
-        return $criados;
-    }
-
     /**
      * Listas já encaminhadas.
      *
@@ -429,7 +263,7 @@ class listas_presenca {
             ['id' => (int) $lista->projetoid], 'id, name, code');
         $curso = $DB->get_record('course', ['id' => (int) $lista->cursoid], 'id, fullname, shortname');
         $tipo = self::detalhar_fluxo((int) $lista->tipoid);
-        $motivos = self::mapa_motivos();
+        $legendas = self::mapa_legendas();
         // O diário usa a mesma linha de lista (`diario = 1`): o detalhe precisa
         // dos fatos observados e da observação de cada estudante, senão a Análise,
         // o Arquivo e o Relatório mostrariam um diário como lista sem conteúdo.
@@ -451,8 +285,10 @@ class listas_presenca {
                 'nome' => $usuario ? fullname($usuario) : get_string('usuario_removido', 'local_gestaoacademica'),
                 'email' => $usuario ? (string) $usuario->email : '',
                 'presenca' => (string) $aluno->presenca,
-                'motivoid' => (int) $aluno->motivoid,
-                'motivo' => (string) ($motivos[(int) $aluno->motivoid] ?? ''),
+                // Motivo da ausência: a legenda marcada como motivo de ausência.
+                'motivolegendaid' => (int) ($aluno->motivolegendaid ?? 0),
+                'motivo' => (string) ($legendas[(int) ($aluno->motivolegendaid ?? 0)]['nome'] ?? ''),
+                'motivosigla' => (string) ($legendas[(int) ($aluno->motivolegendaid ?? 0)]['sigla'] ?? ''),
                 'observacao' => $diario ? (string) ($aluno->observacao ?? '') : '',
                 'fatolegendaids' => $fatolegendaids,
                 'fatos' => array_values(array_filter(array_map(
@@ -515,15 +351,17 @@ class listas_presenca {
     }
 
     /**
-     * Motivos indexados por id.
+     * Legendas de motivo de ausência indexadas por id (nome e sigla).
      *
-     * @return array
+     * @return array<int, array{nome: string, sigla: string}>
      */
-    private static function mapa_motivos(): array {
-        global $DB;
+    private static function mapa_legendas(): array {
         $mapa = [];
-        foreach (self::listar_motivos() as $motivo) {
-            $mapa[$motivo['id']] = $motivo['name'] . ' (' . $motivo['sigla'] . ')';
+        foreach (self::legendas_motivo() as $legenda) {
+            $mapa[(int) $legenda['id']] = [
+                'nome' => (string) $legenda['name'],
+                'sigla' => (string) ($legenda['sigla'] ?? ''),
+            ];
         }
         return $mapa;
     }
@@ -954,7 +792,6 @@ class listas_presenca {
                     'listaid' => $listaid,
                     'userid' => $alunoid,
                     'presenca' => $presenca,
-                    'motivoid' => 0,
                     'timecreated' => $agora,
                     'timemodified' => $agora,
                     'usermodified' => $userid,
@@ -1032,9 +869,10 @@ class listas_presenca {
             && (string) $primeira->situacao === tarefas::PENDENTE;
         $lista['pode_motivos'] = $pode;
         $lista['primeiro_responsavel'] = (int) $primeira->userid;
-        // Os motivos seguem no próprio detalhe autorizado pela linha da caixa: o
-        // estudante responsável não tem `view` para chamar lista_presenca_listar.
-        $lista['motivos'] = self::listar_motivos();
+        // As legendas de motivo de ausência seguem no próprio detalhe autorizado
+        // pela linha da caixa: o estudante responsável não tem `view` para chamar
+        // lista_presenca_listar nem legenda_listar.
+        $lista['legendas'] = self::legendas_motivo();
         return $lista;
     }
 
@@ -1043,7 +881,7 @@ class listas_presenca {
      *
      * @param int $enqueteid
      * @param int $userid
-     * @param array $motivos userid => motivoid
+     * @param array $motivos userid => id da legenda marcada como motivo de ausência
      * @return array resultado de caixas::concluir_etapa
      */
     public static function salvar_motivos(int $enqueteid, int $userid, array $motivos): array {
@@ -1059,18 +897,20 @@ class listas_presenca {
                 || (string) $primeira->situacao !== tarefas::PENDENTE) {
             throw new \moodle_exception('erro_lista_presenca_motivos_etapa', 'local_gestaoacademica');
         }
-        $validos = array_column(self::listar_motivos(), 'id');
+        // O mapa recebido é userid => id da **legenda** marcada como motivo de
+        // ausência: não existe cadastro de motivo intermediário.
+        $validos = array_column(self::legendas_motivo(), 'id');
         $ausentes = $DB->get_records(self::TABELA_ALUNO, ['listaid' => (int) $lista->id, 'presenca' => self::AUSENTE]);
         $transacao = $DB->start_delegated_transaction();
         try {
             foreach ($ausentes as $aluno) {
-                $motivoid = (int) ($motivos[(int) $aluno->userid] ?? 0);
-                if ($motivoid <= 0 || !in_array($motivoid, $validos, true)) {
+                $legendaid = (int) ($motivos[(int) $aluno->userid] ?? 0);
+                if ($legendaid <= 0 || !in_array($legendaid, $validos, true)) {
                     throw new \moodle_exception('erro_lista_presenca_motivo_obrigatorio', 'local_gestaoacademica');
                 }
                 $DB->update_record(self::TABELA_ALUNO, (object) [
                     'id' => (int) $aluno->id,
-                    'motivoid' => $motivoid,
+                    'motivolegendaid' => $legendaid,
                     'timemodified' => time(),
                     'usermodified' => $userid,
                 ]);

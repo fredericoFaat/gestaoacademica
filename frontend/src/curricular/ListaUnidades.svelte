@@ -52,7 +52,7 @@
     const TITULO_EXCLUSAO: Record<EntidadeUnidade, string> = {
         unidade: 'Excluir unidade didática',
         ementa: 'Excluir ementa',
-        elemento: 'Excluir conteúdo de aprendizagem',
+        elemento: 'Excluir conteúdo curricular',
     };
 
     /** Nome do arquivo exportado; cada etapa tem o seu (§16). */
@@ -99,7 +99,7 @@
         const mensagens: Record<EntidadeUnidade, string> = {
             unidade: 'Unidade didática excluída.',
             ementa: 'Ementa excluída.',
-            elemento: 'Conteúdo de aprendizagem excluído.',
+            elemento: 'Conteúdo curricular excluído.',
         };
         aoSucesso(mensagens[alvo.entidade]);
         await carregar();
@@ -168,7 +168,7 @@
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Unidades didáticas</th>
-                            <th scope="col">Conteúdos de aprendizagem</th>
+                            <th scope="col">Conteúdos curriculares</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
@@ -203,10 +203,10 @@
         {/if}
     {:else}
         {#if elementos.length === 0}
-            <p class="sys-vazio">Nenhum conteúdo de aprendizagem cadastrado.</p>
+            <p class="sys-vazio">Nenhum conteúdo curricular cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Conteúdo de aprendizagem">
+                <table class="sys-table" aria-label="Cadastrados: Conteúdo curricular">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>

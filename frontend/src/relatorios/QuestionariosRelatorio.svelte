@@ -4,7 +4,7 @@
      * assistente, aberto pelo canto esquerdo (§12).
      *
      * Relatório de tentativas em questionários na modalidade deste plugin: os
-     * conteúdos de aprendizagem e as competências de
+     * conteúdos curriculares e as competências de
      * cada questão vêm do Classificador de itens avaliativos, não de tabelas
      * paralelas.
      */

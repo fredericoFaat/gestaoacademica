@@ -18,7 +18,7 @@ currículo.
   (`local/gestaoacademica:manage`). As mesmas capabilities liberam a página, o
   menu principal e os cartões da Principal.
 - **Quem usa:** a coordenação acadêmica, que cadastra o tipo, a unidade, a
-  ementa, o tipo de conteúdo e o conteúdo de aprendizagem.
+  ementa, o tipo de conteúdo e o conteúdo curricular.
 
 A unidade didática **não tem fluxo de tarefas**: não é analisada nem
 arquivada. Ela é a base usada pelo **currículo**, pela **programação** (unidades
@@ -31,7 +31,7 @@ dos eventos), pela **lista de presença** (docência em vigor) e pelos
 
 | Ícone | Seção | O que faz |
 |---|---|---|
-| `+` | **Novo** | Formulário em etapas: Tipo de unidade, Unidade, Ementa, Tipo de conteúdo e Conteúdo de aprendizagem |
+| `+` | **Novo** | Formulário em etapas: Tipo de unidade, Unidade, Ementa, Tipo de conteúdo e Conteúdo curricular |
 | lista | **Cadastrados** | Lista as cinco etapas, com **Editar**, **Detalhes**, **Excluir** e **Exportar CSV** |
 | upload | **Upload em massa** | Modalidade, prévia e importação CSV das cinco etapas |
 | caneta | **Design** | Mapa curricular interativo das cinco entidades e dos vínculos |
@@ -67,15 +67,15 @@ o título do drawer passa a `Design: unidade didática` e
 - A ementa pode ser usada por mais de uma unidade; a lista de ids é um
   **snapshot JSON** no momento da gravação.
 - Excluir uma unidade didática remove o id dela do JSON das ementas; excluir
-  uma ementa remove o id dela do JSON dos conteúdos de aprendizagem.
+  uma ementa remove o id dela do JSON dos conteúdos curriculares.
 
-### 3.4 Tipo de conteúdo de aprendizagem
+### 3.4 Tipo de conteúdo curricular
 
 - **Campos:** nome, código `TCAP` + 4 números (somente leitura) e descrição.
-- Tipo em uso por qualquer conteúdo de aprendizagem não pode ser excluído
+- Tipo em uso por qualquer conteúdo curricular não pode ser excluído
   (`erro_tipo_conteudo_em_uso`).
 
-### 3.5 Conteúdo de aprendizagem
+### 3.5 Conteúdo curricular
 
 - **Campos:** nome, código `ELCR` + 4 números (somente leitura), descrição,
   **ementas** (multiselect, obrigatório), **competências** (multiselect,
@@ -100,7 +100,7 @@ código já gravado, sem avançar a numeração.
 e propriedades do nó selecionado.
 
 - **Nós:** as cinco entidades do fluxo — tipo, unidade, ementa, elemento
-  (conteúdo de aprendizagem) e competência. O **tipo de conteúdo de
+  (conteúdo curricular) e competência. O **tipo de conteúdo de
   aprendizagem** ainda não é nó do mapa: ele existe como etapa, em Cadastrados e
   no multiselect do conteúdo.
 - **Arestas:** os vínculos reais, sempre no sentido
@@ -137,7 +137,7 @@ tem etapas.
 - **Documento:** seção *A. Identificação* (código do tipo de unidade didática,
   nome da unidade e as ementas) e um bloco *B. Desdobramento da(s) ementa(s)* por
   ementa, com o título da ementa e a tabela
-  `CONTEÚDOS DE APRENDIZAGEM | Código do tipo de conteúdo de aprendizagem |
+  `CONTEÚDOS CURRICULARES | Código do tipo de conteúdo curricular |
   Código da competência | Te/Pr`.
 - **Só códigos:** o documento não traz nomes de tipo/competência. Todo código
   precisa existir no cadastro (`Tipo_de_unidade_`, `Tipo_de_conteúdo_`, `Competência_`); código inexistente vira
@@ -173,7 +173,7 @@ Unidade didática (UCLR) ── tipo obrigatório
         ├──────────────► Ementa (EMTA) ── unidades (JSON)
         │                        │
         │                        ▼
-        │                Conteúdo de aprendizagem (ELCR)
+        │                Conteúdo curricular (ELCR)
         │                  ementas + competências opcionais
         │                  + tipos de conteúdo (TCAP)
         │
@@ -196,7 +196,7 @@ Programação (unidades dos eventos) ──► lista de presença
    unidade guarda o nome, o código automático e o tipo.
 2. **Ementa.** A ementa liga uma ou mais unidades e serve de base para o
    conteúdo.
-3. **Conteúdo de aprendizagem.** Cada conteúdo aponta ementas, tipos de conteúdo
+3. **Conteúdo curricular.** Cada conteúdo aponta ementas, tipos de conteúdo
    e, opcionalmente, competências — o plano do documento padrão é aceito como
    está.
 4. **Design.** O mapa permite ver e editar os vínculos reais entre as cinco

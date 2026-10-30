@@ -124,7 +124,7 @@
         {#if no.entidade === 'competencia'}
             <div class="sys-alert" role="note">
                 A competência é cadastrada e editada no fluxo <strong>Competências e perfis</strong>.
-                Aqui ela aparece como nó, e os vínculos com conteúdos de aprendizagem são editados no elemento.
+                Aqui ela aparece como nó, e os vínculos com conteúdos curriculares são editados no elemento.
             </div>
         {:else if no.entidade === 'tipo_uc'}
             <div class="sys-alert" role="note">

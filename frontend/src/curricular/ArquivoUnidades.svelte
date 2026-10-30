@@ -157,7 +157,7 @@
                     {/if}
                 </p>
                 <p class="sys-muted">Os registros estão em <strong>Cadastrados</strong>, nas etapas de unidade
-                    curricular, ementa e conteúdo de aprendizagem.</p>
+                    curricular, ementa e conteúdo curricular.</p>
             </div>
         </section>
     {/if}
@@ -255,13 +255,13 @@
                     <span class="sys-muted">({ementa.conteudos.length} conteúdo(s))</span>
                 </h4>
                 {#if ementa.conteudos.length === 0}
-                    <p class="sys-vazio">Nenhum conteúdo de aprendizagem para esta ementa.</p>
+                    <p class="sys-vazio">Nenhum conteúdo curricular para esta ementa.</p>
                 {:else}
                     <div class="overflow-x-auto">
                         <table class="sys-table" aria-label={`Conteúdos da ementa ${ementa.nome}`}>
                             <thead>
                                 <tr>
-                                    <th scope="col">Conteúdo de aprendizagem</th>
+                                    <th scope="col">Conteúdo curricular</th>
                                     <th scope="col">Te/Pr</th>
                                     <th scope="col">Tipo de conteúdo</th>
                                     <th scope="col">Competência</th>

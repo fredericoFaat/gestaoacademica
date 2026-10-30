@@ -8,12 +8,11 @@
      * - os **eventos da programação** do curso escolhido aparecem no **calendário**
      *   do mês, como na lista de presença, e os dias escolhidos são gravados com o
      *   diário (a aula a que a observação se refere);
-     * - a etapa **Fato observado** cadastra as **legendas marcadas como fato
-     *   observado**, como a etapa Motivo de ausência da lista: marca-se a legenda e
-     *   o servidor grava o fato (nome, sigla e código copiados); as que já estão
-     *   cadastradas aparecem com o selo "Já é fato observado";
+     * - os **fatos observados** são as **legendas marcadas como fato observado**
+     *   em Nova modalidade de fluxo, check-list, legenda e ações: a tela oferece as
+     *   legendas direto, sem cadastro intermediário;
      * - cada estudante do curso do Moodle tem uma **observação** (textarea) e o
-     *   multiselect dos fatos observados;
+     *   multiselect dessas legendas;
      * - o fluxo é o do tipo escolhido: o diário não troca o responsável pela
      *   primeira tarefa, então não há seleção de estudante responsável.
      */
@@ -21,18 +20,15 @@
     import { operationApi } from '../lib/api';
     import { chave, inicioDoMes, mesAnterior as mesAnteriorDe, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
-    import { dataCurta, mesAno, SEM_DATA } from '../lib/datas';
+    import { dataCurta, mesAno } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from './BotaoExportar.svelte';
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaFatosObservados from './ListaFatosObservados.svelte';
     import MultiSelect from './MultiSelect.svelte';
     import type {
         Agenda,
-        DiarioFato,
-        EntidadeDiario,
         ListaPresencaEventoMoodle,
         Opcao,
         RegistroLegenda,
@@ -46,29 +42,15 @@
         username: string;
     }
 
-    let { config, etapa, aoSalvo, aoErro, aoDetalhar }: {
+    let { config, aoSalvo, aoErro }: {
         config: ConfigApp;
-        /** Etapa ativa do assistente: Fato observado ou Diário de instrução. */
-        etapa: EntidadeDiario;
         aoSalvo: (mensagem: string) => void;
         /** Erro da exportação CSV da etapa (§16). */
         aoErro: (mensagem: string) => void;
-        /** Detalhe somente leitura do fato observado, elevado ao App. */
-        aoDetalhar: (registro: DiarioFato, gatilho: HTMLElement) => void;
     } = $props();
-
-    // A etapa Fato observado mostra as legendas marcadas como fato observado (são
-    // elas que viram os fatos); a etapa Diário escolhe o curso e preenche cada
-    // estudante. O estado é único para as duas etapas, que o mesmo componente
-    // mantém montado.
-    let ehFato = $derived(etapa === 'fato');
 
     let tipos = $state<TipoFluxo[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
-    // Fatos observados já cadastrados (etapa Fato observado).
-    let fatos = $state<DiarioFato[]>([]);
-    // Legendas marcadas na etapa Fato observado para virar fato.
-    let marcadas = $state<number[]>([]);
     // Agenda escolhida: o calendário mostra só os eventos dela, como na lista.
     let agendas = $state<Agenda[]>([]);
     let agendaid = $state(0);
@@ -87,28 +69,24 @@
     let eventos = $state<ListaPresencaEventoMoodle[]>([]);
     let selecionados = $state<ListaPresencaEventoMoodle[]>([]);
     let carregando = $state(true);
-    // Recarrega a lista de fatos cadastrados depois de salvar um fato novo.
-    let versaoFatos = $state(0);
     let carregandoEstudantes = $state(false);
     let carregandoEventos = $state(false);
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
-    let confirmarFatos = $state(false);
     // Dia aberto no modal dos eventos e a requisição corrente (descarta resposta atrasada).
     let diaAberto = $state<number | null>(null);
     let dialogoDia: HTMLDialogElement | undefined = $state();
     let requisicaoEventos = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
-    // Legendas marcadas como fato observado: a origem dos fatos da etapa.
+    // Os fatos observados são as legendas marcadas como fato observado no atalho
+    // da modalidade de fluxo, check-list, legenda e ações: a tela usa a legenda
+    // direto, sem o cadastro intermediário que existia na etapa Fato observado.
     let legendasDoTipo = $derived(legendas.filter((legenda) => legenda.fatoobservado));
-    // Ids de legendas que já são fato observado (o cadastro não duplica).
-    let jaCadastradas = $derived(new Set(fatos.map((fato) => Number(fato.legendaid))));
-    // O diário só oferece os fatos cadastrados na etapa anterior, como os motivos.
-    let opcoesFato = $derived<Opcao[]>(fatos.map((fato) => ({
-        id: fato.legendaid,
-        nome: `${fato.sigla ? `${fato.sigla} · ` : ''}${fato.name} (${fato.code})`,
+    let opcoesFato = $derived<Opcao[]>(legendasDoTipo.map((legenda) => ({
+        id: legenda.id,
+        nome: `${legenda.sigla ? `${legenda.sigla} · ` : ''}${legenda.name} (${legenda.code})`,
     })));
     // Sem dropdown de curso: o curso do diário é o dos eventos escolhidos. A
     // interseção exige que todos os eventos selecionados sejam do mesmo curso.
@@ -226,53 +204,6 @@
         fatosPorEstudante = fatos;
     }
 
-    /** Alterna a legenda da etapa Fato observado. */
-    function alternarFato(id: number): void {
-        marcadas = marcadas.includes(id)
-            ? marcadas.filter((valor) => valor !== id)
-            : [...marcadas, id];
-    }
-
-    /** Recarrega os fatos observados cadastrados. */
-    async function carregarFatos(): Promise<void> {
-        const r = await operationApi<{ fatos: DiarioFato[] }>(config.apiUrl, config.sesskey, 'diario_fatos');
-        if (r.ok) {
-            fatos = r.fatos ?? [];
-        }
-    }
-
-    /** Etapa Fato observado: exige ao menos uma legenda marcada. */
-    function pedirConfirmacaoFatos(evento: SubmitEvent): void {
-        evento.preventDefault();
-        erro = '';
-        if (marcadas.length === 0) {
-            erro = 'Marque ao menos uma legenda para cadastrar como fato observado.';
-            return;
-        }
-        confirmarFatos = true;
-    }
-
-    /** Cadastra as legendas marcadas como fatos observados. */
-    async function salvarFatos(): Promise<void> {
-        confirmarFatos = false;
-        salvando = true;
-        erro = '';
-        const r = await operationApi<{ criados?: number }>(config.apiUrl, config.sesskey,
-            'diario_fato_salvar', { legendaids: marcadas });
-        salvando = false;
-        if (!r.ok) {
-            erro = r.error;
-            return;
-        }
-        const criados = Number(r.criados ?? 0);
-        aoSalvo(criados > 0
-            ? `${criados} fato(s) observado(s) cadastrado(s) a partir das legendas.`
-            : 'Nenhum fato novo: as legendas marcadas já estavam cadastradas.');
-        marcadas = [];
-        await carregarFatos();
-        versaoFatos++;
-    }
-
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
@@ -280,8 +211,8 @@
             erro = 'Selecione a modalidade de fluxo do diário.';
             return;
         }
-        if (fatos.length === 0) {
-            erro = 'Nenhum fato observado cadastrado: cadastre as legendas na etapa Fato observado antes de montar o diário.';
+        if (legendasDoTipo.length === 0) {
+            erro = 'Nenhuma legenda marcada como fato observado: marque o uso em Nova modalidade de fluxo, check-list, legenda e ações antes de montar o diário.';
             return;
         }
         if (!agendaid) {
@@ -326,7 +257,7 @@
             code: codigo.trim(),
             description: descricao,
             tipoid,
-            legendaids: fatos.map((fato) => fato.legendaid),
+            legendaids: legendasDoTipo.map((legenda) => legenda.id),
             cursoid: cursoDerivado,
             eventos: selecionados.map((evento) => evento.id),
             alunos: estudantes.map((estudante) => ({
@@ -357,8 +288,7 @@
 
     onMount(async () => {
         const [dados, legendasR, codigoR, progR] = await Promise.all([
-            operationApi<{ tipos: TipoFluxo[]; fatos: DiarioFato[] }>(
-                config.apiUrl, config.sesskey, 'diario_cursos'),
+            operationApi<{ tipos: TipoFluxo[] }>(config.apiUrl, config.sesskey, 'diario_cursos'),
             operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
                 'legenda_listar', { uso: 'fatoobservado' }),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'diario_proximo_codigo'),
@@ -368,7 +298,6 @@
         codigo = codigoR.ok ? codigoR.codigo : '';
         if (dados.ok) {
             tipos = dados.tipos;
-            fatos = dados.fatos ?? [];
         } else {
             erro = dados.error;
         }
@@ -405,7 +334,7 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{ehFato ? 'Novo: Fato observado' : 'Novo: Diário de instrução'}</h3>
+    <h3 class="gs-passo-titulo">Novo: Diário de instrução</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -418,8 +347,7 @@
             Cadastre um <strong>modalidade de fluxo</strong> em <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong> antes de montar o diário.
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={ehFato ? pedirConfirmacaoFatos : pedirConfirmacao}>
-            {#if !ehFato}
+        <form class="gs-campos" onsubmit={pedirConfirmacao}>
             <label class="sys-label" for="gs-di-tipo">Modalidade de fluxo</label>
             <select id="gs-di-tipo" class="sys-select" required bind:value={tipoid}>
                 <option value={0}>Selecione a modalidade de fluxo…</option>
@@ -434,48 +362,15 @@
 
             <label class="sys-label" for="gs-di-descricao">Descrição</label>
             <textarea id="gs-di-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
-            {/if}
 
-            {#if ehFato}
-                {#if legendasDoTipo.length === 0}
-                    <p class="sys-vazio">
-                        Nenhuma legenda marcada como fato observado. Marque o uso em
-                        <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>.
-                    </p>
-                {:else}
-                    <p class="sys-muted">
-                        Marque as legendas que devem ser cadastradas como fatos observados. Cada uma
-                        vira um fato do diário, com a sigla e o título dela.
-                    </p>
-                    <fieldset class="gs-fatos">
-                        <legend>Legendas de fato observado</legend>
-                        <ul class="gs-fatos-lista">
-                            {#each legendasDoTipo as legenda (legenda.id)}
-                                {@const jaCadastrada = jaCadastradas.has(legenda.id)}
-                                <li class="gs-fato">
-                                    <label class="gs-fato-escolha">
-                                        <input type="checkbox" checked={marcadas.includes(legenda.id)}
-                                            onchange={() => alternarFato(legenda.id)} />
-                                        <span class="gs-fato-nome">{legenda.name}</span>
-                                    </label>
-                                    <code class="gs-fato-sigla">{legenda.sigla || SEM_DATA}</code>
-                                    <code class="gs-fato-codigo">{legenda.code}</code>
-                                    {#if jaCadastrada}
-                                        <span class="sys-badge sys-badge-success">Já é fato observado</span>
-                                    {/if}
-                                </li>
-                            {/each}
-                        </ul>
-                    </fieldset>
-                {/if}
-            {:else if fatos.length === 0}
+            {#if legendasDoTipo.length === 0}
                 <p class="sys-alert sys-alert-warning" role="status">
-                    Nenhum fato observado cadastrado. Cadastre as legendas na etapa
-                    <strong>Fato observado</strong> antes de montar o diário.
+                    Nenhuma legenda marcada como fato observado. Marque o uso em
+                    <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>
+                    antes de montar o diário.
                 </p>
             {/if}
 
-            {#if !ehFato}
             <label class="sys-label" for="gs-di-agenda">Agenda da programação</label>
             <select id="gs-di-agenda" class="sys-select" required bind:value={agendaid}>
                 <option value={0}>Selecione a agenda…</option>
@@ -571,44 +466,19 @@
                 </fieldset>
             {/if}
 
-            {/if}
-
-            <!-- Exportação da etapa (§16): as legendas do tipo na etapa Fato
-                 observado e os diários encaminhados na etapa Diário de instrução. -->
+            <!-- Exportação da etapa (§16): os diários encaminhados. -->
             <div class="gs-exportar">
-                <BotaoExportar {config} entidade={ehFato ? 'legenda' : 'diario'} {aoErro} />
+                <BotaoExportar {config} entidade="diario" {aoErro} />
             </div>
 
-            {#if ehFato}
-            <div class="gs-rodape">
-                <button type="submit" class="sys-btn sys-btn-primary"
-                    disabled={salvando || marcadas.length === 0} aria-busy={salvando}>
-                    Salvar
-                </button>
-            </div>
-            {:else}
             <div class="gs-rodape">
                 <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
                     Encaminhar diário
                 </button>
             </div>
-            {/if}
         </form>
     {/if}
 
-    {#if ehFato && !carregando}
-        <!-- Fatos observados cadastrados: a lista fica no fim da etapa Fato
-             observado, como os motivos no fim da etapa Motivo. Somente leitura — o
-             fato é a legenda e não tem edição; a seção Cadastrados não existe
-             para este fluxo (§13). -->
-        <section class="gs-cadastrados-embutidos" aria-label="Fatos observados cadastrados">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Fatos observados cadastrados</h4>
-            <ListaFatosObservados {config} versao={versaoFatos} aoErro={aoErro}
-                aoSucesso={aoSalvo} {aoDetalhar}
-                aoAlterar={() => { versaoFatos++; void carregarFatos(); }} />
-        </section>
-    {/if}
 </div>
 
 <!-- Dia do calendário: eventos do curso naquela data, com Selecionar/Remover. -->
@@ -651,12 +521,8 @@
     </div>
 </dialog>
 
-<DialogoConfirmacao aberto={confirmarFatos} titulo="Salvar fatos observados"
-    mensagem={`Cadastrar ${marcadas.length} legenda(s) como fato observado? As que já estão cadastradas são mantidas e a ação será registrada no histórico de auditoria.`}
-    textoConfirmar="Salvar" aoConfirmar={salvarFatos} aoCancelar={() => (confirmarFatos = false)} />
-
 <DialogoConfirmacao aberto={confirmar} titulo="Encaminhar diário de instrução"
-    mensagem={`Encaminhar o diário ao fluxo do tipo escolhido, com ${selecionados.length} evento(s) da programação, ${fatos.length} fato(s) observado(s) e ${estudantes.length} estudante(s)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Encaminhar o diário ao fluxo do tipo escolhido, com ${selecionados.length} evento(s) da programação, ${legendasDoTipo.length} legenda(s) de fato observado e ${estudantes.length} estudante(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={() => void salvar()} aoCancelar={() => (confirmar = false)}>
     {#snippet detalhe()}
@@ -666,44 +532,6 @@
 </DialogoConfirmacao>
 
 <style>
-    .gs-fatos {
-        display: grid;
-        gap: 0.4rem;
-        padding: 0.6rem 0.75rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        background: var(--sys-fundo-subtil);
-    }
-    .gs-fatos-lista {
-        display: grid;
-        gap: 0.2rem;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-    }
-    .gs-fato {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-        font-size: 0.85rem;
-    }
-    /* Checkbox + nome: o alvo de clique acompanha o título da legenda. */
-    .gs-fato-escolha {
-        display: flex;
-        flex: 1;
-        align-items: center;
-        gap: 0.5rem;
-        cursor: pointer;
-    }
-    .gs-fato-nome {
-        font-weight: 600;
-    }
-    .gs-fato-sigla,
-    .gs-fato-codigo {
-        font-size: 0.75rem;
-        color: var(--sys-muted);
-    }
     /* Cada estudante numa linha: nome, observação e fatos observados alinhados. */
     .gs-diario-cabecalho,
     .gs-estudante-diario {

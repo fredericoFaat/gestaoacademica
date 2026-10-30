@@ -75,15 +75,18 @@
     // Setor, ocupação e ação são identificados pelo código: nenhuma etapa pede
     // nome nem descrição.
 
-    /** Abre a confirmação do item antes de gravar. */
+    /**
+     * Abre a confirmação do item antes de gravar.
+     *
+     * O Título é editado **dentro** do diálogo (`CodigoConfirmacao`), então a tela
+     * não pode barrar o envio com o código vazio: isso fecharia o único lugar onde
+     * o campo aparece. Sem código o serviço gera o próximo da etapa (§6), e o que
+     * o usuário digitar no diálogo vale na gravação.
+     */
     function pedirConfirmacaoItem(evento: SubmitEvent): void {
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (codigo.trim() === '') {
-            erro = 'Informe o título.';
-            return;
-        }
         confirmacaoItem = true;
     }
 
@@ -232,7 +235,9 @@
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="est-codigo-confirmacao" bind:valor={codigo}
-            ajuda={`Gerado automaticamente como ${prefixo[item]} + 4 números; pode ser editado.`} />
+            ajuda={codigo.trim() === ''
+                ? `Preencha o Título ou deixe em branco para gerar ${prefixo[item]} + 4 números.`
+                : `Gerado automaticamente como ${prefixo[item]} + 4 números; pode ser editado.`} />
     {/snippet}
 </DialogoConfirmacao>
 

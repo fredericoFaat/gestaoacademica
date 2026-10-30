@@ -23,11 +23,12 @@ defined('MOODLE_INTERNAL') || die();
  *
  * Mostra os cursos com matrícula ativa e, dentro deles, as tentativas
  * finalizadas de cada questionário, com as questões usadas, a nota e os
- * conteúdos de aprendizagem ligados à questão pelo Classificador de itens
+ * conteúdos curriculares ligados à questão pelo Classificador de itens
  * avaliativos (`classificador::TABELA`), além das competências de cada conteúdo.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class questionarios {
@@ -163,7 +164,7 @@ class questionarios {
     }
 
     /**
-     * Conteúdos de aprendizagem ligados a cada questão pelo Classificador.
+     * Conteúdos curriculares ligados a cada questão pelo Classificador.
      *
      * @param int[] $questionids
      * @return array questionid => lista de conteúdos com as competências

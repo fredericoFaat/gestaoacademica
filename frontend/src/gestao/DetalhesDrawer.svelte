@@ -181,8 +181,7 @@
         // O tipo da lista é uma modalidade de fluxo: a trilha dele é `fluxo_tipo`,
         // como a do tipo da enquete e a dos informes (§10).
         if (lp) {
-            return lp === 'lista' ? 'lista_presenca'
-                : lp === 'motivo' ? 'lista_presenca_motivo' : 'fluxo_tipo';
+            return lp === 'lista' ? 'lista_presenca' : 'fluxo_tipo';
         }
         if (pub) {
             // O tipo de publicação saiu do fluxo: a modalidade escolhe uma modalidade de fluxo,
@@ -536,12 +535,7 @@
             {/if}
         {:else if itemListaPresenca}
             <dl>
-                {#if listapresenca === 'motivo'}
-                    <dt>Sigla</dt>
-                    <dd>{itemListaPresenca.sigla || SEM_DATA}</dd>
-                    <dt>Título</dt>
-                    <dd>{itemListaPresenca.code}</dd>
-                {:else}
+                {#if listapresenca !== 'motivo'}
                     <dt>Título</dt>
                     <dd>{itemListaPresenca.name || itemListaPresenca.code}</dd>
                     <dt>Tipo</dt>
@@ -587,7 +581,9 @@
                                 {aluno.nome}
                                 <span class="gs-detalhe-meta">
                                     {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                    {aluno.motivo ? ` · ${aluno.motivo}` : ''}
+                                    {aluno.motivo
+                                        ? ` · ${aluno.motivosigla ? `${aluno.motivosigla} · ` : ''}${aluno.motivo}`
+                                        : ''}
                                 </span>
                             </li>
                         {/each}

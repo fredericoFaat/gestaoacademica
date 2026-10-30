@@ -96,15 +96,17 @@ A última etapa do atalho de configuração, no mesmo drawer.
   uma precisa vir marcada (`erro_legenda_uso_obrigatorio`). O formulário **não
   tem campos Nome nem Descrição**: o código é o rótulo do registro.
 - **Onde a legenda aparece:** a etapa **Motivo de ausência** da lista de
-  presença lista só as legendas marcadas como motivo de ausência; a etapa
-  **Fato observado** do diário de instrução, só as marcadas como fato
-  observado. As duas recusam legenda sem a marcação correspondente.
+  presença lista só as legendas marcadas como motivo de ausência; o **diário de
+  instrução** oferece direto no multiselect de cada estudante só as marcadas
+  como fato observado. Os dois recusam legenda sem a marcação correspondente.
 - **Serviço:** `classes/local/servicos/legendas.php` (`proximo_codigo`,
   `listar($uso)`, `salvar`, `detalhar`, `excluir`). O código do cliente é
   ignorado: o servidor gera pelo maior sufixo gravado e a edição preserva o
   código (§6).
 - **Exclusão:** a legenda pode ser excluída direto, porque nenhum outro
-  cadastro a cita — fatos e motivos guardam cópia de nome, sigla e código.
+  cadastro a cita por referência: os **fatos observados** do diário guardam cópia
+  de nome, sigla e código, e o **motivo de ausência** da lista aponta para o id da
+  legenda (`motivolegendaid`).
 - **Telas:** `LegendaForm.svelte` (com a lista embutida no fim da etapa) e
   `ListaLegendas.svelte`, com **Editar** e **Excluir** confirmado (§8). A lista
   mostra **Código**, **Sigla** e **Usos**.

@@ -151,11 +151,6 @@
             <h3 id="gs-acesso-titulo">Enviar informe</h3>
             <p class="sys-muted">Solicite um serviço ou encaminhe um informe de forma rápida e simples.</p>
         </div>
-        <ul class="gs-acesso-selos" aria-label="Vantagens do envio">
-            <li>Rápido</li>
-            <li>Fácil</li>
-            <li>Seguro</li>
-        </ul>
     </header>
 
     {#if erro}

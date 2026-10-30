@@ -11,7 +11,7 @@
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo, type EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
-    import type { DetalheListaPresenca, ItemChecklistInforme, MotivoListaPresenca } from '../gestao/types';
+    import type { DetalheListaPresenca, ItemChecklistInforme, RegistroLegenda } from '../gestao/types';
     import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
     // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
     // correspondente sem sair da página (§1).
@@ -173,7 +173,8 @@
     let enquete = $state<Enquete | null>(null);
     // Lista de presença aberta no painel: detalhe próprio e motivos dos ausentes.
     let listaPresenca = $state<DetalheListaPresenca | null>(null);
-    let motivosDisponiveis = $state<MotivoListaPresenca[]>([]);
+    // Motivos dos ausentes: as legendas marcadas como motivo de ausência.
+    let legendasMotivo = $state<RegistroLegenda[]>([]);
     let motivosAusentes = $state<Record<number, number>>({});
     let somenteAusentes = $state(false);
     let perguntas = $state<Pergunta[]>([]);
@@ -361,11 +362,11 @@
                 return;
             }
             listaPresenca = r.registro;
-            motivosDisponiveis = r.registro.motivos ?? [];
+            legendasMotivo = r.registro.legendas ?? [];
             motivosAusentes = {};
             for (const aluno of r.registro.alunos) {
-                if (aluno.presenca === 'A' && aluno.motivoid > 0) {
-                    motivosAusentes[aluno.userid] = aluno.motivoid;
+                if (aluno.presenca === 'A' && (aluno.motivolegendaid ?? 0) > 0) {
+                    motivosAusentes[aluno.userid] = Number(aluno.motivolegendaid);
                 }
             }
             somenteAusentes = false;
@@ -423,7 +424,7 @@
         perguntas = [];
         respostas = [];
         listaPresenca = null;
-        motivosDisponiveis = [];
+        legendasMotivo = [];
         motivosAusentes = {};
         somenteAusentes = false;
         erroEnquete = '';
@@ -1021,8 +1022,10 @@
                                             <select class="sys-select sys-select-sm"
                                                 bind:value={motivosAusentes[aluno.userid]}>
                                                 <option value={0}>Selecione o motivo…</option>
-                                                {#each motivosDisponiveis as motivo (motivo.id)}
-                                                    <option value={motivo.id}>{motivo.name} ({motivo.sigla})</option>
+                                                {#each legendasMotivo as legenda (legenda.id)}
+                                                    <option value={legenda.id}>
+                                                        {legenda.sigla ? `${legenda.sigla} · ${legenda.name}` : legenda.name}
+                                                    </option>
                                                 {/each}
                                             </select>
                                         </label>
@@ -1034,6 +1037,12 @@
                         {/each}
                     </ul>
 
+                    {#if listaPresenca.pode_motivos && legendasMotivo.length === 0}
+                        <div class="sys-alert sys-alert-warning" role="status">
+                            Nenhuma legenda marcada como motivo de ausência: cadastre em
+                            <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>.
+                        </div>
+                    {/if}
                     {#if listaPresenca.pode_motivos}
                         <div class="gs-rodape">
                             <button type="submit" class="sys-btn sys-btn-primary" disabled={enviando} aria-busy={enviando}>

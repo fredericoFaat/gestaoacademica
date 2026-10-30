@@ -1,0 +1,593 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace local_gestaoacademica\local\servicos;
+
+defined('MOODLE_INTERNAL') || die();
+
+/**
+ * Histórico acadêmico discente (relatório por estudante do Relatório).
+ *
+ * Consolida duas situações que **não** se misturam na tela:
+ *
+ * - **Situação Moodle**: o andamento nos cursos do Moodle, lido da conclusão do
+ *   curso. O percentual vem de `\core_completion\progress`, que é a conta do
+ *   próprio Moodle (atividades, notas e critérios de conclusão) — o plugin não
+ *   recalcula nada nem altera a conclusão do curso.
+ * - **Situação acadêmica**: a mudança manual do gerente (`manage`) em curso
+ *   acadêmico, unidade didática e conteúdo curricular, gravada em
+ *   `local_gestaoacademica_historico_status`. O Moodle não conhece essa
+ *   hierarquia (curso acadêmico → currículo → unidade → conteúdo), então ela
+ *   precisa de tabela própria.
+ *
+ * Quem é estudante: **quem está em uma subturma** — a mesma base que a enquete
+ * usa como destinatários. O curso acadêmico do estudante sai de
+ * subturma → turmas → vínculo do curso, nunca de uma lista global: um curso do
+ * site não é o curso do aluno.
+ *
+ * A alteração de situação **não tem linha do tempo própria**: cada gravação
+ * entra na trilha encadeada SHA-256 (`auditoria`, §10), gravada pela ação da
+ * API — como nas demais escritas do plugin.
+ *
+ * @package    local_gestaoacademica
+ * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class historico_discente {
+    /** Tabela da situação acadêmica manual. */
+    public const TABELA = 'local_gestaoacademica_historico_status';
+
+    /** Entidade da trilha de auditoria (AGENTS.md §10). */
+    public const ENTIDADE = 'historico_status';
+
+    /** A situação mudou em um curso acadêmico. */
+    public const TIPO_CURSO = 'curso';
+
+    /** A situação mudou em uma unidade didática. */
+    public const TIPO_UNIDADE = 'unidade';
+
+    /** A situação mudou em um conteúdo curricular. */
+    public const TIPO_CONTEUDO = 'conteudo';
+
+    /** Situações aceitas na gravação. */
+    public const STATUS_CONCLUIDO = 'concluido';
+    public const STATUS_NAO_CONCLUIDO = 'nao_concluido';
+    public const STATUS_EM_ANDAMENTO = 'em_andamento';
+
+    /** Tipos de referência aceitos (coluna `tiporef`). */
+    public const TIPOS_VALIDOS = [self::TIPO_CURSO, self::TIPO_UNIDADE, self::TIPO_CONTEUDO];
+
+    /** Situações aceitas (coluna `status`). */
+    public const STATUS_VALIDOS = [
+        self::STATUS_CONCLUIDO,
+        self::STATUS_NAO_CONCLUIDO,
+        self::STATUS_EM_ANDAMENTO,
+    ];
+
+    /** Teto de estudantes listados no seletor, como nos demais relatórios. */
+    public const LIMITE_USUARIOS = 500;
+
+    /**
+     * Estudantes com matrícula acadêmica: membros de alguma subturma.
+     *
+     * A leitura é das colunas JSON `userids` das subturmas — a mesma fonte que a
+     * entrega da enquete usa — e não das matrículas do Moodle, porque o
+     * relatório trata do curso acadêmico do plugin.
+     *
+     * @param int $limite máximo de estudantes
+     * @return array lista de ['id' => int, 'nome' => string, 'username' => string]
+     */
+    public static function usuarios(int $limite = self::LIMITE_USUARIOS): array {
+        global $DB;
+
+        $ids = [];
+        $registros = $DB->get_recordset('local_gestaoacademica_subturma', null, 'id', 'id, userids');
+        foreach ($registros as $subturma) {
+            foreach (comum::ids_array($subturma->userids) as $userid) {
+                $ids[$userid] = $userid;
+            }
+        }
+        $registros->close();
+
+        if (!$ids) {
+            return [];
+        }
+
+        // usuarios::por_ids() já resolve o nome completo em uma consulta e
+        // descarta usuário excluído; o teto é aplicado aqui, depois da ordem.
+        $lista = usuarios::por_ids(array_values($ids));
+        if ($limite > 0) {
+            $lista = array_slice($lista, 0, $limite);
+        }
+        return $lista;
+    }
+
+    /**
+     * Visão completa do estudante: Moodle, cursos acadêmicos, unidades,
+     * conteúdos, notas e as situações acadêmicas gravadas.
+     *
+     * @param int $userid estudante
+     * @return array
+     */
+    public static function relatorio(int $userid): array {
+        global $DB;
+
+        $campos = 'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename, username';
+        $usuario = $DB->get_record('user', ['id' => $userid, 'deleted' => 0], $campos);
+        if (!$usuario) {
+            throw new \moodle_exception('erro_usuario_invalido', 'local_gestaoacademica');
+        }
+
+        $situacoes = self::situacoes_do_usuario($userid);
+        $cursos = self::cursos_academicos($userid, $situacoes);
+        $avaliacoes = self::avaliacoes($userid);
+
+        return [
+            'usuario' => [
+                'id' => (int) $usuario->id,
+                'nome' => fullname($usuario),
+                'username' => (string) $usuario->username,
+            ],
+            'moodle' => self::progresso_moodle($userid),
+            'cursos' => $cursos,
+            'avaliacoes' => $avaliacoes,
+            'resumo' => self::resumo($cursos, $avaliacoes),
+        ];
+    }
+
+    /**
+     * Cursos do Moodle em que o estudante tem matrícula ativa, com a conclusão.
+     *
+     * O percentual é o do Moodle: `\core_completion\progress::get_course_progress_percentage()`
+     * devolve `null` quando a conclusão não está habilitada no curso, e a tela
+     * mostra o marcador de conteúdo ausente em vez de inventar 0%.
+     *
+     * @param int $userid
+     * @return array lista de ['courseid','nome','shortname','conclusao_habilitada','concluido','percentual']
+     */
+    public static function progresso_moodle(int $userid): array {
+        global $CFG, $DB;
+
+        require_once($CFG->libdir . '/completionlib.php');
+
+        $saida = [];
+        foreach (tentativas::cursos($userid) as $courseid => $nome) {
+            $course = $DB->get_record('course', ['id' => $courseid], '*', IGNORE_MISSING);
+            if (!$course) {
+                continue;
+            }
+            $completion = new \completion_info($course);
+            $habilitada = $completion->is_enabled();
+            $percentual = \core_completion\progress::get_course_progress_percentage($course, $userid);
+
+            $saida[] = [
+                'courseid' => (int) $course->id,
+                'nome' => (string) $course->fullname,
+                'shortname' => (string) $course->shortname,
+                'conclusao_habilitada' => (bool) $habilitada,
+                'concluido' => $habilitada ? (bool) $completion->is_course_complete($userid) : false,
+                'percentual' => $percentual === null ? null : (int) round($percentual),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Cursos acadêmicos do estudante, com unidades, conteúdos e situações.
+     *
+     * O caminho é subturma → turmas → vínculo do curso, em PHP: `turmaids` e
+     * `userids` são colunas JSON de texto, então a interseção não é feita em SQL.
+     * O vínculo traz o currículo, e dele saem as unidades (mesma leitura da
+     * Avaliação da aprendizagem).
+     *
+     * @param int $userid
+     * @param array $situacoes mapa tiporef → refid → situação
+     * @return array
+     */
+    public static function cursos_academicos(int $userid, array $situacoes = []): array {
+        global $DB;
+
+        $turmas = self::turmas_do_estudante($userid);
+        if (!$turmas) {
+            return [];
+        }
+
+        // Currículos por curso acadêmico: um curso pode ter mais de um vínculo.
+        $curriculos = [];
+        $registros = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id', 'id, cursoid, curriculoid, turmaids');
+        foreach ($registros as $vinculo) {
+            if (!array_intersect(comum::ids_array($vinculo->turmaids), $turmas)) {
+                continue;
+            }
+            $cursoid = (int) $vinculo->cursoid;
+            if ($cursoid <= 0) {
+                continue;
+            }
+            $curriculos[$cursoid][(int) $vinculo->curriculoid] = (int) $vinculo->curriculoid;
+        }
+        $registros->close();
+
+        if (!$curriculos) {
+            return [];
+        }
+
+        $cursos = $DB->get_records_list('local_gestaoacademica_curso', 'id', array_keys($curriculos), 'name ASC', 'id, name, code');
+
+        $saida = [];
+        foreach ($cursos as $curso) {
+            $cursoid = (int) $curso->id;
+            $unidades = [];
+            foreach ($curriculos[$cursoid] as $curriculoid) {
+                if ($curriculoid <= 0) {
+                    continue;
+                }
+                foreach (self::unidades_do_curriculo($curriculoid) as $unidade) {
+                    // A mesma unidade em dois currículos do curso não se repete.
+                    $unidades[(int) $unidade['id']] ??= $unidade;
+                }
+            }
+
+            $listaunidades = [];
+            foreach ($unidades as $unidade) {
+                $unidadeid = (int) $unidade['id'];
+                $conteudos = [];
+                foreach (self::conteudos_da_unidade($unidadeid) as $conteudo) {
+                    $conteudos[] = [
+                        'id' => (int) $conteudo['id'],
+                        'nome' => (string) $conteudo['nome'],
+                        'codigo' => (string) $conteudo['codigo'],
+                        'situacao' => self::situacao($situacoes, self::TIPO_CONTEUDO, (int) $conteudo['id']),
+                    ];
+                }
+                $listaunidades[] = [
+                    'id' => $unidadeid,
+                    'nome' => (string) $unidade['nome'],
+                    'codigo' => (string) $unidade['codigo'],
+                    'cargahoraria' => (float) $unidade['cargahoraria'],
+                    'situacao' => self::situacao($situacoes, self::TIPO_UNIDADE, $unidadeid),
+                    'nota' => self::nota_unidade($userid, $unidadeid),
+                    'conteudos' => $conteudos,
+                ];
+            }
+
+            $saida[] = [
+                'id' => $cursoid,
+                'nome' => (string) $curso->name,
+                'codigo' => (string) $curso->code,
+                'situacao' => self::situacao($situacoes, self::TIPO_CURSO, $cursoid),
+                'unidades' => $listaunidades,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Unidades didáticas de um currículo, em ordem de nome.
+     *
+     * @param int $curriculoid
+     * @return array lista de ['id','nome','codigo','cargahoraria']
+     */
+    public static function unidades_do_curriculo(int $curriculoid): array {
+        global $DB;
+
+        if ($curriculoid <= 0) {
+            return [];
+        }
+
+        $sql = "SELECT u.id, u.name, u.code, v.cargahoraria
+                  FROM {local_gestaoacademica_curriculo_vinculo} v
+                  JOIN {local_gestaoacademica_unidade_curricular} u ON u.id = v.unidadecurricularid
+                 WHERE v.curriculoid = :curriculoid
+              ORDER BY u.name ASC, u.id ASC";
+        $saida = [];
+        foreach ($DB->get_records_sql($sql, ['curriculoid' => $curriculoid]) as $registro) {
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'nome' => (string) $registro->name,
+                'codigo' => (string) $registro->code,
+                'cargahoraria' => (float) ($registro->cargahoraria ?? 0),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Conteúdos curriculares de uma unidade didática.
+     *
+     * A unidade não tem o conteúdo como filha direta: o elemento aponta para a
+     * ementa (`ementaids`) e é a ementa que aponta para as unidades
+     * (`unidadecurricularids`). As duas colunas são JSON de texto, então o
+     * caminho é resolvido em PHP — a consulta por `unidadecurricularid` que o
+     * desenho inicial previa não existe no schema.
+     *
+     * @param int $unidadeid
+     * @return array lista de ['id','nome','codigo']
+     */
+    public static function conteudos_da_unidade(int $unidadeid): array {
+        return array_values(self::elementos_por_unidade()[$unidadeid] ?? []);
+    }
+
+    /**
+     * Notas de avaliação da aprendizagem do estudante.
+     *
+     * `avaliacaoid = 0` é a nota da própria unidade; um id de avaliação é a nota
+     * lançada naquela avaliação da unidade (AGENTS.md §16).
+     *
+     * @param int $userid
+     * @return array lista de ['id','unidadeid','unidade','avaliacaoid','avaliacao','nota']
+     */
+    public static function avaliacoes(int $userid): array {
+        global $DB;
+
+        $sql = "SELECT n.id, n.unidadecurricularid, n.avaliacaoid, n.nota,
+                       u.name AS unidade, a.name AS avaliacao
+                  FROM {local_gestaoacademica_avaliacao_nota} n
+                  JOIN {local_gestaoacademica_unidade_curricular} u ON u.id = n.unidadecurricularid
+             LEFT JOIN {local_gestaoacademica_curriculo_avaliacao} a ON a.id = n.avaliacaoid
+                 WHERE n.userid = :userid
+              ORDER BY u.name ASC, a.name ASC, n.id ASC";
+        $saida = [];
+        foreach ($DB->get_records_sql($sql, ['userid' => $userid]) as $registro) {
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'unidadeid' => (int) $registro->unidadecurricularid,
+                'unidade' => (string) $registro->unidade,
+                'avaliacaoid' => (int) $registro->avaliacaoid,
+                'avaliacao' => (int) $registro->avaliacaoid > 0
+                    ? (string) $registro->avaliacao
+                    : get_string('historico_nota_unidade', 'local_gestaoacademica'),
+                'nota' => $registro->nota === null ? null : (float) $registro->nota,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Nota da própria unidade didática (canal `avaliacaoid = 0`).
+     *
+     * @param int $userid
+     * @param int $unidadeid
+     * @return float|null
+     */
+    public static function nota_unidade(int $userid, int $unidadeid): ?float {
+        global $DB;
+
+        $nota = $DB->get_field('local_gestaoacademica_avaliacao_nota', 'nota', [
+            'userid' => $userid,
+            'unidadecurricularid' => $unidadeid,
+            'avaliacaoid' => 0,
+        ]);
+        return $nota === false || $nota === null ? null : (float) $nota;
+    }
+
+    /**
+     * Situações acadêmicas gravadas do estudante, por tipo e referência.
+     *
+     * @param int $userid
+     * @return array tiporef → refid → situação
+     */
+    public static function situacoes_do_usuario(int $userid): array {
+        global $DB;
+
+        $mapa = array_fill_keys(self::TIPOS_VALIDOS, []);
+        foreach ($DB->get_records(self::TABELA, ['userid' => $userid], 'id', 'id, tiporef, refid, status') as $registro) {
+            if (isset($mapa[$registro->tiporef])) {
+                $mapa[$registro->tiporef][(int) $registro->refid] = (string) $registro->status;
+            }
+        }
+        return $mapa;
+    }
+
+    /**
+     * Grava a situação acadêmica de curso, unidade ou conteúdo (somente gestão).
+     *
+     * A trilha de auditoria **não** é gravada aqui (AGENTS.md §10): quem audita é
+     * a ação da API, uma linha por alteração. Não existe histórico próprio da
+     * situação — a trilha SHA-256 é a única.
+     *
+     * @param int $userid estudante
+     * @param string $tiporef curso|unidade|conteudo
+     * @param int $refid id do curso acadêmico, da unidade ou do conteúdo
+     * @param string $status concluido|nao_concluido|em_andamento
+     * @param string $observacao anotação opcional da gestão
+     * @param int $autor usuário que alterou
+     * @return int id da linha de situação
+     */
+    public static function salvar_status(int $userid, string $tiporef, int $refid, string $status,
+            string $observacao, int $autor): int {
+        global $DB;
+
+        if (!in_array($tiporef, self::TIPOS_VALIDOS, true)) {
+            throw new \moodle_exception('erro_historico_tipo', 'local_gestaoacademica');
+        }
+        if (!in_array($status, self::STATUS_VALIDOS, true)) {
+            throw new \moodle_exception('erro_historico_status', 'local_gestaoacademica');
+        }
+        if (!$DB->record_exists('user', ['id' => $userid, 'deleted' => 0])
+                || !$DB->record_exists(self::tabela_do_tipo($tiporef), ['id' => $refid])) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+
+        $agora = time();
+        $registro = (object) [
+            'userid' => $userid,
+            'tiporef' => $tiporef,
+            'refid' => $refid,
+            'status' => $status,
+            'observacao' => trim($observacao) === '' ? null : $observacao,
+            'usermodified' => $autor,
+            'timemodified' => $agora,
+        ];
+
+        $transacao = $DB->start_delegated_transaction();
+        $existente = $DB->get_record(self::TABELA, [
+            'userid' => $userid,
+            'tiporef' => $tiporef,
+            'refid' => $refid,
+        ], 'id');
+        if ($existente) {
+            $registro->id = (int) $existente->id;
+            $DB->update_record(self::TABELA, $registro);
+            $id = (int) $existente->id;
+        } else {
+            $registro->timecreated = $agora;
+            $id = (int) $DB->insert_record(self::TABELA, $registro);
+        }
+        $transacao->allow_commit();
+
+        return $id;
+    }
+
+    /**
+     * Tabela da referência de cada tipo de situação.
+     *
+     * @param string $tiporef
+     * @return string
+     */
+    private static function tabela_do_tipo(string $tiporef): string {
+        return match ($tiporef) {
+            self::TIPO_CURSO => 'local_gestaoacademica_curso',
+            self::TIPO_UNIDADE => 'local_gestaoacademica_unidade_curricular',
+            self::TIPO_CONTEUDO => 'local_gestaoacademica_unidade_curricular_elemento',
+            default => throw new \moodle_exception('erro_historico_tipo', 'local_gestaoacademica'),
+        };
+    }
+
+    /**
+     * Situação gravada de uma referência, com a situação padrão.
+     *
+     * Sem linha na tabela a referência ainda não foi avaliada pela gestão:
+     * responde "não concluído", como o desenho do recurso.
+     *
+     * @param array $situacoes mapa de situacoes_do_usuario()
+     * @param string $tiporef
+     * @param int $refid
+     * @return string
+     */
+    private static function situacao(array $situacoes, string $tiporef, int $refid): string {
+        return (string) ($situacoes[$tiporef][$refid] ?? self::STATUS_NAO_CONCLUIDO);
+    }
+
+    /**
+     * Turmas das subturmas do estudante.
+     *
+     * @param int $userid
+     * @return int[]
+     */
+    private static function turmas_do_estudante(int $userid): array {
+        global $DB;
+
+        $turmas = [];
+        $registros = $DB->get_recordset('local_gestaoacademica_subturma', null, 'id', 'id, turmaids, userids');
+        foreach ($registros as $subturma) {
+            if (!in_array($userid, comum::ids_array($subturma->userids), true)) {
+                continue;
+            }
+            foreach (comum::ids_array($subturma->turmaids) as $turmaid) {
+                $turmas[$turmaid] = $turmaid;
+            }
+        }
+        $registros->close();
+        return array_values($turmas);
+    }
+
+    /**
+     * Conteúdos curriculares por unidade didática, resolvidos uma vez.
+     *
+     * A cadeia unidade ← ementa ← conteúdo é lida inteira de uma vez (duas
+     * consultas), porque resolvê-la por unidade faria uma consulta por unidade
+     * do currículo. O retorno é indexado pelo id da unidade.
+     *
+     * @return array<int, array<int, array{id:int, nome:string, codigo:string}>>
+     */
+    private static function elementos_por_unidade(): array {
+        global $DB;
+
+        static $mapa = null;
+        if ($mapa !== null) {
+            return $mapa;
+        }
+
+        $ementas = [];
+        foreach ($DB->get_records('local_gestaoacademica_unidade_curricular_ementa', null, 'id',
+                'id, unidadecurricularids') as $ementa) {
+            $ementas[(int) $ementa->id] = comum::ids_array($ementa->unidadecurricularids);
+        }
+
+        $mapa = [];
+        $elementos = $DB->get_records('local_gestaoacademica_unidade_curricular_elemento', null, 'name ASC, id ASC',
+            'id, name, code, ementaids');
+        foreach ($elementos as $elemento) {
+            $unidades = [];
+            foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
+                foreach ($ementas[$ementaid] ?? [] as $unidadeid) {
+                    $unidades[$unidadeid] = $unidadeid;
+                }
+            }
+            foreach ($unidades as $unidadeid) {
+                $mapa[$unidadeid][(int) $elemento->id] = [
+                    'id' => (int) $elemento->id,
+                    'nome' => (string) $elemento->name,
+                    'codigo' => (string) $elemento->code,
+                ];
+            }
+        }
+        return $mapa;
+    }
+
+    /**
+     * Totais do topo do relatório.
+     *
+     * @param array $cursos retorno de cursos_academicos()
+     * @param array $avaliacoes retorno de avaliacoes()
+     * @return array
+     */
+    private static function resumo(array $cursos, array $avaliacoes): array {
+        $resumo = [
+            'cursos' => count($cursos),
+            'unidades' => 0,
+            'conteudos' => 0,
+            'concluidos' => 0,
+            'em_andamento' => 0,
+            'avaliacoes' => count($avaliacoes),
+        ];
+        foreach ($cursos as $curso) {
+            if ($curso['situacao'] === self::STATUS_CONCLUIDO) {
+                $resumo['concluidos']++;
+            } else if ($curso['situacao'] === self::STATUS_EM_ANDAMENTO) {
+                $resumo['em_andamento']++;
+            }
+            foreach ($curso['unidades'] as $unidade) {
+                $resumo['unidades']++;
+                if ($unidade['situacao'] === self::STATUS_CONCLUIDO) {
+                    $resumo['concluidos']++;
+                } else if ($unidade['situacao'] === self::STATUS_EM_ANDAMENTO) {
+                    $resumo['em_andamento']++;
+                }
+                foreach ($unidade['conteudos'] as $conteudo) {
+                    $resumo['conteudos']++;
+                    if ($conteudo['situacao'] === self::STATUS_CONCLUIDO) {
+                        $resumo['concluidos']++;
+                    } else if ($conteudo['situacao'] === self::STATUS_EM_ANDAMENTO) {
+                        $resumo['em_andamento']++;
+                    }
+                }
+            }
+        }
+        return $resumo;
+    }
+}

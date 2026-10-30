@@ -23,6 +23,7 @@ use core\hook\navigation\primary_extend;
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class navigation_callbacks {
@@ -33,9 +34,17 @@ class navigation_callbacks {
      * logado, e o Relatório quando é responsável por uma tarefa de análise ou de
      * arquivamento em qualquer tipo — as duas telas moram lá.
      *
+     * O item só existe para usuário logado: o hook roda também na sessão
+     * anônima e na do convidado, e as páginas exigem login em page::set_up()/
+     * set_up_home() — sem esta guarda o menu divergia da guarda de rota.
+     *
      * @param primary_extend $hook
      */
     public static function add_to_primary_navigation(primary_extend $hook): void {
+        if (!isloggedin() || isguestuser()) {
+            return;
+        }
+
         $podever = capabilities::can_view();
         $podetarefa = capabilities::can_analyse() || capabilities::can_archive();
 

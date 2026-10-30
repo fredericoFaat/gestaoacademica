@@ -6,7 +6,7 @@
     let { registro, aoFechar, aoAbrirElemento }: {
         registro: RegistroUnidade;
         aoFechar: () => void;
-        /** Abre o detalhe de um conteúdo de aprendizagem que usa a ementa. */
+        /** Abre o detalhe de um conteúdo curricular que usa a ementa. */
         aoAbrirElemento?: (id: number) => void;
     } = $props();
 
@@ -41,7 +41,7 @@
             {#if registro.entidade === 'ementa'}
                 <dt>Unidades didáticas</dt>
                 <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : SEM_DATA}</dd>
-                <dt>Conteúdos de aprendizagem</dt>
+                <dt>Conteúdos curriculares</dt>
                 <dd>
                     {#if registro.elementos.length === 0}
                         —
@@ -68,9 +68,9 @@
                 <dd>{registro.ementas.length > 0 ? registro.ementas.join(', ') : SEM_DATA}</dd>
                 <dt>Competências</dt>
                 <dd>{registro.competencias.length > 0 ? registro.competencias.join(', ') : SEM_DATA}</dd>
-                <dt>Tipos de conteúdo de aprendizagem</dt>
+                <dt>Tipos de conteúdo curricular</dt>
                 <dd>{registro.tiposconteudo.length > 0 ? registro.tiposconteudo.join(', ') : SEM_DATA}</dd>
-                <dt>Natureza (Te/Pr)</dt>
+                <dt>Abordagem (Te/Pr)</dt>
                 <dd>{registro.teoria && registro.pratica ? 'Te/Pr'
                     : registro.teoria ? 'Te' : registro.pratica ? 'Pr' : SEM_DATA}</dd>
             {/if}

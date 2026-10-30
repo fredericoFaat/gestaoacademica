@@ -48,6 +48,7 @@ use local_gestaoacademica\local\servicos\especialidades;
 use local_gestaoacademica\local\servicos\estrutura;
 use local_gestaoacademica\local\servicos\explorador;
 use local_gestaoacademica\local\servicos\gestor;
+use local_gestaoacademica\local\servicos\historico_discente;
 use local_gestaoacademica\local\servicos\informes;
 use local_gestaoacademica\local\servicos\legendas;
 use local_gestaoacademica\local\servicos\listas_presenca;
@@ -60,6 +61,7 @@ use local_gestaoacademica\local\servicos\publicacoes;
 use local_gestaoacademica\local\servicos\questionarios;
 use local_gestaoacademica\local\servicos\relatorios;
 use local_gestaoacademica\local\servicos\tarefas;
+use local_gestaoacademica\local\servicos\tri;
 use local_gestaoacademica\local\servicos\unidade_arquivo;
 use local_gestaoacademica\local\servicos\unidades;
 use local_gestaoacademica\local\servicos\usuarios;
@@ -289,11 +291,6 @@ $operacoes = [
     'diario_listar' => capabilities::VIEW,
     'diario_detalhar' => capabilities::VIEW,
     'diario_salvar' => null,
-    'diario_fatos' => null,
-    'diario_fato_salvar' => capabilities::MANAGE,
-    'diario_fato_detalhar' => capabilities::VIEW,
-    'diario_fato_editar' => capabilities::MANAGE,
-    'diario_fato_excluir' => capabilities::MANAGE,
     'diario_excluir' => capabilities::MANAGE,
     'unidade_listar' => null,
     'unidade_detalhar' => capabilities::VIEW,
@@ -338,6 +335,18 @@ $operacoes = [
     'neuro_atividade_listar' => capabilities::VIEW,
     'neuro_atividade_salvar' => capabilities::MANAGE,
     'neuro_atividade_excluir' => capabilities::MANAGE,
+    // Teoria de Resposta ao Item: ler a matriz, os parâmetros e as habilidades com
+    // view; calibrar (que grava) com manage. A calibração não tem capability de
+    // análise/arquivo: é leitura psicométrica, não etapa de fluxo.
+    'tri_questionarios' => capabilities::VIEW,
+    'tri_matriz' => capabilities::VIEW,
+    'tri_parametros' => capabilities::VIEW,
+    'tri_calibrar' => capabilities::MANAGE,
+    // Histórico acadêmico discente: o relatório por estudante (membro de
+    // subturma) é leitura; alterar a situação acadêmica é escrita da gestão.
+    'historico_usuarios' => capabilities::VIEW,
+    'historico_relatorio' => capabilities::VIEW,
+    'historico_status_salvar' => capabilities::MANAGE,
     // Caixa: qualquer usuário logado; o login já é exigido acima e cada operação usa só a própria caixa.
     'caixa_listar' => null,
     'caixa_obter' => null,
@@ -637,6 +646,74 @@ try {
             gestaoacademica_api_responder(['ok' => true, 'relatorio' => questionarios::resultados(
                 (int) ($payload['userid'] ?? 0)
             )]);
+        case 'tri_questionarios':
+            // Seletor da tela: questionários com tentativa finalizada.
+            gestaoacademica_api_responder(['ok' => true, 'questionarios' => tri::questionarios()]);
+        case 'tri_matriz':
+            // Prévia do conjunto antes de calibrar: quantas pessoas, itens e
+            // respostas a matriz tem. O corpo (matriz) não vai para a tela.
+            $matrizTri = tri::matriz(
+                array_map('intval', (array) ($payload['quizids'] ?? [])),
+                array_map('intval', (array) ($payload['courseids'] ?? [])),
+                array_map('intval', (array) ($payload['questionids'] ?? []))
+            );
+            gestaoacademica_api_responder(['ok' => true, 'matriz' => [
+                'n_pessoas' => $matrizTri['n_pessoas'],
+                'n_itens' => $matrizTri['n_itens'],
+                'n_respostas' => $matrizTri['n_respostas'],
+                'itens' => $matrizTri['itens'],
+                'pessoas' => $matrizTri['pessoas'],
+            ]]);
+        case 'tri_parametros':
+            // Parâmetros e habilidades já gravados, pelo questionário escolhido.
+            $quizTri = (int) ($payload['quizid'] ?? 0);
+            gestaoacademica_api_responder(['ok' => true,
+                'itens' => array_values(tri::parametros($quizTri)),
+                'pessoas' => tri::thetas($quizTri)]);
+        case 'tri_calibrar':
+            // Calibra os itens e estima θ das tentativas mais recentes do
+            // questionário escolhido (0 = conjunto global), grava e audita uma
+            // única linha com o resumo (AGENTS.md §10).
+            $quizTri = (int) ($payload['quizid'] ?? 0);
+            $dadosTri = tri::matriz($quizTri > 0 ? [$quizTri] : [], [], [], 0);
+            $resultadoTri = tri::calibrar($dadosTri);
+            $gravadoTri = tri::salvar($resultadoTri, $quizTri, (int) $USER->id);
+            gestaoacademica_api_auditar('tri_calibrar', tri::ENTIDADE, $quizTri,
+                'Calibração de TRI do ' . ($quizTri > 0 ? 'questionário #' . $quizTri : 'conjunto global') . '.', [
+                    'quizid' => $quizTri,
+                    'modelo' => tri::MODELO,
+                    'itens' => $gravadoTri['itens'],
+                    'pessoas' => $gravadoTri['pessoas'],
+                    'iteracoes' => $resultadoTri['iteracoes'],
+                    'convergiu' => $resultadoTri['convergiu'],
+                ]);
+            gestaoacademica_api_responder(['ok' => true, 'gravado' => $gravadoTri] + $resultadoTri);
+        case 'historico_usuarios':
+            // Seletor do histórico acadêmico discente: estudantes das subturmas.
+            gestaoacademica_api_responder(['ok' => true, 'usuarios' => historico_discente::usuarios()]);
+        case 'historico_relatorio':
+            // Situação Moodle, cursos acadêmicos, unidades, conteúdos e notas do estudante.
+            gestaoacademica_api_responder(['ok' => true, 'relatorio' => historico_discente::relatorio(
+                (int) ($payload['userid'] ?? 0)
+            )]);
+        case 'historico_status_salvar':
+            // Situação acadêmica (manage): uma linha de auditoria por alteração, sem
+            // linha do tempo própria (§10).
+            $estudanteHistorico = (int) ($payload['userid'] ?? 0);
+            $tipoHistorico = (string) ($payload['tiporef'] ?? '');
+            $refHistorico = (int) ($payload['refid'] ?? 0);
+            $statusHistorico = (string) ($payload['status'] ?? '');
+            $idHistorico = historico_discente::salvar_status($estudanteHistorico, $tipoHistorico,
+                $refHistorico, $statusHistorico, (string) ($payload['observacao'] ?? ''), (int) $USER->id);
+            gestaoacademica_api_auditar('historico_status_salvar', historico_discente::ENTIDADE,
+                $estudanteHistorico,
+                'Situação acadêmica alterada: ' . $tipoHistorico . ' #' . $refHistorico . '.', [
+                    'userid' => $estudanteHistorico,
+                    'tiporef' => $tipoHistorico,
+                    'refid' => $refHistorico,
+                    'status' => $statusHistorico,
+                ]);
+            gestaoacademica_api_responder(['ok' => true, 'id' => $idHistorico]);
         case 'parecer_salvar':
             $enqueteParecer = (int) ($payload['enqueteid'] ?? 0);
             caixas::salvar_parecer($enqueteParecer, (int) $USER->id, (string) ($payload['parecer'] ?? ''));
@@ -1000,44 +1077,36 @@ try {
             gestaoacademica_api_responder(['ok' => true,
                 'csv' => publicacoes::boletim_csv((int) $USER->id)]);
         case 'lista_presenca_listar':
-            // Modalidades de fluxo e motivos alimentam os dropdowns; as listas, Cadastrados.
+            // Modalidades de fluxo, legendas de motivo de ausência e tempo limite
+            // alimentam o formulário; as listas, Cadastrados.
             gestaoacademica_api_responder(['ok' => true] + listas_presenca::listar());
         case 'lista_presenca_detalhar':
-            $entidadeLista = (string) ($payload['entidade'] ?? '');
-            $idLista = (int) ($payload['id'] ?? 0);
-            $registroLista = match ($entidadeLista) {
-                listas_presenca::MOTIVO => listas_presenca::detalhar_motivo($idLista),
-                default => listas_presenca::detalhar_lista($idLista),
-            };
-            gestaoacademica_api_responder(['ok' => true, 'registro' => $registroLista]);
+            // A etapa Motivo de ausência não tem registro próprio para detalhar.
+            gestaoacademica_api_responder(['ok' => true,
+                'registro' => listas_presenca::detalhar_lista((int) ($payload['id'] ?? 0))]);
         case 'lista_presenca_proximo_codigo':
             // `codigo` (LTPR) é interno; a tela mostra e edita o `titulo`.
             gestaoacademica_api_responder(['ok' => true,
-                'codigo' => listas_presenca::proximo_codigo((string) ($payload['campo'] ?? listas_presenca::LISTA)),
+                'codigo' => listas_presenca::proximo_codigo(),
                 'titulo' => listas_presenca::proximo_titulo()]);
         case 'lista_presenca_salvar':
-            // Acesso: sem manage só a lista nova; motivo e edição são da gestão.
+            // Acesso: sem manage só a lista nova; a etapa Motivo (tempo limite) e a
+            // edição são da gestão.
             if (!capabilities::can_manage()
                     && ((int) ($payload['id'] ?? 0) > 0 || (string) ($payload['entidade'] ?? '') !== listas_presenca::LISTA)) {
                 gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
             }
             $entidadeListaSalva = (string) ($payload['entidade'] ?? '');
             if ($entidadeListaSalva === listas_presenca::MOTIVO) {
-                // A etapa Motivo de ausência cria os motivos a partir das legendas
-                // marcadas como motivo de ausência e grava o tempo limite da lista.
-                $criadosLista = listas_presenca::sincronizar_motivos(
-                    $payload['legendaids'] ?? [],
-                    (int) $USER->id
-                );
+                // A etapa Motivo de ausência só configura o tempo limite: o motivo
+                // de cada ausente é a legenda marcada como motivo de ausência, lida
+                // direto do cadastro de legendas (nada é copiado para cá).
                 listas_presenca::salvar_tempo_limite((int) ($payload['tempolimite'] ?? 0), (int) $USER->id);
                 gestaoacademica_api_auditar('lista_presenca_salvar',
                     auditoria::entidade('lista_presenca', $entidadeListaSalva), 0,
-                    'Motivos de ausência criados a partir das legendas: ' . $criadosLista
-                        . ' motivo(s); tempo limite da lista em ' . (int) ($payload['tempolimite'] ?? 0) . ' minuto(s).',
-                    ['legendas' => count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : []),
-                        'criados' => $criadosLista,
-                        'tempolimite' => (int) ($payload['tempolimite'] ?? 0)]);
-                gestaoacademica_api_responder(['ok' => true, 'id' => 0, 'criados' => $criadosLista]);
+                    'Tempo limite da lista de presença: ' . (int) ($payload['tempolimite'] ?? 0) . ' minuto(s).',
+                    ['tempolimite' => (int) ($payload['tempolimite'] ?? 0)]);
+                gestaoacademica_api_responder(['ok' => true, 'id' => 0]);
             }
             $idListaSalva = listas_presenca::salvar_lista($payload, (int) $USER->id);
             // A lista carrega presenças individuais: a trilha guarda só o resumo.
@@ -1057,11 +1126,7 @@ try {
         case 'lista_presenca_excluir':
             $entidadeListaExcluida = (string) ($payload['entidade'] ?? '');
             $idListaExcluida = (int) ($payload['id'] ?? 0);
-            if ($entidadeListaExcluida === listas_presenca::MOTIVO) {
-                listas_presenca::excluir_motivo($idListaExcluida);
-            } else {
-                listas_presenca::excluir_lista($idListaExcluida);
-            }
+            listas_presenca::excluir_lista($idListaExcluida);
             gestaoacademica_api_auditar('lista_presenca_excluir',
                 auditoria::entidade('lista_presenca', $entidadeListaExcluida), $idListaExcluida,
                 'Exclusão de ' . $entidadeListaExcluida . ' da lista de presença #' . $idListaExcluida . '.');
@@ -1100,38 +1165,14 @@ try {
             $motivosLista = is_array($payload['motivos'] ?? null) ? $payload['motivos'] : [];
             $resultadoLista = listas_presenca::salvar_motivos($enqueteListaMotivos, (int) $USER->id, $motivosLista);
             gestaoacademica_api_auditar('lista_presenca_motivos', 'lista_presenca', $enqueteListaMotivos,
-                'Motivos dos ausentes informados na lista de presença #' . $enqueteListaMotivos
+                'Motivos (legendas de ausência) dos ausentes informados na lista de presença #' . $enqueteListaMotivos
                 . ': ' . count($motivosLista) . ' estudante(s).');
             gestaoacademica_api_responder(['ok' => true] + $resultadoLista);
         case 'diario_cursos':
             // O formulário recebe os cursos do Moodle, as modalidades de fluxo da fila
-            // e os fatos observados já cadastrados.
+            // (os fatos observados são as legendas marcadas como fato observado).
             gestaoacademica_api_responder(['ok' => true, 'cursos' => diarios::cursos(),
-                'tipos' => diarios::tipos_fluxo(), 'fatos' => diarios::fatos()]);
-        case 'diario_fatos':
-            gestaoacademica_api_responder(['ok' => true, 'fatos' => diarios::fatos()]);
-        case 'diario_fato_salvar':
-            $criadosFato = diarios::sincronizar_fatos($payload['legendaids'] ?? [], (int) $USER->id);
-            gestaoacademica_api_auditar('diario_fato_salvar', auditoria::entidade('diario', 'fato'), 0,
-                'Fatos observados cadastrados a partir das legendas: ' . $criadosFato . ' fato(s).',
-                ['legendas' => count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : []),
-                    'criados' => $criadosFato]);
-            gestaoacademica_api_responder(['ok' => true, 'criados' => $criadosFato]);
-        case 'diario_fato_detalhar':
-            gestaoacademica_api_responder(['ok' => true, 'registro' => diarios::detalhar_fato(
-                (int) ($payload['id'] ?? 0)
-            )]);
-        case 'diario_fato_editar':
-            $fatoEditado = diarios::salvar_fato($payload, (int) $USER->id);
-            gestaoacademica_api_auditar('diario_fato_editar', auditoria::entidade('diario', 'fato'),
-                $fatoEditado, 'Fato observado alterado.',
-                ['nome' => (string) ($payload['name'] ?? ''), 'sigla' => (string) ($payload['sigla'] ?? '')]);
-            gestaoacademica_api_responder(['ok' => true, 'id' => $fatoEditado]);
-        case 'diario_fato_excluir':
-            diarios::excluir_fato((int) ($payload['id'] ?? 0));
-            gestaoacademica_api_auditar('diario_fato_excluir', auditoria::entidade('diario', 'fato'),
-                (int) ($payload['id'] ?? 0), 'Fato observado excluído.', []);
-            gestaoacademica_api_responder(['ok' => true]);
+                'tipos' => diarios::tipos_fluxo()]);
         case 'diario_estudantes':
             gestaoacademica_api_responder(['ok' => true, 'estudantes' => diarios::estudantes(
                 (int) ($payload['cursoid'] ?? 0)
@@ -1174,7 +1215,7 @@ try {
                 'ementas' => unidades::listar_ementas(),
                 'elementos' => unidades::listar_elementos()]);
         case 'unidade_detalhar':
-            // O detalhe da ementa abre o conteúdo de aprendizagem pelo id (AGENTS.md §16).
+            // O detalhe da ementa abre o conteúdo curricular pelo id (AGENTS.md §16).
             $campoDetalheUnidade = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoDetalheUnidade,
                     [unidades::TIPO, unidades::UNIDADE, unidades::EMENTA, unidades::ELEMENTO], true)) {

@@ -31,7 +31,6 @@
     // Diário de instrução: a lista de presença com fatos observados por estudante.
     import DiarioForm from './DiarioForm.svelte';
     import DetalheDiario from './DetalheDiario.svelte';
-    import DetalheFatoObservado from './DetalheFatoObservado.svelte';
     import DetalheMetodologia from './DetalheMetodologia.svelte';
     import ClassificadorItens from './ClassificadorItens.svelte';
     // Itens avaliativos e neuroaprendizagem ficam na pasta curricular, junto das
@@ -74,7 +73,7 @@
     import { aprisionarFoco } from '../lib/foco';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DiarioFato, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, MotivoListaPresenca, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
+    import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
     type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
@@ -181,13 +180,10 @@
     // modalidade de fluxo, escolhido no próprio formulário da lista.
     let listaPresencaAberta = $state(false);
     let etapaListaPresenca = $state<EntidadeListaPresenca>('motivo');
-    // Fluxo do diário de instrução: os fatos observados e o diário montado.
+    // Fluxo do diário de instrução: uma etapa, com os fatos observados por estudante.
     let diarioAberto = $state(false);
-    let etapaDiario = $state<EntidadeDiario>('fato');
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
     let detalheDiario = $state<{ registro: DiarioResumo; gatilho: HTMLElement | null } | null>(null);
-    // Fato observado no detalhe somente leitura (etapa Fato observado do diário).
-    let detalheFato = $state<{ registro: DiarioFato; gatilho: HTMLElement | null } | null>(null);
     // Fluxo da nova metodologia didática: cadastro simples, com a lista no fim
     // do próprio formulário.
     let metodologiaAberta = $state(false);
@@ -287,10 +283,9 @@
         { valor: 'motivo', rotulo: 'Motivo' },
         { valor: 'lista', rotulo: 'Lista de presença' },
     ];
-    // O diário não tem etapa de motivo nem seleção de responsável: os fatos
-    // observados são as legendas marcadas como fato observado.
+    // O diário tem uma etapa só: sem motivo e sem seleção de responsável, os
+    // fatos observados são as legendas marcadas como fato observado.
     const passosDiario: ItemPasso[] = [
-        { valor: 'fato', rotulo: 'Fato observado' },
         { valor: 'diario', rotulo: 'Diário de instrução' },
     ];
     // A metodologia didática tem um passo só: o cadastro inteiro.
@@ -300,7 +295,7 @@
     const passosUnidades: ItemPasso[] = [
         { valor: 'unidade', rotulo: 'Unidade didática' },
         { valor: 'ementa', rotulo: 'Ementa' },
-        { valor: 'elemento', rotulo: 'Conteúdo de aprendizagem' },
+        { valor: 'elemento', rotulo: 'Conteúdo curricular' },
     ];
     const passosCurriculos: ItemPasso[] = [
         { valor: 'modulo', rotulo: 'Módulo' },
@@ -322,12 +317,12 @@
     const CADASTRADOS_UNIDADES: Record<EntidadeUnidade, string> = {
         unidade: 'Unidades didáticas cadastradas',
         ementa: 'Ementas cadastradas',
-        elemento: 'Conteúdos de aprendizagem cadastrados',
+        elemento: 'Conteúdos curriculares cadastrados',
     };
     const NOVO_UNIDADES: Record<EntidadeUnidade, string> = {
         unidade: 'Nova unidade didática',
         ementa: 'Nova ementa',
-        elemento: 'Novo conteúdo de aprendizagem',
+        elemento: 'Novo conteúdo curricular',
     };
     const NOMES_DESIGN: Record<FluxoCurricular, string> = {
         unidades: 'unidade didática',
@@ -385,7 +380,7 @@
     );
     let passoAtual: PassoFluxo = $derived(
         fluxo === 'metodologia' ? 'metodologia'
-            : fluxo === 'diario' ? etapaDiario
+            : fluxo === 'diario' ? 'diario'
             : fluxoCurricular ? etapaCurricular
             : fluxo === 'listapresenca' ? etapaListaPresenca
                 : fluxo === 'publicacao' ? etapaPublicacao
@@ -485,17 +480,15 @@
         fluxoCurricular === 'curriculos' ? CSV_CURRICULO[etapaCurricular as EntidadeCurriculo]
             : fluxoCurricular === 'cursos' ? CSV_CURSOS[etapaCurricular as EntidadeCursoAcademico]
             : fluxo === 'listapresenca'
-            ? (etapaListaPresenca === 'motivo' ? 'lista_presenca_motivo' : 'lista_presenca')
+            ? 'lista_presenca'
             : fluxo === 'publicacao'
             ? (etapaPublicacao === 'modalidade' ? 'publicacao_modalidade' : 'publicacao')
             : fluxo === 'informefluxo'
                 ? (etapaInformeFluxo === 'tipo' ? 'fluxo_tipo'
                     : etapaInformeFluxo === 'acao' ? 'acao'
                         : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modalidade')
-            // Diário de instrução: a etapa Fato observado importa as legendas e a
-            // etapa Diário importa o registro entregue ao fluxo.
-            : fluxo === 'diario'
-                ? (etapaDiario === 'fato' ? 'legenda' : 'diario')
+            // Diário de instrução: a etapa importa o registro entregue ao fluxo.
+            : fluxo === 'diario' ? 'diario'
             // O Novo informe tem as duas etapas em csv::ENTIDADES: a modalidade (MINF) e
             // o informe (Informe_), cada uma com o seu arquivo.
             : fluxo === 'informe'
@@ -535,7 +528,6 @@
         publicacaoAberta = modo === 'publicacao';
         listaPresencaAberta = modo === 'listapresenca';
         diarioAberto = modo === 'diario';
-        etapaDiario = 'fato';
         metodologiaAberta = modo === 'metodologia';
         estruturaEditando = null;
         perfilOcupacionalEditando = null;
@@ -598,7 +590,6 @@
         publicacaoAberta = false;
         listaPresencaAberta = false;
         diarioAberto = false;
-        etapaDiario = 'fato';
         metodologiaAberta = false;
         fluxoCurricular = null;
         estruturaEditando = null;
@@ -672,23 +663,6 @@
         }
     }
 
-    /** Abre o detalhe somente leitura do fato observado, guardando o botão que o abriu. */
-    function abrirDetalheFato(registro: DiarioFato, gatilhoDetalhe: HTMLElement): void {
-        detalheFato = { registro, gatilho: gatilhoDetalhe };
-    }
-
-    /** Fecha o detalhe do fato observado e devolve o foco ao botão "Detalhes". */
-    async function fecharDetalheFato(): Promise<void> {
-        const alvo = detalheFato?.gatilho ?? null;
-        detalheFato = null;
-        await tick();
-        if (alvo?.isConnected) {
-            alvo.focus();
-        } else {
-            gatilho?.focus();
-        }
-    }
-
     /** Abre o detalhe somente leitura da metodologia, guardando o botão que o abriu. */
     function abrirDetalheMetodologia(registro: Metodologia, gatilhoDetalhe: HTMLElement): void {
         detalheMetodologia = { registro, gatilho: gatilhoDetalhe };
@@ -707,7 +681,7 @@
     }
 
     /**
-     * Abre, a partir do detalhe da ementa, o detalhe de um conteúdo de aprendizagem.
+     * Abre, a partir do detalhe da ementa, o detalhe de um conteúdo curricular.
      * O foco de retorno continua sendo o gatilho que abriu a ementa.
      */
     async function abrirElemento(id: number): Promise<void> {
@@ -737,10 +711,6 @@
         // O detalhe da direita sai antes do drawer esquerdo (Esc em camadas, §12).
         if (detalheMetodologia !== null) {
             void fecharDetalheMetodologia();
-            return;
-        }
-        if (detalheFato !== null) {
-            void fecharDetalheFato();
             return;
         }
         if (detalheDiario !== null) {
@@ -1112,8 +1082,6 @@
                 secaoAtiva = 'novo';
             }
             etapaCurricular = valor as EtapaCurricular;
-        } else if (fluxo === 'diario') {
-            etapaDiario = valor as EntidadeDiario;
         } else if (fluxo === 'listapresenca') {
             etapaListaPresenca = valor as EntidadeListaPresenca;
         } else if (fluxo === 'publicacao') {
@@ -1243,10 +1211,14 @@
             return false;
         }
         if (valor === 'upload') {
+            // A etapa Motivo de ausência da lista não tem entidade de CSV: os motivos
+            // são as legendas, então o upload em massa aparece só na etapa Lista.
+            if (listaPresencaAberta && etapaListaPresenca === 'motivo') {
+                return false;
+            }
             // Todas as etapas dos serviços estão em csv::ENTIDADES — inclusive a lista
-            // de presença, a modalidade de informe (MINF), o diário de instrução (as
-            // legendas do Fato observado e o próprio diário), a legenda da modalidade de
-            // fluxo e a metodologia didática.
+            // de presença, a modalidade de informe (MINF), o diário de instrução, a
+            // legenda da modalidade de fluxo e a metodologia didática.
             return true;
         }
         if (valor === 'acesso') {
@@ -1272,6 +1244,14 @@
         <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-servicos">
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-servicos">Serviços</h3>
         <div class="gs-atalhos-grupo">
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informe')}>
+            <IconeInforme />
+            <span>{podeVer ? 'Novo informe' : 'Acesso ao informe'}</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'publicacao')}>
+            <IconePublicacao />
+            <span>{podeVer ? 'Nova publicação' : 'Acesso à publicação'}</span>
+        </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'enquete')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
@@ -1281,10 +1261,6 @@
             </svg>
             <span>{podeVer ? 'Nova enquete' : 'Acesso à enquete'}</span>
         </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informe')}>
-            <IconeInforme />
-            <span>{podeVer ? 'Novo informe' : 'Acesso ao informe'}</span>
-        </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'programacao')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect width="18" height="18" x="3" y="4" rx="2" />
@@ -1293,10 +1269,6 @@
                 <path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />
             </svg>
             <span>{podeVer ? 'Nova programação' : 'Acesso à programação'}</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'publicacao')}>
-            <IconePublicacao />
-            <span>{podeVer ? 'Nova publicação' : 'Acesso à publicação'}</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'listapresenca')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1690,11 +1662,9 @@
                             aoEditar={editarMetodologia} aoDetalhar={abrirDetalheMetodologia} />
                     {/key}
                 {:else if diarioAberto && secaoAtiva === 'novo'}
-                    <DiarioForm {config} etapa={etapaDiario} aoSalvo={salvoDiario} aoErro={erro}
-                        aoDetalhar={abrirDetalheFato} />
+                    <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo' && etapaListaPresenca === 'motivo'}
-                    <ListaPresencaMotivoForm {config} aoSalvo={salvoListaPresenca} aoErro={erro}
-                        {aoDetalhar} />
+                    <ListaPresencaMotivoForm {config} aoSalvo={salvoListaPresenca} aoErro={erro} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
                     <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} aoErro={erro} {aoDetalhar} />
                 {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modalidade'}
@@ -1810,11 +1780,6 @@
         programacao={alvoDetalhe.programacao}
         publicacao={alvoDetalhe.publicacao} listapresenca={alvoDetalhe.listapresenca}
         registro={alvoDetalhe.registro} aoFechar={fecharDetalhe} />
-{/if}
-
-<!-- Detalhe somente leitura do fato observado da etapa do diário. -->
-{#if detalheFato}
-    <DetalheFatoObservado {config} registro={detalheFato.registro} aoFechar={fecharDetalheFato} />
 {/if}
 
 <!-- Detalhe somente leitura do diário de instrução, elevado ao App como o curricular. -->

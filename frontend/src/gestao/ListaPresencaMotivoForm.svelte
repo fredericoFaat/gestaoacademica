@@ -1,39 +1,27 @@
 <script lang="ts">
     /**
-     * Etapa Motivo de ausência da lista de presença (§11).
+     * Etapa Motivo de ausência da lista de presença (§16).
      *
-     * O motivo não é digitado: o usuário marca as legendas cadastradas como
-     * **motivo de ausência**. Cada legenda vira um motivo, copiando nome, sigla e código,
-     * e o serviço guarda a origem (`legendaid`) para não duplicar na reimportação.
-     * O **tempo limite** da lista também fica aqui, desde que o tipo de lista de
-     * presença saiu do fluxo.
-     *
-     * Os motivos já cadastrados ficam no fim desta mesma etapa (a seção
-     * Cadastrados não existe para ela): a tabela de `ListaMotivosPresenca` traz a
-     * exportação, o detalhe e a exclusão sem trocar de seção.
+     * A etapa não cadastra motivo: mostra as **legendas** marcadas como
+     * **Motivo de ausência** em *Nova modalidade de fluxo, check-list, legenda e
+     * ações* — são elas que o responsável pela primeira tarefa escolhe para cada
+     * estudante ausente, sem cópia intermediária. Aqui só fica o **tempo limite**
+     * da lista.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import type { DadosDetalhe, MotivoListaPresenca, RegistroLegenda } from './types';
+    import type { RegistroLegenda } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import ListaMotivosPresenca from './ListaMotivosPresenca.svelte';
 
-    let { config, aoSalvo, aoErro, aoDetalhar }: {
+    let { config, aoSalvo, aoErro }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         aoErro: (mensagem: string) => void;
-        aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
-    // Recarrega a lista embutida depois de criar ou excluir um motivo.
-    let versaoMotivos = $state(0);
-
     let legendas = $state<RegistroLegenda[]>([]);
-    let motivos = $state<MotivoListaPresenca[]>([]);
-    // Legendas marcadas para virar motivo, na ordem em que aparecem.
-    let marcadas = $state<number[]>([]);
     let tempolimite = $state(0);
     let carregando = $state(true);
     let salvando = $state(false);
@@ -44,46 +32,31 @@
     let legendasDoTipo = $derived(
         legendas.filter((legenda) => legenda.motivoausencia),
     );
-    /** Ids de legendas que já geraram um motivo (a reimportação não duplica). */
-    let jaCriadas = $derived(
-        new Set(motivos.map((motivo) => Number(motivo.legendaid ?? 0)).filter((id) => id > 0)),
-    );
 
-    /** Carrega as legendas de motivo de ausência, os motivos e o tempo limite. */
+    /** Carrega as legendas de motivo de ausência e o tempo limite da lista. */
     onMount(async () => {
         const [l, lista] = await Promise.all([
             operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
                 'legenda_listar', { uso: 'motivoausencia' }),
-            operationApi<{ motivos: MotivoListaPresenca[]; tempolimite: number }>(
+            operationApi<{ tempolimite: number }>(
                 config.apiUrl, config.sesskey, 'lista_presenca_listar'),
         ]);
         carregando = false;
         if (l.ok) {
             legendas = l.registros;
         } else {
+            aoErro(l.error);
             erro = l.error;
         }
         if (lista.ok) {
-            motivos = lista.motivos ?? [];
             tempolimite = Number(lista.tempolimite ?? 0);
         }
     });
 
-    /** Alterna a legenda marcada. */
-    function alternar(id: number): void {
-        marcadas = marcadas.includes(id)
-            ? marcadas.filter((valor) => valor !== id)
-            : [...marcadas, id];
-    }
-
-    /** Valida legendas e tempo limite antes de abrir a confirmação. */
+    /** Valida o tempo limite antes de abrir a confirmação. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
-        if (marcadas.length === 0) {
-            erro = 'Marque ao menos uma legenda para criar os motivos de ausência.';
-            return;
-        }
         if (tempolimite <= 0) {
             erro = 'Informe o tempo limite da lista em minutos (maior que zero).';
             return;
@@ -91,15 +64,14 @@
         confirmar = true;
     }
 
-    /** Cria um motivo por legenda marcada e grava o tempo limite da lista. */
+    /** Grava o tempo limite da lista (os motivos vêm das legendas). */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
         erro = '';
-        const r = await operationApi<{ criados?: number }>(config.apiUrl, config.sesskey,
+        const r = await operationApi(config.apiUrl, config.sesskey,
             'lista_presenca_salvar', {
                 entidade: 'motivo',
-                legendaids: marcadas,
                 tempolimite,
             });
         salvando = false;
@@ -107,23 +79,7 @@
             erro = r.error;
             return;
         }
-        const criados = Number(r.criados ?? 0);
-        aoSalvo(criados > 0
-            ? `${criados} motivo(s) de ausência criado(s) a partir das legendas.`
-            : 'Nenhum motivo novo: as legendas marcadas já estavam cadastradas.');
-        const lista = await operationApi<{ motivos: MotivoListaPresenca[]; tempolimite: number }>(
-            config.apiUrl, config.sesskey, 'lista_presenca_listar');
-        if (lista.ok) {
-            motivos = lista.motivos ?? [];
-            tempolimite = Number(lista.tempolimite ?? 0);
-        }
-        versaoMotivos++;
-    }
-
-    /** Exclusão na lista embutida: recarrega os motivos e mantém os selos em dia. */
-    function excluiu(mensagem: string): void {
-        versaoMotivos++;
-        aoSalvo(mensagem);
+        aoSalvo(`Tempo limite da lista gravado: ${tempolimite} minuto(s).`);
     }
 </script>
 
@@ -145,22 +101,17 @@
                 </p>
             {:else}
                 <p class="sys-muted">
-                    Cada legenda marcada vira um motivo de ausência, com a sigla e o título dela.
+                    O motivo de cada ausente é a legenda marcada como motivo de ausência —
+                    não há cadastro de motivo nesta etapa.
                 </p>
                 <fieldset class="gs-legendas">
                     <legend>Legendas de motivo de ausência</legend>
-                        {#each legendasDoTipo as legenda (legenda.id)}
-                            {@const jaCriada = jaCriadas.has(legenda.id)}
-                            <label class="gs-legenda">
-                                <input type="checkbox" checked={marcadas.includes(legenda.id)}
-                                    onchange={() => alternar(legenda.id)} />
-                                <span class="gs-legenda-nome">{legenda.name}</span>
-                                <code class="gs-legenda-sigla">{legenda.sigla || SEM_DATA}</code>
-                                <code class="gs-legenda-codigo">{legenda.code}</code>
-                                {#if jaCriada}
-                                    <span class="sys-badge sys-badge-success">Já é motivo</span>
-                                {/if}
-                            </label>
+                    {#each legendasDoTipo as legenda (legenda.id)}
+                        <div class="gs-legenda">
+                            <span class="gs-legenda-nome">{legenda.name}</span>
+                            <code class="gs-legenda-sigla">{legenda.sigla || SEM_DATA}</code>
+                            <code class="gs-legenda-codigo">{legenda.code}</code>
+                        </div>
                     {/each}
                 </fieldset>
             {/if}
@@ -178,22 +129,13 @@
                 </button>
             </div>
         </form>
-
-        <!-- Motivos cadastrados: a tabela da antiga seção Cadastrados, no fim da
-             etapa, para consultar, exportar, abrir o detalhe e excluir sem sair. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Motivos de ausência cadastrados">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Motivos cadastrados</h4>
-            <ListaMotivosPresenca {config} versao={versaoMotivos} aoErro={aoErro} aoSucesso={excluiu}
-                {aoDetalhar} />
-        </section>
     {/if}
 </div>
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar motivos de ausência"
-    mensagem={`Criar os motivos das ${marcadas.length} legenda(s) marcada(s) e gravar o tempo limite de ${tempolimite} minuto(s)? A ação será registrada no histórico de auditoria.`}
+    titulo="Salvar tempo limite"
+    mensagem={`Gravar o tempo limite de ${tempolimite} minuto(s) para montar a lista? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}

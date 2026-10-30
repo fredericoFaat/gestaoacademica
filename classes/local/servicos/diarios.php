@@ -23,9 +23,9 @@ namespace local_gestaoacademica\local\servicos;
  * caixas) com `diario = 1`, para o registro seguir o mesmo fluxo do tipo de
  * fluxo escolhido. O que muda:
  *
- * - a etapa **Fato observado** mostra as legendas marcadas como **fato
- *   observado**; cada uma vira um fato (nome, sigla e código copiados, em
- *   `_diario_fato`);
+ * - os **fatos observados** são as legendas marcadas como **fato observado**
+ *   no atalho da modalidade de fluxo, check-list, legenda e ações; o diário
+ *   grava o snapshot em `_diario_fato`;
  * - não há presença P/A: cada estudante do curso tem uma **observação**
  *   (textarea) e os **fatos observados** marcados;
  * - os **eventos da programação** do curso são escolhidos no calendário, como na
@@ -36,6 +36,7 @@ namespace local_gestaoacademica\local\servicos;
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class diarios {
@@ -82,193 +83,6 @@ class diarios {
      */
     public static function estudantes(int $cursoid): array {
         return listas_presenca::estudantes_do_curso($cursoid);
-    }
-
-    /**
-     * Fatos observados cadastrados.
-     *
-     * O fato observado é a legenda marcada como fato observado. A etapa **Fato
-     * observado** cadastra as legendas antes de montar o diário — o mesmo desenho
-     * do motivo de ausência —, gravando-as em `_diario_fato` com `listaid = 0`
-     * (linha de catálogo, sem diário). O diário continua gravando o snapshot com o
-     * próprio `listaid`; as duas origens contam como cadastro, então uma legenda
-     * já usada em um diário (inclusive o importado por CSV) aparece cadastrada.
-     *
-     * A linha de catálogo (`listaid = 0`) vem primeiro na ordenação: é ela que a
-     * etapa mostra e que o Editar/Excluir identifica. As linhas de snapshot só
-     * aparecem quando a legenda não tem catálogo (diário importado antes da etapa).
-     *
-     * @return array [{id, legendaid, name, sigla, code}]
-     */
-    public static function fatos(): array {
-        global $DB;
-        $saida = [];
-        $vistos = [];
-        $registros = $DB->get_records(self::TABELA_FATO, null, 'listaid ASC, name ASC, legendaid ASC',
-            'id, legendaid, name, sigla, code');
-        foreach ($registros as $registro) {
-            $legendaid = (int) $registro->legendaid;
-            if ($legendaid <= 0 || isset($vistos[$legendaid])) {
-                continue;
-            }
-            $vistos[$legendaid] = true;
-            $saida[] = [
-                'id' => (int) $registro->id,
-                'legendaid' => $legendaid,
-                'name' => (string) $registro->name,
-                'sigla' => (string) $registro->sigla,
-                'code' => (string) $registro->code,
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Um fato observado cadastrado, para o detalhe somente leitura.
-     *
-     * @param int $id id da linha (catálogo ou snapshot)
-     * @return array
-     */
-    public static function detalhar_fato(int $id): array {
-        global $DB;
-        $registro = $DB->get_record(self::TABELA_FATO, ['id' => $id], '*', MUST_EXIST);
-        return [
-            'id' => (int) $registro->id,
-            'legendaid' => (int) $registro->legendaid,
-            'listaid' => (int) $registro->listaid,
-            'name' => (string) $registro->name,
-            'sigla' => (string) $registro->sigla,
-            'code' => (string) $registro->code,
-            'timecreated' => (int) $registro->timecreated,
-            'timemodified' => (int) $registro->timemodified,
-        ];
-    }
-
-    /**
-     * Altera o título e a sigla do fato observado.
-     *
-     * O código é o da legenda de origem e não muda. O fato é o mesmo registro no
-     * catálogo da etapa e nos snapshots dos diários, então a alteração vale para
-     * todas as linhas daquela legenda — do contrário o nome divergiria entre a
-     * etapa e o histórico do diário.
-     *
-     * @param array $dados {id, name, sigla}
-     * @param int $userid
-     * @return int id da linha alterada
-     */
-    public static function salvar_fato(array $dados, int $userid): int {
-        global $DB;
-        $id = (int) ($dados['id'] ?? 0);
-        $registro = $DB->get_record(self::TABELA_FATO, ['id' => $id], '*', MUST_EXIST);
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
-        $sigla = comum::sigla($dados['sigla'] ?? '');
-        $DB->execute('UPDATE {' . self::TABELA_FATO . '} SET name = ?, sigla = ?, timemodified = ?,
-            usermodified = ? WHERE legendaid = ?', [
-            \core_text::substr($nome, 0, 255),
-            \core_text::substr($sigla, 0, 32),
-            time(),
-            $userid,
-            (int) $registro->legendaid,
-        ]);
-        return (int) $registro->id;
-    }
-
-    /**
-     * Exclui o fato observado (catálogo e linhas da mesma legenda).
-     *
-     * Recusa quando um diário já usa o fato: o snapshot do diário e a marcação
-     * `fatolegendaids` do estudante deixariam de ter origem.
-     *
-     * @param int $id
-     */
-    public static function excluir_fato(int $id): void {
-        global $DB;
-        $registro = $DB->get_record(self::TABELA_FATO, ['id' => $id], '*', MUST_EXIST);
-        $legendaid = (int) $registro->legendaid;
-        if (self::fato_em_uso($legendaid)) {
-            throw new \moodle_exception('erro_diario_fato_em_uso', 'local_gestaoacademica');
-        }
-        $DB->delete_records(self::TABELA_FATO, ['legendaid' => $legendaid]);
-    }
-
-    /**
-     * O fato já foi usado por um diário (snapshot) ou marcado em um estudante?
-     *
-     * @param int $legendaid
-     * @return bool
-     */
-    private static function fato_em_uso(int $legendaid): bool {
-        global $DB;
-        if ($DB->record_exists_select(self::TABELA_FATO, 'legendaid = ? AND listaid > 0', [$legendaid])) {
-            return true;
-        }
-        $registros = $DB->get_records('local_gestaoacademica_lista_presenca_aluno', null, '',
-            'id, fatolegendaids');
-        foreach ($registros as $registro) {
-            $ids = json_decode((string) $registro->fatolegendaids, true);
-            if (is_array($ids) && in_array($legendaid, array_map('intval', $ids), true)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Cadastra um fato observado para cada legenda escolhida.
-     *
-     * Só as legendas marcadas como **fato observado** entram (`erro_diario_fato_invalido`
-     * para as demais). A legenda que já é fato — em qualquer diário ou no catálogo —
-     * não é duplicada: reimportar as mesmas legendas não cria outra linha.
-     *
-     * @param mixed $legendaids ids das legendas marcadas
-     * @param int $userid
-     * @return int quantos fatos foram criados
-     */
-    public static function sincronizar_fatos($legendaids, int $userid): int {
-        global $DB;
-        $ids = comum::ids_array($legendaids);
-        if (!$ids) {
-            throw new \moodle_exception('erro_diario_sem_fato', 'local_gestaoacademica');
-        }
-        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'fat');
-        $legendas = $DB->get_records_select(legendas::TABELA_LEGENDA,
-            "id $insql AND fatoobservado = 1", $params, 'name ASC, id ASC');
-        if (count($legendas) !== count($ids)) {
-            throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
-        }
-        $existentes = array_map('intval', $DB->get_fieldset_select(self::TABELA_FATO, 'legendaid',
-            'legendaid ' . $DB->get_in_or_equal($ids, SQL_PARAMS_QM)[0], $ids));
-        $agora = time();
-        $criados = 0;
-        $transacao = $DB->start_delegated_transaction();
-        try {
-            foreach ($legendas as $legenda) {
-                if (in_array((int) $legenda->id, $existentes, true)) {
-                    continue;
-                }
-                $DB->insert_record(self::TABELA_FATO, (object) [
-                    // 0 = catálogo da etapa Fato observado: o diário em si grava o
-                    // snapshot com o listaid dele.
-                    'listaid' => 0,
-                    'legendaid' => (int) $legenda->id,
-                    'name' => \core_text::substr((string) $legenda->name, 0, 255),
-                    'sigla' => \core_text::substr((string) ($legenda->sigla ?? ''), 0, 32),
-                    'code' => \core_text::substr((string) $legenda->code, 0, 80),
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                    'usermodified' => $userid,
-                ]);
-                $criados++;
-            }
-            $transacao->allow_commit();
-        } catch (\Throwable $e) {
-            $transacao->rollback($e);
-            throw $e;
-        }
-        return $criados;
     }
 
     /**
@@ -582,7 +396,6 @@ class diarios {
                     'listaid' => $listaid,
                     'userid' => $alunoid,
                     'presenca' => listas_presenca::PRESENTE,
-                    'motivoid' => 0,
                     'observacao' => $aluno['observacao'],
                     'fatolegendaids' => json_encode($aluno['fatolegendaids']),
                     'timecreated' => $agora,

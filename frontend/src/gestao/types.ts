@@ -19,9 +19,9 @@ export type EntidadeCsv =
     | 'curriculo_modulo_tipo' | 'curriculo_periodo_tipo' | 'curriculo' | 'curriculo_vinculo'
     | 'curriculo_prerequisito' | 'curriculo_avaliacao_tipo' | 'curriculo_avaliacao'
     | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
-    | 'lista_presenca_tipo' | 'lista_presenca_motivo' | 'lista_presenca'
-    // Diário de instrução: a etapa Fato observado tem as legendas e a etapa Diário
-    // tem o registro entregue ao fluxo.
+    | 'lista_presenca'
+    // Diário de instrução (registro entregue ao fluxo) e a legenda, importada no
+    // atalho da modalidade de fluxo, check-list, legenda e ações.
     | 'legenda' | 'diario'
     // Metodologia didática: cadastro único, com o passo a passo em HTML.
     | 'metodologia';
@@ -348,7 +348,7 @@ export interface PerfilOcupacional {
     timemodified: number;
 }
 
-/** Contexto ocupacional (CXEP + 4 dígitos), com as ocupações e as competências escolhidas. */
+/** Contexto ocupacional (Contexto_ocupacional_ + 4 dígitos), com as ocupações e as competências escolhidas. */
 export interface ContextoEmprego {
     id: number;
     entidade: 'contexto';
@@ -800,19 +800,6 @@ export interface TipoFluxo {
     timemodified?: number;
 }
 
-/** Motivo de ausência (MTLP), criado a partir de uma legenda (Legenda_). */
-export interface MotivoListaPresenca {
-    id: number;
-    entidade: 'motivo';
-    name: string;
-    sigla: string;
-    code: string;
-    description: string;
-    /** Legenda que originou o motivo; 0 = cadastro manual anterior a esta etapa. */
-    legendaid?: number;
-    timecreated?: number;
-    timemodified?: number;
-}
 
 /** Evento da programação exibido no calendário da lista. */
 export interface ListaPresencaEventoMoodle {
@@ -853,8 +840,11 @@ export interface ListaPresencaAluno {
     nome: string;
     email: string;
     presenca: 'P' | 'A';
-    motivoid: number;
+    /** Legenda marcada como motivo de ausência escolhida. */
+    motivolegendaid?: number;
     motivo: string;
+    /** Sigla da legenda escolhida como motivo (relatórios e CSV). */
+    motivosigla?: string;
 }
 
 /** Lista de presença encaminhada, como sai em Cadastrados. */
@@ -884,8 +874,6 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
     arquivadaem?: number;
     tempolimite: number;
     projetocode?: string;
-    /** Campos exclusivos do motivo de ausência. */
-    sigla?: string;
     /** Fila do tipo. */
     tarefas?: TarefaEnquete[];
     eventos: ListaPresencaEvento[];
@@ -894,15 +882,11 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
     etapaatual?: EtapaEnquete | null;
     /** Só no retorno de lista_presenca_obter: o usuário pode informar os motivos. */
     pode_motivos?: boolean;
-    /** Motivos disponíveis, no retorno de lista_presenca_obter (sem exigir `view`). */
-    motivos?: MotivoListaPresenca[];
+    /** Legendas marcadas como motivo de ausência (motivo atual das presenças). */
+    legendas?: RegistroLegenda[];
     timemodified?: number;
 }
 
-/**
- * Etapas do fluxo do diário de instrução: os fatos observados (as legendas
- * marcadas como fato observado) e o diário montado.
- */
 /** Metodologia didática (Metodologia_): cadastro simples com o passo a passo em HTML. */
 export interface Metodologia {
     id: number;
@@ -916,14 +900,15 @@ export interface Metodologia {
     timemodified?: number;
 }
 
-export type EntidadeDiario = 'fato' | 'diario';
+/** O diário de instrução tem uma etapa só: o registro montado. */
+export type EntidadeDiario = 'diario';
 
-/** Fato observado do diário, copiado da legenda escolhida. */
+/** Fato observado do diário: o snapshot da legenda marcada como fato observado. */
 export interface DiarioFato {
     id: number;
     /** Legenda que originou o fato. */
     legendaid: number;
-    /** 0 = catálogo da etapa; > 0 = snapshot do diário. */
+    /** Id da lista do diário (o snapshot do fato). */
     listaid?: number;
     name: string;
     sigla: string;

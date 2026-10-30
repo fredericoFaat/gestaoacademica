@@ -35,6 +35,7 @@ namespace local_gestaoacademica\local\servicos;
  *
  * @package    local_gestaoacademica
  * @copyright  2026
+ * @author     Frederico Augusto Almeida Tavares (fred.faat@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class explorador {
@@ -44,7 +45,7 @@ class explorador {
         'curriculo' => 'Currículo',
         'unidade' => 'Unidade didática',
         'ementa' => 'Ementa',
-        'conteudo' => 'Conteúdo de aprendizagem',
+        'conteudo' => 'Conteúdo curricular',
         'competencia' => 'Competência',
         'perfil' => 'Perfil de egresso',
         'contexto' => 'Contexto ocupacional',
@@ -164,7 +165,7 @@ class explorador {
                     } else if (!empty($elemento->pratica)) {
                         $selos[] = 'Pr';
                     }
-                    $nos[] = self::no('conteudo', $elemento, 'Conteúdo de aprendizagem', $selos, true);
+                    $nos[] = self::no('conteudo', $elemento, 'Conteúdo curricular', $selos, true);
                     $arestas[] = self::aresta($origem, 'conteudo:' . (int) $elemento->id, 'conteúdo');
                 }
                 break;
@@ -213,7 +214,7 @@ class explorador {
                     if (!in_array($id, comum::ids_array($elemento->competenciaids), true)) {
                         continue;
                     }
-                    $nos[] = self::no('conteudo', $elemento, 'Conteúdo de aprendizagem', [], true);
+                    $nos[] = self::no('conteudo', $elemento, 'Conteúdo curricular', [], true);
                     $arestas[] = self::aresta($origem, 'conteudo:' . (int) $elemento->id, 'desenvolvida pelo conteúdo');
                 }
                 break;

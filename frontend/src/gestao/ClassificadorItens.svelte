@@ -229,7 +229,7 @@
             return;
         }
         if (conteudosSelecionadas.length >= maxConteudos) {
-            aviso = `É permitido relacionar no máximo ${maxConteudos} conteúdos de aprendizagem por questão.`;
+            aviso = `É permitido relacionar no máximo ${maxConteudos} conteúdos curriculares por questão.`;
             return;
         }
         conteudosSelecionadas = [...conteudosSelecionadas, id];
@@ -372,9 +372,9 @@
                         </fieldset>
 
                         <fieldset class="gs-fluxo">
-                            <legend>Conteúdos de aprendizagem relacionados</legend>
+                            <legend>Conteúdos curriculares relacionados</legend>
                             {#if conteudosRelacionados.length === 0}
-                                <p class="gs-classificador-item-meta">Nenhum conteúdo de aprendizagem relacionado.</p>
+                                <p class="gs-classificador-item-meta">Nenhum conteúdo curricular relacionado.</p>
                             {:else}
                                 <ul class="gs-classificador-lista-badges">
                                     {#each conteudosRelacionados as conteudo (conteudo.id)}
@@ -461,7 +461,7 @@
                             <section class="sys-card">
                                 <div class="sys-card-body">
                                     <div class="gs-classificador-cabecalho">
-                                        <h4 class="sys-card-title">Conteúdos de aprendizagem</h4>
+                                        <h4 class="sys-card-title">Conteúdos curriculares</h4>
                                         <span class="gs-classificador-item-meta">
                                             {conteudosSelecionadas.length}/{maxConteudos} selecionado(s)
                                         </span>
@@ -470,12 +470,12 @@
                                         <p class="sys-muted">Você não tem permissão para alterar as relações desta questão.</p>
                                     {:else if conteudos.length === 0}
                                         <p class="sys-muted">
-                                            Nenhum conteúdo de aprendizagem cadastrado. Cadastre em Gestão curricular ›
-                                            Nova unidade didática › Conteúdo de aprendizagem.
+                                            Nenhum conteúdo curricular cadastrado. Cadastre em Gestão curricular ›
+                                            Nova unidade didática › Conteúdo curricular.
                                         </p>
                                     {:else}
                                         <p class="gs-classificador-item-meta">
-                                            Selecione até {maxConteudos} conteúdos de aprendizagem.
+                                            Selecione até {maxConteudos} conteúdos curriculares.
                                         </p>
                                         <ul class="gs-classificador-opcoes">
                                             {#each conteudos as conteudo (conteudo.id)}
@@ -522,7 +522,7 @@
 
 <DialogoConfirmacao aberto={confirmando}
     titulo="Salvar relações"
-    mensagem={`Relacionar ${funcoesSelecionadas.length} função(ões) cognitiva(s) e ${conteudosSelecionadas.length} conteúdo(s) de aprendizagem à questão “${detalhe?.name ?? ''}”?`}
+    mensagem={`Relacionar ${funcoesSelecionadas.length} função(ões) cognitiva(s) e ${conteudosSelecionadas.length} conteúdo(s) curricular(es) à questão “${detalhe?.name ?? ''}”?`}
     textoConfirmar="Salvar relações"
     aoConfirmar={salvarRelacoes}
     aoCancelar={() => (confirmando = false)} />
