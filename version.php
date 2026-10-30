@@ -641,7 +641,12 @@ $plugin->component = 'local_gestaoacademica';
 // Créditos de autoria nos cabeçalhos dos arquivos PHP (version, lib e classes)
 // e no README do plugin.
 // Diário de instrução: a tela usa as legendas marcadas como fato observado e a etapa de cadastro dos fatos observados saiu.
-$plugin->version   = 2026103019; // Diário de instrução usa as legendas de fato observado
+// Diário de instrução: o upgrade apaga as linhas de catálogo (`listaid = 0`) da
+// antiga etapa Fato observado; a legenda marcada como fato observado é a fonte.
+// Publicação: os slots de ocupação e ação mostram o Título (code) no select, na
+// prévia e no texto renderizado — o `name` preservado na edição ficava com o
+// título antigo depois de corrigir o Título do cadastro.
+$plugin->version   = 2026103021; // Publicação usa o Título de ocupação e ação nos slots
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

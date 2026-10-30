@@ -1709,5 +1709,17 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
         upgrade_plugin_savepoint(true, 2026103013, 'local', 'gestaoacademica');
     }
+    if ($oldversion < 2026103020) {
+        // Diário de instrução: a etapa **Fato observado** saiu do fluxo e as
+        // legendas marcadas como fato observado passaram a ser usadas direto no
+        // formulário. As linhas de catálogo (`listaid = 0`) que só aquela etapa
+        // lia ficam órfãs; o snapshot do diário (`listaid > 0`) continua valendo.
+        $tabelaFato = new xmldb_table('local_gestaoacademica_diario_fato');
+        if ($dbman->table_exists($tabelaFato)) {
+            $DB->delete_records('local_gestaoacademica_diario_fato', ['listaid' => 0]);
+        }
+
+        upgrade_plugin_savepoint(true, 2026103020, 'local', 'gestaoacademica');
+    }
     return true;
 }

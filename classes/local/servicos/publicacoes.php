@@ -520,9 +520,14 @@ class publicacoes {
     private static array $nomes = ['usuarios' => [], 'ocupacoes' => [], 'acoes' => [], 'unidades' => []];
 
     /**
-     * Nomes de usuários, ocupações ou unidades didáticas, resolvidos em lote.
+     * Rótulos de usuários, ocupações, ações ou unidades didáticas, em lote.
      *
-     * @param string $tipo publicacoes::USUARIOS, OCUPACOES ou UNIDADES
+     * Ocupação e ação são identificadas pelo **Título** (coluna `code`): o `name`
+     * desses cadastros é preservado na edição (§6) e ficaria com o título antigo
+     * depois de corrigir o Título — o texto renderizado tem que bater com o select
+     * do formulário, que mostra o Título. Unidades didáticas mantêm o Nome próprio.
+     *
+     * @param string $tipo publicacoes::USUARIOS, OCUPACOES, ACOES ou UNIDADES
      * @param int[] $ids
      * @return string[]
      */
@@ -540,13 +545,10 @@ class publicacoes {
                 self::ACOES => estrutura::TABELA_ACAO,
                 default => unidades::TABELA_UNIDADE,
             };
-            $menu = $DB->get_records_select_menu(
-                $tabela,
-                "id $insql",
-                $params,
-                '',
-                $tipo === self::USUARIOS ? 'id, ' . $DB->sql_fullname() : 'id, name'
-            );
+            $campo = $tipo === self::USUARIOS
+                ? 'id, ' . $DB->sql_fullname()
+                : ($tipo === self::UNIDADES ? 'id, name' : 'id, code');
+            $menu = $DB->get_records_select_menu($tabela, "id $insql", $params, '', $campo);
             foreach ($menu as $id => $nome) {
                 self::$nomes[$tipo][(int) $id] = (string) $nome;
             }

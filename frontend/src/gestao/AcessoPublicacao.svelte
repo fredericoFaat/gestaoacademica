@@ -14,6 +14,7 @@
         opcoesDaLista,
         preenchimentoInicial,
         previaDoTexto,
+        rotuloEstrutura,
         validarPreenchimento,
         valoresDoPayload,
     } from './publicacao';
@@ -101,8 +102,8 @@
             usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: `${usuario.nome} · ${usuario.email}` }));
         }
         if (e.ok) {
-            ocupacoes = e.ocupacoes.map((ocupacao) => ({ id: ocupacao.id, nome: ocupacao.name }));
-            acoes = e.acoes.map((acao) => ({ id: acao.id, nome: acao.name }));
+            ocupacoes = e.ocupacoes.map((ocupacao) => ({ id: ocupacao.id, nome: rotuloEstrutura(ocupacao) }));
+            acoes = e.acoes.map((acao) => ({ id: acao.id, nome: rotuloEstrutura(acao) }));
         }
         if (n.ok) {
             unidades = n.unidades.map((unidade) => ({ id: unidade.id, nome: unidade.name }));

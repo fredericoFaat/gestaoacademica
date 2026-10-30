@@ -13,6 +13,17 @@ import type { ModalidadePublicacao, Opcao, SlotPublicacao } from './types';
 /** Uma linha da publicação: um id por slot de lista. */
 export type LinhaPublicacao = Record<string, number>;
 
+/**
+ * Rótulo de um cadastro da estrutura (ocupação, ação) usado nos slots da publicação.
+ *
+ * O Título (coluna `code`) é o rótulo desses cadastros, e o `name` é preservado na
+ * edição (§6) — por isso usar `name` deixava o select com o título antigo depois de
+ * corrigir o Título da ação. O `name` fica só como fallback de registro antigo.
+ */
+export function rotuloEstrutura(registro: { name: string; code: string }): string {
+    return registro.code || registro.name;
+}
+
 /** Data por token (vazio quando o token é de lista). */
 export type TextosPublicacao = Record<string, string>;
 
