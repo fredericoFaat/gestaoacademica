@@ -51,8 +51,12 @@
     };
 
     const TIPOS_NO: NodeTypes = { curriculo: NoCurriculo };
-    /** Competência é criada no fluxo Competências e perfis, não pelo mapa. */
-    const CRIAVEIS: EntidadeNo[] = ['tipo_uc', 'unidade', 'ementa', 'elemento'];
+    /**
+     * Competência é criada no fluxo Competências e perfis; o tipo de unidade é
+     * criado automaticamente pelas quatro categorias fixas, então nenhum dos
+     * dois tem `+ Novo` no mapa.
+     */
+    const CRIAVEIS: EntidadeNo[] = ['unidade', 'ementa', 'elemento'];
 
     let nos = $state<NoMapa[]>([]);
     let arestas = $state<ArestaMapa[]>([]);
@@ -113,6 +117,8 @@
         if (!de || !para || de.chave === para.chave) return null;
         const par = arestaCanonica(de.entidade, para.entidade);
         if (!par) return null;
+        // O tipo da unidade é automático: não entra por conexão no mapa.
+        if (par.de === 'tipo_uc') return null;
         const origem = de.entidade === par.de ? de.chave : para.chave;
         const destino = de.entidade === par.de ? para.chave : de.chave;
         if (arestas.some((aresta) => aresta.de === origem && aresta.para === destino)) return null;
@@ -145,7 +151,9 @@
     function vinculosDe(chave: string): string[] {
         const no = porChave(chave);
         if (!no) return [];
-        if (no.entidade === 'unidade') return entradas(chave, 'tipo_uc').sort();
+        // O tipo da unidade é a categoria escolhida nas propriedades (criada
+        // automaticamente ao salvar), não uma aresta editável do mapa.
+        if (no.entidade === 'unidade') return [];
         if (no.entidade === 'ementa') return entradas(chave, 'unidade').sort();
         if (no.entidade === 'elemento') {
             return [...entradas(chave, 'ementa'), ...saidas(chave, 'competencia')].sort();
@@ -154,7 +162,8 @@
     }
 
     function assinatura(no: NoMapa): string {
-        return JSON.stringify({ nome: no.nome, codigo: no.codigo, descricao: no.descricao, vinculos: vinculosDe(no.chave) });
+        return JSON.stringify({ nome: no.nome, codigo: no.codigo, descricao: no.descricao,
+            tiponome: no.tiponome ?? '', vinculos: vinculosDe(no.chave) });
     }
 
     function snapshot(): Record<string, string> {
@@ -217,7 +226,8 @@
         for (const unidade of unidades) {
             novos.push({
                 chave: chave('unidade', unidade.id), entidade: 'unidade', id: unidade.id,
-                nome: unidade.name, codigo: unidade.code, descricao: unidade.description, x: 0, y: 0,
+                nome: unidade.name, codigo: unidade.code, descricao: unidade.description,
+                tiponome: unidade.tiponome, x: 0, y: 0,
             });
         }
         for (const ementa of ementas) {
@@ -300,6 +310,11 @@
         if (!de || !para || de.chave === para.chave) return;
 
         const par = arestaCanonica(de.entidade, para.entidade);
+        if (par?.de === 'tipo_uc') {
+            recusar([de.chave, para.chave]);
+            aviso = 'O tipo da unidade didática é escolhido nas propriedades da unidade e é criado automaticamente ao salvar.';
+            return;
+        }
         if (!par) {
             recusar([de.chave, para.chave]);
             aviso = `O currículo não liga ${ROTULO_ENTIDADE[de.entidade].toLowerCase()} a `
@@ -315,10 +330,6 @@
             return;
         }
 
-        // A unidade didática tem um tipo só: o novo vínculo substitui o anterior.
-        if (par.de === 'tipo_uc') {
-            arestas = arestas.filter((aresta) => aresta.para !== destino);
-        }
         arestas = [...arestas, { de: origem, para: destino }];
         aviso = `Vínculo criado: ${nomeDe(origem)} → ${nomeDe(destino)}.`;
     }
@@ -342,6 +353,21 @@
         no[campo] = valor;
     }
 
+    /** Categoria da unidade: o tipo é criado automaticamente na gravação. */
+    function alterarTipo(chave: string, valor: string): void {
+        const no = porChave(chave);
+        if (!no || no.entidade !== 'unidade') return;
+        no.tiponome = valor;
+        // A aresta é só desenho: aponta para o nó do tipo quando ele já existe.
+        arestas = arestas.filter((aresta) => !(aresta.para === chave
+            && porChave(aresta.de)?.entidade === 'tipo_uc'));
+        const tipo = nos.find((item) => item.entidade === 'tipo_uc' && item.nome === valor);
+        if (tipo) arestas = [...arestas, { de: tipo.chave, para: chave }];
+        aviso = tipo
+            ? `Tipo da unidade: ${valor}.`
+            : `Tipo da unidade: ${valor} — o cadastro é criado ao salvar.`;
+    }
+
     function focar(chave: string): void {
         selecao = { tipo: 'no', chave };
         canvas?.focar(chave);
@@ -352,7 +378,8 @@
         const centro = canvas?.centroMundo() ?? { x: 40, y: 40 };
         const chave = `rascunho:${++sequenciaRascunho}`;
         nos = [...nos, {
-            chave, entidade, id: 0, nome: '', codigo: '', descricao: '', x: centro.x, y: centro.y,
+            chave, entidade, id: 0, nome: '', codigo: '', descricao: '', tiponome: '',
+            x: centro.x, y: centro.y,
         }];
         selecao = { tipo: 'no', chave };
         aviso = `${ROTULO_ENTIDADE[entidade]} em rascunho: preencha o nome e crie os vínculos antes de salvar.`;
@@ -387,8 +414,8 @@
                 return `Preencha o nome do nó ${ROTULO_ENTIDADE[no.entidade].toLowerCase()} `
                     + `(${no.codigo || 'rascunho'}).`;
             }
-            if (no.entidade === 'unidade' && entradas(no.chave, 'tipo_uc').length === 0) {
-                return `Ligue a unidade didática “${no.nome}” a um tipo de unidade didática.`;
+            if (no.entidade === 'unidade' && !no.tiponome?.trim()) {
+                return `Selecione o tipo da unidade didática “${no.nome || no.codigo || 'sem título'}”.`;
             }
             if (no.entidade === 'ementa' && entradas(no.chave, 'unidade').length === 0) {
                 return `Ligue a ementa “${no.nome}” a ao menos uma unidade didática.`;
@@ -455,8 +482,9 @@
                 };
                 if (no.id > 0) dados.id = no.id;
                 if (entidade === 'unidade') {
-                    const tipo = entradas(no.chave, 'tipo_uc')[0];
-                    dados.tipoid = tipo ? ids.get(tipo) ?? 0 : 0;
+                    // O serviço cria/reaproveita o tipo pelo nome (`tipo_por_nome`),
+                    // como no formulário em etapas.
+                    dados.tiponome = no.tiponome ?? '';
                 } else if (entidade === 'ementa') {
                     dados.unidadecurricularids = idsDosVinculos(no.chave, 'unidade', ids);
                 } else if (entidade === 'elemento') {
@@ -511,6 +539,10 @@
         erro = '';
         if (no.entidade === 'competencia') {
             erro = 'Competências são excluídas no fluxo Competências e perfis.';
+            return;
+        }
+        if (no.entidade === 'tipo_uc') {
+            erro = 'O tipo de unidade didática é criado automaticamente pelas quatro categorias e não é excluído pelo mapa.';
             return;
         }
         if (no.id === 0) {
@@ -634,13 +666,13 @@
     {:else}
         <div class="gs-mapa-grade">
             <PaletaMapa {nos} ordem={ORDEM_ENTIDADES} rotulos={ROTULO_ENTIDADE}
-                criaveis={CRIAVEIS} dica="Arraste um item para o canvas para posicioná-lo — ou solte sobre outro nó para criar o vínculo. Competências são cadastradas no fluxo Competências e perfis."
+                criaveis={CRIAVEIS} dica="Arraste um item para o canvas para posicioná-lo — ou solte sobre outro nó para criar o vínculo. Os tipos de unidade são criados automaticamente pelas quatro categorias; competências vêm do fluxo Competências e perfis."
                 aoFocar={focar} aoCriar={(entidade) => criar(entidade as EntidadeNo)} />
 
             {#if vista === 'mapa'}
                 <CanvasGrafo bind:this={canvas} {nos} {arestas} {selecao} {recusados}
                     tiposNo={TIPOS_NO} validarConexao={validarConexao} rotulo="Mapa curricular"
-                    descricaoId="gs-mapa-dica" vazio="O mapa está vazio. Crie um tipo de unidade didática na paleta para começar o currículo."
+                    descricaoId="gs-mapa-dica" vazio="O mapa está vazio. Crie uma unidade didática na paleta para começar o currículo."
                     aoSelecionar={(nova) => (selecao = nova)} aoMoverNo={moverNo}
                     aoLigar={ligar} aoSoltarItem={soltarItem} />
             {:else}
@@ -678,14 +710,14 @@
                     {/each}
                     {#if nos.length === 0}
                         <p class="sys-vazio">
-                            O mapa está vazio. Crie um tipo de unidade didática na paleta.
+                            O mapa está vazio. Crie uma unidade didática na paleta.
                         </p>
                     {/if}
                 </div>
             {/if}
 
             <PropriedadesNo no={noSelecionado} {nos} {arestas}
-                aoCampo={alterarCampo} aoLigar={ligar} aoDesligar={desligar}
+                aoCampo={alterarCampo} aoTipo={alterarTipo} aoLigar={ligar} aoDesligar={desligar}
                 aoExcluir={excluir} aoFocar={focar} aoFechar={() => (selecao = null)} />
         </div>
     {/if}

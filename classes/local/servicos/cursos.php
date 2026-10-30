@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita do curso acadêmico e do seu vínculo (AGENTS.md §16).
  *
- * O tipo (TCSO) e o curso (CRSO) são cadastros simples. O vínculo é um
+ * A modalidade (Modalidade_de_curso_) e o curso (Curso_) são cadastros simples. O vínculo é um
  * registro próprio — um curso, um projeto pedagógico, um currículo, um perfil
  * de egresso, turmas e especialidades — porque o mesmo curso pode ter mais de
  * um vínculo. Nome, código, descrição e referências são validados aqui e o
@@ -38,9 +38,9 @@ class cursos {
     public const TABELA_VINCULO = 'local_gestaoacademica_curso_vinculo';
 
     /** Prefixo do código automático do tipo de curso. */
-    public const PREFIXO_TIPO = 'TCSO';
+    public const PREFIXO_TIPO = 'Modalidade_de_curso_';
     /** Prefixo do código automático do curso acadêmico. */
-    public const PREFIXO_CURSO = 'CRSO';
+    public const PREFIXO_CURSO = 'Curso_';
 
     /** Etapa do tipo de curso. */
     public const TIPO = 'curso_tipo';
@@ -108,7 +108,7 @@ class cursos {
      * @return int
      */
     public static function salvar_tipo(array $dados, int $userid): int {
-        // O tipo de curso não tem campo Nome na tela: o código TCSO é o rótulo.
+        // A modalidade de curso não tem campo Nome: o código Modalidade_de_curso_ é o rótulo.
         return comum::salvar_cadastro(self::TABELA_TIPO, $dados, $userid, self::PREFIXO_TIPO, [
             'nome_do_codigo' => true,
         ]);
@@ -135,6 +135,9 @@ class cursos {
             $extras['tipoid'] = $tipoid;
         }
         return comum::salvar_cadastro(self::TABELA_CURSO, $dados, $userid, self::PREFIXO_CURSO, [
+            // Sem campo Nome: o Título (Curso_) é o rótulo; a sigla é opcional.
+            'nome_do_codigo' => true,
+            'sigla' => true,
             'extras' => $extras,
         ]);
     }
@@ -385,6 +388,7 @@ class cursos {
             'timemodified' => (int) $registro->timemodified,
         ];
         if ($campo === self::CURSO) {
+            $saida['sigla'] = (string) ($registro->sigla ?? '');
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
             $saida['tiponome'] = '';
         }

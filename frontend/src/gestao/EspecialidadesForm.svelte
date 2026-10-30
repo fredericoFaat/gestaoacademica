@@ -52,9 +52,9 @@
         certificacao: 'Certificação',
     };
     const PREFIXO: Record<EntidadeEspecialidade, string> = {
-        quadro: 'QADR',
-        especialidade: 'ESPC',
-        certificacao: 'CETF',
+        quadro: 'Quadro_',
+        especialidade: 'Especialidade_',
+        certificacao: 'Certificação_',
     };
 
     let nome = $state('');
@@ -93,7 +93,7 @@
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
     let geracaoCodigo = 0;
 
-    /** Código automático do passo ativo (QADR/ESPC + 4 números), somente leitura. */
+    /** Código automático do passo ativo (Quadro_/Especialidade_ + 4 números), somente leitura. */
     async function atualizarCodigo(): Promise<void> {
         const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(

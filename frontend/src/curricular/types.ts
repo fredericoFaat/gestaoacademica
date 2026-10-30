@@ -1,7 +1,7 @@
 import type { EntidadeCsv } from '../gestao/types';
 
 /** Etapas do fluxo de unidades didáticas. */
-export type EntidadeUnidade = 'tipo_uc' | 'unidade' | 'ementa' | 'tipo_conteudo' | 'elemento';
+export type EntidadeUnidade = 'unidade' | 'ementa' | 'elemento';
 
 /**
  * Etapas do fluxo do currículo.
@@ -19,7 +19,7 @@ export type EntidadeCurriculo =
     | 'avaliacao_tipo'
     | 'avaliacao';
 
-/** Tipo de unidade didática (TUCR + 4 dígitos). */
+/** Tipo de unidade didática (Tipo_de_unidade_ + 4 dígitos). */
 export interface TipoUnidadeCurricular {
     id: number;
     entidade: 'tipo_uc';
@@ -30,7 +30,7 @@ export interface TipoUnidadeCurricular {
     timemodified: number;
 }
 
-/** Unidade didática (UCLR + 4 dígitos), ligada a um único tipo. */
+/** Unidade didática (`Unidade_didática_` + 4 dígitos), ligada a um único tipo. */
 export interface UnidadeCurricular {
     id: number;
     entidade: 'unidade';
@@ -43,7 +43,7 @@ export interface UnidadeCurricular {
     timemodified: number;
 }
 
-/** Ementa (EMTA + 4 dígitos), com as unidades didáticas escolhidas. */
+/** Ementa (Ementa_ + 4 dígitos), com as unidades didáticas escolhidas. */
 export interface Ementa {
     id: number;
     entidade: 'ementa';
@@ -60,19 +60,8 @@ export interface Ementa {
     timemodified: number;
 }
 
-/** Tipo de conteúdo de aprendizagem (TCAP + 4 dígitos), que classifica o conteúdo. */
-export interface TipoConteudoAprendizagem {
-    id: number;
-    entidade: 'tipo_conteudo';
-    name: string;
-    code: string;
-    description: string;
-    timecreated: number;
-    timemodified: number;
-}
-
 /**
- * Conteúdo de aprendizagem (ELCR + 4 dígitos), com ementas, competências e
+ * Conteúdo de aprendizagem (Conteúdo_de_aprendizagem_ + 4 dígitos), com ementas, competências e
  * tipos de conteúdo.
  */
 export interface ElementoCurricular {
@@ -100,10 +89,9 @@ export type RegistroUnidade =
     | TipoUnidadeCurricular
     | UnidadeCurricular
     | Ementa
-    | TipoConteudoAprendizagem
     | ElementoCurricular;
 
-/** Tipo de módulo do currículo (TMOD + 4 dígitos). */
+/** Módulo do currículo (Módulo_ + 4 dígitos). */
 export interface TipoModuloCurriculo {
     id: number;
     entidade: 'modulo';
@@ -114,7 +102,7 @@ export interface TipoModuloCurriculo {
     timemodified: number;
 }
 
-/** Tipo de período do currículo (TPER + 4 dígitos). */
+/** Período do currículo (Tipo_de_período_ + 4 dígitos). */
 export interface TipoPeriodoCurriculo {
     id: number;
     entidade: 'periodo';
@@ -125,7 +113,7 @@ export interface TipoPeriodoCurriculo {
     timemodified: number;
 }
 
-/** Currículo (CCLO + 4 dígitos), com a data de início. */
+/** Currículo (Currículo_ + 4 dígitos), com a data de início. */
 export interface Curriculo {
     id: number;
     entidade: 'curriculo';
@@ -158,7 +146,7 @@ export interface VinculoCurriculo {
     timemodified: number;
 }
 
-/** Tipo de avaliação do currículo (TAVA + 4 dígitos). */
+/** Modalidade de avaliação do currículo (Tipo_de_avaliação_ + 4 dígitos). */
 export interface TipoAvaliacaoCurriculo {
     id: number;
     entidade: 'avaliacao_tipo';
@@ -169,12 +157,13 @@ export interface TipoAvaliacaoCurriculo {
     timemodified: number;
 }
 
-/** Avaliação (AAPR + 4 dígitos), com unidades, tipos e quizzes do Moodle. */
+/** Avaliação (Avaliação_ + 4 dígitos), com unidades, tipos e quizzes do Moodle. */
 export interface AvaliacaoCurriculo {
     id: number;
     entidade: 'avaliacao';
     name: string;
     code: string;
+    sigla: string;
     description: string;
     unidadecurricularids: number[];
     unidades: string[];
@@ -213,7 +202,7 @@ export interface CursoMoodle {
 /** Etapa do fluxo do projeto pedagógico (etapa do fluxo de cursos). */
 export type EntidadeProjeto = 'projeto';
 
-/** Projeto pedagógico de curso (PPCS + 4 dígitos): só o cadastro. */
+/** Projeto pedagógico de curso (Projeto_ + 4 dígitos): só o cadastro. */
 export interface ProjetoPedagogico {
     id: number;
     entidade: 'projeto';
@@ -230,7 +219,7 @@ export type RegistroProjeto = ProjetoPedagogico;
 /** Etapas do fluxo de cursos e projetos pedagógicos. */
 export type EntidadeCursoAcademico = 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo';
 
-/** Tipo de curso acadêmico (TCSO + 4 dígitos). */
+/** Modalidade de curso (Modalidade_de_curso_ + 4 dígitos). */
 export interface TipoCursoAcademico {
     id: number;
     entidade: 'curso_tipo';
@@ -241,12 +230,13 @@ export interface TipoCursoAcademico {
     timemodified: number;
 }
 
-/** Curso acadêmico (CRSO + 4 dígitos), com o tipo escolhido. */
+/** Curso acadêmico (Curso_ + 4 dígitos), com o tipo escolhido. */
 export interface CursoAcademico {
     id: number;
     entidade: 'curso';
     name: string;
     code: string;
+    sigla: string;
     description: string;
     tipoid: number;
     tiponome: string;
@@ -255,7 +245,7 @@ export interface CursoAcademico {
 }
 
 /**
- * Vínculo do curso acadêmico: um curso, um projeto pedagógico, um currículo e
+ * Vínculo do curso: um curso, um projeto pedagógico, um currículo e
  * um perfil de egresso, com turmas e especialidades em multiseleção.
  */
 export interface VinculoCurso {

@@ -98,15 +98,14 @@
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'perfil'}
         {#if perfis.length === 0}
-            <p class="sys-vazio">Nenhum perfil cadastrado.</p>
+            <p class="sys-vazio">Nenhum perfil de egresso cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Perfil">
+                <table class="sys-table" aria-label="Cadastrados: Perfil de egresso">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
-                            <th scope="col">Descrição</th>
                             <th scope="col">Competências</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -116,7 +115,6 @@
                             <tr>
                                 <td>{perfil.id}</td>
                                 <td>{perfil.code}</td>
-                                <td>{perfil.description || SEM_DATA}</td>
                                 <td>{perfil.competencias.length > 0 ? perfil.competencias.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -192,7 +190,6 @@
                         <tr>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
-                            <th scope="col">Sigla</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
@@ -201,7 +198,6 @@
                             <tr>
                                 <td>{competencia.id}</td>
                                 <td>{competencia.code}</td>
-                                <td>{competencia.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(competencia)}>

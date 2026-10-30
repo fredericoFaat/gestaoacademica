@@ -33,16 +33,16 @@
     } = $props();
 
     const TITULO_EXCLUSAO: Record<EntidadeCursoAcademico, string> = {
-        curso_tipo: 'Excluir tipo de curso acadêmico',
+        curso_tipo: 'Excluir modalidade de curso',
         curso: 'Excluir curso acadêmico',
         projeto: 'Excluir projeto pedagógico',
-        curso_vinculo: 'Excluir vínculo do curso acadêmico',
+        curso_vinculo: 'Excluir vínculo do curso',
     };
     const MENSAGEM_EXCLUSAO: Record<EntidadeCursoAcademico, string> = {
-        curso_tipo: 'Tipo de curso acadêmico excluído.',
+        curso_tipo: 'Modalidade de curso excluída.',
         curso: 'Curso acadêmico excluído.',
         projeto: 'Projeto pedagógico excluído.',
-        curso_vinculo: 'Vínculo do curso acadêmico excluído.',
+        curso_vinculo: 'Vínculo do curso excluído.',
     };
 
     let tipos = $state<TipoCursoAcademico[]>([]);
@@ -110,10 +110,10 @@
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'curso_tipo'}
         {#if tipos.length === 0}
-            <p class="sys-vazio">Nenhum tipo de curso acadêmico cadastrado.</p>
+            <p class="sys-vazio">Nenhuma modalidade de curso cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Tipo de curso acadêmico">
+                <table class="sys-table" aria-label="Cadastrados: Modalidade de curso">
                     <thead>
                         <tr>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
@@ -157,11 +157,11 @@
                 <table class="sys-table" aria-label="Cadastrados: Curso acadêmico">
                     <thead>
                         <tr>
+                            <!-- O curso não tem Nome nem Descrição: o Título é o rótulo. -->
                             <th scope="col">ID</th>
-                            <th scope="col">Nome</th>
                             <th scope="col">Título</th>
-                            <th scope="col">Tipo</th>
-                            <th scope="col">Descrição</th>
+                            <th scope="col">Sigla</th>
+                            <th scope="col">Modalidade de curso</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
@@ -169,10 +169,9 @@
                         {#each cursos as curso (curso.id)}
                             <tr>
                                 <td>{curso.id}</td>
-                                <td>{curso.name}</td>
                                 <td>{curso.code}</td>
+                                <td>{curso.sigla || SEM_DATA}</td>
                                 <td>{curso.tiponome || SEM_DATA}</td>
-                                <td>{curso.description || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(curso)}>
@@ -197,10 +196,10 @@
         {/if}
     {:else}
         {#if vinculos.length === 0}
-            <p class="sys-vazio">Nenhum vínculo de curso acadêmico cadastrado.</p>
+            <p class="sys-vazio">Nenhum vínculo de curso cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Vínculo do curso acadêmico">
+                <table class="sys-table" aria-label="Cadastrados: Vínculo do curso">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>

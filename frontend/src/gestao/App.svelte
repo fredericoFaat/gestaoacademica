@@ -200,7 +200,12 @@
     let neuroEditando = $state<RegistroNeuroAtividade | null>(null);
     // Fluxo curricular: um dos quatro atalhos; null quando o drawer abriu outro fluxo.
     let fluxoCurricular = $state<FluxoCurricular | null>(null);
-    let etapaCurricular = $state<EtapaCurricular>('tipo_uc');
+    let etapaCurricular = $state<EtapaCurricular>('unidade');
+    // Etapas curriculares cuja lista de cadastrados fica no fim do formulário Novo.
+    const etapasEmbutidas: string[] = ['modulo', 'periodo', 'curriculo', 'vinculo', 'prerequisito', 'avaliacao',
+        'avaliacao_tipo'];
+    // Etapas de cursos com a lista no fim do formulário Novo.
+    const etapasEmbutidasCursos: string[] = ['curso_tipo', 'curso', 'projeto'];
     // Registro curricular em edição (tipo, unidade, ementa, currículo, curso...).
     let curricularEditando = $state<RegistroPedagogico | null>(null);
     // Detalhe curricular: a seção tem telas de detalhe próprias, com o foco de retorno.
@@ -259,7 +264,7 @@
     ];
     const passosCompetencia: ItemPasso[] = [
         { valor: 'competencia', rotulo: 'Competência' },
-        { valor: 'perfil', rotulo: 'Perfil' },
+        { valor: 'perfil', rotulo: 'Perfil de egresso' },
         { valor: 'funcao_cognitiva', rotulo: 'Função cognitiva' },
     ];
     const passosProgramacao: ItemPasso[] = [
@@ -290,23 +295,21 @@
         { valor: 'metodologia', rotulo: 'Metodologia didática' },
     ];
     const passosUnidades: ItemPasso[] = [
-        { valor: 'tipo_uc', rotulo: 'Tipo de unidade didática' },
         { valor: 'unidade', rotulo: 'Unidade didática' },
         { valor: 'ementa', rotulo: 'Ementa' },
-        { valor: 'tipo_conteudo', rotulo: 'Tipo de conteúdo de aprendizagem' },
         { valor: 'elemento', rotulo: 'Conteúdo de aprendizagem' },
     ];
     const passosCurriculos: ItemPasso[] = [
-        { valor: 'modulo', rotulo: 'Tipo de módulo' },
-        { valor: 'periodo', rotulo: 'Tipo de período' },
+        { valor: 'modulo', rotulo: 'Módulo' },
+        { valor: 'periodo', rotulo: 'Período' },
         { valor: 'curriculo', rotulo: 'Currículo' },
         { valor: 'vinculo', rotulo: 'Vínculos' },
         { valor: 'prerequisito', rotulo: 'Pré-requisitos' },
-        { valor: 'avaliacao_tipo', rotulo: 'Tipo de avaliação' },
+        { valor: 'avaliacao_tipo', rotulo: 'Modalidade de avaliação' },
         { valor: 'avaliacao', rotulo: 'Avaliação' },
     ];
     const passosCursos: ItemPasso[] = [
-        { valor: 'curso_tipo', rotulo: 'Tipo de curso' },
+        { valor: 'curso_tipo', rotulo: 'Modalidade de curso' },
         { valor: 'curso', rotulo: 'Curso' },
         { valor: 'projeto', rotulo: 'Projeto pedagógico' },
         { valor: 'curso_vinculo', rotulo: 'Vínculo' },
@@ -314,17 +317,13 @@
     // Rótulos do fluxo de unidades: mapas em vez de cadeia de ternários, como nos
     // demais fluxos. O título muda por etapa e por seção (Novo x Cadastrados).
     const CADASTRADOS_UNIDADES: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'Tipos de unidade didática cadastrados',
         unidade: 'Unidades didáticas cadastradas',
         ementa: 'Ementas cadastradas',
-        tipo_conteudo: 'Tipos de conteúdo de aprendizagem cadastrados',
         elemento: 'Conteúdos de aprendizagem cadastrados',
     };
     const NOVO_UNIDADES: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'Novo tipo de unidade didática',
         unidade: 'Nova unidade didática',
         ementa: 'Nova ementa',
-        tipo_conteudo: 'Novo tipo de conteúdo de aprendizagem',
         elemento: 'Novo conteúdo de aprendizagem',
     };
     const NOMES_DESIGN: Record<FluxoCurricular, string> = {
@@ -334,18 +333,18 @@
         avaliacao: 'avaliação da aprendizagem',
     };
     const NOMES_CURSOS: Record<EntidadeCursoAcademico, string> = {
-        curso_tipo: 'tipo de curso acadêmico',
-        curso: 'curso acadêmico',
+        curso_tipo: 'Modalidade de curso',
+        curso: 'Curso',
         projeto: 'projeto pedagógico de curso',
-        curso_vinculo: 'vínculo do curso acadêmico',
+        curso_vinculo: 'vínculo do curso',
     };
     const NOMES_CURRICULOS: Record<EntidadeCurriculo, string> = {
-        modulo: 'tipo de módulo',
-        periodo: 'tipo de período',
+        modulo: 'módulo',
+        periodo: 'período',
         curriculo: 'currículo',
         vinculo: 'vínculos do currículo',
         prerequisito: 'pré-requisitos da unidade didática',
-        avaliacao_tipo: 'tipo de avaliação',
+        avaliacao_tipo: 'modalidade de avaliação',
         avaliacao: 'avaliação',
     };
 
@@ -445,7 +444,7 @@
                     return `Cadastrados: ${nome}`;
                 }
                 return etapaCurricular === 'modulo' || etapaCurricular === 'periodo'
-                    || etapaCurricular === 'avaliacao_tipo' ? `Novo ${nome}` : `Novo: ${nome}`;
+                    ? `Novo ${nome}` : `Novo: ${nome}`;
             }
             const chave = etapaCurricular as EntidadeUnidade;
             return secaoAtiva === 'cadastrados'
@@ -554,7 +553,7 @@
         if (fluxoCurricular !== null) {
             // Cada atalho abre o fluxo na sua primeira etapa.
             secaoAtiva = 'novo';
-            etapaCurricular = fluxoCurricular === 'unidades' ? 'tipo_uc'
+            etapaCurricular = fluxoCurricular === 'unidades' ? 'unidade'
                 : fluxoCurricular === 'curriculos' ? 'modulo' : 'curso_tipo';
         } else {
             // A seção Acesso só existe nos fluxos de enquete, informe, publicação,
@@ -1045,8 +1044,7 @@
 
     /** Abre o registro curricular na seção Novo, no fluxo e na etapa dele. */
     function editarCurricular(registro: RegistroPedagogico, etapaDestino?: EtapaCurricular): void {
-        if (registro.entidade === 'tipo_uc' || registro.entidade === 'unidade'
-            || registro.entidade === 'ementa' || registro.entidade === 'tipo_conteudo'
+        if (registro.entidade === 'unidade' || registro.entidade === 'ementa'
             || registro.entidade === 'elemento') {
             fluxoCurricular = 'unidades';
         } else if (registro.entidade === 'modulo' || registro.entidade === 'periodo'
@@ -1081,6 +1079,13 @@
         if (fluxoCurricular !== null) {
             if (valor !== etapaCurricular) {
                 curricularEditando = null;
+            }
+            // As etapas com lista embutida não têm seção Cadastrados: clicar nelas com
+            // a seção ativa (outra etapa do currículo) volta para o formulário Novo.
+            if ((etapasEmbutidas.includes(valor as string)
+                    || (fluxoCurricular === 'cursos' && etapasEmbutidasCursos.includes(valor as string)))
+                    && secaoAtiva === 'cadastrados') {
+                secaoAtiva = 'novo';
             }
             etapaCurricular = valor as EtapaCurricular;
         } else if (fluxo === 'diario') {
@@ -1186,8 +1191,21 @@
             if (valor === 'design') {
                 return fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos';
             }
-            if (valor === 'novo' || valor === 'cadastrados') {
+            if (valor === 'novo') {
                 return true;
+            }
+            // O fluxo de unidades leva as listas no fim de cada etapa Novo (§13),
+            // como as etapas do currículo e as da modalidade/curso acadêmico com
+            // lista embutida; as demais etapas continuam com a seção Cadastrados.
+            if (valor === 'cadastrados') {
+                if (fluxoCurricular === 'curriculos' && etapasEmbutidas.includes(etapaCurricular)) {
+                    return false;
+                }
+                // Todas as etapas de cursos levam a lista no fim do Novo.
+                if (fluxoCurricular === 'cursos') {
+                    return false;
+                }
+                return fluxoCurricular !== 'unidades';
             }
             // Upload em massa acompanha as etapas com entidade de CSV (unidades,
             // currículo e cursos); Arquivo (documento da unidade) só em unidades.
@@ -1554,24 +1572,24 @@
                     {:else if secaoAtiva === 'upload'}
                         {#if fluxoCurricular === 'unidades'}
                             <p class="sys-muted">
-                                Envie um arquivo CSV com as linhas da etapa escolhida. O título das cinco
+                                Envie um arquivo CSV com as linhas da etapa escolhida. O título das quatro
                                 etapas é gerado pelo sistema: a coluna <code>codigo</code> é só referência.
-                                Importe na ordem do currículo — tipo, unidade, ementa, tipo de conteúdo e elemento.
+                                Importe na ordem do currículo — unidade, ementa e elemento.
                             </p>
                             <UploadMassa {config} entidade={etapaCurricular as EntidadeUnidade} aoImportado={salvoCurricular} />
                         {:else if fluxoCurricular === 'curriculos'}
                             <p class="sys-muted">
                                 Envie um arquivo CSV com as linhas da etapa escolhida. O título das etapas é
                                 gerado pelo sistema: a coluna <code>codigo</code> é só referência. Importe na
-                                ordem do fluxo — tipo de módulo, tipo de período, currículo, vínculo,
-                                pré-requisitos, tipo de avaliação e avaliação.
+                                ordem do fluxo — módulo, tipo de período, currículo, vínculo,
+                                pré-requisitos, modalidade de avaliação e avaliação.
                             </p>
                             <UploadMassa {config} entidade={passoUpload} aoImportado={salvoCurricular} />
                         {:else if fluxoCurricular === 'cursos'}
                             <p class="sys-muted">
                                 Envie um arquivo CSV com as linhas da etapa escolhida. O título do tipo e do
                                 curso acadêmico é gerado pelo sistema: a coluna <code>codigo</code> é só
-                                referência. Importe na ordem do fluxo — tipo de curso, curso, projeto
+                                referência. Importe na ordem do fluxo — modalidade de curso, curso, projeto
                                 pedagógico e vínculo do curso.
                             </p>
                             <UploadMassa {config} entidade={passoUpload} aoImportado={salvoCurricular} />
@@ -1581,20 +1599,32 @@
                             {#if fluxoCurricular === 'curriculos'}
                                 <CurriculosForm {config} entidade={etapaCurricular as EntidadeCurriculo}
                                     registro={curricularEditando as RegistroCurriculo | null}
-                                    aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular} />
+                                    versao={versaoCadastros}
+                                    aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular}
+                                    aoEditar={editarCurricular} aoDetalhar={abrirDetalheCurricular}
+                                    aoErro={erro} />
                             {:else if fluxoCurricular === 'cursos'}
                                 {#if etapaCurricular === 'projeto'}
                                     <ProjetosForm {config} registro={curricularEditando as RegistroProjeto | null}
-                                        aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular} />
+                                        versao={versaoCadastros}
+                                        aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular}
+                                        aoEditar={editarCurricular} aoDetalhar={abrirDetalheCurricular}
+                                        aoErro={erro} />
                                 {:else}
                                     <CursosForm {config} entidade={etapaCurricular as EntidadeCursoAcademico}
                                         registro={curricularEditando as RegistroCursoAcademico | null}
-                                        aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular} />
+                                        versao={versaoCadastros}
+                                        aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular}
+                                        aoEditar={editarCurricular} aoDetalhar={abrirDetalheCurricular}
+                                        aoErro={erro} />
                                 {/if}
                             {:else}
                                 <UnidadesForm {config} entidade={etapaCurricular as EntidadeUnidade}
                                     registro={curricularEditando as RegistroUnidade | null}
-                                    aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular} />
+                                    versao={versaoCadastros}
+                                    aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular}
+                                    aoEditar={editarCurricular} aoDetalhar={abrirDetalheCurricular}
+                                    aoErro={erro} />
                             {/if}
                         {/key}
                     {:else}
@@ -1627,8 +1657,7 @@
                             aoEditar={editarMetodologia} aoDetalhar={abrirDetalheMetodologia} />
                     {/key}
                 {:else if diarioAberto && secaoAtiva === 'novo'}
-                    <DiarioForm {config} etapa={etapaDiario} aoSalvo={salvoDiario} aoErro={erro}
-                        versao={versaoCadastros} aoDetalhar={abrirDetalheDiario} />
+                    <DiarioForm {config} etapa={etapaDiario} aoSalvo={salvoDiario} aoErro={erro} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo' && etapaListaPresenca === 'motivo'}
                     <ListaPresencaMotivoForm {config} aoSalvo={salvoListaPresenca} aoErro={erro}
                         {aoDetalhar} />
@@ -1771,8 +1800,8 @@
         || detalheCurricular.registro.entidade === 'curriculo' || detalheCurricular.registro.entidade === 'vinculo'
         || detalheCurricular.registro.entidade === 'avaliacao_tipo' || detalheCurricular.registro.entidade === 'avaliacao'}
         <DetalheCurriculo registro={detalheCurricular.registro} aoFechar={fecharDetalheCurricular} />
-    {:else if detalheCurricular.registro.entidade === 'tipo_uc' || detalheCurricular.registro.entidade === 'unidade'
-        || detalheCurricular.registro.entidade === 'ementa' || detalheCurricular.registro.entidade === 'tipo_conteudo'
+    {:else if detalheCurricular.registro.entidade === 'unidade'
+        || detalheCurricular.registro.entidade === 'ementa'
         || detalheCurricular.registro.entidade === 'elemento'}
         <DetalheUnidade registro={detalheCurricular.registro} aoFechar={fecharDetalheCurricular}
             aoAbrirElemento={abrirElemento} />

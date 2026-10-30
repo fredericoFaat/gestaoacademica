@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
+    import ListaUnidades from './ListaUnidades.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import MultiSelect from '../gestao/MultiSelect.svelte';
     import type { Competencia, Opcao } from '../gestao/types';
@@ -10,8 +11,6 @@
         Ementa,
         EntidadeUnidade,
         RegistroUnidade,
-        TipoConteudoAprendizagem,
-        TipoUnidadeCurricular,
         UnidadeCurricular,
     } from './types';
 
@@ -19,48 +18,69 @@
         config,
         entidade,
         registro = null,
+        versao = 0,
         aoSalvo,
         aoCancelar,
+        aoEditar,
+        aoDetalhar,
+        aoErro,
     }: {
         config: ConfigApp;
         entidade: EntidadeUnidade;
         /** Registro em edição; nulo cria um novo. */
         registro?: RegistroUnidade | null;
+        /** Muda a cada gravação para a lista embutida recarregar. */
+        versao?: number;
         aoSalvo: (mensagem: string) => void;
         aoCancelar?: () => void;
+        aoEditar: (registro: RegistroUnidade) => void;
+        aoDetalhar: (registro: RegistroUnidade, gatilho: HTMLElement) => void;
+        aoErro: (mensagem: string) => void;
     } = $props();
 
     const PREFIXO: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'TUCR',
-        unidade: 'UCLR',
-        ementa: 'EMTA',
-        tipo_conteudo: 'TCAP',
-        elemento: 'ELCR',
+        unidade: 'Unidade_didática_',
+        ementa: 'Ementa_',
+        elemento: 'Conteúdo_de_aprendizagem_',
     };
+    // Tipos fixos da unidade didática (espelhados em unidades::TIPOS_UNIDADE): a
+    // etapa oferece estas quatro categorias, sem dropdown de tipos cadastrados.
+    const TIPOS_UNIDADE = [
+        'Disciplina',
+        'Estágio supervisionado',
+        'Atividade complementar',
+        'Projeto didático',
+    ];
+    // Título da lista de cadastrados embutida no fim de cada etapa Novo (§13).
+    const TITULO_LISTA: Record<EntidadeUnidade, string> = {
+        unidade: 'Unidades didáticas cadastradas',
+        ementa: 'Ementas cadastradas',
+        elemento: 'Conteúdos de aprendizagem cadastrados',
+    };
+    // Categorias fixas do conteúdo de aprendizagem (espelho de unidades::TIPOS_CONTEUDO).
+    const TIPOS_CONTEUDO = ['Conceitual', 'Procedimental', 'Atitudinal'];
     const ROTULO: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'Tipo de unidade didática',
         unidade: 'Unidade didática',
         ementa: 'Ementa',
-        tipo_conteudo: 'Tipo de conteúdo de aprendizagem',
         elemento: 'Conteúdo de aprendizagem',
     };
 
     let nome = $state('');
     let codigo = $state('');
+    // Sem campo Descrição na tela: o valor antigo é carregado e devolvido na edição.
     let descricao = $state('');
-    let tipoid = $state(0);
+    let tiponome = $state('');
     let unidadecurricularids = $state<number[]>([]);
     let ementaids = $state<number[]>([]);
     let competenciaids = $state<number[]>([]);
-    let tipoconteudoids = $state<number[]>([]);
+    let tipoconteudonome = $state('');
     // Te/Pr: a natureza do conteúdo de aprendizagem (ao menos uma marcada).
     let teoria = $state(false);
     let pratica = $state(false);
-    let tipos = $state<TipoUnidadeCurricular[]>([]);
+
     let unidades = $state<UnidadeCurricular[]>([]);
     let ementas = $state<Ementa[]>([]);
     let competencias = $state<Competencia[]>([]);
-    let tiposconteudo = $state<TipoConteudoAprendizagem[]>([]);
     let carregando = $state(true);
     let erro = $state('');
     let salvando = $state(false);
@@ -70,12 +90,17 @@
     let ehUnidade = $derived(entidade === 'unidade');
     let ehEmenta = $derived(entidade === 'ementa');
     let ehElemento = $derived(entidade === 'elemento');
-    // Tipo de unidade e tipo de conteúdo não têm campo Nome: o código é o rótulo.
-    let semNome = $derived(entidade === 'tipo_uc' || entidade === 'tipo_conteudo');
+    // A ementa e o conteúdo de aprendizagem não têm campo Nome: o código é o rótulo.
+    let semNome = $derived(entidade === 'ementa' || entidade === 'elemento');
     // Nome exibido nas confirmações: o registro sem nome é identificado pelo código.
     let rotuloRegistro = $derived(nome.trim() || codigo);
     let opcoesUnidades = $derived<Opcao[]>(
         unidades.map((unidade) => ({ id: unidade.id, nome: `${unidade.name} · ${unidade.code}` })),
+    );
+    // As quatro fixas; um tipo antigo do registro em edição entra como opção
+    // extra para a gravação não trocar a categoria em silêncio.
+    let opcoesTipoUnidade = $derived<string[]>(
+        tiponome && !TIPOS_UNIDADE.includes(tiponome) ? [...TIPOS_UNIDADE, tiponome] : TIPOS_UNIDADE,
     );
     let opcoesEmentas = $derived<Opcao[]>(
         ementas.map((ementa) => ({ id: ementa.id, nome: `${ementa.name} · ${ementa.code}` })),
@@ -83,33 +108,31 @@
     let opcoesCompetencias = $derived<Opcao[]>(
         competencias.map((competencia) => ({ id: competencia.id, nome: `${competencia.name} · ${competencia.code}` })),
     );
-    let opcoesTiposConteudo = $derived<Opcao[]>(
-        tiposconteudo.map((tipo) => ({ id: tipo.id, nome: tipo.code || tipo.name })),
+    // As três fixas; um tipo legado do registro em edição entra como opção extra,
+    // para a gravação não trocar a categoria em silêncio.
+    let opcoesTipoConteudo = $derived<string[]>(
+        tipoconteudonome && !TIPOS_CONTEUDO.includes(tipoconteudonome)
+            ? [...TIPOS_CONTEUDO, tipoconteudonome] : TIPOS_CONTEUDO,
     );
     // Sem a base da etapa não há como cadastrar o próximo nível do currículo.
     let semBase = $derived(
-        (ehUnidade && tipos.length === 0)
-        || (ehEmenta && unidades.length === 0)
-        || (ehElemento && (ementas.length === 0 || tiposconteudo.length === 0)),
+        (ehEmenta && unidades.length === 0)
+        || (ehElemento && ementas.length === 0),
     );
 
     /** Carrega o currículo e, no elemento, também as competências. */
     onMount(async () => {
         const lista = await operationApi<{
-            tipos: TipoUnidadeCurricular[];
             unidades: UnidadeCurricular[];
             ementas: Ementa[];
-            tiposconteudo: TipoConteudoAprendizagem[];
         }>(config.apiUrl, config.sesskey, 'unidade_listar');
         if (!lista.ok) {
             carregando = false;
             erro = lista.error;
             return;
         }
-        tipos = lista.tipos;
         unidades = lista.unidades;
         ementas = lista.ementas;
-        tiposconteudo = lista.tiposconteudo;
 
         if (entidade === 'elemento') {
             const listaCompetencias = await operationApi<{ competencias: Competencia[] }>(
@@ -129,7 +152,7 @@
             codigo = registro.code;
             descricao = registro.description;
             if (registro.entidade === 'unidade') {
-                tipoid = registro.tipoid;
+                tiponome = registro.tiponome;
             }
             if (registro.entidade === 'ementa') {
                 unidadecurricularids = [...registro.unidadecurricularids];
@@ -137,7 +160,7 @@
             if (registro.entidade === 'elemento') {
                 ementaids = [...registro.ementaids];
                 competenciaids = [...registro.competenciaids];
-                tipoconteudoids = [...registro.tipoconteudoids];
+                tipoconteudonome = registro.tiposconteudo?.[0] ?? '';
                 teoria = registro.teoria;
                 pratica = registro.pratica;
             }
@@ -149,7 +172,7 @@
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
     let geracaoCodigo = 0;
 
-    /** Código automático da etapa ativa (TUCR/UCLR/EMTA/TCAP/ELCR + 4 números). */
+    /** Código automático da etapa ativa (Unidade_didática_/Ementa_/Conteúdo_de_aprendizagem_ + 4 números). */
     async function atualizarCodigo(): Promise<void> {
         const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(
@@ -169,7 +192,7 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!semNome && !nome.trim()) {
+        if (!semNome && !ehUnidade && !nome.trim()) {
             erro = 'Preencha o nome.';
             return;
         }
@@ -177,7 +200,7 @@
             erro = 'Preencha o título.';
             return;
         }
-        if (ehUnidade && !tipoid) {
+        if (ehUnidade && !tiponome) {
             erro = 'Selecione o tipo da unidade didática.';
             return;
         }
@@ -189,8 +212,8 @@
             erro = 'Selecione ao menos uma ementa.';
             return;
         }
-        if (ehElemento && tipoconteudoids.length === 0) {
-            erro = 'Selecione ao menos um tipo de conteúdo de aprendizagem.';
+        if (ehElemento && !tipoconteudonome) {
+            erro = 'Selecione o tipo de conteúdo de aprendizagem.';
             return;
         }
         if (ehElemento && !teoria && !pratica) {
@@ -207,13 +230,17 @@
         erro = '';
         const eraEdicao = editando;
         const dados: Record<string, unknown> = {
-            // Nos tipos sem Nome o servidor grava o código como rótulo.
-            name: semNome ? '' : nome.trim(),
+            // Etapas sem Nome gravam o código como rótulo. A unidade e a ementa também
+            // não têm campo de nome: nascem com o Título (código) e, na edição,
+            // preservam o nome já cadastrado para não renomear registros antigos.
+            name: ehUnidade || ehEmenta || ehElemento
+                ? (editando && nome.trim() !== '' ? nome.trim() : codigo.trim())
+                : (semNome ? '' : nome.trim()),
             code: codigo.trim(),
             description: descricao,
         };
         if (ehUnidade) {
-            dados.tipoid = tipoid;
+            dados.tiponome = tiponome;
         }
         if (ehEmenta) {
             dados.unidadecurricularids = unidadecurricularids;
@@ -221,7 +248,7 @@
         if (ehElemento) {
             dados.ementaids = ementaids;
             dados.competenciaids = competenciaids;
-            dados.tipoconteudoids = tipoconteudoids;
+            dados.tipoconteudonome = tipoconteudonome;
             dados.teoria = teoria;
             dados.pratica = pratica;
         }
@@ -239,11 +266,11 @@
         if (!eraEdicao) {
             nome = '';
             descricao = '';
-            tipoid = 0;
+            tiponome = '';
             unidadecurricularids = [];
             ementaids = [];
             competenciaids = [];
-            tipoconteudoids = [];
+            tipoconteudonome = '';
             teoria = false;
             pratica = false;
             await atualizarCodigo();
@@ -255,11 +282,11 @@
         nome = '';
         codigo = '';
         descricao = '';
-        tipoid = 0;
+        tiponome = '';
         unidadecurricularids = [];
         ementaids = [];
         competenciaids = [];
-        tipoconteudoids = [];
+        tipoconteudonome = '';
         teoria = false;
         pratica = false;
         erro = '';
@@ -281,27 +308,27 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if semBase}
         <p class="sys-vazio">
-            {#if ehUnidade}
-                Nenhum tipo de unidade didática cadastrado. Cadastre um tipo na etapa
-                <strong>Tipo de unidade didática</strong> para poder criar uma unidade.
-            {:else if ehEmenta}
+            {#if ehEmenta}
                 Nenhuma unidade didática cadastrada. Cadastre uma unidade na etapa
                 <strong>Unidade didática</strong> para poder criar uma ementa.
             {:else}
-                Cadastre ao menos uma ementa e um tipo de conteúdo de aprendizagem
-                para poder criar um conteúdo de aprendizagem.
+                Cadastre ao menos uma ementa para poder criar um conteúdo de aprendizagem.
             {/if}
         </p>
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             {#if ehUnidade}
-                <label class="sys-label" for="ucr-tipo">Tipo de unidade didática</label>
-                <select id="ucr-tipo" class="sys-select" required bind:value={tipoid}>
-                    <option value={0}>Selecione o tipo…</option>
-                    {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.code || tipo.name}</option>
+                <fieldset class="gs-tipos-unidade">
+                    <legend class="sys-label">Tipo de unidade didática</legend>
+                    {#each opcoesTipoUnidade as tipo (tipo)}
+                        <label class="gs-tipo-unidade">
+                            <input type="radio" name="ucr-tipo" value={tipo} required
+                                checked={tiponome === tipo}
+                                onchange={() => (tiponome = tipo)} />
+                            <span>{tipo}</span>
+                        </label>
                     {/each}
-                </select>
+                </fieldset>
             {/if}
 
             {#if ehEmenta}
@@ -314,19 +341,24 @@
                     bind:selecionados={ementaids} textoVazio="Nenhuma ementa cadastrada." />
             {/if}
 
-            {#if !semNome}
-                <label class="sys-label" for="ucr-nome">Nome</label>
-                <input id="ucr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-            {/if}
-
-            <label class="sys-label" for="ucr-descricao">Descrição</label>
-            <textarea id="ucr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+            <!-- As três etapas são identificadas pelo Título (Unidade_didática_/Ementa_/
+                 Conteúdo_de_aprendizagem_, no modal de confirmação): nenhuma tem Nome ou
+                 Descrição no corpo, e o valor antigo gravado é preservado na gravação. -->
 
             {#if ehElemento}
                 <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
                     bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
-                <MultiSelect rotulo="Tipos de conteúdo de aprendizagem" opcoes={opcoesTiposConteudo}
-                    bind:selecionados={tipoconteudoids} textoVazio="Nenhum tipo de conteúdo cadastrado." />
+                <fieldset class="gs-tipos-unidade">
+                    <legend class="sys-label">Tipo de conteúdo de aprendizagem</legend>
+                    {#each opcoesTipoConteudo as tipo (tipo)}
+                        <label class="gs-tipo-unidade">
+                            <input type="radio" name="ucr-tipo-conteudo" value={tipo} required
+                                checked={tipoconteudonome === tipo}
+                                onchange={() => (tipoconteudonome = tipo)} />
+                            <span>{tipo}</span>
+                        </label>
+                    {/each}
+                </fieldset>
 
                 <fieldset class="gs-te-pr">
                     <legend class="sys-label">Natureza do conteúdo</legend>
@@ -352,6 +384,14 @@
             </div>
         </form>
     {/if}
+
+    {#if !carregando}
+        <section class="gs-cadastrados-embutidos" aria-label={TITULO_LISTA[entidade]}>
+            <h4 class="gs-passo-subtitulo">{TITULO_LISTA[entidade]}</h4>
+            <ListaUnidades {config} {entidade} {versao} aoEditar={aoEditar} aoErro={aoErro}
+                aoSucesso={aoSalvo} aoDetalhar={aoDetalhar} />
+        </section>
+    {/if}
 </div>
 
 <style>
@@ -374,6 +414,19 @@
         align-items: center;
         gap: 0.4rem;
         cursor: pointer;
+    }
+    /* Tipo da unidade: quatro categorias fixas em seleção única. */
+    .gs-tipos-unidade {
+        display: grid;
+        gap: 0.35rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        padding: 0.6rem 0.75rem;
+    }
+    .gs-tipo-unidade {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
     }
 </style>
 

@@ -2,14 +2,14 @@ export type TipoCadastro = 'grupo' | 'turma' | 'subturma';
 
 /**
  * Entidades com arquivo de exemplo, exportação e upload em massa (uma por etapa
- * do drawer). As cinco de `tipo_uc` a `elemento` são as etapas de unidade
+ * do drawer). As quatro de `unidade` a `elemento` são as etapas de unidade
  * curricular e as de `curriculo` a `curso_vinculo`, as do currículo, dos cursos
  * e da lista de presença, na gestão curricular.
  */
 export type EntidadeCsv =
     | TipoCadastro
     | 'tipo' | 'modelo' | 'enquete' | 'ocupacao' | 'setor' | 'acao' | 'vinculo'
-    | 'tipo_uc' | 'unidade' | 'ementa' | 'tipo_conteudo' | 'elemento'
+    | 'unidade' | 'ementa' | 'elemento'
     | 'fluxo_tipo' | 'informe_modelo' | 'informe_modelo_texto' | 'informe'
     | 'quadro' | 'especialidade' | 'certificacao'
     | 'competencia' | 'perfil' | 'funcao_cognitiva'
@@ -280,7 +280,7 @@ export interface Competencia {
     timemodified: number;
 }
 
-/** Perfil (PEFL + 4 dígitos), com as competências escolhidas no multiselect. */
+/** Perfil (Perfil_de_egresso_ + 4 dígitos), com as competências escolhidas no multiselect. */
 export interface Perfil {
     id: number;
     entidade: 'perfil';
@@ -295,7 +295,7 @@ export interface Perfil {
     timemodified: number;
 }
 
-/** Função cognitiva (FCOG + 4 dígitos): o próprio código a identifica. */
+/** Função cognitiva (Função_cognitiva__ + 4 dígitos): o próprio código a identifica. */
 export interface FuncaoCognitiva {
     id: number;
     entidade: 'funcao_cognitiva';
@@ -327,7 +327,7 @@ export interface DetalheCompetencia {
     timemodified?: number;
 }
 
-/** Perfil ocupacional (POCU + 4 dígitos): a ocupação com as competências e as
+/** Perfil ocupacional (Perfil_ocupacional_ + 4 dígitos): a ocupação com as competências e as
  * certificações esperadas. */
 export interface PerfilOcupacional {
     id: number;
@@ -824,11 +824,14 @@ export interface ListaPresencaEventoMoodle {
     agendaid: number;
     agendanome: string;
     unidadeids: number[];
+    /** Unidades com publicação do usuário como docente em vigor (habilita a seleção). */
     unidadesdocente: number[];
-    /** Nome das unidades didáticas da docência em vigor (o que a tela mostra). */
+    /** Nome das unidades didáticas do evento (o que a tela mostra). */
     unidades?: string[];
     courseids: number[];
     cursos?: string[];
+    /** O evento tem unidade com publicação docente em vigor: só então é selecionável. */
+    selecionavel?: boolean;
 }
 
 /** Evento já gravado na lista de presença. */

@@ -44,6 +44,8 @@
     let avaliacaotipos = $state<TipoAvaliacaoCurriculo[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroCurriculo | null>(null);
+    // O pré-requisito não é um cadastro próprio: excluir esvazia a lista do vínculo.
+    let prerequisitoExcluir = $state<VinculoCurriculo | null>(null);
     let geracao = 0;
     // O vínculo não tem nome próprio: a etiqueta vem da unidade didática.
     let rotuloExclusao = $derived(
@@ -52,19 +54,19 @@
     );
 
     const TITULO_EXCLUSAO: Record<string, string> = {
-        modulo: 'Excluir tipo de módulo',
-        periodo: 'Excluir tipo de período',
+        modulo: 'Excluir módulo',
+        periodo: 'Excluir período',
         curriculo: 'Excluir currículo',
         vinculo: 'Excluir vínculo',
-        avaliacao_tipo: 'Excluir tipo de avaliação',
+        avaliacao_tipo: 'Excluir modalidade de avaliação',
         avaliacao: 'Excluir avaliação',
     };
     const MENSAGEM_EXCLUSAO: Record<string, string> = {
-        modulo: 'Tipo de módulo excluído.',
-        periodo: 'Tipo de período excluído.',
+        modulo: 'Módulo excluído.',
+        periodo: 'Período excluído.',
         curriculo: 'Currículo excluído.',
         vinculo: 'Vínculo excluído.',
-        avaliacao_tipo: 'Tipo de avaliação excluído.',
+        avaliacao_tipo: 'Modalidade de avaliação excluída.',
         avaliacao: 'Avaliação excluída.',
     };
 
@@ -96,8 +98,23 @@
 
     /** Exclui o registro depois da confirmação; as referências são limpas no serviço. */
     async function excluir(): Promise<void> {
+        const vinculo = prerequisitoExcluir;
         const alvo = paraExcluir;
         paraExcluir = null;
+        prerequisitoExcluir = null;
+        if (vinculo) {
+            // A mesma gravação da etapa: a lista vazia limpa os pré-requisitos do vínculo.
+            const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_prerequisitos_salvar', {
+                vinculoid: vinculo.id,
+                prerequisitoids: [],
+            });
+            if (!r.ok) {
+                aoErro(r.error);
+                return;
+            }
+            aoSucesso('Pré-requisitos excluídos.');
+            return;
+        }
         if (!alvo) return;
         const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_excluir', {
             entidade: alvo.entidade,
@@ -124,10 +141,10 @@
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'modulo'}
         {#if modulos.length === 0}
-            <p class="sys-vazio">Nenhum tipo de módulo cadastrado.</p>
+            <p class="sys-vazio">Nenhum módulo cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Tipo de módulo">
+                <table class="sys-table" aria-label="Cadastrados: Módulo">
                     <thead>
                         <tr>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
@@ -168,7 +185,7 @@
             <p class="sys-vazio">Nenhum tipo de período cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Tipo de período">
+                <table class="sys-table" aria-label="Cadastrados: Período">
                     <thead>
                         <tr>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
@@ -213,7 +230,6 @@
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
-                            <th scope="col">Nome</th>
                             <th scope="col">Título</th>
                             <th scope="col">Data de início</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -223,23 +239,22 @@
                         {#each curriculos as curriculo (curriculo.id)}
                             <tr>
                                 <td>{curriculo.id}</td>
-                                <td>{curriculo.name}</td>
                                 <td>{curriculo.code}</td>
                                 <td>{data(curriculo.datainicio)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(curriculo)}>
-                                        Editar<span class="sr-only"> {curriculo.name}</span>
+                                        Editar<span class="sr-only"> {curriculo.code}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(curriculo, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {curriculo.name}</span>
+                                        Detalhes<span class="sr-only"> {curriculo.code}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = curriculo)}>
-                                        Excluir<span class="sr-only"> {curriculo.name}</span>
+                                        Excluir<span class="sr-only"> {curriculo.code}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -331,6 +346,11 @@
                                         Detalhes<span class="sr-only"> {vinculo.unidadecurricularnome}</span>
                                     </button>
                                     {/if}
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                        disabled={vinculo.prerequisitos.length === 0}
+                                        onclick={() => (prerequisitoExcluir = vinculo)}>
+                                        Excluir<span class="sr-only"> pré-requisitos de {vinculo.unidadecurricularnome}</span>
+                                    </button>
                                 </td>
                             </tr>
                         {/each}
@@ -340,10 +360,10 @@
         {/if}
     {:else if entidade === 'avaliacao_tipo'}
         {#if avaliacaotipos.length === 0}
-            <p class="sys-vazio">Nenhum tipo de avaliação cadastrado.</p>
+            <p class="sys-vazio">Nenhuma modalidade de avaliação cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Tipo de avaliação">
+                <table class="sys-table" aria-label="Cadastrados: Modalidade de avaliação">
                     <thead>
                         <tr>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
@@ -388,8 +408,8 @@
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
-                            <th scope="col">Nome</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Sigla</th>
                             <th scope="col">Unidades didáticas</th>
                             <th scope="col">Tipos</th>
                             <th scope="col">Quizzes</th>
@@ -400,25 +420,25 @@
                         {#each avaliacoes as avaliacao (avaliacao.id)}
                             <tr>
                                 <td>{avaliacao.id}</td>
-                                <td>{avaliacao.name}</td>
                                 <td>{avaliacao.code}</td>
+                                <td>{avaliacao.sigla || SEM_DATA}</td>
                                 <td>{avaliacao.unidades.length > 0 ? avaliacao.unidades.join(', ') : SEM_DATA}</td>
                                 <td>{avaliacao.tipos.length > 0 ? avaliacao.tipos.join(', ') : SEM_DATA}</td>
                                 <td>{avaliacao.quizzes.length > 0 ? avaliacao.quizzes.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(avaliacao)}>
-                                        Editar<span class="sr-only"> {avaliacao.name}</span>
+                                        Editar<span class="sr-only"> {avaliacao.code}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(avaliacao, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {avaliacao.name}</span>
+                                        Detalhes<span class="sr-only"> {avaliacao.code}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = avaliacao)}>
-                                        Excluir<span class="sr-only"> {avaliacao.name}</span>
+                                        Excluir<span class="sr-only"> {avaliacao.code}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -431,12 +451,18 @@
 </div>
 
 <DialogoConfirmacao
-    aberto={paraExcluir !== null}
-    titulo={paraExcluir ? TITULO_EXCLUSAO[paraExcluir.entidade] ?? 'Excluir' : ''}
-    mensagem={paraExcluir
-        ? `Excluir "${rotuloExclusao}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
-        : ''}
+    aberto={paraExcluir !== null || prerequisitoExcluir !== null}
+    titulo={prerequisitoExcluir ? 'Excluir pré-requisitos'
+        : paraExcluir ? TITULO_EXCLUSAO[paraExcluir.entidade] ?? 'Excluir' : ''}
+    mensagem={prerequisitoExcluir
+        ? `Excluir os pré-requisitos de "${prerequisitoExcluir.unidadecurricularnome}"? As relações escolhidas serão removidas do vínculo; a ação fica no histórico de auditoria.`
+        : paraExcluir
+            ? `Excluir "${rotuloExclusao}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
+            : ''}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
-    aoCancelar={() => (paraExcluir = null)}
+    aoCancelar={() => {
+        paraExcluir = null;
+        prerequisitoExcluir = null;
+    }}
 />

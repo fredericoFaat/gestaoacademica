@@ -32,7 +32,7 @@ class comum {
      * Próximo código automático: prefixo + 4 dígitos crescentes.
      *
      * @param string $tabela tabela com a coluna `code`
-     * @param string $prefixo prefixo do código (TCSO, CRSO, CCLO...)
+     * @param string $prefixo prefixo do código (Modalidade_de_curso_, Curso_, Currículo_...)
      * @return string
      */
     public static function proximo_codigo(string $tabela, string $prefixo): string {

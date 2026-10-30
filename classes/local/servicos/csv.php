@@ -34,7 +34,7 @@ class csv {
     /** Entidades aceitas no CSV, na ordem em que aparecem nas telas. */
     public const ENTIDADES = [
         'grupo', 'turma', 'subturma', 'modelo', 'enquete', 'ocupacao', 'setor', 'acao', 'vinculo',
-        'tipo_uc', 'unidade', 'ementa', 'tipo_conteudo', 'elemento',
+        'tipo_uc', 'unidade', 'ementa', 'elemento',
         'fluxo_tipo', 'informe_modelo', 'informe_modelo_texto', 'informe', 'quadro', 'especialidade',
         'certificacao', 'competencia',
         'perfil', 'funcao_cognitiva',
@@ -82,7 +82,6 @@ class csv {
         'tipo_uc' => ['tipo', 'codigo', 'descricao'],
         'unidade' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo'],
         'ementa' => ['tipo', 'nome', 'codigo', 'descricao', 'unidades'],
-        'tipo_conteudo' => ['tipo', 'codigo', 'descricao'],
         // Conteúdo de aprendizagem: além das relações, leva a natureza da aula
         // (**Te** e/ou **Pr**), obrigatória como no formulário.
         'elemento' => ['tipo', 'nome', 'codigo', 'descricao', 'teoria', 'pratica', 'ementas',
@@ -119,10 +118,10 @@ class csv {
         // tipo de publicação: o `tipocodigo` é o código de um modelo de fluxo (`fluxo_tipo`).
         'publicacao_modelo' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo', 'template', 'slots'],
         'publicacao' => ['tipo', 'modelocodigo', 'valores'],
-        // Currículo: o código de cada etapa é automático (TMOD/TPER/CCLO/TAVA/AAPR)
+        // Currículo: o código de cada etapa é automático (Módulo_/Tipo_de_período_/Currículo_/Tipo_de_avaliação_/Avaliação_)
         // e serve só de referência; o vínculo e o pré-requisito apontam para os
         // códigos do currículo e da unidade didática. A avaliação lista as
-        // unidades, os tipos de avaliação e os quizzes.
+        // unidades, os modalidades de avaliação e os quizzes.
         'curriculo_modulo_tipo' => ['tipo', 'codigo', 'descricao'],
         'curriculo_periodo_tipo' => ['tipo', 'codigo', 'descricao'],
         'curriculo' => ['tipo', 'nome', 'codigo', 'descricao', 'datainicio'],
@@ -130,12 +129,14 @@ class csv {
             'modulocodigo', 'periodocodigo', 'cursos'],
         'curriculo_prerequisito' => ['tipo', 'curriculocodigo', 'unidadecodigo', 'prerequisitos'],
         'curriculo_avaliacao_tipo' => ['tipo', 'codigo', 'descricao'],
-        'curriculo_avaliacao' => ['tipo', 'nome', 'codigo', 'descricao', 'unidades',
+        // A avaliação não tem Nome nem Descrição: o Título (Avaliação_) é o rótulo.
+        'curriculo_avaliacao' => ['tipo', 'codigo', 'sigla', 'unidades',
             'tiposavaliacao', 'quizzes'],
         // Cursos e projetos pedagógicos: o tipo do curso é opcional (célula vazia
         // grava sem tipo) e o vínculo precisa das quatro referências e das listas.
         'curso_tipo' => ['tipo', 'codigo', 'descricao'],
-        'curso' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo'],
+        // O curso não tem Nome nem Descrição: o Título (Curso_) é o rótulo.
+        'curso' => ['tipo', 'codigo', 'sigla', 'tipocodigo'],
         'projeto' => ['tipo', 'nome', 'codigo', 'descricao'],
         'curso_vinculo' => ['tipo', 'cursocodigo', 'projetocodigo', 'curriculocodigo',
             'perfilcodigo', 'turmas', 'especialidades'],
@@ -173,34 +174,33 @@ class csv {
         'ocupacao' => 'Ocupação_',
         'setor' => 'Setor_',
         'acao' => 'Ação_',
-        'tipo_uc' => 'TUCR',
-        'unidade' => 'UCLR',
-        'ementa' => 'EMTA',
-        'tipo_conteudo' => 'TCAP',
-        'elemento' => 'ELCR',
+        'tipo_uc' => 'Tipo_de_unidade_',
+        'unidade' => 'Unidade_didática_',
+        'ementa' => 'Ementa_',
+        'elemento' => 'Conteúdo_de_aprendizagem_',
         'fluxo_tipo' => 'Modelo_de_fluxo_',
         'informe_modelo' => 'Modelo_de_check-list_',
         'informe_modelo_texto' => 'MINF',
         'informe' => 'Informe_',
-        'quadro' => 'QADR',
-        'especialidade' => 'ESPC',
-        'certificacao' => 'CETF',
+        'quadro' => 'Quadro_',
+        'especialidade' => 'Especialidade_',
+        'certificacao' => 'Certificação_',
         'competencia' => 'COMP',
-        'perfil' => 'PEFL',
-        'funcao_cognitiva' => 'FCOG',
-        'perfil_ocupacional' => 'POCU',
+        'perfil' => 'Perfil_de_egresso_',
+        'funcao_cognitiva' => 'Função_cognitiva__',
+        'perfil_ocupacional' => 'Perfil_ocupacional_',
         'contexto' => 'CXEP',
         'agenda' => 'Agenda_',
         'horario_modelo' => 'Modelo_de_horário_',
         'publicacao_modelo' => 'Nova_publicação_',
-        'curriculo_modulo_tipo' => 'TMOD',
-        'curriculo_periodo_tipo' => 'TPER',
-        'curriculo' => 'CCLO',
-        'curriculo_avaliacao_tipo' => 'TAVA',
-        'curriculo_avaliacao' => 'AAPR',
-        'curso_tipo' => 'TCSO',
-        'curso' => 'CRSO',
-        'projeto' => 'PPCS',
+        'curriculo_modulo_tipo' => 'Módulo_',
+        'curriculo_periodo_tipo' => 'Tipo_de_período_',
+        'curriculo' => 'Currículo_',
+        'curriculo_avaliacao_tipo' => 'Tipo_de_avaliação_',
+        'curriculo_avaliacao' => 'Avaliação_',
+        'curso_tipo' => 'Modalidade_de_curso_',
+        'curso' => 'Curso_',
+        'projeto' => 'Projeto_',
         'lista_presenca_motivo' => 'MTLP',
         'lista_presenca' => 'LTPR',
         'legenda' => 'Legenda_',
@@ -210,7 +210,7 @@ class csv {
 
     /** Entidades cujo código é gerado pelo sistema: a coluna é só referência. */
     private const CODIGO_AUTOMATICO = [
-        'vinculo', 'enquete', 'tipo_uc', 'unidade', 'ementa', 'tipo_conteudo', 'elemento',
+        'vinculo', 'enquete', 'tipo_uc', 'unidade', 'ementa', 'elemento',
         'fluxo_tipo', 'informe_modelo', 'informe_modelo_texto', 'quadro', 'especialidade',
         'certificacao', 'competencia',
         'perfil', 'funcao_cognitiva', 'perfil_ocupacional', 'contexto',
@@ -331,7 +331,6 @@ class csv {
                     'tipo_uc' => unidades::salvar_tipo($linha, $userid),
                     'unidade' => unidades::salvar_unidade($linha, $userid),
                     'ementa' => unidades::salvar_ementa($linha, $userid),
-                    'tipo_conteudo' => unidades::salvar_tipo_conteudo($linha, $userid),
                     'elemento' => unidades::salvar_elemento($linha, $userid),
                     'fluxo_tipo' => informes::salvar_tipo($linha, $userid),
                     'informe_modelo' => informes::salvar_modelo($linha, $userid),
@@ -572,13 +571,6 @@ class csv {
                     $ementa['description'],
                     implode('|', array_filter($unidades, 'strlen')),
                 ];
-            }
-            return $linhas;
-        }
-
-        if ($entidade === 'tipo_conteudo') {
-            foreach (unidades::listar_tipos_conteudo() as $tipo) {
-                $linhas[] = [$entidade, $tipo['code'], $tipo['description']];
             }
             return $linhas;
         }
@@ -982,9 +974,8 @@ class csv {
                 ) : [];
                 $linhas[] = [
                     $entidade,
-                    $avaliacao['name'],
                     $avaliacao['code'],
-                    $avaliacao['description'],
+                    $avaliacao['sigla'],
                     implode('|', array_filter($unidades, 'strlen')),
                     implode('|', array_filter($tipos, 'strlen')),
                     implode('|', array_filter($quizzes, 'strlen')),
@@ -1004,9 +995,8 @@ class csv {
             foreach (cursos::listar()['cursos'] as $curso) {
                 $linhas[] = [
                     $entidade,
-                    $curso['name'],
                     $curso['code'],
-                    $curso['description'],
+                    $curso['sigla'],
                     self::codigo_registro(cursos::TABELA_TIPO, (int) $curso['tipoid']),
                 ];
             }
@@ -1325,46 +1315,44 @@ class csv {
             'curriculo' => [$entidade, 'Currículo exemplo', $codigo, 'Descrição de exemplo', date('d/m/Y')],
             'curriculo_vinculo' => [
                 $entidade,
-                self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'CCLO9001'),
-                self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'UCLR9001'),
+                self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'Currículo_9001'),
+                self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
                 '80',
-                self::codigo_ou_exemplo(curriculos::TABELA_MODULO, 'TMOD9001'),
-                self::codigo_ou_exemplo(curriculos::TABELA_PERIODO, 'TPER9001'),
+                self::codigo_ou_exemplo(curriculos::TABELA_MODULO, 'Módulo_9001'),
+                self::codigo_ou_exemplo(curriculos::TABELA_PERIODO, 'Tipo_de_período_9001'),
                 '',
             ],
             'curriculo_prerequisito' => [
                 $entidade,
-                self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'CCLO9001'),
-                self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'UCLR9001'),
+                self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'Currículo_9001'),
+                self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
                 self::token_outra_unidade(),
             ],
             'curriculo_avaliacao_tipo' => [$entidade, $codigo, 'Descrição de exemplo'],
             'curriculo_avaliacao' => [
                 $entidade,
-                'Avaliação exemplo',
                 $codigo,
-                'Descrição de exemplo',
-                self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'UCLR9001'),
-                self::token_ou_exemplo(curriculos::TABELA_AVALIACAO_TIPO, 'TAVA9001'),
+                'AVA',
+                self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
+                self::token_ou_exemplo(curriculos::TABELA_AVALIACAO_TIPO, 'Tipo_de_avaliação_9001'),
                 '',
             ],
             'curso_tipo' => [$entidade, $codigo, 'Descrição de exemplo'],
             'curso' => [
                 $entidade,
-                'Curso acadêmico exemplo',
                 $codigo,
-                'Descrição de exemplo',
-                self::codigo_ou_exemplo(cursos::TABELA_TIPO, 'TCSO9001'),
+                'CURSO',
+                self::codigo_ou_exemplo(cursos::TABELA_TIPO, 'Modalidade_de_curso_9001'),
             ],
             'projeto' => [$entidade, 'Projeto pedagógico exemplo', $codigo, 'Descrição de exemplo'],
             'curso_vinculo' => [
                 $entidade,
-                self::codigo_ou_exemplo(cursos::TABELA_CURSO, 'CRSO9001'),
-                self::codigo_ou_exemplo(projetos::TABELA, 'PPCS9001'),
-                self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'CCLO9001'),
-                self::codigo_ou_exemplo(competencias::TABELA_PERFIL, 'PEFL9001'),
+                self::codigo_ou_exemplo(cursos::TABELA_CURSO, 'Curso_9001'),
+                self::codigo_ou_exemplo(projetos::TABELA, 'Projeto_9001'),
+                self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'Currículo_9001'),
+                self::codigo_ou_exemplo(competencias::TABELA_PERFIL, 'Perfil_de_egresso_9001'),
                 self::token_ou_exemplo('local_gestaoacademica_turma', 'Turma9001'),
-                self::token_ou_exemplo(especialidades::TABELA_ESPECIALIDADE, 'ESPC9001'),
+                self::token_ou_exemplo(especialidades::TABELA_ESPECIALIDADE, 'Especialidade_9001'),
             ],
             'lista_presenca_motivo' => [$entidade, 'Motivo de ausência exemplo', $codigo, 'MOT', 'Descrição de exemplo'],
             'legenda' => [
@@ -1397,7 +1385,7 @@ class csv {
                 $entidade,
                 'LTPR9001',
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modelo de fluxo 9001', 'lista_presenca'),
-                self::codigo_ou_exemplo(projetos::TABELA, 'PPCS9001'),
+                self::codigo_ou_exemplo(projetos::TABELA, 'Projeto_9001'),
                 $eu,
                 '',
                 json_encode(self::eventos_exemplo_lista(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -1410,16 +1398,16 @@ class csv {
                 'Unidade didática exemplo',
                 $codigo,
                 'Descrição de exemplo',
-                (string) ($DB->get_field_select(unidades::TABELA_TIPO, 'code', '1 = 1', [], IGNORE_MULTIPLE) ?: 'TUCR9001'),
+                // Categoria fixa: o tipo é criado na importação, sem depender de cadastro prévio.
+                unidades::TIPOS_UNIDADE[0],
             ],
             'ementa' => [
                 $entidade,
                 'Ementa exemplo',
                 $codigo,
                 'Descrição de exemplo',
-                self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'UCLR9001'),
+                self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
             ],
-            'tipo_conteudo' => [$entidade, $codigo, 'Descrição de exemplo'],
             'elemento' => [
                 $entidade,
                 'Conteúdo de aprendizagem exemplo',
@@ -1427,9 +1415,9 @@ class csv {
                 'Descrição de exemplo',
                 'Sim',
                 'Não',
-                self::token_ou_exemplo(unidades::TABELA_EMENTA, 'EMTA9001'),
+                self::token_ou_exemplo(unidades::TABELA_EMENTA, 'Ementa_9001'),
                 self::token_ou_exemplo(competencias::TABELA_COMPETENCIA, 'COMP9001'),
-                self::token_ou_exemplo(unidades::TABELA_TIPO_CONTEUDO, 'TCAP9001'),
+                self::token_ou_exemplo(unidades::TABELA_TIPO_CONTEUDO, 'Conceitual'),
             ],
             'fluxo_tipo' => [$entidade, 'Modelo de fluxo exemplo', $codigo, 'Descrição de exemplo',
                 implode('|', enquetes::MODALIDADES), 'analise:' . $eu . '|arquivamento:' . $eu],
@@ -1457,13 +1445,13 @@ class csv {
                 '',
             ],
             'quadro' => [$entidade, 'Quadro exemplo', $codigo, 'Descrição de exemplo'],
-            'certificacao' => [$entidade, 'Certificação exemplo', $codigo, 'CETF', 'Descrição de exemplo'],
+            'certificacao' => [$entidade, 'Certificação exemplo', $codigo, 'Certificação_', 'Descrição de exemplo'],
             'especialidade' => [
                 $entidade,
                 'Especialidade exemplo',
                 $codigo,
                 'Descrição de exemplo',
-                self::token_ou_exemplo(especialidades::TABELA_QUADRO, 'QADR9001'),
+                self::token_ou_exemplo(especialidades::TABELA_QUADRO, 'Quadro_9001'),
             ],
             'competencia' => [
                 $entidade,
@@ -1491,7 +1479,7 @@ class csv {
                 'Descrição de exemplo',
                 self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação_9001'),
                 self::token_ou_exemplo(competencias::TABELA_COMPETENCIA, 'COMP9001'),
-                self::token_ou_exemplo(especialidades::TABELA_CERTIFICACAO, 'CETF9001'),
+                self::token_ou_exemplo(especialidades::TABELA_CERTIFICACAO, 'Certificação_9001'),
             ],
             'contexto' => [
                 $entidade,
@@ -1676,7 +1664,7 @@ class csv {
         if (!in_array($entidade, ['vinculo', 'informe', 'programacao', 'publicacao',
                 'curriculo_vinculo', 'curso_vinculo', 'curriculo_prerequisito', 'lista_presenca',
                 'diario', 'agenda', 'horario_modelo',
-                'tipo_uc', 'tipo_conteudo',
+                'tipo_uc',
                 'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_avaliacao_tipo',
                 'curso_tipo'], true)
                 && $linha['nome'] === '') {
@@ -1711,7 +1699,6 @@ class csv {
             'tipo_uc' => self::preparar_simples($linha, true),
             'unidade' => self::preparar_unidade($linha),
             'ementa' => self::preparar_ementa($linha),
-            'tipo_conteudo' => self::preparar_simples($linha, true),
             'elemento' => self::preparar_elemento($linha),
             'fluxo_tipo' => self::preparar_tipo($linha),
             'informe_modelo' => self::preparar_simples_itens($linha),
@@ -2011,16 +1998,26 @@ class csv {
     }
 
     /**
-     * Unidade didática: tipo pelo código (TUCR0001) cadastrado antes.
+     * Unidade didática: tipo pelo código (Tipo_de_unidade_0001) cadastrado antes.
      *
      * @param array $linha
      * @return array
      */
     private static function preparar_unidade(array $linha): array {
         $erros = [];
-        $tipoid = self::id_por_codigo(unidades::TABELA_TIPO, (string) $linha['tipocodigo']);
+        $tipocodigo = trim((string) $linha['tipocodigo']);
+        // As quatro categorias fixas criam o tipo na importação, como no formulário;
+        // o código de um tipo já cadastrado continua aceito (é o que a exportação traz).
+        if (in_array($tipocodigo, unidades::TIPOS_UNIDADE, true)) {
+            return ['dados' => [
+                'name' => $linha['nome'],
+                'description' => $linha['descricao'],
+                'tiponome' => $tipocodigo,
+            ], 'erros' => []];
+        }
+        $tipoid = self::id_por_codigo(unidades::TABELA_TIPO, $tipocodigo);
         if (!$tipoid) {
-            $erros[] = 'Tipo de unidade didática não encontrado: ' . ($linha['tipocodigo'] ?: '(vazio)');
+            $erros[] = 'Tipo de unidade didática não encontrado: ' . ($tipocodigo ?: '(vazio)');
         }
         return ['dados' => [
             'name' => $linha['nome'],
@@ -2129,7 +2126,6 @@ class csv {
             'funcao_cognitiva' => competencias::proximo_codigo(competencias::FUNCAO_COGNITIVA),
             'perfil_ocupacional' => estrutura::proximo_codigo(estrutura::PERFIL_OCUPACIONAL),
             'contexto' => estrutura::proximo_codigo(estrutura::CONTEXTO),
-            'tipo_conteudo' => unidades::proximo_codigo(unidades::TIPO_CONTEUDO),
             'agenda' => programacao::proximo_codigo(programacao::AGENDA),
             'horario_modelo' => programacao::proximo_codigo(programacao::MODELO),
             'publicacao_modelo' => publicacoes::proximo_codigo(),
@@ -2466,9 +2462,6 @@ class csv {
         foreach ($certificacoes['nao_encontrados'] as $token) {
             $erros[] = 'Certificação não encontrada: ' . $token;
         }
-        if (!$certificacoes['ids'] && trim((string) $linha['certificacoes']) === '') {
-            $erros[] = 'Informe ao menos uma certificação.';
-        }
         if ($erros) {
             return ['dados' => [], 'erros' => $erros];
         }
@@ -2607,7 +2600,7 @@ class csv {
     /**
      * Vínculo do currículo: uma linha por unidade didática vinculada.
      *
-     * O currículo, a unidade, o tipo de módulo e o tipo de período entram por
+     * O currículo, a unidade, o módulo e o tipo de período entram por
      * código, nome ou `Nome#id`; os cursos do Moodle são opcionais.
      *
      * @param array $linha
@@ -2629,11 +2622,11 @@ class csv {
         }
         $modulotipoid = self::id_por_token(curriculos::TABELA_MODULO, (string) $linha['modulocodigo']);
         if (!$modulotipoid) {
-            $erros[] = 'Tipo de módulo não encontrado: ' . ($linha['modulocodigo'] ?: '(vazio)');
+            $erros[] = 'Módulo não encontrado: ' . ($linha['modulocodigo'] ?: '(vazio)');
         }
         $periodotipoid = self::id_por_token(curriculos::TABELA_PERIODO, (string) $linha['periodocodigo']);
         if (!$periodotipoid) {
-            $erros[] = 'Tipo de período não encontrado: ' . ($linha['periodocodigo'] ?: '(vazio)');
+            $erros[] = 'Período não encontrado: ' . ($linha['periodocodigo'] ?: '(vazio)');
         }
         $cursos = self::resolver_ids((string) $linha['cursos'], 'course', 'fullname');
         foreach ($cursos['nao_encontrados'] as $token) {
@@ -2729,7 +2722,7 @@ class csv {
     }
 
     /**
-     * Avaliação do currículo: unidades, tipos de avaliação e quizzes opcionais.
+     * Avaliação do currículo: unidades, modalidades de avaliação e quizzes opcionais.
      *
      * @param array $linha
      * @return array
@@ -2746,10 +2739,10 @@ class csv {
         }
         $tipos = self::resolver_ids((string) $linha['tiposavaliacao'], curriculos::TABELA_AVALIACAO_TIPO, 'name');
         foreach ($tipos['nao_encontrados'] as $token) {
-            $erros[] = 'Tipo de avaliação não encontrado: ' . $token;
+            $erros[] = 'Modalidade de avaliação não encontrada: ' . $token;
         }
         if (!$tipos['ids']) {
-            $erros[] = 'Informe ao menos um tipo de avaliação.';
+            $erros[] = 'Informe ao menos um modalidade de avaliação.';
         }
         $quizzes = ['ids' => [], 'nao_encontrados' => []];
         if (trim((string) $linha['quizzes']) !== '') {
@@ -2763,9 +2756,8 @@ class csv {
             }
         }
         return ['dados' => [
-            'name' => $linha['nome'],
             'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'sigla' => $linha['sigla'],
             'unidadecurricularids' => $unidades['ids'],
             'avaliacaotipoids' => $tipos['ids'],
             'quizids' => $quizzes['ids'],
@@ -2784,13 +2776,12 @@ class csv {
         if (trim((string) $linha['tipocodigo']) !== '') {
             $tipoid = self::id_por_token(cursos::TABELA_TIPO, (string) $linha['tipocodigo']);
             if (!$tipoid) {
-                $erros[] = 'Tipo de curso não encontrado: ' . $linha['tipocodigo'];
+                $erros[] = 'Modalidade de curso não encontrado: ' . $linha['tipocodigo'];
             }
         }
         return ['dados' => [
-            'name' => $linha['nome'],
             'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'sigla' => $linha['sigla'],
             'tipoid' => $tipoid,
         ], 'erros' => $erros];
     }
@@ -3277,7 +3268,7 @@ class csv {
         $segunda = array_values($unidades)[1] ?? null;
         return $segunda
             ? self::token_registro(unidades::TABELA_UNIDADE, (int) $segunda->id)
-            : 'UCLR9002';
+            : 'Unidade_didática_9002';
     }
 
     /**

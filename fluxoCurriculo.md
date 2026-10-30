@@ -28,7 +28,7 @@ egresso), pela **programação** e pela **lista de presença**.
 
 | Ícone | Seção | O que faz |
 |---|---|---|
-| `+` | **Novo** | Formulário em etapas: tipo de módulo, tipo de período, currículo, vínculos, pré-requisitos, tipo de avaliação e avaliação |
+| `+` | **Novo** | Formulário em etapas: tipo de módulo, tipo de período, currículo, vínculos, pré-requisitos, modalidade de avaliação e avaliação |
 | lista | **Cadastrados** | Lista as sete etapas, com **Editar**, **Excluir** e **Detalhes** (só com `manage`, §12) |
 | upload | **Upload em massa** | Arquivo de exemplo, prévia e importação CSV da etapa ativa |
 | caneta | **Design** | Mapa completo do currículo (vínculos, tipos e avaliações) |
@@ -97,7 +97,7 @@ arrastar e soltar e valida tudo na prévia antes de gravar.
   `prerequisitoids`. Unidade que sai do currículo é retirada dos pré-requisitos
   das demais.
 
-### 3.6 Tipo de avaliação
+### 3.6 Modalidade de avaliação
 
 - **Campos:** nome, código `TAVA` + 4 números (somente leitura) e descrição.
 - Tipo usado por alguma avaliação não pode ser excluído.
@@ -105,7 +105,7 @@ arrastar e soltar e valida tudo na prévia antes de gravar.
 ### 3.7 Avaliação
 
 - **Campos:** nome, código `AAPR` + 4 números (somente leitura), descrição,
-  **unidades didáticas** e **tipos de avaliação** (multiselect) e,
+  **unidades didáticas** e **modalidades de avaliação** (multiselect) e,
   opcionalmente, **quizzes**.
 - `curriculo_quizzes` só devolve quizzes dos cursos vinculados às unidades
   escolhidas (vínculos do currículo), então a tela nunca oferece quiz de curso
@@ -126,7 +126,7 @@ painel `mapa/curriculo/PropriedadesCurriculo.svelte`.
     anterior);
   - vínculo → vínculo como **pré-requisito** (só no mesmo currículo e sem
     ciclo, via `criaCiclo()`);
-  - avaliação → vínculos + tipo de avaliação.
+  - avaliação → vínculos + modalidade de avaliação.
 - **Campos:** vínculo (unidade, carga horária e cursos), currículo (com data de
   início) e as entidades simples usam os mesmos campos do formulário.
 - **Salvar estrutura** grava na ordem do fluxo com as APIs existentes:
@@ -164,7 +164,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
                    │        │
                    │        └──► PRÉ-REQUISITOS (mesmo currículo, sem ciclo)
                    ▼
-        Tipo de avaliação (TAVA) ──► Avaliação (AAPR) ── unidades + tipos + quizzes
+        Modalidade de avaliação (TAVA) ──► Avaliação (AAPR) ── unidades + tipos + quizzes
                    │
                    ▼
         Design do currículo ──► Salvar estrutura (ordem do fluxo)
@@ -187,7 +187,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
 3. **Pré-requisitos.** A unidade vinculada recebe as outras unidades do mesmo
    currículo como pré-requisito; o sistema recusa ciclo e unidade de outro
    currículo.
-4. **Avaliação.** A avaliação liga unidades e tipos de avaliação e, se houver,
+4. **Avaliação.** A avaliação liga unidades e modalidades de avaliação e, se houver,
    quizzes dos cursos vinculados.
 5. **Design.** O mapa mostra currículo → vínculos → tipos, pré-requisitos e
    avaliações. **Salvar estrutura** grava na ordem do fluxo com as APIs
@@ -204,7 +204,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
   unidade é retirado dos pré-requisitos e das avaliações.
 - Excluir uma **unidade didática** chama `curriculos::remover_unidade()`, que
   apaga os vínculos e retira o id dos JSON de pré-requisitos e avaliações.
-- Tipo de módulo/período em uso por vínculo e tipo de avaliação usado por
+- Tipo de módulo/período em uso por vínculo e modalidade de avaliação usado por
   avaliação são recusados.
 
 ---
@@ -213,7 +213,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
 
 | Tela | O que mostra |
 |---|---|
-| **Gestão curricular › Cadastrados** | Tipo de módulo, tipo de período, currículo, vínculos, pré-requisitos, tipo de avaliação e avaliação, com edição, detalhe somente leitura e exclusão confirmada. |
+| **Gestão curricular › Cadastrados** | Tipo de módulo, tipo de período, currículo, vínculos, pré-requisitos, modalidade de avaliação e avaliação, com edição, detalhe somente leitura e exclusão confirmada. |
 | **Gestão curricular › Design** | Mapa completo do currículo, com vínculos, tipos, pré-requisitos e avaliações. |
 | **Gestão curricular › Cursos › Vínculo do curso** | Currículo escolhido no vínculo do curso, com projeto pedagógico e perfil de egresso. |
 | **Detalhe do currículo** | Identificação, data de início, vínculos e histórico de auditoria. |

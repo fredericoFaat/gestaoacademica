@@ -4,22 +4,31 @@
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import ListaProjetos from './ListaProjetos.svelte';
     import type { RegistroProjeto } from './types';
 
     let {
         config,
         registro = null,
+        versao = 0,
         aoSalvo,
         aoCancelar,
+        aoEditar,
+        aoDetalhar,
+        aoErro,
     }: {
         config: ConfigApp;
         /** Registro em edição; nulo cria um novo. */
         registro?: RegistroProjeto | null;
+        versao?: number;
         aoSalvo: (mensagem: string) => void;
         aoCancelar?: () => void;
+        aoEditar: (registro: RegistroProjeto) => void;
+        aoDetalhar: (registro: RegistroProjeto, gatilho: HTMLElement) => void;
+        aoErro: (mensagem: string) => void;
     } = $props();
 
-    const PREFIXO = 'PPCS';
+    const PREFIXO = 'Projeto_';
     const ROTULO = 'Projeto pedagógico de curso';
 
     let nome = $state('');
@@ -47,7 +56,7 @@
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
     let geracaoCodigo = 0;
 
-    /** Código automático do projeto (PPCS + 4 números crescentes). */
+    /** Código automático do projeto (Projeto_ + 4 números crescentes). */
     async function atualizarCodigo(): Promise<void> {
         const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(
@@ -143,6 +152,14 @@
                 </button>
             </div>
         </form>
+    {/if}
+
+    {#if !carregando}
+        <section class="gs-cadastrados-embutidos" aria-label="Projetos pedagógicos cadastrados">
+            <h4 class="gs-passo-subtitulo">Projetos pedagógicos cadastrados</h4>
+            <ListaProjetos {config} {versao} aoEditar={aoEditar} aoErro={aoErro}
+                aoSucesso={aoSalvo} aoDetalhar={aoDetalhar} />
+        </section>
     {/if}
 </div>
 

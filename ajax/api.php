@@ -1148,13 +1148,12 @@ try {
                 'tipos' => unidades::listar_tipos(),
                 'unidades' => unidades::listar_unidades(),
                 'ementas' => unidades::listar_ementas(),
-                'tiposconteudo' => unidades::listar_tipos_conteudo(),
                 'elementos' => unidades::listar_elementos()]);
         case 'unidade_detalhar':
             // O detalhe da ementa abre o conteúdo de aprendizagem pelo id (AGENTS.md §16).
             $campoDetalheUnidade = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoDetalheUnidade,
-                    [unidades::TIPO, unidades::UNIDADE, unidades::EMENTA, unidades::TIPO_CONTEUDO, unidades::ELEMENTO], true)) {
+                    [unidades::TIPO, unidades::UNIDADE, unidades::EMENTA, unidades::ELEMENTO], true)) {
                 $campoDetalheUnidade = unidades::TIPO;
             }
             gestaoacademica_api_responder(['ok' => true,
@@ -1166,15 +1165,13 @@ try {
         case 'unidade_salvar':
             $campoUnidade = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoUnidade,
-                    [unidades::TIPO, unidades::UNIDADE, unidades::EMENTA, unidades::TIPO_CONTEUDO, unidades::ELEMENTO], true)) {
+                    [unidades::TIPO, unidades::UNIDADE, unidades::EMENTA, unidades::ELEMENTO], true)) {
                 $campoUnidade = unidades::TIPO;
             }
             if ($campoUnidade === unidades::UNIDADE) {
                 $idUnidade = unidades::salvar_unidade($payload, (int) $USER->id);
             } else if ($campoUnidade === unidades::EMENTA) {
                 $idUnidade = unidades::salvar_ementa($payload, (int) $USER->id);
-            } else if ($campoUnidade === unidades::TIPO_CONTEUDO) {
-                $idUnidade = unidades::salvar_tipo_conteudo($payload, (int) $USER->id);
             } else if ($campoUnidade === unidades::ELEMENTO) {
                 $idUnidade = unidades::salvar_elemento($payload, (int) $USER->id);
             } else {
@@ -1208,7 +1205,7 @@ try {
         case 'unidade_excluir':
             $campoUnidadeExcluido = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoUnidadeExcluido,
-                    [unidades::TIPO, unidades::UNIDADE, unidades::EMENTA, unidades::TIPO_CONTEUDO, unidades::ELEMENTO], true)) {
+                    [unidades::TIPO, unidades::UNIDADE, unidades::EMENTA, unidades::ELEMENTO], true)) {
                 $campoUnidadeExcluido = unidades::TIPO;
             }
             $idUnidadeExcluido = (int) ($payload['id'] ?? 0);

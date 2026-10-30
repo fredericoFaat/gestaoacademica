@@ -27,7 +27,7 @@ namespace local_gestaoacademica\local\servicos;
  *   B. DESDOBRAMENTO DA(S) EMENTA(S)
  *     <título da ementa>
  *     CONTEÚDOS DE APRENDIZAGEM | Código do tipo de conteúdo | Código da competência
- *     <conteúdo>                  | TCAP0001                  | COMP0001
+ *     <conteúdo>                  | Tipo_de_conteúdo_0001                  | COMP0001
  *
  * O parser não conhece o Moodle: `ler()` devolve a estrutura do documento e
  * `resolver()` traduz os códigos em ids, apontando cada pendência. `importar()`
@@ -862,7 +862,7 @@ class unidade_arquivo {
     }
 
     /**
-     * Código do documento (ex.: TCAP0001) em maiúsculas, sem espaços.
+     * Código do documento (ex.: Tipo_de_conteúdo_0001) em maiúsculas, sem espaços.
      *
      * @param string $texto
      * @return string

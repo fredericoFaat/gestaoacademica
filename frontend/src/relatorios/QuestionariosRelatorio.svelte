@@ -3,8 +3,8 @@
      * Relatório de questionários (atalho do cartão de Relatório), no drawer do
      * assistente, aberto pelo canto esquerdo (§12).
      *
-     * Port da tela "Tentativas em questionários" do divisaodeensino para o
-     * modelo deste plugin: os conteúdos de aprendizagem e as competências de
+     * Relatório de tentativas em questionários no modelo deste plugin: os
+     * conteúdos de aprendizagem e as competências de
      * cada questão vêm do Classificador de itens avaliativos, não de tabelas
      * paralelas.
      */

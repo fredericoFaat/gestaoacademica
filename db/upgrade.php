@@ -135,7 +135,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102567) {
-        // Gestão pedagógica: currículo (CCLO) com tipo de módulo (TMOD), tipo de
+        // Gestão pedagógica: currículo (CCLO) com módulo (TMOD), tipo de
         // período (TPER), vínculos por unidade curricular, pré-requisitos e
         // avaliações (TAVA/AAPR). Só cria as tabelas novas; o install.xml
         // continua sendo a fonte do schema.
@@ -1456,6 +1456,26 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
             $dbman->add_index($tabela, $indice);
         }
         upgrade_plugin_savepoint(true, 2026102914, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102992) {
+        // Curso acadêmico com sigla: o curso deixou de pedir Nome e Descrição.
+        $tabela = new xmldb_table('local_gestaoacademica_curso');
+        $campo = new xmldb_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null, 'code');
+        if (!$dbman->field_exists($tabela, $campo)) {
+            $dbman->add_field($tabela, $campo);
+        }
+        upgrade_plugin_savepoint(true, 2026102992, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026102996) {
+        // Avaliação do currículo com sigla: a etapa deixou de pedir Nome e Descrição.
+        $tabela = new xmldb_table('local_gestaoacademica_curriculo_avaliacao');
+        $campo = new xmldb_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null, 'code');
+        if (!$dbman->field_exists($tabela, $campo)) {
+            $dbman->add_field($tabela, $campo);
+        }
+        upgrade_plugin_savepoint(true, 2026102996, 'local', 'gestaoacademica');
     }
 
     return true;

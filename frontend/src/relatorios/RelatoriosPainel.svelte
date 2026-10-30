@@ -2,8 +2,8 @@
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
-     * A tela segue a experiência completa do divisaodeensino, adaptada ao modelo
-     * de enquetes do gestaoacademica: filtro por situação, estatísticas, gráfico
+     * A tela cobre o modelo de enquetes do gestaoacademica: filtro por
+     * situação, estatísticas, gráfico
      * por tipo de questão, respostas de texto, pareceres, exportação CSV,
      * impressão/PDF e trilha de auditoria. Arquivar e excluir continuam nas seções
      * próprias (Arquivo e Gestão de serviços).
@@ -2984,7 +2984,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             || modo === 'programacao' || modo === 'curso'}>
                         {#if modo !== 'programacao'}
                             <label class="gs-filtro">
-                                <span>{modo === 'curso' ? 'Tipo de curso' : 'Tipo'}</span>
+                                <span>{modo === 'curso' ? 'Modalidade de curso' : 'Tipo'}</span>
                                 <select class="sys-select sys-select-sm" bind:value={filtroTipo}>
                                     <option value="todos">Todos os tipos</option>
                                     {#each tiposDoModo as tipo (tipo)}

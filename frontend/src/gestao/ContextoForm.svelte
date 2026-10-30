@@ -36,7 +36,7 @@
 
     let nome = $state('');
     let codigo = $state('');
-    // Sigla opcional do contexto, com até 8 caracteres.
+    // Sem campo Sigla na tela: o valor gravado é preservado na edição.
     let sigla = $state('');
     let descricao = $state('');
     // O contexto é definido pelas ocupações; as competências são opcionais.
@@ -207,10 +207,6 @@
 
             <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
                 bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
-
-            <label class="sys-label" for="ctx-sigla">Sigla</label>
-            <input id="ctx-sigla" class="sys-input" type="text" maxlength="8"
-                bind:value={sigla} placeholder="Até 8 caracteres" />
 
             <div class="gs-rodape">
                 {#if editando}

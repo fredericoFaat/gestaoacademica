@@ -2,8 +2,7 @@
  * Modelo de tela do Mapa do fluxo (AGENTS.md §12).
  *
  * Cada seção monta os seus passos a partir dos próprios dados e entrega o
- * mesmo formato para o componente compartilhado, como o FlowMap do
- * divisaodeensino faz com SurveyStep.
+ * mesmo formato para o componente compartilhado (`MapaFluxo`).
  */
 
 import { SEM_DATA, dataHora } from './datas';

@@ -22,8 +22,8 @@ namespace local_gestaoacademica\local\servicos;
  *
  * O fluxo é o atalho "Novas competências, perfis e funções cognitivas" da Gestão
  * de serviços. A competência é identificada pelo próprio código (COMP + 4
- * dígitos), o perfil escolhe várias competências (PEFL + 4 dígitos) e a função
- * cognitiva é identificada pelo próprio código (FCOG + 4 dígitos) — nenhuma das
+ * dígitos), o perfil escolhe várias competências (Perfil_de_egresso_ + 4 dígitos) e a função
+ * cognitiva é identificada pelo próprio código (Função_cognitiva__ + 4 dígitos) — nenhuma das
  * etapas tem tipo. Os códigos são gerados pelo servidor e chegam à tela como
  * campo somente leitura (AGENTS.md §6).
  *
@@ -42,9 +42,9 @@ class competencias {
     /** Prefixo do código automático da competência. */
     public const PREFIXO_COMPETENCIA = 'COMP';
     /** Prefixo do código automático do perfil. */
-    public const PREFIXO_PERFIL = 'PEFL';
+    public const PREFIXO_PERFIL = 'Perfil_de_egresso_';
     /** Prefixo do código automático da função cognitiva. */
-    public const PREFIXO_FUNCAO_COGNITIVA = 'FCOG';
+    public const PREFIXO_FUNCAO_COGNITIVA = 'Função_cognitiva__';
 
     /** Tabela e prefixo de cada etapa (AGENTS.md §16). */
     private const MAPA = [
@@ -106,7 +106,7 @@ class competencias {
     }
 
     /**
-     * Perfis cadastrados, com os nomes das competências escolhidas.
+     * Perfis de egresso cadastrados, com os nomes das competências escolhidas.
      *
      * @return array
      */
@@ -165,7 +165,7 @@ class competencias {
     /**
      * Valida e grava um perfil, com as competências escolhidas em JSON.
      *
-     * A etapa não pede nome (o código PEFL é o rótulo) e o campo da tela é a
+     * A etapa não pede nome (o código Perfil_de_egresso_ é o rótulo) e o campo da tela é a
      * descrição, em textarea: o valor enviado é gravado como veio, inclusive vazio
      * (o usuário pode limpar o campo). A sigla saiu do perfil.
      *
@@ -185,6 +185,7 @@ class competencias {
         $dados['description'] = trim((string) ($dados['description'] ?? ''));
         return comum::salvar_cadastro(self::TABELA_PERFIL, $dados, $userid, self::PREFIXO_PERFIL, [
             'nome_do_codigo' => true,
+            'sigla' => true,
             'extras' => ['competenciaids' => json_encode($competenciaids)],
         ]);
     }
@@ -210,10 +211,10 @@ class competencias {
     }
 
     /**
-     * Valida e grava uma função cognitiva (FCOG).
+     * Valida e grava uma função cognitiva (Função_cognitiva__).
      *
      * A etapa não escolhe mais um tipo de função e não pede nome nem descrição: o
-     * código FCOG identifica o registro, a sigla é opcional e o nome/descrição já
+     * código Função_cognitiva__ identifica o registro, a sigla é opcional e o nome/descrição já
      * gravados são preservados na edição.
      *
      * @param array $dados name, description, sigla, id

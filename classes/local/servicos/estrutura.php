@@ -50,7 +50,7 @@ class estrutura {
     /** Prefixo do código automático da ação. */
     public const PREFIXO_ACAO = 'Ação_';
     /** Prefixo do código automático do perfil ocupacional. */
-    public const PREFIXO_PERFIL_OCUPACIONAL = 'POCU';
+    public const PREFIXO_PERFIL_OCUPACIONAL = 'Perfil_ocupacional_';
     /** Prefixo do código automático do contexto ocupacional. */
     public const PREFIXO_CONTEXTO = 'CXEP';
 
@@ -178,10 +178,9 @@ class estrutura {
         }
         comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_perfil_ocupacional_competencia_invalida');
 
+        // Certificações são opcionais no perfil ocupacional; id inexistente continua
+        // sendo recusado (`erro_perfil_ocupacional_certificacao_invalida`).
         $certificacaoids = comum::ids_array($dados['certificacaoids'] ?? []);
-        if (!$certificacaoids) {
-            throw new \moodle_exception('erro_perfil_ocupacional_certificacao_obrigatoria', 'local_gestaoacademica');
-        }
         comum::validar_ids($certificacaoids, especialidades::TABELA_CERTIFICACAO, 'erro_perfil_ocupacional_certificacao_invalida');
 
         return comum::salvar_cadastro(self::TABELA_PERFIL_OCUPACIONAL, $dados, $userid,

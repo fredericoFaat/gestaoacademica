@@ -19,12 +19,12 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita do currículo da gestão curricular (AGENTS.md §16).
  *
- * O tipo de módulo (TMOD) e o tipo de período (TPER) são cadastrados primeiro;
- * o currículo (CCLO) recebe as unidades didáticas vinculadas (com carga
+ * O módulo (Módulo_) e o tipo de período (Tipo_de_período_) são cadastrados primeiro;
+ * o currículo (Currículo_) recebe as unidades didáticas vinculadas (com carga
  * horária, módulo, período e cursos do Moodle). O pré-requisito é da unidade
  * curricular vinculada: cada vínculo guarda as outras unidades do mesmo
- * currículo que precisam ser cursadas antes. O tipo de avaliação (TAVA)
- * alimenta a avaliação (AAPR), que aponta as unidades didáticas e,
+ * currículo que precisam ser cursadas antes. O modalidade de avaliação (Tipo_de_avaliação_)
+ * alimenta a avaliação (Avaliação_), que aponta as unidades didáticas e,
  * opcionalmente, quizzes dos cursos vinculados a elas.
  *
  * Os códigos são gerados pelo servidor (prefixo + 4 dígitos crescentes) e chegam
@@ -43,23 +43,23 @@ class curriculos {
     public const TABELA_CURRICULO = 'local_gestaoacademica_curriculo';
     /** Tabela dos vínculos entre currículo e unidade didática. */
     public const TABELA_VINCULO = 'local_gestaoacademica_curriculo_vinculo';
-    /** Tabela dos tipos de avaliação. */
+    /** Tabela dos modalidades de avaliação. */
     public const TABELA_AVALIACAO_TIPO = 'local_gestaoacademica_curriculo_avaliacao_tipo';
     /** Tabela das avaliações. */
     public const TABELA_AVALIACAO = 'local_gestaoacademica_curriculo_avaliacao';
 
-    /** Prefixo do código automático do tipo de módulo. */
-    public const PREFIXO_MODULO = 'TMOD';
+    /** Prefixo do código automático do módulo. */
+    public const PREFIXO_MODULO = 'Módulo_';
     /** Prefixo do código automático do tipo de período. */
-    public const PREFIXO_PERIODO = 'TPER';
+    public const PREFIXO_PERIODO = 'Tipo_de_período_';
     /** Prefixo do código automático do currículo. */
-    public const PREFIXO_CURRICULO = 'CCLO';
-    /** Prefixo do código automático do tipo de avaliação. */
-    public const PREFIXO_AVALIACAO_TIPO = 'TAVA';
+    public const PREFIXO_CURRICULO = 'Currículo_';
+    /** Prefixo do código automático do modalidade de avaliação. */
+    public const PREFIXO_AVALIACAO_TIPO = 'Tipo_de_avaliação_';
     /** Prefixo do código automático da avaliação. */
-    public const PREFIXO_AVALIACAO = 'AAPR';
+    public const PREFIXO_AVALIACAO = 'Avaliação_';
 
-    /** Etapa do tipo de módulo. */
+    /** Etapa do módulo. */
     public const MODULO = 'modulo';
     /** Etapa do tipo de período. */
     public const PERIODO = 'periodo';
@@ -67,7 +67,7 @@ class curriculos {
     public const CURRICULO = 'curriculo';
     /** Etapa dos vínculos do currículo. */
     public const VINCULO = 'vinculo';
-    /** Etapa do tipo de avaliação. */
+    /** Etapa do modalidade de avaliação. */
     public const AVALIACAO_TIPO = 'avaliacao_tipo';
     /** Etapa da avaliação. */
     public const AVALIACAO = 'avaliacao';
@@ -112,14 +112,14 @@ class curriculos {
     }
 
     /**
-     * Valida e grava um tipo de módulo.
+     * Valida e grava um módulo.
      *
      * @param array $dados name, description, id
      * @param int $userid
      * @return int
      */
     public static function salvar_modulo(array $dados, int $userid): int {
-        // Tipo de módulo, de período e de avaliação não têm campo Nome na tela.
+        // Módulo, de período e de avaliação não têm campo Nome na tela.
         return comum::salvar_cadastro(self::TABELA_MODULO, $dados, $userid, self::PREFIXO_MODULO, [
             'nome_do_codigo' => true,
         ]);
@@ -139,7 +139,7 @@ class curriculos {
     }
 
     /**
-     * Valida e grava um tipo de avaliação.
+     * Valida e grava um modalidade de avaliação.
      *
      * @param array $dados name, description, id
      * @param int $userid
@@ -163,6 +163,9 @@ class curriculos {
     public static function salvar_curriculo(array $dados, int $userid): int {
         $extras = ['datainicio' => self::data_timestamp((string) ($dados['datainicio'] ?? ''))];
         return comum::salvar_cadastro(self::TABELA_CURRICULO, $dados, $userid, self::PREFIXO_CURRICULO, [
+            // Sem campo Nome na tela: o Título (Currículo_) é o rótulo; na edição o
+            // nome gravado é preservado.
+            'nome_do_codigo' => true,
             'extras' => $extras,
         ]);
     }
@@ -238,6 +241,9 @@ class curriculos {
             comum::validar_ids($quizids, 'quiz', 'erro_avaliacao_quiz_invalido');
         }
         return comum::salvar_cadastro(self::TABELA_AVALIACAO, $dados, $userid, self::PREFIXO_AVALIACAO, [
+            // Sem campo Nome: o Título (Avaliação_) é o rótulo; a sigla é opcional.
+            'nome_do_codigo' => true,
+            'sigla' => true,
             'extras' => [
                 'unidadecurricularids' => json_encode($unidadeids),
                 'avaliacaotipoids' => json_encode($tipoids),
@@ -603,7 +609,7 @@ class curriculos {
     }
 
     /**
-     * Acrescenta unidades, tipos de avaliação e quizzes à avaliação.
+     * Acrescenta unidades, modalidades de avaliação e quizzes à avaliação.
      *
      * @param array $item avaliação já formatada
      */
@@ -723,6 +729,7 @@ class curriculos {
             'name' => (string) $registro->name,
             'code' => (string) $registro->code,
             'description' => (string) ($registro->description ?? ''),
+            'sigla' => (string) ($registro->sigla ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
@@ -741,7 +748,7 @@ class curriculos {
     }
 
     /**
-     * Um tipo de avaliação está em uso por alguma avaliação?
+     * Um modalidade de avaliação está em uso por alguma avaliação?
      *
      * @param int $tipoid
      * @return bool

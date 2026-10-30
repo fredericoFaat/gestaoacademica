@@ -80,7 +80,6 @@
                     <tr>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
-                        <th scope="col">Sigla</th>
                         <th scope="col">Ocupações</th>
                         <th scope="col">Competências</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -91,7 +90,6 @@
                         <tr>
                             <td>{item.id}</td>
                             <td>{item.code}</td>
-                            <td>{item.sigla || SEM_DATA}</td>
                             <td>{item.ocupacoes.length > 0 ? item.ocupacoes.join(', ') : SEM_DATA}</td>
                             <td>{item.competencias.length > 0 ? item.competencias.join(', ') : SEM_DATA}</td>
                             <td class="gs-acoes">

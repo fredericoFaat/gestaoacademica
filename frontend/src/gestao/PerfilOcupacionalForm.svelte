@@ -36,7 +36,7 @@
     // Recarrega a lista embutida depois de salvar ou excluir um perfil.
     let versaoListas = $state(0);
 
-    const PREFIXO = 'POCU';
+    const PREFIXO = 'Perfil_ocupacional_';
     const ROTULO = 'Perfil ocupacional';
 
     let nome = $state('');
@@ -110,7 +110,7 @@
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
     let geracaoCodigo = 0;
 
-    /** Código automático do perfil (POCU + 4 números), somente leitura. */
+    /** Código automático do perfil (Perfil_ocupacional_ + 4 números), somente leitura. */
     async function atualizarCodigo(): Promise<void> {
         const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(
@@ -140,10 +140,6 @@
         }
         if (competenciaids.length === 0) {
             erro = 'Selecione ao menos uma competência.';
-            return;
-        }
-        if (certificacaoids.length === 0) {
-            erro = 'Selecione ao menos uma certificação.';
             return;
         }
         if (sigla.trim().length > 8) {
@@ -237,7 +233,7 @@
             <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
                 bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
 
-            <MultiSelect rotulo="Certificações" opcoes={opcoesCertificacoes}
+            <MultiSelect rotulo="Certificações (opcional)" opcoes={opcoesCertificacoes}
                 bind:selecionados={certificacaoids} textoVazio="Nenhuma certificação cadastrada." />
 
             <label class="sys-label" for="perf-sigla">Sigla</label>
@@ -254,7 +250,7 @@
             </div>
         </form>
 
-        <!-- Perfis cadastrados: a tabela da antiga seção Cadastrados, no fim do
+        <!-- Perfis ocupacionais cadastrados: a tabela da antiga seção Cadastrados, no fim do
              próprio formulário, com exportação, edição, detalhe e exclusão. -->
         <section class="gs-cadastrados-embutidos" aria-label="Perfis ocupacionais cadastrados">
             <hr class="gs-divisor" />

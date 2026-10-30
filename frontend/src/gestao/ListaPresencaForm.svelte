@@ -91,9 +91,14 @@
     let tempoLimite = $derived(tempolimite);
     let celulas = $derived(montarCalendario(referencia));
     let rotuloMes = $derived(mesAno(referencia));
+    // O servidor já filtra por agenda; a tela reforça o filtro para a troca de
+    // agenda não deixar no calendário um evento da agenda anterior.
+    let eventosDaAgenda = $derived(
+        agendaid > 0 ? eventos.filter((evento) => evento.agendaid === agendaid) : eventos,
+    );
     let eventosPorDia = $derived.by(() => {
         const mapa = new Map<number, ListaPresencaEventoMoodle[]>();
-        for (const evento of eventos) {
+        for (const evento of eventosDaAgenda) {
             const lista = mapa.get(evento.data) ?? [];
             lista.push(evento);
             mapa.set(evento.data, lista);
@@ -226,6 +231,9 @@
     function podeSelecionar(evento: ListaPresencaEventoMoodle): boolean {
         const usado = selecionados.find((item) => item.id === evento.id);
         if (usado) return true;
+        // Só entra no fluxo o evento com unidade didática onde o usuário tem
+        // publicação como docente em vigor (§11); os demais só aparecem.
+        if (evento.unidadesdocente.length === 0) return false;
         if (!tipoSelecionado) return false;
         const lista = [...selecionados, evento];
         let cursos = [...lista[0].courseids];
@@ -249,7 +257,9 @@
             return;
         }
         if (!podeSelecionar(evento)) {
-            erro = 'Os eventos precisam ser do mesmo curso do Moodle e o tempo limite do primeiro evento já passou.';
+            erro = evento.unidadesdocente.length === 0
+                ? 'Este evento não tem unidade didática com publicação sua como docente em vigor.'
+                : 'Os eventos precisam ser do mesmo curso do Moodle e o tempo limite do primeiro evento já passou.';
             return;
         }
         selecionados = [...selecionados, evento].sort((a, b) => inicioDoEvento(a) - inicioDoEvento(b));
@@ -397,6 +407,15 @@
     });
 
     $effect(() => {
+        // Trocar a agenda remove da seleção os eventos da agenda anterior.
+        agendaid;
+        const mantidos = selecionados.filter((evento) => agendaid === 0 || evento.agendaid === agendaid);
+        if (mantidos.length !== selecionados.length) {
+            selecionados = mantidos;
+        }
+    });
+
+    $effect(() => {
         // Ao trocar o projeto, busca os estudantes da turma.
         projetoid;
         cursoComum;
@@ -475,13 +494,6 @@
                     <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
                         rotulo={`Fluxo do modelo de fluxo “${tipoSelecionado.name}”`} />
                 {/if}
-
-                <label class="sys-label" for="gs-lp-titulo">Título</label>
-                <input id="gs-lp-titulo" class="sys-input" type="text" maxlength="80" required
-                    bind:value={titulo} />
-                <p class="sys-muted">
-                    Gerado automaticamente como Lista_de_presença_ + 4 números; pode ser editado.
-                </p>
             {/snippet}
 
             {#snippet blocoEventos()}
@@ -493,6 +505,12 @@
                     aoSeguinte={mesSeguinte} aoDia={abrirDia} rotuloDia={rotuloDiaPresenca}
                     ferramentas={ferramentasCalendario}
                     contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
+
+                <p class="sys-muted">
+                    O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
+                    unidade didática com publicação sua como docente em vigor — designado como docente na
+                    unidade, com início na data da publicação e término na data final dela.
+                </p>
 
                 {#if selecionados.length > 0}
                     <fieldset class="gs-selecionados">
@@ -596,6 +614,17 @@
                 <textarea id="gs-lp-observacoes" class="sys-textarea" rows="4" bind:value={observacoes}></textarea>
             {/snippet}
 
+            <!-- Título no fim do formulário: é o rótulo do registro, já preenchido
+                 pelo servidor, e fecha a lista depois dos eventos e das presenças. -->
+            {#snippet blocoTitulo()}
+                <label class="sys-label" for="gs-lp-titulo">Título</label>
+                <input id="gs-lp-titulo" class="sys-input" type="text" maxlength="80" required
+                    bind:value={titulo} />
+                <p class="sys-muted">
+                    Gerado automaticamente como Lista_de_presença_ + 4 números; pode ser editado.
+                </p>
+            {/snippet}
+
             {#if ehAcesso}
                 <fieldset class="gs-acesso-bloco">
                     <legend class="gs-acesso-legenda">
@@ -628,6 +657,13 @@
                     {@render blocoObservacoes()}
                 </fieldset>
 
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">5</span> Título da lista
+                    </legend>
+                    {@render blocoTitulo()}
+                </fieldset>
+
                 <div class="gs-acesso-acoes">
                     <button type="button" class="sys-btn sys-btn-outline" onclick={() => void reiniciar()}>
                         Limpar
@@ -641,6 +677,7 @@
                 {@render blocoEventos()}
                 {@render blocoEstudantes()}
                 {@render blocoObservacoes()}
+                {@render blocoTitulo()}
 
                 <div class="gs-rodape">
                     <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
@@ -674,7 +711,7 @@
         </div>
 
         {#if diaDetalhe.length === 0}
-            <p class="sys-vazio">Nenhum evento da programação nesta data nas suas unidades como docente.</p>
+            <p class="sys-vazio">Nenhum evento da programação nesta data.</p>
         {:else}
             <ul class="gs-eventos-lista">
                 {#each diaDetalhe as evento (evento.id)}
@@ -687,6 +724,9 @@
                                 {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
                             </span>
                         </div>
+                        {#if !marcado && evento.unidadesdocente.length === 0}
+                            <span class="sys-badge sys-badge-warning">Sem publicação docente</span>
+                        {/if}
                         <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                             disabled={!marcado && !podeSelecionar(evento)}
                             onclick={() => void alternarEvento(evento)}>

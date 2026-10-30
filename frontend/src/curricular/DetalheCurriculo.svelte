@@ -17,11 +17,11 @@
     });
 
     const ROTULO: Record<string, string> = {
-        modulo: 'Tipo de módulo',
-        periodo: 'Tipo de período',
+        modulo: 'Módulo',
+        periodo: 'Período',
         curriculo: 'Currículo',
         vinculo: 'Vínculo do currículo',
-        avaliacao_tipo: 'Tipo de avaliação',
+        avaliacao_tipo: 'Modalidade de avaliação',
         avaliacao: 'Avaliação',
     };
 
@@ -42,8 +42,10 @@
             <dt>Registro</dt>
             <dd>{ROTULO[registro.entidade]}</dd>
             {#if registro.entidade !== 'vinculo'}
-                <dt>Nome</dt>
-                <dd>{registro.name}</dd>
+                {#if registro.entidade !== 'avaliacao'}
+                    <dt>Nome</dt>
+                    <dd>{registro.name}</dd>
+                {/if}
                 <dt>Título</dt>
                 <dd>{registro.code}</dd>
             {/if}
@@ -58,9 +60,9 @@
                 <dd>{registro.unidadecurricularnome || SEM_DATA}</dd>
                 <dt>Carga horária</dt>
                 <dd>{registro.cargahoraria}</dd>
-                <dt>Tipo de módulo</dt>
+                <dt>Módulo</dt>
                 <dd>{registro.modulonome || SEM_DATA}</dd>
-                <dt>Tipo de período</dt>
+                <dt>Período</dt>
                 <dd>{registro.periodonome || SEM_DATA}</dd>
                 <dt>Cursos do Moodle</dt>
                 <dd>{registro.cursos.length > 0 ? registro.cursos.join(', ') : SEM_DATA}</dd>
@@ -68,14 +70,16 @@
                 <dd>{registro.prerequisitos.length > 0 ? registro.prerequisitos.join(', ') : SEM_DATA}</dd>
             {/if}
             {#if registro.entidade === 'avaliacao'}
+                <dt>Sigla</dt>
+                <dd>{registro.sigla || SEM_DATA}</dd>
                 <dt>Unidades didáticas</dt>
                 <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : SEM_DATA}</dd>
-                <dt>Tipos de avaliação</dt>
+                <dt>Modalidades de avaliação</dt>
                 <dd>{registro.tipos.length > 0 ? registro.tipos.join(', ') : SEM_DATA}</dd>
                 <dt>Quizzes</dt>
                 <dd>{registro.quizzes.length > 0 ? registro.quizzes.join(', ') : SEM_DATA}</dd>
             {/if}
-            {#if registro.entidade !== 'vinculo'}
+            {#if registro.entidade !== 'vinculo' && registro.entidade !== 'avaliacao'}
                 <dt>Descrição</dt>
                 <dd>{registro.description || SEM_DATA}</dd>
             {/if}

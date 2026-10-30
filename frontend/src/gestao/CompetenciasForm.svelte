@@ -38,7 +38,7 @@
     // Títulos da lista embutida, um por etapa.
     const TITULO_LISTA: Record<EntidadeCompetencia, string> = {
         competencia: 'Competências cadastradas',
-        perfil: 'Perfis cadastrados',
+        perfil: 'Perfis de egresso cadastrados',
         funcao_cognitiva: 'Funções cognitivas cadastradas',
     };
 
@@ -47,18 +47,18 @@
 
     const PREFIXO: Record<EntidadeCompetencia, string> = {
         competencia: 'COMP',
-        perfil: 'PEFL',
-        funcao_cognitiva: 'FCOG',
+        perfil: 'Perfil_de_egresso_',
+        funcao_cognitiva: 'Função_cognitiva__',
     };
     const ROTULO: Record<EntidadeCompetencia, string> = {
         competencia: 'Competência',
-        perfil: 'Perfil',
+        perfil: 'Perfil de egresso',
         funcao_cognitiva: 'Função cognitiva',
     };
 
     let codigo = $state('');
-    // Sigla opcional (até 8 caracteres): só na competência e na função cognitiva.
-    // O perfil pede a descrição, em textarea.
+    // Sigla opcional (até 8 caracteres): no perfil e na função cognitiva. A
+    // competência não pede sigla e nem ela nem o perfil pedem descrição.
     let sigla = $state('');
     let descricao = $state('');
     let competenciaids = $state<number[]>([]);
@@ -71,6 +71,7 @@
     let editando = $derived(registro?.entidade === entidade);
     let ehCompetencia = $derived(entidade === 'competencia');
     let ehPerfil = $derived(entidade === 'perfil');
+    let ehFuncaoCognitiva = $derived(entidade === 'funcao_cognitiva');
     // Nenhuma das etapas pede Nome: o código é o rótulo. O perfil pede a descrição;
     // competência e função cognitiva preservam a que já está gravada.
     let rotuloRegistro = $derived(codigo);
@@ -95,12 +96,11 @@
 
         if (registro && registro.entidade === entidade) {
             codigo = registro.code;
+            sigla = registro.sigla;
             if (registro.entidade === 'perfil') {
-                // O perfil não tem sigla: a descrição é o campo do cadastro.
+                // O perfil não pede Descrição na tela; a gravada é preservada.
                 descricao = registro.description ?? '';
                 competenciaids = [...registro.competenciaids];
-            } else {
-                sigla = registro.sigla;
             }
             return;
         }
@@ -111,7 +111,7 @@
     let geracaoCodigo = 0;
 
     /**
-     * Código automático da etapa ativa (PEFL/FCOG + 4 números).
+     * Código automático da etapa ativa (Perfil_de_egresso_/Função_cognitiva__ + 4 números).
      *
      * A competência não gera mais o título: quem digita é o usuário, num textarea
      * do modal de confirmação, então a etapa não consulta `competencia_proximo_codigo`.
@@ -141,7 +141,9 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!codigo.trim()) {
+        // A competência digita o Título no modal de confirmação: aqui o campo ainda
+        // está vazio, então a validação dela acontece em salvar(), depois do aceite.
+        if (!ehCompetencia && !codigo.trim()) {
             erro = 'Preencha o título.';
             return;
         }
@@ -149,7 +151,7 @@
             erro = 'Selecione ao menos uma competência para o perfil.';
             return;
         }
-        if (!ehPerfil && sigla.trim().length > 8) {
+        if (!ehCompetencia && sigla.trim().length > 8) {
             erro = 'A sigla deve ter no máximo 8 caracteres.';
             return;
         }
@@ -161,6 +163,13 @@
         confirmar = false;
         salvando = true;
         erro = '';
+        // O Título da competência vem do textarea do modal: só existe depois do
+        // aceite, então é aqui que a obrigatoriedade é cobrada.
+        if (ehCompetencia && !codigo.trim()) {
+            salvando = false;
+            erro = 'Preencha o título.';
+            return;
+        }
         const eraEdicao = editando;
         const dados: Record<string, unknown> = {
             // A tela não pede Nome: o servidor grava o código como rótulo (e
@@ -168,12 +177,13 @@
             name: '',
             code: codigo.trim(),
         };
+        // Sigla opcional do perfil e da função cognitiva; a competência não pede.
+        dados.sigla = sigla.trim();
         if (ehPerfil) {
-            // Perfil: o campo da tela é a descrição (textarea), sem sigla.
-            dados.description = descricao.trim();
+            // O perfil não pede Descrição na tela: na edição o valor gravado é
+            // preservado (o estado vem do registro) e no cadastro novo entra vazio.
+            dados.description = editando ? descricao.trim() : '';
             dados.competenciaids = competenciaids;
-        } else {
-            dados.sigla = sigla.trim();
         }
         if (registro?.entidade === entidade) {
             dados.id = registro.id;
@@ -237,11 +247,7 @@
                     bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
             {/if}
 
-            {#if ehPerfil}
-                <label class="sys-label" for="ped-descricao">Descrição</label>
-                <textarea id="ped-descricao" class="sys-textarea" rows="4"
-                    bind:value={descricao} placeholder="Descrição do perfil"></textarea>
-            {:else}
+            {#if !ehCompetencia}
                 <label class="sys-label" for="ped-sigla">Sigla</label>
                 <input id="ped-sigla" class="sys-input" type="text" maxlength="8"
                     bind:value={sigla} placeholder="Até 8 caracteres" />
@@ -281,11 +287,11 @@
 >
     {#snippet detalhe()}
         {#if ehCompetencia}
-            <!-- A competência não tem título automático: o campo é um textarea
-                 livre, com o mesmo limite da coluna de código (32). -->
+            <!-- A competência não tem título automático: o campo é uma linha livre,
+                 com o limite de 80 caracteres da coluna de código. -->
             <label class="sys-label" for="ped-titulo-confirmacao">Título</label>
-            <textarea id="ped-titulo-confirmacao" class="sys-textarea" rows="3" maxlength="80"
-                bind:value={codigo} placeholder="Título da competência"></textarea>
+            <input id="ped-titulo-confirmacao" class="sys-input" type="text" maxlength="80"
+                bind:value={codigo} placeholder="Título da competência" />
             <p class="sys-muted">Até 80 caracteres. O título digitado é o gravado.</p>
         {:else}
             <CodigoConfirmacao id="ped-codigo-confirmacao" bind:valor={codigo}

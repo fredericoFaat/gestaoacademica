@@ -27,23 +27,16 @@
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaDiarios from './ListaDiarios.svelte';
+    import ListaFatosObservados from './ListaFatosObservados.svelte';
     import MultiSelect from './MultiSelect.svelte';
     import type {
         Agenda,
-        DiarioResumo,
         EntidadeDiario,
         ListaPresencaEventoMoodle,
         Opcao,
         RegistroLegenda,
         TipoFluxo,
     } from './types';
-
-    interface Curso {
-        id: number;
-        fullname: string;
-        shortname: string;
-    }
 
     interface FatoObservado {
         legendaid: number;
@@ -59,17 +52,13 @@
         username: string;
     }
 
-    let { config, etapa, aoSalvo, aoErro, aoDetalhar, versao = 0 }: {
+    let { config, etapa, aoSalvo, aoErro }: {
         config: ConfigApp;
         /** Etapa ativa do assistente: Fato observado ou Diário de instrução. */
         etapa: EntidadeDiario;
         aoSalvo: (mensagem: string) => void;
         /** Erro da exportação CSV da etapa (§16). */
         aoErro: (mensagem: string) => void;
-        /** Detalhe somente leitura dos diários cadastrados (elevado ao App, §12). */
-        aoDetalhar: (registro: DiarioResumo, gatilho: HTMLElement) => void;
-        /** Versão dos cadastros: recarrega a lista embutida depois de gravar ou excluir. */
-        versao?: number;
     } = $props();
 
     // A etapa Fato observado mostra as legendas marcadas como fato observado (são
@@ -84,14 +73,12 @@
     let fatos = $state<FatoObservado[]>([]);
     // Legendas marcadas na etapa Fato observado para virar fato.
     let marcadas = $state<number[]>([]);
-    let cursos = $state<Curso[]>([]);
     // Agenda escolhida: o calendário mostra só os eventos dela, como na lista.
     let agendas = $state<Agenda[]>([]);
     let agendaid = $state(0);
     let estudantes = $state<Estudante[]>([]);
     // Modelo de fluxo escolhido.
     let tipoid = $state(0);
-    let cursoid = $state(0);
     // O diário não tem campo Nome: o código (DINT + 4 números) é o rótulo.
     let codigo = $state('');
     let descricao = $state('');
@@ -104,6 +91,8 @@
     let eventos = $state<ListaPresencaEventoMoodle[]>([]);
     let selecionados = $state<ListaPresencaEventoMoodle[]>([]);
     let carregando = $state(true);
+    // Recarrega a lista de fatos cadastrados depois de salvar um fato novo.
+    let versaoFatos = $state(0);
     let carregandoEstudantes = $state(false);
     let carregandoEventos = $state(false);
     let salvando = $state(false);
@@ -125,13 +114,22 @@
         id: fato.legendaid,
         nome: `${fato.sigla ? `${fato.sigla} · ` : ''}${fato.name} (${fato.code})`,
     })));
+    // Sem dropdown de curso: o curso do diário é o dos eventos escolhidos. A
+    // interseção exige que todos os eventos selecionados sejam do mesmo curso.
+    let cursosDosSelecionados = $derived.by(() => {
+        if (selecionados.length === 0) {
+            return [] as number[];
+        }
+        return selecionados
+            .map((evento) => evento.courseids)
+            .reduce((comuns, atuais) => comuns.filter((id) => atuais.includes(id)));
+    });
+    let cursoDerivado = $derived(cursosDosSelecionados[0] ?? 0);
     let celulas = $derived(montarCalendario(referencia));
     let rotuloMes = $derived(mesAno(referencia));
-    /** Só os eventos do curso escolhido: o diário é de uma turma. */
-    let eventosDoCurso = $derived(eventos.filter((evento) => evento.courseids.includes(cursoid)));
     let eventosPorDia = $derived.by(() => {
         const mapa = new Map<number, ListaPresencaEventoMoodle[]>();
-        for (const evento of eventosDoCurso) {
+        for (const evento of eventos) {
             const lista = mapa.get(evento.data) ?? [];
             lista.push(evento);
             mapa.set(evento.data, lista);
@@ -195,19 +193,18 @@
             selecionados = selecionados.filter((item) => item.id !== evento.id);
             return;
         }
+        // O calendário mostra a agenda inteira; só entra no diário o evento com
+        // unidade didática onde o usuário tem publicação como docente em vigor.
+        if (evento.unidadesdocente.length === 0) {
+            erro = 'Este evento não tem unidade didática com publicação sua como docente em vigor.';
+            return;
+        }
         selecionados = [...selecionados, evento].sort((a, b) =>
             a.data - b.data || a.starttime.localeCompare(b.starttime));
     }
 
-    /** Trocar o curso invalida os eventos escolhidos de outro curso. */
-    function limparSelecaoDeOutroCurso(): void {
-        const validos = selecionados.filter((evento) => evento.courseids.includes(cursoid));
-        if (validos.length !== selecionados.length) {
-            selecionados = validos;
-        }
-    }
-
     async function carregarEstudantes(): Promise<void> {
+        const cursoid = cursoDerivado;
         if (!cursoid) {
             estudantes = [];
             return;
@@ -277,6 +274,7 @@
             : 'Nenhum fato novo: as legendas marcadas já estavam cadastradas.');
         marcadas = [];
         await carregarFatos();
+        versaoFatos++;
     }
 
     function pedirConfirmacao(evento: SubmitEvent): void {
@@ -294,12 +292,16 @@
             erro = 'Selecione a agenda da programação do diário.';
             return;
         }
-        if (!cursoid) {
-            erro = 'Selecione o curso do Moodle do diário.';
-            return;
-        }
         if (selecionados.length === 0) {
             erro = 'Selecione ao menos um evento da programação no calendário.';
+            return;
+        }
+        if (selecionados.some((evento) => evento.unidadesdocente.length === 0)) {
+            erro = 'Remova os eventos sem unidade didática com publicação sua como docente em vigor.';
+            return;
+        }
+        if (!cursoDerivado) {
+            erro = 'Selecione eventos da programação de um mesmo curso do Moodle.';
             return;
         }
         if (estudantes.length === 0) {
@@ -329,7 +331,7 @@
             description: descricao,
             tipoid,
             legendaids: fatos.map((fato) => fato.legendaid),
-            cursoid,
+            cursoid: cursoDerivado,
             eventos: selecionados.map((evento) => evento.id),
             alunos: estudantes.map((estudante) => ({
                 userid: estudante.id,
@@ -359,7 +361,7 @@
 
     onMount(async () => {
         const [dados, legendasR, codigoR, progR] = await Promise.all([
-            operationApi<{ cursos: Curso[]; tipos: TipoFluxo[]; fatos: FatoObservado[] }>(
+            operationApi<{ tipos: TipoFluxo[]; fatos: FatoObservado[] }>(
                 config.apiUrl, config.sesskey, 'diario_cursos'),
             operationApi<{ registros: RegistroLegenda[] }>(config.apiUrl, config.sesskey,
                 'legenda_listar', { uso: 'fatoobservado' }),
@@ -369,7 +371,6 @@
         carregando = false;
         codigo = codigoR.ok ? codigoR.codigo : '';
         if (dados.ok) {
-            cursos = dados.cursos;
             tipos = dados.tipos;
             fatos = dados.fatos ?? [];
         } else {
@@ -384,8 +385,8 @@
     });
 
     $effect(() => {
-        // Ao trocar o curso, busca os estudantes inscritos nele.
-        cursoid;
+        // O curso vem dos eventos escolhidos: mudar a seleção recarrega a turma.
+        cursoDerivado;
         void carregarEstudantes();
     });
 
@@ -396,11 +397,6 @@
         void carregarEventos();
     });
 
-    $effect(() => {
-        // Trocar o curso poda os eventos escolhidos de outra turma.
-        cursoid;
-        limparSelecaoDeOutroCurso();
-    });
 
     $effect(() => {
         // Trocar a agenda troca os eventos: a seleção da agenda anterior sai.
@@ -484,14 +480,6 @@
             {/if}
 
             {#if !ehFato}
-            <label class="sys-label" for="gs-di-curso">Curso do Moodle</label>
-            <select id="gs-di-curso" class="sys-select" required bind:value={cursoid}>
-                <option value={0}>Selecione o curso…</option>
-                {#each cursos as curso (curso.id)}
-                    <option value={curso.id}>{curso.fullname}</option>
-                {/each}
-            </select>
-
             <label class="sys-label" for="gs-di-agenda">Agenda da programação</label>
             <select id="gs-di-agenda" class="sys-select" required bind:value={agendaid}>
                 <option value={0}>Selecione a agenda…</option>
@@ -500,23 +488,27 @@
                 {/each}
             </select>
 
-            {#if cursoid > 0}
-                <!-- Calendário do mês com as aulas do curso: os dias escolhidos são
-                     gravados com o diário, como os eventos da lista de presença. -->
+            <!-- Calendário do mês com os eventos da agenda: o curso do diário vem
+                 dos eventos escolhidos (todos do mesmo curso), sem dropdown. O
+                 calendário fica sempre visível; sem agenda, ele abre vazio. -->
+            {#if agendaid && carregandoEventos}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando os eventos…</p>
+                {/if}
 
-                {#if !agendaid}
-                    <p class="sys-vazio">
-                        Selecione a agenda da programação para ver os eventos do curso no calendário.
-                    </p>
-                {:else}
-                    {#if carregandoEventos}
-                        <p class="sys-muted" role="status" aria-busy="true">Carregando os eventos…</p>
+                <CalendarioMes titulo="Eventos da programação" rotulo={rotuloMes} {celulas}
+                    aoAnterior={mesAnterior} aoSeguinte={mesSeguinte} aoDia={abrirDia}
+                    rotuloDia={rotuloDiaDiario}
+                    contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
+
+                <p class="sys-muted">
+                    {#if agendaid}
+                        O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
+                        unidade didática com publicação sua como docente em vigor.
+                    {:else}
+                        Selecione a agenda para carregar os eventos do mês. O calendário já fica disponível
+                        para navegar entre os meses.
                     {/if}
-
-                    <CalendarioMes titulo="Eventos da programação do curso" rotulo={rotuloMes} {celulas}
-                        aoAnterior={mesAnterior} aoSeguinte={mesSeguinte} aoDia={abrirDia}
-                        rotuloDia={rotuloDiaDiario}
-                        contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
+                </p>
 
                 {#if selecionados.length > 0}
                     <fieldset class="gs-selecionados">
@@ -540,8 +532,8 @@
                         </ul>
                     </fieldset>
                 {/if}
-                {/if}
 
+            {#if cursoDerivado > 0}
                 <fieldset class="gs-estudantes">
                     <legend>Estudantes do curso</legend>
                     {#if carregandoEstudantes}
@@ -549,6 +541,12 @@
                     {:else if estudantes.length === 0}
                         <p class="sys-vazio">Nenhum estudante inscrito no curso está com o papel de estudante.</p>
                     {:else}
+                        <!-- Cada estudante numa linha: nome, observação e fatos lado a lado. -->
+                        <div class="gs-diario-cabecalho" aria-hidden="true">
+                            <span>Estudante</span>
+                            <span>Observação</span>
+                            <span>Fatos observados</span>
+                        </div>
                         <ul class="gs-estudantes-lista">
                             {#each estudantes as estudante (estudante.id)}
                                 <li class="gs-estudante gs-estudante-diario">
@@ -556,15 +554,20 @@
                                         <strong>{estudante.nome}</strong>
                                         <span class="sys-muted">{estudante.email}</span>
                                     </span>
-                                    <label class="sys-label" for={`gs-di-obs-${estudante.id}`}>
-                                        Observação de {estudante.nome}
-                                    </label>
-                                    <textarea id={`gs-di-obs-${estudante.id}`} class="sys-textarea" rows="2"
-                                        bind:value={observacoes[estudante.id]}></textarea>
-                                    <MultiSelect rotulo={`Fatos observados de ${estudante.nome}`}
-                                        opcoes={opcoesFato}
-                                        bind:selecionados={fatosPorEstudante[estudante.id]}
-                                        textoVazio="Nenhuma legenda marcada como fato observado." />
+                                    <div class="gs-diario-campo">
+                                        <label class="sr-only" for={`gs-di-obs-${estudante.id}`}>
+                                            Observação de {estudante.nome}
+                                        </label>
+                                        <textarea id={`gs-di-obs-${estudante.id}`} class="sys-textarea" rows="2"
+                                            placeholder="Observação"
+                                            bind:value={observacoes[estudante.id]}></textarea>
+                                    </div>
+                                    <div class="gs-diario-campo">
+                                        <MultiSelect rotulo={`Fatos observados de ${estudante.nome}`}
+                                            opcoes={opcoesFato}
+                                            bind:selecionados={fatosPorEstudante[estudante.id]}
+                                            textoVazio="Nenhum fato observado cadastrado." />
+                                    </div>
                                 </li>
                             {/each}
                         </ul>
@@ -598,14 +601,14 @@
     {/if}
 
     {#if ehFato && !carregando}
-        <!-- Diários cadastrados: a tabela da antiga seção Cadastrados, no fim da
-             etapa Fato observado, com exportação, detalhe e exclusão. O diário não
-             tem edição e a seção Cadastrados não existe para este fluxo (§13). -->
-        <section class="gs-cadastrados-embutidos" aria-label="Diários de instrução cadastrados">
+        <!-- Fatos observados cadastrados: a lista fica no fim da etapa Fato
+             observado, como os motivos no fim da etapa Motivo. Somente leitura — o
+             fato é a legenda e não tem edição; a seção Cadastrados não existe
+             para este fluxo (§13). -->
+        <section class="gs-cadastrados-embutidos" aria-label="Fatos observados cadastrados">
             <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Diários de instrução cadastrados</h4>
-            <ListaDiarios {config} {versao} aoErro={aoErro} aoSucesso={aoSalvo}
-                {aoDetalhar} />
+            <h4 class="gs-passo-subtitulo">Fatos observados cadastrados</h4>
+            <ListaFatosObservados {config} versao={versaoFatos} aoErro={aoErro} />
         </section>
     {/if}
 </div>
@@ -635,7 +638,11 @@
                                 {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
                             </span>
                         </div>
+                        {#if !marcado && evento.unidadesdocente.length === 0}
+                            <span class="sys-badge sys-badge-warning">Sem publicação docente</span>
+                        {/if}
                         <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                            disabled={!marcado && evento.unidadesdocente.length === 0}
                             onclick={() => alternarEvento(evento)}>
                             {marcado ? 'Remover' : 'Selecionar'}
                         </button>
@@ -699,14 +706,55 @@
         font-size: 0.75rem;
         color: var(--sys-muted);
     }
-    /* O diário tem dois campos por estudante: a observação e o multiselect. */
+    /* Cada estudante numa linha: nome, observação e fatos observados alinhados. */
+    .gs-diario-cabecalho,
     .gs-estudante-diario {
         display: grid;
-        gap: 0.3rem;
-        align-items: stretch;
+        grid-template-columns: minmax(10rem, 15rem) minmax(12rem, 1fr) minmax(12rem, 17rem);
+        gap: 0.75rem;
+        align-items: start;
+    }
+    .gs-diario-cabecalho {
+        padding: 0 0.6rem;
+        font-size: 0.8rem;
+        font-weight: 650;
+    }
+    /* A lista base centraliza e distribui em linha; aqui o grid manda. */
+    .gs-estudante-diario {
+        justify-content: normal;
     }
     .gs-estudante-diario .gs-estudante-nome {
         display: grid;
+        gap: 0.15rem;
+    }
+    .gs-estudante-diario .gs-diario-campo {
+        display: grid;
+        gap: 0.25rem;
+    }
+    /* O nome da coluna está no cabeçalho: o rótulo do multiselect fica só para o leitor de tela.
+       `:global` porque o `.gs-multi` vive dentro do componente MultiSelect. */
+    :global(.gs-estudante-diario .gs-multi > .sys-label) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    @media (max-width: 900px) {
+        .gs-diario-cabecalho {
+            display: none;
+        }
+        .gs-estudante-diario {
+            grid-template-columns: 1fr;
+        }
+        :global(.gs-estudante-diario .gs-multi > .sys-label) {
+            position: static;
+            width: auto;
+            height: auto;
+            overflow: visible;
+            clip-path: none;
+        }
     }
     /* Exportar CSV da etapa: botão à direita, como nos cadastrados da lista. */
     .gs-exportar {

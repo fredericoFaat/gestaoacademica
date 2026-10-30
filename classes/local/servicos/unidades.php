@@ -19,10 +19,10 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita do currículo (AGENTS.md §16).
  *
- * O tipo (TUCR) é cadastrado primeiro; a unidade didática (UCLR) escolhe um
- * tipo; a ementa (EMTA) escolhe várias unidades; o tipo de conteúdo de
- * aprendizagem (TCAP) classifica o nível seguinte; e o conteúdo de aprendizagem
- * (ELCR) escolhe várias ementas, competências e tipos de conteúdo. Os códigos
+ * O tipo (Tipo_de_unidade_) é cadastrado primeiro; a unidade didática (Unidade_didática_) escolhe um
+ * tipo; a ementa (Ementa_) escolhe várias unidades; o tipo de conteúdo de
+ * aprendizagem (Tipo_de_conteúdo_) classifica o nível seguinte; e o conteúdo de aprendizagem
+ * (Conteúdo_de_aprendizagem_) escolhe várias ementas, competências e tipos de conteúdo. Os códigos
  * são gerados pelo servidor e chegam à tela como campo somente leitura
  * (AGENTS.md §6).
  *
@@ -43,15 +43,43 @@ class unidades {
     public const TABELA_TIPO_CONTEUDO = 'local_gestaoacademica_conteudo_aprendizagem_tipo';
 
     /** Prefixo do código automático do tipo. */
-    public const PREFIXO_TIPO = 'TUCR';
+    public const PREFIXO_TIPO = 'Tipo_de_unidade_';
+
+    /**
+     * Tipos fixos da unidade didática (espelhados em `UnidadesForm.svelte`).
+     *
+     * A etapa Unidade didática escolhe entre estas quatro categorias: o cadastro
+     * de tipos deixou de ser um dropdown de cadastrados. O tipo é criado na
+     * primeira gravação que o usa, com o próximo Tipo_de_unidade_, e continua na tabela para
+     * o CSV e para as unidades antigas.
+     */
+    public const TIPOS_UNIDADE = [
+        'Disciplina',
+        'Estágio supervisionado',
+        'Atividade complementar',
+        'Projeto didático',
+    ];
+    /**
+     * Tipos fixos do conteúdo de aprendizagem (espelhados em `UnidadesForm.svelte`).
+     *
+     * A etapa Conteúdo de aprendizagem escolhe entre estas três categorias: o
+     * cadastro de tipos deixou de ser multiselect. O tipo é criado na primeira
+     * gravação que o usa, com o próximo Tipo_de_conteúdo_, e continua na tabela
+     * para o CSV e para os conteúdos antigos.
+     */
+    public const TIPOS_CONTEUDO = [
+        'Conceitual',
+        'Procedimental',
+        'Atitudinal',
+    ];
     /** Prefixo do código automático da unidade didática. */
-    public const PREFIXO_UNIDADE = 'UCLR';
+    public const PREFIXO_UNIDADE = 'Unidade_didática_';
     /** Prefixo do código automático da ementa. */
-    public const PREFIXO_EMENTA = 'EMTA';
+    public const PREFIXO_EMENTA = 'Ementa_';
     /** Prefixo do código automático do conteúdo de aprendizagem. */
-    public const PREFIXO_ELEMENTO = 'ELCR';
+    public const PREFIXO_ELEMENTO = 'Conteúdo_de_aprendizagem_';
     /** Prefixo do código automático do tipo de conteúdo de aprendizagem. */
-    public const PREFIXO_TIPO_CONTEUDO = 'TCAP';
+    public const PREFIXO_TIPO_CONTEUDO = 'Tipo_de_conteúdo_';
 
     /** Etapa do tipo de unidade didática. */
     public const TIPO = 'tipo_uc';
@@ -88,6 +116,37 @@ class unidades {
      *
      * @return array
      */
+    /**
+     * Id do tipo fixo pedido, criando o cadastro na primeira utilização.
+     *
+     * @param string $nome um dos `TIPOS_UNIDADE`
+     * @param int $userid
+     * @return int
+     */
+    public static function tipo_por_nome(string $nome, int $userid): int {
+        global $DB;
+        $nome = trim($nome);
+        $existente = $DB->get_field(self::TABELA_TIPO, 'id', ['name' => $nome], IGNORE_MULTIPLE);
+        if ($existente) {
+            return (int) $existente;
+        }
+        // Só as quatro categorias fixas criam tipo novo: nome legado precisa existir.
+        if (!in_array($nome, self::TIPOS_UNIDADE, true)) {
+            throw new \moodle_exception('erro_uc_tipo_invalido', 'local_gestaoacademica');
+        }
+        $agora = time();
+        $codigo = self::proximo_codigo(self::TIPO);
+        comum::garantir_codigo_unico(self::TABELA_TIPO, $codigo);
+        return (int) $DB->insert_record(self::TABELA_TIPO, (object) [
+            'name' => $nome,
+            'code' => $codigo,
+            'description' => '',
+            'timecreated' => $agora,
+            'timemodified' => $agora,
+            'usermodified' => $userid,
+        ]);
+    }
+
     public static function listar_tipos(): array {
         global $DB;
         $saida = [];
@@ -98,17 +157,39 @@ class unidades {
     }
 
     /**
-     * Tipos de conteúdo de aprendizagem cadastrados, na ordem do nome.
+     * Id do tipo de conteúdo pedido, criando o cadastro na primeira utilização.
      *
-     * @return array
+     * As três categorias fixas criam o tipo novo; um nome legado já cadastrado é
+     * reaproveitado, para a edição não renomear o registro antigo.
+     *
+     * @param string $nome um dos `TIPOS_CONTEUDO` (ou um nome já cadastrado)
+     * @param int $userid
+     * @return int
      */
-    public static function listar_tipos_conteudo(): array {
+    public static function tipo_conteudo_por_nome(string $nome, int $userid): int {
         global $DB;
-        $saida = [];
-        foreach ($DB->get_records(self::TABELA_TIPO_CONTEUDO, null, 'name ASC, id ASC') as $registro) {
-            $saida[] = self::formatar($registro, self::TIPO_CONTEUDO);
+        $nome = trim($nome);
+        if ($nome === '') {
+            throw new \moodle_exception('erro_elemento_tipo_conteudo_obrigatorio', 'local_gestaoacademica');
         }
-        return $saida;
+        $existente = $DB->get_field(self::TABELA_TIPO_CONTEUDO, 'id', ['name' => $nome], IGNORE_MULTIPLE);
+        if ($existente) {
+            return (int) $existente;
+        }
+        if (!in_array($nome, self::TIPOS_CONTEUDO, true)) {
+            throw new \moodle_exception('erro_elemento_tipo_conteudo_invalido', 'local_gestaoacademica');
+        }
+        $agora = time();
+        $codigo = self::proximo_codigo(self::TIPO_CONTEUDO);
+        comum::garantir_codigo_unico(self::TABELA_TIPO_CONTEUDO, $codigo);
+        return (int) $DB->insert_record(self::TABELA_TIPO_CONTEUDO, (object) [
+            'name' => $nome,
+            'code' => $codigo,
+            'description' => '',
+            'timecreated' => $agora,
+            'timemodified' => $agora,
+            'usermodified' => $userid,
+        ]);
     }
 
     /**
@@ -228,20 +309,6 @@ class unidades {
     }
 
     /**
-     * Valida e grava um tipo de conteúdo de aprendizagem (TCAP).
-     *
-     * @param array $dados name, description, id
-     * @param int $userid
-     * @return int
-     */
-    public static function salvar_tipo_conteudo(array $dados, int $userid): int {
-        // O tipo de conteúdo não tem campo Nome: o código TCAP é o rótulo.
-        return comum::salvar_cadastro(self::TABELA_TIPO_CONTEUDO, $dados, $userid, self::PREFIXO_TIPO_CONTEUDO, [
-            'nome_do_codigo' => true,
-        ]);
-    }
-
-    /**
      * Valida e grava uma unidade didática ligada a um tipo existente.
      *
      * @param array $dados name, description, tipoid, id
@@ -250,12 +317,20 @@ class unidades {
      */
     public static function salvar_unidade(array $dados, int $userid): int {
         global $DB;
-        $tipoid = (int) ($dados['tipoid'] ?? 0);
-        if ($tipoid <= 0) {
-            throw new \moodle_exception('erro_uc_tipo_obrigatorio', 'local_gestaoacademica');
-        }
-        if (!$DB->record_exists(self::TABELA_TIPO, ['id' => $tipoid])) {
-            throw new \moodle_exception('erro_uc_tipo_invalido', 'local_gestaoacademica');
+        // O formulário manda o tipo pelo nome (as quatro categorias fixas); o CSV
+        // continua mandando `tipoid` já resolvido pelo código.
+        $tiponome = trim((string) ($dados['tiponome'] ?? ''));
+        if ($tiponome !== '') {
+            $tipoid = self::tipo_por_nome($tiponome, $userid);
+            $dados['tipoid'] = $tipoid;
+        } else {
+            $tipoid = (int) ($dados['tipoid'] ?? 0);
+            if ($tipoid <= 0) {
+                throw new \moodle_exception('erro_uc_tipo_obrigatorio', 'local_gestaoacademica');
+            }
+            if (!$DB->record_exists(self::TABELA_TIPO, ['id' => $tipoid])) {
+                throw new \moodle_exception('erro_uc_tipo_invalido', 'local_gestaoacademica');
+            }
         }
         return comum::salvar_cadastro(self::TABELA_UNIDADE, $dados, $userid, self::PREFIXO_UNIDADE, [
             'extras' => ['tipoid' => $tipoid],
@@ -270,12 +345,20 @@ class unidades {
      * @return int
      */
     public static function salvar_ementa(array $dados, int $userid): int {
+        global $DB;
         $ids = comum::ids_array($dados['unidadecurricularids'] ?? []);
         if (!$ids) {
             throw new \moodle_exception('erro_ementa_unidade_obrigatoria', 'local_gestaoacademica');
         }
         comum::validar_ids($ids, self::TABELA_UNIDADE, 'erro_ementa_unidade_invalida');
+        // A ementa não pede Nome nem Descrição: o Título (código) é o rótulo. Na
+        // edição o nome já gravado é preservado; no cadastro novo ele nasce com o código.
+        $id = (int) ($dados['id'] ?? 0);
+        if ($id > 0 && trim((string) ($dados['name'] ?? '')) === '') {
+            $dados['name'] = (string) $DB->get_field(self::TABELA_EMENTA, 'name', ['id' => $id]);
+        }
         return comum::salvar_cadastro(self::TABELA_EMENTA, $dados, $userid, self::PREFIXO_EMENTA, [
+            'nome_do_codigo' => true,
             'extras' => ['unidadecurricularids' => json_encode($ids)],
         ]);
     }
@@ -291,14 +374,20 @@ class unidades {
      * (teoria) e/ou **Pr** (prática) — o mesmo campo que o documento e o CSV
      * trazem.
      *
-     * @param array $dados name, description, ementaids, competenciaids, tipoconteudoids, teoria, pratica, id
+     * @param array $dados name, description, ementaids, competenciaids, tipoconteudonome,
+     *                    tipoconteudoids (CSV/legado), teoria, pratica, id
      * @param int $userid
      * @return int
      */
     public static function salvar_elemento(array $dados, int $userid): int {
         $ementaids = comum::ids_array($dados['ementaids'] ?? []);
         $competenciaids = comum::ids_array($dados['competenciaids'] ?? []);
-        $tipoconteudoids = comum::ids_array($dados['tipoconteudoids'] ?? []);
+        // O formulário manda a categoria fixa pelo nome (Conceitual, Procedimental ou
+        // Atitudinal); o CSV e o legado continuam mandando os ids já resolvidos.
+        $tipoconteudonome = trim((string) ($dados['tipoconteudonome'] ?? ''));
+        $tipoconteudoids = $tipoconteudonome !== ''
+            ? [self::tipo_conteudo_por_nome($tipoconteudonome, $userid)]
+            : comum::ids_array($dados['tipoconteudoids'] ?? []);
         // Te e Pr são independentes, mas ao menos um precisa estar marcado: o
         // conteúdo que não é teórico nem prático não tem lugar no plano.
         $teoria = !empty($dados['teoria']) ? 1 : 0;
@@ -315,7 +404,11 @@ class unidades {
         comum::validar_ids($ementaids, self::TABELA_EMENTA, 'erro_elemento_ementa_invalida');
         comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_elemento_competencia_invalida');
         comum::validar_ids($tipoconteudoids, self::TABELA_TIPO_CONTEUDO, 'erro_elemento_tipo_conteudo_invalido');
+        $dados['tipoconteudoids'] = $tipoconteudoids;
+        // Sem campo Nome na tela: o Título é o rótulo. Na edição o nome gravado é
+        // preservado (e o CSV pode importar sem `nome`).
         return comum::salvar_cadastro(self::TABELA_ELEMENTO, $dados, $userid, self::PREFIXO_ELEMENTO, [
+            'nome_do_codigo' => true,
             'extras' => [
                 'ementaids' => json_encode($ementaids),
                 'competenciaids' => json_encode($competenciaids),
@@ -329,7 +422,7 @@ class unidades {
     /**
      * Exclui um item do currículo, limpando as referências em cascata.
      *
-     * @param string $campo tipo_uc|unidade|ementa|elemento|tipo_conteudo
+     * @param string $campo tipo_uc|unidade|ementa|elemento
      * @param int $id
      * @param int $userid quem excluiu
      */
@@ -342,13 +435,6 @@ class unidades {
         if ($campo === self::TIPO) {
             if ($DB->record_exists(self::TABELA_UNIDADE, ['tipoid' => $id])) {
                 throw new \moodle_exception('erro_uc_tipo_em_uso', 'local_gestaoacademica');
-            }
-            $DB->delete_records($tabela, ['id' => $id]);
-            return;
-        }
-        if ($campo === self::TIPO_CONTEUDO) {
-            if (self::tipo_conteudo_em_uso($id)) {
-                throw new \moodle_exception('erro_tipo_conteudo_em_uso', 'local_gestaoacademica');
             }
             $DB->delete_records($tabela, ['id' => $id]);
             return;
@@ -547,22 +633,4 @@ class unidades {
         return comum::prefixo_do_campo(self::MAPA, $campo);
     }
 
-    /**
-     * Indica se algum conteúdo de aprendizagem usa o tipo informado.
-     *
-     * O vínculo fica em JSON na tabela do elemento: excluir o tipo em uso
-     * deixaria o conteúdo com um id que não existe mais (§16).
-     *
-     * @param int $tipoid
-     * @return bool
-     */
-    private static function tipo_conteudo_em_uso(int $tipoid): bool {
-        global $DB;
-        foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'id', 'id, tipoconteudoids') as $registro) {
-            if (in_array($tipoid, comum::ids_array($registro->tipoconteudoids ?? '[]'), true)) {
-                return true;
-            }
-        }
-        return false;
-    }
 }

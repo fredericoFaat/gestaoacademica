@@ -3,7 +3,7 @@
     // caminho de teclado para criar/remover vínculos (alternativa ao arraste).
     // O vínculo reúne unidade didática, carga horária e cursos; módulo,
     // período e pré-requisitos são arestas, como a avaliação cobre vínculos e
-    // tipos de avaliação (AGENTS.md §16).
+    // modalidades de avaliação (AGENTS.md §16).
     import MultiSelect from '../../../gestao/MultiSelect.svelte';
     import type { Opcao } from '../../../gestao/types';
     import type { CursoMoodle, UnidadeCurricular } from '../../types';
@@ -302,7 +302,7 @@
                 </p>
             {:else if no.entidade === 'avaliacao'}
                 <p class="sys-muted gs-props-dica">
-                    A avaliação cobre as unidades didáticas dos vínculos escolhidos e os tipos de avaliação.
+                    A avaliação cobre as unidades didáticas dos vínculos escolhidos e as modalidades de avaliação.
                 </p>
             {/if}
         {/if}

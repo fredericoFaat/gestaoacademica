@@ -101,24 +101,24 @@ $plugin->component = 'local_gestaoacademica';
 // Limpeza de legado: sem migrações/backfills, sem compatibilidade antiga de CSV/API.
 // Informe: tipo próprio (TIFM), envio com anexo (IFME) e o mesmo fluxo de tarefas/caixas.
 // Informe: atalho e etapas na Gestão de serviços, com a fila editável e o anexo.
-// Especialidade: atalho com as etapas Quadro e Especialidade, códigos QADR/ESPC
+// Especialidade: atalho com as etapas Quadro e Especialidade, códigos Quadro_/Especialidade_
 // e seleção múltipla de quadros (tabelas quadro e especialidade).
 // Gestão curricular: seção própria com o fluxo Tipo de competência (TCMP) e
 // Competência (COMP), ligada a um único tipo.
-// Gestão curricular: perfil (PEFL) com multiseleção de competências e atalho
+// Gestão curricular: perfil (Perfil_de_egresso_) com multiseleção de competências e atalho
 // "Novas competências e perfis".
 // Gestão curricular: função operacional (FOOP) e contexto ocupacional (CXEP),
 // com multiseleção de especialidades e funções.
-// Gestão curricular: tipo de unidade didática (TUCR), unidade (UCLR), ementa
-// (EMTA) e conteúdo de aprendizagem (ELCR), com multiseleção de vínculos.
-// Gestão curricular: atalho "Novo currículo" com tipo de módulo (TMOD), tipo de
-// período (TPER), currículo (CCLO), vínculos por unidade didática, pré-requisitos,
-// tipo de avaliação (TAVA) e avaliação (AAPR).
-// Gestão curricular: atalho "Novo projeto pedagógico" (PPCS) com currículos e
+// Gestão curricular: tipo de unidade didática (Tipo_de_unidade_), unidade (UCLR), ementa
+// (Ementa_) e conteúdo de aprendizagem (Conteúdo_de_aprendizagem_), com multiseleção de vínculos.
+// Gestão curricular: atalho "Novo currículo" com módulo (Módulo_), tipo de
+// período (Tipo_de_período_), currículo (Currículo_), vínculos por unidade didática, pré-requisitos,
+// tipo de avaliação (Tipo_de_avaliação_) e avaliação (Avaliação_).
+// Gestão curricular: atalho "Novo projeto pedagógico" (Projeto_) com currículos e
 // perfis de egresso em JSON.
-// Gestão curricular: atalho "Novo curso acadêmico" com tipo de curso (TCSO) e
-// curso (CRSO) vinculado a projeto pedagógico, turma e especialidade.
-// Gestão curricular: data de início obrigatória no currículo (CCLO) e coluna
+// Gestão curricular: atalho "Novo curso acadêmico" com tipo de curso (Tipo_de_curso_) e
+// curso (Curso_) vinculado a projeto pedagógico, turma e especialidade.
+// Gestão curricular: data de início obrigatória no currículo (Currículo_) e coluna
 // na lista, ordenada pela data.
 // Código automático preservado na edição em todos os cadastros (a numeração
 // não avança ao editar) e sem sobrescrita por resposta atrasada na tela.
@@ -207,9 +207,9 @@ $plugin->component = 'local_gestaoacademica';
 // passo de migração das linhas já gravadas no upgrade.
 // Contexto ocupacional: competências escolhidas em multiselect com consulta
 // (coluna competenciaids), na cascata da exclusão da competência e no CSV da etapa.
-// Currículo: etapa Tipo de conteúdo de aprendizagem (TCAP) e o multiselect de
+// Currículo: etapa Tipo de conteúdo de aprendizagem (Tipo_de_conteúdo_) e o multiselect de
 // tipos no conteúdo de aprendizagem (coluna tipoconteudoids).
-// Competências e perfis: etapas Tipo de função (TFCG) e Função cognitiva (FCOG),
+// Competências e perfis: etapas Tipo de função (TFCG) e Função cognitiva (Função_cognitiva__),
 // com a seleção única do tipo de função no dropdown com consulta.
 // Detalhe da enquete na Gestão de serviços: o drawer pedia a entidade 'tipo' para
 // modelo e enquete (mostrava outro cadastro ou "Tipo ou modelo inexistente").
@@ -338,7 +338,7 @@ $plugin->component = 'local_gestaoacademica';
 // saída na hora, e os selos do informe abrem "Análise de informe"/"Arquivo de informe"
 // (caixa_listar passa a dizer quem tem etapa de análise/arquivamento em cada item).
 // Gestão de serviços: etapa Certificações em "Novos quadros, especialidades e
-// certificações" (tabela _certificacao, código CETF, sigla de até 8 caracteres).
+// certificações" (tabela _certificacao, código Certificação_, sigla de até 8 caracteres).
 // Informe analisado: a check-list fecha na conclusão da análise e o
 // arquivamento passa a vê-la somente leitura (marcação só na etapa de análise).
 // Análise e Arquivo deixam de ser seções: os oito atalhos (quatro modalidades
@@ -579,10 +579,10 @@ $plugin->component = 'local_gestaoacademica';
 // schema e os CSVs de tipo de competência deixam de existir. A competência também
 // deixa de pedir Nome e Descrição: o código COMP é o rótulo, e o nome/descrição
 // já gravados são preservados na edição. O perfil segue o mesmo padrão: sai o Nome
-// e a Descrição da tela e o código PEFL é o rótulo. O tipo de função cognitiva
+// e a Descrição da tela e o código Perfil_de_egresso_ é o rótulo. O tipo de função cognitiva
 // também saiu: a função não escolhe mais um tipo, a etapa e o dropdown TFCG saem do
 // drawer, a tabela do tipo e a coluna `tipoid` saem do schema e o CSV do tipo some.
-// A função cognitiva também perde Nome e Descrição na tela: o código FCOG é o
+// A função cognitiva também perde Nome e Descrição na tela: o código Função_cognitiva__ é o
 // rótulo e os valores antigos são preservados na edição.
 // O tipo de legenda saiu do fluxo: a legenda ganha as marcações "motivos de
 // ausência" e "fatos observados", que substituem o dropdown de tipo no Novo
@@ -613,7 +613,7 @@ $plugin->component = 'local_gestaoacademica';
 // edição, com validação de unicidade no serviço.
 // Modelo de fluxo: o prefixo do código passa de "Modelo de fluxo " para
 // "Modelo_de_fluxo_". Os registros antigos mantêm o código gravado.
-$plugin->version   = 2026102940; // Novo diário com agenda escolhida para o calendário, como a lista de presença
+$plugin->version   = 2026103001; // 'modalidade de avaliação' nos textos restantes
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

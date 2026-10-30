@@ -11,10 +11,10 @@
     let painel: HTMLElement | null = $state(null);
 
     const ROTULO: Record<RegistroCursoAcademico['entidade'], string> = {
-        curso_tipo: 'Tipo de curso acadêmico',
+        curso_tipo: 'Modalidade de curso',
         curso: 'Curso acadêmico',
         projeto: 'Projeto pedagógico de curso',
-        curso_vinculo: 'Vínculo do curso acadêmico',
+        curso_vinculo: 'Vínculo do curso',
     };
     let titulo = $derived(registro.entidade === 'curso_vinculo'
         ? `${registro.cursonome} · ${registro.projetonome}`
@@ -53,16 +53,23 @@
                 <dt>Especialidades</dt>
                 <dd>{registro.especialidades.length > 0 ? registro.especialidades.join(', ') : SEM_DATA}</dd>
             {:else}
-                <dt>Nome</dt>
-                <dd>{registro.name}</dd>
+                <!-- O curso não tem Nome nem Descrição: o Título é o rótulo. -->
+                {#if registro.entidade !== 'curso'}
+                    <dt>Nome</dt>
+                    <dd>{registro.name}</dd>
+                {/if}
                 <dt>Título</dt>
                 <dd>{registro.code}</dd>
                 {#if registro.entidade === 'curso'}
-                    <dt>Tipo de curso acadêmico</dt>
+                    <dt>Sigla</dt>
+                    <dd>{registro.sigla || SEM_DATA}</dd>
+                    <dt>Modalidade de curso</dt>
                     <dd>{registro.tiponome || SEM_DATA}</dd>
                 {/if}
-                <dt>Descrição</dt>
-                <dd>{registro.description || SEM_DATA}</dd>
+                {#if registro.entidade !== 'curso'}
+                    <dt>Descrição</dt>
+                    <dd>{registro.description || SEM_DATA}</dd>
+                {/if}
             {/if}
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>

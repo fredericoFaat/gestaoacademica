@@ -5,6 +5,7 @@
     import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import MultiSelect from '../gestao/MultiSelect.svelte';
+    import ListaCurriculos from './ListaCurriculos.svelte';
     import type { Opcao } from '../gestao/types';
     import type {
         Curriculo,
@@ -23,40 +24,59 @@
         config,
         entidade,
         registro = null,
+        versao = 0,
         aoSalvo,
         aoCancelar,
+        aoEditar,
+        aoDetalhar,
+        aoErro,
     }: {
         config: ConfigApp;
         entidade: EntidadeCurriculo;
         /** Registro em edição; nulo cria um novo. */
         registro?: RegistroCurriculo | Curriculo | null;
+        /** Muda a cada gravação para a lista embutida recarregar. */
+        versao?: number;
         aoSalvo: (mensagem: string) => void;
         aoCancelar?: () => void;
+        aoEditar: (registro: RegistroCurriculo, etapa?: EntidadeCurriculo) => void;
+        aoDetalhar: (registro: RegistroCurriculo, gatilho: HTMLElement) => void;
+        aoErro: (mensagem: string) => void;
     } = $props();
 
     const PREFIXO: Record<string, string> = {
-        modulo: 'TMOD',
-        periodo: 'TPER',
-        curriculo: 'CCLO',
-        avaliacao_tipo: 'TAVA',
-        avaliacao: 'AAPR',
+        modulo: 'Módulo_',
+        periodo: 'Tipo_de_período_',
+        curriculo: 'Currículo_',
+        avaliacao_tipo: 'Tipo_de_avaliação_',
+        avaliacao: 'Avaliação_',
+    };
+    // Etapas que levam a lista de cadastrados no fim do próprio formulário Novo.
+    const LISTA_EMBUTIDA: Partial<Record<EntidadeCurriculo, string>> = {
+        modulo: 'Módulos cadastrados',
+        periodo: 'Períodos cadastrados',
+        curriculo: 'Currículos cadastrados',
+        vinculo: 'Vínculos do currículo cadastrados',
+        prerequisito: 'Pré-requisitos cadastrados',
+        avaliacao: 'Avaliações cadastradas',
+        avaliacao_tipo: 'Modalidades de avaliação cadastradas',
     };
     const ROTULO: Record<EntidadeCurriculo, string> = {
-        modulo: 'Tipo de módulo',
-        periodo: 'Tipo de período',
+        modulo: 'Módulo',
+        periodo: 'Período',
         curriculo: 'Currículo',
         vinculo: 'Vínculos do currículo',
         prerequisito: 'Pré-requisitos do currículo',
-        avaliacao_tipo: 'Tipo de avaliação',
+        avaliacao_tipo: 'Modalidade de avaliação',
         avaliacao: 'Avaliação',
     };
     const ARTIGO: Record<EntidadeCurriculo, string> = {
-        modulo: 'o tipo de módulo',
+        modulo: 'o módulo',
         periodo: 'o tipo de período',
         curriculo: 'o currículo',
         vinculo: 'os vínculos do currículo',
         prerequisito: 'os pré-requisitos do currículo',
-        avaliacao_tipo: 'o tipo de avaliação',
+        avaliacao_tipo: 'o modalidade de avaliação',
         avaliacao: 'a avaliação',
     };
 
@@ -74,6 +94,7 @@
     let nome = $state('');
     let codigo = $state('');
     let descricao = $state('');
+    let sigla = $state('');
     let datainicio = $state('');
     let curriculoid = $state(0);
     let vinculoid = $state(0);
@@ -106,8 +127,9 @@
     let ehVinculo = $derived(entidade === 'vinculo');
     let ehPrerequisito = $derived(entidade === 'prerequisito');
     let ehAvaliacao = $derived(entidade === 'avaliacao');
-    // Tipo de módulo, de período e de avaliação não têm campo Nome: o código é o rótulo.
-    let semNome = $derived(entidade === 'modulo' || entidade === 'periodo' || entidade === 'avaliacao_tipo');
+    // Módulo, período, currículo e modalidade de avaliação não têm campo Nome: o Título é o rótulo.
+    let semNome = $derived(entidade === 'modulo' || entidade === 'periodo'
+        || entidade === 'curriculo' || entidade === 'avaliacao_tipo' || entidade === 'avaliacao');
     // O pré-requisito é da unidade didática vinculada: o registro chega como vínculo.
     let editando = $derived(
         registro !== null && (registro.entidade === entidade || (ehPrerequisito && registro.entidade === 'vinculo')),
@@ -193,6 +215,7 @@
                 prerequisitoids = [...registro.prerequisitoids];
             }
             if (ehAvaliacao && registro.entidade === 'avaliacao') {
+            sigla = registro.sigla;
                 unidadecurricularids = [...registro.unidadecurricularids];
                 avaliacaotipoids = [...registro.avaliacaotipoids];
                 quizids = [...registro.quizids];
@@ -237,7 +260,7 @@
         });
     }
 
-    /** Código automático da etapa ativa (TMOD/TPER/CCLO/TAVA/AAPR + 4 números). */
+    /** Código automático da etapa ativa (Módulo_/Tipo_de_período_/Currículo_/Tipo_de_avaliação_/Avaliação_ + 4 números). */
     async function atualizarCodigo(): Promise<void> {
         const r = await operationApi<{ codigo: string }>(
             config.apiUrl, config.sesskey, 'curriculo_proximo_codigo', { campo: entidade },
@@ -364,7 +387,7 @@
                     return;
                 }
                 if (!linha.modulotipoid) {
-                    erro = 'Selecione o tipo de módulo de cada vínculo.';
+                    erro = 'Selecione o módulo de cada vínculo.';
                     return;
                 }
                 if (!linha.periodotipoid) {
@@ -379,7 +402,7 @@
                 return;
             }
             if (avaliacaotipoids.length === 0) {
-                erro = 'Selecione ao menos um tipo de avaliação.';
+                erro = 'Selecione ao menos um modalidade de avaliação.';
                 return;
             }
         }
@@ -437,13 +460,19 @@
             // Nos tipos sem Nome o servidor grava o código como rótulo.
             name: semNome ? '' : nome.trim(),
             code: codigo.trim(),
-            description: descricao,
+            // Módulo, período, currículo e modalidade de avaliação não pedem
+            // Descrição: o valor gravado é preservado na edição (o estado vem do
+            // registro) e no cadastro novo entra vazio.
+            description: (entidade === 'modulo' || entidade === 'periodo'
+                || entidade === 'curriculo' || entidade === 'avaliacao_tipo'
+                || entidade === 'avaliacao') && !editando ? '' : descricao,
             entidade,
         };
         if (ehCurriculo) {
             dados.datainicio = datainicio;
         }
         if (ehAvaliacao) {
+            dados.sigla = sigla;
             dados.unidadecurricularids = unidadecurricularids;
             dados.avaliacaotipoids = avaliacaotipoids;
             dados.quizids = quizids;
@@ -462,6 +491,7 @@
         if (!eraEdicao) {
             nome = '';
             descricao = '';
+            sigla = '';
             datainicio = '';
             unidadecurricularids = [];
             avaliacaotipoids = [];
@@ -476,6 +506,7 @@
         nome = '';
         codigo = '';
         descricao = '';
+        sigla = '';
         datainicio = '';
         vinculoid = 0;
         prerequisitoids = [];
@@ -502,12 +533,12 @@
     {:else if semBase}
         <p class="sys-vazio">
             {#if ehVinculo}
-                Cadastre um tipo de módulo, um tipo de período, um currículo e uma unidade didática
+                Cadastre um módulo, um tipo de período, um currículo e uma unidade didática
                 para poder criar vínculos.
             {:else if ehPrerequisito}
                 Cadastre um currículo com unidades didáticas vinculadas para poder escolher os pré-requisitos.
             {:else}
-                Cadastre uma unidade didática e um tipo de avaliação para poder criar uma avaliação.
+                Cadastre uma unidade didática e um modalidade de avaliação para poder criar uma avaliação.
             {/if}
         </p>
     {:else}
@@ -529,8 +560,14 @@
                     <input id="ccr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
                 {/if}
 
-                <label class="sys-label" for="ccr-descricao">Descrição</label>
-                <textarea id="ccr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+                <!-- Módulo, período, currículo e modalidade de avaliação não têm
+                     Descrição: o Título (Módulo_/Tipo_de_período_/Currículo_/
+                     Tipo_de_avaliação_) é o rótulo. -->
+                {#if entidade !== 'modulo' && entidade !== 'periodo' && entidade !== 'curriculo'
+                    && entidade !== 'avaliacao_tipo' && entidade !== 'avaliacao'}
+                    <label class="sys-label" for="ccr-descricao">Descrição</label>
+                    <textarea id="ccr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+                {/if}
             {/if}
 
             {#if ehCurriculo}
@@ -539,10 +576,13 @@
             {/if}
 
             {#if ehAvaliacao}
+                <label class="sys-label" for="ccr-sigla">Sigla</label>
+                <input id="ccr-sigla" class="sys-input" type="text" maxlength="8" bind:value={sigla} />
+
                 <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
                     bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
-                <MultiSelect rotulo="Tipos de avaliação" opcoes={opcoesAvaliacaoTipos}
-                    bind:selecionados={avaliacaotipoids} textoVazio="Nenhum tipo de avaliação cadastrado." />
+                <MultiSelect rotulo="Modalidades de avaliação" opcoes={opcoesAvaliacaoTipos}
+                    bind:selecionados={avaliacaotipoids} textoVazio="Nenhuma modalidade de avaliação cadastrada." />
                 <MultiSelect rotulo="Quizzes dos cursos vinculados (opcional)" opcoes={opcoesQuizzes}
                     bind:selecionados={quizids}
                     textoVazio="Nenhum quiz nos cursos vinculados às unidades escolhidas." />
@@ -599,7 +639,7 @@
                             inputmode="numeric" required maxlength="6" value={linha.cargahoraria}
                             oninput={(evento) => (linha.cargahoraria = somenteNumeros(evento.currentTarget.value))} />
 
-                        <label class="sys-label" for={`ccr-vinculo-modulo-${linha.chave}`}>Tipo de módulo</label>
+                        <label class="sys-label" for={`ccr-vinculo-modulo-${linha.chave}`}>Módulo</label>
                         <select id={`ccr-vinculo-modulo-${linha.chave}`} class="sys-select" required
                             bind:value={linha.modulotipoid}>
                             <option value={0}>Selecione o módulo…</option>
@@ -608,7 +648,7 @@
                             {/each}
                         </select>
 
-                        <label class="sys-label" for={`ccr-vinculo-periodo-${linha.chave}`}>Tipo de período</label>
+                        <label class="sys-label" for={`ccr-vinculo-periodo-${linha.chave}`}>Período</label>
                         <select id={`ccr-vinculo-periodo-${linha.chave}`} class="sys-select" required
                             bind:value={linha.periodotipoid}>
                             <option value={0}>Selecione o período…</option>
@@ -639,6 +679,16 @@
                 </button>
             </div>
         </form>
+    {/if}
+
+    <!-- Todas as etapas do currículo levam a lista no fim do próprio formulário
+         Novo (§13): o currículo não usa a seção Cadastrados. -->
+    {#if !carregando && LISTA_EMBUTIDA[entidade]}
+        <section class="gs-cadastrados-embutidos" aria-label={LISTA_EMBUTIDA[entidade]}>
+            <h4 class="gs-passo-subtitulo">{LISTA_EMBUTIDA[entidade]}</h4>
+            <ListaCurriculos {config} {entidade} {versao} aoEditar={aoEditar} aoErro={aoErro}
+                aoSucesso={aoSalvo} aoDetalhar={aoDetalhar} />
+        </section>
     {/if}
 </div>
 

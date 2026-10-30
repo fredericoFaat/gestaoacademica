@@ -566,7 +566,9 @@ class listas_presenca {
     }
 
     /**
-     * Eventos da programação no mês, filtrados pela docência em vigor.
+     * Eventos da programação no mês: todos os da agenda escolhida aparecem no
+     * calendário e `selecionavel` marca os que têm unidade didática com publicação
+     * do usuário como docente em vigor (a tela só deixa escolher esses).
      *
      * @param int $agendaid 0 para todas as agendas
      * @param int $inicio timestamp do primeiro dia do mês
@@ -576,10 +578,9 @@ class listas_presenca {
      */
     public static function eventos_do_mes(int $agendaid, int $inicio, int $fim, int $userid): array {
         global $DB;
+        // Sem publicação em vigor o calendário continua mostrando a agenda; nenhum
+        // evento fica selecionável.
         $unidadesdocente = publicacoes::unidades_em_vigor($userid);
-        if (!$unidadesdocente) {
-            return [];
-        }
         $params = ['inicio' => $inicio, 'fim' => $fim];
         $filtroagenda = '';
         if ($agendaid > 0) {
@@ -601,9 +602,7 @@ class listas_presenca {
         foreach ($DB->get_records_sql($sql, $params) as $evento) {
             $unidades = comum::ids_array(json_decode((string) $evento->unidadeids, true));
             $permitidas = array_values(array_intersect($unidades, $unidadesdocente));
-            if (!$permitidas) {
-                continue;
-            }
+            // O evento de outra unidade continua visível; só não é selecionável.
             $cursos = self::cursos_das_unidades($permitidas);
             $saida[] = [
                 'id' => (int) $evento->id,
@@ -617,9 +616,10 @@ class listas_presenca {
                 'unidadesdocente' => $permitidas,
                 'unidades' => array_values(array_map(
                     static fn(int $id): string => (string) ($nomesunidades[$id] ?? ('#' . $id)),
-                    $permitidas
+                    $unidades
                 )),
                 'courseids' => $cursos,
+                'selecionavel' => $permitidas !== [],
                 'cursos' => array_values(array_map(
                     static fn(int $id): string => (string) ($nomescursos[$id] ?? ('#' . $id)),
                     $cursos

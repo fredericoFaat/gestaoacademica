@@ -598,7 +598,7 @@
             <dl>
                 <dt>Título</dt>
                 <dd>{itemCompetencia.code || SEM_DATA}</dd>
-                {#if itemCompetencia.entidade !== 'perfil'}
+                {#if itemCompetencia.entidade === 'funcao_cognitiva'}
                     <dt>Sigla</dt>
                     <dd>{itemCompetencia.sigla || SEM_DATA}</dd>
                 {/if}

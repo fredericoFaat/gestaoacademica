@@ -15,6 +15,8 @@ export type EntidadeNo = 'tipo_uc' | 'unidade' | 'ementa' | 'elemento' | 'compet
  * próprios ao nó.
  */
 export interface NoMapaBase {
+    /** Categoria fixa da unidade didática (só nós de unidade usam). */
+    tiponome?: string;
     /** Identidade no grafo: `entidade:id` (ou `rascunho:n` enquanto não salvo). */
     chave: string;
     entidade: string;
@@ -69,8 +71,12 @@ export type NoCurriculoFlow = Node<DadosNo, 'curriculo'>;
 /** Ordem das colunas (e dos grupos da paleta) no mapa. */
 export const ORDEM_ENTIDADES: EntidadeNo[] = ['tipo_uc', 'unidade', 'ementa', 'elemento', 'competencia'];
 
-/** Ordem de gravação: cada nível só é salvo depois da base que ele referencia. */
-export const ORDEM_SALVAR: EntidadeNo[] = ['tipo_uc', 'unidade', 'ementa', 'elemento'];
+/**
+ * Ordem de gravação: cada nível só é salvo depois da base que ele referencia.
+ * O tipo de unidade não entra: é criado automaticamente pelo serviço ao salvar
+ * a unidade com uma das quatro categorias.
+ */
+export const ORDEM_SALVAR: EntidadeNo[] = ['unidade', 'ementa', 'elemento'];
 
 export const ROTULO_ENTIDADE: Record<EntidadeNo, string> = {
     tipo_uc: 'Tipo de unidade didática',
@@ -89,12 +95,20 @@ export const SIGLA_ENTIDADE: Record<EntidadeNo, string> = {
 };
 
 export const PREFIXO_CODIGO: Record<EntidadeNo, string> = {
-    tipo_uc: 'TUCR',
-    unidade: 'UCLR',
-    ementa: 'EMTA',
-    elemento: 'ELCR',
+    tipo_uc: 'Tipo_de_unidade_',
+    unidade: 'Unidade_didática_',
+    ementa: 'Ementa_',
+    elemento: 'Conteúdo_de_aprendizagem_',
     competencia: 'COMP',
 };
+
+/** Categorias fixas da unidade didática (espelho de `unidades::TIPOS_UNIDADE`). */
+export const TIPOS_UNIDADE = [
+    'Disciplina',
+    'Estágio supervisionado',
+    'Atividade complementar',
+    'Projeto didático',
+];
 
 /** Coluna do layout: profundidade do nó no currículo. */
 export const NIVEL: Record<EntidadeNo, number> = {

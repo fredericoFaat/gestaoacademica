@@ -5,6 +5,7 @@
         PREFIXO_CODIGO,
         ROTULO_ENTIDADE,
         SIGLA_ENTIDADE,
+        TIPOS_UNIDADE,
         type ArestaMapa,
         type EntidadeNo,
         type NoMapa,
@@ -15,6 +16,7 @@
         nos,
         arestas,
         aoCampo,
+        aoTipo,
         aoLigar,
         aoDesligar,
         aoExcluir,
@@ -25,6 +27,7 @@
         nos: NoMapa[];
         arestas: ArestaMapa[];
         aoCampo: (chave: string, campo: 'nome' | 'descricao' | 'codigo', valor: string) => void;
+        aoTipo: (chave: string, valor: string) => void;
         aoLigar: (de: string, para: string) => void;
         aoDesligar: (aresta: ArestaMapa) => void;
         aoExcluir: (chave: string) => void;
@@ -38,7 +41,8 @@
         return nos.find((item) => item.chave === chave);
     }
 
-    let editavel = $derived(no !== null && no.entidade !== 'competencia');
+    // Competência e tipo de unidade vêm de fora do mapa: aqui são somente leitura.
+    let editavel = $derived(no !== null && no.entidade !== 'competencia' && no.entidade !== 'tipo_uc');
 
     let vinculos = $derived.by(() => {
         const atual = no;
@@ -64,8 +68,9 @@
     let gruposAlvo = $derived.by(() => {
         const atual = no;
         if (!atual) return [] as { entidade: EntidadeNo; itens: NoMapa[] }[];
+        // O tipo da unidade sai do select de categoria, não de um vínculo manual.
         const entidades: EntidadeNo[] = atual.entidade === 'unidade'
-            ? ['tipo_uc']
+            ? []
             : atual.entidade === 'ementa'
                 ? ['unidade']
                 : atual.entidade === 'elemento'
@@ -90,9 +95,9 @@
         escolhidos[entidade] = '';
     }
 
-    /** O tipo é obrigatório: o vínculo só se remove por ali, trocando o tipo. */
+    /** O tipo é automático: o vínculo com ele não é editado por aqui. */
     function podeRemover(entidade: EntidadeNo): boolean {
-        return !(no?.entidade === 'unidade' && entidade === 'tipo_uc');
+        return entidade !== 'tipo_uc' && no?.entidade !== 'tipo_uc';
     }
 </script>
 
@@ -121,6 +126,11 @@
                 A competência é cadastrada e editada no fluxo <strong>Competências e perfis</strong>.
                 Aqui ela aparece como nó, e os vínculos com conteúdos de aprendizagem são editados no elemento.
             </div>
+        {:else if no.entidade === 'tipo_uc'}
+            <div class="sys-alert" role="note">
+                O tipo de unidade didática é criado automaticamente ao salvar a unidade com uma
+                das quatro categorias. Aqui o nó é somente leitura.
+            </div>
         {/if}
 
         <label class="sys-label" for="gs-prop-nome">Nome</label>
@@ -140,6 +150,20 @@
         <textarea id="gs-prop-descricao" class="sys-textarea" rows="3"
             disabled={!editavel} value={no.descricao}
             oninput={(evento) => aoCampo(no.chave, 'descricao', evento.currentTarget.value)}></textarea>
+
+        {#if no.entidade === 'unidade'}
+            <label class="sys-label" for="gs-prop-tipo">Tipo de unidade didática</label>
+            <select id="gs-prop-tipo" class="sys-select" value={no.tiponome ?? ''}
+                onchange={(evento) => aoTipo(no.chave, evento.currentTarget.value)}>
+                <option value="">Selecione…</option>
+                {#each TIPOS_UNIDADE as tipo (tipo)}
+                    <option value={tipo}>{tipo}</option>
+                {/each}
+            </select>
+            <p class="sys-muted gs-props-dica">
+                As quatro categorias são fixas: o cadastro do tipo é criado automaticamente ao salvar.
+            </p>
+        {/if}
 
         <h4 class="gs-props-secao">Vínculos</h4>
         {#if vinculos.length === 0}
@@ -190,19 +214,16 @@
                     </div>
                 </div>
             {/each}
-            {#if no.entidade === 'unidade'}
-                <p class="sys-muted gs-props-dica">
-                    A unidade didática tem um tipo só: um novo vínculo substitui o anterior.
-                </p>
-            {/if}
         {/if}
 
-        <div class="gs-props-rodape">
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
-                onclick={() => aoExcluir(no.chave)}>
-                {no.id === 0 ? 'Descartar rascunho' : 'Excluir registro'}
-            </button>
-        </div>
+        {#if no.entidade !== 'tipo_uc'}
+            <div class="gs-props-rodape">
+                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
+                    onclick={() => aoExcluir(no.chave)}>
+                    {no.id === 0 ? 'Descartar rascunho' : 'Excluir registro'}
+                </button>
+            </div>
+        {/if}
 
         <p class="sys-muted gs-props-dica">
             As alterações ficam no mapa até usar <strong>Salvar estrutura</strong>.

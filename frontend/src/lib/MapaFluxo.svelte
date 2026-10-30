@@ -1,8 +1,8 @@
 <script lang="ts">
     import type { PassoFluxo, TomPasso } from './fluxo';
 
-    // Mapa do fluxo (AGENTS.md §12): versão do FlowMap do divisaodeensino para o
-    // kit do gestaoacademica. A casca usa as classes sys-*; o desenho (etapas
+    // Mapa do fluxo (AGENTS.md §12) do kit do gestaoacademica. A casca usa as
+    // classes sys-*; o desenho (etapas
     // encadeadas, cartões, conectores e legenda) usa utilitários Tailwind.
     // O Boost define classes de utilidade com !important e os mesmos nomes
     // (border, mb-3, shadow-sm…): onde havia colisão, o mapa usa valor

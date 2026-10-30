@@ -5,6 +5,7 @@
     import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import MultiSelect from '../gestao/MultiSelect.svelte';
+    import ListaCursos from './ListaCursos.svelte';
     import type { Opcao } from '../gestao/types';
     import type {
         CursoAcademico,
@@ -19,33 +20,48 @@
         config,
         entidade,
         registro = null,
+        versao = 0,
         aoSalvo,
         aoCancelar,
+        aoEditar,
+        aoDetalhar,
+        aoErro,
     }: {
         config: ConfigApp;
         entidade: EntidadeCursoAcademico;
         /** Registro em edição; nulo cria um novo. */
         registro?: RegistroCursoAcademico | null;
+        versao?: number;
         aoSalvo: (mensagem: string) => void;
         aoCancelar?: () => void;
+        aoEditar: (registro: RegistroCursoAcademico) => void;
+        aoDetalhar: (registro: RegistroCursoAcademico, gatilho: HTMLElement) => void;
+        aoErro: (mensagem: string) => void;
     } = $props();
 
     const PREFIXO: Record<string, string> = {
-        curso_tipo: 'TCSO',
-        curso: 'CRSO',
+        curso_tipo: 'Modalidade_de_curso_',
+        curso: 'Curso_',
+    };
+    // Etapas cuja lista de cadastrados fica no fim do próprio formulário Novo (§13).
+    const LISTA_EMBUTIDA: Partial<Record<EntidadeCursoAcademico, string>> = {
+        curso_tipo: 'Modalidades de curso cadastradas',
+        curso: 'Cursos cadastrados',
+        curso_vinculo: 'Vínculos do curso cadastrados',
     };
     const ROTULO: Record<EntidadeCursoAcademico, string> = {
-        curso_tipo: 'Tipo de curso acadêmico',
-        curso: 'Curso acadêmico',
+        curso_tipo: 'Modalidade de curso',
+        curso: 'Curso',
         projeto: 'Projeto pedagógico de curso',
-        curso_vinculo: 'Vínculo do curso acadêmico',
+        curso_vinculo: 'Vínculo do curso',
     };
 
     let nome = $state('');
-    // O tipo de curso acadêmico não tem campo Nome: o código é o rótulo.
-    let semNome = $derived(entidade === 'curso_tipo');
+    // A modalidade de curso não tem campo Nome: o código é o rótulo.
+    let semNome = $derived(entidade === 'curso_tipo' || entidade === 'curso');
     let codigo = $state('');
     let descricao = $state('');
+    let sigla = $state('');
     let tipoid = $state(0);
 
     // Etapa de vínculo: uma seleção para curso, projeto, currículo e perfil;
@@ -132,6 +148,8 @@
             nome = registro.name;
             codigo = registro.code;
             descricao = registro.description;
+            // A sigla só existe no curso; a carga ignora o campo nas demais etapas.
+            sigla = registro.entidade === 'curso' ? registro.sigla : '';
             if (registro.entidade === 'curso') {
                 tipoid = registro.tipoid;
             }
@@ -143,7 +161,7 @@
     /** Evita que uma resposta atrasada sobrescreva o código do registro em edição. */
     let geracaoCodigo = 0;
 
-    /** Código automático da etapa ativa (TCSO/CRSO + 4 números crescentes). */
+    /** Código automático da etapa ativa (Modalidade_de_curso_/Curso_ + 4 números crescentes). */
     async function atualizarCodigo(): Promise<void> {
         const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(
@@ -227,7 +245,7 @@
                 erro = r.error;
                 return;
             }
-            aoSalvo(`Vínculo do curso acadêmico ${eraEdicao ? 'atualizado' : 'salvo'}.`);
+            aoSalvo(`Vínculo do curso ${eraEdicao ? 'atualizado' : 'salvo'}.`);
             if (!eraEdicao) {
                 cursoid = 0;
                 projetoid = 0;
@@ -243,11 +261,13 @@
             // Nos tipos sem Nome o servidor grava o código como rótulo.
             name: semNome ? '' : nome.trim(),
             code: codigo.trim(),
-            description: descricao,
+            description: (entidade === 'curso' || entidade === 'curso_tipo') && !editando
+                ? '' : descricao,
             entidade,
         };
         if (entidade === 'curso') {
             dados.tipoid = tipoid;
+            dados.sigla = sigla;
         }
         if (registro?.entidade === entidade) {
             dados.id = registro.id;
@@ -262,6 +282,7 @@
         if (!eraEdicao) {
             nome = '';
             descricao = '';
+            sigla = '';
             tipoid = 0;
             await atualizarCodigo();
         }
@@ -272,6 +293,7 @@
         nome = '';
         codigo = '';
         descricao = '';
+        sigla = '';
         tipoid = 0;
         vinculoid = 0;
         cursoid = 0;
@@ -345,7 +367,12 @@
                 {/if}
 
                 {#if entidade === 'curso'}
-                    <label class="sys-label" for="crs-tipo">Tipo de curso acadêmico</label>
+                    <label class="sys-label" for="crs-sigla">Sigla</label>
+                    <input id="crs-sigla" class="sys-input" type="text" maxlength="8" bind:value={sigla} />
+                {/if}
+
+                {#if entidade === 'curso'}
+                    <label class="sys-label" for="crs-tipo">Modalidade de curso</label>
                     <select id="crs-tipo" class="sys-select" bind:value={tipoid}>
                         <option value={0}>Sem tipo definido</option>
                         {#each tipos as tipo (tipo.id)}
@@ -354,8 +381,11 @@
                     </select>
                 {/if}
 
-                <label class="sys-label" for="crs-descricao">Descrição</label>
-                <textarea id="crs-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+                <!-- Modalidade de curso e curso não têm Descrição: o Título é o rótulo. -->
+                {#if entidade !== 'curso' && entidade !== 'curso_tipo'}
+                    <label class="sys-label" for="crs-descricao">Descrição</label>
+                    <textarea id="crs-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
+                {/if}
             {/if}
 
             <div class="gs-rodape">
@@ -367,6 +397,14 @@
                 </button>
             </div>
         </form>
+    {/if}
+
+    {#if !carregando && LISTA_EMBUTIDA[entidade]}
+        <section class="gs-cadastrados-embutidos" aria-label={LISTA_EMBUTIDA[entidade]}>
+            <h4 class="gs-passo-subtitulo">{LISTA_EMBUTIDA[entidade]}</h4>
+            <ListaCursos {config} {entidade} {versao} aoEditar={aoEditar} aoErro={aoErro}
+                aoSucesso={aoSalvo} aoDetalhar={aoDetalhar} />
+        </section>
     {/if}
 </div>
 

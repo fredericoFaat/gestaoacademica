@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita do projeto pedagógico de curso (AGENTS.md §16).
  *
- * O projeto (PPCS + 4 dígitos) é só o cadastro: os vínculos com curso,
+ * O projeto (Projeto_ + 4 dígitos) é só o cadastro: os vínculos com curso,
  * currículo, perfil de egresso, turmas e especialidades vivem na tabela de
  * vínculo do curso (`cursos::TABELA_VINCULO`), na etapa Vínculo do fluxo de
  * cursos e projetos pedagógicos.
@@ -33,13 +33,13 @@ class projetos {
     public const TABELA = 'local_gestaoacademica_projeto_pedagogico';
 
     /** Prefixo do código automático do projeto pedagógico. */
-    public const PREFIXO = 'PPCS';
+    public const PREFIXO = 'Projeto_';
 
     /** Etapa do projeto pedagógico. */
     public const PROJETO = 'projeto';
 
     /**
-     * Próximo código automático: PPCS + 4 dígitos crescentes.
+     * Próximo código automático: Projeto_ + 4 dígitos crescentes.
      *
      * @return string
      */
@@ -64,7 +64,7 @@ class projetos {
     /**
      * Valida e grava um projeto pedagógico.
      *
-     * O código nunca vem do cliente: na criação é o próximo PPCS + 4 dígitos e,
+     * O código nunca vem do cliente: na criação é o próximo Projeto_ + 4 dígitos e,
      * na edição, o código gravado é preservado (AGENTS.md §6).
      *
      * @param array $dados name, description, id
@@ -73,7 +73,7 @@ class projetos {
      */
     public static function salvar_projeto(array $dados, int $userid): int {
         // O código é sempre do servidor; a rotina comum preserva o gravado na
-        // edição e gera o próximo PPCS no cadastro novo (§6).
+        // edição e gera o próximo Projeto_ no cadastro novo (§6).
         return comum::salvar_cadastro(self::TABELA, $dados, $userid, self::PREFIXO, [
             'validar_codigo' => false,
         ]);

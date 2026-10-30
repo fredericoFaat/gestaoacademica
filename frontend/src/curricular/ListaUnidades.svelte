@@ -10,7 +10,6 @@
         ElementoCurricular,
         EntidadeUnidade,
         RegistroUnidade,
-        TipoConteudoAprendizagem,
         TipoUnidadeCurricular,
         UnidadeCurricular,
     } from './types';
@@ -33,10 +32,8 @@
         aoDetalhar: (registro: RegistroUnidade, gatilho: HTMLElement) => void;
     } = $props();
 
-    let tipos = $state<TipoUnidadeCurricular[]>([]);
     let unidades = $state<UnidadeCurricular[]>([]);
     let ementas = $state<Ementa[]>([]);
-    let tiposconteudo = $state<TipoConteudoAprendizagem[]>([]);
     let elementos = $state<ElementoCurricular[]>([]);
 
     /** Te/Pr da linha; registro anterior às colunas espera nova edição. */
@@ -47,23 +44,21 @@
         return SEM_DATA;
     }
     let carregando = $state(true);
-    let paraExcluir = $state<RegistroUnidade | null>(null);
+    // A etapa do tipo de unidade saiu do fluxo: a lista só exclui as quatro
+    // entidades restantes.
+    let paraExcluir = $state<Exclude<RegistroUnidade, TipoUnidadeCurricular> | null>(null);
     let geracao = 0;
 
     const TITULO_EXCLUSAO: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'Excluir tipo de unidade didática',
         unidade: 'Excluir unidade didática',
         ementa: 'Excluir ementa',
-        tipo_conteudo: 'Excluir tipo de conteúdo de aprendizagem',
         elemento: 'Excluir conteúdo de aprendizagem',
     };
 
     /** Nome do arquivo exportado; cada etapa tem o seu (§16). */
     const ARQUIVO_CSV: Record<EntidadeUnidade, string> = {
-        tipo_uc: 'tipos-unidade-curricular.csv',
         unidade: 'unidades-curriculares.csv',
         ementa: 'ementas.csv',
-        tipo_conteudo: 'tipos-conteudo-aprendizagem.csv',
         elemento: 'elementos-curriculares.csv',
     };
 
@@ -75,16 +70,13 @@
             tipos: TipoUnidadeCurricular[];
             unidades: UnidadeCurricular[];
             ementas: Ementa[];
-            tiposconteudo: TipoConteudoAprendizagem[];
             elementos: ElementoCurricular[];
         }>(config.apiUrl, config.sesskey, 'unidade_listar');
         if (minha !== geracao) return;
         carregando = false;
         if (r.ok) {
-            tipos = r.tipos;
             unidades = r.unidades;
             ementas = r.ementas;
-            tiposconteudo = r.tiposconteudo;
             elementos = r.elementos;
         } else {
             aoErro(r.error);
@@ -105,10 +97,8 @@
             return;
         }
         const mensagens: Record<EntidadeUnidade, string> = {
-            tipo_uc: 'Tipo de unidade didática excluído.',
             unidade: 'Unidade didática excluída.',
             ementa: 'Ementa excluída.',
-            tipo_conteudo: 'Tipo de conteúdo de aprendizagem excluído.',
             elemento: 'Conteúdo de aprendizagem excluído.',
         };
         aoSucesso(mensagens[alvo.entidade]);
@@ -125,47 +115,6 @@
     <BotaoExportar {config} entidade={entidade} arquivo={ARQUIVO_CSV[entidade]} {aoErro} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
-    {:else if entidade === 'tipo_uc'}
-        {#if tipos.length === 0}
-            <p class="sys-vazio">Nenhum tipo de unidade didática cadastrado.</p>
-        {:else}
-            <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Tipo de unidade didática">
-                    <thead>
-                        <tr>
-                            <!-- O tipo não tem Nome: o código é o rótulo. -->
-                            <th scope="col">ID</th>
-                            <th scope="col">Título</th>
-                            <th scope="col"><span class="sys-muted">Ações</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each tipos as tipo (tipo.id)}
-                            <tr>
-                                <td>{tipo.id}</td>
-                                <td>{tipo.code}</td>
-                                <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
-                                        onclick={() => aoEditar(tipo)}>
-                                        Editar<span class="sr-only"> {tipo.name}</span>
-                                    </button>
-                                    {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
-                                        onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {tipo.name}</span>
-                                    </button>
-                                    {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
-                                        onclick={() => (paraExcluir = tipo)}>
-                                        Excluir<span class="sr-only"> {tipo.name}</span>
-                                    </button>
-                                </td>
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
-            </div>
-        {/if}
     {:else if entidade === 'unidade'}
         {#if unidades.length === 0}
             <p class="sys-vazio">Nenhuma unidade didática cadastrada.</p>
@@ -175,7 +124,6 @@
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
-                            <th scope="col">Nome</th>
                             <th scope="col">Título</th>
                             <th scope="col">Tipo</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -185,23 +133,22 @@
                         {#each unidades as unidade (unidade.id)}
                             <tr>
                                 <td>{unidade.id}</td>
-                                <td>{unidade.name}</td>
                                 <td>{unidade.code}</td>
                                 <td>{unidade.tiponome || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(unidade)}>
-                                        Editar<span class="sr-only"> {unidade.name}</span>
+                                        Editar<span class="sr-only"> {unidade.code}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(unidade, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {unidade.name}</span>
+                                        Detalhes<span class="sr-only"> {unidade.code}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = unidade)}>
-                                        Excluir<span class="sr-only"> {unidade.name}</span>
+                                        Excluir<span class="sr-only"> {unidade.code}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -219,7 +166,6 @@
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
-                            <th scope="col">Nome</th>
                             <th scope="col">Título</th>
                             <th scope="col">Unidades didáticas</th>
                             <th scope="col">Conteúdos de aprendizagem</th>
@@ -230,65 +176,23 @@
                         {#each ementas as ementa (ementa.id)}
                             <tr>
                                 <td>{ementa.id}</td>
-                                <td>{ementa.name}</td>
                                 <td>{ementa.code}</td>
                                 <td>{ementa.unidades.length > 0 ? ementa.unidades.join(', ') : SEM_DATA}</td>
                                 <td>{ementa.elementos.length > 0 ? ementa.elementos.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(ementa)}>
-                                        Editar<span class="sr-only"> {ementa.name}</span>
+                                        Editar<span class="sr-only"> {ementa.code}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(ementa, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {ementa.name}</span>
+                                        Detalhes<span class="sr-only"> {ementa.code}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = ementa)}>
-                                        Excluir<span class="sr-only"> {ementa.name}</span>
-                                    </button>
-                                </td>
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
-            </div>
-        {/if}
-    {:else if entidade === 'tipo_conteudo'}
-        {#if tiposconteudo.length === 0}
-            <p class="sys-vazio">Nenhum tipo de conteúdo de aprendizagem cadastrado.</p>
-        {:else}
-            <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Tipo de conteúdo de aprendizagem">
-                    <thead>
-                        <tr>
-                            <!-- O tipo não tem Nome: o código é o rótulo. -->
-                            <th scope="col">ID</th>
-                            <th scope="col">Título</th>
-                            <th scope="col"><span class="sys-muted">Ações</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each tiposconteudo as tipo (tipo.id)}
-                            <tr>
-                                <td>{tipo.id}</td>
-                                <td>{tipo.code}</td>
-                                <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
-                                        onclick={() => aoEditar(tipo)}>
-                                        Editar<span class="sr-only"> {tipo.name}</span>
-                                    </button>
-                                    {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
-                                        onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {tipo.name}</span>
-                                    </button>
-                                    {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
-                                        onclick={() => (paraExcluir = tipo)}>
-                                        Excluir<span class="sr-only"> {tipo.name}</span>
+                                        Excluir<span class="sr-only"> {ementa.code}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -306,7 +210,6 @@
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
-                            <th scope="col">Nome</th>
                             <th scope="col">Título</th>
                             <th scope="col">Ementas</th>
                             <th scope="col">Te/Pr</th>
@@ -319,7 +222,6 @@
                         {#each elementos as elemento (elemento.id)}
                             <tr>
                                 <td>{elemento.id}</td>
-                                <td>{elemento.name}</td>
                                 <td>{elemento.code}</td>
                                 <td>{elemento.ementas.length > 0 ? elemento.ementas.join(', ') : SEM_DATA}</td>
                                 <td>{natureza(elemento)}</td>
@@ -328,17 +230,17 @@
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(elemento)}>
-                                        Editar<span class="sr-only"> {elemento.name}</span>
+                                        Editar<span class="sr-only"> {elemento.code}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(elemento, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {elemento.name}</span>
+                                        Detalhes<span class="sr-only"> {elemento.code}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = elemento)}>
-                                        Excluir<span class="sr-only"> {elemento.name}</span>
+                                        Excluir<span class="sr-only"> {elemento.code}</span>
                                     </button>
                                 </td>
                             </tr>

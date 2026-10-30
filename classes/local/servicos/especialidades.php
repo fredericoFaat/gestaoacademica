@@ -37,11 +37,11 @@ class especialidades {
     public const TABELA_CERTIFICACAO = 'local_gestaoacademica_certificacao';
 
     /** Prefixo do código automático do quadro. */
-    public const PREFIXO_QUADRO = 'QADR';
+    public const PREFIXO_QUADRO = 'Quadro_';
     /** Prefixo do código automático da especialidade. */
-    public const PREFIXO_ESPECIALIDADE = 'ESPC';
+    public const PREFIXO_ESPECIALIDADE = 'Especialidade_';
     /** Prefixo do código automático da certificação. */
-    public const PREFIXO_CERTIFICACAO = 'CETF';
+    public const PREFIXO_CERTIFICACAO = 'Certificação_';
 
     /** Tabela e prefixo de cada etapa (AGENTS.md §16). */
     private const MAPA = [

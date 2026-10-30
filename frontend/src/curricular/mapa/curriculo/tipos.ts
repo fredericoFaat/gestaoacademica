@@ -3,7 +3,7 @@ import type { ArestaMapa, MarcadorMapa, NoMapaBase } from '../tipos';
 
 /**
  * Modelo do mapa do currículo: currículo, vínculo (unidade didática no
- * currículo), tipo de módulo, tipo de período, avaliação e tipo de avaliação.
+ * currículo), módulo, tipo de período, avaliação e modalidade de avaliação.
  *
  * As arestas são os vínculos reais: o currículo recebe os vínculos, cada
  * vínculo chega em um módulo e em um período, a unidade que é pré-requisito
@@ -60,10 +60,10 @@ export const ORDEM_ENTIDADES: EntidadeCurriculoMapa[] = [
 export const ROTULO_ENTIDADE: Record<EntidadeCurriculoMapa, string> = {
     curriculo: 'Currículo',
     vinculo: 'Unidade didática do currículo',
-    modulo: 'Tipo de módulo',
-    periodo: 'Tipo de período',
+    modulo: 'Módulo',
+    periodo: 'Período',
     avaliacao: 'Avaliação',
-    avaliacao_tipo: 'Tipo de avaliação',
+    avaliacao_tipo: 'Modalidade de avaliação',
 };
 
 export const SIGLA_ENTIDADE: Record<EntidadeCurriculoMapa, string> = {
@@ -76,12 +76,12 @@ export const SIGLA_ENTIDADE: Record<EntidadeCurriculoMapa, string> = {
 };
 
 export const PREFIXO_CODIGO: Record<EntidadeCurriculoMapa, string> = {
-    curriculo: 'CCLO',
-    vinculo: 'UCLR',
-    modulo: 'TMOD',
-    periodo: 'TPER',
-    avaliacao: 'AAPR',
-    avaliacao_tipo: 'TAVA',
+    curriculo: 'Currículo_',
+    vinculo: 'Unidade_didática_',
+    modulo: 'Módulo_',
+    periodo: 'Tipo_de_período_',
+    avaliacao: 'Avaliação_',
+    avaliacao_tipo: 'Tipo_de_avaliação_',
 };
 
 /** Coluna do layout: profundidade do nó no currículo. */

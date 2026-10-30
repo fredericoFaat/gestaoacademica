@@ -510,7 +510,7 @@
                     return `Ligue a unidade “${no.nome || 'sem nome'}” a um currículo.`;
                 }
                 if (!entradaDe(no.chave, 'modulo')) {
-                    return `Ligue a unidade “${no.nome || 'sem nome'}” a um tipo de módulo.`;
+                    return `Ligue a unidade “${no.nome || 'sem nome'}” a um módulo.`;
                 }
                 if (!entradaDe(no.chave, 'periodo')) {
                     return `Ligue a unidade “${no.nome || 'sem nome'}” a um tipo de período.`;
@@ -529,7 +529,7 @@
                     return `Ligue a avaliação “${no.nome}” a ao menos uma unidade didática.`;
                 }
                 if (saidas(no.chave, 'avaliacao_tipo').length === 0) {
-                    return `Ligue a avaliação “${no.nome}” a ao menos um tipo de avaliação.`;
+                    return `Ligue a avaliação “${no.nome}” a ao menos um modalidade de avaliação.`;
                 }
             }
         }
@@ -664,7 +664,7 @@
         aviso = 'Registro excluído e vínculos limpos.';
     }
 
-    /** Grava as entidades simples (currículo, módulo, período e tipo de avaliação). */
+    /** Grava as entidades simples (currículo, módulo, período e modalidade de avaliação). */
     async function salvarSimples(ids: Map<string, number>, novasChaves: Map<string, string>): Promise<number> {
         let gravados = 0;
         for (const entidade of ['modulo', 'periodo', 'curriculo', 'avaliacao_tipo'] as EntidadeCurriculoMapa[]) {

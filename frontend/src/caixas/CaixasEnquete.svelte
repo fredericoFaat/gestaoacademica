@@ -524,10 +524,6 @@
         return cx === 'entrada' ? 'Nenhuma enquete para responder.' : 'Nenhuma enquete respondida ou concluída.';
     }
 
-    /** Texto do período de resposta da enquete. */
-    function periodo(item: Item | Pendente): string {
-        return `${data(item.datainicio)} a ${data(item.datafim)}`;
-    }
 
     /**
      * Título do registro na lista: o informe não tem nome próprio e aparece
@@ -573,7 +569,7 @@
 </script>
 
 <!-- Ícones dos selos (Lucide): cada selo é um badge do daisyUI com ícone + texto. -->
-{#snippet iconeSelo(nome: 'relogio' | 'check' | 'arquivo' | 'lista' | 'informe' | 'publicacao' | 'bloqueado')}
+{#snippet iconeSelo(nome: 'relogio' | 'check' | 'arquivo' | 'lista' | 'enquete' | 'informe' | 'publicacao' | 'bloqueado')}
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         {#if nome === 'relogio'}
             <circle cx="12" cy="12" r="10" />
@@ -594,6 +590,13 @@
             <path d="M10 9H8" />
             <path d="M16 13H8" />
             <path d="M16 17H8" />
+        {:else if nome === 'enquete'}
+            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+            <path d="M12 11h4" />
+            <path d="M12 16h4" />
+            <path d="M8 11h.01" />
+            <path d="M8 16h.01" />
         {:else if nome === 'publicacao'}
             <path d="m3 11 18-5v12L3 14v-3z" />
             <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
@@ -713,7 +716,8 @@
                         <strong>{tituloRegistro(item)}</strong>
                         <!-- Código não entra na Caixa: o informe é identificado pelo nome
                              do modelo, a lista de presença pela descrição (o título já é
-                             ela) e a enquete, pelo título e período. -->
+                             ela) e a enquete, pelo título e pelo selo Enquete. O período
+                             de resposta fica no modal de resposta e no histórico. -->
                         {#if item.modalidade === 'lista_presenca'}
                             {#if item.description}
                                 <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('lista')}Lista de presença</span>
@@ -726,7 +730,7 @@
                                 <span class="sys-muted">{item.description}</span>
                             {/if}
                         {:else}
-                            <span class="sys-muted">{periodo(item)}</span>
+                            <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('enquete')}Enquete</span>
                         {/if}
                     </div>
                     {#if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
