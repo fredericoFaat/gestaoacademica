@@ -85,7 +85,7 @@
                     {#each modalidades as modalidade (modalidade.id)}
                         <tr>
                             <td>{modalidade.id}</td>
-                            <td>{modalidade.code}</td>
+                            <td>{modalidade.title}</td>
                             <td>{modalidade.itens.map((item) => item.texto).join(' · ')}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"

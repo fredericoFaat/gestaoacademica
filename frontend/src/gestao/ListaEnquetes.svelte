@@ -7,7 +7,7 @@
     import type { DadosDetalhe } from './types';
     import { dataCurta as data } from '../lib/datas';
 
-    type Linha = { id: number; name: string; code: string; datainicio: number; datafim: number; anonima: number };
+    type Linha = { id: number; name: string; title: string; datainicio: number; datafim: number; anonima: number };
 
     let {
         config,
@@ -81,7 +81,7 @@
                     {#each enquetes as e (e.id)}
                         <tr>
                             <td>{e.id}</td>
-                            <td>{e.code}</td>
+                            <td>{e.title}</td>
                             <td>{data(e.datainicio)}</td>
                             <td>{data(e.datafim)}</td>
                             <td>{e.anonima ? 'Sim' : 'Não'}</td>

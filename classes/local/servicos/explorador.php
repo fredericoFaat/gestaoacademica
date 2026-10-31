@@ -65,7 +65,7 @@ class explorador {
     public static function iniciar(): array {
         global $DB;
         $nos = [];
-        $registros = $DB->get_records(cursos::TABELA_CURSO, null, 'name ASC, id ASC');
+        $registros = $DB->get_records(cursos::TABELA_CURSO, null, 'title ASC, id ASC');
         foreach ($registros as $curso) {
             $nos[] = self::no('curso', $curso, self::rotulo_curso($curso), [], true);
         }
@@ -101,7 +101,7 @@ class explorador {
                     $curriculoid = (int) $vinculo->curriculoid;
                     if ($curriculoid > 0 && empty($vistos['curriculo'][$curriculoid])
                             && ($curriculo = $DB->get_record(curriculos::TABELA_CURRICULO,
-                                ['id' => $curriculoid], 'id, name, code, description, datainicio', IGNORE_MISSING))) {
+                                ['id' => $curriculoid], 'id, title, datainicio', IGNORE_MISSING))) {
                         $vistos['curriculo'][$curriculoid] = true;
                         $nos[] = self::no('curriculo', $curriculo, 'Currículo', [], true);
                         $arestas[] = self::aresta($origem, 'curriculo:' . $curriculoid, 'currículo');
@@ -109,7 +109,7 @@ class explorador {
                     $perfilid = (int) $vinculo->perfilid;
                     if ($perfilid > 0 && empty($vistos['perfil'][$perfilid])
                             && ($perfil = $DB->get_record(competencias::TABELA_PERFIL,
-                                ['id' => $perfilid], 'id, name, code, description', IGNORE_MISSING))) {
+                                ['id' => $perfilid], 'id, title', IGNORE_MISSING))) {
                         $vistos['perfil'][$perfilid] = true;
                         $nos[] = self::no('perfil', $perfil, 'Perfil de egresso', [], true);
                         $arestas[] = self::aresta($origem, 'perfil:' . $perfilid, 'perfil de egresso');
@@ -118,14 +118,14 @@ class explorador {
                 break;
 
             case 'curriculo':
-                $modulos = $DB->get_records_menu(curriculos::TABELA_MODULO, null, '', 'id, name');
-                $periodos = $DB->get_records_menu(curriculos::TABELA_PERIODO, null, '', 'id, name');
+                $modulos = $DB->get_records_menu(curriculos::TABELA_MODULO, null, '', 'id, title');
+                $periodos = $DB->get_records_menu(curriculos::TABELA_PERIODO, null, '', 'id, title');
                 $vinculos = $DB->get_records(curriculos::TABELA_VINCULO,
                     ['curriculoid' => $id], 'id ASC');
                 foreach ($vinculos as $vinculo) {
                     $unidade = $DB->get_record(unidades::TABELA_UNIDADE,
                         ['id' => (int) $vinculo->unidadecurricularid],
-                        'id, name, code, description', IGNORE_MISSING);
+                        'id, title', IGNORE_MISSING);
                     if (!$unidade) {
                         continue;
                     }
@@ -143,7 +143,7 @@ class explorador {
                 break;
 
             case 'unidade':
-                foreach ($DB->get_records(unidades::TABELA_EMENTA, null, 'name ASC, id ASC') as $ementa) {
+                foreach ($DB->get_records(unidades::TABELA_EMENTA, null, 'title ASC, id ASC') as $ementa) {
                     if (!in_array($id, comum::ids_array($ementa->unidadecurricularids), true)) {
                         continue;
                     }
@@ -153,7 +153,7 @@ class explorador {
                 break;
 
             case 'ementa':
-                foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'name ASC, id ASC') as $elemento) {
+                foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC') as $elemento) {
                     if (!in_array($id, comum::ids_array($elemento->ementaids), true)) {
                         continue;
                     }
@@ -175,7 +175,7 @@ class explorador {
                     'id, competenciaids', MUST_EXIST);
                 foreach (comum::ids_array($conteudo->competenciaids) as $competenciaid) {
                     $competencia = $DB->get_record(competencias::TABELA_COMPETENCIA,
-                        ['id' => $competenciaid], 'id, name, code, description', IGNORE_MISSING);
+                        ['id' => $competenciaid], 'id, title', IGNORE_MISSING);
                     if (!$competencia) {
                         continue;
                     }
@@ -188,21 +188,21 @@ class explorador {
                 // A competência fecha a cadeia: mostra onde ela é formada (perfil),
                 // aplicada (contexto) e exigida (perfil ocupacional), além dos
                 // conteúdos que a desenvolvem.
-                foreach ($DB->get_records(competencias::TABELA_PERFIL, null, 'name ASC, id ASC') as $perfil) {
+                foreach ($DB->get_records(competencias::TABELA_PERFIL, null, 'title ASC, id ASC') as $perfil) {
                     if (!in_array($id, comum::ids_array($perfil->competenciaids), true)) {
                         continue;
                     }
                     $nos[] = self::no('perfil', $perfil, 'Perfil de egresso', [], true);
                     $arestas[] = self::aresta($origem, 'perfil:' . (int) $perfil->id, 'compõe o perfil');
                 }
-                foreach ($DB->get_records(estrutura::TABELA_CONTEXTO, null, 'name ASC, id ASC') as $contexto) {
+                foreach ($DB->get_records(estrutura::TABELA_CONTEXTO, null, 'title ASC, id ASC') as $contexto) {
                     if (!in_array($id, comum::ids_array($contexto->competenciaids), true)) {
                         continue;
                     }
                     $nos[] = self::no('contexto', $contexto, 'Contexto ocupacional', [], true);
                     $arestas[] = self::aresta($origem, 'contexto:' . (int) $contexto->id, 'aplicada no contexto');
                 }
-                foreach ($DB->get_records(estrutura::TABELA_PERFIL_OCUPACIONAL, null, 'name ASC, id ASC') as $perfil) {
+                foreach ($DB->get_records(estrutura::TABELA_PERFIL_OCUPACIONAL, null, 'title ASC, id ASC') as $perfil) {
                     if (!in_array($id, comum::ids_array($perfil->competenciaids), true)) {
                         continue;
                     }
@@ -210,7 +210,7 @@ class explorador {
                     $arestas[] = self::aresta($origem,
                         'perfil_ocupacional:' . (int) $perfil->id, 'exigida no perfil ocupacional');
                 }
-                foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'name ASC, id ASC') as $elemento) {
+                foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC') as $elemento) {
                     if (!in_array($id, comum::ids_array($elemento->competenciaids), true)) {
                         continue;
                     }
@@ -224,7 +224,7 @@ class explorador {
                     'id, competenciaids', MUST_EXIST);
                 foreach (comum::ids_array($perfil->competenciaids) as $competenciaid) {
                     $competencia = $DB->get_record(competencias::TABELA_COMPETENCIA,
-                        ['id' => $competenciaid], 'id, name, code, description', IGNORE_MISSING);
+                        ['id' => $competenciaid], 'id, title', IGNORE_MISSING);
                     if (!$competencia) {
                         continue;
                     }
@@ -233,7 +233,7 @@ class explorador {
                 }
                 foreach ($DB->get_records(cursos::TABELA_VINCULO, ['perfilid' => $id]) as $vinculo) {
                     $curso = $DB->get_record(cursos::TABELA_CURSO, ['id' => (int) $vinculo->cursoid],
-                        'id, name, code, description', IGNORE_MISSING);
+                        'id, title', IGNORE_MISSING);
                     if (!$curso) {
                         continue;
                     }
@@ -247,7 +247,7 @@ class explorador {
                     'id, competenciaids, ocupacaoids', MUST_EXIST);
                 foreach (comum::ids_array($contexto->competenciaids) as $competenciaid) {
                     $competencia = $DB->get_record(competencias::TABELA_COMPETENCIA,
-                        ['id' => $competenciaid], 'id, name, code, description', IGNORE_MISSING);
+                        ['id' => $competenciaid], 'id, title', IGNORE_MISSING);
                     if (!$competencia) {
                         continue;
                     }
@@ -256,7 +256,7 @@ class explorador {
                 }
                 foreach (comum::ids_array($contexto->ocupacaoids) as $ocupacaoid) {
                     $ocupacao = $DB->get_record(estrutura::TABELA_OCUPACAO,
-                        ['id' => $ocupacaoid], 'id, name, code, description', IGNORE_MISSING);
+                        ['id' => $ocupacaoid], 'id, title', IGNORE_MISSING);
                     if (!$ocupacao) {
                         continue;
                     }
@@ -267,11 +267,11 @@ class explorador {
 
             case 'ocupacao':
                 foreach ($DB->get_records(estrutura::TABELA_PERFIL_OCUPACIONAL,
-                        ['ocupacaoid' => $id], 'name ASC, id ASC') as $perfil) {
+                        ['ocupacaoid' => $id], 'title ASC, id ASC') as $perfil) {
                     $nos[] = self::no('perfil_ocupacional', $perfil, 'Perfil ocupacional', [], true);
                     $arestas[] = self::aresta($origem, 'perfil_ocupacional:' . (int) $perfil->id, 'perfil ocupacional');
                 }
-                foreach ($DB->get_records(estrutura::TABELA_CONTEXTO, null, 'name ASC, id ASC') as $contexto) {
+                foreach ($DB->get_records(estrutura::TABELA_CONTEXTO, null, 'title ASC, id ASC') as $contexto) {
                     if (!in_array($id, comum::ids_array($contexto->ocupacaoids), true)) {
                         continue;
                     }
@@ -285,7 +285,7 @@ class explorador {
                     'id, ocupacaoid, competenciaids, certificacaoids', MUST_EXIST);
                 if ((int) $perfil->ocupacaoid > 0) {
                     $ocupacao = $DB->get_record(estrutura::TABELA_OCUPACAO,
-                        ['id' => (int) $perfil->ocupacaoid], 'id, name, code, description', IGNORE_MISSING);
+                        ['id' => (int) $perfil->ocupacaoid], 'id, title', IGNORE_MISSING);
                     if ($ocupacao) {
                         $nos[] = self::no('ocupacao', $ocupacao, 'Ocupação', [], true);
                         $arestas[] = self::aresta($origem, 'ocupacao:' . (int) $ocupacao->id, 'ocupação');
@@ -293,7 +293,7 @@ class explorador {
                 }
                 foreach (comum::ids_array($perfil->competenciaids) as $competenciaid) {
                     $competencia = $DB->get_record(competencias::TABELA_COMPETENCIA,
-                        ['id' => $competenciaid], 'id, name, code, description', IGNORE_MISSING);
+                        ['id' => $competenciaid], 'id, title', IGNORE_MISSING);
                     if (!$competencia) {
                         continue;
                     }
@@ -302,7 +302,7 @@ class explorador {
                 }
                 foreach (comum::ids_array($perfil->certificacaoids) as $certificacaoid) {
                     $certificacao = $DB->get_record(especialidades::TABELA_CERTIFICACAO,
-                        ['id' => $certificacaoid], 'id, name, code, description', IGNORE_MISSING);
+                        ['id' => $certificacaoid], 'id, title', IGNORE_MISSING);
                     if (!$certificacao) {
                         continue;
                     }
@@ -347,8 +347,8 @@ class explorador {
             if (count($nos) >= self::LIMITE_BUSCA) {
                 break;
             }
-            $registros = $DB->get_records_select($tabela, $DB->sql_like('name', ':termo'),
-                $param, 'name ASC, id ASC', 'id, name, code, description', 0, self::LIMITE_BUSCA);
+            $registros = $DB->get_records_select($tabela, $DB->sql_like('title', ':termo'),
+                $param, 'title ASC, id ASC', 'id, title', 0, self::LIMITE_BUSCA);
             foreach ($registros as $registro) {
                 $nos[] = self::no($tipo, $registro, self::ROTULOS[$tipo], [], $tipo !== 'certificacao');
                 if (count($nos) >= self::LIMITE_BUSCA) {
@@ -379,9 +379,8 @@ class explorador {
             'tipo' => $tipo,
             'rotulo' => self::ROTULOS[$tipo],
             'id' => (int) $registro->id,
-            'nome' => (string) $registro->name,
-            'codigo' => (string) ($registro->code ?? ''),
-            'descricao' => (string) ($registro->description ?? ''),
+            'nome' => (string) $registro->title,
+            'codigo' => (string) ($registro->title ?? ''),
             'meta' => $meta,
             'selos' => array_values($selos),
             'expansivel' => $expansivel,
@@ -416,7 +415,7 @@ class explorador {
         if ($tipoid <= 0) {
             return 'Curso acadêmico';
         }
-        $tipo = $DB->get_field(cursos::TABELA_TIPO, 'name', ['id' => $tipoid]);
+        $tipo = $DB->get_field(cursos::TABELA_TIPO, 'title', ['id' => $tipoid]);
         return $tipo ? (string) $tipo : 'Curso acadêmico';
     }
 }

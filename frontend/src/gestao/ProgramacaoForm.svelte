@@ -62,7 +62,6 @@
     // Agenda e modalidade de horário não têm campo Nome: o código gerado é o rótulo
     // do registro e o servidor o grava em `name`.
     let codigo = $state('');
-    let descricao = $state('');
     let eventos = $state<HorarioModalidadeEvento[]>([]);
     let carregando = $state(false);
     let erro = $state('');
@@ -97,8 +96,7 @@
         const atual = registro as RegistroProgramacao | null;
         const preencher = async (): Promise<void> => {
             if (atual && atual.entidade === entidade) {
-                codigo = atual.code;
-                descricao = atual.description ?? '';
+                codigo = atual.title;
                 if (entidade === 'modalidade') {
                     eventos = (atual as HorarioModalidade).eventos.map((evento) => ({ ...evento }));
                 }
@@ -147,8 +145,8 @@
         salvando = true;
         erro = '';
         const dados: Record<string, unknown> = {
-            code: codigo.trim(),
-            description: descricao.trim(),
+            title: codigo.trim(),
+
         };
         if (editando) dados.id = (registro as { id: number }).id;
         if (ehModalidade) {
@@ -171,7 +169,6 @@
         versaoListas++;
         aoSalvo(`${ROTULO[entidade]} ${editando ? 'atualizado' : 'criado'}.`);
         if (!editando) {
-            descricao = '';
             eventos = [];
             await atualizarCodigo();
         }
@@ -185,7 +182,6 @@
 
     function cancelar(): void {
         codigo = '';
-        descricao = '';
         eventos = [];
         aoCancelar?.();
     }
@@ -263,13 +259,17 @@
 {/if}
 
 <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim do
-     próprio formulário, com Exportar CSV, Detalhes, Editar e Excluir. -->
-<section class="gs-cadastrados-embutidos" aria-label={LISTA[entidade]}>
-    <hr class="gs-divisor" />
-    <h4 class="gs-passo-subtitulo">{LISTA[entidade]}</h4>
-    <ListaProgramacao {config} {entidade} versao={versaoListas}
-        {aoEditar} {aoErro} aoSucesso={sucessoLista} {aoDetalhar} />
-</section>
+     próprio formulário, com Exportar CSV, Detalhes, Editar e Excluir.
+     A edição da programação é o calendário da agenda escolhida: não há lista de
+     "programações cadastradas" para mostrar ali. -->
+{#if entidade !== 'programacao'}
+    <section class="gs-cadastrados-embutidos" aria-label={LISTA[entidade]}>
+        <hr class="gs-divisor" />
+        <h4 class="gs-passo-subtitulo">{LISTA[entidade]}</h4>
+        <ListaProgramacao {config} {entidade} versao={versaoListas}
+            {aoEditar} {aoErro} aoSucesso={sucessoLista} {aoDetalhar} />
+    </section>
+{/if}
 
 <style>
     .gs-eventos-modalidade {

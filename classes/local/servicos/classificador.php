@@ -80,7 +80,7 @@ class classificador {
         foreach ($registros as $registro) {
             $categorias[] = [
                 'id' => (int) $registro->id,
-                'name' => format_string($registro->name),
+                'name' => format_string($registro->title),
                 'bank' => self::nome_banco($registro),
                 'questioncount' => (int) $registro->questioncount,
             ];
@@ -114,9 +114,10 @@ class classificador {
      * questão só está classificada com função cognitiva e conteúdo escolhidos.
      *
      * @param int $categoriaid categoria do banco de questões
+     * @param bool $formatar falso devolve o nome cru (exportação CSV)
      * @return array
      */
-    public static function questoes(int $categoriaid): array {
+    public static function questoes(int $categoriaid, bool $formatar = true): array {
         global $DB;
 
         if (!$DB->record_exists('question_categories', ['id' => $categoriaid])) {
@@ -144,7 +145,7 @@ class classificador {
         foreach ($registros as $registro) {
             $questao = [
                 'id' => (int) $registro->id,
-                'name' => format_string($registro->name),
+                'name' => $formatar ? format_string($registro->title) : (string) $registro->title,
                 'qtypename' => self::nome_qtype((string) $registro->qtype),
                 'status' => (string) $registro->status,
                 'funcoes' => $funcoes[(int) $registro->id] ?? [],
@@ -154,6 +155,323 @@ class classificador {
             $questoes[] = $questao;
         }
         return $questoes;
+    }
+
+    /**
+     * CSV das questões da categoria com as relações já gravadas.
+     *
+     * São questões e relações do banco do Moodle, então o arquivo não é entidade
+     * de `csv::ENTIDADES`: é só de **leitura** (não há upload em massa), no mesmo
+     * formato das demais exportações (§16), para a gestão conferir o que está
+     * classificado.
+     *
+     * @param int $categoriaid categoria do banco de questões
+     * @return string CSV com BOM
+     */
+    public static function csv(int $categoriaid): string {
+        $linhas = [];
+        foreach (self::questoes($categoriaid, false) as $questao) {
+            $linhas[] = [
+                (string) $questao['id'],
+                $questao['name'],
+                $questao['qtypename'],
+                $questao['status'],
+                implode('|', $questao['funcoes']),
+                implode('|', $questao['conteudos']),
+            ];
+        }
+        return csv::montar(
+            ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes', 'conteudos'],
+            $linhas
+        );
+    }
+
+    /** Colunas do arquivo de importação das relações (mesmas da exportação). */
+    public const CSV_CABECALHO = ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes', 'conteudos'];
+
+    /**
+     * Arquivo de exemplo da importação: cabeçalho e a primeira questão da
+     * categoria com as relações que ela já tem.
+     *
+     * O exemplo é reimportável: a linha aponta uma questão real da categoria e
+     * repete as relações gravadas, então importar o modelo não muda nada.
+     *
+     * @param int $categoriaid categoria do banco de questões
+     * @return string CSV com BOM
+     */
+    public static function modelo_csv(int $categoriaid): string {
+        $questoes = self::questoes($categoriaid, false);
+        $primeira = $questoes[0] ?? null;
+        $linha = [
+            $primeira ? (string) $primeira['id'] : '0',
+            $primeira ? $primeira['name'] : 'Questão de exemplo',
+            $primeira ? $primeira['qtypename'] : 'Múltipla escolha',
+            $primeira ? $primeira['status'] : 'ready',
+            $primeira ? implode('|', $primeira['funcoes']) : '',
+            $primeira ? implode('|', $primeira['conteudos']) : '',
+        ];
+        return csv::montar(self::CSV_CABECALHO, [$linha]);
+    }
+
+    /**
+     * Prévia da importação: linhas válidas, erros por linha e as primeiras linhas.
+     *
+     * Nada é gravado aqui; a importação relê o arquivo e repete a validação, para
+     * não confiar no que a tela devolveu.
+     *
+     * @param int $categoriaid categoria do banco de questões
+     * @param string $conteudo CSV enviado
+     * @return array{validas: int, erros: array, colunas: string[], amostra: array}
+     */
+    public static function previa_csv(int $categoriaid, string $conteudo): array {
+        $leitura = self::ler_csv($conteudo, $categoriaid);
+        return [
+            'validas' => count($leitura['validas']),
+            'erros' => $leitura['erros'],
+            'colunas' => $leitura['colunas'],
+            'amostra' => $leitura['amostra'],
+        ];
+    }
+
+    /**
+     * Importa as relações do arquivo, substituindo as listas de cada questão.
+     *
+     * Cada linha é uma questão da categoria com as funções cognitivas e os
+     * conteúdos curriculares; a gravação usa `salvar_relacoes()`, então a linha
+     * vale como a tela: as duas listas são substituídas por inteiro (lista vazia
+     * limpa as relações da questão).
+     *
+     * @param int $categoriaid categoria do banco de questões
+     * @param string $conteudo CSV enviado
+     * @param int $userid
+     * @return array{importados: int, erros: array}
+     */
+    public static function importar_csv(int $categoriaid, string $conteudo, int $userid): array {
+        $leitura = self::ler_csv($conteudo, $categoriaid);
+        $importados = 0;
+        $erros = $leitura['erros'];
+        foreach ($leitura['validas'] as $linha) {
+            try {
+                self::salvar_relacoes($linha['questionid'], $linha['funcaoids'], $linha['conteudoids'], $userid);
+                $importados++;
+            } catch (\moodle_exception $e) {
+                $erros[] = ['linha' => $linha['linha'], 'erro' => $e->getMessage()];
+            }
+        }
+        return ['importados' => $importados, 'erros' => $erros];
+    }
+
+    /**
+     * Lê e valida o arquivo das relações.
+     *
+     * O cabeçalho é lido por nome (qualquer ordem) e precisa ter exatamente as
+     * colunas exportadas; a questão é localizada pelo **id** ou pelo nome e cada
+     * relação pelo rótulo que a tela mostra (sigla/código/nome da função, nome ou
+     * código do conteúdo, com `Nome#id` para desambiguar).
+     *
+     * @param string $conteudo CSV enviado
+     * @param int $categoriaid categoria do banco de questões
+     * @return array{validas: array, erros: array, colunas: string[], amostra: array}
+     */
+    private static function ler_csv(string $conteudo, int $categoriaid): array {
+        $conteudo = preg_replace('/^\xEF\xBB\xBF/', '', $conteudo) ?? $conteudo;
+        $linhas = preg_split('/\r\n|\n|\r/', $conteudo) ?: [];
+
+        $colunas = [];
+        $dados = [];
+        foreach ($linhas as $indice => $texto) {
+            if (trim($texto) === '') {
+                continue;
+            }
+            $campos = str_getcsv($texto, self::delimitador($texto));
+            if (!$colunas) {
+                $colunas = array_map(static fn($campo): string => self::rotulo((string) $campo), $campos);
+                continue;
+            }
+            $dados[] = ['linha' => $indice + 1, 'campos' => $campos];
+        }
+
+        if (!$colunas) {
+            return ['validas' => [], 'erros' => [['linha' => 0, 'erro' => 'O arquivo está vazio.']],
+                'colunas' => self::CSV_CABECALHO, 'amostra' => []];
+        }
+        $esperadas = array_map(static fn($campo): string => self::rotulo($campo), self::CSV_CABECALHO);
+        $recebidas = $colunas;
+        sort($esperadas);
+        sort($recebidas);
+        if ($esperadas !== $recebidas) {
+            return [
+                'validas' => [],
+                'erros' => [['linha' => 1, 'erro' => 'Cabeçalho inválido: use ' . implode(';', self::CSV_CABECALHO) . '.']],
+                'colunas' => $colunas,
+                'amostra' => [],
+            ];
+        }
+
+        $questoes = [];
+        foreach (self::questoes($categoriaid, false) as $questao) {
+            $questoes[(int) $questao['id']] = (int) $questao['id'];
+            $questoes['nome:' . self::chave((string) $questao['name'])] = (int) $questao['id'];
+        }
+        $funcoes = self::catalogo(self::FUNCAO);
+        $conteudos = self::catalogo(self::CONTEUDO);
+
+        $validas = [];
+        $erros = [];
+        $amostra = [];
+        foreach ($dados as $registro) {
+            $valores = [];
+            foreach ($colunas as $posicao => $coluna) {
+                $valores[$coluna] = (string) ($registro['campos'][$posicao] ?? '');
+            }
+            if (count($amostra) < 5) {
+                $amostra[] = array_map(static fn($campo): string => (string) $campo, $registro['campos']);
+            }
+            $numero = (int) $registro['linha'];
+            $referencia = trim($valores['questao'] ?? '');
+            $questionid = ctype_digit($referencia)
+                ? (int) $referencia
+                : (int) ($questoes['nome:' . self::chave($referencia)] ?? 0);
+            if ($questionid <= 0 || !isset($questoes[$questionid])) {
+                $erros[] = ['linha' => $numero, 'erro' => 'Questão "' . $referencia . '" não existe nesta categoria.'];
+                continue;
+            }
+            $funcaoids = [];
+            $invalida = false;
+            foreach (self::tokens((string) ($valores['funcoes'] ?? '')) as $token) {
+                $id = (int) ($funcoes[self::chave($token)] ?? 0);
+                if ($id <= 0) {
+                    $erros[] = ['linha' => $numero, 'erro' => 'Função cognitiva não encontrada: ' . $token . '.'];
+                    $invalida = true;
+                    continue;
+                }
+                $funcaoids[] = $id;
+            }
+            $conteudoids = [];
+            foreach (self::tokens((string) ($valores['conteudos'] ?? '')) as $token) {
+                $id = (int) ($conteudos[self::chave($token)] ?? 0);
+                if ($id <= 0) {
+                    $erros[] = ['linha' => $numero, 'erro' => 'Conteúdo curricular não encontrado: ' . $token . '.'];
+                    $invalida = true;
+                    continue;
+                }
+                $conteudoids[] = $id;
+            }
+            if ($invalida) {
+                continue;
+            }
+            $funcaoids = array_values(array_unique($funcaoids));
+            $conteudoids = array_values(array_unique($conteudoids));
+            if (count($funcaoids) > self::MAX_FUNCOES || count($conteudoids) > self::MAX_CONTEUDOS) {
+                $erros[] = ['linha' => $numero, 'erro' => 'A questão aceita no máximo '
+                    . self::MAX_FUNCOES . ' funções cognitivas e ' . self::MAX_CONTEUDOS . ' conteúdos curriculares.'];
+                continue;
+            }
+            $validas[] = [
+                'linha' => $numero,
+                'questionid' => $questionid,
+                'funcaoids' => $funcaoids,
+                'conteudoids' => $conteudoids,
+            ];
+        }
+        return ['validas' => $validas, 'erros' => $erros, 'colunas' => $colunas, 'amostra' => $amostra];
+    }
+
+    /**
+     * Delimitador da linha: ponto e vírgula, com a leitura aceitando vírgula.
+     *
+     * @param string $linha
+     * @return string
+     */
+    private static function delimitador(string $linha): string {
+        return str_contains($linha, ';') ? ';' : ',';
+    }
+
+    /**
+     * Catálogo de funções ou de conteúdos indexado pelo rótulo normalizado.
+     *
+     * A função entra pela sigla (o que a tela mostra), pelo código e pelo nome;
+     * o conteúdo, pelo nome e pelo código. `Nome#id` também resolve.
+     *
+     * @param string $tiporelacao classificador::FUNCAO ou classificador::CONTEUDO
+     * @return array<string, int> rótulo normalizado => id
+     */
+    private static function catalogo(string $tiporelacao): array {
+        $saida = [];
+        if ($tiporelacao === self::FUNCAO) {
+            foreach (self::funcoes() as $funcao) {
+                foreach ([$funcao['sigla'], $funcao['title'], $funcao['name']] as $rotulo) {
+                    $chave = self::chave((string) $rotulo);
+                    if ($chave !== '') {
+                        $saida[$chave] ??= (int) $funcao['id'];
+                    }
+                }
+                // `Nome#id` e a coluna que traz só o id também resolvem.
+                $saida[(string) $funcao['id']] ??= (int) $funcao['id'];
+            }
+            return $saida;
+        }
+        foreach (self::conteudos() as $conteudo) {
+            foreach ([$conteudo['name'], $conteudo['title']] as $rotulo) {
+                $chave = self::chave((string) $rotulo);
+                if ($chave !== '') {
+                    $saida[$chave] ??= (int) $conteudo['id'];
+                }
+            }
+            $saida[(string) $conteudo['id']] ??= (int) $conteudo['id'];
+        }
+        return $saida;
+    }
+
+    /**
+     * Rótulo normalizado de coluna: sem acento, minúsculo e sem pontuação.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function rotulo(string $texto): string {
+        return preg_replace('/[^a-z0-9]+/', '', self::chave($texto)) ?? '';
+    }
+
+    /**
+     * Chave de comparação: sem acento, minúsculo e sem espaços nas pontas.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function chave(string $texto): string {
+        return strtr(trim(\core_text::strtolower($texto)), [
+            'á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'ä' => 'a',
+            'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+            'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i',
+            'ó' => 'o', 'ò' => 'o', 'õ' => 'o', 'ô' => 'o', 'ö' => 'o',
+            'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ç' => 'c',
+        ]);
+    }
+
+    /**
+     * Tokens de uma lista separada por `|` (também aceita `;`, vírgula).
+     *
+     * @param string $texto
+     * @return string[]
+     */
+    private static function tokens(string $texto): array {
+        $partes = preg_split('/[|,;]+/u', $texto) ?: [];
+        $saida = [];
+        foreach ($partes as $parte) {
+            $token = trim($parte);
+            if ($token === '') {
+                continue;
+            }
+            // `Nome#id` desambigua nomes repetidos: vale o id.
+            if (preg_match('/#(\d+)$/', $token, $achado)) {
+                $id = (int) $achado[1];
+                $saida[] = (string) $id;
+                continue;
+            }
+            $saida[] = $token;
+        }
+        return $saida;
     }
 
     /**
@@ -181,13 +499,13 @@ class classificador {
                          FROM {" . self::TABELA . "} r
                          JOIN {" . self::TABELA_FUNCAO . "} f ON f.id = r.relacaoid
                         WHERE r.tiporelacao = :tiporelacao AND r.questionid {$sql}
-                     ORDER BY f.name ASC";
+                     ORDER BY f.title ASC";
         } else {
             $select = "SELECT r.questionid, e.name AS rotulo
                          FROM {" . self::TABELA . "} r
                          JOIN {" . self::TABELA_CONTEUDO . "} e ON e.id = r.relacaoid
                         WHERE r.tiporelacao = :tiporelacao AND r.questionid {$sql}
-                     ORDER BY e.name ASC";
+                     ORDER BY e.title ASC";
         }
 
         $saida = [];
@@ -208,12 +526,50 @@ class classificador {
         global $DB;
 
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_FUNCAO, null, 'name ASC, id ASC', 'id, name, code, sigla') as $registro) {
+        foreach ($DB->get_records(self::TABELA_FUNCAO, null, 'title ASC, id ASC', 'id, title, sigla') as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
-                'name' => format_string($registro->name),
-                'code' => (string) $registro->code,
+                'name' => format_string($registro->title),
+                'title' => (string) $registro->title,
                 'sigla' => (string) $registro->sigla,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Unidades didáticas do catálogo, para o filtro dos conteúdos.
+     *
+     * @return array
+     */
+    public static function unidades_filtro(): array {
+        $saida = [];
+        foreach (unidades::listar_unidades() as $unidade) {
+            $saida[] = [
+                'id' => (int) $unidade['id'],
+                'name' => (string) $unidade['name'],
+                'title' => (string) $unidade['title'],
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Ementas do catálogo, opcionalmente só as da unidade escolhida.
+     *
+     * @param int $unidadeid 0 = todas as ementas
+     * @return array
+     */
+    public static function ementas_filtro(int $unidadeid = 0): array {
+        $saida = [];
+        foreach (unidades::listar_ementas() as $ementa) {
+            if ($unidadeid > 0 && !in_array($unidadeid, $ementa['unidadecurricularids'], true)) {
+                continue;
+            }
+            $saida[] = [
+                'id' => (int) $ementa['id'],
+                'name' => (string) $ementa['name'],
+                'title' => (string) $ementa['title'],
             ];
         }
         return $saida;
@@ -222,17 +578,39 @@ class classificador {
     /**
      * Catálogo de conteúdos curriculares para seleção.
      *
+     * O conteúdo aponta para a **ementa** e é a ementa que aponta para a unidade
+     * didática (§16), então o filtro por unidade passa pelas ementas dela. Com os
+     * dois filtros, a ementa manda (ela pertence a uma unidade só no filtro).
+     *
+     * @param int $unidadeid 0 = todas as unidades
+     * @param int $ementaid 0 = todas as ementas
      * @return array
      */
-    public static function conteudos(): array {
+    public static function conteudos(int $unidadeid = 0, int $ementaid = 0): array {
         global $DB;
 
+        $ementas = [];
+        if ($ementaid > 0) {
+            $ementas = [$ementaid];
+        } else if ($unidadeid > 0) {
+            foreach (unidades::listar_ementas() as $ementa) {
+                if (in_array($unidadeid, $ementa['unidadecurricularids'], true)) {
+                    $ementas[] = (int) $ementa['id'];
+                }
+            }
+        }
+
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_CONTEUDO, null, 'name ASC, id ASC', 'id, name, code') as $registro) {
+        $registros = $DB->get_records(self::TABELA_CONTEUDO, null, 'title ASC, id ASC',
+            'id, title, ementaids');
+        foreach ($registros as $registro) {
+            if ($ementas && !array_intersect($ementas, comum::ids_array($registro->ementaids))) {
+                continue;
+            }
             $saida[] = [
                 'id' => (int) $registro->id,
-                'name' => format_string($registro->name),
-                'code' => (string) $registro->code,
+                'name' => format_string($registro->title),
+                'title' => (string) $registro->title,
             ];
         }
         return $saida;
@@ -345,7 +723,7 @@ class classificador {
 
         return [
             'id' => (int) $registro->id,
-            'name' => format_string($registro->name),
+            'name' => format_string($registro->title),
             'qtype' => (string) $registro->qtype,
             'qtypename' => self::nome_qtype((string) $registro->qtype),
             'categoryname' => $categoria ? format_string($categoria->name) : '',

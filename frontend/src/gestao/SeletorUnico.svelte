@@ -72,6 +72,9 @@
         display: grid;
         gap: 0.35rem;
     }
+    /* Fundo e texto explícitos: dentro do drawer o item herdava a cor da
+       superfície e ficava invisível (mesma cor do fundo). As variáveis do kit
+       continuam mandando; o token do daisyUI é só a reserva. */
     .gs-unico-lista {
         max-height: 14rem;
         overflow: auto;
@@ -80,7 +83,8 @@
         padding: 0.4rem;
         display: grid;
         gap: 0.2rem;
-        background: var(--sys-superficie);
+        background: var(--sys-superficie, var(--color-base-100));
+        color: var(--sys-texto, var(--color-base-content));
     }
     .gs-unico-opcao {
         width: 100%;
@@ -88,14 +92,14 @@
         padding: 0.35rem 0.5rem;
         border: none;
         border-radius: var(--sys-raio);
-        background: none;
-        color: var(--sys-texto);
+        background: var(--sys-superficie, var(--color-base-100));
+        color: var(--sys-texto, var(--color-base-content));
         cursor: pointer;
     }
     .gs-unico-opcao:hover,
     .gs-unico-ativa {
-        background: var(--sys-dark);
-        color: var(--sys-superficie);
+        background: var(--sys-dark, var(--color-primary));
+        color: var(--sys-superficie, var(--color-primary-content));
     }
     @media (prefers-reduced-motion: reduce) {
         .gs-unico-lista {

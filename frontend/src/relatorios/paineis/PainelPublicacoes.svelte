@@ -55,7 +55,7 @@
                         <td>
                             <strong>{publicacao.tipo || publicacao.name}</strong>
                             <div class="gs-relatorio-meta">
-                                <span>{publicacao.code}</span>
+                                <span>{publicacao.title}</span>
                                 <span>{publicacao.name}</span>
                             </div>
                             {#if textoSemTags(publicacao.texto)}

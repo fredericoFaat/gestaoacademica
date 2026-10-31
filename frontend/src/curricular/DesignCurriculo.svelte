@@ -156,7 +156,7 @@
         const base = {
             nome: no.nome,
             codigo: no.codigo,
-            descricao: no.descricao,
+
             cargahoraria: no.cargahoraria ?? '',
             unidade: no.unidadecurricularid ?? 0,
             cursos: [...(no.courseids ?? [])].sort(),
@@ -221,32 +221,32 @@
     function montarMapa(dados: DadosMapa): void {
         const posicoes = new Map(nos.map((no) => [`${no.entidade}:${no.id}`, { x: no.x, y: no.y }]));
         const chave = (entidade: EntidadeCurriculoMapa, id: number) => `${entidade}:${id}`;
-        const codigosUnidades = new Map(dados.unidades.map((unidade) => [unidade.id, unidade.code]));
+        const codigosUnidades = new Map(dados.unidades.map((unidade) => [unidade.id, unidade.title]));
         const novos: NoCurriculoMapa[] = [];
 
         for (const curriculo of dados.curriculos) {
             novos.push({
                 chave: chave('curriculo', curriculo.id), entidade: 'curriculo', id: curriculo.id,
-                nome: curriculo.name, codigo: curriculo.code, descricao: curriculo.description,
+                nome: curriculo.name, codigo: curriculo.title, descricao: '',
                 datainicio: paraInputData(curriculo.datainicio), x: 0, y: 0,
             });
         }
         for (const modulo of dados.modulos) {
             novos.push({
                 chave: chave('modulo', modulo.id), entidade: 'modulo', id: modulo.id,
-                nome: modulo.name, codigo: modulo.code, descricao: modulo.description, x: 0, y: 0,
+                nome: modulo.name, codigo: modulo.title, descricao: '', x: 0, y: 0,
             });
         }
         for (const periodo of dados.periodos) {
             novos.push({
                 chave: chave('periodo', periodo.id), entidade: 'periodo', id: periodo.id,
-                nome: periodo.name, codigo: periodo.code, descricao: periodo.description, x: 0, y: 0,
+                nome: periodo.name, codigo: periodo.title, descricao: '', x: 0, y: 0,
             });
         }
         for (const tipo of dados.avaliacaotipos) {
             novos.push({
                 chave: chave('avaliacao_tipo', tipo.id), entidade: 'avaliacao_tipo', id: tipo.id,
-                nome: tipo.name, codigo: tipo.code, descricao: tipo.description, x: 0, y: 0,
+                nome: tipo.name, codigo: tipo.title, descricao: '', x: 0, y: 0,
             });
         }
         for (const vinculo of dados.vinculos) {
@@ -266,7 +266,7 @@
         for (const avaliacao of dados.avaliacoes) {
             novos.push({
                 chave: chave('avaliacao', avaliacao.id), entidade: 'avaliacao', id: avaliacao.id,
-                nome: avaliacao.name, codigo: avaliacao.code, descricao: avaliacao.description, x: 0, y: 0,
+                nome: avaliacao.name, codigo: avaliacao.title, descricao: '', x: 0, y: 0,
                 quizids: [...avaliacao.quizids],
                 unidadesorfaos: avaliacao.unidadecurricularids.filter((id) => !unidadesVinculadas.has(id)),
             });
@@ -430,6 +430,9 @@
         const no = porChave(chave);
         if (!no) return;
         no[campo] = valor;
+        // O rótulo do nó é o Título (§6): o nome exibido no card acompanha o
+        // Título digitado, sem um segundo campo para o mesmo valor.
+        if (campo === 'codigo') no.nome = valor;
     }
 
     /** Trocar a unidade do vínculo atualiza a identificação mostrada no card. */
@@ -439,7 +442,7 @@
         const unidade = unidades.find((item) => item.id === unidadecurricularid);
         no.unidadecurricularid = unidadecurricularid;
         no.nome = unidade?.name ?? '';
-        no.codigo = unidade?.code ?? '';
+        no.codigo = unidade?.title ?? '';
     }
 
     function trocarCursos(chave: string, courseids: number[]): void {
@@ -516,10 +519,6 @@
                     return `Ligue a unidade “${no.nome || 'sem nome'}” a um tipo de período.`;
                 }
                 continue;
-            }
-            if (!no.nome.trim()) {
-                return `Preencha o nome do nó ${ROTULO_ENTIDADE[no.entidade].toLowerCase()} `
-                    + `(${no.codigo || 'rascunho'}).`;
             }
             if (no.entidade === 'curriculo' && !no.datainicio) {
                 return `Selecione a data de início do currículo “${no.nome}”.`;
@@ -672,8 +671,7 @@
             for (const no of fila) {
                 const dados: Record<string, unknown> = {
                     name: no.nome.trim(),
-                    code: no.codigo.trim(),
-                    description: no.descricao,
+                    title: no.codigo.trim(),
                     entidade,
                 };
                 if (no.id > 0) dados.id = no.id;
@@ -733,7 +731,6 @@
                 .filter((id) => id > 0);
             const dados: Record<string, unknown> = {
                 name: no.nome.trim(),
-                description: no.descricao,
                 entidade: 'avaliacao',
                 unidadecurricularids: [...new Set([...unidadesAvaliadas, ...(no.unidadesorfaos ?? [])])],
                 avaliacaotipoids: tipos,

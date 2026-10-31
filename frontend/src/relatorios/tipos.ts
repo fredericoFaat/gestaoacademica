@@ -29,8 +29,7 @@ export interface EtapaInforme {
 export interface ResumoInforme {
     id: number;
     name: string;
-    code: string;
-    description: string;
+    title: string;
     tipo: string;
     timecreated: number;
     arquivada: boolean;
@@ -53,7 +52,7 @@ export interface ResumoInforme {
 export interface ResumoEnquete {
     id: number;
     name: string;
-    code: string;
+    title: string;
     anonima: boolean;
     tipo: string;
     modalidadeid: number;
@@ -83,8 +82,7 @@ export interface ResumoEnquete {
 export interface ResumoLista {
     id: number;
     name: string;
-    code: string;
-    description: string;
+    title: string;
     tipo: string;
     timecreated: number;
     arquivada: boolean;
@@ -104,8 +102,7 @@ export interface ResumoLista {
 export interface ResumoPublicacao {
     id: number;
     name: string;
-    code: string;
-    description: string;
+    title: string;
     tipo: string;
     texto: string;
     timecreated: number;
@@ -154,8 +151,7 @@ export interface ResumoProgramacao {
 export interface ResumoCurso {
     id: number;
     name: string;
-    code: string;
-    description: string;
+    title: string;
     tipoid: number;
     tiponome: string;
     timecreated: number;

@@ -236,7 +236,7 @@
         {:else if estrutura}
             <dl>
                 <dt>Título</dt>
-                <dd>{estrutura.code || SEM_DATA}</dd>
+                <dd>{estrutura.title || SEM_DATA}</dd>
                 {#if estrutura.entidade === 'setor' || estrutura.entidade === 'perfil_ocupacional'
                     || estrutura.entidade === 'contexto'}
                     <dt>Sigla</dt>
@@ -260,8 +260,6 @@
                     <dd>{(estrutura.competencias ?? []).length > 0
                         ? (estrutura.competencias ?? []).join(', ') : SEM_DATA}</dd>
                 {/if}
-                <dt>Descrição</dt>
-                <dd>{estrutura.description || SEM_DATA}</dd>
                 <dt>Criado em</dt>
                 <dd>{data(estrutura.timecreated)}</dd>
                 <dt>Atualizado em</dt>
@@ -270,11 +268,8 @@
         {:else if itemEnquete}
             <dl>
                 <dt>Título</dt>
-                <dd>{itemEnquete.code || SEM_DATA}</dd>
-                {#if !itemTipoFluxo}
-                    <dt>Descrição</dt>
-                    <dd>{itemEnquete.description || SEM_DATA}</dd>
-                {/if}
+                <dd>{itemEnquete.title || SEM_DATA}</dd>
+                
                 {#if itemEnquete.entidade === 'enquete'}
                     <dt>Abertura</dt>
                     <dd>{data(itemEnquete.datainicio)}</dd>
@@ -391,13 +386,11 @@
                     <dd>{(itemProgramacao.dias ?? []).length}</dd>
                 {:else}
                     <dt>Título</dt>
-                    <dd>{itemProgramacao.code || SEM_DATA}</dd>
+                    <dd>{itemProgramacao.title || SEM_DATA}</dd>
                     {#if itemProgramacao.entidade === 'agenda'}
                         <dt>Curso</dt>
                         <dd>{itemProgramacao.cursonome || SEM_DATA}</dd>
                     {/if}
-                    <dt>Descrição</dt>
-                    <dd>{itemProgramacao.description || SEM_DATA}</dd>
                 {/if}
                 <dt>Criado em</dt>
                 <dd>{data(itemProgramacao.timecreated)}</dd>
@@ -457,12 +450,10 @@
                     <dt>Modalidade de fluxo</dt>
                     <dd>{itemPublicacao.tiponome || SEM_DATA}</dd>
                 {/if}
-                {#if itemPublicacao.code}
+                {#if itemPublicacao.title}
                     <dt>Título</dt>
-                    <dd>{itemPublicacao.code}</dd>
+                    <dd>{itemPublicacao.title}</dd>
                 {/if}
-                <dt>Descrição</dt>
-                <dd>{itemPublicacao.description || SEM_DATA}</dd>
                 {#if itemPublicacao.entidade === 'publicacao'}
                     <dt>Situação</dt>
                     <dd>{itemPublicacao.arquivado ? 'Arquivada' : 'Em fluxo'}</dd>
@@ -537,7 +528,7 @@
             <dl>
                 {#if listapresenca !== 'motivo'}
                     <dt>Título</dt>
-                    <dd>{itemListaPresenca.name || itemListaPresenca.code}</dd>
+                    <dd>{itemListaPresenca.name || itemListaPresenca.title}</dd>
                     <dt>Tipo</dt>
                     <dd>{itemListaPresenca.tiponome || SEM_DATA} ({itemListaPresenca.tempolimite} min)</dd>
                     <dt>Projeto pedagógico</dt>
@@ -549,8 +540,6 @@
                     <dt>Observações do docente</dt>
                     <dd>{itemListaPresenca.observacoes || SEM_DATA}</dd>
                 {/if}
-                <dt>Descrição</dt>
-                <dd>{itemListaPresenca.description || SEM_DATA}</dd>
                 <dt>Criado em</dt>
                 <dd>{data(itemListaPresenca.timecreated)}</dd>
                 {#if itemListaPresenca.timemodified}
@@ -593,7 +582,7 @@
         {:else if itemCompetencia}
             <dl>
                 <dt>Título</dt>
-                <dd>{itemCompetencia.code || SEM_DATA}</dd>
+                <dd>{itemCompetencia.title || SEM_DATA}</dd>
                 {#if itemCompetencia.entidade === 'funcao_cognitiva'}
                     <dt>Sigla</dt>
                     <dd>{itemCompetencia.sigla || SEM_DATA}</dd>
@@ -603,8 +592,6 @@
                     <dd>{(itemCompetencia.competencias ?? []).length > 0
                         ? (itemCompetencia.competencias ?? []).join(', ') : SEM_DATA}</dd>
                 {/if}
-                <dt>Descrição</dt>
-                <dd>{itemCompetencia.description || SEM_DATA}</dd>
                 <dt>Criado em</dt>
                 <dd>{data(itemCompetencia.timecreated)}</dd>
                 <dt>Atualizado em</dt>
@@ -613,11 +600,9 @@
         {:else if itemEspecialidade}
             <dl>
                 <dt>Título</dt>
-                <dd>{itemEspecialidade.code || SEM_DATA}</dd>
+                <dd>{itemEspecialidade.title || SEM_DATA}</dd>
                 <dt>Sigla</dt>
                 <dd>{itemEspecialidade.sigla || SEM_DATA}</dd>
-                <dt>Descrição</dt>
-                <dd>{itemEspecialidade.description || SEM_DATA}</dd>
                 <dt>Criado em</dt>
                 <dd>{data(itemEspecialidade.timecreated)}</dd>
                 <dt>Atualizado em</dt>
@@ -639,9 +624,7 @@
         {:else if grupo}
             <dl>
                 <dt>Título</dt>
-                <dd>{grupo.code}</dd>
-                <dt>Descrição</dt>
-                <dd>{grupo.description || SEM_DATA}</dd>
+                <dd>{grupo.title}</dd>
             </dl>
 
             <h3 class="gs-detalhe-titulo">Usuários</h3>

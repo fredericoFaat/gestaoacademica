@@ -105,7 +105,7 @@
         analise = null;
         arquivo = null;
         if (entrada) entrada.value = '';
-        const unidades = r.unidades.map((u) => `${u.name} (${u.code})`).join(', ');
+        const unidades = r.unidades.map((u) => u.title).join(', ');
         aoSalvo(`Importação concluída: ${unidades}. ${r.ementas} ementa(s) e ${r.conteudos} conteúdo(s) criados.`);
     }
 </script>
@@ -113,9 +113,12 @@
 <div class="gs-arquivo">
     <p class="sys-muted">
         Envie o documento no padrão do plano de unidade didática (<strong>.odt</strong> ou
-        <strong>.fodt</strong>), com a seção <em>A. Identificação</em> e os blocos
-        <em>B. Desdobramento da(s) ementa(s)</em>. Os códigos do documento precisam existir no
-        cadastro; a análise mostra o que falta antes de gravar.
+        <strong>.fodt</strong>), com <em>TÍTULO DA UNIDADE CURRICULAR</em>,
+        <em>TÍTULO DAS EMENTA(S)</em> e os blocos <em>B. Desdobramento da(s) ementa(s)</em>.
+        Na tabela <em>TÍTULO DOS CONTEÚDOS CURRICULARES</em>, a coluna <em>Abordagem</em> traz
+        Te, Pr ou Te - Pr, a coluna <em>Tipo</em> traz C, P ou A e a coluna
+        <em>ID da competência</em> precisa existir no cadastro; a análise mostra o que falta
+        antes de gravar.
     </p>
 
     {#if erro}
@@ -145,7 +148,7 @@
                 <ul class="gs-arquivo-lista">
                     {#each resultado.unidades as unidade (unidade.id)}
                         <li>
-                            <strong>{unidade.name}</strong> · {unidade.code}
+                            <strong>{unidade.title}</strong>
                             <span class="sys-badge sys-badge-ghost">{unidade.novo ? 'nova' : 'já cadastrada'}</span>
                         </li>
                     {/each}
@@ -172,7 +175,7 @@
 
             {#if erros.length > 0}
                 <div class="sys-alert sys-alert-error" role="alert">
-                    <p><strong>Cadastre os códigos abaixo antes de importar:</strong></p>
+                    <p><strong>Resolva os itens abaixo antes de importar:</strong></p>
                     <ul class="gs-arquivo-lista">
                         {#each erros as pendenciaerro, i (i)}
                             <li>{pendenciaerro.mensagem}</li>
@@ -237,7 +240,13 @@
                 <dt>Tipo de unidade didática</dt>
                 <dd>
                     {#if plano.tiponome}
-                        {plano.tiponome} <span class="sys-muted">{plano.tipocodigo}</span>
+                        {plano.tiponome}
+                        {#if plano.tipocodigo}
+                            <span class="sys-muted">{plano.tipocodigo}</span>
+                        {/if}
+                        {#if plano.tipopadrao}
+                            <span class="sys-badge sys-badge-warning">padrão do sistema</span>
+                        {/if}
                     {:else}
                         <span class="sys-badge sys-badge-error">{plano.tipocodigo || 'sem código'}</span>
                     {/if}

@@ -26,13 +26,13 @@
     import ProgramacaoForm from './ProgramacaoForm.svelte';
     import PublicacaoModalidadeForm from './PublicacaoModalidadeForm.svelte';
     import PublicacaoForm from './PublicacaoForm.svelte';
-    import ListaPresencaMotivoForm from './ListaPresencaMotivoForm.svelte';
     import ListaPresencaForm from './ListaPresencaForm.svelte';
     // Diário de instrução: a lista de presença com fatos observados por estudante.
     import DiarioForm from './DiarioForm.svelte';
     import DetalheDiario from './DetalheDiario.svelte';
     import DetalheMetodologia from './DetalheMetodologia.svelte';
     import ClassificadorItens from './ClassificadorItens.svelte';
+    import UploadRelacoes from './UploadRelacoes.svelte';
     // Itens avaliativos e neuroaprendizagem ficam na pasta curricular, junto das
     // telas que eles alimentam (unidades didáticas e avaliação da aprendizagem).
     import NeuroAtividadesForm from '../curricular/NeuroAtividadesForm.svelte';
@@ -93,7 +93,20 @@
     type Fluxo = 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'informefluxo' | 'especialidade'
         | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'metodologia' | 'itens'
         | FluxoCurricular;
-    type Modo = Exclude<Fluxo, 'itens'> | 'itens';
+    // Grupos, turmas e subturmas têm um atalho próprio cada um: o drawer abre já
+    // no tipo escolhido, com uma etapa só (a de cadastro).
+    type Modo = Exclude<Fluxo, 'itens'> | 'itens' | 'grupo' | 'turma' | 'subturma'
+        | 'setor' | 'ocupacao' | 'perfil_ocupacional' | 'contexto' | 'quadro' | 'certificacao'
+        | 'perfil' | 'funcao_cognitiva' | 'tipo' | 'checklist' | 'legenda' | 'acao'
+        // Cursos e projetos pedagógicos: um atalho por cadastro, cada um abrindo o
+        // mesmo fluxo na etapa única dele.
+        | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
+        // Modalidade de enquete, de informe e de publicação: atalho próprio, sem o
+        // envio do registro.
+        | 'enquetemodalidade' | 'informemodalidade' | 'publicacaomodalidade'
+        // Agenda e modalidade de horário: os cadastros de apoio da programação,
+        // cada um com atalho próprio.
+        | 'agenda' | 'horariomodalidade';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -176,10 +189,10 @@
     let etapaPublicacao = $state<EntidadePublicacao>('modalidade');
     // Tipo ou modalidade de publicação em edição: o formulário abre já preenchido.
     let publicacaoEditando = $state<DetalhePublicacao | null>(null);
-    // Fluxo de listas de presença: motivo e lista, no mesmo drawer. O tipo é um
-    // modalidade de fluxo, escolhido no próprio formulário da lista.
+    // Fluxo de listas de presença: etapa única. O tipo é uma modalidade de fluxo,
+    // escolhida no próprio formulário da lista.
     let listaPresencaAberta = $state(false);
-    let etapaListaPresenca = $state<EntidadeListaPresenca>('motivo');
+    let etapaListaPresenca = $state<EntidadeListaPresenca>('lista');
     // Fluxo do diário de instrução: uma etapa, com os fatos observados por estudante.
     let diarioAberto = $state(false);
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
@@ -194,7 +207,7 @@
     // Fluxo de itens avaliativos e neuroaprendizagem: a sidebar tem duas seções —
     // o classificador de itens (como estava) e as atividades de neuroaprendizagem.
     let itensAberto = $state(false);
-    let itensSecao = $state<'classificador' | 'novo' | 'cadastrados'>('classificador');
+    let itensSecao = $state<'classificador' | 'upload' | 'novo' | 'cadastrados'>('classificador');
     // Atividade de neuroaprendizagem em edição, vinda da lista.
     let neuroEditando = $state<RegistroNeuroAtividade | null>(null);
     // Fluxo curricular: um dos quatro atalhos; null quando o drawer abriu outro fluxo.
@@ -233,65 +246,46 @@
         { valor: 'turma', rotulo: 'Turma' },
         { valor: 'subturma', rotulo: 'Subturma' },
     ];
-    const passosEstrutura: ItemPasso[] = [
-        { valor: 'setor', rotulo: 'Setor' },
-        { valor: 'ocupacao', rotulo: 'Ocupação' },
-        { valor: 'perfil_ocupacional', rotulo: 'Perfil ocupacional' },
-        { valor: 'contexto', rotulo: 'Contexto ocupacional' },
-    ];
+    // Cada atalho da estrutura abre uma etapa única: sem seletor de etapas (§13).
     // A enquete não tem etapa de tipo: a modalidade escolhe uma modalidade de fluxo, que
-    // define a fila de tarefas.
-    const passosEnquete: ItemPasso[] = [
-        { valor: 'modalidade', rotulo: 'Modalidade de enquete' },
-        { valor: 'enquete', rotulo: 'Enquete' },
-    ];
-    const passosInforme: ItemPasso[] = [
-        // Modalidade de informe (MINF): as áreas de texto do formulário, antes do informe.
-        { valor: 'modalidade', rotulo: 'Modalidade de informe' },
-        { valor: 'informe', rotulo: 'Informe' },
-    ];
-    const passosInformeFluxo: ItemPasso[] = [
-        { valor: 'tipo', rotulo: 'Modalidade de fluxo' },
-        { valor: 'modalidade', rotulo: 'Modalidade de check-list' },
-        { valor: 'legenda', rotulo: 'Legenda' },
-        { valor: 'acao', rotulo: 'Ação' },
-    ];
-    const passosEspecialidade: ItemPasso[] = [
-        { valor: 'quadro', rotulo: 'Quadro' },
-        { valor: 'especialidade', rotulo: 'Especialidade' },
-        { valor: 'certificacao', rotulo: 'Certificações' },
-    ];
-    const passosCompetencia: ItemPasso[] = [
-        { valor: 'competencia', rotulo: 'Competência' },
-        { valor: 'perfil', rotulo: 'Perfil de egresso' },
-        { valor: 'funcao_cognitiva', rotulo: 'Função cognitiva' },
-    ];
-    const passosProgramacao: ItemPasso[] = [
-        { valor: 'agenda', rotulo: 'Agenda' },
-        { valor: 'modalidade', rotulo: 'Modalidade de horário' },
-        { valor: 'programacao', rotulo: 'Edição de programação' },
-    ];
-    // A publicação não tem etapa de tipo: a modalidade escolhe uma modalidade de fluxo, que
-    // define a fila de tarefas.
-    const passosPublicacao: ItemPasso[] = [
-        { valor: 'modalidade', rotulo: 'Modalidade de publicação' },
-        { valor: 'publicacao', rotulo: 'Publicação' },
-    ];
-    // A lista de presença não tem etapa de tipo: a modalidade de fluxo é escolhida no
-    // próprio formulário, junto dos eventos e das presenças.
-    const passosListaPresenca: ItemPasso[] = [
-        { valor: 'motivo', rotulo: 'Tempo limite' },
-        { valor: 'lista', rotulo: 'Lista de presença' },
-    ];
-    // O diário tem uma etapa só: sem motivo e sem seleção de responsável, os
-    // fatos observados são as legendas marcadas como fato observado.
-    const passosDiario: ItemPasso[] = [
-        { valor: 'diario', rotulo: 'Diário de instrução' },
-    ];
-    // A metodologia didática tem um passo só: o cadastro inteiro.
-    const passosMetodologia: ItemPasso[] = [
-        { valor: 'metodologia', rotulo: 'Metodologia didática' },
-    ];
+    // define a fila de tarefas. A modalidade e o envio têm atalho próprio, cada um
+    // com a sua etapa única — sem seletor de etapas (§13).
+    const ROTULOS_ENQUETE: Record<EntidadeEnquete, string> = {
+        modalidade: 'Modalidade de enquete',
+        enquete: 'Enquete',
+    };
+    let passosEnquete: ItemPasso[] = $derived([
+        { valor: etapaEnquete, rotulo: ROTULOS_ENQUETE[etapaEnquete] ?? 'Enquete' },
+    ]);
+    const ROTULOS_INFORME: Record<string, string> = {
+        modalidade: 'Modalidade de informe',
+        informe: 'Informe',
+    };
+    let passosInforme: ItemPasso[] = $derived([
+        { valor: etapaInforme, rotulo: ROTULOS_INFORME[etapaInforme] ?? 'Informe' },
+    ]);
+    // Agenda, modalidade de horário e a programação da agenda têm atalho próprio,
+    // cada um com a sua etapa única — sem seletor de etapas (§13).
+    const ROTULOS_PROGRAMACAO: Record<string, string> = {
+        agenda: 'Agenda',
+        modalidade: 'Modalidade de horário',
+        programacao: 'Programação',
+    };
+    let passosProgramacao: ItemPasso[] = $derived([
+        {
+            valor: etapaProgramacao,
+            rotulo: ROTULOS_PROGRAMACAO[etapaProgramacao] ?? 'Programação',
+        },
+    ]);
+    // A publicação não tem etapa de tipo: a modalidade escolhe uma modalidade de fluxo,
+    // que define a fila de tarefas. A modalidade e o envio têm atalho próprio.
+    const ROTULOS_PUBLICACAO: Record<EntidadePublicacao, string> = {
+        modalidade: 'Modalidade de publicação',
+        publicacao: 'Publicação',
+    };
+    let passosPublicacao: ItemPasso[] = $derived([
+        { valor: etapaPublicacao, rotulo: ROTULOS_PUBLICACAO[etapaPublicacao] ?? 'Publicação' },
+    ]);
     const passosUnidades: ItemPasso[] = [
         { valor: 'unidade', rotulo: 'Unidade didática' },
         { valor: 'ementa', rotulo: 'Ementa' },
@@ -305,12 +299,6 @@
         { valor: 'prerequisito', rotulo: 'Pré-requisitos' },
         { valor: 'avaliacao_tipo', rotulo: 'Modalidade de avaliação' },
         { valor: 'avaliacao', rotulo: 'Avaliação' },
-    ];
-    const passosCursos: ItemPasso[] = [
-        { valor: 'curso_tipo', rotulo: 'Modalidade de curso' },
-        { valor: 'curso', rotulo: 'Curso' },
-        { valor: 'projeto', rotulo: 'Projeto pedagógico' },
-        { valor: 'curso_vinculo', rotulo: 'Vínculo' },
     ];
     // Rótulos do fluxo de unidades: mapas em vez de cadeia de ternários, como nos
     // demais fluxos. O título muda por etapa e por seção (Novo x Cadastrados).
@@ -330,11 +318,13 @@
         cursos: 'cursos e projetos pedagógicos',
         avaliacao: 'avaliação da aprendizagem',
     };
-    const NOMES_CURSOS: Record<EntidadeCursoAcademico, string> = {
-        curso_tipo: 'Modalidade de curso',
-        curso: 'Curso',
-        projeto: 'projeto pedagógico de curso',
-        curso_vinculo: 'vínculo do curso',
+    // Cursos e projetos pedagógicos têm um atalho por cadastro: o título do drawer
+    // e a etapa única seguem o cadastro do atalho aberto.
+    const NOVO_CURSOS: Record<EntidadeCursoAcademico, string> = {
+        curso_tipo: 'Nova modalidade de curso',
+        curso: 'Novo curso',
+        projeto: 'Novo projeto pedagógico de curso',
+        curso_vinculo: 'Novo vínculo de curso',
     };
     const NOMES_CURRICULOS: Record<EntidadeCurriculo, string> = {
         modulo: 'módulo',
@@ -345,6 +335,9 @@
         avaliacao_tipo: 'modalidade de avaliação',
         avaliacao: 'avaliação',
     };
+
+    // Grupos, turmas e subturmas não têm seletor de etapas: cada atalho abre o
+    // formulário único do seu cadastro e a etapa não é escolha da tela.
 
     let fluxo: Fluxo = $derived(
         itensAberto ? 'itens'
@@ -361,22 +354,15 @@
                                     : especialidadeAberta ? 'especialidade'
                                         : competenciaAberta ? 'competencia' : 'grupos'),
     );
+    // Só os fluxos com mais de uma etapa têm seletor: os atalhos de etapa única
+    // (grupos, cadastros de base, serviços, cursos, avaliação e itens) devolvem vazio.
     let passos: ItemPasso[] = $derived(
-        fluxo === 'metodologia' ? passosMetodologia
-            : fluxo === 'diario' ? passosDiario
-            : fluxoCurricular === 'unidades' ? passosUnidades
+        fluxoCurricular === 'unidades' ? passosUnidades
             : fluxoCurricular === 'curriculos' ? passosCurriculos
-                : fluxoCurricular === 'cursos' ? passosCursos
-                    : fluxoCurricular === 'avaliacao' ? []
-                        : fluxo === 'listapresenca' ? passosListaPresenca
-                            : fluxo === 'publicacao' ? passosPublicacao
-                                : fluxo === 'programacao' ? passosProgramacao
-                                    : fluxo === 'informefluxo' ? passosInformeFluxo
-                                        : fluxo === 'informe' ? passosInforme
-                                        : fluxo === 'enquete' ? passosEnquete
-                                            : fluxo === 'estrutura' ? passosEstrutura
-                                                : fluxo === 'especialidade' ? passosEspecialidade
-                                                    : fluxo === 'competencia' ? passosCompetencia : passosGrupos,
+                : fluxo === 'enquete' ? passosEnquete
+                    : fluxo === 'informe' ? passosInforme
+                        : fluxo === 'programacao' ? passosProgramacao
+                            : fluxo === 'publicacao' ? passosPublicacao : [],
     );
     let passoAtual: PassoFluxo = $derived(
         fluxo === 'metodologia' ? 'metodologia'
@@ -402,7 +388,7 @@
                     : fluxo === 'listapresenca' ? 'Etapas da lista de presença'
                         : fluxo === 'publicacao' ? 'Etapas da publicação'
                             : fluxo === 'programacao' ? 'Etapas da programação'
-                                : fluxo === 'informefluxo' ? 'Etapas da modalidade de fluxo, check-list, legenda e ações'
+                                : fluxo === 'informefluxo' ? 'Etapa do cadastro de apoio ao fluxo'
                                     : fluxo === 'informe' ? 'Etapas do informe'
                                     : fluxo === 'enquete' ? 'Etapas da enquete'
                                         : fluxo === 'estrutura' ? 'Etapas da estrutura'
@@ -433,8 +419,9 @@
                 return `Design: ${NOMES_DESIGN[fluxoCurricular]}`;
             }
             if (fluxoCurricular === 'cursos') {
-                const nome = NOMES_CURSOS[etapaCurricular as EntidadeCursoAcademico] ?? '';
-                return secaoAtiva === 'cadastrados' ? `Cadastrados: ${nome}` : `Novo: ${nome}`;
+                // Cada atalho abre o cadastro do seu próprio botão (Nova modalidade de
+                // curso, Novo curso, Novo projeto pedagógico de curso, Novo vínculo).
+                return NOVO_CURSOS[etapaCurricular as EntidadeCursoAcademico] ?? 'Novo curso';
             }
             if (fluxoCurricular === 'curriculos') {
                 const nome = NOMES_CURRICULOS[etapaCurricular as EntidadeCurriculo] ?? '';
@@ -458,20 +445,30 @@
                 ? (publicacaoEditando ? 'Editar: Modalidade de publicação' : 'Nova modalidade de publicação')
                 : 'Nova publicação')
                 : programacaoAberta ? (secaoAtiva === 'acesso' ? 'Abrir programação'
-                    : etapaProgramacao === 'programacao' ? 'Novo: Edição de programação' : 'Nova programação')
-                    : informeFluxoAberto
-                        ? 'Nova modalidade de fluxo, check-list, legenda e ações'
+                    : etapaProgramacao === 'agenda' ? 'Nova agenda'
+                        : etapaProgramacao === 'modalidade' ? 'Nova modalidade de horário'
+                            : 'Nova programação')
+                    : informeFluxoAberto ? (etapaInformeFluxo === 'modalidade' ? 'Novo check-list'
+                        : etapaInformeFluxo === 'legenda' ? 'Nova legenda'
+                            : etapaInformeFluxo === 'acao' ? 'Nova ação' : 'Nova modalidade de fluxo')
                     : informeAberto
                         // As duas etapas levam os cadastrados no fim do próprio
                         // formulário: o título é sempre o do Novo/Editar.
                         ? (etapaInforme === 'modalidade'
                             ? (informeModalidadeTextoEditando ? 'Editar: Modalidade de informe' : 'Nova: Modalidade de informe')
                             : (informeEditando ? 'Editar informe' : 'Novo informe'))
-                        : enqueteAberta ? 'Nova enquete'
-                            : estruturaAberta ? 'Novos setores, ocupações, perfil e contextos ocupacionais'
-                                : especialidadeAberta ? 'Novos quadros, especialidades e certificações'
-                                    : competenciaAberta ? 'Novas competências, perfis e funções cognitivas'
-                                        : 'Novos grupos, turmas e subturmas';
+                        : enqueteAberta ? (etapaEnquete === 'modalidade'
+                            ? (enqueteEditando ? 'Editar: Modalidade de enquete' : 'Nova modalidade de enquete')
+                            : (enqueteEditando ? 'Editar enquete' : 'Nova enquete'))
+                            : estruturaAberta ? (passoEstrutura === 'ocupacao' ? 'Nova ocupação'
+                                : passoEstrutura === 'perfil_ocupacional' ? 'Novo perfil ocupacional'
+                                    : passoEstrutura === 'contexto' ? 'Novo contexto ocupacional' : 'Novo setor')
+                                : especialidadeAberta ? (passoEspecialidade === 'especialidade' ? 'Nova especialidade'
+                                    : passoEspecialidade === 'certificacao' ? 'Nova certificação' : 'Novo quadro')
+                                    : competenciaAberta ? (etapaCompetencia === 'perfil' ? 'Novo perfil de egresso'
+                                        : etapaCompetencia === 'funcao_cognitiva' ? 'Nova função cognitiva' : 'Nova competência')
+                                        : tipoAtivo === 'turma' ? 'Nova turma'
+                                            : tipoAtivo === 'subturma' ? 'Nova subturma' : 'Novo grupo';
     });
     // Upload em massa existe para todas as etapas; as entidades cujo nome da etapa
     // difere do nome da entidade CSV são mapeadas aqui. Currículo e cursos usam o
@@ -505,30 +502,61 @@
         gatilho = evento.currentTarget as HTMLElement;
         // Curricular e serviços são grupos distintos: abrir um zera o outro, para
         // não sobrar estado de um fluxo dentro do outro.
-        fluxoCurricular = modo === 'unidades' || modo === 'curriculos' || modo === 'cursos' || modo === 'avaliacao'
+        // Cursos e projetos pedagógicos têm um atalho por cadastro: cada um abre o
+        // mesmo fluxo, na etapa única do próprio cadastro.
+        fluxoCurricular = modo === 'unidades' || modo === 'curriculos' || modo === 'avaliacao'
             ? modo
-            : null;
+            : modo === 'cursos' || modo === 'curso_tipo' || modo === 'curso'
+                || modo === 'projeto' || modo === 'curso_vinculo' ? 'cursos' : null;
         itensAberto = modo === 'itens';
         itensSecao = 'classificador';
-        estruturaAberta = modo === 'estrutura';
-        // A etapa Ação mora no atalho de modalidade de fluxo; a estrutura abre em Setor.
-        if (passoEstrutura === 'acao') {
-            passoEstrutura = 'setor';
+        // A estrutura organizacional tem quatro atalhos: cada um abre o drawer na
+        // sua etapa única (Setor, Ocupação, Perfil ocupacional ou Contexto).
+        estruturaAberta = modo === 'estrutura' || modo === 'setor' || modo === 'ocupacao'
+            || modo === 'perfil_ocupacional' || modo === 'contexto';
+        if (estruturaAberta) {
+            passoEstrutura = modo === 'ocupacao' ? 'ocupacao'
+                : modo === 'perfil_ocupacional' ? 'perfil_ocupacional'
+                    : modo === 'contexto' ? 'contexto' : 'setor';
         }
-        enqueteAberta = modo === 'enquete';
-        informeAberto = modo === 'informe';
-        informeFluxoAberto = modo === 'informefluxo';
-        // Cada atalho abre o seu fluxo na primeira etapa: o Novo informe direto no
-        // informe, a modalidade de fluxo, check-list e legenda na etapa da modalidade de fluxo.
-        etapaInforme = 'informe';
-        etapaInformeFluxo = 'tipo';
-        especialidadeAberta = modo === 'especialidade';
-        competenciaAberta = modo === 'competencia';
-        programacaoAberta = modo === 'programacao';
-        publicacaoAberta = modo === 'publicacao';
+        enqueteAberta = modo === 'enquete' || modo === 'enquetemodalidade';
+        informeAberto = modo === 'informe' || modo === 'informemodalidade';
+        // Modalidade de fluxo, check-list, legenda e ação têm um atalho próprio cada
+        // um, com a etapa única do seu cadastro.
+        informeFluxoAberto = modo === 'informefluxo' || modo === 'tipo' || modo === 'checklist'
+            || modo === 'legenda' || modo === 'acao';
+        // Cada atalho abre a etapa do seu cadastro: o Novo informe no informe, o
+        // atalho da modalidade no cadastro da modalidade, e a modalidade de fluxo,
+        // check-list e legenda na etapa da modalidade de fluxo.
+        etapaEnquete = modo === 'enquetemodalidade' ? 'modalidade' : 'enquete';
+        etapaInforme = modo === 'informemodalidade' ? 'modalidade' : 'informe';
+        etapaInformeFluxo = modo === 'checklist' ? 'modalidade'
+            : modo === 'legenda' ? 'legenda'
+                : modo === 'acao' ? 'acao' : 'tipo';
+        // Quadros, especialidades e certificações também têm um atalho por cadastro.
+        especialidadeAberta = modo === 'especialidade' || modo === 'quadro' || modo === 'certificacao';
+        if (especialidadeAberta) {
+            passoEspecialidade = modo === 'quadro' ? 'quadro'
+                : modo === 'certificacao' ? 'certificacao' : 'especialidade';
+        }
+        // Competências, perfis de egresso e funções cognitivas também têm um atalho
+        // por cadastro, cada um com a sua etapa única.
+        competenciaAberta = modo === 'competencia' || modo === 'perfil' || modo === 'funcao_cognitiva';
+        if (competenciaAberta) {
+            etapaCompetencia = modo === 'perfil' ? 'perfil'
+                : modo === 'funcao_cognitiva' ? 'funcao_cognitiva' : 'competencia';
+        }
+        programacaoAberta = modo === 'programacao' || modo === 'agenda' || modo === 'horariomodalidade';
+        etapaProgramacao = modo === 'agenda' ? 'agenda'
+            : modo === 'horariomodalidade' ? 'modalidade' : 'programacao';
+        publicacaoAberta = modo === 'publicacao' || modo === 'publicacaomodalidade';
+        etapaPublicacao = modo === 'publicacaomodalidade' ? 'modalidade' : 'publicacao';
         listaPresencaAberta = modo === 'listapresenca';
         diarioAberto = modo === 'diario';
         metodologiaAberta = modo === 'metodologia';
+        // Cada atalho abre o drawer do seu tipo (grupo, turma ou subturma), sem
+        // seletor de etapas: a sidebar e o formulário seguem o tipo escolhido.
+        tipoAtivo = modo === 'turma' || modo === 'subturma' ? modo : 'grupo';
         estruturaEditando = null;
         perfilOcupacionalEditando = null;
         contextoEditando = null;
@@ -546,10 +574,14 @@
         metodologiaEditando = null;
         curricularEditando = null;
         if (fluxoCurricular !== null) {
-            // Cada atalho abre o fluxo na sua primeira etapa.
+            // Cada atalho abre o fluxo na sua etapa: unidades, currículo e, em cursos e
+            // projetos pedagógicos, o cadastro do próprio atalho.
             secaoAtiva = 'novo';
             etapaCurricular = fluxoCurricular === 'unidades' ? 'unidade'
-                : fluxoCurricular === 'curriculos' ? 'modulo' : 'curso_tipo';
+                : fluxoCurricular === 'curriculos' ? 'modulo'
+                    : modo === 'curso' ? 'curso'
+                        : modo === 'projeto' ? 'projeto'
+                            : modo === 'curso_vinculo' ? 'curso_vinculo' : 'curso_tipo';
         } else {
             // A seção Acesso só existe nos fluxos de enquete, informe, publicação,
             // programação e lista de presença: não pode ficar ativa ao trocar de fluxo.
@@ -1211,19 +1243,18 @@
             return false;
         }
         if (valor === 'upload') {
-            // A etapa Motivo de ausência da lista não tem entidade de CSV: os motivos
-            // são as legendas, então o upload em massa aparece só na etapa Lista.
-            if (listaPresencaAberta && etapaListaPresenca === 'motivo') {
-                return false;
-            }
             // Todas as etapas dos serviços estão em csv::ENTIDADES — inclusive a lista
             // de presença, a modalidade de informe (MINF), o diário de instrução, a
             // legenda da modalidade de fluxo e a metodologia didática.
             return true;
         }
+        // Acesso é o envio avulso do registro: não existe no atalho que só cadastra
+        // a modalidade (§12).
         if (valor === 'acesso') {
-            return listaPresencaAberta || informeAberto || enqueteAberta || publicacaoAberta
-                || programacaoAberta;
+            return listaPresencaAberta || (programacaoAberta && etapaProgramacao === 'programacao')
+                || (informeAberto && etapaInforme !== 'modalidade')
+                || (enqueteAberta && etapaEnquete !== 'modalidade')
+                || (publicacaoAberta && etapaPublicacao !== 'modalidade');
         }
         // Todos os fluxos de serviços e de cadastros de base levam os cadastrados no
         // fim do próprio formulário Novo e por isso não têm seção Cadastrados: a
@@ -1248,10 +1279,34 @@
             <IconeInforme />
             <span>{podeVer ? 'Novo informe' : 'Acesso ao informe'}</span>
         </button>
+        {#if podeVer}
+        <!-- Modalidade de informe: o cadastro dos campos do formulário (MINF), em
+             atalho próprio. Ícone Lucide `file-pen-line`. -->
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informemodalidade')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+                <path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
+                <path d="M8 18h1" />
+            </svg>
+            <span>Nova modalidade de informe</span>
+        </button>
+        {/if}
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'publicacao')}>
             <IconePublicacao />
             <span>{podeVer ? 'Nova publicação' : 'Acesso à publicação'}</span>
         </button>
+        {#if podeVer}
+        <!-- Modalidade de publicação: template e slots, em atalho próprio. Ícone
+             Lucide `layout-template`. -->
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'publicacaomodalidade')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect width="18" height="7" x="3" y="3" rx="1" />
+                <rect width="9" height="7" x="3" y="14" rx="1" />
+                <rect width="5" height="7" x="16" y="14" rx="1" />
+            </svg>
+            <span>Nova modalidade de publicação</span>
+        </button>
+        {/if}
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'enquete')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
@@ -1261,6 +1316,18 @@
             </svg>
             <span>{podeVer ? 'Nova enquete' : 'Acesso à enquete'}</span>
         </button>
+        {#if podeVer}
+        <!-- Modalidade de enquete: as perguntas do formulário, em atalho próprio.
+             Ícone Lucide `list-ordered`. -->
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'enquetemodalidade')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M10 12h11" /><path d="M10 18h11" /><path d="M10 6h11" />
+                <path d="M4 10h2" /><path d="M4 6h1v4" />
+                <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
+            </svg>
+            <span>Nova modalidade de enquete</span>
+        </button>
+        {/if}
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'programacao')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect width="18" height="18" x="3" y="4" rx="2" />
@@ -1270,6 +1337,25 @@
             </svg>
             <span>{podeVer ? 'Nova programação' : 'Acesso à programação'}</span>
         </button>
+        {#if podeVer}
+        <!-- Agenda e modalidade de horário: os cadastros de apoio da programação,
+             em atalho próprio. Ícones Lucide `calendar-plus` e `clock`. -->
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'agenda')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M8 2v4" /><path d="M16 2v4" />
+                <rect width="18" height="18" x="3" y="4" rx="2" />
+                <path d="M3 10h18" /><path d="M10 16h4" /><path d="M12 14v4" />
+            </svg>
+            <span>Nova agenda</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'horariomodalidade')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+            </svg>
+            <span>Nova modalidade de horário</span>
+        </button>
+        {/if}
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'listapresenca')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
@@ -1300,16 +1386,37 @@
         <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-cadastros">
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-cadastros">Cadastros</h3>
         <div class="gs-atalhos-grupo">
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'grupos')}>
+        <!-- Grupos, turmas e subturmas têm atalhos próprios: cada um abre o
+             drawer do seu cadastro, com a etapa única e a lista dele. -->
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'grupo')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                 <path d="M16 3.128a4 4 0 0 1 0 7.744" />
                 <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
                 <circle cx="9" cy="7" r="4" />
             </svg>
-            <span>Novos grupos, turmas e subturmas</span>
+            <span>Novo grupo</span>
         </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'estrutura')}>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'turma')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M18 21a8 8 0 0 0-16 0" />
+                <circle cx="10" cy="8" r="5" />
+                <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />
+            </svg>
+            <span>Nova turma</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'subturma')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M2 21a8 8 0 0 1 13.292-6" />
+                <circle cx="10" cy="8" r="5" />
+                <path d="M19 16v6" />
+                <path d="M22 19h-6" />
+            </svg>
+            <span>Nova subturma</span>
+        </button>
+        <!-- Setor, ocupação, perfil ocupacional e contexto ocupacional têm atalhos
+             próprios: cada um abre o drawer na sua etapa única. -->
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'setor')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect x="16" y="16" width="6" height="6" rx="1" />
                 <rect x="2" y="16" width="6" height="6" rx="1" />
@@ -1317,33 +1424,122 @@
                 <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
                 <path d="M12 12V8" />
             </svg>
-            <span>Novos setores, ocupações, perfil e contextos ocupacionais</span>
+            <span>Novo setor</span>
         </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'especialidade')}>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'ocupacao')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect width="20" height="14" x="2" y="7" rx="2" />
+                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+            </svg>
+            <span>Nova ocupação</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'perfil_ocupacional')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M16 10h2" />
+                <path d="M16 14h2" />
+                <path d="M6.17 15a3 3 0 0 1 5.66 0" />
+                <circle cx="9" cy="11" r="2" />
+                <rect x="2" y="5" width="20" height="14" rx="2" />
+            </svg>
+            <span>Novo perfil ocupacional</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'contexto')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+                <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+                <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+                <path d="M10 6h4" /><path d="M10 10h4" /><path d="M10 14h4" /><path d="M10 18h4" />
+            </svg>
+            <span>Novo contexto ocupacional</span>
+        </button>
+        <!-- Quadro, especialidade e certificação têm um atalho próprio cada um. -->
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'quadro')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
                 <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
                 <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
             </svg>
-            <span>Novos quadros, especialidades e certificações</span>
+            <span>Novo quadro</span>
         </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'especialidade')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M13 3H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-9" />
+                <path d="M8 12h4" /><path d="M8 16h8" />
+                <path d="M20 3v4" /><path d="M22 5h-4" />
+            </svg>
+            <span>Nova especialidade</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'certificacao')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" />
+                <circle cx="12" cy="8" r="6" />
+            </svg>
+            <span>Nova certificação</span>
+        </button>
+        <!-- Competência, perfil de egresso e função cognitiva têm um atalho próprio
+             cada um, com a etapa única do seu cadastro. -->
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'competencia')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
                 <path d="m9 12 2 2 4-4" />
             </svg>
-            <span>Novas competências, perfis e funções cognitivas</span>
+            <span>Nova competência</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'perfil')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M2 21a8 8 0 0 1 13.292-6" />
+                <circle cx="10" cy="8" r="5" />
+                <path d="m16 19 2 2 4-4" />
+            </svg>
+            <span>Novo perfil de egresso</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'funcao_cognitiva')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
+                <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
+                <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
+                <path d="M17.599 6.5a3 3 0 0 0 .399-1.375" />
+                <path d="M6.003 5.125A3 3 0 0 0 6.401 6.5" />
+                <path d="M3.477 10.896a4 4 0 0 1 .585-.396" />
+                <path d="M19.938 10.5a4 4 0 0 1 .585.396" />
+                <path d="M6 18a4 4 0 0 1-1.967-.516" />
+                <path d="M19.967 17.484A4 4 0 0 1 18 18" />
+            </svg>
+            <span>Nova função cognitiva</span>
         </button>
         <!-- Modalidade de fluxo, modalidade de check-list e legenda são a
              configuração do fluxo: cadastro, não serviço de envio. Ícone Lucide
              `workflow`. -->
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informefluxo')}>
+        <!-- Modalidade de fluxo, check-list, legenda e ação têm um atalho próprio
+             cada um, com a etapa única do seu cadastro. -->
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'tipo')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect width="8" height="8" x="3" y="3" rx="2" />
                 <path d="M7 11v4a2 2 0 0 0 2 2h4" />
                 <rect width="8" height="8" x="13" y="13" rx="2" />
             </svg>
-            <span>Nova modalidade de fluxo, check-list, legenda e ações</span>
+            <span>Nova modalidade de fluxo</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'checklist')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" />
+                <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
+            </svg>
+            <span>Novo check-list</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'legenda')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
+                <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
+            </svg>
+            <span>Nova legenda</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'acao')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="10" />
+                <circle cx="12" cy="12" r="1" />
+            </svg>
+            <span>Nova ação</span>
         </button>
         <!-- Metodologia didática: cadastro de apoio ao planejamento. Ícone Lucide
              `lightbulb`. -->
@@ -1379,7 +1575,7 @@
             </svg>
             <span>Novo currículo</span>
         </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'cursos')}>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curso_tipo')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M14 21v-3a2 2 0 0 0-4 0v3" />
                 <path d="M18 4.933V21" />
@@ -1388,7 +1584,32 @@
                 <path d="M6 4.933V21" />
                 <circle cx="12" cy="9" r="2" />
             </svg>
-            <span>Novos cursos e projetos pedagógicos</span>
+            <span>Nova modalidade de curso</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curso')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+                <path d="M22 10v6" />
+                <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
+            </svg>
+            <span>Novo curso</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'projeto')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M15 12h-5" />
+                <path d="M15 8h-5" />
+                <path d="M19 17V5a2 2 0 0 0-2-2H4" />
+                <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />
+            </svg>
+            <span>Novo projeto pedagógico de curso</span>
+        </button>
+        <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curso_vinculo')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+                <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+                <line x1="8" x2="16" y1="12" y2="12" />
+            </svg>
+            <span>Novo vínculo de curso</span>
         </button>
         <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'avaliacao')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1444,6 +1665,17 @@
                                 <path d="m3 17 2 2 4-4" />
                                 <path d="m3 7 2 2 4-4" />
                                 <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
+                            </svg>
+                        </button>
+                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                            class:gs-menu-ativo={itensSecao === 'upload'}
+                            aria-label="Upload em massa das relações" data-dica="Upload em massa"
+                            aria-current={itensSecao === 'upload' ? 'page' : undefined}
+                            onclick={() => (itensSecao = 'upload')}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="17 8 12 3 7 8" />
+                                <line x1="12" x2="12" y1="3" y2="15" />
                             </svg>
                         </button>
                     </div>
@@ -1524,7 +1756,7 @@
 
             <div class="gs-conteudo">
                 <!-- Acesso é um formulário alternativo, não uma etapa: o seletor de etapas fica fora dele. -->
-                {#if podeVer && !itensAberto && fluxoCurricular !== 'avaliacao' && secaoAtiva !== 'design' && secaoAtiva !== 'arquivo' && !((informeAberto || enqueteAberta || publicacaoAberta || programacaoAberta || listaPresencaAberta) && secaoAtiva === 'acesso')}
+                {#if podeVer && passos.length > 1 && !itensAberto && fluxoCurricular !== 'avaliacao' && secaoAtiva !== 'design' && secaoAtiva !== 'arquivo' && !((informeAberto || enqueteAberta || publicacaoAberta || programacaoAberta || listaPresencaAberta) && secaoAtiva === 'acesso')}
                 <div class="gs-passos">
                     <ul class="sys-steps gs-steps gs-tipos" aria-label={rotuloEtapas}>
                         {#each passos as p (p.valor)}
@@ -1552,6 +1784,8 @@
                 {#if itensAberto}
                     {#if itensSecao === 'classificador'}
                         <ClassificadorItens {config} aoErro={erro} aoSucesso={salvoClassificador} />
+                    {:else if itensSecao === 'upload'}
+                        <UploadRelacoes {config} aoErro={erro} aoImportado={salvoClassificador} />
                     {:else if itensSecao === 'novo'}
                         {#key neuroEditando?.id ?? 0}
                             <NeuroAtividadesForm {config} registro={neuroEditando}
@@ -1663,8 +1897,6 @@
                     {/key}
                 {:else if diarioAberto && secaoAtiva === 'novo'}
                     <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro} />
-                {:else if listaPresencaAberta && secaoAtiva === 'novo' && etapaListaPresenca === 'motivo'}
-                    <ListaPresencaMotivoForm {config} aoSalvo={salvoListaPresenca} aoErro={erro} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
                     <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} aoErro={erro} {aoDetalhar} />
                 {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modalidade'}
@@ -1674,7 +1906,11 @@
                             aoEditar={(id) => editarPublicacao('modalidade', id)} />
                     {/key}
                 {:else if publicacaoAberta && secaoAtiva === 'novo'}
-                    <PublicacaoForm {config} aoSalvo={salvoPublicacao} aoErro={erro} {aoDetalhar} />
+                    {#key publicacaoEditando?.id ?? 0}
+                        <PublicacaoForm {config} aoSalvo={salvoPublicacao} aoErro={erro} {aoDetalhar}
+                            registro={publicacaoEditando} aoCancelar={cancelarEdicaoPublicacao}
+                            aoEditar={(item) => editarPublicacao('publicacao', item.id)} />
+                    {/key}
                 {:else if publicacaoAberta && secaoAtiva === 'acesso'}
                     <AcessoPublicacao {config} aoSalvo={salvoPublicacao} />
                 {:else if programacaoAberta && secaoAtiva === 'acesso'}

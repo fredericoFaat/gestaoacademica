@@ -106,7 +106,7 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'informe_salvar', {
             id: 0,
-            code: codigo.trim(),
+            title: codigo.trim(),
             informemodalidadetextoid,
             informemodalidadeid,
             campos: campos.map((campo) => ({ nome: campo.nome, valor: campo.valor })),
@@ -181,7 +181,7 @@
                     <option value="" disabled>Selecione a modalidade…</option>
                     {#each modalidadesTexto as modalidade (modalidade.id)}
                         <option value={modalidade.id}>
-                            {modalidade.name} · {modalidade.code}{modalidade.tiponome ? ` · ${modalidade.tiponome}` : ''}
+                            {modalidade.name} · {modalidade.title}{modalidade.tiponome ? ` · ${modalidade.tiponome}` : ''}
                         </option>
                     {/each}
                 </select>

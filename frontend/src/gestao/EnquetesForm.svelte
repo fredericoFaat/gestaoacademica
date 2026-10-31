@@ -73,8 +73,10 @@
     let tipoFluxoModalidadeId = $state(0);
 
     // Enquete: modalidade (dropdown, 1 seleção), código gerado, subturmas (multiseleção) e datas.
-    let tiposLista = $state<{ id: number; name: string; code: string; tarefas: Tarefa[] }[]>([]);
-    let modalidadesLista = $state<{ id: number; name: string; tipoid: number }[]>([]);
+    let tiposLista = $state<{ id: number; name: string; title: string; tarefas: Tarefa[] }[]>([]);
+    // O rótulo de cada opção é o Título (§6): o nome antigo só fica como reserva
+    // para registros que ainda não foram regravados.
+    let modalidadesLista = $state<{ id: number; name: string; title: string; tipoid: number }[]>([]);
     // Subturmas com os usuários do snapshot: a tela mostra e ajusta os destinatários.
     let subturmasLista = $state<SubturmaOpcao[]>([]);
     let modalidadeId = $state(0);
@@ -118,8 +120,8 @@
     async function carregarDropdownsEnquete(reaplicar = true): Promise<void> {
         const [en, sub] = await Promise.all([
             operationApi<{
-                tipos: { id: number; name: string; code: string; tarefas?: { tipo: string; userid: number }[] }[];
-                modalidades: { id: number; name: string; tipoid: number }[];
+                tipos: { id: number; name: string; title: string; tarefas?: { tipo: string; userid: number }[] }[];
+                modalidades: { id: number; name: string; title: string; tipoid: number }[];
             }>(
                 config.apiUrl, config.sesskey, 'enquete_listar',
             ),
@@ -133,7 +135,7 @@
             tiposLista = en.tipos.map((t) => ({
                 id: Number(t.id),
                 name: t.name,
-                code: t.code,
+                title: t.title,
                 tarefas: (t.tarefas ?? []).map((tarefa) => ({
                     tipo: tarefa.tipo === 'arquivamento' ? 'arquivamento' : 'analise',
                     userid: Number(tarefa.userid),
@@ -142,6 +144,7 @@
             modalidadesLista = en.modalidades.map((m) => ({
                 id: Number(m.id),
                 name: m.name,
+                title: m.title,
                 tipoid: Number(m.tipoid ?? 0),
             }));
         }
@@ -214,7 +217,7 @@
             nomeModalidade = r.name ?? '';
             // O código do registro em edição não pode ser trocado pelo próximo da etapa.
             geracaoCodigoModalidade++;
-            codigoModalidade = r.code ?? '';
+            codigoModalidade = r.title ?? '';
             tipoFluxoModalidadeId = Number(r.tipoid ?? 0);
             perguntas = (r.perguntas ?? []).map((p) => ({
                 tipo: p.tipo as TipoPergunta,
@@ -229,7 +232,7 @@
         }
         // O código da enquete em edição não pode ser trocado pelo próximo da etapa.
         geracaoCodigoEnquete++;
-        codigoEnquete = r.code ?? '';
+        codigoEnquete = r.title ?? '';
         modalidadeId = Number(r.modalidadeid ?? 0);
         subturmaids = (r.subturmaids ?? []).map(Number);
         // O gravado é a lista final: a diferença para os usuários da subturma
@@ -417,9 +420,9 @@
             entidade: 'modalidade',
             ...(editando ? { id: registro!.id } : {}),
             name: nomeModalidade,
-            code: codigoModalidade,
+            title: codigoModalidade,
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
-            description: (editando ? (registro?.description ?? '') : ''),
+            
             tipoid: tipoFluxoModalidadeId,
             perguntas,
         });
@@ -454,7 +457,7 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_salvar', {
             entidade: 'enquete',
             ...(editando ? { id: registro!.id } : {}),
-            code: codigoEnquete,
+            title: codigoEnquete,
             modalidadeid: modalidadeId,
             subturmaids,
             removidos,
@@ -476,6 +479,9 @@
         dataInicio = '';
         dataFim = '';
         anonima = false;
+        // O App limpa o registro em edição; a etapa volta ao modo Novo com o próximo código.
+        idAplicado = 0;
+        modalidadeId = 0;
         await atualizarCodigoEnquete();
     }
 
@@ -514,10 +520,10 @@
     {#if entidade === 'enquete'}
         <form class="gs-campos" onsubmit={pedirAssinatura}>
             <label class="sys-label" for="enq-modalidade-sel">Modalidade</label>
-            <select id="enq-modalidade-sel" class="sys-select" required bind:value={modalidadeId} disabled={!!registro}>
+            <select id="enq-modalidade-sel" class="sys-select" required bind:value={modalidadeId}>
                 <option value={0} disabled>Escolha uma modalidade</option>
                 {#each modalidadesLista as m (m.id)}
-                    <option value={m.id}>{m.name}</option>
+                    <option value={m.id}>{m.title || m.name}</option>
                 {/each}
             </select>
             <p class="sys-muted">
@@ -531,11 +537,13 @@
             {/if}
 
             {#if registro}
-                <p class="sys-muted">Modalidade, título e destinatários não mudam depois do encaminhamento; ajuste apenas as datas.</p>
+                <p class="sys-muted">
+                    O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
+                </p>
             {/if}
 
             <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
-                bind:subturmaids bind:removidos bind:adicionados desabilitado={!!registro} />
+                bind:subturmaids bind:removidos bind:adicionados />
 
             <label class="sys-label" for="enq-inicio">Data de abertura</label>
             <input id="enq-inicio" class="sys-input" type="date" required bind:value={dataInicio} />
@@ -572,7 +580,7 @@
             <select id="enq-modalidade-tipo" class="sys-select" required bind:value={tipoFluxoModalidadeId}>
                 <option value={0} disabled>Escolha a modalidade de fluxo</option>
                 {#each tiposLista as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.name}</option>
+                    <option value={tipo.id}>{tipo.title}</option>
                 {/each}
             </select>
             {#if tiposLista.length === 0}
@@ -588,7 +596,7 @@
             </p>
             {#if tipoFluxoDoModalidade}
                 <FluxoTipo tarefas={tipoFluxoDoModalidade.tarefas ?? []}
-                    rotulo={`Fluxo da modalidade de fluxo “${tipoFluxoDoModalidade.name}”`}
+                    rotulo={`Fluxo da modalidade de fluxo “${tipoFluxoDoModalidade.title}”`}
                     nomeUsuario={nomeUsuario} />
             {/if}
 

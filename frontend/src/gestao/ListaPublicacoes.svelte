@@ -13,12 +13,15 @@
         aoErro,
         aoSucesso,
         aoDetalhar,
+        aoEditar,
     }: {
         config: ConfigApp;
         versao?: number;
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
+        /** Abre a etapa Publicação com o registro carregado (Editar). */
+        aoEditar?: (publicacao: Publicacao) => void;
     } = $props();
 
     let publicacoes = $state<Publicacao[]>([]);
@@ -95,7 +98,7 @@
                     {#each publicacoes as item (item.id)}
                         <tr>
                             <td>{item.id}</td>
-                            <td>{item.code}</td>
+                            <td>{item.title}</td>
                             <td>{item.modalidadenome || item.name}</td>
                             <td class="gs-post-texto" title={item.texto}>{item.texto || SEM_DATA}</td>
                             <td>{item.tipo || SEM_DATA}</td>
@@ -125,12 +128,18 @@
                                 {#if config.podeGerir === true}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                     onclick={(e) => aoDetalhar({ publicacao: 'publicacao', registro: item }, e.currentTarget as HTMLElement)}>
-                                    Detalhes<span class="sr-only"> {item.code}</span>
+                                    Detalhes<span class="sr-only"> {item.title}</span>
                                 </button>
+                                {/if}
+                                {#if aoEditar}
+                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                        onclick={() => aoEditar(item)}>
+                                        Editar<span class="sr-only"> {item.title}</span>
+                                    </button>
                                 {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = item)}>
-                                    Excluir<span class="sr-only"> {item.code}</span>
+                                    Excluir<span class="sr-only"> {item.title}</span>
                                 </button>
                             </td>
                         </tr>
@@ -144,7 +153,7 @@
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
     titulo="Excluir publicação"
-    mensagem={`Excluir a publicação "${paraExcluir?.code ?? ''}"? As etapas, as caixas e os pareceres do fluxo são removidos junto. A ação será registrada no histórico de auditoria.`}
+    mensagem={`Excluir a publicação "${paraExcluir?.title ?? ''}"? As etapas, as caixas e os pareceres do fluxo são removidos junto. A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

@@ -56,12 +56,9 @@
                         <td>
                             <strong>{informe.name}</strong>
                             <div class="gs-relatorio-meta">
-                                <span>{informe.code}</span>
+                                <span>{informe.title}</span>
                                 <span>{informe.tipo}</span>
                             </div>
-                            {#if informe.description}
-                                <p class="gs-relatorio-meta">{informe.description}</p>
-                            {/if}
                         </td>
                         <td>{data(informe.timecreated)}</td>
                         <td>

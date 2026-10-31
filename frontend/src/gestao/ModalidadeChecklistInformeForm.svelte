@@ -45,7 +45,7 @@
     /** Carrega o próximo código Modalidade_de_check-list_ na criação; na edição o código vem do registro. */
     onMount(async () => {
         if (registro) {
-            codigo = registro.code;
+            codigo = registro.title;
             itens = registro.itens.length ? registro.itens.map((item) => item.texto) : [''];
             carregando = false;
             return;
@@ -97,9 +97,9 @@
         const lista = itens.map((texto) => texto.trim()).filter((texto) => texto !== '');
         const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modalidade_salvar', {
             id: registro?.id ?? 0,
-            code: codigo.trim(),
+            title: codigo.trim(),
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
-            description: registro?.description ?? '',
+            
             itens: lista.map((texto) => ({ texto })),
         });
         salvando = false;

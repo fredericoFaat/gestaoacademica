@@ -59,7 +59,7 @@
             erro = u.error;
         }
         if (registro) {
-            codigo = registro.code;
+            codigo = registro.title;
             modalidades = [...(registro.modalidades ?? [])];
             tarefas = (registro.tarefas ?? []).map((tarefa: TarefaEnquete) => ({
                 tipo: tarefa.tipo,
@@ -104,9 +104,9 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'fluxo_tipo_salvar', {
             id: registro?.id,
-            code: codigo.trim(),
+            title: codigo.trim(),
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
-            description: registro?.description ?? '',
+            
             modalidades,
             tarefas,
         });

@@ -12,6 +12,7 @@
     import KpiCards from './KpiCards.svelte';
     import GraficosPrincipais from './GraficosPrincipais.svelte';
     import AtalhosRelatorios from './AtalhosRelatorios.svelte';
+    import CardDiarios from './CardDiarios.svelte';
     import FluxosPendentes from './FluxosPendentes.svelte';
     import AlertasPainel from './AlertasPainel.svelte';
     import type { ResumoDashboard } from './types';
@@ -67,6 +68,7 @@
         resumo = {
             periodo: resposta.periodo,
             kpis: resposta.kpis,
+            diarios: resposta.diarios,
             volumeModalidade: resposta.volumeModalidade,
             taxaEnqueteSerie: resposta.taxaEnqueteSerie,
             fluxosPorEtapa: resposta.fluxosPorEtapa,
@@ -163,6 +165,8 @@
         <p class="sys-vazio">{textoVazio}</p>
     {:else}
         <KpiCards kpis={resumo.kpis} periodo={resumo.periodo} />
+
+        <CardDiarios diarios={resumo.diarios} {relatoriosUrl} />
 
         <GraficosPrincipais {resumo} />
 

@@ -60,7 +60,6 @@
     // Sigla opcional (até 8 caracteres): no perfil e na função cognitiva. A
     // competência não pede sigla e nem ela nem o perfil pedem descrição.
     let sigla = $state('');
-    let descricao = $state('');
     let competenciaids = $state<number[]>([]);
     let competencias = $state<Competencia[]>([]);
     let carregando = $state(true);
@@ -77,7 +76,7 @@
     let rotuloRegistro = $derived(codigo);
     // O perfil escolhe competências no multiselect (id + nome já cadastrado).
     let opcoesCompetencias = $derived<Opcao[]>(
-        competencias.map((competencia) => ({ id: competencia.id, nome: `${competencia.name} · ${competencia.code}` })),
+        competencias.map((competencia) => ({ id: competencia.id, nome: competencia.title })),
     );
     // Sem a base da etapa não há como cadastrar: o perfil exige competência.
     let semBase = $derived(ehPerfil && competencias.length === 0);
@@ -95,11 +94,10 @@
         competencias = lista.competencias;
 
         if (registro && registro.entidade === entidade) {
-            codigo = registro.code;
+            codigo = registro.title;
             sigla = registro.sigla;
             if (registro.entidade === 'perfil') {
                 // O perfil não pede Descrição na tela; a gravada é preservada.
-                descricao = registro.description ?? '';
                 competenciaids = [...registro.competenciaids];
             }
             return;
@@ -164,14 +162,13 @@
             // A tela não pede Nome: o servidor grava o código como rótulo (e
             // preserva o nome já gravado na edição).
             name: '',
-            code: codigo.trim(),
+            title: codigo.trim(),
         };
         // Sigla opcional do perfil e da função cognitiva; a competência não pede.
         dados.sigla = sigla.trim();
         if (ehPerfil) {
             // O perfil não pede Descrição na tela: na edição o valor gravado é
             // preservado (o estado vem do registro) e no cadastro novo entra vazio.
-            dados.description = editando ? descricao.trim() : '';
             dados.competenciaids = competenciaids;
         }
         if (registro?.entidade === entidade) {
@@ -189,7 +186,6 @@
         versaoListas++;
         if (!eraEdicao) {
             sigla = '';
-            descricao = '';
             competenciaids = [];
             await atualizarCodigo();
         }
@@ -199,7 +195,6 @@
     function cancelar(): void {
         codigo = '';
         sigla = '';
-        descricao = '';
         competenciaids = [];
         erro = '';
         void atualizarCodigo();

@@ -108,7 +108,7 @@ class enquetes {
     public static function listar_tipos(string $modalidade = ''): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_TIPO, null, 'name ASC, id ASC') as $tipo) {
+        foreach ($DB->get_records(self::TABELA_TIPO, null, 'title ASC, id ASC') as $tipo) {
             $tipo->modalidades = self::modalidades_do_tipo($tipo->modalidades ?? '');
             // Sem modalidade a lista é a de Cadastrados: todos os tipos.
             if ($modalidade !== '' && !in_array($modalidade, $tipo->modalidades, true)) {
@@ -116,6 +116,9 @@ class enquetes {
             }
             // O fluxo vai junto: a tela da nova enquete mostra a fila do tipo escolhido.
             $tipo->tarefas = tarefas::listar_tarefas((int) $tipo->id);
+            // A coluna `name` saiu do cadastro de modalidade de fluxo: o rótulo é o
+            // Título (§6) e as telas continuam lendo `name`.
+            comum::com_nome($tipo);
             $saida[] = $tipo;
         }
         return $saida;
@@ -184,13 +187,13 @@ class enquetes {
      */
     public static function listar_modalidades(): array {
         global $DB;
-        $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, name');
+        $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, title');
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_MODALIDADE, null, 'name', '*') as $m) {
+        foreach ($DB->get_records(self::TABELA_MODALIDADE, null, 'title', '*') as $m) {
             $m->perguntas = json_decode((string) $m->perguntas, true) ?: [];
             $m->tipoid = (int) ($m->tipoid ?? 0);
             $m->tiponome = (string) ($tipos[$m->tipoid] ?? '');
-            $saida[] = $m;
+            $saida[] = comum::com_nome($m);
         }
         return $saida;
     }
@@ -203,7 +206,7 @@ class enquetes {
      */
     public static function listar_enquetes(string $modalidade = 'enquete'): array {
         global $DB;
-        return array_values($DB->get_records(self::TABELA_ENQUETE, ['modalidade' => $modalidade], 'name', '*'));
+        return comum::com_nomes($DB->get_records(self::TABELA_ENQUETE, ['modalidade' => $modalidade], 'title', '*'));
     }
 
     /**
@@ -220,7 +223,9 @@ class enquetes {
         if (!$registro) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
+        // O rótulo do registro é o Título; `name` continua no JSON da tela (§6).
         $saida = (array) $registro;
+        $saida['name'] = (string) ($saida['title'] ?? '');
         $saida['entidade'] = $entidade;
         if ($entidade === 'tipo') {
             // A fila do tipo, na ordem em que as enquetes vão percorrê-la.
@@ -233,7 +238,7 @@ class enquetes {
             $saida['perguntas'] = json_decode((string) $registro->perguntas, true) ?: [];
             // Modalidade de fluxo da modalidade: a fila que a enquete encaminhada vai percorrer.
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
-            $saida['tiponome'] = (string) ($DB->get_field(self::TABELA_TIPO, 'name',
+            $saida['tiponome'] = (string) ($DB->get_field(self::TABELA_TIPO, 'title',
                 ['id' => (int) ($registro->tipoid ?? 0)]) ?: '');
         } else {
             $saida['subturmaids'] = json_decode((string) $registro->subturmaids, true) ?: [];
@@ -301,7 +306,8 @@ class enquetes {
      * Exclui a tabela satélite da modalidade do registro.
      *
      * Cada modalidade guarda o conteúdo em tabela própria: a publicação no post
-     * (`_publicacao_post`) e a lista de presença na lista, nos eventos e nos alunos.
+     * (`_publicacao_post`), a lista de presença na lista, nos eventos e nos alunos
+     * e o diário nas tabelas dele (`_diario`, `_diario_evento`, `_diario_aluno`).
      * A rotina é idempotente, então as exclusões por modalidade
      * (`publicacoes::excluir()` e `listas_presenca::excluir_lista()`) podem limpar
      * antes sem conflito.
@@ -313,6 +319,18 @@ class enquetes {
         global $DB;
         if ($modalidade === publicacoes::MODALIDADE) {
             $DB->delete_records(publicacoes::TABELA_POST, ['publicacaoid' => $id]);
+            return;
+        }
+        if ($modalidade === diarios::MODALIDADE) {
+            // O diário tem tabelas próprias: eventos, estudantes, fatos e a linha
+            // do próprio diário saem junto com a enquete (§16).
+            $diarioids = $DB->get_fieldset_select(diarios::TABELA, 'id', 'enqueteid = ?', [$id]);
+            foreach ($diarioids as $diarioid) {
+                $DB->delete_records(diarios::TABELA_FATO, ['diarioid' => (int) $diarioid]);
+                $DB->delete_records(diarios::TABELA_EVENTO, ['diarioid' => (int) $diarioid]);
+                $DB->delete_records(diarios::TABELA_ALUNO, ['diarioid' => (int) $diarioid]);
+            }
+            $DB->delete_records(diarios::TABELA, ['enqueteid' => $id]);
             return;
         }
         if ($modalidade !== listas_presenca::MODALIDADE) {
@@ -352,11 +370,11 @@ class enquetes {
         if (!$ids) {
             return [];
         }
-        $subturmas = $DB->get_records_list('local_gestaoacademica_subturma', 'id', $ids, '', 'id, name');
+        $subturmas = $DB->get_records_list('local_gestaoacademica_subturma', 'id', $ids, '', 'id, title');
         $nomes = [];
         foreach ($ids as $id) {
             if (isset($subturmas[$id])) {
-                $nomes[] = $subturmas[$id]->name;
+                $nomes[] = $subturmas[$id]->title;
             }
         }
         return $nomes;
@@ -368,7 +386,7 @@ class enquetes {
      * A fila é validada antes de gravar o tipo: erro de tarefa não deixa o
      * cadastro pela metade (AGENTS.md §11).
      *
-     * @param array $dados name, code, description, tarefas, id
+     * @param array $dados name, title, tarefas, id
      * @param int $userid
      * @return int
      */
@@ -404,7 +422,7 @@ class enquetes {
      * A modalidade escolhe uma **modalidade de fluxo** (o mesmo dos informes): é dele a fila
      * de análise e arquivamento da enquete encaminhada (§11).
      *
-     * @param array $dados name, code, description, tipoid, perguntas, id
+     * @param array $dados name, title, tipoid, perguntas, id
      * @param int $userid
      * @return int
      */
@@ -523,19 +541,52 @@ class enquetes {
         }
 
         if ($id > 0) {
-            // Edição: só abertura e encerramento podem mudar; o restante fica como foi encaminhado.
+            // Edição: os mesmos campos do formulário (Título, modalidade, destinatários,
+            // datas e anonimato) podem ser corrigidos. O fluxo NÃO é recopiado: as etapas
+            // já foram copiadas do tipo no encaminhamento (snapshot, §11) e editar o tipo
+            // depois não muda as enquetes já enviadas.
+            $atual = $DB->get_record(self::TABELA_ENQUETE, ['id' => $id, 'modalidade' => 'enquete'], '*', MUST_EXIST);
             $registro = (object) [
                 'id' => $id,
                 'datainicio' => $inicio,
                 'datafim' => $fim,
+                'anonima' => !empty($dados['anonima']) ? 1 : 0,
                 'timemodified' => time(),
                 'usermodified' => $userid,
             ];
-            // O Título também é editável na edição (§6); vazio preserva o gravado.
-            $codigo = trim((string) ($dados['code'] ?? ''));
-            if ($codigo !== '') {
+            // O Título é editável (§6); vazio preserva o gravado.
+            $codigo = trim((string) ($dados['title'] ?? ''));
+            if ($codigo !== '' && $codigo !== (string) $atual->title) {
                 comum::garantir_codigo_unico(self::TABELA_ENQUETE, $codigo, $id);
-                $registro->code = $codigo;
+                $registro->title = \core_text::substr($codigo, 0, 80);
+            }
+            // Modalidade escolhida: o tipo da modalidade acompanha o registro, mas a
+            // fila das etapas continua sendo a copiada no encaminhamento.
+            $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
+            if ($modalidadeid > 0) {
+                self::garantir_existe(self::TABELA_MODALIDADE, $modalidadeid);
+                $registro->modalidadeid = $modalidadeid;
+                $registro->tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $modalidadeid]);
+            }
+            // Destinatários: mesma regra do encaminhamento (subturmas + ajustes da tela).
+            $subturmas = comum::ids_array($dados['subturmaids'] ?? []);
+            if ($subturmas) {
+                $base = gestor::usuarios_de_subturmas($subturmas);
+                $removidos = comum::ids_array($dados['removidos'] ?? []);
+                $adicionados = comum::ids_array($dados['adicionados'] ?? []);
+                $destinatarios = array_values(array_unique(array_merge(
+                    array_values(array_diff($base, $removidos)),
+                    $adicionados
+                )));
+                $existentes = array_map(static fn(array $usuario): int => (int) $usuario['id'],
+                    usuarios::por_ids($destinatarios));
+                $destinatarios = array_values(array_filter($destinatarios,
+                    static fn(int $uid): bool => in_array($uid, $existentes, true)));
+                if (!$destinatarios) {
+                    throw new \moodle_exception('erro_destinatario_obrigatorio', 'local_gestaoacademica');
+                }
+                $registro->subturmaids = comum::ids_json($subturmas);
+                $registro->userids = json_encode($destinatarios);
             }
             $DB->update_record(self::TABELA_ENQUETE, $registro);
             return $id;
@@ -544,15 +595,11 @@ class enquetes {
         // A enquete é identificada pelo código Enquete_, gerado no servidor: a tela não
         // pede Título (§6). O nome recebido só é usado na importação CSV; sem ele, o
         // código é o rótulo do registro, como nos demais cadastros.
-        $codigo = trim((string) ($dados['code'] ?? ''));
+        $codigo = trim((string) ($dados['title'] ?? ''));
         if ($codigo === '') {
             $codigo = self::proximo_codigo(self::TABELA_ENQUETE, 'Enquete_');
         }
         comum::garantir_codigo_unico(self::TABELA_ENQUETE, $codigo);
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '') {
-            $nome = $codigo;
-        }
         // A modalidade de fluxo vem da **modalidade**, nunca do cliente: a etapa Tipo de
         // enquete saiu da UI e a modalidade é quem define a fila das tarefas (§11).
         $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
@@ -586,8 +633,7 @@ class enquetes {
         }
 
         $registro = (object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => \core_text::substr($codigo, 0, 80),
+            'title' => \core_text::substr($codigo, 0, 80),
             'tipoid' => $tipoid,
             'modalidadeid' => $modalidadeid,
             'groupids' => '[]',

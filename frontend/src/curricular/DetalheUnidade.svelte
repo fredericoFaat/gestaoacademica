@@ -24,16 +24,14 @@
     bind:this={painel}>
     <div class="sys-drawer-cabecalho">
         <div class="sys-faixa-escura">
-            <h2 id="gs-uc-detalhe-titulo">{registro.name}</h2>
+            <h2 id="gs-uc-detalhe-titulo">{registro.title}</h2>
         </div>
         <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={aoFechar}>Fechar</button>
     </div>
     <div class="sys-drawer-corpo gs-detalhe">
         <dl>
-            <dt>Nome</dt>
-            <dd>{registro.name}</dd>
             <dt>Título</dt>
-            <dd>{registro.code}</dd>
+            <dd>{registro.title}</dd>
             {#if registro.entidade === 'unidade'}
                 <dt>Tipo de unidade didática</dt>
                 <dd>{registro.tiponome || SEM_DATA}</dd>
@@ -74,8 +72,6 @@
                 <dd>{registro.teoria && registro.pratica ? 'Te/Pr'
                     : registro.teoria ? 'Te' : registro.pratica ? 'Pr' : SEM_DATA}</dd>
             {/if}
-            <dt>Descrição</dt>
-            <dd>{registro.description || SEM_DATA}</dd>
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

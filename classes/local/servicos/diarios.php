@@ -17,22 +17,13 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Diário de instrução: a lista de presença com fatos observados (AGENTS.md §11).
+ * Diário de instrução: modalidade própria, com tabelas próprias (AGENTS.md §11).
  *
- * Reaproveita as tabelas da lista de presença (`_lista_presenca`, aluno, etapas,
- * caixas) com `diario = 1`, para o registro seguir o mesmo fluxo do tipo de
- * fluxo escolhido. O que muda:
- *
- * - os **fatos observados** são as legendas marcadas como **fato observado**
- *   no atalho da modalidade de fluxo, check-list, legenda e ações; o diário
- *   grava o snapshot em `_diario_fato`;
- * - não há presença P/A: cada estudante do curso tem uma **observação**
- *   (textarea) e os **fatos observados** marcados;
- * - os **eventos da programação** do curso são escolhidos no calendário, como na
- *   lista de presença, e gravados em `_lista_presenca_evento` (o diário tem a
- *   própria linha de lista, com `diario = 1`);
- * - a primeira tarefa do fluxo continua com o responsável definido no tipo —
- *   não há estudante responsável.
+ * O diário **não é uma lista de presença**: tem modalidade `diario` em
+ * `_enquete.modalidade` e guarda o conteúdo em `_diario`, `_diario_evento`,
+ * `_diario_aluno` e `_diario_fato` — sem presença P/A e sem o estudante
+ * responsável pela primeira tarefa. O fluxo é o da modalidade de fluxo
+ * escolhida (tipo), como nas demais modalidades.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -40,11 +31,20 @@ namespace local_gestaoacademica\local\servicos;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class diarios {
+    /** Modalidade do diário em `_enquete.modalidade` e em `_fluxo_tipo.modalidades`. */
+    public const MODALIDADE = 'diario';
+
+    /** Tabela do diário. */
+    public const TABELA = 'local_gestaoacademica_diario';
+    /** Tabela dos eventos escolhidos no calendário. */
+    public const TABELA_EVENTO = 'local_gestaoacademica_diario_evento';
+    /** Tabela dos estudantes, da observação e dos fatos marcados. */
+    public const TABELA_ALUNO = 'local_gestaoacademica_diario_aluno';
     /** Tabela dos fatos observados do diário. */
     public const TABELA_FATO = 'local_gestaoacademica_diario_fato';
 
     /** Prefixo do código do diário. */
-    public const PREFIXO = 'DINT';
+    public const PREFIXO = 'Diário_de_instrução_';
 
     /**
      * Cursos do Moodle que podem receber um diário.
@@ -66,13 +66,12 @@ class diarios {
     }
 
     /**
-     * Modalidades de fluxo oferecidos no formulário: o diário segue a fila do tipo.
+     * Modalidades de fluxo oferecidas no formulário: só as marcadas para o diário.
      *
      * @return array
      */
     public static function tipos_fluxo(): array {
-        // O diário tem modalidade própria: só os tipos marcados para ele aparecem.
-        return enquetes::listar_tipos('diario');
+        return enquetes::listar_tipos(self::MODALIDADE);
     }
 
     /**
@@ -86,7 +85,7 @@ class diarios {
     }
 
     /**
-     * Próximo código do diário (DINT + 4 números).
+     * Próximo código do diário (Diário_de_instrução_ + 4 números).
      *
      * @return string
      */
@@ -101,22 +100,20 @@ class diarios {
      */
     public static function listar(): array {
         global $DB;
-        $sql = "SELECT e.id, e.code, e.name, e.description, e.arquivadaem, e.timecreated,
-                       e.tipoid, t.name AS tiponome, l.cursoid, c.fullname AS cursonome,
-                       (SELECT COUNT(1) FROM {" . listas_presenca::TABELA_ALUNO . "} a
-                         WHERE a.listaid = l.id) AS estudantes
+        $sql = "SELECT e.id, e.title, e.arquivadaem, e.timecreated, e.tipoid,
+                       t.title AS tiponome, d.cursoid, c.fullname AS cursonome,
+                       (SELECT COUNT(1) FROM {" . self::TABELA_ALUNO . "} a
+                         WHERE a.diarioid = d.id) AS estudantes
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
-                  JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.enqueteid = e.id
+                  JOIN {" . self::TABELA . "} d ON d.enqueteid = e.id
              LEFT JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
-             LEFT JOIN {course} c ON c.id = l.cursoid
-                 WHERE l.diario = 1
+             LEFT JOIN {course} c ON c.id = d.cursoid
+                 WHERE e.modalidade = :modalidade
               ORDER BY e.timecreated DESC, e.id DESC";
-        $registros = $DB->get_records_sql($sql);
+        $registros = $DB->get_records_sql($sql, ['modalidade' => self::MODALIDADE]);
         if (!$registros) {
             return [];
         }
-        // A etapa atual sai da rotina compartilhada do fluxo (mesmo nome completo
-        // das outras telas), em uma consulta só para todos os diários.
         $ids = array_map(static fn($registro): int => (int) $registro->id, $registros);
         $fluxos = tarefas::fluxo_por_enquetes($ids);
         $saida = [];
@@ -124,9 +121,8 @@ class diarios {
             $enqueteid = (int) $registro->id;
             $saida[] = [
                 'id' => $enqueteid,
-                'code' => (string) $registro->code,
-                'name' => (string) $registro->name,
-                'description' => (string) ($registro->description ?? ''),
+                'title' => (string) $registro->title,
+                'name' => (string) $registro->title,
                 'tipoid' => (int) $registro->tipoid,
                 'tiponome' => (string) ($registro->tiponome ?? ''),
                 'cursoid' => (int) $registro->cursoid,
@@ -141,36 +137,37 @@ class diarios {
     }
 
     /**
-     * Detalhe do diário: fatos observados, estudantes e fluxo.
+     * Detalhe do diário: fatos observados, eventos, estudantes e fluxo.
      *
      * @param int $enqueteid
      * @return array
      */
     public static function detalhar(int $enqueteid): array {
         global $DB;
-        $lista = self::lista_do_diario($enqueteid);
+        $diario = self::diario_do_registro($enqueteid);
         $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
 
         $fatos = [];
-        foreach ($DB->get_records(self::TABELA_FATO, ['listaid' => (int) $lista->id], 'id ASC') as $fato) {
+        foreach ($DB->get_records(self::TABELA_FATO, ['diarioid' => (int) $diario->id], 'id ASC') as $fato) {
             $fatos[] = [
                 'id' => (int) $fato->id,
                 'legendaid' => (int) $fato->legendaid,
                 'name' => (string) $fato->name,
                 'sigla' => (string) $fato->sigla,
-                'code' => (string) $fato->code,
+                'title' => (string) $fato->title,
             ];
         }
 
         $alunos = [];
         $sql = "SELECT a.id, a.userid, a.observacao, a.fatolegendaids,
                        " . $DB->sql_fullname('u.firstname', 'u.lastname') . " AS nome, u.email
-                  FROM {" . listas_presenca::TABELA_ALUNO . "} a
+                  FROM {" . self::TABELA_ALUNO . "} a
                   JOIN {user} u ON u.id = a.userid
-                 WHERE a.listaid = :listaid
+                 WHERE a.diarioid = :diarioid
               ORDER BY u.lastname ASC, u.firstname ASC";
-        foreach ($DB->get_records_sql($sql, ['listaid' => (int) $lista->id]) as $aluno) {
+        foreach ($DB->get_records_sql($sql, ['diarioid' => (int) $diario->id]) as $aluno) {
             $alunos[] = [
+                'id' => (int) $aluno->id,
                 'userid' => (int) $aluno->userid,
                 'nome' => (string) $aluno->nome,
                 'email' => (string) $aluno->email,
@@ -181,45 +178,24 @@ class diarios {
 
         $etapas = [];
         $etapaatual = null;
-        $registrosEtapa = $DB->get_records(tarefas::TABELA_ETAPA, ['enqueteid' => $enqueteid],
-            'ordem ASC, id ASC');
-        $userids = array_values(array_unique(array_map(
-            static fn($etapa): int => (int) $etapa->userid, array_values($registrosEtapa)
-        )));
-        $nomes = [];
-        if ($userids) {
-            foreach ($DB->get_records_list('user', 'id', $userids, '', 'id, firstname, lastname') as $usuario) {
-                $nomes[(int) $usuario->id] = fullname($usuario);
-            }
-        }
-        foreach ($registrosEtapa as $etapa) {
-            $item = [
-                'id' => (int) $etapa->id,
-                'ordem' => (int) $etapa->ordem,
-                'tipo' => (string) $etapa->tipo,
-                'userid' => (int) $etapa->userid,
-                'usuario' => (string) ($nomes[(int) $etapa->userid] ?? ''),
-                'situacao' => (string) $etapa->situacao,
-                'timeconcluida' => (int) $etapa->timeconcluida,
-            ];
-            $etapas[] = $item;
-            if ($etapaatual === null && $item['situacao'] === 'pendente') {
-                $etapaatual = $item;
+        foreach (tarefas::listar_etapas($enqueteid) as $etapa) {
+            $etapas[] = $etapa;
+            if ($etapaatual === null && $etapa['situacao'] === tarefas::PENDENTE) {
+                $etapaatual = $etapa;
             }
         }
 
         return [
             'id' => $enqueteid,
-            'code' => (string) $enquete->code,
-            'description' => (string) ($enquete->description ?? ''),
-            'tipoid' => (int) $lista->tipoid,
-            'tiponome' => (string) ($DB->get_field(enquetes::TABELA_TIPO, 'name',
-                ['id' => (int) $lista->tipoid]) ?: ''),
-            'cursoid' => (int) $lista->cursoid,
+            'title' => (string) $enquete->title,
+            'tipoid' => (int) $diario->tipoid,
+            'tiponome' => (string) ($DB->get_field(enquetes::TABELA_TIPO, 'title',
+                ['id' => (int) $diario->tipoid]) ?: ''),
+            'cursoid' => (int) $diario->cursoid,
             'cursonome' => (string) ($DB->get_field('course', 'fullname',
-                ['id' => (int) $lista->cursoid]) ?: ''),
+                ['id' => (int) $diario->cursoid]) ?: ''),
             'fatos' => $fatos,
-            'eventos' => listas_presenca::eventos_da_lista((int) $lista->id),
+            'eventos' => self::eventos_do_diario((int) $diario->id),
             'alunos' => $alunos,
             'etapas' => $etapas,
             'etapaatual' => $etapaatual,
@@ -229,10 +205,9 @@ class diarios {
     }
 
     /**
-     * Grava o diário, os fatos e as observações e entrega a primeira tarefa.
+     * Grava o diário, os fatos, os eventos e as observações e entrega a primeira tarefa.
      *
-     * @param array $dados tipoid, legendaids, cursoid, description,
-     *                    eventos (ids da programação) e alunos
+     * @param array $dados tipoid, legendaids, cursoid, eventos e alunos
      * @param int $userid
      * @return int id em `_enquete`
      */
@@ -242,7 +217,7 @@ class diarios {
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_diario_tipo_fluxo_obrigatorio', 'local_gestaoacademica');
         }
-        if (!enquetes::tipo_atende($tipoid, 'diario')) {
+        if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
             throw new \moodle_exception('erro_diario_tipo_fluxo_invalido', 'local_gestaoacademica');
         }
 
@@ -250,11 +225,10 @@ class diarios {
         if (!$legendaids) {
             throw new \moodle_exception('erro_diario_sem_fato', 'local_gestaoacademica');
         }
-        // Só as legendas marcadas como fato observado viram fato do diário: o id de
-        // uma legenda de motivo de ausência é recusado.
+        // Só as legendas marcadas como fato observado viram fato do diário.
         [$insql, $params] = $DB->get_in_or_equal($legendaids, SQL_PARAMS_NAMED, 'leg');
         $legendas = $DB->get_records_select(legendas::TABELA_LEGENDA,
-            "id $insql AND fatoobservado = 1", $params, 'name ASC, id ASC');
+            "id $insql AND fatoobservado = 1", $params, 'title ASC, id ASC');
         if (count($legendas) !== count($legendaids)) {
             throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
         }
@@ -266,16 +240,12 @@ class diarios {
         if (!$DB->record_exists('course', ['id' => $cursoid])) {
             throw new \moodle_exception('erro_diario_curso_invalido', 'local_gestaoacademica');
         }
-        // Eventos da programação escolhidos no calendário: o diário é de uma aula,
-        // então a seleção é obrigatória e precisa ser do curso escolhido.
         $eventoids = comum::ids_array($dados['eventos'] ?? []);
         if (!$eventoids) {
             throw new \moodle_exception('erro_diario_eventos', 'local_gestaoacademica');
         }
         $eventos = self::eventos_validos($eventoids, $cursoid);
-        // Docência em vigor: a lista de presença recusa lançar em aula de outro
-        // docente e o calendário só mostra as aulas dele, então o diário segue a
-        // mesma regra aqui — o calendário é filtro de tela, não autorização.
+        // Docência em vigor: o calendário é filtro de tela, não autorização.
         $unidadesdocente = publicacoes::unidades_em_vigor($userid);
         foreach ($eventos as $evento) {
             if (!array_intersect($evento['unidadeids'], $unidadesdocente)) {
@@ -303,14 +273,9 @@ class diarios {
                     throw new \moodle_exception('erro_diario_fato_invalido', 'local_gestaoacademica');
                 }
             }
-            $observacao = trim((string) ($aluno['observacao'] ?? ''));
-            // O diário é o registro do que foi observado: estudante sem
-            // observação e sem fato não registra nada, então a gravação recusa.
-            if ($observacao === '' && !$fatos) {
-                throw new \moodle_exception('erro_diario_estudante_vazio', 'local_gestaoacademica');
-            }
+            // Observação e fatos são opcionais em cada estudante.
             $recebidos[$alunoid] = [
-                'observacao' => $observacao,
+                'observacao' => trim((string) ($aluno['observacao'] ?? '')),
                 'fatolegendaids' => $fatos,
             ];
         }
@@ -323,22 +288,21 @@ class diarios {
         $agora = time();
         $transacao = $DB->start_delegated_transaction();
         try {
-            $codigo = trim((string) ($dados['code'] ?? ''));
+            $codigo = trim((string) ($dados['title'] ?? ''));
             if ($codigo === '') {
                 $codigo = self::proximo_codigo();
             }
             comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
             $enqueteid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, (object) [
                 'name' => $codigo,
-                'code' => $codigo,
+                'title' => $codigo,
                 'tipoid' => $tipoid,
                 'modalidadeid' => 0,
-                'description' => (string) ($dados['description'] ?? ''),
                 'groupids' => '[]',
                 'datainicio' => 0,
                 'datafim' => 0,
                 'anonima' => 0,
-                'modalidade' => listas_presenca::MODALIDADE,
+                'modalidade' => self::MODALIDADE,
                 'arquivadaem' => 0,
                 'arquivadapor' => 0,
                 'timecreated' => $agora,
@@ -346,14 +310,10 @@ class diarios {
                 'usermodified' => $userid,
             ]);
 
-            $listaid = (int) $DB->insert_record(listas_presenca::TABELA_LISTA, (object) [
+            $diarioid = (int) $DB->insert_record(self::TABELA, (object) [
                 'enqueteid' => $enqueteid,
                 'tipoid' => $tipoid,
-                'tempolimite' => 0,
-                'projetoid' => 0,
                 'cursoid' => $cursoid,
-                'diario' => 1,
-                'observacoes' => '',
                 'timecreated' => $agora,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
@@ -361,23 +321,21 @@ class diarios {
 
             foreach ($legendas as $legenda) {
                 $DB->insert_record(self::TABELA_FATO, (object) [
-                    'listaid' => $listaid,
+                    'diarioid' => $diarioid,
                     'legendaid' => (int) $legenda->id,
-                    'name' => \core_text::substr((string) $legenda->name, 0, 255),
+                    'name' => \core_text::substr((string) $legenda->title, 0, 255),
                     'sigla' => \core_text::substr((string) ($legenda->sigla ?? ''), 0, 32),
-                    'code' => \core_text::substr((string) $legenda->code, 0, 32),
+                    'title' => \core_text::substr((string) $legenda->title, 0, 32),
                     'timecreated' => $agora,
                     'timemodified' => $agora,
                     'usermodified' => $userid,
                 ]);
             }
 
-            // Os eventos ficam na tabela da lista de presença: o diário usa a mesma
-            // linha de lista, e o detalhe e o CSV leem daqui.
             $ordem = 0;
             foreach ($eventos as $evento) {
-                $DB->insert_record(listas_presenca::TABELA_EVENTO, (object) [
-                    'listaid' => $listaid,
+                $DB->insert_record(self::TABELA_EVENTO, (object) [
+                    'diarioid' => $diarioid,
                     'eventoid' => $evento['id'],
                     'data' => $evento['data'],
                     'name' => $evento['name'],
@@ -392,10 +350,9 @@ class diarios {
             }
 
             foreach ($recebidos as $alunoid => $aluno) {
-                $DB->insert_record(listas_presenca::TABELA_ALUNO, (object) [
-                    'listaid' => $listaid,
+                $DB->insert_record(self::TABELA_ALUNO, (object) [
+                    'diarioid' => $diarioid,
                     'userid' => $alunoid,
-                    'presenca' => listas_presenca::PRESENTE,
                     'observacao' => $aluno['observacao'],
                     'fatolegendaids' => json_encode($aluno['fatolegendaids']),
                     'timecreated' => $agora,
@@ -405,8 +362,8 @@ class diarios {
             }
 
             tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
-            // O diário não troca o responsável da primeira tarefa: quem responde
-            // é o responsável definido na modalidade de fluxo.
+            // A primeira tarefa continua com o responsável do tipo: o diário não
+            // tem estudante responsável pelos motivos.
             caixas::entregar_etapa_inicial($enqueteid, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
@@ -417,23 +374,142 @@ class diarios {
     }
 
     /**
-     * Exclui o diário, os fatos e o fluxo (etapas, caixas e pareceres).
+     * Exclui o diário, os fatos, os eventos, os estudantes e o fluxo.
      *
      * @param int $enqueteid
      */
     public static function excluir(int $enqueteid): void {
         global $DB;
-        $lista = self::lista_do_diario($enqueteid);
-        $DB->delete_records(self::TABELA_FATO, ['listaid' => (int) $lista->id]);
-        listas_presenca::excluir_lista($enqueteid);
+        $diario = self::diario_do_registro($enqueteid);
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            $DB->delete_records(self::TABELA_FATO, ['diarioid' => (int) $diario->id]);
+            $DB->delete_records(self::TABELA_EVENTO, ['diarioid' => (int) $diario->id]);
+            $DB->delete_records(self::TABELA_ALUNO, ['diarioid' => (int) $diario->id]);
+            $DB->delete_records(self::TABELA, ['id' => (int) $diario->id]);
+            enquetes::excluir('enquete', $enqueteid);
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
+    }
+
+    /**
+     * Resultado do diário para Análise, Arquivo, Relatório e detalhe somente leitura.
+     *
+     * Mantém a forma da lista de presença (`lista`, `eventos`, `alunos`) para as
+     * telas de fluxo mostrarem o diário sem presença P/A, com a observação e os
+     * fatos observados de cada estudante.
+     *
+     * @param int $enqueteid
+     * @return array
+     */
+    public static function resultado(int $enqueteid): array {
+        global $DB;
+        $diario = $DB->get_record(self::TABELA, ['enqueteid' => $enqueteid]);
+        if (!$diario) {
+            return ['lista' => null, 'eventos' => [], 'alunos' => [], 'diario' => true];
+        }
+        $detalhe = self::detalhar($enqueteid);
+        $fatosporlegenda = [];
+        foreach ($detalhe['fatos'] as $fato) {
+            $fatosporlegenda[(int) $fato['legendaid']] = $fato;
+        }
+        $alunos = [];
+        foreach ($detalhe['alunos'] as $aluno) {
+            $nomes = [];
+            $siglas = [];
+            foreach ($aluno['fatolegendaids'] as $legendaid) {
+                if (!isset($fatosporlegenda[$legendaid])) {
+                    continue;
+                }
+                $nomes[] = (string) $fatosporlegenda[$legendaid]['name'];
+                $siglas[] = (string) ($fatosporlegenda[$legendaid]['sigla'] ?? '');
+            }
+            $alunos[] = $aluno + [
+                'presenca' => '',
+                'motivo' => '',
+                'motivosigla' => '',
+                'fatos' => $nomes,
+                'fatosiglas' => $siglas,
+            ];
+        }
+        return [
+            'lista' => [
+                'tempo_limite' => 0,
+                'projetonome' => '',
+                'projetocode' => '',
+                'cursonome' => $detalhe['cursonome'],
+                'observacoes' => '',
+                'diario' => true,
+                'fatos' => $detalhe['fatos'],
+            ],
+            'eventos' => $detalhe['eventos'],
+            'alunos' => $alunos,
+        ];
+    }
+
+    /**
+     * Eventos de um diário, com os dados que as telas mostram.
+     *
+     * @param int $diarioid
+     * @return array
+     */
+    public static function eventos_do_diario(int $diarioid): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_EVENTO, ['diarioid' => $diarioid],
+                'data ASC, starttime ASC, id ASC') as $evento) {
+            $saida[] = [
+                'id' => (int) $evento->id,
+                'eventoid' => (int) $evento->eventoid,
+                'data' => (int) $evento->data,
+                'nome' => (string) $evento->name,
+                'name' => (string) $evento->name,
+                'starttime' => (string) $evento->starttime,
+                'endtime' => (string) $evento->endtime,
+                'unidadeids' => comum::ids_array(json_decode((string) $evento->unidadeids, true)),
+                'courseids' => comum::ids_array(json_decode((string) $evento->courseids, true)),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Diários vinculados a eventos, para sinalizar o vínculo na programação.
+     *
+     * @param int[] $eventoids
+     * @return array eventoid => [{id, name, title}]
+     */
+    public static function por_eventos(array $eventoids): array {
+        global $DB;
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'dev');
+        $sql = "SELECT de.eventoid, d.enqueteid, e.title
+                  FROM {" . self::TABELA_EVENTO . "} de
+                  JOIN {" . self::TABELA . "} d ON d.id = de.diarioid
+                  JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = d.enqueteid
+                 WHERE de.eventoid $insql
+              ORDER BY e.title ASC";
+        $saida = [];
+        $registros = $DB->get_recordset_sql($sql, $params);
+        foreach ($registros as $registro) {
+            $saida[(int) $registro->eventoid][] = [
+                'id' => (int) $registro->enqueteid,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
+            ];
+        }
+        $registros->close();
+        return $saida;
     }
 
     /**
      * Eventos da programação escolhidos para o diário, com o dia resolvido.
-     *
-     * Cada evento precisa existir e pertencer ao curso escolhido: o curso vem das
-     * unidades didáticas do evento (`cursos_das_unidades`), a mesma regra que a
-     * lista de presença usa para aceitar os eventos.
      *
      * @param int[] $eventoids
      * @param int $cursoid
@@ -468,24 +544,23 @@ class diarios {
                 'courseids' => $cursos,
             ];
         }
-        // Ordem cronológica, como o calendário mostra.
         usort($saida, static fn(array $a, array $b): int => [$a['data'], $a['starttime'], $a['id']]
             <=> [$b['data'], $b['starttime'], $b['id']]);
         return $saida;
     }
 
     /**
-     * Linha da lista de presença que é um diário (recusa registro de lista).
+     * Linha do diário de uma enquete (recusa registro de outra modalidade).
      *
      * @param int $enqueteid
      * @return \stdClass
      */
-    private static function lista_do_diario(int $enqueteid): \stdClass {
+    private static function diario_do_registro(int $enqueteid): \stdClass {
         global $DB;
-        $lista = $DB->get_record(listas_presenca::TABELA_LISTA, ['enqueteid' => $enqueteid]);
-        if (!$lista || (int) $lista->diario !== 1) {
+        $diario = $DB->get_record(self::TABELA, ['enqueteid' => $enqueteid]);
+        if (!$diario) {
             throw new \moodle_exception('erro_diario_invalido', 'local_gestaoacademica');
         }
-        return $lista;
+        return $diario;
     }
 }

@@ -5,6 +5,51 @@ body[id^="page-local-gestaoacademica"] #page-header h2 {
     display: none;
 }
 
+/* Menu horizontal de seções (AGENTS.md §4): uma faixa com uma entrada por
+   seção, a atual marcada com `gs-home-menu-ativo` (Caixas na home). São links
+   para as páginas, não abas. Cores pelo tema do kit. */
+.gs-home-menu {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    padding: 0.45rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio-card);
+    background: var(--sys-superficie);
+}
+
+.gs-home-menu-item {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 1.1rem;
+    border: 1px solid transparent;
+    border-radius: var(--sys-raio);
+    background: var(--sys-fundo-subtil);
+    color: var(--sys-dark);
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.gs-home-menu-item:hover,
+.gs-home-menu-item:focus-visible {
+    border-color: var(--sys-acento);
+    color: var(--sys-dark);
+    text-decoration: none;
+}
+
+.gs-home-menu-item:focus-visible {
+    outline: 2px solid var(--sys-acento);
+    outline-offset: 2px;
+}
+
+.gs-home-menu-item.gs-home-menu-ativo,
+.gs-home-menu-item.gs-home-menu-ativo:hover {
+    background: var(--sys-dark);
+    color: var(--sys-superficie);
+}
+
 /* O Boost limita o conteúdo do layout standard a $course-content-maxwidth
    (830px). As telas do plugin usam grades, tabelas e painéis largos, então
    liberamos toda a largura útil apenas nas páginas do plugin. */

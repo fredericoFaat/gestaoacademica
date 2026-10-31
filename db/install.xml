@@ -4,10 +4,8 @@
     <TABLE NAME="local_gestaoacademica_grupo" COMMENT="Grupos de serviços acadêmicos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla do grupo, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="userids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de usuários (snapshot)"/>
         <FIELD NAME="cohortids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de coortes (snapshot)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -18,16 +16,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_turma" COMMENT="Turmas de serviços acadêmicos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da turma, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="groupids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de grupos (snapshot)"/>
         <FIELD NAME="userids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de usuários (snapshot)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -38,16 +34,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_subturma" COMMENT="Subturmas de serviços acadêmicos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da subturma, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="turmaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de turmas (snapshot)"/>
         <FIELD NAME="userids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de usuários (snapshot)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -58,15 +52,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_fluxo_tipo" COMMENT="Tipos de fluxo (enquete, informe, publicação e lista de presença); o fluxo de tarefas fica em _enquete_tarefa">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="modalidades" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: modalidades atendidas (enquete, informe, publicacao, lista_presenca, diario)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -76,15 +68,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_enquete_modalidade" COMMENT="Modalidades de enquete com perguntas em JSON">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo da modalidade: define a fila de tarefas da enquete"/>
         <FIELD NAME="perguntas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perguntas com tipo, enunciado e alternativas"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -95,16 +85,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_publicacao_modalidade" COMMENT="Modalidades de publicação com template e slots tipados em JSON">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de fluxo (fluxo_tipo) que define a fila"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="template" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Frase com tokens {{token}}"/>
         <FIELD NAME="slots" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: lista de slots {token, tipo}"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -115,7 +103,7 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
         <INDEX NAME="tipoid" UNIQUE="false" FIELDS="tipoid"/>
       </INDEXES>
     </TABLE>
@@ -141,8 +129,7 @@
     <TABLE NAME="local_gestaoacademica_enquete" COMMENT="Enquetes encaminhadas a grupos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="modalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="groupids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids dos grupos (legado; a enquete usa subturmas)"/>
@@ -152,7 +139,6 @@
         <FIELD NAME="datafim" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="anonima" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="modalidade" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="enquete" SEQUENCE="false" COMMENT="enquete, informe ou publicacao"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição do informe"/>
         <FIELD NAME="informemodalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de check-list do informe; 0 = informe sem check-list"/>
         <FIELD NAME="checklist" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: snapshot dos itens da modalidade, com o cumprido de cada um"/>
         <FIELD NAME="informemodalidadetextoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de informe (áreas de texto) escolhido; 0 = informe sem áreas"/>
@@ -167,15 +153,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_informe_modalidade" COMMENT="Modalidade de check-list do informe: itens reaproveitáveis copiados para cada informe">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="itens" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: lista ordenada de itens {ordem, texto}"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -185,15 +169,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_informe_modalidade_texto" COMMENT="Modalidade de informe: tipo de fluxo e áreas de texto reaproveitáveis no formulário do informe">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição da modalidade (textarea no cadastro)"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="areas" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: lista ordenada dos campos do informe {ordem, nome, tipo} — tipo texto (textarea) ou input"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tipo de fluxo da modalidade: define a fila de tarefas do informe"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -204,16 +186,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_legenda" COMMENT="Legenda (LEGD): fato observado e/ou motivo de ausência">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="motivoausencia" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Uso como motivo de ausência da lista de presença"/>
         <FIELD NAME="fatoobservado" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Uso como fato observado do diário de instrução"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -224,16 +204,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_setor" COMMENT="Setores da estrutura organizacional">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla do setor, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -242,16 +220,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_ocupacao" COMMENT="Ocupações da estrutura organizacional">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da ocupação, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -260,16 +236,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_acao" COMMENT="Ações da estrutura organizacional, cadastradas ao lado de setores e ocupações">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da ação, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -278,7 +252,7 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_vinculo" COMMENT="Vínculos usuário-ocupação-setor da estrutura organizacional">
@@ -433,10 +407,8 @@
     <TABLE NAME="local_gestaoacademica_quadro" COMMENT="Quadros de serviços acadêmicos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla do quadro, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -445,16 +417,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_especialidade" COMMENT="Especialidades de serviços acadêmicos, ligadas a um ou mais quadros">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da especialidade, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="quadroids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de quadros (snapshot)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -464,16 +434,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_certificacao" COMMENT="Certificações de serviços acadêmicos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da certificação, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -482,16 +450,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_competencia" COMMENT="Competências da gestão pedagógica">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da competência, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -500,16 +466,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_perfil" COMMENT="Perfis da gestão pedagógica, com as competências escolhidas">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla do perfil, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="competenciaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das competências escolhidas, em JSON"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -519,16 +483,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_funcao_cognitiva" COMMENT="Funções cognitivas da gestão curricular">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da função cognitiva, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -537,16 +499,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_perfil_ocupacional" COMMENT="Perfis ocupacionais: a ocupação com as competências e as certificações esperadas">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla do perfil ocupacional, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="ocupacaoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Ocupação do perfil"/>
         <FIELD NAME="competenciaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das competências escolhidas, em JSON"/>
         <FIELD NAME="certificacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das certificações escolhidas, em JSON"/>
@@ -558,17 +518,15 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
         <INDEX NAME="ocupacaoid" UNIQUE="false" FIELDS="ocupacaoid"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_contexto_emprego" COMMENT="Contextos de emprego da estrutura organizacional, com as ocupações e as competências escolhidas">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla do contexto ocupacional, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="ocupacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das ocupações escolhidas, em JSON"/>
         <FIELD NAME="competenciaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das competências escolhidas, em JSON"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -579,15 +537,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_unidade_curricular_tipo" COMMENT="Tipos de unidade didática">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -596,15 +553,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_unidade_curricular" COMMENT="Unidades didáticas, ligadas a um tipo">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Tipo de unidade didática escolhido"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -614,16 +569,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
         <INDEX NAME="tipoid" UNIQUE="false" FIELDS="tipoid"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_unidade_curricular_ementa" COMMENT="Ementas, com as unidades didáticas escolhidas">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="unidadecurricularids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das unidades didáticas escolhidas, em JSON"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -633,15 +586,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_curriculo_modulo_tipo" COMMENT="Tipos de módulo do currículo">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -650,15 +601,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_curriculo_periodo_tipo" COMMENT="Tipos de período do currículo">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -667,15 +616,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_curriculo" COMMENT="Currículos, com os pré-requisitos escolhidos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="datainicio" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Data de início do currículo"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -685,7 +632,7 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_curriculo_vinculo" COMMENT="Unidades didáticas vinculadas ao currículo, com carga horária, módulo, período e cursos">
@@ -713,9 +660,7 @@
     <TABLE NAME="local_gestaoacademica_curriculo_avaliacao_tipo" COMMENT="Tipos de avaliação do currículo">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -724,16 +669,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_curriculo_avaliacao" COMMENT="Avaliações do currículo, com tipos, unidades didáticas e quizzes escolhidos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="unidadecurricularids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das unidades didáticas escolhidas, em JSON"/>
         <FIELD NAME="avaliacaotipoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos tipos de avaliação escolhidos, em JSON"/>
         <FIELD NAME="quizids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos quizzes do Moodle escolhidos, em JSON"/>
@@ -745,15 +688,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_conteudo_aprendizagem_tipo" COMMENT="Tipos de conteúdo curricular do currículo">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -762,15 +704,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_unidade_curricular_elemento" COMMENT="Conteúdos curriculares, com ementas, competências e tipos de conteúdo escolhidos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das ementas escolhidas, em JSON"/>
         <FIELD NAME="competenciaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das competências escolhidas, em JSON"/>
         <FIELD NAME="tipoconteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos tipos de conteúdo curricular escolhidos, em JSON"/>
@@ -784,16 +724,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_projeto_pedagogico" COMMENT="Projetos pedagógicos de curso">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -802,15 +740,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_curso_tipo" COMMENT="Tipos de curso acadêmico">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -819,16 +755,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_curso" COMMENT="Cursos acadêmicos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de curso escolhida"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -838,13 +772,13 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_curso_vinculo" COMMENT="Vínculos do curso com projeto pedagógico, currículo, perfil de egresso, turmas e especialidades">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="false" SEQUENCE="false" COMMENT="Título do vínculo (Vínculo_de_curso_ + 4 números)"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="false" SEQUENCE="false" COMMENT="Título do vínculo (Vínculo_de_curso_ + 4 números)"/>
         <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico do vínculo"/>
         <FIELD NAME="projetoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Projeto pedagógico do vínculo"/>
         <FIELD NAME="curriculoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Currículo do vínculo"/>
@@ -859,7 +793,7 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
         <INDEX NAME="cursoid" UNIQUE="false" FIELDS="cursoid"/>
         <INDEX NAME="projetoid" UNIQUE="false" FIELDS="projetoid"/>
         <INDEX NAME="curriculo_perfil" UNIQUE="false" FIELDS="curriculoid, perfilid"/>
@@ -868,9 +802,7 @@
     <TABLE NAME="local_gestaoacademica_agenda" COMMENT="Agenda da programação">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle da agenda (0 = sem curso)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -880,16 +812,14 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
         <INDEX NAME="courseid" UNIQUE="false" FIELDS="courseid"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_horario_modalidade" COMMENT="Modalidade de horário da programação">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -898,7 +828,7 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_horario_modalidade_evento" COMMENT="Eventos que compõem uma modalidade de horário">
@@ -1011,14 +941,12 @@
         <INDEX NAME="cursoid" UNIQUE="false" FIELDS="cursoid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_diario_fato" COMMENT="Fatos observados do diário de instrução, copiados das legendas escolhidas">
+    <TABLE NAME="local_gestaoacademica_diario" COMMENT="Diário de instrução vinculado a uma enquete do fluxo (modalidade diario)">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="listaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Diário (linha da lista de presença com diario = 1)"/>
-        <FIELD NAME="legendaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="sigla" TYPE="char" LENGTH="32" NOTNULL="true" DEFAULT="" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="enqueteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id do registro em local_gestaoacademica_enquete"/>
+        <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de fluxo do diário"/>
+        <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle dos eventos escolhidos"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1027,7 +955,72 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="listaid" UNIQUE="false" FIELDS="listaid"/>
+        <INDEX NAME="enqueteid" UNIQUE="true" FIELDS="enqueteid"/>
+        <INDEX NAME="tipoid" UNIQUE="false" FIELDS="tipoid"/>
+        <INDEX NAME="cursoid" UNIQUE="false" FIELDS="cursoid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_diario_evento" COMMENT="Eventos da programação vinculados ao diário de instrução">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="diarioid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="eventoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="data" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Dia do evento, à meia-noite"/>
+        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="starttime" TYPE="char" LENGTH="5" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="endtime" TYPE="char" LENGTH="5" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das unidades didáticas do evento, em JSON"/>
+        <FIELD NAME="courseids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos cursos do Moodle vinculados, em JSON"/>
+        <FIELD NAME="sortorder" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="diarioid" UNIQUE="false" FIELDS="diarioid"/>
+        <INDEX NAME="eventoid" UNIQUE="false" FIELDS="eventoid"/>
+        <INDEX NAME="diario_evento" UNIQUE="true" FIELDS="diarioid, eventoid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_diario_aluno" COMMENT="Observação e fatos observados de cada estudante no diário">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="diarioid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="observacao" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="fatolegendaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das legendas marcadas como fato observado, em JSON"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="diarioid" UNIQUE="false" FIELDS="diarioid"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
+        <INDEX NAME="diario_usuario" UNIQUE="true" FIELDS="diarioid, userid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_diario_fato" COMMENT="Fatos observados do diário de instrução, copiados das legendas escolhidas">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="diarioid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id do registro em local_gestaoacademica_diario"/>
+        <FIELD NAME="legendaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="sigla" TYPE="char" LENGTH="32" NOTNULL="true" DEFAULT="" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="diarioid" UNIQUE="false" FIELDS="diarioid"/>
         <INDEX NAME="legendaid" UNIQUE="false" FIELDS="legendaid"/>
       </INDEXES>
     </TABLE>
@@ -1159,10 +1152,8 @@
     <TABLE NAME="local_gestaoacademica_metodologia_didatica" COMMENT="Metodologia didática (Metodologia_): nome, sigla, código, descrição e passo a passo em HTML">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="code" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false" COMMENT="Sigla da metodologia, com até 8 caracteres"/>
-        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="passos" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Passo a passo da metodologia, em HTML"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1172,7 +1163,7 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="code" UNIQUE="true" FIELDS="code"/>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
         <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
       </INDEXES>
     </TABLE>

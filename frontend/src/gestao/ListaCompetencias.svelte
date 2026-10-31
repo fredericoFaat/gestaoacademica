@@ -114,7 +114,7 @@
                         {#each perfis as perfil (perfil.id)}
                             <tr>
                                 <td>{perfil.id}</td>
-                                <td>{perfil.code}</td>
+                                <td>{perfil.title}</td>
                                 <td>{perfil.competencias.length > 0 ? perfil.competencias.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -157,7 +157,7 @@
                             <tr>
                                 <td>{funcao.id}</td>
                                 <td>{funcao.sigla || SEM_DATA}</td>
-                                <td>{funcao.code}</td>
+                                <td>{funcao.title}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(funcao)}>
@@ -197,7 +197,7 @@
                         {#each competencias as competencia (competencia.id)}
                             <tr>
                                 <td>{competencia.id}</td>
-                                <td>{competencia.code}</td>
+                                <td>{competencia.title}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(competencia)}>

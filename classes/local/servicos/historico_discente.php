@@ -225,7 +225,7 @@ class historico_discente {
             return [];
         }
 
-        $cursos = $DB->get_records_list('local_gestaoacademica_curso', 'id', array_keys($curriculos), 'name ASC', 'id, name, code');
+        $cursos = $DB->get_records_list('local_gestaoacademica_curso', 'id', array_keys($curriculos), 'title ASC', 'id, title');
 
         $saida = [];
         foreach ($cursos as $curso) {
@@ -267,7 +267,7 @@ class historico_discente {
             $saida[] = [
                 'id' => $cursoid,
                 'nome' => (string) $curso->name,
-                'codigo' => (string) $curso->code,
+                'codigo' => (string) $curso->title,
                 'situacao' => self::situacao($situacoes, self::TIPO_CURSO, $cursoid),
                 'unidades' => $listaunidades,
             ];
@@ -288,17 +288,17 @@ class historico_discente {
             return [];
         }
 
-        $sql = "SELECT u.id, u.name, u.code, v.cargahoraria
+        $sql = "SELECT u.id, u.title, v.cargahoraria
                   FROM {local_gestaoacademica_curriculo_vinculo} v
                   JOIN {local_gestaoacademica_unidade_curricular} u ON u.id = v.unidadecurricularid
                  WHERE v.curriculoid = :curriculoid
-              ORDER BY u.name ASC, u.id ASC";
+              ORDER BY u.title ASC, u.id ASC";
         $saida = [];
         foreach ($DB->get_records_sql($sql, ['curriculoid' => $curriculoid]) as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
-                'nome' => (string) $registro->name,
-                'codigo' => (string) $registro->code,
+                'nome' => (string) $registro->title,
+                'codigo' => (string) $registro->title,
                 'cargahoraria' => (float) ($registro->cargahoraria ?? 0),
             ];
         }
@@ -334,12 +334,12 @@ class historico_discente {
         global $DB;
 
         $sql = "SELECT n.id, n.unidadecurricularid, n.avaliacaoid, n.nota,
-                       u.name AS unidade, a.name AS avaliacao
+                       u.title AS unidade, a.title AS avaliacao
                   FROM {local_gestaoacademica_avaliacao_nota} n
                   JOIN {local_gestaoacademica_unidade_curricular} u ON u.id = n.unidadecurricularid
              LEFT JOIN {local_gestaoacademica_curriculo_avaliacao} a ON a.id = n.avaliacaoid
                  WHERE n.userid = :userid
-              ORDER BY u.name ASC, a.name ASC, n.id ASC";
+              ORDER BY u.title ASC, a.title ASC, n.id ASC";
         $saida = [];
         foreach ($DB->get_records_sql($sql, ['userid' => $userid]) as $registro) {
             $saida[] = [
@@ -529,8 +529,8 @@ class historico_discente {
         }
 
         $mapa = [];
-        $elementos = $DB->get_records('local_gestaoacademica_unidade_curricular_elemento', null, 'name ASC, id ASC',
-            'id, name, code, ementaids');
+        $elementos = $DB->get_records('local_gestaoacademica_unidade_curricular_elemento', null, 'title ASC, id ASC',
+            'id, title, ementaids');
         foreach ($elementos as $elemento) {
             $unidades = [];
             foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
@@ -541,8 +541,8 @@ class historico_discente {
             foreach ($unidades as $unidadeid) {
                 $mapa[$unidadeid][(int) $elemento->id] = [
                     'id' => (int) $elemento->id,
-                    'nome' => (string) $elemento->name,
-                    'codigo' => (string) $elemento->code,
+                    'nome' => (string) $elemento->title,
+                    'codigo' => (string) $elemento->title,
                 ];
             }
         }

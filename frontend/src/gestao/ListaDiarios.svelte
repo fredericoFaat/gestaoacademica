@@ -86,7 +86,7 @@
                     {#each registros as registro (registro.id)}
                         <tr>
                             <td>{registro.id}</td>
-                            <td>{registro.code}</td>
+                            <td>{registro.title}</td>
                             <td>{registro.tiponome || SEM_DATA}</td>
                             <td>{registro.cursonome || SEM_DATA}</td>
                             <td>{registro.estudantes}</td>
@@ -107,11 +107,11 @@
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={(e) => aoDetalhar(registro, e.currentTarget as HTMLElement)}>
-                                    Detalhes<span class="sr-only"> {registro.code}</span>
+                                    Detalhes<span class="sr-only"> {registro.title}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = registro)}>
-                                    Excluir<span class="sr-only"> {registro.code}</span>
+                                    Excluir<span class="sr-only"> {registro.title}</span>
                                 </button>
                             </td>
                         </tr>
@@ -125,7 +125,7 @@
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
     titulo="Excluir diário de instrução"
-    mensagem={`Excluir o diário "${paraExcluir?.code ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    mensagem={`Excluir o diário "${paraExcluir?.title ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

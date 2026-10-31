@@ -19,25 +19,37 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Importação da unidade didática a partir do documento padrão (.odt).
  *
- * A leitura do arquivo segue o documento que a coordenação publica
- * (unidadeCurricular.odt):
+ * A leitura do arquivo segue o documento padrão da unidade didática
+ * (unidadeDidatica.odt):
  *
  *   A. IDENTIFICAÇÃO
- *     CÓDIGO DO TIPO DE UNIDADE CURRICULAR | UNIDADE CURRICULAR | EMENTA(S)
+ *     TÍTULO DA UNIDADE CURRICULAR | TÍTULO DAS EMENTA(S)
  *   B. DESDOBRAMENTO DA(S) EMENTA(S)
  *     <título da ementa>
- *     CONTEÚDOS CURRICULARES | Código do tipo de conteúdo | Código da competência
- *     <conteúdo>                  | Tipo_de_conteúdo_0001                  | COMP0001
+ *     TÍTULO DOS CONTEÚDOS CURRICULARES | Abordagem | Tipo | ID da competência
+ *     <conteúdo>                    | Te - Pr   | C    | 44
+ *
+ * Os títulos do documento são os nomes gravados: o da unidade vira o Título da
+ * unidade, o do bloco B vira o Título da ementa e o texto do conteúdo vira o
+ * Título do conteúdo curricular (§6).
  *
  * O parser não conhece o Moodle: `ler()` devolve a estrutura do documento e
- * `resolver()` traduz os códigos em ids, apontando cada pendência. `importar()`
+ * `resolver()` traduz as referências em ids, apontando cada pendência. `importar()`
  * grava a unidade, as ementas e os conteúdos na ordem do currículo, com a mesma
  * porta de escrita das telas (`unidades`), numa única transação.
  *
  * Regras da importação:
- * - o arquivo só traz **códigos**: tipo de unidade, tipo de conteúdo e
- *   competência precisam existir. Código inexistente vira pendência e bloqueia
- *   a gravação — o arquivo não tem o nome para criar o cadastro com segurança;
+ * - **Abordagem** é a natureza do conteúdo (Te, Pr ou Te - Pr) e **Tipo** é a
+ *   categoria curricular, pela letra (C = Conceitual, P = Procedimental,
+ *   A = Atitudinal); o nome da categoria e o código Tipo_de_conteúdo_0001
+ *   também são aceitos;
+ * - a competência entra pelo **ID** (coluna ID da competência); o código
+ *   Competência_0001 de documentos antigos continua aceito. Competência
+ *   inexistente vira pendência de erro e bloqueia a gravação;
+ * - o documento não traz o tipo de unidade: a unidade já cadastrada mantém o
+ *   tipo dela e a unidade nova entra como **Disciplina** (a primeira categoria
+ *   fixa), com aviso na prévia. A linha CÓDIGO/TIPO DE UNIDADE CURRICULAR de
+ *   documentos antigos continua sendo lida;
  * - a unidade, a ementa e o conteúdo já cadastrados (mesmo nome e mesmo pai) são
  *   **reaproveitados**, para que reimportar o mesmo documento não duplique nada;
  * - o título do bloco B identifica a ementa da seção A; se não houver
@@ -129,12 +141,21 @@ class unidade_arquivo {
         $pendencias = [];
         $resolvidos = [];
         foreach ($planos as $plano) {
+            // Tipo de unidade: código (documentos antigos), nome do tipo numa linha
+            // própria, ou nenhum — o padrão atual não repete o tipo no documento.
             $tipocodigo = (string) ($plano['tipocodigo'] ?? '');
-            $tipo = $tipocodigo === ''
-                ? false
-                : $DB->get_record(unidades::TABELA_TIPO, ['code' => $tipocodigo], 'id, name, code', IGNORE_MULTIPLE);
-            if (!$tipo) {
-                $pendencias[] = self::pendencia('erro', 'arquivo_erro_tipo_uc_inexistente', $tipocodigo);
+            $tiponomeinformado = trim((string) ($plano['tiponome'] ?? ''));
+            $tipo = false;
+            if ($tipocodigo !== '') {
+                $tipo = $DB->get_record(unidades::TABELA_TIPO, ['title' => $tipocodigo], 'id, name, title', IGNORE_MULTIPLE);
+                if (!$tipo) {
+                    $pendencias[] = self::pendencia('erro', 'arquivo_erro_tipo_uc_inexistente', $tipocodigo);
+                }
+            } else if ($tiponomeinformado !== '') {
+                $tipo = $DB->get_record(unidades::TABELA_TIPO, ['name' => $tiponomeinformado], 'id, name, title', IGNORE_MULTIPLE);
+                if (!$tipo) {
+                    $pendencias[] = self::pendencia('erro', 'arquivo_erro_tipo_uc_inexistente', $tiponomeinformado);
+                }
             }
 
             $nomeunidade = trim((string) ($plano['unidade'] ?? ''));
@@ -142,9 +163,34 @@ class unidade_arquivo {
                 $pendencias[] = self::pendencia('erro', 'arquivo_erro_unidade_sem_nome');
             }
 
-            $unidadeexistente = $tipo && $nomeunidade !== ''
-                ? self::unidade_existente((int) $tipo->id, $nomeunidade)
+            // Sem o tipo no documento a unidade é procurada só pelo nome: a já
+            // cadastrada mantém o tipo dela.
+            $unidadeexistente = $nomeunidade !== ''
+                ? self::unidade_existente($tipo ? (int) $tipo->id : 0, $nomeunidade)
                 : null;
+
+            $tipopadrao = false;
+            if (!$tipo && $tipocodigo === '' && $tiponomeinformado === '') {
+                if ($unidadeexistente && (int) $unidadeexistente->tipoid > 0) {
+                    $tipo = $DB->get_record(
+                        unidades::TABELA_TIPO,
+                        ['id' => (int) $unidadeexistente->tipoid],
+                        'id, name, title',
+                        IGNORE_MULTIPLE
+                    );
+                }
+                if (!$tipo) {
+                    // A unidade nova assume a primeira categoria fixa: o documento
+                    // padrão não traz o tipo e a gravação precisa de um.
+                    $padrao = unidades::TIPOS_UNIDADE[0];
+                    $tipo = $DB->get_record(unidades::TABELA_TIPO, ['name' => $padrao], 'id, name, title', IGNORE_MULTIPLE);
+                    $tipopadrao = true;
+                    $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_tipo_uc_padrao', $padrao);
+                }
+            }
+            $tiponome = $tipo ? (string) $tipo->name : ($unidadeexistente || $tiponomeinformado === ''
+                ? unidades::TIPOS_UNIDADE[0]
+                : $tiponomeinformado);
 
             // A seção A manda na lista de ementas; um bloco B sem correspondência
             // acrescenta a ementa pelo próprio título.
@@ -174,7 +220,7 @@ class unidade_arquivo {
             $ementasexistentes = [];
             if ($unidadeexistente) {
                 foreach (self::ementas_da_unidade((int) $unidadeexistente->id) as $ementa) {
-                    $ementasexistentes[self::chave((string) $ementa->name)] = $ementa;
+                    $ementasexistentes[self::chave((string) $ementa->title)] = $ementa;
                 }
             }
 
@@ -201,9 +247,7 @@ class unidade_arquivo {
                             continue;
                         }
                         $codigotipo = (string) ($linha['tipocodigo'] ?? '');
-                        $tipoconteudo = $codigotipo === ''
-                            ? false
-                            : $DB->get_record(unidades::TABELA_TIPO_CONTEUDO, ['code' => $codigotipo], 'id, name, code', IGNORE_MULTIPLE);
+                        $tipoconteudo = self::tipo_conteudo($codigotipo);
                         if (!$tipoconteudo) {
                             $pendencias[] = self::pendencia(
                                 'erro',
@@ -212,24 +256,23 @@ class unidade_arquivo {
                             );
                         }
                         $competencias = [];
-                        foreach (array_unique((array) ($linha['competenciascodigos'] ?? [])) as $codigocompetencia) {
-                            $competencia = $DB->get_record(
-                                competencias::TABELA_COMPETENCIA,
-                                ['code' => $codigocompetencia],
-                                'id, name, code',
-                                IGNORE_MULTIPLE
-                            );
+                        foreach (array_unique((array) ($linha['competenciascodigos'] ?? [])) as $referenciacompetencia) {
+                            $competencia = self::competencia((string) $referenciacompetencia);
                             if (!$competencia) {
                                 $pendencias[] = self::pendencia(
                                     'erro',
                                     'arquivo_erro_competencia_inexistente',
-                                    $codigocompetencia
+                                    (string) $referenciacompetencia
                                 );
                                 continue;
                             }
                             $competencias[] = $competencia;
                         }
-                        $chave = self::chave($texto);
+                        // O Título gravado é o texto do conteúdo cortado em 80
+                        // caracteres (limite da coluna): a comparação usa o mesmo
+                        // recorte para reimportar o documento sem duplicar nada.
+                        $titulo = self::titulo($texto);
+                        $chave = self::chave($titulo);
                         if (isset($vistos[$chave])) {
                             // O mesmo conteúdo repetido no bloco entra uma vez só.
                             $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_conteudo_repetido', $texto);
@@ -247,9 +290,10 @@ class unidade_arquivo {
                         }
                         $conteudos[] = [
                             'texto' => $texto,
+                            'title' => $titulo,
                             'tipocodigo' => $codigotipo,
-                            'tipoid' => $tipoconteudo ? (int) $tipoconteudo->id : 0,
-                            'tiponome' => $tipoconteudo ? (string) $tipoconteudo->name : '',
+                            'tipoid' => $tipoconteudo ? (int) $tipoconteudo['id'] : 0,
+                            'tiponome' => $tipoconteudo ? (string) $tipoconteudo['name'] : '',
                             'competenciascodigos' => array_values((array) ($linha['competenciascodigos'] ?? [])),
                             'competenciaids' => array_map(static fn($c): int => (int) $c->id, $competencias),
                             'competencias' => array_map(static fn($c): string => (string) $c->name, $competencias),
@@ -265,7 +309,7 @@ class unidade_arquivo {
                 $ementas[] = [
                     'nome' => $nome,
                     'id' => $existente ? (int) $existente->id : 0,
-                    'code' => $existente ? (string) $existente->code : '',
+                    'title' => $existente ? (string) $existente->title : '',
                     'existente' => (bool) $existente,
                     'conteudos' => $conteudos,
                 ];
@@ -274,10 +318,11 @@ class unidade_arquivo {
             $resolvidos[] = [
                 'tipocodigo' => $tipocodigo,
                 'tipoid' => $tipo ? (int) $tipo->id : 0,
-                'tiponome' => $tipo ? (string) $tipo->name : '',
+                'tiponome' => $tiponome,
+                'tipopadrao' => $tipopadrao,
                 'unidade' => $nomeunidade,
                 'unidadeid' => $unidadeexistente ? (int) $unidadeexistente->id : 0,
-                'unidadecode' => $unidadeexistente ? (string) $unidadeexistente->code : '',
+                'unidadecode' => $unidadeexistente ? (string) $unidadeexistente->title : '',
                 'unidadeexistente' => (bool) $unidadeexistente,
                 'ementas' => $ementas,
             ];
@@ -368,22 +413,30 @@ class unidade_arquivo {
             foreach ($resolvido['planos'] as $plano) {
                 $unidadeid = (int) $plano['unidadeid'];
                 if ($unidadeid <= 0) {
-                    $unidadeid = unidades::salvar_unidade([
-                        'name' => $plano['unidade'],
-                        'description' => '',
-                        'tipoid' => $plano['tipoid'],
-                    ], $userid);
+                    $dadosunidade = [
+                        'tipoid' => (int) $plano['tipoid'],
+                        // O nome do documento é o Título da unidade (§6): sem ele a
+                        // unidade ficaria só com o código automático.
+                        'title' => (string) $plano['unidade'],
+                    ];
+                    if ((int) $plano['tipoid'] <= 0) {
+                        // Tipo fixo (Disciplina) ainda sem cadastro: salvar_unidade
+                        // cria a categoria pelo nome.
+                        $dadosunidade['tiponome'] = (string) $plano['tiponome'];
+                    }
+                    $unidadeid = unidades::salvar_unidade($dadosunidade, $userid);
+                    $titulo = (string) $DB->get_field(unidades::TABELA_UNIDADE, 'title', ['id' => $unidadeid]);
                     $criados['unidades'][] = [
                         'id' => $unidadeid,
-                        'name' => $plano['unidade'],
-                        'code' => (string) $DB->get_field(unidades::TABELA_UNIDADE, 'code', ['id' => $unidadeid]),
+                        'name' => $titulo,
+                        'title' => $titulo,
                         'novo' => true,
                     ];
                 } else {
                     $criados['unidades'][] = [
                         'id' => $unidadeid,
-                        'name' => $plano['unidade'],
-                        'code' => $plano['unidadecode'],
+                        'name' => (string) $plano['unidade'],
+                        'title' => (string) $plano['unidadecode'],
                         'novo' => false,
                     ];
                 }
@@ -392,9 +445,9 @@ class unidade_arquivo {
                     $ementaid = (int) $ementa['id'];
                     if ($ementaid <= 0) {
                         $ementaid = unidades::salvar_ementa([
-                            'name' => $ementa['nome'],
-                            'description' => '',
                             'unidadecurricularids' => [$unidadeid],
+                            // O título do bloco B identifica a ementa (§6).
+                            'title' => (string) $ementa['nome'],
                         ], $userid);
                         $criados['ementas']++;
                     }
@@ -405,10 +458,10 @@ class unidade_arquivo {
                             continue;
                         }
                         unidades::salvar_elemento([
-                            'name' => $conteudo['texto'],
-                            'description' => '',
+                            'title' => (string) $conteudo['title'],
                             'ementaids' => [$ementaid],
                             'tipoconteudoids' => $conteudo['tipoid'] > 0 ? [$conteudo['tipoid']] : [],
+                            'tipoconteudonome' => $conteudo['tipoid'] > 0 ? '' : $conteudo['tiponome'],
                             'competenciaids' => $conteudo['competenciaids'],
                             'teoria' => !empty($conteudo['teoria']),
                             'pratica' => !empty($conteudo['pratica']),
@@ -527,10 +580,10 @@ class unidade_arquivo {
             if ($rotulo === '') {
                 continue;
             }
-            if ($rotulo === 'unidadecurricular' || $rotulo === 'uc'
-                    || $rotulo === 'ementa' || $rotulo === 'ementas'
-                    || str_contains($rotulo, 'codigodotipodeunidadecurricular')
-                    || str_contains($rotulo, 'tipodeunidadecurricular')) {
+            // O documento padrão rotula as linhas com TÍTULO DA UNIDADE
+            // CURRICULAR e TÍTULO DAS EMENTA(S): a comparação é por conteúdo para
+            // aceitar também os rótulos antigos (UNIDADE CURRICULAR, EMENTA).
+            if (str_contains($rotulo, 'unidadecurricular') || str_contains($rotulo, 'ementa')) {
                 return true;
             }
         }
@@ -577,19 +630,26 @@ class unidade_arquivo {
      * @return array ['tipocodigo' => string, 'unidade' => string, 'ementas' => string[], 'blocos' => array]
      */
     private static function extrair_identificacao(array $linhas): array {
-        $plano = ['tipocodigo' => '', 'unidade' => '', 'ementas' => [], 'blocos' => []];
+        $plano = ['tipocodigo' => '', 'tiponome' => '', 'unidade' => '', 'ementas' => [], 'blocos' => []];
         foreach ($linhas as $linha) {
             $rotulo = self::rotulo($linha[0] ?? []);
             $valor = $linha[1] ?? [];
             if ($rotulo === '') {
                 continue;
             }
-            if (str_contains($rotulo, 'codigodotipodeunidadecurricular')
-                    || (str_contains($rotulo, 'codigo') && str_contains($rotulo, 'tipodeunidadecurricular'))) {
-                $plano['tipocodigo'] = self::codigo(implode(' ', $valor));
+            // CÓDIGO DO TIPO DE UNIDADE CURRICULAR (documentos antigos) ou TIPO DE
+            // UNIDADE CURRICULAR pelo nome; o documento padrão atual não traz o tipo.
+            if (str_contains($rotulo, 'tipodeunidadecurricular') || str_contains($rotulo, 'tipounidadecurricular')) {
+                if (str_contains($rotulo, 'codigo')) {
+                    $plano['tipocodigo'] = self::codigo(implode(' ', $valor));
+                } else {
+                    $plano['tiponome'] = self::normalizar(implode(' ', $valor));
+                }
                 continue;
             }
-            if ($rotulo === 'ementa' || $rotulo === 'ementas') {
+            // TÍTULO DAS EMENTA(S): uma ementa por parágrafo, às vezes com a
+            // numeração digitada à mão ("1.1 Ética...").
+            if (str_contains($rotulo, 'ementa')) {
                 foreach ($valor as $linhaEmenta) {
                     $texto = self::sem_numeracao($linhaEmenta);
                     if ($texto !== '') {
@@ -598,7 +658,8 @@ class unidade_arquivo {
                 }
                 continue;
             }
-            if ($rotulo === 'unidadecurricular' || $rotulo === 'uc') {
+            // TÍTULO DA UNIDADE CURRICULAR: é o nome com que a unidade é gravada.
+            if (str_contains($rotulo, 'unidadecurricular')) {
                 $plano['unidade'] = self::normalizar(implode(' ', $valor));
             }
         }
@@ -675,10 +736,10 @@ class unidade_arquivo {
     /**
      * Índice de cada coluna no cabeçalho do bloco B.
      *
-     * O documento do plano tem quatro colunas — conteúdo, código do tipo de
-     * conteúdo, código da competência e **Te/Pr**. O cabeçalho é lido por nome
-     * para a tela aceitar a coluna Te/Pr em qualquer posição; sem os rótulos
-     * usuais, vale a ordem antiga (0, 1, 2) e nenhuma coluna de marcação.
+     * O documento do plano tem quatro colunas — conteúdo, **Abordagem** (Te/Pr),
+     * **Tipo** (C/P/A) e **ID da competência**. O cabeçalho é lido por nome para
+     * a tela aceitar as colunas em qualquer posição; sem os rótulos usuais, vale
+     * a ordem antiga (0, 1, 2) e nenhuma coluna de marcação.
      *
      * @param array $linha células da linha de cabeçalho
      * @return array{texto: int, tipo: int, competencia: int, marcacao: int}
@@ -688,12 +749,13 @@ class unidade_arquivo {
         $conteudo = -1;
         foreach ($linha as $indice => $celula) {
             $rotulo = self::rotulo($celula);
-            if (str_contains($rotulo, 'tipodeconteudo')) {
-                $colunas['tipo'] = $indice;
-            } else if (str_contains($rotulo, 'competencia')) {
+            if (str_contains($rotulo, 'competencia')) {
                 $colunas['competencia'] = $indice;
-            } else if (str_contains($rotulo, 'tepr') || str_contains($rotulo, 'teoria')
-                || str_contains($rotulo, 'pratica')) {
+            } else if (str_contains($rotulo, 'tipodeconteudo') || $rotulo === 'tipo') {
+                $colunas['tipo'] = $indice;
+            } else if (str_contains($rotulo, 'abordagem') || str_contains($rotulo, 'tepr')
+                || str_contains($rotulo, 'teoria') || str_contains($rotulo, 'pratica')) {
+                // O documento padrão chama a coluna Te/Pr de **Abordagem**.
                 $colunas['marcacao'] = $indice;
             } else if (str_contains($rotulo, 'conteudo')) {
                 $conteudo = $indice;
@@ -734,6 +796,9 @@ class unidade_arquivo {
     /**
      * Unidade com o mesmo nome e o mesmo tipo (reaproveitada na importação).
      *
+     * Sem tipo (`$tipoid = 0`) a busca é só pelo nome: o documento padrão não
+     * traz o tipo e a unidade já cadastrada mantém o dela.
+     *
      * @param int $tipoid
      * @param string $nome
      * @return \stdClass|null
@@ -741,12 +806,93 @@ class unidade_arquivo {
     private static function unidade_existente(int $tipoid, string $nome): ?\stdClass {
         global $DB;
         $chave = self::chave($nome);
-        foreach ($DB->get_records(unidades::TABELA_UNIDADE, ['tipoid' => $tipoid], 'id', 'id, name, code') as $unidade) {
-            if (self::chave((string) $unidade->name) === $chave) {
+        $condicao = $tipoid > 0 ? ['tipoid' => $tipoid] : null;
+        foreach ($DB->get_records(unidades::TABELA_UNIDADE, $condicao, 'id', 'id, title, tipoid') as $unidade) {
+            if (self::chave((string) $unidade->title) === $chave) {
                 return $unidade;
             }
         }
         return null;
+    }
+
+    /**
+     * Tipo de conteúdo curricular a partir da referência do documento.
+     *
+     * A coluna **Tipo** do documento traz a letra da categoria (**C**, **P** ou
+     * **A**); o nome da categoria e o código Tipo_de_conteúdo_0001 de documentos
+     * antigos também são aceitos. O cadastro da categoria fixa só é criado na
+     * gravação, então a prévia devolve `id = 0` com o nome certo.
+     *
+     * @param string $referencia letra, nome ou código
+     * @return array{id: int, name: string}|null
+     */
+    private static function tipo_conteudo(string $referencia): ?array {
+        global $DB;
+
+        $referencia = self::normalizar($referencia);
+        if ($referencia === '') {
+            return null;
+        }
+        $letras = ['C' => 'Conceitual', 'P' => 'Procedimental', 'A' => 'Atitudinal'];
+        $maiusculas = strtoupper($referencia);
+        if (isset($letras[$maiusculas])) {
+            return self::categoria_conteudo($letras[$maiusculas]);
+        }
+        foreach (unidades::TIPOS_CONTEUDO as $categoria) {
+            if (self::chave($categoria) === self::chave($referencia)) {
+                return self::categoria_conteudo($categoria);
+            }
+        }
+        $registro = $DB->get_record(
+            unidades::TABELA_TIPO_CONTEUDO,
+            ['title' => $maiusculas],
+            'id, name, title',
+            IGNORE_MULTIPLE
+        );
+        return $registro ? ['id' => (int) $registro->id, 'name' => (string) $registro->title] : null;
+    }
+
+    /**
+     * Categoria fixa do conteúdo: id já gravado (0 quando ainda não existe) e nome.
+     *
+     * @param string $nome um dos `unidades::TIPOS_CONTEUDO`
+     * @return array{id: int, name: string}
+     */
+    private static function categoria_conteudo(string $nome): array {
+        global $DB;
+        $id = $DB->get_field(unidades::TABELA_TIPO_CONTEUDO, 'id', ['name' => $nome], IGNORE_MULTIPLE);
+        return ['id' => $id ? (int) $id : 0, 'name' => $nome];
+    }
+
+    /**
+     * Competência referenciada pelo documento: **ID** numérico ou código.
+     *
+     * O documento padrão traz o ID da competência (coluna ID da competência);
+     * os arquivos antigos trazem o código (Competência_0001), que continua aceito.
+     *
+     * @param string $referencia id ou código
+     * @return \stdClass|null
+     */
+    private static function competencia(string $referencia): ?\stdClass {
+        global $DB;
+        $referencia = trim($referencia);
+        if ($referencia === '') {
+            return null;
+        }
+        if (ctype_digit($referencia)) {
+            return $DB->get_record(
+                competencias::TABELA_COMPETENCIA,
+                ['id' => (int) $referencia],
+                'id, title',
+                IGNORE_MULTIPLE
+            ) ?: null;
+        }
+        return $DB->get_record(
+            competencias::TABELA_COMPETENCIA,
+            ['title' => strtoupper($referencia)],
+            'id, title',
+            IGNORE_MULTIPLE
+        ) ?: null;
     }
 
     /**
@@ -758,7 +904,7 @@ class unidade_arquivo {
     private static function ementas_da_unidade(int $unidadeid): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(unidades::TABELA_EMENTA, null, 'id', 'id, name, code, unidadecurricularids') as $ementa) {
+        foreach ($DB->get_records(unidades::TABELA_EMENTA, null, 'id', 'id, title, unidadecurricularids') as $ementa) {
             if (in_array($unidadeid, comum::ids_array($ementa->unidadecurricularids), true)) {
                 $saida[] = $ementa;
             }
@@ -775,9 +921,9 @@ class unidade_arquivo {
     private static function conteudos_da_ementa(int $ementaid): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'id', 'id, name, ementaids') as $elemento) {
+        foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'id', 'id, title, ementaids') as $elemento) {
             if (in_array($ementaid, comum::ids_array($elemento->ementaids), true)) {
-                $saida[self::chave((string) $elemento->name)] = $elemento;
+                $saida[self::chave((string) $elemento->title)] = $elemento;
             }
         }
         return $saida;
@@ -863,6 +1009,20 @@ class unidade_arquivo {
      */
     private static function normalizar(string $texto): string {
         return trim((string) preg_replace('/\s+/u', ' ', $texto));
+    }
+
+    /**
+     * Título do registro: o texto normalizado cortado no limite da coluna (80).
+     *
+     * A coluna `title` dos cadastros guarda 80 caracteres e o serviço de gravação
+     * corta o excedente. O conteúdo curricular usa o próprio texto como Título, e
+     * o recorte aqui mantém a prévia, a gravação e a reimportação com o mesmo valor.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function titulo(string $texto): string {
+        return \core_text::substr(self::normalizar($texto), 0, 80);
     }
 
     /**

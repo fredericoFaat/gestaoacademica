@@ -61,7 +61,7 @@
     bind:this={painel}>
     <div class="sys-drawer-cabecalho">
         <div class="sys-faixa-escura">
-            <h2 id="gs-di-detalhe-titulo">Diário de instrução {registro.code}</h2>
+            <h2 id="gs-di-detalhe-titulo">Diário de instrução {registro.title}</h2>
         </div>
         <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={aoFechar}>Fechar</button>
     </div>
@@ -73,13 +73,11 @@
         {:else if detalhe}
             <dl>
                 <dt>Título</dt>
-                <dd>{detalhe.code}</dd>
+                <dd>{detalhe.title}</dd>
                 <dt>Modalidade de fluxo</dt>
                 <dd>{detalhe.tiponome || SEM_DATA}</dd>
                 <dt>Curso do Moodle</dt>
                 <dd>{detalhe.cursonome || SEM_DATA}</dd>
-                <dt>Descrição</dt>
-                <dd>{detalhe.description || SEM_DATA}</dd>
                 <dt>Situação</dt>
                 <dd>
                     <span class={detalhe.arquivadaem > 0 ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
@@ -114,7 +112,7 @@
                     {#each detalhe.fatos as fato (fato.id)}
                         <li>
                             <strong>{fato.name}</strong>
-                            <span class="sys-muted">{fato.sigla || SEM_DATA} · {fato.code}</span>
+                            <span class="sys-muted">{fato.sigla || SEM_DATA} · {fato.title}</span>
                         </li>
                     {/each}
                 </ul>

@@ -2,7 +2,14 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { ModalidadePublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
+    import type {
+        DetalhePublicacao,
+        ModalidadePublicacao,
+        Opcao,
+        Publicacao,
+        SlotPublicacao,
+        TipoPublicacao,
+    } from './types';
     import {
         ehSlotLista,
         linhaVazia,
@@ -25,12 +32,20 @@
         aoSalvo,
         aoErro,
         aoDetalhar,
+        registro = null,
+        aoCancelar,
+        aoEditar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
         /** Erro e detalhe da lista embutida de publicações cadastradas (§13). */
         aoErro: (mensagem: string) => void;
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
+        /** Publicação em edição: a tela abre com os mesmos campos do Novo. */
+        registro?: Publicacao | DetalhePublicacao | null;
+        aoCancelar?: () => void;
+        /** Editar a publicação na lista embutida. */
+        aoEditar?: (publicacao: Publicacao) => void;
     } = $props();
 
     // Recarrega a lista embutida depois de encaminhar ou excluir uma publicação.
@@ -101,6 +116,37 @@
         erro = '';
     }
 
+    /**
+     * Preenche a etapa com a publicação em edição: os mesmos campos do Novo.
+     *
+     * As listas são pareadas por posição: cada linha recebe o id de cada slot de
+     * lista na mesma ordem em que foi gravado (a repetição de ids é válida).
+     */
+    function prepararRegistro(alvo: Publicacao | DetalhePublicacao): void {
+        modalidadeid = Number(alvo.modalidadeid ?? 0);
+        informemodalidadeid = Number(alvo.informemodalidadeid ?? 0);
+        codigo = alvo.title ?? '';
+        const escolhido = modalidades.find((item) => item.id === modalidadeid) ?? null;
+        const valores = (alvo.valores ?? {}) as Record<string, unknown>;
+        const lista = (escolhido?.slots ?? []).filter((slot) => ehLista(slot));
+        const idsDe = (token: string): number[] =>
+            Array.isArray(valores[token]) ? (valores[token] as unknown[]).map(Number) : [];
+        const total = Math.max(0, ...lista.map((slot) => idsDe(slot.token).length));
+        linhas = Array.from({ length: total }, (_, indice) => {
+            const linha: Record<string, number> = {};
+            for (const slot of lista) {
+                linha[slot.token] = idsDe(slot.token)[indice] ?? 0;
+            }
+            return linha;
+        });
+        textos = {};
+        for (const slot of escolhido?.slots ?? []) {
+            if (ehLista(slot)) continue;
+            textos[slot.token] = String(valores[slot.token] ?? '');
+        }
+        erro = '';
+    }
+
     /** Troca de modalidade zero o preenchimento antes da primeira renderização dele. */
     function selecionarModalidade(evento: Event): void {
         modalidadeid = Number((evento.currentTarget as HTMLSelectElement).value);
@@ -115,10 +161,10 @@
             operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios'),
             operationApi<{
-                ocupacoes: { id: number; name: string; code: string }[];
-                acoes: { id: number; name: string; code: string }[];
+                ocupacoes: { id: number; name: string; title: string }[];
+                acoes: { id: number; name: string; title: string }[];
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
-            operationApi<{ unidades: { id: number; name: string; code: string }[] }>(
+            operationApi<{ unidades: { id: number; name: string; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar'),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'publicacao_proximo_codigo',
                 { campo: 'publicacao' }),
@@ -130,8 +176,12 @@
         }
         modalidades = p.modalidades;
         tipos = p.tipos;
-        codigo = c.ok ? (c.codigo ?? '') : '';
-        prepararPreenchimento();
+        if (registro) {
+            prepararRegistro(registro);
+        } else {
+            codigo = c.ok ? (c.codigo ?? '') : '';
+            prepararPreenchimento();
+        }
         if (u.ok) {
             usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: `${usuario.nome} · ${usuario.email}` }));
         }
@@ -197,16 +247,26 @@
         if (!modalidade) return;
         salvando = true;
         erro = '';
-        const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
+        const dados: Record<string, unknown> = {
             entidade: 'publicacao',
-            code: codigo.trim(),
+            title: codigo.trim(),
             modalidadeid: modalidade.id,
             informemodalidadeid,
             valores: valoresDoPayload(),
-        });
+        };
+        if (registro) {
+            dados.id = registro.id;
+        }
+        const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', dados);
         salvando = false;
         if (!r.ok) {
             erro = r.error;
+            return;
+        }
+        if (registro) {
+            // O App limpa o registro em edição e a lista recarrega; os campos já gravados
+            // continuam na tela até o remonte da etapa.
+            sucessoLista('Publicação atualizada.');
             return;
         }
         sucessoLista('Publicação encaminhada para a primeira tarefa do fluxo.');
@@ -218,7 +278,7 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">Novo: Publicação</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Publicação' : 'Novo: Publicação'}</h3>
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -235,17 +295,17 @@
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             <label class="sys-label" for="gs-pub-modalidade">Modalidade</label>
             <select id="gs-pub-modalidade" class="sys-select" required value={modalidadeid}
-                onchange={selecionarModalidade}>
+                onchange={registro ? undefined : selecionarModalidade}
+                disabled={!!registro}>
                 <option value={0}>Selecione a modalidade…</option>
                 {#each modalidades as item (item.id)}
-                    <option value={item.id}>{item.name} · {item.code}</option>
+                    <option value={item.id}>{item.title}</option>
                 {/each}
             </select>
 
             {#if modalidade}
                 <p class="sys-muted">
-                    {modalidade.description || 'Modalidade sem descrição.'}
-                    {#if modalidade.tiponome}· Modalidade de fluxo: {modalidade.tiponome}{/if}
+                    {#if modalidade.tiponome}Modalidade de fluxo: {modalidade.tiponome}{/if}
                 </p>
                 <p class="gs-pub-template"><code>{modalidade.template}</code></p>
 
@@ -345,15 +405,18 @@
 
                 {#if tipoDoModalidade}
                     <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.name}”`}
+                        rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`}
                         nota="A publicação entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
                 {/if}
             {/if}
 
             <div class="gs-rodape">
+                {#if registro && aoCancelar}
+                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                {/if}
                 <button type="submit" class="sys-btn sys-btn-primary"
                     disabled={salvando || !modalidade} aria-busy={salvando}>
-                    Encaminhar publicação
+                    {registro ? 'Salvar alterações' : 'Encaminhar publicação'}
                 </button>
             </div>
         </form>
@@ -362,9 +425,11 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Encaminhar publicação"
-    mensagem={`Registrar a publicação da modalidade "${modalidade?.name ?? ''}" e encaminhá-la à caixa de entrada do responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
-    textoConfirmar="Encaminhar"
+    titulo={registro ? 'Salvar publicação' : 'Encaminhar publicação'}
+    mensagem={registro
+        ? `Salvar as alterações da publicação "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`
+        : `Registrar a publicação da modalidade "${modalidade?.title || modalidade?.name || ''}" e encaminhá-la à caixa de entrada do responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
+    textoConfirmar={registro ? 'Salvar' : 'Encaminhar'}
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 >
@@ -379,6 +444,7 @@
 <section class="gs-cadastrados-embutidos" aria-label="Publicações cadastradas">
     <hr class="gs-divisor" />
     <h4 class="gs-passo-subtitulo">Publicações cadastradas</h4>
-    <ListaPublicacoes {config} versao={versaoListas} {aoErro} aoSucesso={sucessoLista} {aoDetalhar} />
+    <ListaPublicacoes {config} versao={versaoListas} {aoErro} aoSucesso={sucessoLista} {aoDetalhar}
+        aoEditar={aoEditar} />
 </section>
 

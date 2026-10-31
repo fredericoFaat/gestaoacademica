@@ -20,8 +20,8 @@ export type LinhaPublicacao = Record<string, number>;
  * edição (§6) — por isso usar `name` deixava o select com o título antigo depois de
  * corrigir o Título da ação. O `name` fica só como fallback de registro antigo.
  */
-export function rotuloEstrutura(registro: { name: string; code: string }): string {
-    return registro.code || registro.name;
+export function rotuloEstrutura(registro: { name: string; title: string }): string {
+    return registro.title || registro.name;
 }
 
 /** Data por token (vazio quando o token é de lista). */

@@ -90,7 +90,7 @@
                     {#each registros as registro (registro.id)}
                         <tr>
                             <td><code title="Use Nome#id no CSV para desambiguar">{registro.id}</code></td>
-                            <td>{registro.code}</td>
+                            <td>{registro.title}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={() => aoEditar(registro)}>

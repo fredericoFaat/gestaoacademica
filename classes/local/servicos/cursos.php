@@ -81,12 +81,12 @@ class cursos {
         global $DB;
         $mapas = self::mapas_de_opcoes();
         $tipos = [];
-        foreach ($DB->get_records(self::TABELA_TIPO, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_TIPO, null, 'title ASC, id ASC') as $registro) {
             $tipos[] = self::formatar($registro, self::TIPO);
         }
-        $nomesTipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, name');
+        $nomesTipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, title');
         $cursos = [];
-        foreach ($DB->get_records(self::TABELA_CURSO, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_CURSO, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::CURSO);
             $item['tiponome'] = (string) ($nomesTipos[$item['tipoid']] ?? '');
             $cursos[] = $item;
@@ -106,7 +106,7 @@ class cursos {
     /**
      * Valida e grava um tipo de curso acadêmico.
      *
-     * @param array $dados name, description, id
+     * @param array $dados name, title, id
      * @param int $userid
      * @return int
      */
@@ -123,7 +123,7 @@ class cursos {
      * O tipo é opcional: sem escolha o curso fica com `tipoid` 0 (AGENTS.md §16).
      * Os vínculos não passam por aqui — eles têm etapa própria.
      *
-     * @param array $dados name, description, tipoid, id
+     * @param array $dados name, title, tipoid, id
      * @param int $userid
      * @return int
      */
@@ -192,13 +192,13 @@ class cursos {
 
         // Título do vínculo (Vínculo_de_curso_ + 4 números): o campo é editável no
         // modal de confirmação e a numeração não avança na edição (§6).
-        $codigo = trim((string) ($dados['code'] ?? ''));
+        $codigo = trim((string) ($dados['title'] ?? ''));
         if ($codigo === '') {
             $codigo = comum::proximo_codigo(self::TABELA_VINCULO, self::PREFIXO_VINCULO);
         }
         $codigo = \core_text::substr($codigo, 0, 80);
         comum::garantir_codigo_unico(self::TABELA_VINCULO, $codigo, $id);
-        $registro['code'] = $codigo;
+        $registro['title'] = $codigo;
 
         $duplicado = $DB->get_records(self::TABELA_VINCULO, [
             'cursoid' => $registro['cursoid'],
@@ -349,7 +349,7 @@ class cursos {
     }
 
     /**
-     * Opções (id, name, code) das tabelas que aparecem na etapa de vínculo.
+     * Opções (id, name, title) das tabelas que aparecem na etapa de vínculo.
      *
      * @return array
      */
@@ -365,7 +365,7 @@ class cursos {
     }
 
     /**
-     * Opções (id, name, code) de uma tabela de referência, na ordem do nome.
+     * Opções (id, name, title) de uma tabela de referência, na ordem do nome.
      *
      * @param string $tabela
      * @return array id => opção
@@ -373,11 +373,11 @@ class cursos {
     private static function opcoes(string $tabela): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records($tabela, null, 'name ASC, id ASC', 'id, name, code') as $registro) {
+        foreach ($DB->get_records($tabela, null, 'title ASC, id ASC', 'id, title') as $registro) {
             $saida[(int) $registro->id] = [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
             ];
         }
         return $saida;
@@ -394,9 +394,8 @@ class cursos {
         $saida = [
             'id' => (int) $registro->id,
             'entidade' => $campo,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
-            'description' => (string) ($registro->description ?? ''),
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
@@ -421,7 +420,7 @@ class cursos {
         return [
             'id' => (int) $registro->id,
             'entidade' => self::VINCULO,
-            'code' => (string) ($registro->code ?? ''),
+            'title' => (string) ($registro->title ?? ''),
             'cursoid' => (int) $registro->cursoid,
             'cursonome' => self::nome($mapas['cursos'], (int) $registro->cursoid),
             'projetoid' => (int) $registro->projetoid,

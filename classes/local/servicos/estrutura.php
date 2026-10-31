@@ -93,7 +93,7 @@ class estrutura {
      * depois; nos demais ele é preservado na edição.
      *
      * @param string $tabela TABELA_SETOR, TABELA_OCUPACAO ou TABELA_ACAO
-     * @param array $dados name, code, description, id
+     * @param array $dados name, title, id
      * @param int $userid
      * @return int
      */
@@ -163,7 +163,7 @@ class estrutura {
      * Valida e grava um perfil ocupacional: a ocupação (uma só) com as competências
      * e as certificações esperadas.
      *
-     * @param array $dados name, code, description, ocupacaoid, competenciaids, certificacaoids, id
+     * @param array $dados name, title, ocupacaoid, competenciaids, certificacaoids, id
      * @param int $userid
      * @return int
      */
@@ -203,7 +203,7 @@ class estrutura {
     /**
      * Valida e grava um contexto ocupacional, com as ocupações e as competências em JSON.
      *
-     * @param array $dados name, code, description, ocupacaoids, competenciaids, id
+     * @param array $dados name, title, ocupacaoids, competenciaids, id
      * @param int $userid
      * @return int
      */
@@ -239,7 +239,7 @@ class estrutura {
      */
     public static function listar(string $tabela): array {
         global $DB;
-        return array_values($DB->get_records($tabela, null, 'name', '*'));
+        return comum::com_nomes($DB->get_records($tabela, null, 'title', '*'));
     }
 
     /**
@@ -249,8 +249,8 @@ class estrutura {
      */
     public static function listar_vinculos(): array {
         global $DB;
-        $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, name');
-        $setores = $DB->get_records_menu(self::TABELA_SETOR, null, '', 'id, name');
+        $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title');
+        $setores = $DB->get_records_menu(self::TABELA_SETOR, null, '', 'id, title');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_VINCULO, null, 'id', '*') as $v) {
             $ocupacaoids = comum::ids_array($v->ocupacaoids);
@@ -278,11 +278,11 @@ class estrutura {
      */
     public static function listar_perfis_ocupacionais(): array {
         global $DB;
-        $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, name');
-        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
-        $certificacoes = $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, name');
+        $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title');
+        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
+        $certificacoes = $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, title');
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_PERFIL_OCUPACIONAL, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_PERFIL_OCUPACIONAL, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::PERFIL_OCUPACIONAL);
             $item['ocupacaonome'] = (string) ($ocupacoes[(int) $item['ocupacaoid']] ?? '');
             $item['competencias'] = self::nomes($item['competenciaids'], $competencias);
@@ -299,10 +299,10 @@ class estrutura {
      */
     public static function listar_contextos(): array {
         global $DB;
-        $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, name');
-        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
+        $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title');
+        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_CONTEXTO, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_CONTEXTO, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::CONTEXTO);
             $item['ocupacoes'] = self::nomes($item['ocupacaoids'], $ocupacoes);
             $item['competencias'] = self::nomes($item['competenciaids'], $competencias);
@@ -328,10 +328,9 @@ class estrutura {
             return [
                 'id' => (int) $registro->id,
                 'entidade' => $entidade,
-                'name' => $registro->name,
-                'code' => $registro->code,
+                'name' => $registro->title,
+                'title' => $registro->title,
                 'sigla' => (string) ($registro->sigla ?? ''),
-                'description' => (string) $registro->description,
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
             ];
@@ -341,8 +340,8 @@ class estrutura {
             $usuario = $DB->get_record('user', ['id' => $v->userid], 'id, firstname, lastname, email');
             $ocupacaoids = comum::ids_array($v->ocupacaoids);
             $setorids = comum::ids_array($v->setorids);
-            $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, name');
-            $setores = $DB->get_records_menu(self::TABELA_SETOR, null, '', 'id, name');
+            $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title');
+            $setores = $DB->get_records_menu(self::TABELA_SETOR, null, '', 'id, title');
             return [
                 'id' => (int) $v->id,
                 'entidade' => self::VINCULO,
@@ -360,21 +359,21 @@ class estrutura {
         if ($entidade === self::PERFIL_OCUPACIONAL) {
             $registro = $DB->get_record(self::TABELA_PERFIL_OCUPACIONAL, ['id' => $id], '*', MUST_EXIST);
             $saida = self::formatar($registro, self::PERFIL_OCUPACIONAL);
-            $saida['ocupacaonome'] = (string) $DB->get_field(self::TABELA_OCUPACAO, 'name',
+            $saida['ocupacaonome'] = (string) $DB->get_field(self::TABELA_OCUPACAO, 'title',
                 ['id' => (int) $saida['ocupacaoid']]);
             $saida['competencias'] = self::nomes($saida['competenciaids'],
-                $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name'));
+                $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title'));
             $saida['certificacoes'] = self::nomes($saida['certificacaoids'],
-                $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, name'));
+                $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, title'));
             return $saida;
         }
         if ($entidade === self::CONTEXTO) {
             $registro = $DB->get_record(self::TABELA_CONTEXTO, ['id' => $id], '*', MUST_EXIST);
             $saida = self::formatar($registro, self::CONTEXTO);
             $saida['ocupacoes'] = self::nomes($saida['ocupacaoids'],
-                $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, name'));
+                $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title'));
             $saida['competencias'] = self::nomes($saida['competenciaids'],
-                $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name'));
+                $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title'));
             return $saida;
         }
         throw new \moodle_exception('erro_tipo_invalido', 'local_gestaoacademica');
@@ -508,10 +507,9 @@ class estrutura {
         $saida = [
             'id' => (int) $registro->id,
             'entidade' => $entidade,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'sigla' => (string) ($registro->sigla ?? ''),
-            'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];

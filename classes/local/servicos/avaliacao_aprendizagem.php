@@ -51,17 +51,17 @@ class avaliacao_aprendizagem {
      */
     public static function cursos(): array {
         global $DB;
-        $sql = "SELECT DISTINCT c.id, c.name, c.code
+        $sql = "SELECT DISTINCT c.id, c.title
                   FROM {local_gestaoacademica_curso} c
                   JOIN {local_gestaoacademica_curso_vinculo} v ON v.cursoid = c.id
                  WHERE v.curriculoid > 0
-              ORDER BY c.name ASC, c.id ASC";
+              ORDER BY c.title ASC, c.id ASC";
         $saida = [];
         foreach ($DB->get_records_sql($sql) as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
             ];
         }
         return $saida;
@@ -80,17 +80,17 @@ class avaliacao_aprendizagem {
             return [];
         }
         [$insql, $params] = $DB->get_in_or_equal($curriculos, SQL_PARAMS_NAMED, 'cur');
-        $sql = "SELECT DISTINCT u.id, u.name, u.code
+        $sql = "SELECT DISTINCT u.id, u.title
                   FROM {local_gestaoacademica_unidade_curricular} u
                   JOIN {local_gestaoacademica_curriculo_vinculo} cv ON cv.unidadecurricularid = u.id
                  WHERE cv.curriculoid $insql
-              ORDER BY u.name ASC, u.id ASC";
+              ORDER BY u.title ASC, u.id ASC";
         $saida = [];
         foreach ($DB->get_records_sql($sql, $params) as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
             ];
         }
         return $saida;
@@ -213,15 +213,15 @@ class avaliacao_aprendizagem {
             return [];
         }
         $saida = [];
-        foreach ($DB->get_records('local_gestaoacademica_curriculo_avaliacao', null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records('local_gestaoacademica_curriculo_avaliacao', null, 'title ASC, id ASC') as $registro) {
             $unidades = comum::ids_array($registro->unidadecurricularids);
             if (!in_array($unidadeid, $unidades, true)) {
                 continue;
             }
             $saida[] = [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
             ];
         }
         return $saida;

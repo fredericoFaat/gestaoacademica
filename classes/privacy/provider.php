@@ -105,6 +105,9 @@ class provider implements
         'local_gestaoacademica_lista_presenca_tipo',
         'local_gestaoacademica_lista_presenca',
         'local_gestaoacademica_lista_presenca_aluno',
+        'local_gestaoacademica_diario',
+        'local_gestaoacademica_diario_evento',
+        'local_gestaoacademica_diario_aluno',
         'local_gestaoacademica_diario_fato',
         'local_gestaoacademica_classificador_relacao',
         'local_gestaoacademica_neuro_parecer',
@@ -128,6 +131,7 @@ class provider implements
         'local_gestaoacademica_neuro_parecer',
         'local_gestaoacademica_auditoria',
         'local_gestaoacademica_lista_presenca_aluno',
+        'local_gestaoacademica_diario_aluno',
         'local_gestaoacademica_avaliacao_nota',
         'local_gestaoacademica_tri_pessoa',
         'local_gestaoacademica_historico_status',
@@ -247,7 +251,6 @@ class provider implements
         $collection->add_database_table(
             'local_gestaoacademica_informe_modalidade',
             [
-                'description' => 'privacy:metadata:local_gestaoacademica_informe_modalidade',
                 'itens' => 'privacy:metadata:local_gestaoacademica_informe_modalidade:itens',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
@@ -258,7 +261,6 @@ class provider implements
             'local_gestaoacademica_legenda',
             [
                 'name' => 'privacy:metadata:local_gestaoacademica_legenda',
-                'description' => 'privacy:metadata:local_gestaoacademica_legenda:descricao',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_legenda'
@@ -268,7 +270,6 @@ class provider implements
             'local_gestaoacademica_metodologia_didatica',
             [
                 'name' => 'privacy:metadata:local_gestaoacademica_metodologia_didatica',
-                'description' => 'privacy:metadata:local_gestaoacademica_metodologia_didatica:descricao',
                 'passos' => 'privacy:metadata:local_gestaoacademica_metodologia_didatica:passos',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
@@ -658,7 +659,6 @@ class provider implements
                 'action' => 'privacy:metadata:local_gestaoacademica:action',
                 'entity' => 'privacy:metadata:local_gestaoacademica:entity',
                 'itemid' => 'privacy:metadata:local_gestaoacademica:itemid',
-                'description' => 'privacy:metadata:local_gestaoacademica:description',
                 'timecreated' => 'privacy:metadata:local_gestaoacademica:timecreated',
             ],
             'privacy:metadata:local_gestaoacademica_auditoria'
@@ -667,9 +667,7 @@ class provider implements
         $collection->add_database_table(
             'local_gestaoacademica_agenda',
             [
-                'name' => 'privacy:metadata:local_gestaoacademica:name',
-                'code' => 'privacy:metadata:local_gestaoacademica:code',
-                'description' => 'privacy:metadata:local_gestaoacademica:description',
+                'title' => 'privacy:metadata:local_gestaoacademica:code',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_agenda'
@@ -678,9 +676,7 @@ class provider implements
         $collection->add_database_table(
             'local_gestaoacademica_horario_modalidade',
             [
-                'name' => 'privacy:metadata:local_gestaoacademica:name',
-                'code' => 'privacy:metadata:local_gestaoacademica:code',
-                'description' => 'privacy:metadata:local_gestaoacademica:description',
+                'title' => 'privacy:metadata:local_gestaoacademica:code',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_horario_modalidade'
@@ -690,7 +686,6 @@ class provider implements
             'local_gestaoacademica_horario_modalidade_evento',
             [
                 'modalidadeid' => 'privacy:metadata:local_gestaoacademica:modalidadeid',
-                'name' => 'privacy:metadata:local_gestaoacademica:name',
                 'starttime' => 'privacy:metadata:local_gestaoacademica:starttime',
                 'endtime' => 'privacy:metadata:local_gestaoacademica:endtime',
                 'sortorder' => 'privacy:metadata:local_gestaoacademica:sortorder',
@@ -721,7 +716,6 @@ class provider implements
             'local_gestaoacademica_programacao_evento',
             [
                 'diaid' => 'privacy:metadata:local_gestaoacademica:diaid',
-                'name' => 'privacy:metadata:local_gestaoacademica:name',
                 'starttime' => 'privacy:metadata:local_gestaoacademica:starttime',
                 'endtime' => 'privacy:metadata:local_gestaoacademica:endtime',
                 'unidadeids' => 'privacy:metadata:local_gestaoacademica:unidadeids',
@@ -751,7 +745,6 @@ class provider implements
         $collection->add_database_table(
             'local_gestaoacademica_lista_presenca_evento',
             [
-                'name' => 'privacy:metadata:local_gestaoacademica:name',
                 'starttime' => 'privacy:metadata:local_gestaoacademica:starttime',
                 'endtime' => 'privacy:metadata:local_gestaoacademica:endtime',
                 'unidadeids' => 'privacy:metadata:local_gestaoacademica:unidadeids',
@@ -774,11 +767,40 @@ class provider implements
         );
 
         $collection->add_database_table(
+            'local_gestaoacademica_diario',
+            [
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_diario'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_diario_evento',
+            [
+                'starttime' => 'privacy:metadata:local_gestaoacademica:starttime',
+                'endtime' => 'privacy:metadata:local_gestaoacademica:endtime',
+                'unidadeids' => 'privacy:metadata:local_gestaoacademica:unidadeids',
+                'courseids' => 'privacy:metadata:local_gestaoacademica:courseids',
+            ],
+            'privacy:metadata:local_gestaoacademica_diario_evento'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_diario_aluno',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'observacao' => 'privacy:metadata:local_gestaoacademica:observacao',
+                'fatolegendaids' => 'privacy:metadata:local_gestaoacademica:fatolegendaids',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_diario_aluno'
+        );
+
+        $collection->add_database_table(
             'local_gestaoacademica_diario_fato',
             [
-                'name' => 'privacy:metadata:local_gestaoacademica:name',
                 'sigla' => 'privacy:metadata:local_gestaoacademica:sigla',
-                'code' => 'privacy:metadata:local_gestaoacademica:code',
+                'title' => 'privacy:metadata:local_gestaoacademica:code',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_diario_fato'
@@ -860,8 +882,8 @@ class provider implements
             foreach ($caixas as $caixa) {
                 $enquete = $enquetes[$caixa->enqueteid] ?? null;
                 $dados[] = (object) [
-                    'enquete' => $enquete ? $enquete->name : '',
-                    'codigo' => $enquete ? $enquete->code : '',
+                    'enquete' => $enquete ? $enquete->title : '',
+                    'codigo' => $enquete ? $enquete->title : '',
                     'caixa' => $caixa->caixa,
                     'criado_em' => transform::datetime($caixa->timecreated),
                     'modificado_em' => transform::datetime($caixa->timemodified),
@@ -881,8 +903,8 @@ class provider implements
             foreach ($movimentos as $movimento) {
                 $enquete = $enquetes[$movimento->enqueteid] ?? null;
                 $dados[] = (object) [
-                    'enquete' => $enquete ? $enquete->name : '',
-                    'codigo' => $enquete ? $enquete->code : '',
+                    'enquete' => $enquete ? $enquete->title : '',
+                    'codigo' => $enquete ? $enquete->title : '',
                     'origem' => $movimento->origem,
                     'destino' => $movimento->destino,
                     'criado_em' => transform::datetime($movimento->timecreated),
@@ -902,8 +924,8 @@ class provider implements
             foreach ($respostas as $resposta) {
                 $enquete = $enquetes[$resposta->enqueteid] ?? null;
                 $dados[] = (object) [
-                    'enquete' => $enquete ? $enquete->name : '',
-                    'codigo' => $enquete ? $enquete->code : '',
+                    'enquete' => $enquete ? $enquete->title : '',
+                    'codigo' => $enquete ? $enquete->title : '',
                     'respostas' => json_decode((string) $resposta->respostas, true) ?: [],
                     'criado_em' => transform::datetime($resposta->timecreated),
                 ];
@@ -919,10 +941,10 @@ class provider implements
         if ($notasAvaliacao) {
             $dados = [];
             foreach ($notasAvaliacao as $notaAvaliacao) {
-                $unidade = $DB->get_field('local_gestaoacademica_unidade_curricular', 'name',
+                $unidade = $DB->get_field('local_gestaoacademica_unidade_curricular', 'title',
                     ['id' => $notaAvaliacao->unidadecurricularid]);
                 $avaliacao = (int) $notaAvaliacao->avaliacaoid > 0
-                    ? $DB->get_field('local_gestaoacademica_curriculo_avaliacao', 'name',
+                    ? $DB->get_field('local_gestaoacademica_curriculo_avaliacao', 'title',
                         ['id' => $notaAvaliacao->avaliacaoid])
                     : null;
                 $dados[] = (object) [
@@ -1042,9 +1064,8 @@ class provider implements
             $dados = [];
             foreach ($registros as $registro) {
                 $dados[] = (object) [
-                    'nome' => $registro->name,
-                    'codigo' => $registro->code,
-                    'descricao' => $registro->description,
+                    'nome' => $registro->title,
+                    'codigo' => $registro->title,
                 ];
             }
             $escritor->export_data(
@@ -1059,7 +1080,7 @@ class provider implements
             $dados = [];
             foreach ($publicacoes as $publicacao) {
                 $dados[] = (object) [
-                    'codigo' => $publicacao['code'],
+                    'codigo' => $publicacao['title'],
                     'texto' => $publicacao['texto'],
                     'criado_em' => transform::datetime($publicacao['timecreated']),
                 ];
@@ -1311,13 +1332,13 @@ class provider implements
      * @param string $tabela tabela
      * @param string $campo coluna JSON
      * @param int $userid usuário
-     * @return array registros com id, name, code e description
+     * @return array registros com id, name e title
      */
     private static function registros_com_usuario_em_json(string $tabela, string $campo, int $userid): array {
         global $DB;
 
         $registros = [];
-        foreach ($DB->get_records($tabela, null, 'name ASC', 'id, name, code, description, ' . $campo) as $registro) {
+        foreach ($DB->get_records($tabela, null, 'title ASC', 'id, title, ' . $campo) as $registro) {
             if (in_array($userid, self::ids_json($registro->{$campo}), true)) {
                 $registros[] = $registro;
             }
@@ -1339,7 +1360,7 @@ class provider implements
             return [];
         }
         [$sql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED);
-        return $DB->get_records_select('local_gestaoacademica_enquete', "id {$sql}", $params, '', 'id, name, code');
+        return $DB->get_records_select('local_gestaoacademica_enquete', "id {$sql}", $params, '', 'id, title');
     }
 
     /**
@@ -1357,7 +1378,7 @@ class provider implements
             return [];
         }
         [$sql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED);
-        $nomes = $DB->get_records_select_menu($tabela, "id {$sql}", $params, '', 'id, name');
+        $nomes = $DB->get_records_select_menu($tabela, "id {$sql}", $params, '', 'id, title');
         return array_values($nomes);
     }
 

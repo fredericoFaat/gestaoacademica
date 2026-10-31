@@ -22,12 +22,12 @@
 
     type Caixa = 'entrada' | 'saida';
     type Situacao = 'aguardando' | 'aberta' | 'encerrada';
-    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
     type Item = {
         id: number;
         enqueteid: number;
         name: string;
-        code: string;
+        title: string;
         modalidade?: Modalidade;
         description?: string;
         datainicio: number;
@@ -50,6 +50,8 @@
         arquivamento?: boolean;
         /** Lista de presença: só o responsável pela primeira tarefa informa os motivos. */
         podeMotivos?: boolean;
+        /** Diário de instrução: mesma modalidade, com o selo próprio da Caixa. */
+        diario?: boolean;
         /** O usuário tem etapa de análise/arquivamento: é quem abre os drawers do selo. */
         detalheAnalise?: boolean;
         detalheArquivo?: boolean;
@@ -57,12 +59,12 @@
         /** Informe: modalidade escolhida no encaminhamento, mostrado no lugar do código. */
         informemodalidadetextonome?: string;
     };
-    type Pendente = { enqueteid: number; name: string; code: string; datainicio: number; datafim: number };
+    type Pendente = { enqueteid: number; name: string; title: string; datainicio: number; datafim: number };
     type Pergunta = { ordem: number; tipo: string; enunciado: string; alternativas: string[]; pagina?: number };
     type Enquete = {
         id: number;
         name: string;
-        code: string;
+        title: string;
         modalidade?: Modalidade;
         description?: string;
         datainicio: number;
@@ -74,7 +76,7 @@
         informemodalidadetextonome?: string;
     };
 
-    type FiltroModalidade = 'todas' | 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
+    type FiltroModalidade = 'todas' | 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
     // Status disponíveis em cada caixa: os mesmos selos que a lista desenha.
     type FiltroStatus = 'todos' | 'aberta' | 'aguardando' | 'encerrada' | 'analise' | 'arquivo'
         | 'respondida' | 'concluida' | 'analisada' | 'arquivada';
@@ -83,7 +85,7 @@
     type PublicacaoBoletim = {
         id: number;
         publicacaoid: number;
-        code: string;
+        title: string;
         name: string;
         modalidadenome: string;
         tiponome: string;
@@ -197,15 +199,32 @@
 
     // Registro que o anfitrião pediu para analisar ou arquivar: com o alvo
     // definido, o app da seção é montado embutido e abre direto no registro.
-    let analiseAlvo = $state<{ modo: Modalidade; enqueteid: number } | null>(null);
+    // O diário de instrução usa a modalidade da lista, mas tem a análise e o
+    // arquivo próprios: a marca `diario` acompanha o alvo para o app filtrar.
+    let analiseAlvo = $state<{
+        modo: Modalidade;
+        enqueteid: number;
+        diario: boolean;
+        /** Seção do app embutido: o selo Analisada abre a lista em Analisadas. */
+        secao: 'analise' | 'analisadas';
+    } | null>(null);
     let arquivoAlvo = $state<Modalidade | null>(null);
+    let arquivoDiario = $state(false);
     let analiseGatilho: HTMLElement | null = null;
     let arquivoGatilho: HTMLElement | null = null;
 
-    /** Botão Analisar: abre o drawer da Análise no registro da linha. */
-    function abrirAnalise(evento: MouseEvent, item: Item): void {
+    /**
+     * Abre o drawer da Análise no registro da linha. O selo "Analisada" da saída
+     * abre na seção **Analisadas**; o botão **Analisar** abre em **Em análise**.
+     */
+    function abrirAnalise(evento: MouseEvent, item: Item, secao: 'analise' | 'analisadas' = 'analise'): void {
         analiseGatilho = evento.currentTarget as HTMLElement;
-        analiseAlvo = { modo: item.modalidade ?? 'enquete', enqueteid: item.enqueteid };
+        analiseAlvo = {
+            modo: item.modalidade ?? 'enquete',
+            enqueteid: item.enqueteid,
+            diario: item.modalidade === 'diario',
+            secao,
+        };
     }
 
     /** Fechar a análise desmonta o app embutido e devolve o foco ao botão. */
@@ -218,11 +237,13 @@
     function abrirArquivo(evento: MouseEvent, item: Item): void {
         arquivoGatilho = evento.currentTarget as HTMLElement;
         arquivoAlvo = item.modalidade ?? 'enquete';
+        arquivoDiario = item.modalidade === 'diario';
     }
 
     /** Fechar o arquivo desmonta o app embutido e devolve o foco ao botão. */
     function fecharArquivo(): void {
         arquivoAlvo = null;
+        arquivoDiario = false;
         void tick().then(() => arquivoGatilho?.focus());
     }
 
@@ -272,10 +293,12 @@
         enquete: {
             id: number;
             name: string;
-            code: string;
+            title: string;
             modalidade?: Modalidade;
             description?: string;
             informemodalidadetextonome?: string;
+            /** Diário de instrução: mesma modalidade da lista, com o rótulo próprio. */
+            diario?: boolean;
             datainicio: number;
             datafim: number;
             anonima: boolean;
@@ -373,9 +396,9 @@
             enquete = {
                 id: r.registro.enqueteid,
                 name: r.registro.name,
-                code: r.registro.code,
+                title: r.registro.title,
                 modalidade: 'lista_presenca',
-                description: r.registro.description,
+
                 datainicio: 0,
                 datafim: 0,
                 anonima: false,
@@ -560,12 +583,12 @@
      * secundária, no corpo do drawer Detalhes. A **enquete** também aparece pelo
      * Título (`Enquete_` + 4 números, editável na confirmação de gravação).
      *
-     * A lista de presença aparece pelo Título (`Lista_de_presença_` + 4 números,
-     * editável) e, sem ele, pela modalidade.
+     * A lista de presença também aparece pelo Título (`Lista_de_presença_` + 4
+     * números, editável) e, sem ele, pelo nome gravado.
      */
     function tituloRegistro(item: {
         name: string;
-        code?: string;
+        title?: string;
         modalidade?: Modalidade;
         informemodalidadetextonome?: string;
         description?: string;
@@ -573,19 +596,21 @@
         if (item.modalidade === 'enquete') {
             // Título da enquete; um nome legado (importação antiga) que difere do
             // código continua identificando a linha.
-            return item.name && item.name !== item.code ? item.name : (item.code || 'Enquete');
+            return item.name && item.name !== item.title ? item.name : (item.title || 'Enquete');
         }
         if (item.modalidade === 'informe') {
             // Título do informe; sem ele (registro antigo), o nome gravado.
-            return item.code || item.name;
+            return item.title || item.name;
         }
         if (item.modalidade === 'lista_presenca') {
-            return item.name && item.name !== item.code ? item.name : 'Lista de presença';
+            // Título da lista (`Lista_de_presença_` + 4 números, editável, gravado em
+            // `_enquete.title`/`name`); o nome cobre registro antigo, sem título.
+            return item.title || item.name;
         }
         if (item.modalidade === 'publicacao') {
             // Título da publicação (o código Publicação_), e não o nome da modalidade;
             // sem o código (registro antigo), o nome gravado continua valendo.
-            return item.code || item.name;
+            return item.title || item.name;
         }
         return item.name;
     }
@@ -680,7 +705,7 @@
                     {#each boletimPagina as item (item.id)}
                         <li class="gs-boletim-item">
                             <div class="gs-boletim-topo">
-                                <strong>{item.code || item.name}</strong>
+                                <strong>{item.title || item.name}</strong>
                             </div>
                             <p class="gs-boletim-texto">{item.texto}</p>
                             <p class="gs-boletim-data">Publicado em {dataHora(item.arquivadaem)}</p>
@@ -726,6 +751,7 @@
                         <option value="informe">Informes</option>
                         <option value="publicacao">Publicações</option>
                         <option value="lista_presenca">Listas de presença</option>
+                        <option value="diario">Diários de instrução</option>
                     </select>
                 </label>
                 <label class="gs-filtro">
@@ -754,17 +780,14 @@
                              diz a modalidade; a lista de presença e a publicação mostram a
                              descrição quando houver. O período de resposta fica no modal de
                              resposta e no histórico. -->
-                        {#if item.modalidade === 'lista_presenca'}
-                            {#if item.description}
-                                <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('lista')}Lista de presença</span>
-                            {/if}
+                        {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
+                            <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('lista')}{item.diario
+                                ? 'Diário de instrução'
+                                : 'Lista de presença'}</span>
                         {:else if item.modalidade === 'informe'}
                             <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('informe')}Informe</span>
                         {:else if item.modalidade === 'publicacao'}
                             <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('publicacao')}Publicação</span>
-                            {#if item.description}
-                                <span class="sys-muted">{item.description}</span>
-                            {/if}
                         {:else}
                             <span class="sys-badge sys-badge-info gs-selo">{@render iconeSelo('enquete')}Enquete</span>
                         {/if}
@@ -841,7 +864,7 @@
                         {#if analisada && item.detalheAnalise}
                             <!-- Selo clicável: abre o mesmo drawer do atalho "Análise de ..." da modalidade. -->
                             <button type="button" class="sys-badge sys-badge-success gs-selo gs-selo-acao"
-                                onclick={(evento) => abrirAnalise(evento, item)}
+                                onclick={(evento) => abrirAnalise(evento, item, 'analisadas')}
                                 aria-label={`Analisada: abrir a análise de ${tituloRegistro(item)}`}>{@render iconeSelo('check')}Analisada</button>
                             {:else}
                                 <span class={analisada ? 'sys-badge sys-badge-success gs-selo' : 'sys-badge sys-badge-warning gs-selo'}>
@@ -921,15 +944,11 @@
                 {/if}
             {:else if historico.enquete.modalidade === 'publicacao'}
                 <p class="sys-muted">Publicação</p>
-                {#if historico.enquete.description}
-                    <p>{historico.enquete.description}</p>
-                {/if}
-            {:else if historico.enquete.modalidade === 'lista_presenca'}
+            {:else if historico.enquete.modalidade === 'lista_presenca'
+                || historico.enquete.modalidade === 'diario'}
                 <!-- A lista não tem período de resposta: o código fica fora da Caixa e
                      a descrição já é o título do drawer. -->
-                {#if historico.enquete.description}
-                    <p class="sys-muted">Lista de presença</p>
-                {/if}
+                <p class="sys-muted">{historico.enquete.diario ? 'Diário de instrução' : 'Lista de presença'}</p>
             {:else}
                 <p class="sys-muted">{data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)} · {historico.enquete.respondida ? 'Respondida' : 'Não respondida'}{historico.enquete.anonima ? ' · Anônima' : ''}</p>
             {/if}
@@ -963,15 +982,13 @@
             <div class="gs-modal-cabecalho">
                 <div>
                     <h2 id="gs-caixa-titulo" class="sys-card-title">{tituloRegistro(enquete)}</h2>
-                    {#if enquete.modalidade !== 'lista_presenca' || enquete.description}
-                        <p class="sys-muted gs-modal-subtitulo">
+                    <p class="sys-muted gs-modal-subtitulo">
                             {#if enquete.modalidade === 'lista_presenca'}
                                 Lista de presença
                             {:else}
                                 {data(enquete.datainicio)} a {data(enquete.datafim)}
                             {/if}
                         </p>
-                    {/if}
                 </div>
                 <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
             </div>
@@ -1151,8 +1168,10 @@
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
             podeGerir: config.podeGerir }}
         embutido
-        modoInicial={analiseAlvo.modo}
+        modoInicial={analiseAlvo.modo === 'diario' ? 'lista_presenca' : analiseAlvo.modo}
         registroInicial={analiseAlvo.enqueteid}
+        diario={analiseAlvo.diario}
+        secaoInicial={analiseAlvo.secao}
         aoFechar={fecharAnalise}
         aoAtualizar={atualizarAposFluxo} />
 {/if}
@@ -1162,7 +1181,8 @@
         config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
             podeGerir: config.podeGerir }}
         embutido
-        modoInicial={arquivoAlvo}
+        modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
+        diario={arquivoDiario}
         aoFechar={fecharArquivo}
         aoAtualizar={atualizarAposFluxo} />
 {/if}

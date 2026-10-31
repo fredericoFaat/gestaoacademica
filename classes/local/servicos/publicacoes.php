@@ -113,8 +113,8 @@ class publicacoes {
      */
     public static function listar_modalidades(): array {
         global $DB;
-        $registros = $DB->get_records(self::TABELA_MODALIDADE, null, 'name ASC, id ASC');
-        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, name');
+        $registros = $DB->get_records(self::TABELA_MODALIDADE, null, 'title ASC, id ASC');
+        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
         $saida = [];
         foreach ($registros as $registro) {
             $saida[] = self::formatar_modalidade($registro, $tipos);
@@ -131,7 +131,7 @@ class publicacoes {
     public static function detalhar_modalidade(int $id): array {
         global $DB;
         $registro = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $id], '*', MUST_EXIST);
-        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, name');
+        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
         return self::formatar_modalidade($registro, $tipos);
     }
 
@@ -146,9 +146,8 @@ class publicacoes {
         $slots = json_decode((string) $registro->slots, true);
         return [
             'id' => (int) $registro->id,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
-            'description' => (string) ($registro->description ?? ''),
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'tipoid' => (int) $registro->tipoid,
             'tiponome' => (string) ($tipos[(int) $registro->tipoid] ?? ''),
             'template' => (string) ($registro->template ?? ''),
@@ -183,24 +182,13 @@ class publicacoes {
     /**
      * Salva uma modalidade de publicação (template e slots validados).
      *
-     * @param array $dados id, name, code, description, tipoid, template, slots
+     * @param array $dados id, name, title, tipoid, template, slots
      * @param int $userid
      * @return int
      */
     public static function salvar_modalidade(array $dados, int $userid): int {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
-        // A tela não pede nome nem descrição: o código é o rótulo da modalidade. Na
-        // edição o nome já gravado é preservado, para não perder o rótulo dos
-        // modalidades antigos.
-        $nome = trim((string) ($dados['name'] ?? ''));
-        if ($nome === '' && $id > 0) {
-            $nome = (string) $DB->get_field(self::TABELA_MODALIDADE, 'name', ['id' => $id], MUST_EXIST);
-        }
-        $descricao = (string) ($dados['description'] ?? '');
-        if ($descricao === '' && $id > 0) {
-            $descricao = (string) $DB->get_field(self::TABELA_MODALIDADE, 'description', ['id' => $id]);
-        }
         // A modalidade escolhe uma **modalidade de fluxo** (a mesma dos informes): é ela que
         // define a fila de análise e arquivamento da publicação (§11).
         $tipoid = (int) ($dados['tipoid'] ?? 0);
@@ -215,8 +203,6 @@ class publicacoes {
 
         $agora = time();
         $registro = new \stdClass();
-        $registro->name = $nome;
-        $registro->description = $descricao;
         $registro->tipoid = $tipoid;
         $registro->template = $template;
         $registro->slots = json_encode($slots, JSON_UNESCAPED_UNICODE);
@@ -227,21 +213,16 @@ class publicacoes {
             $atual = $DB->get_record(self::TABELA_MODALIDADE, ['id' => $id], '*', MUST_EXIST);
             $registro->id = $id;
             // O Título é editável (§6): o digitado vale na edição; vazio preserva o gravado.
-            $codigo = trim((string) ($dados['code'] ?? ''));
-            $registro->code = $codigo !== '' ? $codigo : $atual->code;
-            comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $registro->code, $id);
+            $codigo = trim((string) ($dados['title'] ?? ''));
+            $registro->title = $codigo !== '' ? $codigo : $atual->title;
+            comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $registro->title, $id);
             $DB->update_record(self::TABELA_MODALIDADE, $registro);
             return $id;
         }
 
-        $registro->code = trim((string) ($dados['code'] ?? '')) !== ''
-            ? trim((string) $dados['code']) : self::proximo_codigo();
-        if ($registro->name === '') {
-            // Cadastro novo sem nome: o código é o rótulo, como na agenda e no
-            // modalidade de horário.
-            $registro->name = $registro->code;
-        }
-        comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $registro->code);
+        $registro->title = trim((string) ($dados['title'] ?? '')) !== ''
+            ? trim((string) $dados['title']) : self::proximo_codigo();
+        comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $registro->title);
         $registro->timecreated = $agora;
         return (int) $DB->insert_record(self::TABELA_MODALIDADE, $registro);
     }
@@ -481,8 +462,8 @@ class publicacoes {
             if ($ocupacaoid <= 0) {
                 continue;
             }
-            $ocupacao = $DB->get_record(estrutura::TABELA_OCUPACAO, ['id' => $ocupacaoid], 'name, code');
-            if ($ocupacao && preg_match('/docente|professor/i', $ocupacao->name . ' ' . $ocupacao->code)) {
+            $ocupacao = $DB->get_record(estrutura::TABELA_OCUPACAO, ['id' => $ocupacaoid], 'title');
+            if ($ocupacao && preg_match('/docente|professor/i', $ocupacao->title . ' ' . $ocupacao->title)) {
                 return true;
             }
         }
@@ -547,7 +528,7 @@ class publicacoes {
             };
             $campo = $tipo === self::USUARIOS
                 ? 'id, ' . $DB->sql_fullname()
-                : ($tipo === self::UNIDADES ? 'id, name' : 'id, code');
+                : ('id, title');
             $menu = $DB->get_records_select_menu($tabela, "id $insql", $params, '', $campo);
             foreach ($menu as $id => $nome) {
                 self::$nomes[$tipo][(int) $id] = (string) $nome;
@@ -781,12 +762,64 @@ class publicacoes {
             : [];
 
         $agora = time();
+        $id = (int) ($dados['id'] ?? 0);
+        if ($id > 0) {
+            // Edição: os mesmos campos do formulário Novo (Título, modalidade, valores e
+            // check-list) podem ser corrigidos. O fluxo já copiado não muda (snapshot, §11).
+            $atual = $DB->get_record(enquetes::TABELA_ENQUETE,
+                ['id' => $id, 'modalidade' => self::MODALIDADE], '*', MUST_EXIST);
+            $registro = (object) [
+                'id' => $id,
+                'modalidadeid' => $modalidadeid,
+                'tipoid' => (int) $modalidade['tipoid'],
+                'timemodified' => $agora,
+                'usermodified' => $userid,
+            ];
+            $codigoDigitado = trim((string) ($dados['title'] ?? ''));
+            if ($codigoDigitado !== '' && $codigoDigitado !== (string) $atual->title) {
+                comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigoDigitado, $id);
+                $registro->title = \core_text::substr($codigoDigitado, 0, 80);
+            }
+            // Mesma modalidade de check-list: o snapshot (com o que já foi marcado) fica.
+            if ($informemodalidadeid !== (int) $atual->informemodalidadeid) {
+                $registro->informemodalidadeid = $informemodalidadeid;
+                $registro->checklist = json_encode($checklist, JSON_UNESCAPED_UNICODE);
+            }
+            $transacao = $DB->start_delegated_transaction();
+            try {
+                $DB->update_record(enquetes::TABELA_ENQUETE, $registro);
+                $post = $DB->get_record(self::TABELA_POST, ['publicacaoid' => $id], '*');
+                if ($post) {
+                    $post->modalidadeid = $modalidadeid;
+                    $post->texto = $texto;
+                    $post->valores = json_encode($valores, JSON_UNESCAPED_UNICODE);
+                    $post->timemodified = $agora;
+                    $post->usermodified = $userid;
+                    $DB->update_record(self::TABELA_POST, $post);
+                } else {
+                    $post = (object) [
+                        'publicacaoid' => $id,
+                        'modalidadeid' => $modalidadeid,
+                        'texto' => $texto,
+                        'valores' => json_encode($valores, JSON_UNESCAPED_UNICODE),
+                        'timecreated' => $agora,
+                        'timemodified' => $agora,
+                        'usermodified' => $userid,
+                    ];
+                    $DB->insert_record(self::TABELA_POST, $post);
+                }
+                $transacao->allow_commit();
+            } catch (\Throwable $e) {
+                $transacao->rollback($e);
+            }
+            return $id;
+        }
         $publicacao = new \stdClass();
-        $publicacao->name = $modalidade['name'];
-        $codigoDigitado = trim((string) ($dados['code'] ?? ''));
-        $publicacao->code = $codigoDigitado !== ''
+        $publicacao->title = $modalidade['name'];
+        $codigoDigitado = trim((string) ($dados['title'] ?? ''));
+        $publicacao->title = $codigoDigitado !== ''
             ? $codigoDigitado : comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_PUBLICACAO);
-        comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $publicacao->code);
+        comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $publicacao->title);
         $publicacao->tipoid = (int) $modalidade['tipoid'];
         $publicacao->modalidadeid = $modalidadeid;
         $publicacao->informemodalidadeid = $informemodalidadeid;
@@ -796,7 +829,6 @@ class publicacoes {
         $publicacao->datafim = 0;
         $publicacao->anonima = 0;
         $publicacao->modalidade = self::MODALIDADE;
-        $publicacao->description = (string) $modalidade['description'];
         $publicacao->arquivadaem = 0;
         $publicacao->arquivadapor = 0;
         $publicacao->timecreated = $agora;
@@ -837,8 +869,8 @@ class publicacoes {
         if (!$registros) {
             return [];
         }
-        $modalidades = $DB->get_records_menu(self::TABELA_MODALIDADE, null, '', 'id, name');
-        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, name');
+        $modalidades = $DB->get_records_menu(self::TABELA_MODALIDADE, null, '', 'id, title');
+        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
         $posts = $DB->get_records_list(self::TABELA_POST, 'publicacaoid', array_keys($registros), '', 'id, publicacaoid, texto');
         $textos = [];
         foreach ($posts as $post) {
@@ -850,9 +882,8 @@ class publicacoes {
             $id = (int) $registro->id;
             $saida[] = [
                 'id' => $id,
-                'code' => (string) $registro->code,
-                'name' => (string) $registro->name,
-                'description' => (string) ($registro->description ?? ''),
+                'title' => (string) $registro->title,
+                'name' => (string) $registro->title,
                 'texto' => $textos[$id] ?? '',
                 'modalidadeid' => (int) $registro->modalidadeid,
                 'modalidadenome' => (string) ($modalidades[(int) $registro->modalidadeid] ?? ''),
@@ -884,12 +915,11 @@ class publicacoes {
         $modalidade = self::detalhar_modalidade((int) $registro->modalidadeid);
         return [
             'id' => (int) $registro->id,
-            'code' => (string) $registro->code,
-            'name' => (string) $registro->name,
-            'description' => (string) ($registro->description ?? ''),
+            'title' => (string) $registro->title,
+            'name' => (string) $registro->title,
             'modalidadeid' => (int) $registro->modalidadeid,
             'modalidadenome' => $modalidade['name'],
-            'modalidadecode' => $modalidade['code'],
+            'modalidadecode' => $modalidade['title'],
             'tipoid' => (int) $registro->tipoid,
             'arquivado' => (int) $registro->arquivadaem > 0,
             'arquivadaem' => (int) $registro->arquivadaem,
@@ -918,7 +948,7 @@ class publicacoes {
     public static function boletim(int $userid, int $limite = 20): array {
         global $DB;
         $sql = "SELECT p.id, p.publicacaoid, p.texto, p.valores, p.modalidadeid,
-                       m.name AS modalidadenome, t.name AS tiponome, e.code, e.arquivadaem
+                       m.title AS modalidadenome, t.title AS tiponome, e.arquivadaem
                   FROM {" . caixas::TABELA_CAIXA . "} c
                   JOIN {" . self::TABELA_POST . "} p ON p.id = c.origemid
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = p.publicacaoid
@@ -940,7 +970,7 @@ class publicacoes {
             $saida[] = [
                 'id' => (int) $registro->id,
                 'publicacaoid' => (int) $registro->publicacaoid,
-                'code' => (string) $registro->code,
+                'title' => (string) $registro->title,
                 'name' => (string) $registro->modalidadenome,
                 'modalidadenome' => (string) $registro->modalidadenome,
                 'tiponome' => (string) $registro->tiponome,
@@ -966,7 +996,7 @@ class publicacoes {
         $linhas = [];
         foreach (self::boletim($userid, 0) as $post) {
             $linhas[] = [
-                $post['code'],
+                $post['title'],
                 $post['modalidadenome'],
                 $post['tiponome'],
                 (int) $post['arquivadaem'] > 0 ? date('d/m/Y', (int) $post['arquivadaem']) : '',
@@ -1205,10 +1235,10 @@ class publicacoes {
             if (!$cita) {
                 continue;
             }
-            $code = (string) $DB->get_field(enquetes::TABELA_ENQUETE, 'code',
+            $code = (string) $DB->get_field(enquetes::TABELA_ENQUETE, 'title',
                 ['id' => (int) $item['post']->publicacaoid]);
             $saida[] = [
-                'code' => $code,
+                'title' => $code,
                 'texto' => (string) $item['post']->texto,
                 'timecreated' => (int) $item['post']->timecreated,
             ];

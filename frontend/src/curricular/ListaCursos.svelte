@@ -126,7 +126,7 @@
                         {#each tipos as tipo (tipo.id)}
                             <tr>
                                 <td>{tipo.id}</td>
-                                <td>{tipo.code}</td>
+                                <td>{tipo.title}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(tipo)}>
@@ -169,7 +169,7 @@
                         {#each cursos as curso (curso.id)}
                             <tr>
                                 <td>{curso.id}</td>
-                                <td>{curso.code}</td>
+                                <td>{curso.title}</td>
                                 <td>{curso.sigla || SEM_DATA}</td>
                                 <td>{curso.tiponome || SEM_DATA}</td>
                                 <td class="gs-acoes">
@@ -217,7 +217,7 @@
                         {#each vinculos as vinculo (vinculo.id)}
                             <tr>
                                 <td>{vinculo.id}</td>
-                                <td>{vinculo.code || SEM_DATA}</td>
+                                <td>{vinculo.title || SEM_DATA}</td>
                                 <td>{vinculo.cursonome || SEM_DATA}</td>
                                 <td>{vinculo.projetonome || SEM_DATA}</td>
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>

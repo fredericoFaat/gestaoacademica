@@ -22,8 +22,8 @@
      * `modoInicial`; ao fechar o drawer, avisa o anfitrião por `aoFechar` em vez
      * de devolver o foco a um botão daqui (não existe).
      */
-    let { config, embutido = false, naPagina = false, modoInicial = null, aoFechar = null,
-        aoAtualizar = null }: {
+    let { config, embutido = false, naPagina = false, modoInicial = null, diario = false,
+        aoFechar = null, aoAtualizar = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /**
@@ -34,6 +34,8 @@
          */
         naPagina?: boolean;
         modoInicial?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | null;
+        /** Diário de instrução: usa a modalidade da lista, com a tela de arquivo própria. */
+        diario?: boolean;
         aoFechar?: (() => void) | null;
         /**
          * Embutido na Caixa: avisa o anfitrião depois de arquivar, para ele
@@ -57,14 +59,16 @@
         id: number;
         enqueteid: number;
         name: string;
-        code: string;
-        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
+        title: string;
+        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
         description?: string;
         datainicio: number;
         datafim: number;
         timemodified: number;
         status: 'pendente' | 'arquivado';
         podearquivar: boolean;
+        /** Diário de instrução: mesma modalidade da lista, com o selo próprio. */
+        diario?: boolean;
         /** Fluxo completo e quem está com a etapa atual. */
         etapas: Etapa[];
         etapaatual: Etapa | null;
@@ -75,8 +79,8 @@
         enquete: {
             id: number;
             name: string;
-            code: string;
-            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
+            title: string;
+            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
             description?: string;
             datainicio: number;
             datafim: number;
@@ -103,7 +107,7 @@
                 observacoes: string;
                 /** Diário de instrução: a mesma modalidade da lista, sem presença. */
                 diario?: boolean;
-                fatos?: { id: number; legendaid: number; name: string; sigla: string; code: string }[];
+                fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
             } | null;
             eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
             alunos: {
@@ -123,7 +127,7 @@
     type Situacao = 'aguardando' | 'aberta' | 'encerrada';
     type Movimento = { id: number; origem: string | null; destino: string; timecreated: number };
     type Historico = {
-        enquete: { id: number; name: string; code: string; datainicio: number; datafim: number; anonima: boolean; situacao: Situacao; respondida: boolean };
+        enquete: { id: number; name: string; title: string; datainicio: number; datafim: number; anonima: boolean; situacao: Situacao; respondida: boolean };
         movimentos: Movimento[];
     };
 
@@ -148,7 +152,10 @@
     /** Atalho que abriu o drawer: enquetes, informes, publicações e listas de presença têm listas separadas. */
     let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('enquete');
     /** Itens da modalidade do atalho aberto. */
-    let itensDoModo = $derived(arquivadas.filter((item) => (item.modalidade ?? 'enquete') === modo));
+    // O diário tem modalidade própria (`diario`): a tela dele filtra pela
+    // modalidade do registro, e não pela modalidade do atalho.
+    let itensDoModo = $derived(arquivadas.filter((item) =>
+        (item.modalidade ?? 'enquete') === (diario ? 'diario' : modo)));
     /** Itens que ainda aguardam arquivamento. */
     let pendentes = $derived(itensDoModo.filter((item) => item.status === 'pendente'));
     /** Itens já arquivados. */
@@ -157,11 +164,15 @@
     let ehInforme = $derived(modo === 'informe');
     let ehPublicacao = $derived(modo === 'publicacao');
     let ehListaPresenca = $derived(modo === 'lista_presenca');
+    // Diário de instrução: usa a mesma lista por dentro, mas os rótulos da tela
+    // são os do diário — nunca "lista de presença" (§1).
+    let ehDiario = $derived(diario === true);
     /** Rótulo no plural da modalidade do atalho, usado nos títulos e no vazio. */
     let nomePlural = $derived(ehInforme ? 'informes' : ehPublicacao ? 'publicações'
-        : ehListaPresenca ? 'listas de presença' : 'enquetes');
-    /** Concordância dos rótulos com o plural da modalidade (informe é masculino). */
-    let rotuloConcluido = $derived(ehInforme ? 'arquivados' : 'arquivadas');
+        : ehDiario ? 'diários de instrução'
+            : ehListaPresenca ? 'listas de presença' : 'enquetes');
+    /** Concordância dos rótulos com o plural da modalidade (informe e diário são masculinos). */
+    let rotuloConcluido = $derived(ehInforme || ehDiario ? 'arquivados' : 'arquivadas');
     let rotuloTabela = $derived(
         `${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ` +
         (secaoAtiva === 'pendentes' ? 'pendentes de arquivamento' : rotuloConcluido),
@@ -172,6 +183,11 @@
         }
         if (ehPublicacao) {
             return secaoAtiva === 'pendentes' ? 'Nenhuma publicação aguardando arquivamento.' : 'Nenhuma publicação arquivada ainda.';
+        }
+        if (ehDiario) {
+            return secaoAtiva === 'pendentes'
+                ? 'Nenhum diário de instrução aguardando arquivamento.'
+                : 'Nenhum diário de instrução arquivado ainda.';
         }
         if (ehListaPresenca) {
             return secaoAtiva === 'pendentes'
@@ -189,7 +205,8 @@
     /** Carrega as enquetes da caixa de arquivamento do usuário. */
     async function carregar(): Promise<void> {
         carregando = true;
-        const r = await operationApi<{ enquetes: Arquivada[] }>(config.apiUrl, config.sesskey, 'arquivo_listar');
+        const r = await operationApi<{ enquetes: Arquivada[] }>(config.apiUrl, config.sesskey,
+            'arquivo_listar', { diario });
         carregando = false;
         if (r.ok) {
             arquivadas = r.enquetes;
@@ -345,6 +362,26 @@
         modo = modoInicial;
         secaoAtiva = 'pendentes';
     });
+
+    // A seção do diário e a da lista compartilham a modalidade: recarrega a lista ao
+    // alternar entre elas.
+    let diarioCarregado: boolean | null = null;
+    $effect(() => {
+        const alvo = diario;
+        if (!naPagina) {
+            return;
+        }
+        // Primeira execução só registra a seção aberta (a lista já veio do onMount).
+        if (diarioCarregado === null) {
+            diarioCarregado = alvo;
+            return;
+        }
+        if (alvo === diarioCarregado) {
+            return;
+        }
+        diarioCarregado = alvo;
+        void carregar();
+    });
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
@@ -400,12 +437,15 @@
             <div class="sys-faixa-escura">
                 <h2 id="gs-arquivo-titulo">{ehInforme ? 'Arquivo de informe'
                     : ehPublicacao ? 'Arquivo de publicação'
+                    : ehDiario ? 'Arquivo de diário de instrução'
                     : ehListaPresenca ? 'Arquivo de lista de presença' : 'Arquivo de enquete'}</h2>
                 <p class="sys-muted">
                     {ehInforme
                         ? 'Informes pendentes de arquivamento e já arquivados.'
                         : ehPublicacao
                             ? 'Publicações pendentes de arquivamento e já arquivadas.'
+                            : ehDiario
+                                ? 'Diários de instrução pendentes de arquivamento e já arquivados.'
                             : ehListaPresenca
                                 ? 'Listas de presença pendentes de arquivamento e já arquivadas.'
                             : 'Enquetes pendentes de arquivamento e já arquivadas.'}
@@ -474,17 +514,19 @@
                                     <tr>
                                         <td>
                                             {item.name}
-                                            {#if item.modalidade === 'lista_presenca'}
-                                                <span class="sys-badge sys-badge-info">Lista de presença</span>
-                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code, item.description)}</div>
+                                            {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
+                                                <span class="sys-badge sys-badge-info">{item.diario
+                                                    ? 'Diário de instrução'
+                                                    : 'Lista de presença'}</span>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'informe'}
                                                 <span class="sys-badge sys-badge-info">Informe</span>
-                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code, item.description)}</div>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'publicacao'}
                                                 <span class="sys-badge sys-badge-info">Publicação</span>
-                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code, item.description)}</div>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else}
-                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code,
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.title,
                                                     `${data(item.datainicio)} a ${data(item.datafim)}`)}</div>
                                             {/if}
                                             <div class="gs-fluxo-resumo">
@@ -550,17 +592,20 @@
         <div class="sys-drawer-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-arquivo-detalhe-titulo">{historico.enquete.name}</h2>
-                {#if resultado?.enquete.modalidade === 'lista_presenca'}
-                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.code,
-                        'Lista de presença')}</p>
+                {#if resultado?.enquete.modalidade === 'lista_presenca'
+                    || resultado?.enquete.modalidade === 'diario'}
+                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.title,
+                        resultado?.enquete.modalidade === 'diario' || resultado?.lista?.lista?.diario
+                            ? 'Diário de instrução'
+                            : 'Lista de presença')}</p>
                 {:else if resultado?.enquete.modalidade === 'informe'}
-                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.code,
+                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.title,
                         'Informe')}</p>
                 {:else if resultado?.enquete.modalidade === 'publicacao'}
-                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.code,
+                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.title,
                         'Publicação')}</p>
                 {:else}
-                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.code,
+                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.title,
                         historico.enquete.anonima ? 'Anônima' : 'Identificada')}</p>
                 {/if}
             </div>
@@ -569,17 +614,16 @@
         <div class="sys-drawer-corpo gs-relatorio">
             <dl class="gs-relatorio-respostas">
                 <dt>Título</dt>
-                <dd>{historico.enquete.code}</dd>
-                {#if resultado?.enquete.modalidade === 'lista_presenca'}
+                <dd>{historico.enquete.title}</dd>
+                {#if resultado?.enquete.modalidade === 'lista_presenca'
+                    || resultado?.enquete.modalidade === 'diario'}
                     <dt>Tipo</dt>
-                    <dd>Lista de presença</dd>
+                    <dd>{resultado.enquete.modalidade === 'diario' || resultado.lista?.lista?.diario
+                        ? 'Diário de instrução'
+                        : 'Lista de presença'}</dd>
                 {:else if resultado?.enquete.modalidade === 'informe'}
                     <dt>Tipo</dt>
                     <dd>Informe</dd>
-                    {#if resultado.enquete.description}
-                        <dt>Descrição</dt>
-                        <dd>{resultado.enquete.description}</dd>
-                    {/if}
                     {#if resultado.arquivo}
                         <dt>Anexo</dt>
                         <dd><a class="sys-btn sys-btn-outline sys-btn-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
@@ -587,10 +631,6 @@
                 {:else if resultado?.enquete.modalidade === 'publicacao'}
                     <dt>Tipo</dt>
                     <dd>Publicação</dd>
-                    {#if resultado.enquete.description}
-                        <dt>Descrição</dt>
-                        <dd>{resultado.enquete.description}</dd>
-                    {/if}
                 {:else}
                     <dt>Período</dt>
                     <dd>{data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)}</dd>
@@ -634,7 +674,8 @@
                     </section>
                 {/snippet}
 
-                {#if resultado.enquete.modalidade === 'lista_presenca'}
+                {#if resultado.enquete.modalidade === 'lista_presenca'
+                    || resultado.enquete.modalidade === 'diario'}
                     {@const diario = resultado.lista?.lista?.diario === true}
                     <section aria-labelledby="gs-arquivo-lista-titulo">
                         <!-- Diário de instrução: mesma modalidade da lista, com fatos
@@ -669,7 +710,7 @@
                             {:else}
                                 <ul class="gs-lista-simples">
                                     {#each resultado.lista?.lista?.fatos ?? [] as fato (fato.id)}
-                                        <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name} ({fato.code})</li>
+                                        <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name} ({fato.title})</li>
                                     {/each}
                                 </ul>
                             {/if}

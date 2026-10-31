@@ -5,6 +5,7 @@
     import { dataCurta, mesAno, SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
+    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaPresencas from './ListaPresencas.svelte';
@@ -21,12 +22,6 @@
         nome: string;
         email: string;
         username: string;
-    }
-
-    interface Projeto {
-        id: number;
-        name: string;
-        code: string;
     }
 
     let {
@@ -57,9 +52,9 @@
     // Modalidades de fluxo da lista: a etapa Tipo de lista de presença saiu, então o
     // formulário escolhe a modalidade de fluxo e a fila vem dele.
     let tipos = $state<TipoFluxo[]>([]);
-    // Tempo limite configurado na etapa Motivo de ausência (o backend grava o
-    // snapshot na lista).
-    let tempolimite = $state(0);
+    // Tempo limite fixo (20 minutos) para montar a lista depois do primeiro evento;
+    // o backend grava o snapshot na lista.
+    const TEMPO_LIMITE = 20;
     let agendas = $state<Agenda[]>([]);
     // Título da lista: gerado como Lista_de_presença_ + 4 números e editável.
     let titulo = $state('');
@@ -69,15 +64,12 @@
     let referencia = $state<Date>(inicioDoMes(new Date()));
     let eventos = $state<ListaPresencaEventoMoodle[]>([]);
     let selecionados = $state<ListaPresencaEventoMoodle[]>([]);
-    let projetos = $state<Projeto[]>([]);
-    let projetoid = $state(0);
     let estudantes = $state<Estudante[]>([]);
     let alunos = $state<Record<number, 'P' | 'A'>>({});
-    // O responsável pela primeira tarefa sai da mesma lista marcada em P/A.
+    // O responsável pelos motivos de ausência sai da mesma lista marcada em P/A.
     let responsavelid = $state(0);
     let carregando = $state(true);
     let carregandoEventos = $state(false);
-    let carregandoProjetos = $state(false);
     let carregandoEstudantes = $state(false);
     let salvando = $state(false);
     let erro = $state('');
@@ -88,7 +80,7 @@
     let requisicaoEventos = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
-    let tempoLimite = $derived(tempolimite);
+    const tempoLimite = TEMPO_LIMITE;
     let celulas = $derived(montarCalendario(referencia));
     let rotuloMes = $derived(mesAno(referencia));
     // O servidor já filtra por agenda; a tela reforça o filtro para a troca de
@@ -119,6 +111,36 @@
             comuns = comuns.filter((id) => evento.courseids.includes(id));
         }
         return comuns[0] ?? 0;
+    });
+    // O projeto pedagógico é **herdado dos eventos**: a unidade didática com
+    // publicação docente em vigor chega ao currículo e o vínculo do curso traz o
+    // projeto. Só vale o projeto comum a todos os eventos escolhidos — a tela não
+    // oferece dropdown para trocar (§16).
+    let projetosComuns = $derived.by(() => {
+        if (selecionados.length === 0) return [];
+        let comuns = selecionados[0].projetos.map((projeto) => projeto.id);
+        for (const evento of selecionados.slice(1)) {
+            const ids = evento.projetos.map((projeto) => projeto.id);
+            comuns = comuns.filter((id) => ids.includes(id));
+        }
+        return comuns;
+    });
+    let projetoHerdado = $derived.by(() => {
+        if (projetosComuns.length !== 1) return null;
+        const id = projetosComuns[0];
+        for (const evento of selecionados) {
+            const projeto = evento.projetos.find((item) => item.id === id);
+            if (projeto) return projeto;
+        }
+        return null;
+    });
+    let projetoid = $derived(projetoHerdado?.id ?? 0);
+    // Explica por que não há projeto herdado (o envio fica bloqueado).
+    let motivoSemProjeto = $derived.by(() => {
+        if (selecionados.length === 0 || projetoid > 0) return '';
+        return projetosComuns.length > 1
+            ? 'As unidades didáticas dos eventos selecionados estão em mais de um projeto pedagógico.'
+            : 'As unidades didáticas dos eventos selecionados não estão em nenhum projeto pedagógico.';
     });
     let diaDetalhe = $derived(eventosPorDia.get(diaAberto ?? 0) ?? []);
     let horarioLimite = $derived.by(() => {
@@ -170,30 +192,6 @@
             return;
         }
         eventos = r.eventos;
-    }
-
-    async function carregarProjetos(): Promise<void> {
-        if (unidadesSelecionadas.length === 0) {
-            projetos = [];
-            projetoid = 0;
-            return;
-        }
-        carregandoProjetos = true;
-        const r = await operationApi<{ projetos: Projeto[] }>(
-            config.apiUrl, config.sesskey, 'lista_presenca_projetos', { unidadeids: unidadesSelecionadas },
-        );
-        carregandoProjetos = false;
-        if (!r.ok) {
-            erro = r.error;
-            projetos = [];
-            return;
-        }
-        projetos = r.projetos;
-        if (!projetos.some((projeto) => projeto.id === projetoid)) {
-            projetoid = 0;
-            estudantes = [];
-            alunos = {};
-        }
     }
 
     async function carregarEstudantes(): Promise<void> {
@@ -266,11 +264,11 @@
         await recarregarSelecao();
     }
 
-    /** Depois de mudar os eventos, recarrega os projetos e os estudantes da turma. */
+    /** Depois de mudar os eventos, recarrega os estudantes da turma do projeto herdado. */
     async function recarregarSelecao(): Promise<void> {
         alunos = {};
-        await carregarProjetos();
-        if (projetoid) await carregarEstudantes();
+        estudantes = [];
+        await carregarEstudantes();
     }
 
     async function abrirDia(data: number): Promise<void> {
@@ -301,11 +299,11 @@
             return;
         }
         if (!projetoid) {
-            erro = 'Selecione o projeto pedagógico da lista.';
+            erro = motivoSemProjeto || 'Os eventos escolhidos não têm um projeto pedagógico em comum.';
             return;
         }
         if (estudantes.length === 0) {
-            erro = 'Não há estudantes para listar no projeto selecionado.';
+            erro = 'Não há estudantes para listar no projeto pedagógico dos eventos.';
             return;
         }
         if (estudantes.some((estudante) => !alunos[estudante.id])) {
@@ -313,13 +311,11 @@
             return;
         }
         if (!responsavelid || !estudantes.some((estudante) => estudante.id === responsavelid)) {
-            erro = 'Selecione o estudante responsável pela primeira tarefa entre os listados.';
+            erro = 'Selecione o estudante responsável pelos motivos de ausência entre os listados.';
             return;
         }
-        if (!titulo.trim()) {
-            erro = 'Preencha o título da lista de presença.';
-            return;
-        }
+        // O Título mora no modal de confirmação (§6): não bloqueia aqui. Vazio, o
+        // servidor gera o próximo na criação; preenchido, grava o valor digitado.
         confirmar = true;
     }
 
@@ -346,7 +342,7 @@
             return;
         }
         versaoListas++;
-        aoSalvo('Lista de presença encaminhada ao responsável pela primeira tarefa.');
+        aoSalvo('Lista de presença encaminhada ao estudante responsável pelos motivos de ausência.');
         reiniciar();
     }
 
@@ -360,8 +356,6 @@
         titulo = '';
         observacoes = '';
         selecionados = [];
-        projetos = [];
-        projetoid = 0;
         estudantes = [];
         alunos = {};
         responsavelid = 0;
@@ -378,7 +372,7 @@
 
     onMount(async () => {
         const [lista, prog, tituloLista] = await Promise.all([
-            operationApi<{ tipos: TipoFluxo[]; tempolimite: number }>(config.apiUrl, config.sesskey, 'lista_presenca_listar'),
+            operationApi<{ tipos: TipoFluxo[] }>(config.apiUrl, config.sesskey, 'lista_presenca_listar'),
             operationApi<{ agendas: Agenda[] }>(config.apiUrl, config.sesskey, 'programacao_listar'),
             operationApi<{ titulo: string }>(config.apiUrl, config.sesskey,
                 'lista_presenca_proximo_codigo', { campo: 'lista' }),
@@ -388,7 +382,6 @@
             erro = lista.error;
         } else {
             tipos = lista.tipos;
-            tempolimite = Number(lista.tempolimite ?? 0);
         }
         if (prog.ok) {
             agendas = prog.agendas;
@@ -415,12 +408,6 @@
         }
     });
 
-    $effect(() => {
-        // Ao trocar o projeto, busca os estudantes da turma.
-        projetoid;
-        cursoComum;
-        void carregarEstudantes();
-    });
 </script>
 
 <div class={ehAcesso ? 'gs-acesso' : 'gs-form'}>
@@ -438,7 +425,7 @@
             <div class="gs-acesso-chamada">
                 <h3 id="gs-acesso-titulo">Enviar lista de presença</h3>
                 <p class="sys-muted">
-                    Monte a lista dos seus eventos e encaminhe ao responsável pela primeira tarefa.
+                    Monte a lista dos seus eventos e escolha o estudante que registra os motivos de ausência.
                 </p>
             </div>
         </header>
@@ -459,46 +446,44 @@
         <p class="sys-vazio">
             Cadastre um <strong>modalidade de fluxo</strong> em <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong> antes de montar a lista.
         </p>
-    {:else if tempoLimite <= 0}
-        <p class="sys-vazio">
-            Defina o <strong>tempo limite</strong> na etapa <strong>Motivo</strong> antes de montar a lista.
-        </p>
     {:else}
         <form class={ehAcesso ? 'gs-acesso-form' : 'gs-campos'} onsubmit={pedirConfirmacao}
             aria-labelledby={ehAcesso ? 'gs-acesso-titulo' : undefined}>
-
-            {#snippet ferramentasCalendario()}
-                <label class="sr-only" for="gs-lp-agenda">Filtrar por agenda</label>
-                <select id="gs-lp-agenda" class="sys-select" bind:value={agendaid}>
-                    <option value={0}>Todas as agendas</option>
-                    {#each agendas as agenda (agenda.id)}
-                        <option value={agenda.id}>{agenda.name}</option>
-                    {/each}
-                </select>
-            {/snippet}
 
             {#snippet blocoDados()}
                 <label class="sys-label" for="gs-lp-tipo">Modalidade de fluxo</label>
                 <select id="gs-lp-tipo" class="sys-select" required bind:value={tipoid}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
                     {#each tipos as tipo (tipo.id)}
-                        <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                        <option value={tipo.id}>{tipo.title}</option>
                     {/each}
                 </select>
                 {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
                     <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`} />
+                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
                 {/if}
             {/snippet}
 
             {#snippet blocoEventos()}
+                <label class="sys-label" for="gs-lp-agenda">Agenda</label>
+                <select id="gs-lp-agenda" class="sys-select" bind:value={agendaid}>
+                    <option value={0}>Selecione a agenda…</option>
+                    {#each agendas as agenda (agenda.id)}
+                        <option value={agenda.id}>{agenda.name}</option>
+                    {/each}
+                </select>
+
+                {#if agendaid === 0}
+                    <p class="sys-muted" role="status">
+                        Selecione a agenda para ver o calendário da programação.
+                    </p>
+                {:else}
                 {#if carregandoEventos}
                     <p class="sys-muted" role="status" aria-busy="true">Carregando os eventos…</p>
                 {/if}
 
                 <CalendarioMes titulo="Eventos da programação" rotulo={rotuloMes} {celulas} aoAnterior={mesAnterior}
                     aoSeguinte={mesSeguinte} aoDia={abrirDia} rotuloDia={rotuloDiaPresenca}
-                    ferramentas={ferramentasCalendario}
                     contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
 
                 <p class="sys-muted">
@@ -535,19 +520,19 @@
                         </p>
                     </fieldset>
                 {/if}
+                {/if}
             {/snippet}
 
             {#snippet blocoEstudantes()}
-                <label class="sys-label" for="gs-lp-projeto">Projeto pedagógico</label>
-                <select id="gs-lp-projeto" class="sys-select" bind:value={projetoid}
-                    disabled={carregandoProjetos || projetos.length === 0}>
-                    <option value={0}>Selecione o projeto…</option>
-                    {#each projetos as projeto (projeto.id)}
-                        <option value={projeto.id}>{projeto.name} · {projeto.code}</option>
-                    {/each}
-                </select>
-                {#if selecionados.length > 0 && projetos.length === 0 && !carregandoProjetos}
-                    <p class="sys-muted">Nenhum projeto pedagógico relacionado às unidades didáticas dos eventos.</p>
+                <!-- Projeto herdado dos eventos: só leitura, sem dropdown. -->
+                <span class="sys-label">Projeto pedagógico</span>
+                <p>{projetoHerdado?.title ?? SEM_DATA}</p>
+                <p class="sys-muted">
+                    O projeto pedagógico vem dos eventos escolhidos: a unidade didática do evento chega ao
+                    currículo e o vínculo do curso traz o projeto. Não há projeto a escolher.
+                </p>
+                {#if motivoSemProjeto}
+                    <div class="sys-alert sys-alert-warning" role="status">{motivoSemProjeto}</div>
                 {/if}
 
                 {#if projetoid > 0}
@@ -563,7 +548,6 @@
                                     <li class="gs-estudante">
                                         <span class="gs-estudante-nome">
                                             <strong>{estudante.nome}</strong>
-                                            <span class="sys-muted">{estudante.email}</span>
                                         </span>
                                         <!-- Botões (não rádio oculto): o foco não rola o formulário ao
                                              marcar P/A, que era o salto de tela ao clicar (§17). -->
@@ -590,34 +574,24 @@
                     </fieldset>
                 {/if}
 
-                <label class="sys-label" for="gs-lp-responsavel">Estudante responsável pela primeira tarefa</label>
+                <label class="sys-label" for="gs-lp-responsavel">Estudante responsável pelos motivos de ausência</label>
                 <select id="gs-lp-responsavel" class="sys-select" bind:value={responsavelid}
                     disabled={estudantes.length === 0}>
                     <option value={0}>Selecione o estudante…</option>
                     {#each estudantes as estudante (estudante.id)}
-                        <option value={estudante.id}>{estudante.nome} · {estudante.email}</option>
+                        <option value={estudante.id}>{estudante.nome}</option>
                     {/each}
                 </select>
                 <p class="sys-muted">
-                    A lista é a mesma dos estudantes marcados acima: o escolhido substitui o usuário
-                    responsável pela primeira tarefa definido no tipo.
+                    A lista é a mesma dos estudantes marcados acima: o escolhido passa a ter uma tarefa
+                    nova, a primeira do fluxo, para informar o motivo de cada ausente. A fila do tipo
+                    não é alterada.
                 </p>
             {/snippet}
 
             {#snippet blocoObservacoes()}
                 <label class="sys-label" for="gs-lp-observacoes">Observações do docente</label>
                 <textarea id="gs-lp-observacoes" class="sys-textarea" rows="4" bind:value={observacoes}></textarea>
-            {/snippet}
-
-            <!-- Título no fim do formulário: é o rótulo do registro, já preenchido
-                 pelo servidor, e fecha a lista depois dos eventos e das presenças. -->
-            {#snippet blocoTitulo()}
-                <label class="sys-label" for="gs-lp-titulo">Título</label>
-                <input id="gs-lp-titulo" class="sys-input" type="text" maxlength="80" required
-                    bind:value={titulo} />
-                <p class="sys-muted">
-                    Gerado automaticamente como Lista_de_presença_ + 4 números; pode ser editado.
-                </p>
             {/snippet}
 
             {#if ehAcesso}
@@ -652,13 +626,6 @@
                     {@render blocoObservacoes()}
                 </fieldset>
 
-                <fieldset class="gs-acesso-bloco">
-                    <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">5</span> Título da lista
-                    </legend>
-                    {@render blocoTitulo()}
-                </fieldset>
-
                 <div class="gs-acesso-acoes">
                     <button type="button" class="sys-btn sys-btn-outline" onclick={() => void reiniciar()}>
                         Limpar
@@ -672,7 +639,6 @@
                 {@render blocoEventos()}
                 {@render blocoEstudantes()}
                 {@render blocoObservacoes()}
-                {@render blocoTitulo()}
 
                 <div class="gs-rodape">
                     <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
@@ -737,11 +703,18 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar lista de presença"
-    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.name ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${estudantes.length} estudante(s), encaminhando-a ao responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${estudantes.length} estudante(s), encaminhando-a ao estudante responsável pelos motivos de ausência? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
-></DialogoConfirmacao>
+>
+    <!-- O Título é o rótulo do registro e, como nos demais cadastros (§6), fica
+         na confirmação da gravação: já vem preenchido pelo servidor e é editável. -->
+    {#snippet detalhe()}
+        <CodigoConfirmacao id="gs-lp-codigo-confirmacao" bind:valor={titulo}
+            ajuda="Gerado automaticamente como Lista_de_presença_ + 4 números; pode ser editado." />
+    {/snippet}
+</DialogoConfirmacao>
 
 <style>
     /* Calendário, eventos escolhidos e estudantes vêm de `gestao/app.css`: as

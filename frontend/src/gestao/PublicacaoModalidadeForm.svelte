@@ -52,7 +52,6 @@
     // A etapa não pede nome nem descrição: o código é o rótulo e a descrição já
     // gravada é preservada na edição (vai no envio sem aparecer na tela).
     let codigo = $state('');
-    let descricao = $state('');
     let tipoid = $state(0);
     let template = $state('');
     let slots = $state<SlotPublicacao[]>([]);
@@ -81,8 +80,7 @@
             tipos = t.tipos;
         }
         if (registro) {
-            codigo = registro.code ?? '';
-            descricao = registro.description ?? '';
+            codigo = registro.title ?? '';
             tipoid = Number(registro.tipoid ?? 0);
             template = registro.template ?? '';
             slots = (registro.slots ?? []).map((slot: SlotPublicacao) => ({
@@ -152,7 +150,7 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'modalidade',
             id: registro?.id,
-            description: descricao,
+
             tipoid,
             template: template.trim(),
             slots: slots.map((slot) => ({ token: slot.token, tipo: slot.tipo })),
@@ -167,7 +165,6 @@
         // próximo código para não tentar gravar o mesmo título de novo.
         if (!registro) {
             const minha = ++geracao;
-            descricao = '';
             template = '';
             slots = [];
             const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
@@ -194,7 +191,7 @@
             <select id="gs-pm-tipo" class="sys-select" required bind:value={tipoid}>
                 <option value={0}>Selecione a modalidade de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                    <option value={tipo.id}>{tipo.title}</option>
                 {/each}
             </select>
             <p class="sys-muted">
@@ -213,7 +210,7 @@
 
             {#if tipoSelecionado}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`}
+                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`}
                     nota="A publicação entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas. Depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
             {/if}
             <label class="sys-label" for="gs-pm-template">Template</label>

@@ -38,30 +38,29 @@
     let codigo = $state('');
     // Sem campo Sigla na tela: o valor gravado é preservado na edição.
     let sigla = $state('');
-    let descricao = $state('');
     // O contexto é definido pelas ocupações; as competências são opcionais.
     let ocupacaoids = $state<number[]>([]);
     let competenciaids = $state<number[]>([]);
-    let ocupacoes = $state<{ id: number; name: string; code: string }[]>([]);
-    let competencias = $state<{ id: number; name: string; code: string }[]>([]);
+    let ocupacoes = $state<{ id: number; name: string; title: string }[]>([]);
+    let competencias = $state<{ id: number; name: string; title: string }[]>([]);
     let carregando = $state(true);
     let erro = $state('');
     let salvando = $state(false);
     let confirmar = $state(false);
 
     let editando = $derived(registro !== null);
-    let opcoesOcupacoes = $derived(ocupacoes.map((o) => ({ id: o.id, nome: `${o.name} · ${o.code}` })));
-    let opcoesCompetencias = $derived(competencias.map((c) => ({ id: c.id, nome: `${c.name} · ${c.code}` })));
+    let opcoesOcupacoes = $derived(ocupacoes.map((o) => ({ id: o.id, nome: `${o.title}` })));
+    let opcoesCompetencias = $derived(competencias.map((c) => ({ id: c.id, nome: `${c.title}` })));
     // Sem ocupação cadastrada não há como criar o contexto.
     let semBase = $derived(ocupacoes.length === 0);
 
     /** Carrega ocupações e competências para os multiselects e prepara o código. */
     onMount(async () => {
         const [listaEstrutura, listaCompetencias] = await Promise.all([
-            operationApi<{ ocupacoes: { id: number; name: string; code: string }[] }>(
+            operationApi<{ ocupacoes: { id: number; name: string; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'estrutura_listar',
             ),
-            operationApi<{ competencias: { id: number; name: string; code: string }[] }>(
+            operationApi<{ competencias: { id: number; name: string; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'competencia_listar',
             ),
         ]);
@@ -79,9 +78,8 @@
 
         if (registro) {
             nome = registro.name;
-            codigo = registro.code;
+            codigo = registro.title;
             sigla = registro.sigla;
-            descricao = registro.description;
             ocupacaoids = [...registro.ocupacaoids];
             competenciaids = [...registro.competenciaids];
             return;
@@ -136,9 +134,9 @@
         const dados: Record<string, unknown> = {
             entidade: 'contexto',
             name: nome.trim(),
-            code: codigo.trim(),
+            title: codigo.trim(),
             sigla: sigla.trim(),
-            description: descricao,
+
             ocupacaoids,
             competenciaids,
         };
@@ -157,7 +155,6 @@
         if (!eraEdicao) {
             nome = '';
             sigla = '';
-            descricao = '';
             ocupacaoids = [];
             competenciaids = [];
             await atualizarCodigo();
@@ -169,7 +166,6 @@
         nome = '';
         codigo = '';
         sigla = '';
-        descricao = '';
         ocupacaoids = [];
         competenciaids = [];
         erro = '';

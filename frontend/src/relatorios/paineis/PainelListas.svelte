@@ -46,15 +46,12 @@
                         <td>
                             <strong>{lista.name}</strong>
                             <div class="gs-relatorio-meta">
-                                <!-- O Título é o rótulo da lista; o código LTPR só aparece quando difere. -->
-                                {#if lista.name !== lista.code}
-                                    <span>{lista.code}</span>
+                                <!-- O Título é o rótulo da lista; o código só aparece quando difere dele. -->
+                                {#if lista.name !== lista.title}
+                                    <span>{lista.title}</span>
                                 {/if}
                                 <span>{lista.tipo}</span>
                             </div>
-                            {#if lista.description}
-                                <p class="gs-relatorio-meta">{lista.description}</p>
-                            {/if}
                         </td>
                         <td>{data(lista.timecreated)}</td>
                         <td class="gs-numero">{lista.eventos}</td>

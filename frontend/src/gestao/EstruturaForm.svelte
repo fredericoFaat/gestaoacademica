@@ -63,7 +63,6 @@
     let codigo = $state('');
     // Sigla opcional do setor, com até 8 caracteres.
     let sigla = $state('');
-    let descricao = $state('');
     let erro = $state('');
     let salvando = $state(false);
     // Confirmação do Salvar (§8): o item só grava depois do aceite.
@@ -95,7 +94,6 @@
         nome = '';
         codigo = '';
         sigla = '';
-        descricao = '';
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
@@ -116,14 +114,12 @@
             nome = r.item.name;
             // O código do registro em edição não pode ser trocado pelo próximo da etapa.
             geracaoCodigo++;
-            codigo = r.item.code;
+            codigo = r.item.title;
             sigla = r.item.sigla ?? '';
-            descricao = r.item.description ?? '';
             erro = '';
         } else if (passoAnterior !== atual) {
             nome = '';
             sigla = '';
-            descricao = '';
             erro = '';
             void atualizarCodigo();
         }
@@ -152,9 +148,9 @@
         const dados: Record<string, unknown> = {
             entidade: item,
             name: nome,
-            code: codigo,
+            title: codigo,
             sigla,
-            description: descricao,
+
         };
         if (registro?.entidade === item) {
             dados.id = registro.item.id;
@@ -169,7 +165,6 @@
         versaoListas++;
         nome = '';
         sigla = '';
-        descricao = '';
         void atualizarCodigo();
     }
 

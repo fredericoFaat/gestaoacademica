@@ -61,7 +61,7 @@ class legendas {
     public static function listar(?string $uso = null): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_LEGENDA, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_LEGENDA, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro);
             if ($uso !== null && empty($item[$uso])) {
                 continue;
@@ -78,7 +78,7 @@ class legendas {
      * já gravado é preservado: a numeração não avança ao editar (§6). A legenda
      * precisa ter ao menos um uso marcado, senão não aparece em nenhuma tela.
      *
-     * @param array $dados id, code, sigla, description, motivoausencia, fatoobservado
+     * @param array $dados id, title, sigla, motivoausencia, fatoobservado
      * @param int $userid
      * @return int
      */
@@ -93,9 +93,6 @@ class legendas {
         // A tela não pede Descrição: editando, a descrição já gravada (importada
         // pelo CSV) é preservada em vez de ser apagada pela gravação.
         $id = (int) ($dados['id'] ?? 0);
-        if ($id > 0 && !array_key_exists('description', $dados)) {
-            $dados['description'] = (string) $DB->get_field(self::TABELA_LEGENDA, 'description', ['id' => $id]);
-        }
         // A legenda não pede Nome na tela: o código Legenda_ é o rótulo e o nome já
         // gravado é preservado na edição (§6).
         return comum::salvar_cadastro(self::TABELA_LEGENDA, $dados, $userid, self::PREFIXO_LEGENDA, [
@@ -136,10 +133,9 @@ class legendas {
         return [
             'id' => (int) $registro->id,
             'entidade' => 'legenda',
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'sigla' => (string) ($registro->sigla ?? ''),
-            'description' => (string) ($registro->description ?? ''),
             'motivoausencia' => (bool) ($registro->motivoausencia ?? false),
             'fatoobservado' => (bool) ($registro->fatoobservado ?? false),
             'timecreated' => (int) $registro->timecreated,

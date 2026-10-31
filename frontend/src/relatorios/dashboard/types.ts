@@ -6,7 +6,7 @@
  */
 
 /** Modalidades do plugin, na ordem do gráfico de volume. */
-export type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
+export type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
 
 export interface Kpis {
     enquetesAtivas: number;
@@ -14,6 +14,7 @@ export interface Kpis {
     informesAndamento: number;
     publicacoes: number;
     listas: number;
+    diarios: number;
     programacoes: number;
     cursosVinculados: number;
     fluxosPendentes: number;
@@ -93,9 +94,30 @@ export interface Alerta {
     percentual?: number;
 }
 
+/** Último diário listado no cartão do Dashboard. */
+export interface DiarioResumo {
+    id: number;
+    nome: string;
+    arquivado: boolean;
+    estudantes: number;
+    eventos: number;
+    timecreated: number;
+    etapaatual: { ordem: number; tipo: string; usuario: string } | null;
+}
+
+/** Cartão "Diários de instrução" do Dashboard. */
+export interface CardDiarios {
+    total: number;
+    emAndamento: number;
+    arquivados: number;
+    estudantes: number;
+    itens: DiarioResumo[];
+}
+
 export interface ResumoDashboard {
     periodo: Periodo;
     kpis: Kpis;
+    diarios: CardDiarios;
     volumeModalidade: VolumeModalidade;
     taxaEnqueteSerie: TaxaMes[];
     fluxosPorEtapa: FluxoEtapa[];

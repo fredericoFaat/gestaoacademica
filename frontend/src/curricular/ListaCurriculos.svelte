@@ -157,7 +157,7 @@
                         {#each modulos as modulo (modulo.id)}
                             <tr>
                                 <td>{modulo.id}</td>
-                                <td>{modulo.code}</td>
+                                <td>{modulo.title}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(modulo)}>
@@ -198,7 +198,7 @@
                         {#each periodos as periodo (periodo.id)}
                             <tr>
                                 <td>{periodo.id}</td>
-                                <td>{periodo.code}</td>
+                                <td>{periodo.title}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(periodo)}>
@@ -239,22 +239,22 @@
                         {#each curriculos as curriculo (curriculo.id)}
                             <tr>
                                 <td>{curriculo.id}</td>
-                                <td>{curriculo.code}</td>
+                                <td>{curriculo.title}</td>
                                 <td>{data(curriculo.datainicio)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(curriculo)}>
-                                        Editar<span class="sr-only"> {curriculo.code}</span>
+                                        Editar<span class="sr-only"> {curriculo.title}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(curriculo, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {curriculo.code}</span>
+                                        Detalhes<span class="sr-only"> {curriculo.title}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = curriculo)}>
-                                        Excluir<span class="sr-only"> {curriculo.code}</span>
+                                        Excluir<span class="sr-only"> {curriculo.title}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -376,7 +376,7 @@
                         {#each avaliacaotipos as tipo (tipo.id)}
                             <tr>
                                 <td>{tipo.id}</td>
-                                <td>{tipo.code}</td>
+                                <td>{tipo.title}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(tipo)}>
@@ -420,7 +420,7 @@
                         {#each avaliacoes as avaliacao (avaliacao.id)}
                             <tr>
                                 <td>{avaliacao.id}</td>
-                                <td>{avaliacao.code}</td>
+                                <td>{avaliacao.title}</td>
                                 <td>{avaliacao.sigla || SEM_DATA}</td>
                                 <td>{avaliacao.unidades.length > 0 ? avaliacao.unidades.join(', ') : SEM_DATA}</td>
                                 <td>{avaliacao.tipos.length > 0 ? avaliacao.tipos.join(', ') : SEM_DATA}</td>
@@ -428,17 +428,17 @@
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(avaliacao)}>
-                                        Editar<span class="sr-only"> {avaliacao.code}</span>
+                                        Editar<span class="sr-only"> {avaliacao.title}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(avaliacao, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {avaliacao.code}</span>
+                                        Detalhes<span class="sr-only"> {avaliacao.title}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = avaliacao)}>
-                                        Excluir<span class="sr-only"> {avaliacao.code}</span>
+                                        Excluir<span class="sr-only"> {avaliacao.title}</span>
                                     </button>
                                 </td>
                             </tr>

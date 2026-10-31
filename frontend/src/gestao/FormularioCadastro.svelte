@@ -62,8 +62,7 @@
         nome = d.name;
         // O código do registro em edição não pode ser trocado pelo próximo da etapa.
         geracaoCodigo++;
-        codigo = d.code;
-        descricao = d.description;
+        codigo = d.title;
         userids = d.userids ?? [];
         cohortids = d.cohortids ?? [];
         groupids = d.groupids ?? [];
@@ -99,7 +98,6 @@
     let nome = $state('');
     let codigo = $state('');
     // Grupo, turma e subturma não têm mais o campo Sigla (§16).
-    let descricao = $state('');
 
     let usuarios = $state<Usuario[]>([]);
     let coortes = $state<Coorte[]>([]);
@@ -225,7 +223,7 @@
         erro = '';
         salvando = true;
 
-        const base = { name: nome, code: codigo, description: descricao, tipo: tipoAtivo, id: idEditando };
+        const base = { name: nome, title: codigo, tipo: tipoAtivo, id: idEditando };
         let payload: Record<string, unknown>;
         if (tipoAtivo === 'grupo') {
             payload = { ...base, userids, cohortids };
@@ -257,7 +255,6 @@
     function limpar(): void {
         idEditando = 0;
         nome = '';
-        descricao = '';
         userids = [];
         cohortids = [];
         groupids = [];
@@ -269,7 +266,7 @@
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
         {#if registro}
-            Editando: {registro.name || registro.code}
+            Editando: {registro.name || registro.title}
         {:else}
             Novo: {rotulosTipo[tipoAtivo]}
         {/if}
@@ -325,7 +322,7 @@
     aberto={confirmacaoAberta}
     titulo={registro ? 'Salvar alterações' : 'Salvar cadastro'}
     mensagem={registro
-        ? `Confirmar as alterações em "${registro.name || registro.code}"? A gravação será registrada no histórico de auditoria.`
+        ? `Confirmar as alterações em "${registro.name || registro.title}"? A gravação será registrada no histórico de auditoria.`
         : `Confirmar o cadastro de ${rotulosTipo[tipoAtivo].toLowerCase()} "${nome || codigo}"? A gravação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => {

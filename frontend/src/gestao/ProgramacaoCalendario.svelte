@@ -6,7 +6,6 @@
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import MultiSelect from './MultiSelect.svelte';
     import type {
         Agenda,
         DetalheProgramacao,
@@ -40,6 +39,21 @@
     let agendas = $state<Agenda[]>([]);
     let modalidades = $state<HorarioModalidade[]>([]);
     let unidades = $state<Opcao[]>([]);
+    // Projeto pedagógico do evento: a unidade didática é escolhida entre as
+    // herdadas do currículo dele, então o projeto vem primeiro.
+    let projetos = $state<{ id: number; title: string; unidadeids: number[] }[]>([]);
+    let projetoEvento = $state(0);
+
+    /** Unidades herdadas do projeto escolhido (vazio enquanto não há projeto). */
+    let unidadesDoProjeto = $derived.by(() => {
+        if (projetoEvento <= 0) {
+            return [];
+        }
+        const permitidas = new Set(
+            projetos.find((projeto) => projeto.id === projetoEvento)?.unidadeids ?? [],
+        );
+        return unidades.filter((unidade) => permitidas.has(unidade.id));
+    });
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -237,11 +251,30 @@
                 unidadeids: [...evento.unidadeids],
             };
         }
+        // A unidade gravada indica o projeto: o primeiro que oferece todas elas.
+        projetoEvento = 0;
+        if (formEvento.unidadeids.length > 0) {
+            const escolhidas = formEvento.unidadeids;
+            const dono = projetos.find((projeto) => escolhidas.every((id) => projeto.unidadeids.includes(id)));
+            projetoEvento = dono?.id ?? 0;
+        }
         eventoEmEdicao = indice;
         await tick();
         if (dialogoEvento && !dialogoEvento.open) {
             dialogoEvento.showModal();
         }
+    }
+
+    /** Projeto pedagógico do evento: a unidade precisa ser herdada dele. */
+    function escolherProjetoEvento(projetoid: number): void {
+        projetoEvento = projetoid;
+        const permitidas = new Set(projetos.find((projeto) => projeto.id === projetoid)?.unidadeids ?? []);
+        formEvento.unidadeids = formEvento.unidadeids.filter((id) => permitidas.has(id));
+    }
+
+    /** Unidade didática do evento: uma só, escolhida depois do projeto. */
+    function escolherUnidadeEvento(unidadeid: number): void {
+        formEvento.unidadeids = unidadeid > 0 ? [unidadeid] : [];
     }
 
     function fecharEvento(): void {
@@ -371,12 +404,15 @@
     });
 
     async function carregar(): Promise<void> {
-        const [lista, listaUnidades] = await Promise.all([
+        const [lista, listaUnidades, listaProjetos] = await Promise.all([
             operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(
                 config.apiUrl, config.sesskey, 'programacao_listar',
             ),
             operationApi<{ unidades: { id: number; name: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar',
+            ),
+            operationApi<{ projetos: { id: number; title: string; unidadeids: number[] }[] }>(
+                config.apiUrl, config.sesskey, 'programacao_projetos',
             ),
         ]);
         if (!lista.ok) {
@@ -388,6 +424,9 @@
         modalidades = lista.modalidades;
         if (listaUnidades.ok) {
             unidades = listaUnidades.unidades.map((unidade) => ({ id: unidade.id, nome: unidade.name }));
+        }
+        if (listaProjetos.ok) {
+            projetos = listaProjetos.projetos ?? [];
         }
         // Ao abrir pelo Editar da lista, a etapa já começa na agenda daquela
         // programação; a carga dos dias é feita pela API por agenda.
@@ -422,7 +461,7 @@
             <select id="gs-programacao-agenda" class="sys-input" bind:value={agendaid} disabled={agendas.length === 0}>
                 <option value={0}>Selecione…</option>
                 {#each agendas as agenda (agenda.id)}
-                    <option value={agenda.id}>{agenda.code || agenda.name}</option>
+                    <option value={agenda.id}>{agenda.title || agenda.name}</option>
                 {/each}
             </select>
 
@@ -439,7 +478,7 @@
             <select id="gs-programacao-modalidade" class="sys-input" bind:value={modalidadeid} disabled={modalidades.length === 0}>
                 <option value={0}>Selecione…</option>
                 {#each modalidades as modalidade (modalidade.id)}
-                    <option value={modalidade.id}>{modalidade.code || modalidade.name}</option>
+                    <option value={modalidade.id}>{modalidade.title || modalidade.name}</option>
                 {/each}
             </select>
 
@@ -561,9 +600,26 @@
             </div>
         </div>
 
-        <MultiSelect rotulo="Unidades didáticas" opcoes={unidades}
-            bind:selecionados={formEvento.unidadeids}
-            textoVazio="Nenhuma unidade didática cadastrada." />
+        <label class="sys-label" for="gs-evento-projeto">Projeto pedagógico</label>
+        <select id="gs-evento-projeto" class="sys-select" value={projetoEvento}
+            onchange={(evento) => escolherProjetoEvento(Number(evento.currentTarget.value))}>
+            <option value={0}>Selecione o projeto pedagógico…</option>
+            {#each projetos as projeto (projeto.id)}
+                <option value={projeto.id}>{projeto.title}</option>
+            {/each}
+        </select>
+
+        <label class="sys-label" for="gs-evento-unidade">Unidade didática</label>
+        <select id="gs-evento-unidade" class="sys-select" disabled={projetoEvento <= 0}
+            value={formEvento.unidadeids[0] ?? 0}
+            onchange={(evento) => escolherUnidadeEvento(Number(evento.currentTarget.value))}>
+            <option value={0}>
+                {projetoEvento <= 0 ? 'Selecione o projeto pedagógico primeiro…' : 'Selecione a unidade didática…'}
+            </option>
+            {#each unidadesDoProjeto as unidade (unidade.id)}
+                <option value={unidade.id}>{unidade.nome}</option>
+            {/each}
+        </select>
 
         <div class="gs-rodape">
             <button type="button" class="sys-btn sys-btn-outline" onclick={fecharEvento}>Cancelar</button>

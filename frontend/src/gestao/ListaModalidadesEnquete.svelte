@@ -23,7 +23,7 @@
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
-    type Linha = { id: number; name: string; code: string; tiponome?: string; perguntas: PerguntaModalidade[] };
+    type Linha = { id: number; name: string; title: string; tiponome?: string; perguntas: PerguntaModalidade[] };
     let modalidades = $state<Linha[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<{ id: number; name: string } | null>(null);
@@ -81,7 +81,7 @@
                     {#each modalidades as m (m.id)}
                         <tr>
                             <td>{m.id}</td>
-                            <td>{m.code}</td>
+                            <td>{m.title}</td>
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td>{(m.perguntas ?? []).length}</td>
                             <td class="gs-acoes">

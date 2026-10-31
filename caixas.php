@@ -53,5 +53,6 @@ if (shell::is_built('caixas')) {
 global $OUTPUT;
 echo $OUTPUT->header();
 echo page::heading($section);
+echo page::section_menu($section);
 echo shell::open_panel('svelte-app', ['data-section' => $section]);
 echo $OUTPUT->footer();

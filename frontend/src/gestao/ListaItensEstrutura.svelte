@@ -108,7 +108,7 @@
                     {#each itens as item (item.id)}
                         <tr>
                             <td><code title="Use Nome#id no CSV para desambiguar">{item.id}</code></td>
-                            <td>{item.code}</td>
+                            <td>{item.title}</td>
                             {#if entidade === 'setor'}
                                 <td>{item.sigla || SEM_DATA}</td>
                             {/if}

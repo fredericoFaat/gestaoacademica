@@ -83,8 +83,8 @@ class relatorios {
             $filtro = " WHERE r.enqueteid $insql";
         }
         $sql = "SELECT r.id, r.enqueteid, r.userid, r.respostas, r.timecreated,
-                       e.name AS enquetename, e.code AS enquetecode, e.anonima,
-                       t.name AS tiponame, m.name AS modalidadename, m.perguntas
+                       e.title AS enquetename, e.anonima,
+                       t.title AS tiponame, m.title AS modalidadename, m.perguntas
                   FROM {local_gestaoacademica_resposta} r
                   JOIN {local_gestaoacademica_enquete} e ON e.id = r.enqueteid
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
@@ -129,7 +129,7 @@ class relatorios {
                 'enquete' => [
                     'id' => (int) $registro->enqueteid,
                     'name' => $registro->enquetename,
-                    'code' => $registro->enquetecode,
+                    'title' => $registro->enquetecode,
                 ],
                 'tipo' => $registro->tiponame,
                 'modalidade' => $registro->modalidadename,
@@ -176,13 +176,13 @@ class relatorios {
             $params += $inparams;
         }
 
-        $sql = "SELECT e.id, e.name, e.code, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
-                       e.timecreated, e.modalidadeid, t.name AS tiponame, m.name AS modalidadename
+        $sql = "SELECT e.id, e.title, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
+                       e.timecreated, e.modalidadeid, t.title AS tiponame, m.title AS modalidadename
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
                  WHERE e.modalidade = :modalidade$filtro
-              ORDER BY e.name, e.id";
+              ORDER BY e.title, e.id";
         $enquetes = $DB->get_records_sql($sql, $params);
         if (!$enquetes) {
             return [];
@@ -216,8 +216,8 @@ class relatorios {
             $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
             $saida[] = [
                 'id' => $id,
-                'name' => $enquete->name,
-                'code' => $enquete->code,
+                'name' => $enquete->title,
+                'title' => $enquete->title,
                 'anonima' => (bool) $enquete->anonima,
                 'tipo' => $enquete->tiponame,
                 'modalidadeid' => (int) $enquete->modalidadeid,
@@ -259,8 +259,8 @@ class relatorios {
     public static function resumo_informes(): array {
         global $DB;
 
-        $sql = "SELECT e.id, e.name, e.code, e.description, e.timecreated, e.arquivadaem,
-                       t.name AS tiponame
+        $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
+                       t.title AS tiponame
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                  WHERE e.modalidade = :modalidade
@@ -287,9 +287,8 @@ class relatorios {
             $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
             $saida[] = [
                 'id' => $id,
-                'name' => (string) $informe->name,
-                'code' => (string) $informe->code,
-                'description' => (string) ($informe->description ?? ''),
+                'name' => (string) $informe->title,
+                'title' => (string) $informe->title,
                 'tipo' => (string) $informe->tiponame,
                 'timecreated' => (int) $informe->timecreated,
                 'arquivada' => $arquivadaem > 0,
@@ -328,8 +327,8 @@ class relatorios {
     public static function resumo_listas(): array {
         global $DB;
 
-        $sql = "SELECT e.id, e.name, e.code, e.description, e.timecreated, e.arquivadaem,
-                       t.name AS tiponame
+        $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
+                       t.title AS tiponame
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
                  WHERE e.modalidade = :modalidade
@@ -368,14 +367,87 @@ class relatorios {
             $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
             $saida[] = [
                 'id' => $id,
-                'name' => (string) $lista->name,
-                'code' => (string) $lista->code,
-                'description' => (string) ($lista->description ?? ''),
+                'name' => (string) $lista->title,
+                'title' => (string) $lista->title,
                 'tipo' => (string) $lista->tiponame,
                 'timecreated' => (int) $lista->timecreated,
                 'arquivada' => $arquivadaem > 0,
                 'arquivadaem' => $arquivadaem,
                 'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $lista->timecreated,
+                'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
+                'eventos' => (int) ($eventos[$id] ?? 0),
+                'estudantes' => (int) ($alunos[$id] ?? 0),
+                'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                'etapastotal' => count($etapas),
+                'etapasconcluidas' => count(array_filter(
+                    $etapas,
+                    static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
+                )),
+                'pareceres' => $pareceres[$id] ?? [],
+            ];
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Resumo dos diários de instrução: situação, fluxo e estudantes observados.
+     *
+     * O diário tem modalidade e tabelas próprias: os eventos e os estudantes saem
+     * de `_diario_evento`/`_diario_aluno`, não da lista de presença.
+     *
+     * @return array
+     */
+    public static function resumo_diarios(): array {
+        global $DB;
+
+        $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
+                       t.title AS tiponame
+                  FROM {" . enquetes::TABELA_ENQUETE . "} e
+                  JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
+                 WHERE e.modalidade = :modalidade
+              ORDER BY e.timecreated DESC, e.id DESC";
+        $diarios = $DB->get_records_sql($sql, ['modalidade' => diarios::MODALIDADE]);
+        if (!$diarios) {
+            return [];
+        }
+
+        $ids = array_map(static fn($item): int => (int) $item->id, $diarios);
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'dir');
+        $eventos = $DB->get_records_sql_menu(
+            "SELECT d.enqueteid, COUNT(ev.id) AS total
+               FROM {" . diarios::TABELA . "} d
+               JOIN {" . diarios::TABELA_EVENTO . "} ev ON ev.diarioid = d.id
+              WHERE d.enqueteid $insql
+           GROUP BY d.enqueteid", $params);
+        $alunos = $DB->get_records_sql_menu(
+            "SELECT d.enqueteid, COUNT(a.id) AS total
+               FROM {" . diarios::TABELA . "} d
+               JOIN {" . diarios::TABELA_ALUNO . "} a ON a.diarioid = d.id
+              WHERE d.enqueteid $insql
+           GROUP BY d.enqueteid", $params);
+        $fluxos = tarefas::fluxo_por_enquetes($ids);
+        $pareceres = self::pareceres_por_enquete();
+
+        $saida = [];
+        foreach ($diarios as $diario) {
+            $id = (int) $diario->id;
+            $etapas = $fluxos[$id]['etapas'] ?? [];
+            $arquivadaem = (int) $diario->arquivadaem;
+            $conclusoes = array_values(array_filter(
+                array_map(static fn(array $etapa): int => (int) $etapa['timeconcluida'], $etapas),
+                static fn(int $tempo): bool => $tempo > 0
+            ));
+            $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
+            $saida[] = [
+                'id' => $id,
+                'name' => (string) $diario->title,
+                'title' => (string) $diario->title,
+                'tipo' => (string) $diario->tiponame,
+                'timecreated' => (int) $diario->timecreated,
+                'arquivada' => $arquivadaem > 0,
+                'arquivadaem' => $arquivadaem,
+                'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $diario->timecreated,
                 'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'eventos' => (int) ($eventos[$id] ?? 0),
                 'estudantes' => (int) ($alunos[$id] ?? 0),
@@ -405,8 +477,8 @@ class relatorios {
     public static function resumo_publicacoes(): array {
         global $DB;
 
-        $sql = "SELECT e.id, e.name, e.code, e.description, e.timecreated, e.arquivadaem,
-                       t.name AS tiponame, p.texto
+        $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
+                       t.title AS tiponame, p.texto
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
              LEFT JOIN {" . publicacoes::TABELA_POST . "} p ON p.publicacaoid = e.id
@@ -433,9 +505,8 @@ class relatorios {
             $ultimaconclusao = $conclusoes ? max($conclusoes) : 0;
             $saida[] = [
                 'id' => $id,
-                'name' => (string) $publicacao->name,
-                'code' => (string) $publicacao->code,
-                'description' => (string) ($publicacao->description ?? ''),
+                'name' => (string) $publicacao->title,
+                'title' => (string) $publicacao->title,
                 'tipo' => (string) $publicacao->tiponame,
                 'texto' => (string) ($publicacao->texto ?? ''),
                 'timecreated' => (int) $publicacao->timecreated,
@@ -469,8 +540,8 @@ class relatorios {
     public static function detalhar_registro(int $enqueteid): array {
         global $DB;
 
-        $sql = "SELECT e.id, e.name, e.code, e.modalidade, e.description, e.timecreated,
-                       e.arquivadaem, e.usermodified, t.name AS tiponame
+        $sql = "SELECT e.id, e.title, e.modalidade, e.timecreated,
+                       e.arquivadaem, e.usermodified, t.title AS tiponame
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
                  WHERE e.id = :id";
@@ -479,7 +550,8 @@ class relatorios {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         $modalidade = (string) $registro->modalidade;
-        if (!in_array($modalidade, [listas_presenca::MODALIDADE, publicacoes::MODALIDADE], true)) {
+        if (!in_array($modalidade,
+                [listas_presenca::MODALIDADE, diarios::MODALIDADE, publicacoes::MODALIDADE], true)) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         $criador = usuarios::por_ids([(int) $registro->usermodified]);
@@ -487,10 +559,9 @@ class relatorios {
         return [
             'enquete' => [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
                 'modalidade' => $modalidade,
-                'description' => (string) ($registro->description ?? ''),
                 'timecreated' => (int) $registro->timecreated,
                 'arquivada' => (int) $registro->arquivadaem > 0,
                 'criadopor' => $criador[0]['nome'] ?? '',
@@ -498,7 +569,9 @@ class relatorios {
             'tipo' => (string) $registro->tiponame,
             'texto' => $modalidade === publicacoes::MODALIDADE ? publicacoes::texto($enqueteid) : '',
             'campos' => $modalidade === publicacoes::MODALIDADE ? publicacoes::campos($enqueteid) : [],
-            'lista' => $modalidade === listas_presenca::MODALIDADE ? listas_presenca::resultado($enqueteid) : null,
+            'lista' => $modalidade === listas_presenca::MODALIDADE
+                ? listas_presenca::resultado($enqueteid)
+                : ($modalidade === diarios::MODALIDADE ? diarios::resultado($enqueteid) : null),
             // Check-list do snapshot: somente leitura no relatório (§11).
             'checklist' => $modalidade === publicacoes::MODALIDADE ? tarefas::checklist($enqueteid) : [],
             'etapas' => tarefas::listar_etapas($enqueteid),
@@ -522,8 +595,8 @@ class relatorios {
     public static function detalhar(int $enqueteid): array {
         global $DB;
 
-        $sql = "SELECT e.id, e.name, e.code, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
-                       e.timecreated, t.name AS tiponame, m.name AS modalidadename, m.perguntas
+        $sql = "SELECT e.id, e.title, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
+                       e.timecreated, t.title AS tiponame, m.title AS modalidadename, m.perguntas
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
@@ -646,8 +719,8 @@ class relatorios {
         return [
             'enquete' => [
                 'id' => (int) $enquete->id,
-                'name' => $enquete->name,
-                'code' => $enquete->code,
+                'name' => $enquete->title,
+                'title' => $enquete->title,
                 'anonima' => $anonima,
                 'tipo' => $enquete->tiponame,
                 'modalidade' => $enquete->modalidadename,
@@ -742,12 +815,12 @@ class relatorios {
         global $DB;
 
         $sql = "SELECT p.id, p.agendaid, p.modalidadeid, p.timecreated, p.timemodified,
-                       a.name AS agendanome, a.code AS agendacode,
-                       m.name AS modalidadenome, m.code AS modalidadecode
+                       a.title AS agendanome, a.title AS agendacode,
+                       m.title AS modalidadenome, m.title AS modalidadecode
                   FROM {" . programacao::TABELA_PROGRAMACAO . "} p
                   JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
                   JOIN {" . programacao::TABELA_MODALIDADE . "} m ON m.id = p.modalidadeid
-              ORDER BY a.name ASC, p.id ASC";
+              ORDER BY a.title ASC, p.id ASC";
         $programacoes = $DB->get_records_sql($sql);
         if (!$programacoes) {
             return [];
@@ -813,8 +886,8 @@ class relatorios {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         $sql = "SELECT p.id, p.agendaid, p.modalidadeid, p.timecreated, p.timemodified,
-                       a.name AS agendanome, a.code AS agendacode,
-                       m.name AS modalidadenome, m.code AS modalidadecode
+                       a.title AS agendanome, a.title AS agendacode,
+                       m.title AS modalidadenome, m.title AS modalidadecode
                   FROM {" . programacao::TABELA_PROGRAMACAO . "} p
                   JOIN {" . programacao::TABELA_AGENDA . "} a ON a.id = p.agendaid
                   JOIN {" . programacao::TABELA_MODALIDADE . "} m ON m.id = p.modalidadeid
@@ -861,12 +934,12 @@ class relatorios {
             'agenda' => [
                 'id' => (int) $registro->agendaid,
                 'name' => (string) $registro->agendanome,
-                'code' => (string) $registro->agendacode,
+                'title' => (string) $registro->agendacode,
             ],
             'modalidade' => [
                 'id' => (int) $registro->modalidadeid,
                 'name' => (string) $registro->modalidadenome,
-                'code' => (string) $registro->modalidadecode,
+                'title' => (string) $registro->modalidadecode,
             ],
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
@@ -923,8 +996,8 @@ class relatorios {
             }
         }
         if ($usadas) {
-            foreach ($DB->get_records_list(unidades::TABELA_UNIDADE, 'id', array_keys($usadas), '', 'id, name') as $unidade) {
-                $saida['nomes'][(int) $unidade->id] = (string) $unidade->name;
+            foreach ($DB->get_records_list(unidades::TABELA_UNIDADE, 'id', array_keys($usadas), '', 'id, title') as $unidade) {
+                $saida['nomes'][(int) $unidade->id] = (string) $unidade->title;
             }
         }
 
@@ -980,12 +1053,12 @@ class relatorios {
     public static function resumo_cursos(): array {
         global $DB;
 
-        $registros = $DB->get_records(cursos::TABELA_CURSO, null, 'name ASC, id ASC');
+        $registros = $DB->get_records(cursos::TABELA_CURSO, null, 'title ASC, id ASC');
         if (!$registros) {
             return [];
         }
 
-        $tipos = $DB->get_records_menu(cursos::TABELA_TIPO, null, '', 'id, name');
+        $tipos = $DB->get_records_menu(cursos::TABELA_TIPO, null, '', 'id, title');
         $vinculos = self::vinculos_dos_cursos();
         $totais = self::totais_dos_curriculos(array_map(
             static fn(array $item): int => $item['curriculoid'],
@@ -1001,9 +1074,8 @@ class relatorios {
                 : ['unidades' => 0, 'carga' => 0];
             $saida[] = [
                 'id' => $id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
-                'description' => (string) ($registro->description ?? ''),
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
                 'tipoid' => (int) ($registro->tipoid ?? 0),
                 'tiponome' => (string) ($tipos[(int) ($registro->tipoid ?? 0)] ?? ''),
                 'timecreated' => (int) $registro->timecreated,
@@ -1061,9 +1133,8 @@ class relatorios {
             if ($registroProjeto) {
                 $projeto = [
                     'id' => (int) $registroProjeto->id,
-                    'name' => (string) $registroProjeto->name,
-                    'code' => (string) $registroProjeto->code,
-                    'description' => (string) ($registroProjeto->description ?? ''),
+                    'name' => (string) $registroProjeto->title,
+                    'title' => (string) $registroProjeto->title,
                 ];
             }
         }
@@ -1072,9 +1143,8 @@ class relatorios {
             if ($registroCurriculo) {
                 $curriculo = [
                     'id' => (int) $registroCurriculo->id,
-                    'name' => (string) $registroCurriculo->name,
-                    'code' => (string) $registroCurriculo->code,
-                    'description' => (string) ($registroCurriculo->description ?? ''),
+                    'name' => (string) $registroCurriculo->title,
+                    'title' => (string) $registroCurriculo->title,
                     'datainicio' => (int) ($registroCurriculo->datainicio ?? 0),
                 ];
             }
@@ -1084,9 +1154,8 @@ class relatorios {
             if ($registroPerfil) {
                 $perfil = [
                     'id' => (int) $registroPerfil->id,
-                    'name' => (string) $registroPerfil->name,
-                    'code' => (string) $registroPerfil->code,
-                    'description' => (string) ($registroPerfil->description ?? ''),
+                    'name' => (string) $registroPerfil->title,
+                    'title' => (string) $registroPerfil->title,
                 ];
             }
         }
@@ -1098,10 +1167,9 @@ class relatorios {
 
         return [
             'id' => (int) $registro->id,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
-            'description' => (string) ($registro->description ?? ''),
-            'tiponome' => $vinculo['tiponome'] ?? (string) $DB->get_field(cursos::TABELA_TIPO, 'name',
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
+            'tiponome' => $vinculo['tiponome'] ?? (string) $DB->get_field(cursos::TABELA_TIPO, 'title',
                 ['id' => (int) ($registro->tipoid ?? 0)], IGNORE_MISSING),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
@@ -1133,15 +1201,15 @@ class relatorios {
             return [];
         }
         $mapas = [
-            'projetos' => $DB->get_records_menu(projetos::TABELA, null, '', 'id, name'),
-            'curriculos' => $DB->get_records_menu(curriculos::TABELA_CURRICULO, null, '', 'id, name'),
-            'perfis' => $DB->get_records_menu(competencias::TABELA_PERFIL, null, '', 'id, name'),
-            'turmas' => $DB->get_records_menu('local_gestaoacademica_turma', null, '', 'id, name'),
-            'especialidades' => $DB->get_records_menu(especialidades::TABELA_ESPECIALIDADE, null, '', 'id, name'),
+            'projetos' => $DB->get_records_menu(projetos::TABELA, null, '', 'id, title'),
+            'curriculos' => $DB->get_records_menu(curriculos::TABELA_CURRICULO, null, '', 'id, title'),
+            'perfis' => $DB->get_records_menu(competencias::TABELA_PERFIL, null, '', 'id, title'),
+            'turmas' => $DB->get_records_menu('local_gestaoacademica_turma', null, '', 'id, title'),
+            'especialidades' => $DB->get_records_menu(especialidades::TABELA_ESPECIALIDADE, null, '', 'id, title'),
         ];
         // get_records_menu só devolve duas colunas: a data do currículo vem à parte.
         $datas = $DB->get_records_menu(curriculos::TABELA_CURRICULO, null, '', 'id, datainicio');
-        $tipos = $DB->get_records_menu(cursos::TABELA_TIPO, null, '', 'id, name');
+        $tipos = $DB->get_records_menu(cursos::TABELA_TIPO, null, '', 'id, title');
         $tiposDosCursos = $DB->get_records_menu(cursos::TABELA_CURSO, null, '', 'id, tipoid');
 
         $saida = [];
@@ -1225,32 +1293,32 @@ class relatorios {
             return [];
         }
 
-        $unidades = $DB->get_records(unidades::TABELA_UNIDADE, null, '', 'id, name, code, tipoid');
+        $unidades = $DB->get_records(unidades::TABELA_UNIDADE, null, '', 'id, title, tipoid');
         $tipos = $DB->get_records_menu(unidades::TABELA_TIPO, null, '', 'id, name');
-        $modulos = $DB->get_records_menu(curriculos::TABELA_MODULO, null, '', 'id, name');
-        $periodos = $DB->get_records_menu(curriculos::TABELA_PERIODO, null, '', 'id, name');
+        $modulos = $DB->get_records_menu(curriculos::TABELA_MODULO, null, '', 'id, title');
+        $periodos = $DB->get_records_menu(curriculos::TABELA_PERIODO, null, '', 'id, title');
         $cursosMoodle = $DB->get_records_menu('course', null, '', 'id, fullname');
         // Ementas e conteúdos em lote: uma consulta por tabela para o curso inteiro.
-        $ementas = $DB->get_records(unidades::TABELA_EMENTA, null, 'name ASC, id ASC',
-            'id, name, unidadecurricularids');
+        $ementas = $DB->get_records(unidades::TABELA_EMENTA, null, 'title ASC, id ASC',
+            'id, title, unidadecurricularids');
         $ementasDaUnidade = [];
         $ementaidsUsados = [];
         foreach ($ementas as $ementa) {
             foreach (comum::ids_array($ementa->unidadecurricularids) as $unidadeid) {
-                $ementasDaUnidade[$unidadeid][] = (string) $ementa->name;
+                $ementasDaUnidade[$unidadeid][] = (string) $ementa->title;
                 $ementaidsUsados[(int) $ementa->id] = true;
             }
         }
-        $elementos = $DB->get_records(unidades::TABELA_ELEMENTO, null, 'name ASC, id ASC',
-            'id, name, ementaids, competenciaids');
-        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
+        $elementos = $DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC',
+            'id, title, ementaids, competenciaids');
+        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
         $conteudosDaEmenta = [];
         foreach ($elementos as $elemento) {
             foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
                 if (!isset($ementaidsUsados[$ementaid])) {
                     continue;
                 }
-                $conteudosDaEmenta[$ementaid]['conteudos'][] = (string) $elemento->name;
+                $conteudosDaEmenta[$ementaid]['conteudos'][] = (string) $elemento->title;
                 foreach (comum::ids_array($elemento->competenciaids) as $competenciaid) {
                     if (isset($competencias[$competenciaid])) {
                         $conteudosDaEmenta[$ementaid]['competencias'][(string) $competencias[$competenciaid]] = true;
@@ -1269,7 +1337,7 @@ class relatorios {
             $conteudos = [];
             $competenciasDaUc = [];
             foreach ($ementas as $ementa) {
-                if (!in_array((string) $ementa->name, $ementasDaUc, true)) {
+                if (!in_array((string) $ementa->title, $ementasDaUc, true)) {
                     continue;
                 }
                 $dadosDaEmenta = $conteudosDaEmenta[(int) $ementa->id] ?? [];
@@ -1279,8 +1347,8 @@ class relatorios {
             $saida[] = [
                 'id' => (int) $registro->id,
                 'unidadecurricularid' => $unidadeid,
-                'unidadecurricularnome' => (string) ($unidade->name ?? ''),
-                'unidadecode' => (string) ($unidade->code ?? ''),
+                'unidadecurricularnome' => (string) ($unidade->title ?? ''),
+                'unidadecode' => (string) ($unidade->title ?? ''),
                 'tiponome' => (string) ($tipos[(int) ($unidade->tipoid ?? 0)] ?? ''),
                 'cargahoraria' => (int) $registro->cargahoraria,
                 'modulotipoid' => (int) $registro->modulotipoid,
@@ -1291,7 +1359,7 @@ class relatorios {
                 'cursos' => self::nomes_das_listas($courseids, $cursosMoodle),
                 'prerequisitoids' => $prerequisitoids,
                 'prerequisitos' => self::nomes_das_listas($prerequisitoids, array_map(
-                    static fn(\stdClass $item): string => (string) $item->name, $unidades
+                    static fn(\stdClass $item): string => (string) $item->title, $unidades
                 )),
                 'ementas' => array_values(array_unique($ementasDaUc)),
                 'conteudos' => array_values(array_unique($conteudos)),
@@ -1315,8 +1383,8 @@ class relatorios {
         if (!$unidadeids) {
             return [];
         }
-        $unidades = $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, name');
-        $tipos = $DB->get_records_menu(curriculos::TABELA_AVALIACAO_TIPO, null, '', 'id, name');
+        $unidades = $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, title');
+        $tipos = $DB->get_records_menu(curriculos::TABELA_AVALIACAO_TIPO, null, '', 'id, title');
         $cursosPorUnidade = [];
         foreach ($DB->get_records(curriculos::TABELA_VINCULO, ['curriculoid' => $curriculoid], '',
             'id, unidadecurricularid, courseids') as $registro) {
@@ -1324,7 +1392,7 @@ class relatorios {
         }
 
         $saida = [];
-        foreach ($DB->get_records(curriculos::TABELA_AVALIACAO, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(curriculos::TABELA_AVALIACAO, null, 'title ASC, id ASC') as $registro) {
             $ids = comum::ids_array($registro->unidadecurricularids);
             if (!array_intersect($ids, $unidadeids)) {
                 continue;
@@ -1337,9 +1405,8 @@ class relatorios {
             }
             $saida[] = [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
-                'description' => (string) ($registro->description ?? ''),
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
                 'tipos' => self::nomes_das_listas(comum::ids_array($registro->avaliacaotipoids), $tipos),
                 'unidades' => self::nomes_das_listas($ids, $unidades),
                 'quizzes' => self::quizzes_dos_ids(comum::ids_array($registro->quizids)),

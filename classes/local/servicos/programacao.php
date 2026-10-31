@@ -65,6 +65,94 @@ class programacao {
      * @param string $campo agenda ou modalidade
      * @return string
      */
+    /**
+     * Projetos pedagógicos com as unidades didáticas herdadas deles.
+     *
+     * O evento escolhe a unidade didática a partir do projeto pedagógico: o
+     * projeto chega ao currículo pelo vínculo do curso (`_curso_vinculo`) e o
+     * currículo às unidades pelo vínculo do currículo. Projeto sem unidades
+     * no currículo não entra na lista.
+     *
+     * @return array
+     */
+    public static function projetos_unidades(): array {
+        global $DB;
+
+        $curriculosPorProjeto = [];
+        $vinculos = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id ASC',
+            'id, projetoid, curriculoid');
+        foreach ($vinculos as $vinculo) {
+            $projetoid = (int) $vinculo->projetoid;
+            $curriculoid = (int) $vinculo->curriculoid;
+            if ($projetoid > 0 && $curriculoid > 0) {
+                $curriculosPorProjeto[$projetoid][$curriculoid] = $curriculoid;
+            }
+        }
+        $vinculos->close();
+        if (!$curriculosPorProjeto) {
+            return [];
+        }
+
+        $curriculoids = array_values(array_unique(array_merge(...array_values($curriculosPorProjeto))));
+        [$insql, $params] = $DB->get_in_or_equal($curriculoids, SQL_PARAMS_NAMED, 'cur');
+        $unidadesPorCurriculo = [];
+        $unidadesVinculadas = $DB->get_recordset_select('local_gestaoacademica_curriculo_vinculo',
+            "curriculoid $insql", $params, 'id ASC', 'id, curriculoid, unidadecurricularid');
+        foreach ($unidadesVinculadas as $vinculo) {
+            $curriculoid = (int) $vinculo->curriculoid;
+            $unidadeid = (int) $vinculo->unidadecurricularid;
+            if ($unidadeid > 0) {
+                $unidadesPorCurriculo[$curriculoid][$unidadeid] = $unidadeid;
+            }
+        }
+        $unidadesVinculadas->close();
+
+        $unidadeids = [];
+        foreach ($curriculosPorProjeto as $curriculos) {
+            foreach ($curriculos as $curriculoid) {
+                foreach ($unidadesPorCurriculo[$curriculoid] ?? [] as $unidadeid) {
+                    $unidadeids[$unidadeid] = $unidadeid;
+                }
+            }
+        }
+        if (!$unidadeids) {
+            return [];
+        }
+        $titulos = $DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id',
+            array_values($unidadeids), '', 'id, title');
+
+        $porProjeto = [];
+        foreach ($curriculosPorProjeto as $projetoid => $curriculos) {
+            $ids = [];
+            foreach ($curriculos as $curriculoid) {
+                foreach ($unidadesPorCurriculo[$curriculoid] ?? [] as $unidadeid) {
+                    if (isset($titulos[$unidadeid])) {
+                        $ids[$unidadeid] = (string) $titulos[$unidadeid]->title;
+                    }
+                }
+            }
+            asort($ids, SORT_NATURAL | SORT_FLAG_CASE);
+            $porProjeto[$projetoid] = array_values(array_map('intval', array_keys($ids)));
+        }
+
+        $projetos = $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id',
+            array_keys($curriculosPorProjeto), 'title ASC', 'id, title');
+        $saida = [];
+        foreach ($projetos as $projeto) {
+            $ids = $porProjeto[(int) $projeto->id] ?? [];
+            if (!$ids) {
+                continue;
+            }
+            $saida[] = [
+                'id' => (int) $projeto->id,
+                'name' => (string) $projeto->title,
+                'title' => (string) $projeto->title,
+                'unidadeids' => $ids,
+            ];
+        }
+        return $saida;
+    }
+
     public static function proximo_codigo(string $campo): string {
         return comum::proximo_codigo(self::tabela($campo), self::prefixo($campo));
     }
@@ -78,18 +166,18 @@ class programacao {
         global $DB;
 
         $agendas = [];
-        foreach ($DB->get_records(self::TABELA_AGENDA, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_AGENDA, null, 'title ASC, id ASC') as $registro) {
             $agendas[] = self::formatar($registro, self::AGENDA);
         }
 
         $eventosPorModalidade = self::eventos_por_modalidade();
         $modalidades = [];
-        foreach ($DB->get_records(self::TABELA_MODALIDADE, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_MODALIDADE, null, 'title ASC, id ASC') as $registro) {
             $modalidades[] = self::formatar($registro, self::MODALIDADE, $eventosPorModalidade[(int) $registro->id] ?? []);
         }
 
-        $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, name, code');
-        $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, name, code');
+        $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title');
+        $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
         $totais = self::totais_por_programacao();
         $programacoes = [];
         foreach ($DB->get_records(self::TABELA_PROGRAMACAO, null, 'id DESC') as $registro) {
@@ -119,8 +207,8 @@ class programacao {
 
         if ($campo === self::PROGRAMACAO) {
             $registro = $DB->get_record(self::TABELA_PROGRAMACAO, ['id' => $id], '*', MUST_EXIST);
-            $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, name, code');
-            $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, name, code');
+            $agendasPorId = $DB->get_records(self::TABELA_AGENDA, null, '', 'id, title');
+            $modalidadesPorId = $DB->get_records(self::TABELA_MODALIDADE, null, '', 'id, title');
             $detalhe = self::formatar_programacao($registro, $agendasPorId, $modalidadesPorId, []);
             $detalhe['dias'] = self::dias_da_programacao($id);
             return $detalhe;
@@ -473,7 +561,7 @@ class programacao {
             }
             [$inicio, $fim] = self::validar_horarios($evento);
             $saida[] = (object) [
-                'name' => \core_text::substr($nome, 0, 255),
+                'name' => $nome,
                 'starttime' => $inicio,
                 'endtime' => $fim,
             ];
@@ -544,7 +632,7 @@ class programacao {
                 );
             }
             $saida[] = (object) [
-                'name' => \core_text::substr($nome, 0, 255),
+                'name' => $nome,
                 'starttime' => $inicio,
                 'endtime' => $fim,
                 'unidadeids' => comum::ids_json($unidadeids),
@@ -745,10 +833,18 @@ class programacao {
                 "id $insql",
                 $params,
                 '',
-                'id, name'
+                'id, title'
             );
         }
-        $listasPorEvento = listas_presenca::por_eventos(array_map(static fn($evento): int => (int) $evento->id, $eventos));
+        $eventoids = array_map(static fn($evento): int => (int) $evento->id, $eventos);
+        // Listas e diários vinculados a eventos: o diário tem tabela própria e
+        // sinaliza o vínculo do mesmo jeito na programação.
+        $listasPorEvento = listas_presenca::por_eventos($eventoids);
+        foreach (diarios::por_eventos($eventoids) as $eventoid => $vinculos) {
+            foreach ($vinculos as $vinculo) {
+                $listasPorEvento[$eventoid][] = $vinculo;
+            }
+        }
 
         $saida = [];
         foreach ($dias as $dia) {
@@ -782,9 +878,8 @@ class programacao {
         $saida = [
             'id' => (int) $registro->id,
             'entidade' => $campo,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
-            'description' => (string) ($registro->description ?? ''),
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
@@ -819,17 +914,17 @@ class programacao {
     ): array {
         $agenda = $agendasPorId[(int) $registro->agendaid] ?? null;
         $modalidade = $modalidadesPorId[(int) $registro->modalidadeid] ?? null;
-        $agendanome = $agenda ? (string) $agenda->name : '';
+        $agendanome = $agenda ? (string) $agenda->title : '';
         return [
             'id' => (int) $registro->id,
             'entidade' => self::PROGRAMACAO,
             'name' => $agendanome,
             'agendaid' => (int) $registro->agendaid,
             'agendanome' => $agendanome,
-            'agendacode' => $agenda ? (string) $agenda->code : '',
+            'agendacode' => $agenda ? (string) $agenda->title : '',
             'modalidadeid' => (int) $registro->modalidadeid,
-            'modalidadenome' => $modalidade ? (string) $modalidade->name : '',
-            'modalidadecode' => $modalidade ? (string) $modalidade->code : '',
+            'modalidadenome' => $modalidade ? (string) $modalidade->title : '',
+            'modalidadecode' => $modalidade ? (string) $modalidade->title : '',
             'totaldias' => (int) ($totais[(int) $registro->id] ?? 0),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,

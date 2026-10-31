@@ -38,7 +38,7 @@ class comum {
      */
     public static function proximo_codigo(string $tabela, string $prefixo): string {
         global $DB;
-        $codigos = $DB->get_fieldset_select($tabela, 'code', $DB->sql_like('code', ':p'), ['p' => $prefixo . '%']);
+        $codigos = $DB->get_fieldset_select($tabela, 'title', $DB->sql_like('title', ':p'), ['p' => $prefixo . '%']);
         $maior = 0;
         foreach ($codigos as $codigo) {
             $maior = max($maior, (int) substr((string) $codigo, strlen($prefixo)));
@@ -205,7 +205,7 @@ class comum {
      */
     public static function garantir_codigo_unico(string $tabela, string $codigo, int $id = 0): void {
         global $DB;
-        $duplicado = $DB->get_record($tabela, ['code' => $codigo], 'id');
+        $duplicado = $DB->get_record($tabela, ['title' => $codigo], 'id');
         if ($duplicado && (int) $duplicado->id !== $id) {
             throw new \moodle_exception('erro_codigo_duplicado', 'local_gestaoacademica');
         }
@@ -258,7 +258,7 @@ class comum {
      * fluxo) usa este método e acrescenta os campos extras antes de escrever.
      *
      * @param string $tabela
-     * @param array $dados name, code, description, id
+     * @param array $dados name, title, id
      * @param int $userid
      * @param string $prefixo prefixo do código automático; '' aceita o código do cliente
      * @param array $opcoes 'codigo_do_cliente_na_edicao' => bool (aceita o código do
@@ -270,30 +270,19 @@ class comum {
             array $opcoes = []): array {
         global $DB;
 
-        $nome = trim((string) ($dados['name'] ?? ''));
-        // `nome_do_codigo`: cadastro sem campo Nome na tela — o código é o rótulo
-        // (a lista de presença, a modalidade de enquete de informe e a programação).
-        // Na edição o nome gravado é preservado.
-        $nomeDoCodigo = !empty($opcoes['nome_do_codigo']);
-        if ($nome === '' && !$nomeDoCodigo) {
-            throw new \moodle_exception('erro_nome_obrigatorio', 'local_gestaoacademica');
-        }
         $id = (int) ($dados['id'] ?? 0);
         if ($id > 0 && !$DB->record_exists($tabela, ['id' => $id])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        if ($nome === '' && $nomeDoCodigo && $id > 0) {
-            $nome = (string) $DB->get_field($tabela, 'name', ['id' => $id]);
         }
 
         // O campo Título é editável em todos os cadastros (§6): o código digitado
         // vale na criação e na edição. Sem ele, vale a regra antiga — gera no
         // cadastro novo e preserva o gravado na edição.
-        $codigoDoCliente = trim((string) ($dados['code'] ?? ''));
+        $codigoDoCliente = trim((string) ($dados['title'] ?? ''));
         if ($codigoDoCliente !== '') {
             $codigo = $codigoDoCliente;
         } else if ($id > 0 && empty($opcoes['codigo_do_cliente_na_edicao'])) {
-            $codigo = (string) $DB->get_field($tabela, 'code', ['id' => $id], MUST_EXIST);
+            $codigo = (string) $DB->get_field($tabela, 'title', ['id' => $id], MUST_EXIST);
         } else if ($id <= 0 && $prefixo !== '') {
             $codigo = self::proximo_codigo($tabela, $prefixo);
         } else {
@@ -309,14 +298,8 @@ class comum {
         if (!isset($opcoes['validar_codigo']) || $opcoes['validar_codigo']) {
             self::garantir_codigo_unico($tabela, $codigo, $id);
         }
-        if ($nome === '' && $nomeDoCodigo) {
-            $nome = $codigo;
-        }
-
         return [(object) [
-            'name' => \core_text::substr($nome, 0, 255),
-            'code' => $codigo,
-            'description' => (string) ($dados['description'] ?? ''),
+            'title' => $codigo,
             'timemodified' => time(),
             'usermodified' => $userid,
         ], $id];
@@ -329,7 +312,7 @@ class comum {
      * ficam a sigla, os campos extras de cada serviço e a escrita.
      *
      * @param string $tabela
-     * @param array $dados name, code, description, sigla, id
+     * @param array $dados name, title, sigla, id
      * @param int $userid
      * @param string $prefixo prefixo do código automático; '' aceita o código do cliente
      * @param array $opcoes 'sigla' => bool (normaliza a sigla do payload),
@@ -355,6 +338,31 @@ class comum {
         }
         $registro->timecreated = time();
         return (int) $DB->insert_record($tabela, $registro);
+    }
+
+    /**
+     * Registro de cadastro com `name` derivado do Título.
+     *
+     * A coluna `name` saiu das tabelas de cadastro: o rótulo do registro é o
+     * `title`. A UI continua lendo `name`, então os serviços que devolvem o
+     * registro cru (sem mapear campo a campo) passam por aqui (§6).
+     *
+     * @param \stdClass $registro
+     * @return \stdClass
+     */
+    public static function com_nome(\stdClass $registro): \stdClass {
+        $registro->name = (string) ($registro->title ?? '');
+        return $registro;
+    }
+
+    /**
+     * Lista de registros com `name` = `title`.
+     *
+     * @param array $registros
+     * @return array
+     */
+    public static function com_nomes(array $registros): array {
+        return array_values(array_map([self::class, 'com_nome'], $registros));
     }
 
     /**

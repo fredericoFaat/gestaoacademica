@@ -22,15 +22,16 @@ defined('MOODLE_INTERNAL') || die();
  * Listas de presença (AGENTS.md §16).
  *
  * O fluxo tem a configuração da etapa Motivo de ausência (legendas marcadas e
- * tempo limite) e a lista (LTPR). O motivo de cada ausente é a legenda escolhida,
+ * tempo limite) e a lista (`Lista_de_presença_`). O motivo de cada ausente é a legenda escolhida,
  * não um cadastro de motivo. A lista reusa as tabelas de
  * enquete, etapas, caixas e pareceres com `modalidade = lista_presenca`, como
  * informes e publicações: o fluxo não é duplicado.
  *
  * Os eventos vêm da programação; a lista só aceita eventos de unidades em que
  * o usuário tem publicação docente em vigor (publicações com slot de unidades
- * e data de término). As presenças são gravadas no ato do cadastro e o primeiro
- * responsável, um estudante escolhido na lista, registra o motivo dos ausentes.
+ * e data de término). As presenças são gravadas no ato do cadastro e o estudante
+ * escolhido na lista ganha uma tarefa **nova**, a primeira do fluxo, para
+ * registrar o motivo dos ausentes — a fila do tipo não é alterada.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -43,12 +44,11 @@ class listas_presenca {
 
     /** Prefixos dos códigos automáticos. */
     public const PREFIXO_TIPO = 'TLPR';
-    public const PREFIXO_LISTA = 'LTPR';
-    public const PREFIXO_TITULO = 'Lista_de_presença_';
+    public const PREFIXO_LISTA = 'Lista_de_presença_';
 
     /**
      * Etapas do fluxo. A etapa Motivo de ausência não tem cadastro próprio: ela
-     * mostra as legendas marcadas e o tempo limite (linha de `_lista_presenca_tipo`).
+     * mostra as legendas marcadas e o tempo limite fixo (20 minutos).
      */
     public const TIPO = 'tipo';
     public const MOTIVO = 'motivo';
@@ -64,34 +64,14 @@ class listas_presenca {
     public const PRESENTE = 'P';
     public const AUSENTE = 'A';
 
-    /** Limite de minutos aceito no tipo. */
-    private const TEMPO_MAXIMO = 1440;
-
     /**
-     * Próximo título da lista: Lista_de_presença_ + 4 números crescentes.
-     *
-     * O Título é o rótulo do registro, editável na tela. A lista importada por
-     * CSV (o arquivo não tem coluna de título) recebe o próximo número.
-     *
-     * @return string
+     * Tempo limite fixo, em minutos, para montar a lista depois do início do
+     * primeiro evento dela. Não é configurável na tela (§16).
      */
-    public static function proximo_titulo(): string {
-        global $DB;
-        $prefixo = self::PREFIXO_TITULO;
-        $nomes = $DB->get_fieldset_select(enquetes::TABELA_ENQUETE, 'name',
-            $DB->sql_like('name', ':p'), ['p' => $prefixo . '%']);
-        $maior = 0;
-        foreach ($nomes as $nome) {
-            $sufixo = (string) substr((string) $nome, strlen($prefixo));
-            if ($sufixo !== '' && ctype_digit($sufixo)) {
-                $maior = max($maior, (int) $sufixo);
-            }
-        }
-        return $prefixo . str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
-    }
+    public const TEMPO_LIMITE = 20;
 
     /**
-     * Próximo código da lista (LTPR).
+     * Próximo código da lista (`Lista_de_presença_` + 4 números).
      *
      * A lista de presença não tem tipo próprio — o tipo é uma modalidade de fluxo —
      * e a etapa Motivo de ausência não gera código: os motivos são as legendas.
@@ -103,10 +83,23 @@ class listas_presenca {
     }
 
     /**
+     * Próximo Título da lista (Lista_de_presença_ + 4 números).
+     *
+     * O Título é o rótulo do registro (`_enquete.title`, NOT NULL) e o valor que
+     * a tela sugere no modal de confirmação da gravação. O código interno usa o
+     * mesmo prefixo, só como referência no CSV.
+     *
+     * @return string
+     */
+    public static function proximo_titulo(): string {
+        return self::proximo_codigo();
+    }
+
+    /**
      * Lista tudo o que as telas de gestão precisam.
      *
      * `tipos` são as **modalidades de fluxo** que a etapa Lista oferece no dropdown,
-     * junto do tempo limite configurado na etapa Motivo.
+     * junto do tempo limite fixo da lista.
      *
      * @return array
      */
@@ -127,51 +120,21 @@ class listas_presenca {
      */
     public static function detalhar_fluxo(int $id): array {
         global $DB;
-        $registro = $DB->get_record(enquetes::TABELA_TIPO, ['id' => $id], 'id, name, code', MUST_EXIST);
-        return ['id' => (int) $registro->id, 'name' => (string) $registro->name, 'code' => (string) $registro->code];
+        $registro = $DB->get_record(enquetes::TABELA_TIPO, ['id' => $id], 'id, title', MUST_EXIST);
+        return ['id' => (int) $registro->id, 'name' => (string) $registro->title, 'title' => (string) $registro->title];
     }
 
     /**
      * Tempo limite (minutos) para escolher os eventos de uma lista.
      *
-     * O tempo limite era do tipo de lista de presença. Com a etapa Tipo fora do
-     * fluxo, ele passou para a etapa **Motivo de ausência** e fica numa linha
-     * única da tabela satélite (`tipoid = 0`), que antes guardava o tempo por
-     * tipo. A lista copia o valor como snapshot na gravação.
+     * A gestão pediu o valor fixo: são **20 minutos** depois do início do
+     * primeiro evento, sem campo na etapa Motivo de ausência. A lista grava o
+     * valor como snapshot na gravação.
      *
-     * @return int minutos; 0 quando ainda não configurado
+     * @return int minutos
      */
     public static function tempo_limite(): int {
-        global $DB;
-        return (int) $DB->get_field(self::TABELA_TIPO, 'tempolimite', ['tipoid' => 0]);
-    }
-
-    /**
-     * Grava o tempo limite da lista de presença (etapa Motivo de ausência).
-     *
-     * @param int $minutos
-     * @param int $userid
-     */
-    public static function salvar_tempo_limite(int $minutos, int $userid): void {
-        global $DB;
-        if ($minutos <= 0 || $minutos > self::TEMPO_MAXIMO) {
-            throw new \moodle_exception('erro_lista_presenca_tempo', 'local_gestaoacademica');
-        }
-        $agora = time();
-        $atual = $DB->get_record(self::TABELA_TIPO, ['tipoid' => 0]);
-        $registro = (object) [
-            'tipoid' => 0,
-            'tempolimite' => $minutos,
-            'timemodified' => $agora,
-            'usermodified' => $userid,
-        ];
-        if ($atual) {
-            $registro->id = (int) $atual->id;
-            $DB->update_record(self::TABELA_TIPO, $registro);
-            return;
-        }
-        $registro->timecreated = $agora;
-        $DB->insert_record(self::TABELA_TIPO, $registro);
+        return self::TEMPO_LIMITE;
     }
 
     /**
@@ -201,15 +164,11 @@ class listas_presenca {
         $ids = array_map(static fn($registro): int => (int) $registro->id, $registros);
         $listas = [];
         foreach ($DB->get_records_list(self::TABELA_LISTA, 'enqueteid', $ids, '', '*') as $lista) {
-            // O diário de instrução usa a mesma tabela, mas é listado no atalho dele.
-            if (!empty($lista->diario)) {
-                continue;
-            }
             $listas[(int) $lista->enqueteid] = $lista;
         }
-        $projetos = $DB->get_records_menu('local_gestaoacademica_projeto_pedagogico', null, '', 'id, name');
+        $projetos = $DB->get_records_menu('local_gestaoacademica_projeto_pedagogico', null, '', 'id, title');
         $cursos = $DB->get_records_menu('course', null, '', 'id, fullname');
-        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, name');
+        $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
         $contagens = [];
         foreach ($DB->get_records_list(self::TABELA_ALUNO, 'listaid', array_keys($listas), '', 'id, listaid') as $aluno) {
             $contagens[(int) $aluno->listaid] = ($contagens[(int) $aluno->listaid] ?? 0) + 1;
@@ -226,9 +185,8 @@ class listas_presenca {
                 'id' => $id,
                 'enqueteid' => $id,
                 'entidade' => self::LISTA,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
-                'description' => (string) ($registro->description ?? ''),
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
                 'tipoid' => (int) $registro->tipoid,
                 'tiponome' => (string) ($tipos[(int) $registro->tipoid] ?? ''),
                 'projetoid' => (int) ($lista->projetoid ?? 0),
@@ -260,24 +218,14 @@ class listas_presenca {
             throw new \moodle_exception('erro_lista_presenca_invalida', 'local_gestaoacademica');
         }
         $projeto = $DB->get_record('local_gestaoacademica_projeto_pedagogico',
-            ['id' => (int) $lista->projetoid], 'id, name, code');
+            ['id' => (int) $lista->projetoid], 'id, title');
         $curso = $DB->get_record('course', ['id' => (int) $lista->cursoid], 'id, fullname, shortname');
         $tipo = self::detalhar_fluxo((int) $lista->tipoid);
         $legendas = self::mapa_legendas();
-        // O diário usa a mesma linha de lista (`diario = 1`): o detalhe precisa
-        // dos fatos observados e da observação de cada estudante, senão a Análise,
-        // o Arquivo e o Relatório mostrariam um diário como lista sem conteúdo.
-        $diario = (int) $lista->diario === 1;
-        $fatos = $diario ? self::fatos_do_diario((int) $lista->id) : [];
-        $fatosporlegenda = [];
-        foreach ($fatos as $fato) {
-            $fatosporlegenda[(int) $fato['legendaid']] = $fato;
-        }
         $alunos = [];
         foreach ($DB->get_records(self::TABELA_ALUNO, ['listaid' => (int) $lista->id], 'id ASC') as $aluno) {
             $usuario = $DB->get_record('user', ['id' => (int) $aluno->userid],
                 'id, firstname, lastname, email, username');
-            $fatolegendaids = $diario ? comum::ids_array($aluno->fatolegendaids ?? '[]') : [];
             $alunos[] = [
                 'id' => (int) $aluno->id,
                 'userid' => (int) $aluno->userid,
@@ -289,65 +237,37 @@ class listas_presenca {
                 'motivolegendaid' => (int) ($aluno->motivolegendaid ?? 0),
                 'motivo' => (string) ($legendas[(int) ($aluno->motivolegendaid ?? 0)]['nome'] ?? ''),
                 'motivosigla' => (string) ($legendas[(int) ($aluno->motivolegendaid ?? 0)]['sigla'] ?? ''),
-                'observacao' => $diario ? (string) ($aluno->observacao ?? '') : '',
-                'fatolegendaids' => $fatolegendaids,
-                'fatos' => array_values(array_filter(array_map(
-                    static fn(int $legendaid): string => (string) ($fatosporlegenda[$legendaid]['name'] ?? ''),
-                    $fatolegendaids
-                ), 'strlen')),
+                'observacao' => '',
+                'fatolegendaids' => [],
+                'fatos' => [],
+                'fatosiglas' => [],
             ];
         }
         return [
             'id' => (int) $lista->id,
             'enqueteid' => (int) $enquete->id,
             'entidade' => self::LISTA,
-            'name' => (string) $enquete->name,
-            'code' => (string) $enquete->code,
-            'description' => (string) ($enquete->description ?? ''),
+            'name' => (string) $enquete->title,
+            'title' => (string) $enquete->title,
             'arquivado' => (int) $enquete->arquivadaem > 0,
             'arquivadaem' => (int) $enquete->arquivadaem,
             'tipoid' => (int) $lista->tipoid,
             'tiponome' => $tipo['name'],
             'tempolimite' => (int) $lista->tempolimite,
             'projetoid' => (int) $lista->projetoid,
-            'projetonome' => $projeto ? $projeto->name : '',
-            'projetocode' => $projeto ? $projeto->code : '',
+            'projetonome' => $projeto ? $projeto->title : '',
+            'projetocode' => $projeto ? $projeto->title : '',
             'cursoid' => (int) $lista->cursoid,
             'cursonome' => $curso ? $curso->fullname : '',
             'observacoes' => (string) ($lista->observacoes ?? ''),
-            // Diário de instrução: a tela troca as presenças pelos fatos e pela
-            // observação de cada estudante.
-            'diario' => $diario,
-            'fatos' => $fatos,
+            'diario' => false,
+            'fatos' => [],
             'timecreated' => (int) $enquete->timecreated,
             'eventos' => self::eventos_da_lista((int) $lista->id),
             'alunos' => $alunos,
             'etapas' => tarefas::listar_etapas($enqueteid),
             'etapaatual' => tarefas::etapa_atual_detalhada($enqueteid),
         ];
-    }
-
-    /**
-     * Fatos observados do diário (snapshot das legendas marcadas como fato
-     * observado).
-     *
-     * @param int $listaid
-     * @return array
-     */
-    private static function fatos_do_diario(int $listaid): array {
-        global $DB;
-        $fatos = [];
-        // A tabela é do serviço do diário: a linha da lista é a mesma.
-        foreach ($DB->get_records(diarios::TABELA_FATO, ['listaid' => $listaid], 'id ASC') as $fato) {
-            $fatos[] = [
-                'id' => (int) $fato->id,
-                'legendaid' => (int) $fato->legendaid,
-                'name' => (string) $fato->name,
-                'sigla' => (string) ($fato->sigla ?? ''),
-                'code' => (string) $fato->code,
-            ];
-        }
-        return $fatos;
     }
 
     /**
@@ -408,6 +328,9 @@ class listas_presenca {
      * calendário e `selecionavel` marca os que têm unidade didática com publicação
      * do usuário como docente em vigor (a tela só deixa escolher esses).
      *
+     * Cada evento traz os **projetos pedagógicos** das suas unidades (currículo →
+     * vínculo do curso): é deles que a lista herda o projeto, sem dropdown.
+     *
      * @param int $agendaid 0 para todas as agendas
      * @param int $inicio timestamp do primeiro dia do mês
      * @param int $fim timestamp do último dia do mês
@@ -426,7 +349,7 @@ class listas_presenca {
             $params['agendaid'] = $agendaid;
         }
         $sql = "SELECT ev.id, ev.name, ev.starttime, ev.endtime, ev.unidadeids,
-                       d.data, p.agendaid, a.name AS agendanome
+                       d.data, p.agendaid, a.title AS agendanome
                   FROM {" . programacao::TABELA_EVENTO . "} ev
                   JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
                   JOIN {" . programacao::TABELA_PROGRAMACAO . "} p ON p.id = d.programacaoid
@@ -435,13 +358,35 @@ class listas_presenca {
               ORDER BY d.data ASC, ev.starttime ASC, ev.id ASC";
         $nomescursos = $DB->get_records_menu('course', null, '', 'id, fullname');
         // A tela mostra a unidade didática da docência, não o curso do Moodle.
-        $nomesunidades = $DB->get_records_menu('local_gestaoacademica_unidade_curricular', null, '', 'id, name');
+        $nomesunidades = $DB->get_records_menu('local_gestaoacademica_unidade_curricular', null, '', 'id, title');
+        $registros = $DB->get_records_sql($sql, $params);
+        // As unidades permitidas de cada evento decidem o curso e o projeto herdado:
+        // resolve as duas relações em lote, não uma consulta por evento.
+        $permitidasPorEvento = [];
+        $unidadesPermitidas = [];
+        foreach ($registros as $evento) {
+            $permitidas = array_values(array_intersect(
+                comum::ids_array(json_decode((string) $evento->unidadeids, true)),
+                $unidadesdocente
+            ));
+            $permitidasPorEvento[(int) $evento->id] = $permitidas;
+            $unidadesPermitidas = array_merge($unidadesPermitidas, $permitidas);
+        }
+        $projetosPorUnidade = self::projetos_por_unidade(array_values(array_unique($unidadesPermitidas)));
+        $nomesprojetos = $DB->get_records_menu('local_gestaoacademica_projeto_pedagogico', null, '', 'id, title');
         $saida = [];
-        foreach ($DB->get_records_sql($sql, $params) as $evento) {
+        foreach ($registros as $evento) {
             $unidades = comum::ids_array(json_decode((string) $evento->unidadeids, true));
-            $permitidas = array_values(array_intersect($unidades, $unidadesdocente));
+            $permitidas = $permitidasPorEvento[(int) $evento->id];
             // O evento de outra unidade continua visível; só não é selecionável.
             $cursos = self::cursos_das_unidades($permitidas);
+            $projetoids = [];
+            foreach ($permitidas as $unidadeid) {
+                foreach ($projetosPorUnidade[$unidadeid] ?? [] as $projetoid) {
+                    $projetoids[$projetoid] = $projetoid;
+                }
+            }
+            $projetoids = array_values($projetoids);
             $saida[] = [
                 'id' => (int) $evento->id,
                 'name' => (string) $evento->name,
@@ -462,7 +407,65 @@ class listas_presenca {
                     static fn(int $id): string => (string) ($nomescursos[$id] ?? ('#' . $id)),
                     $cursos
                 )),
+                // Projeto pedagógico herdado das unidades do evento (a lista usa
+                // o projeto comum a todos os eventos escolhidos).
+                'projetos' => array_values(array_map(
+                    static fn(int $id): array => [
+                        'id' => $id,
+                        'name' => (string) ($nomesprojetos[$id] ?? ('#' . $id)),
+                        'title' => (string) ($nomesprojetos[$id] ?? ('#' . $id)),
+                    ],
+                    $projetoids
+                )),
             ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Projetos pedagógicos de cada unidade didática.
+     *
+     * A unidade chega ao currículo pelo vínculo do currículo e o projeto chega ao
+     * currículo pelo vínculo do curso (`_curso_vinculo`). Uma unidade em mais de
+     * um currículo pode ter mais de um projeto; a tela só herda quando há um.
+     *
+     * @param int[] $unidadeids
+     * @return array<int, int[]> projeto(s) por id de unidade
+     */
+    private static function projetos_por_unidade(array $unidadeids): array {
+        global $DB;
+        $ids = comum::ids_array($unidadeids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'uni');
+        $curriculosPorUnidade = [];
+        $vinculos = $DB->get_records_select('local_gestaoacademica_curriculo_vinculo',
+            "unidadecurricularid $insql", $params, 'id ASC', 'id, unidadecurricularid, curriculoid');
+        foreach ($vinculos as $vinculo) {
+            $curriculosPorUnidade[(int) $vinculo->unidadecurricularid][] = (int) $vinculo->curriculoid;
+        }
+        if (!$curriculosPorUnidade) {
+            return [];
+        }
+        $curriculoids = array_values(array_unique(array_merge(...array_values($curriculosPorUnidade))));
+        [$insqlc, $paramsc] = $DB->get_in_or_equal($curriculoids, SQL_PARAMS_NAMED, 'cur');
+        $projetosPorCurriculo = [];
+        foreach ($DB->get_records_select('local_gestaoacademica_curso_vinculo',
+                "curriculoid $insqlc", $paramsc, 'id ASC', 'id, curriculoid, projetoid') as $vinculo) {
+            if ((int) $vinculo->projetoid > 0) {
+                $projetosPorCurriculo[(int) $vinculo->curriculoid][(int) $vinculo->projetoid] = (int) $vinculo->projetoid;
+            }
+        }
+        $saida = [];
+        foreach ($curriculosPorUnidade as $unidadeid => $curriculos) {
+            $projetoids = [];
+            foreach ($curriculos as $curriculoid) {
+                foreach ($projetosPorCurriculo[$curriculoid] ?? [] as $projetoid) {
+                    $projetoids[$projetoid] = $projetoid;
+                }
+            }
+            $saida[$unidadeid] = array_values($projetoids);
         }
         return $saida;
     }
@@ -511,11 +514,11 @@ class listas_presenca {
         if (!$projetoids) {
             return [];
         }
-        $projetos = $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id', $projetoids, 'name ASC', 'id, name, code');
+        $projetos = $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id', $projetoids, 'title ASC', 'id, title');
         return array_values(array_map(static fn($projeto): array => [
             'id' => (int) $projeto->id,
-            'name' => (string) $projeto->name,
-            'code' => (string) $projeto->code,
+            'name' => (string) $projeto->title,
+            'title' => (string) $projeto->title,
         ], $projetos));
     }
 
@@ -627,11 +630,11 @@ class listas_presenca {
     /**
      * Salva a lista, as presenças, os eventos e encaminha o fluxo.
      *
-     * A lista de presença **não tem nome**: o código (`LTPR` + 4 números) é o
-     * rótulo do registro. Como `_enquete.name` é NOT NULL e compartilhada com a
+     * A lista de presença **não tem nome**: o Título (`Lista_de_presença_` + 4
+     * números) é o rótulo do registro. Como `_enquete.name` é NOT NULL e compartilhada com a
      * enquete, o informe e a publicação, a lista grava o próprio código nela.
      *
-     * @param array $dados description, tipoid, projetoid, responsavelid,
+     * @param array $dados tipoid, projetoid, responsavelid,
      *                     observacoes, eventos (ids), alunos ({userid, presenca})
      * @param int $userid docente que está criando
      * @return int id do registro em `_enquete`
@@ -647,12 +650,8 @@ class listas_presenca {
         if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
             throw new \moodle_exception('erro_lista_presenca_tipo_invalido', 'local_gestaoacademica');
         }
-        // O tempo limite é configurado na etapa Motivo de ausência e a lista grava
-        // o snapshot dele na gravação.
+        // O tempo limite é fixo (20 minutos) e a lista grava o snapshot na gravação.
         $tempolimite = self::tempo_limite();
-        if ($tempolimite <= 0) {
-            throw new \moodle_exception('erro_lista_presenca_tempo', 'local_gestaoacademica');
-        }
         $eventoids = comum::ids_array($dados['eventos'] ?? []);
         if (!$eventoids) {
             throw new \moodle_exception('erro_lista_presenca_eventos', 'local_gestaoacademica');
@@ -730,20 +729,17 @@ class listas_presenca {
         $transacao = $DB->start_delegated_transaction();
         try {
             // O Título é o rótulo da lista (gerado como Lista_de_presença_ + 4
-            // números e editável). O código LTPR segue interno. `code` nunca se
-            // repete.
-            $codigo = trim((string) ($dados['code'] ?? ''));
+            // números e editável). O código interno usa o mesmo prefixo. `code`
+            // nunca se repete.
+            $codigo = trim((string) ($dados['title'] ?? ''));
             if ($codigo === '') {
                 $codigo = self::proximo_codigo(self::LISTA);
             }
             comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
-            $nome = trim((string) ($dados['name'] ?? ''));
             $enquete = (object) [
-                'name' => \core_text::substr($nome !== '' ? $nome : self::proximo_titulo(), 0, 255),
-                'code' => $codigo,
+                'title' => $codigo,
                 'tipoid' => $tipoid,
                 'modalidadeid' => 0,
-                'description' => (string) ($dados['description'] ?? ''),
                 'groupids' => '[]',
                 'datainicio' => 0,
                 'datafim' => 0,
@@ -799,15 +795,10 @@ class listas_presenca {
             }
 
             tarefas::copiar_para_enquete($tipoid, $enqueteid, $userid);
-            // O estudante escolhido substitui o responsável da primeira tarefa.
-            $primeira = $DB->get_record(tarefas::TABELA_ETAPA,
-                ['enqueteid' => $enqueteid, 'ordem' => 1], '*', MUST_EXIST);
-            $DB->update_record(tarefas::TABELA_ETAPA, (object) [
-                'id' => (int) $primeira->id,
-                'userid' => $responsavelid,
-                'timemodified' => $agora,
-                'usermodified' => $userid,
-            ]);
+            // O estudante escolhido ganha uma tarefa **nova**, a primeira do
+            // fluxo (informar os motivos de ausência). A fila do tipo continua
+            // intacta: as etapas copiadas descem uma posição.
+            self::abrir_tarefa_motivos($enqueteid, $responsavelid, $userid, $agora);
             caixas::entregar_etapa_inicial($enqueteid, $userid);
             $transacao->allow_commit();
         } catch (\Throwable $e) {
@@ -815,6 +806,46 @@ class listas_presenca {
             throw $e;
         }
         return $enqueteid;
+    }
+
+    /**
+     * Abre a tarefa do estudante responsável pelos motivos de ausência como a
+     * primeira do fluxo.
+     *
+     * A tarefa é nova e independente da fila do tipo: as etapas copiadas do
+     * tipo descem uma posição e a ordem 1 passa a ser do estudante escolhido,
+     * que informa o motivo de cada ausente em `salvar_motivos()`. O tipo não é
+     * alterado — cada lista nova recebe a sua própria primeira tarefa.
+     *
+     * @param int $enqueteid
+     * @param int $responsavelid estudante escolhido na lista
+     * @param int $userid docente que criou a lista
+     * @param int $agora
+     */
+    private static function abrir_tarefa_motivos(int $enqueteid, int $responsavelid, int $userid, int $agora): void {
+        global $DB;
+        // O índice `enquete_ordem` é único: desloca de baixo para cima, senão a
+        // etapa de ordem N+1 ainda ocuparia a posição da ordem N.
+        $etapas = $DB->get_records(tarefas::TABELA_ETAPA, ['enqueteid' => $enqueteid], 'ordem DESC');
+        foreach ($etapas as $etapa) {
+            $DB->update_record(tarefas::TABELA_ETAPA, (object) [
+                'id' => (int) $etapa->id,
+                'ordem' => (int) $etapa->ordem + 1,
+                'timemodified' => $agora,
+                'usermodified' => $userid,
+            ]);
+        }
+        $DB->insert_record(tarefas::TABELA_ETAPA, (object) [
+            'enqueteid' => $enqueteid,
+            'ordem' => 1,
+            'tipo' => tarefas::ANALISE,
+            'userid' => $responsavelid,
+            'situacao' => tarefas::PENDENTE,
+            'timecreated' => $agora,
+            'timeconcluida' => 0,
+            'timemodified' => $agora,
+            'usermodified' => $userid,
+        ]);
     }
 
     /**
@@ -834,7 +865,7 @@ class listas_presenca {
                   JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
                   JOIN {" . programacao::TABELA_PROGRAMACAO . "} p ON p.id = d.programacaoid
                  WHERE ev.id $insql";
-        return array_values($DB->get_records_sql($sql, $params));
+        return comum::com_nomes($DB->get_records_sql($sql, $params));
     }
 
     /**
@@ -944,10 +975,8 @@ class listas_presenca {
                 'projetocode' => $detalhe['projetocode'],
                 'cursonome' => $detalhe['cursonome'],
                 'observacoes' => $detalhe['observacoes'],
-                // Diário de instrução: a mesma linha de lista, com fatos e
-                // observação por estudante (AGENTS.md §11).
-                'diario' => (bool) $detalhe['diario'],
-                'fatos' => $detalhe['fatos'],
+                'diario' => false,
+                'fatos' => [],
             ],
             'eventos' => $detalhe['eventos'],
             'alunos' => $detalhe['alunos'],
@@ -982,7 +1011,7 @@ class listas_presenca {
      * Listas vinculadas a eventos, para sinalizar o vínculo na programação.
      *
      * @param int[] $eventoids
-     * @return array eventoid => [{id, code, name}]
+     * @return array eventoid => [{id, name, title}]
      */
     public static function por_eventos(array $eventoids): array {
         global $DB;
@@ -991,19 +1020,19 @@ class listas_presenca {
             return [];
         }
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ev');
-        $sql = "SELECT le.eventoid, l.enqueteid, e.name, e.code
+        $sql = "SELECT le.eventoid, l.enqueteid, e.title
                   FROM {" . self::TABELA_EVENTO . "} le
                   JOIN {" . self::TABELA_LISTA . "} l ON l.id = le.listaid
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = l.enqueteid
                  WHERE le.eventoid $insql
-              ORDER BY e.name ASC";
+              ORDER BY e.title ASC";
         $saida = [];
         $registros = $DB->get_recordset_sql($sql, $params);
         foreach ($registros as $registro) {
             $saida[(int) $registro->eventoid][] = [
                 'id' => (int) $registro->enqueteid,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
             ];
         }
         $registros->close();

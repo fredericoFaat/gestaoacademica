@@ -48,6 +48,14 @@
     // entidades restantes.
     let paraExcluir = $state<Exclude<RegistroUnidade, TipoUnidadeCurricular> | null>(null);
     let geracao = 0;
+    // Exclusão em massa dos conteúdos curriculares: confirmada no diálogo do §8.
+    let confirmarExclusaoMassa = $state(false);
+    let excluindoTodos = $state(false);
+    // Seleção da lista de conteúdos curriculares, para excluir só os marcados.
+    let selecionados = $state<number[]>([]);
+    let confirmarExclusaoSelecionados = $state(false);
+    let excluindoSelecionados = $state(false);
+    let todosSelecionados = $derived(elementos.length > 0 && selecionados.length === elementos.length);
 
     const TITULO_EXCLUSAO: Record<EntidadeUnidade, string> = {
         unidade: 'Excluir unidade didática',
@@ -78,9 +86,69 @@
             unidades = r.unidades;
             ementas = r.ementas;
             elementos = r.elementos;
+            // A seleção não sobrevive à recarga: os ids podem já não existir.
+            selecionados = [];
         } else {
             aoErro(r.error);
         }
+    }
+
+    /** Marca/desmarca um conteúdo curricular da lista. */
+    function alternarSelecionado(id: number, marcado: boolean): void {
+        if (marcado) {
+            if (!selecionados.includes(id)) {
+                selecionados = [...selecionados, id];
+            }
+            return;
+        }
+        selecionados = selecionados.filter((item) => item !== id);
+    }
+
+    /** Marca/desmarca todos os conteúdos curriculares visíveis. */
+    function alternarTodos(marcado: boolean): void {
+        selecionados = marcado ? elementos.map((elemento) => elemento.id) : [];
+    }
+
+    /**
+     * Exclui os conteúdos curriculares selecionados.
+     *
+     * A gravação é uma só no servidor (lote em uma transação, uma linha de
+     * auditoria) e a lista recarrega, como na exclusão de todos.
+     */
+    async function excluirSelecionados(): Promise<void> {
+        confirmarExclusaoSelecionados = false;
+        excluindoSelecionados = true;
+        const r = await operationApi<{ excluidos: number }>(
+            config.apiUrl, config.sesskey, 'unidade_excluir_elementos', { ids: selecionados },
+        );
+        excluindoSelecionados = false;
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        aoSucesso(`${r.excluidos} conteúdo(s) curricular(es) excluído(s).`);
+        await carregar();
+    }
+
+    /**
+     * Exclui todos os conteúdos curriculares cadastrados.
+     *
+     * A gravação é uma só no servidor (lote em uma transação, uma linha de auditoria)
+     * e a lista recarrega para mostrar o estado vazio.
+     */
+    async function excluirTodos(): Promise<void> {
+        confirmarExclusaoMassa = false;
+        excluindoTodos = true;
+        const r = await operationApi<{ excluidos: number }>(
+            config.apiUrl, config.sesskey, 'unidade_excluir_elementos', {},
+        );
+        excluindoTodos = false;
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        aoSucesso(`${r.excluidos} conteúdo(s) curricular(es) excluído(s).`);
+        await carregar();
     }
 
     /** Exclui o registro depois da confirmação; as referências são limpas no serviço. */
@@ -111,8 +179,51 @@
     });
 </script>
 
+<style>
+    /* Botão de exportação e exclusão em massa lado a lado, acima da lista. */
+    .gs-lista-acoes {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6rem;
+        margin-bottom: 0.75rem;
+    }
+</style>
+
 <div aria-busy={carregando}>
-    <BotaoExportar {config} entidade={entidade} arquivo={ARQUIVO_CSV[entidade]} {aoErro} />
+    <div class="gs-lista-acoes">
+        <BotaoExportar {config} entidade={entidade} arquivo={ARQUIVO_CSV[entidade]} {aoErro} />
+        {#if entidade === 'elemento' && config.podeGerir === true && elementos.length > 0}
+            <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
+                onclick={() => (confirmarExclusaoSelecionados = true)}
+                disabled={selecionados.length === 0 || excluindoSelecionados}>
+                Excluir selecionados{selecionados.length > 0 ? ` (${selecionados.length})` : ''}
+            </button>
+            <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
+                onclick={() => (confirmarExclusaoMassa = true)} disabled={excluindoTodos || excluindoSelecionados}>
+                Excluir todos os conteúdos curriculares
+            </button>
+        {/if}
+    </div>
+
+    <DialogoConfirmacao
+        aberto={confirmarExclusaoSelecionados}
+        titulo="Excluir conteúdos curriculares selecionados"
+        mensagem={`Excluir os ${selecionados.length} conteúdo(s) curricular(es) selecionados? As ementas e as unidades didáticas são mantidas e as relações com as questões dos itens avaliativos também são removidas. A ação será registrada no histórico de auditoria.`}
+        textoConfirmar="Excluir selecionados"
+        aoConfirmar={() => void excluirSelecionados()}
+        aoCancelar={() => (confirmarExclusaoSelecionados = false)}
+    />
+
+    <DialogoConfirmacao
+        aberto={confirmarExclusaoMassa}
+        titulo="Excluir todos os conteúdos curriculares"
+        mensagem={`Excluir os ${elementos.length} conteúdo(s) curricular(es) cadastrados? As ementas e as unidades didáticas são mantidas e as relações com as questões dos itens avaliativos também são removidas. A ação será registrada no histórico de auditoria.`}
+        textoConfirmar="Excluir todos"
+        aoConfirmar={() => void excluirTodos()}
+        aoCancelar={() => (confirmarExclusaoMassa = false)}
+    />
+
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'unidade'}
@@ -133,22 +244,22 @@
                         {#each unidades as unidade (unidade.id)}
                             <tr>
                                 <td>{unidade.id}</td>
-                                <td>{unidade.code}</td>
+                                <td>{unidade.title}</td>
                                 <td>{unidade.tiponome || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(unidade)}>
-                                        Editar<span class="sr-only"> {unidade.code}</span>
+                                        Editar<span class="sr-only"> {unidade.title}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(unidade, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {unidade.code}</span>
+                                        Detalhes<span class="sr-only"> {unidade.title}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = unidade)}>
-                                        Excluir<span class="sr-only"> {unidade.code}</span>
+                                        Excluir<span class="sr-only"> {unidade.title}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -176,23 +287,23 @@
                         {#each ementas as ementa (ementa.id)}
                             <tr>
                                 <td>{ementa.id}</td>
-                                <td>{ementa.code}</td>
+                                <td>{ementa.title}</td>
                                 <td>{ementa.unidades.length > 0 ? ementa.unidades.join(', ') : SEM_DATA}</td>
                                 <td>{ementa.elementos.length > 0 ? ementa.elementos.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(ementa)}>
-                                        Editar<span class="sr-only"> {ementa.code}</span>
+                                        Editar<span class="sr-only"> {ementa.title}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(ementa, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {ementa.code}</span>
+                                        Detalhes<span class="sr-only"> {ementa.title}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = ementa)}>
-                                        Excluir<span class="sr-only"> {ementa.code}</span>
+                                        Excluir<span class="sr-only"> {ementa.title}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -209,6 +320,13 @@
                 <table class="sys-table" aria-label="Cadastrados: Conteúdo curricular">
                     <thead>
                         <tr>
+                            {#if config.podeGerir === true}
+                                <th scope="col">
+                                    <input type="checkbox" class="sys-checkbox" checked={todosSelecionados}
+                                        aria-label="Selecionar todos os conteúdos curriculares"
+                                        onchange={(evento) => alternarTodos((evento.currentTarget as HTMLInputElement).checked)} />
+                                </th>
+                            {/if}
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Ementas</th>
@@ -221,8 +339,16 @@
                     <tbody>
                         {#each elementos as elemento (elemento.id)}
                             <tr>
+                                {#if config.podeGerir === true}
+                                    <td>
+                                        <input type="checkbox" class="sys-checkbox"
+                                            checked={selecionados.includes(elemento.id)}
+                                            aria-label={`Selecionar ${elemento.title}`}
+                                            onchange={(evento) => alternarSelecionado(elemento.id, (evento.currentTarget as HTMLInputElement).checked)} />
+                                    </td>
+                                {/if}
                                 <td>{elemento.id}</td>
-                                <td>{elemento.code}</td>
+                                <td>{elemento.title}</td>
                                 <td>{elemento.ementas.length > 0 ? elemento.ementas.join(', ') : SEM_DATA}</td>
                                 <td>{natureza(elemento)}</td>
                                 <td>{elemento.competencias.length > 0 ? elemento.competencias.join(', ') : SEM_DATA}</td>
@@ -230,17 +356,17 @@
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(elemento)}>
-                                        Editar<span class="sr-only"> {elemento.code}</span>
+                                        Editar<span class="sr-only"> {elemento.title}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(elemento, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {elemento.code}</span>
+                                        Detalhes<span class="sr-only"> {elemento.title}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = elemento)}>
-                                        Excluir<span class="sr-only"> {elemento.code}</span>
+                                        Excluir<span class="sr-only"> {elemento.title}</span>
                                     </button>
                                 </td>
                             </tr>

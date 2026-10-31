@@ -83,7 +83,7 @@
                     onchange={escolher}>
                     <option value={0}>Selecione a agenda…</option>
                     {#each agendas as agenda (agenda.id)}
-                        <option value={agenda.id}>{agenda.code || agenda.name}</option>
+                        <option value={agenda.id}>{agenda.title || agenda.name}</option>
                     {/each}
                 </select>
                 <p class="sys-muted">

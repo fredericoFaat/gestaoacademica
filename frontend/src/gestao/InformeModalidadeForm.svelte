@@ -20,7 +20,7 @@
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaModalidadesInforme from './ListaModalidadesInforme.svelte';
 
-    type TipoInforme = { id: number; name: string; code: string; tarefas: TarefaEnquete[] };
+    type TipoInforme = { id: number; name: string; title: string; tarefas: TarefaEnquete[] };
     type CampoNovo = { nome: string; tipo: TipoCampoInforme };
 
     let {
@@ -77,7 +77,7 @@
         }
         if (registro) {
             nome = registro.name;
-            codigo = registro.code;
+            codigo = registro.title;
             // Registro antigo sem modalidade de fluxo abre com o seletor vazio, e não
             // com um valor 0 que passaria pelo `required` do formulário.
             tipoid = (registro.tipoid ?? 0) > 0 ? Number(registro.tipoid) : '';
@@ -142,8 +142,8 @@
             id: registro?.id ?? 0,
             name: nome.trim(),
             // O formulário não pede descrição: ao editar, a já gravada é mantida.
-            description: registro?.description ?? '',
-            code: codigo.trim(),
+            
+            title: codigo.trim(),
             tipoid: tipoid === '' ? 0 : Number(tipoid),
             areas: lista,
         });
@@ -185,7 +185,7 @@
             <select id="gs-im-tipo" class="sys-select" required aria-required="true" bind:value={tipoid}>
                 <option value="" disabled>Selecione a modalidade…</option>
                 {#each tipos as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.name}</option>
+                    <option value={tipo.id}>{tipo.title}</option>
                 {/each}
             </select>
             <p class="sys-muted">
@@ -202,7 +202,7 @@
             {/if}
             {#if tipoSelecionado && tipoSelecionado.tarefas.length}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas}
-                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`} />
+                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
             {/if}
 
             <fieldset class="gs-itens">

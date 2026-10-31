@@ -184,7 +184,7 @@ class questionarios {
                   JOIN {" . classificador::TABELA_CONTEUDO . "} e ON e.id = r.relacaoid
                  WHERE r.tiporelacao = :tiporelacao
                    AND r.questionid $insql
-              ORDER BY e.name ASC";
+              ORDER BY e.title ASC";
         $registros = $DB->get_records_sql($sql, $params);
 
         // Competências de todos os conteúdos em uma consulta só.
@@ -198,7 +198,7 @@ class questionarios {
         $nomes = [];
         $competenciaids = array_values(array_unique(array_filter($competenciaids)));
         if ($competenciaids) {
-            $nomes = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
+            $nomes = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
         }
 
         $saida = [];
@@ -213,7 +213,7 @@ class questionarios {
             }
             $saida[(int) $registro->questionid][] = [
                 'id' => (int) $registro->id,
-                'nome' => (string) $registro->name,
+                'nome' => (string) $registro->title,
                 'competencias' => $competencias,
             ];
         }

@@ -87,7 +87,7 @@ class neuro {
                 $percentual = (float) $questao['maxmark'] > 0
                     ? round(((float) $questao['ganhos'] / (float) $questao['maxmark']) * 100)
                     : 0;
-                $codigos = array_column($vinculadas, 'code');
+                $codigos = array_column($vinculadas, 'title');
                 $resultados[] = [
                     'questionid' => (int) $questao['questionid'],
                     'questionname' => (string) $questao['questionname'],
@@ -102,7 +102,7 @@ class neuro {
                         $porfuncao[$idfuncao] = [
                             'id' => $idfuncao,
                             'nome' => (string) $funcao['name'],
-                            'codigo' => (string) $funcao['code'],
+                            'codigo' => (string) $funcao['title'],
                             'ganhos' => 0.0,
                             'maximo' => 0.0,
                             'questoes' => 0,
@@ -111,7 +111,7 @@ class neuro {
                     if (!isset($funcoesdatentativa[$idfuncao])) {
                         $funcoesdatentativa[$idfuncao] = [
                             'id' => $idfuncao,
-                            'codigo' => (string) $funcao['code'],
+                            'codigo' => (string) $funcao['title'],
                             'ganhos' => 0.0,
                             'maximo' => 0.0,
                             'questoes' => 0,
@@ -208,8 +208,8 @@ class neuro {
         foreach ($registros as $registro) {
             $saida[(int) $registro->questionid][] = [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
             ];
         }
         return $saida;

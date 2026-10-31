@@ -25,7 +25,7 @@
         aoCancelar: () => void;
     } = $props();
 
-    type Unidade = { id: number; name: string; code: string };
+    type Unidade = { id: number; name: string; title: string };
     type Atividade = { id: number; name: string };
 
     let unidades = $state<Opcao[]>([]);

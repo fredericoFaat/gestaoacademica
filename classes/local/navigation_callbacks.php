@@ -30,13 +30,14 @@ class navigation_callbacks {
     /**
      * Adiciona o item "Gestão acadêmica" ao menu principal.
      *
-     * Quem não tem a capability view vê a Caixa, que é de qualquer usuário
-     * logado, e o Relatório quando é responsável por uma tarefa de análise ou de
-     * arquivamento em qualquer tipo — as duas telas moram lá.
+     * O item é um **link direto para a Caixa** e não tem subitens: a navegação
+     * entre as seções é o menu horizontal das páginas (`page::section_menu()`),
+     * e repetir as seções como subitens do menu do Moodle duplicava a navegação.
+     * A Caixa é de qualquer usuário logado, então o link serve a todos.
      *
      * O item só existe para usuário logado: o hook roda também na sessão
-     * anônima e na do convidado, e as páginas exigem login em page::set_up()/
-     * set_up_home() — sem esta guarda o menu divergia da guarda de rota.
+     * anônima e na do convidado, e as páginas exigem login em page::set_up() —
+     * sem esta guarda o menu divergia da guarda de rota.
      *
      * @param primary_extend $hook
      */
@@ -45,31 +46,12 @@ class navigation_callbacks {
             return;
         }
 
-        $podever = capabilities::can_view();
-        $podetarefa = capabilities::can_analyse() || capabilities::can_archive();
-
-        $root = $hook->get_primaryview()->add(
+        $hook->get_primaryview()->add(
             get_string('pluginname', 'local_gestaoacademica'),
-            menu::home_url(),
+            menu::url(menu::SECTION_CAIXAS),
             \navigation_node::TYPE_CUSTOM,
             null,
             'gestaoacademica'
         );
-
-        foreach (menu::sections() as $section) {
-            $liberada = $section === menu::SECTION_CAIXAS
-                || $section === menu::SECTION_GESTAO
-                || ($section === menu::SECTION_RELATORIOS && $podetarefa);
-            if (!$podever && !$liberada) {
-                continue;
-            }
-            $root->add(
-                menu::label($section),
-                menu::url($section),
-                \navigation_node::TYPE_CUSTOM,
-                null,
-                'gestaoacademica-' . $section
-            );
-        }
     }
 }

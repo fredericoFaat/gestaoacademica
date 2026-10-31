@@ -57,9 +57,8 @@
     let estudantes = $state<Estudante[]>([]);
     // Modalidade de fluxo escolhida.
     let tipoid = $state(0);
-    // O diário não tem campo Nome: o código (DINT + 4 números) é o rótulo.
+    // O diário não tem campo Nome: o código (Diário_de_instrução_ + 4 números) é o rótulo.
     let codigo = $state('');
-    let descricao = $state('');
     // Observação de cada estudante e os fatos observados marcados nele.
     let observacoes = $state<Record<number, string>>({});
     let fatosPorEstudante = $state<Record<number, number[]>>({});
@@ -84,9 +83,11 @@
     // da modalidade de fluxo, check-list, legenda e ações: a tela usa a legenda
     // direto, sem o cadastro intermediário que existia na etapa Fato observado.
     let legendasDoTipo = $derived(legendas.filter((legenda) => legenda.fatoobservado));
+    // O fato observado aparece pela **sigla** da legenda; o Título entra só como
+    // reserva quando a sigla está vazia, como nas funções cognitivas do classificador.
     let opcoesFato = $derived<Opcao[]>(legendasDoTipo.map((legenda) => ({
         id: legenda.id,
-        nome: `${legenda.sigla ? `${legenda.sigla} · ` : ''}${legenda.name} (${legenda.code})`,
+        nome: legenda.sigla || legenda.title,
     })));
     // Sem dropdown de curso: o curso do diário é o dos eventos escolhidos. A
     // interseção exige que todos os eventos selecionados sejam do mesmo curso.
@@ -235,17 +236,8 @@
             erro = 'Não há estudantes inscritos no curso selecionado.';
             return;
         }
-        // O diário é o registro do observado: estudante sem observação e sem fato
-        // não registra nada. O servidor recusa a mesma coisa (`erro_diario_estudante_vazio`).
-        const semconteudo = estudantes.filter((estudante) =>
-            (observacoes[estudante.id] ?? '').trim() === ''
-            && (fatosPorEstudante[estudante.id] ?? []).length === 0);
-        if (semconteudo.length > 0) {
-            erro = semconteudo.length === 1
-                ? `Escreva a observação ou marque ao menos um fato observado de ${semconteudo[0].nome}.`
-                : 'Escreva a observação ou marque ao menos um fato observado de cada estudante.';
-            return;
-        }
+        // Observação e fatos observados são **opcionais**: o estudante sem registro
+        // continua na lista (o diário registra o que foi observado, e pode não haver nada).
         confirmar = true;
     }
 
@@ -254,8 +246,8 @@
         salvando = true;
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'diario_salvar', {
-            code: codigo.trim(),
-            description: descricao,
+            title: codigo.trim(),
+
             tipoid,
             legendaids: legendasDoTipo.map((legenda) => legenda.id),
             cursoid: cursoDerivado,
@@ -276,7 +268,6 @@
     }
 
     async function reiniciar(): Promise<void> {
-        descricao = '';
         observacoes = {};
         fatosPorEstudante = {};
         selecionados = [];
@@ -352,16 +343,14 @@
             <select id="gs-di-tipo" class="sys-select" required bind:value={tipoid}>
                 <option value={0}>Selecione a modalidade de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.name} · {tipo.code}</option>
+                    <option value={tipo.id}>{tipo.title}</option>
                 {/each}
             </select>
             {#if tipoSelecionado && (tipoSelecionado.tarefas ?? []).length > 0}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.name}”`} />
+                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
             {/if}
 
-            <label class="sys-label" for="gs-di-descricao">Descrição</label>
-            <textarea id="gs-di-descricao" class="sys-textarea" rows="3" bind:value={descricao}></textarea>
 
             {#if legendasDoTipo.length === 0}
                 <p class="sys-alert sys-alert-warning" role="status">
@@ -380,9 +369,14 @@
             </select>
 
             <!-- Calendário do mês com os eventos da agenda: o curso do diário vem
-                 dos eventos escolhidos (todos do mesmo curso), sem dropdown. O
-                 calendário fica sempre visível; sem agenda, ele abre vazio. -->
-            {#if agendaid && carregandoEventos}
+                 dos eventos escolhidos (todos do mesmo curso), sem dropdown. Como na
+                 lista de presença, o calendário só aparece depois da agenda. -->
+            {#if agendaid === 0}
+                <p class="sys-muted" role="status">
+                    Selecione a agenda para ver o calendário da programação.
+                </p>
+            {:else}
+                {#if carregandoEventos}
                     <p class="sys-muted" role="status" aria-busy="true">Carregando os eventos…</p>
                 {/if}
 
@@ -392,13 +386,8 @@
                     contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
 
                 <p class="sys-muted">
-                    {#if agendaid}
-                        O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
-                        unidade didática com publicação sua como docente em vigor.
-                    {:else}
-                        Selecione a agenda para carregar os eventos do mês. O calendário já fica disponível
-                        para navegar entre os meses.
-                    {/if}
+                    O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
+                    unidade didática com publicação sua como docente em vigor.
                 </p>
 
                 {#if selecionados.length > 0}
@@ -423,6 +412,7 @@
                         </ul>
                     </fieldset>
                 {/if}
+            {/if}
 
             {#if cursoDerivado > 0}
                 <fieldset class="gs-estudantes">
@@ -527,7 +517,7 @@
     aoConfirmar={() => void salvar()} aoCancelar={() => (confirmar = false)}>
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-di-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como DINT + 4 números." />
+            ajuda="Gerado automaticamente como Diário_de_instrução_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
 

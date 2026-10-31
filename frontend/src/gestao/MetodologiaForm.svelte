@@ -60,7 +60,7 @@
         if (registro) {
             // Edição: o código vem do registro e o backend aceita o valor editado.
             sigla = registro.sigla ?? '';
-            codigo = registro.code;
+            codigo = registro.title;
             passos = registro.passos ?? '';
             carregando = false;
             return;
@@ -98,7 +98,7 @@
         const r = await operationApi<{ id: number; passos: string }>(config.apiUrl, config.sesskey,
             'metodologia_salvar', {
                 id: registro?.id ?? 0,
-                code: codigo.trim(),
+                title: codigo.trim(),
                 sigla: sigla.trim(),
                 passos,
             });

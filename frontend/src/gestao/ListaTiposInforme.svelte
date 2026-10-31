@@ -8,7 +8,7 @@
     import { rotulosModalidades } from './modalidades';
     import type { DadosDetalhe, TarefaEnquete } from './types';
 
-    type Tipo = { id: number; name: string; code: string; modalidades?: string[]; tarefas?: TarefaEnquete[] };
+    type Tipo = { id: number; name: string; title: string; modalidades?: string[]; tarefas?: TarefaEnquete[] };
 
     let {
         config,
@@ -91,7 +91,7 @@
                     {#each tipos as t (t.id)}
                         <tr>
                             <td>{t.id}</td>
-                            <td>{t.code}</td>
+                            <td>{t.title}</td>
                             <td>{rotulosModalidades(t.modalidades) || SEM_DATA}</td>
                             <td>{fila(t)}</td>
                             <td class="gs-acoes">

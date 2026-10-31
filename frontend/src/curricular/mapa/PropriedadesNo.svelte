@@ -133,11 +133,6 @@
             </div>
         {/if}
 
-        <label class="sys-label" for="gs-prop-nome">Nome</label>
-        <input id="gs-prop-nome" class="sys-input" type="text" maxlength="255"
-            disabled={!editavel} value={no.nome}
-            oninput={(evento) => aoCampo(no.chave, 'nome', evento.currentTarget.value)} />
-
         <label class="sys-label" for="gs-prop-codigo">Título</label>
         <input id="gs-prop-codigo" class="sys-input" type="text" maxlength="80" disabled={!editavel}
             value={no.codigo} placeholder={`${PREFIXO_CODIGO[no.entidade]}____`}
@@ -146,10 +141,6 @@
             Sugerido pelo servidor ao criar; o valor digitado é o gravado.
         </p>
 
-        <label class="sys-label" for="gs-prop-descricao">Descrição</label>
-        <textarea id="gs-prop-descricao" class="sys-textarea" rows="3"
-            disabled={!editavel} value={no.descricao}
-            oninput={(evento) => aoCampo(no.chave, 'descricao', evento.currentTarget.value)}></textarea>
 
         {#if no.entidade === 'unidade'}
             <label class="sys-label" for="gs-prop-tipo">Tipo de unidade didática</label>

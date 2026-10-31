@@ -168,6 +168,12 @@ class auditoria {
                 'motivo' => 'lista_presenca_tipo',
                 'lista' => 'lista_presenca',
             ],
+            // O diário tem modalidade própria; o tipo dele também é uma modalidade
+            // de fluxo, e a trilha do registro fica na entidade `diario`.
+            'diario' => [
+                'tipo' => 'fluxo_tipo',
+                'diario' => 'diario',
+            ],
             'curriculo' => ['vinculo' => 'curriculo_vinculo'],
             'estrutura' => ['vinculo' => 'estrutura_vinculo'],
         ];

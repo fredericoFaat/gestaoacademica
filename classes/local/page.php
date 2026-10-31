@@ -54,25 +54,6 @@ class page {
     }
 
     /**
-     * Configura a página principal do plugin.
-     */
-    public static function set_up_home(): void {
-        global $PAGE;
-        require_login();
-        // Analistas e arquivistas de qualquer tipo também entram na home, mesmo
-        // sem a capability view.
-        if (!capabilities::can_view() && !capabilities::can_analyse() && !capabilities::can_archive()) {
-            capabilities::require_view();
-        }
-        $PAGE->set_context(\context_system::instance());
-        $PAGE->set_url(menu::home_url());
-        $PAGE->set_title(get_string('pluginname', 'local_gestaoacademica'));
-        $PAGE->set_heading(get_string('pluginname', 'local_gestaoacademica'));
-        $PAGE->set_pagelayout('standard');
-        $PAGE->requires->css(new \moodle_url('/local/gestaoacademica/styles/page.css'));
-    }
-
-    /**
      * Cabeçalho do kit de uma seção (h1 + parágrafo de apoio).
      *
      * @param string $section seção
@@ -83,56 +64,39 @@ class page {
     }
 
     /**
-     * Atalho quadrado de um cartão da página principal.
+     * Menu horizontal das seções: uma entrada por seção, com a atual marcada.
      *
-     * Usa o mesmo tile das seções (`.sys-btn-quadrado-rotulo`, ícone acima e
-     * rótulo abaixo) dentro do `.sys-card-atalho .gs-atalhos`, centralizado, com
-     * o mesmo nome de ação que o atalho tem dentro da seção.
+     * Cada item leva direto à página respectiva, com a URL de `menu::url()`, e
+     * a seção pedida recebe `aria-current="page"`. São links para as páginas,
+     * não abas: trocar de seção recarrega a página da seção.
+     *
+     * @param string $section seção ativa (menu::SECTION_*)
+     * @return string
+     */
+    public static function section_menu(string $section): string {
+        $html = '<nav class="gs-home-menu" aria-label="'
+            . s(get_string('home_menu', 'local_gestaoacademica')) . '">';
+        foreach (menu::sections() as $item) {
+            $ativo = $item === $section;
+            $html .= '<a class="gs-home-menu-item' . ($ativo ? ' gs-home-menu-ativo' : '') . '"'
+                . ' href="' . s(menu::url($item)->out(false)) . '"'
+                . ($ativo ? ' aria-current="page"' : '') . '>'
+                . s(self::home_menu_label($item)) . '</a>';
+        }
+        return $html . '</nav>';
+    }
+
+    /**
+     * Rótulo do item do menu de seções: o Relatório aparece no plural.
      *
      * @param string $section seção (menu::SECTION_*)
      * @return string
      */
-    public static function home_shortcut(string $section): string {
-        return '<div class="sys-card-atalho gs-atalhos">'
-            . '<a class="sys-btn sys-btn-quadrado-rotulo" href="' . s(menu::url($section)->out(false)) . '">'
-            . self::home_icon($section)
-            . '<span>' . s(get_string('atalho_' . $section, 'local_gestaoacademica')) . '</span>'
-            . '</a></div>';
-    }
-
-    /**
-     * Ícone do atalho da página principal, no mesmo traço das seções.
-     *
-     * @param string $section seção (menu::SECTION_*)
-     * @return string SVG inline
-     */
-    private static function home_icon(string $section): string {
-        $caminhos = [
-            menu::SECTION_CAIXAS => '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />'
-                . '<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />',
-            menu::SECTION_GESTAO => '<rect width="7" height="7" x="3" y="3" rx="1" />'
-                . '<rect width="7" height="7" x="14" y="3" rx="1" />'
-                . '<rect width="7" height="7" x="14" y="14" rx="1" />'
-                . '<rect width="7" height="7" x="3" y="14" rx="1" />',
-            menu::SECTION_RELATORIOS => '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />'
-                . '<path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" />'
-                . '<path d="M16 13H8" /><path d="M16 17H8" />',
-        ];
-        return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none"'
-            . ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-            . ($caminhos[$section] ?? '') . '</svg>';
-    }
-
-    /**
-     * Cabeçalho do kit da página principal.
-     *
-     * @return string
-     */
-    public static function home_heading(): string {
-        return self::faixa(
-            get_string('pluginname', 'local_gestaoacademica'),
-            get_string('home', 'local_gestaoacademica')
-        );
+    private static function home_menu_label(string $section): string {
+        if ($section === menu::SECTION_RELATORIOS) {
+            return get_string('home_menu_relatorios', 'local_gestaoacademica');
+        }
+        return menu::label($section);
     }
 
     /**

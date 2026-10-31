@@ -86,7 +86,7 @@ class competencias {
     public static function listar_competencias(): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_COMPETENCIA, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_COMPETENCIA, null, 'title ASC, id ASC') as $registro) {
             $saida[] = self::formatar($registro, self::COMPETENCIA);
         }
         return $saida;
@@ -100,7 +100,7 @@ class competencias {
     public static function listar_funcoes_cognitivas(): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_FUNCAO_COGNITIVA, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_FUNCAO_COGNITIVA, null, 'title ASC, id ASC') as $registro) {
             $saida[] = self::formatar($registro, self::FUNCAO_COGNITIVA);
         }
         return $saida;
@@ -113,9 +113,9 @@ class competencias {
      */
     public static function listar_perfis(): array {
         global $DB;
-        $competencias = $DB->get_records_menu(self::TABELA_COMPETENCIA, null, '', 'id, name');
+        $competencias = $DB->get_records_menu(self::TABELA_COMPETENCIA, null, '', 'id, title');
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_PERFIL, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_PERFIL, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::PERFIL);
             $item['competencias'] = self::nomes_competencias($item['competenciaids'], $competencias);
             $saida[] = $item;
@@ -138,7 +138,7 @@ class competencias {
         $registro = $DB->get_record(self::tabela($campo), ['id' => $id], '*', MUST_EXIST);
         $saida = self::formatar($registro, $campo);
         if ($campo === self::PERFIL) {
-            $competencias = $DB->get_records_menu(self::TABELA_COMPETENCIA, null, '', 'id, name');
+            $competencias = $DB->get_records_menu(self::TABELA_COMPETENCIA, null, '', 'id, title');
             $saida['competencias'] = self::nomes_competencias($saida['competenciaids'], $competencias);
         }
         return $saida;
@@ -151,7 +151,7 @@ class competencias {
      * edição, sem nome enviado, o gravado é preservado; o CSV ainda pode trazer o
      * nome porque a etapa é importável (§16).
      *
-     * @param array $dados name, code, description, sigla, id
+     * @param array $dados name, title, sigla, id
      * @param int $userid
      * @return int
      */
@@ -170,7 +170,7 @@ class competencias {
      * descrição, em textarea: o valor enviado é gravado como veio, inclusive vazio
      * (o usuário pode limpar o campo). A sigla saiu do perfil.
      *
-     * @param array $dados name, code, description, competenciaids, id
+     * @param array $dados name, title, competenciaids, id
      * @param int $userid
      * @return int
      */
@@ -183,7 +183,6 @@ class competencias {
         comum::validar_ids($competenciaids, self::TABELA_COMPETENCIA, 'erro_perfil_competencia_invalida');
         // A descrição é campo do formulário: sem a preservação usada por competência
         // e função cognitiva, senão não daria para limpar o texto gravado.
-        $dados['description'] = trim((string) ($dados['description'] ?? ''));
         return comum::salvar_cadastro(self::TABELA_PERFIL, $dados, $userid, self::PREFIXO_PERFIL, [
             'nome_do_codigo' => true,
             'sigla' => true,
@@ -205,9 +204,6 @@ class competencias {
     private static function preservar_descricao(string $tabela, array $dados): array {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
-        if ($id > 0 && trim((string) ($dados['description'] ?? '')) === '') {
-            $dados['description'] = (string) $DB->get_field($tabela, 'description', ['id' => $id], IGNORE_MISSING);
-        }
         return $dados;
     }
 
@@ -218,7 +214,7 @@ class competencias {
      * código Função_cognitiva__ identifica o registro, a sigla é opcional e o nome/descrição já
      * gravados são preservados na edição.
      *
-     * @param array $dados name, code, description, sigla, id
+     * @param array $dados name, title, sigla, id
      * @param int $userid
      * @return int
      */
@@ -307,9 +303,8 @@ class competencias {
         $saida = [
             'id' => (int) $registro->id,
             'entidade' => $campo,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
-            'description' => (string) ($registro->description ?? ''),
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];

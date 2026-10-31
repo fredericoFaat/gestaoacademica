@@ -140,8 +140,7 @@ class unidades {
         comum::garantir_codigo_unico(self::TABELA_TIPO, $codigo);
         return (int) $DB->insert_record(self::TABELA_TIPO, (object) [
             'name' => $nome,
-            'code' => $codigo,
-            'description' => '',
+            'title' => $codigo,
             'timecreated' => $agora,
             'timemodified' => $agora,
             'usermodified' => $userid,
@@ -185,8 +184,7 @@ class unidades {
         comum::garantir_codigo_unico(self::TABELA_TIPO_CONTEUDO, $codigo);
         return (int) $DB->insert_record(self::TABELA_TIPO_CONTEUDO, (object) [
             'name' => $nome,
-            'code' => $codigo,
-            'description' => '',
+            'title' => $codigo,
             'timecreated' => $agora,
             'timemodified' => $agora,
             'usermodified' => $userid,
@@ -202,7 +200,7 @@ class unidades {
         global $DB;
         $tipos = $DB->get_records_menu(self::TABELA_TIPO, null, '', 'id, name');
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_UNIDADE, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_UNIDADE, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::UNIDADE);
             $item['tiponome'] = (string) ($tipos[(int) $registro->tipoid] ?? '');
             $saida[] = $item;
@@ -217,10 +215,10 @@ class unidades {
      */
     public static function listar_ementas(): array {
         global $DB;
-        $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, name');
+        $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
         $elementos = self::elementos_por_ementa();
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_EMENTA, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_EMENTA, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::EMENTA);
             $item['unidades'] = self::nomes($item['unidadecurricularids'], $unidades);
             $vinculos = $elementos[(int) $registro->id] ?? [];
@@ -239,13 +237,13 @@ class unidades {
      */
     public static function listar_elementos(): array {
         global $DB;
-        $ementas = $DB->get_records_menu(self::TABELA_EMENTA, null, '', 'id, name');
-        $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, name');
-        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
+        $ementas = $DB->get_records_menu(self::TABELA_EMENTA, null, '', 'id, title');
+        $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
+        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
         $tiposconteudo = $DB->get_records_menu(self::TABELA_TIPO_CONTEUDO, null, '', 'id, name');
         $unidadesDaEmenta = self::unidades_por_ementa();
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::ELEMENTO);
             $item['ementas'] = self::nomes($item['ementaids'], $ementas);
             $item['unidadecurricularids'] = self::ids_das_ementas($item['ementaids'], $unidadesDaEmenta);
@@ -275,16 +273,16 @@ class unidades {
             $saida['tiponome'] = (string) $DB->get_field(self::TABELA_TIPO, 'name', ['id' => $registro->tipoid], IGNORE_MISSING);
         }
         if ($campo === self::EMENTA) {
-            $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, name');
+            $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
             $saida['unidades'] = self::nomes($saida['unidadecurricularids'], $unidades);
             $vinculos = self::elementos_por_ementa()[$id] ?? [];
             $saida['elementosids'] = array_column($vinculos, 'id');
             $saida['elementos'] = array_column($vinculos, 'name');
         }
         if ($campo === self::ELEMENTO) {
-            $ementas = $DB->get_records_menu(self::TABELA_EMENTA, null, '', 'id, name');
-            $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, name');
-            $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, name');
+            $ementas = $DB->get_records_menu(self::TABELA_EMENTA, null, '', 'id, title');
+            $unidades = $DB->get_records_menu(self::TABELA_UNIDADE, null, '', 'id, title');
+            $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
             $tiposconteudo = $DB->get_records_menu(self::TABELA_TIPO_CONTEUDO, null, '', 'id, name');
             $saida['ementas'] = self::nomes($saida['ementaids'], $ementas);
             $saida['unidadecurricularids'] = self::ids_das_ementas($saida['ementaids'], self::unidades_por_ementa());
@@ -298,7 +296,7 @@ class unidades {
     /**
      * Valida e grava um tipo de unidade didática.
      *
-     * @param array $dados name, description, id
+     * @param array $dados name, title, id
      * @param int $userid
      * @return int
      */
@@ -312,7 +310,7 @@ class unidades {
     /**
      * Valida e grava uma unidade didática ligada a um tipo existente.
      *
-     * @param array $dados name, description, tipoid, id
+     * @param array $dados name, title, tipoid, id
      * @param int $userid
      * @return int
      */
@@ -341,7 +339,7 @@ class unidades {
     /**
      * Valida e grava uma ementa, com as unidades didáticas em JSON.
      *
-     * @param array $dados name, description, unidadecurricularids, id
+     * @param array $dados name, title, unidadecurricularids, id
      * @param int $userid
      * @return int
      */
@@ -352,12 +350,7 @@ class unidades {
             throw new \moodle_exception('erro_ementa_unidade_obrigatoria', 'local_gestaoacademica');
         }
         comum::validar_ids($ids, self::TABELA_UNIDADE, 'erro_ementa_unidade_invalida');
-        // A ementa não pede Nome nem Descrição: o Título (código) é o rótulo. Na
-        // edição o nome já gravado é preservado; no cadastro novo ele nasce com o código.
-        $id = (int) ($dados['id'] ?? 0);
-        if ($id > 0 && trim((string) ($dados['name'] ?? '')) === '') {
-            $dados['name'] = (string) $DB->get_field(self::TABELA_EMENTA, 'name', ['id' => $id]);
-        }
+        // A ementa não pede Nome nem Descrição: o Título (código) é o rótulo.
         return comum::salvar_cadastro(self::TABELA_EMENTA, $dados, $userid, self::PREFIXO_EMENTA, [
             'nome_do_codigo' => true,
             'extras' => ['unidadecurricularids' => json_encode($ids)],
@@ -373,7 +366,7 @@ class unidades {
      * conteúdo sem categoria, sem competência e sem marcação de teoria/prática, e
      * a gravação precisa aceitar o registro como ele está.
      *
-     * @param array $dados name, description, ementaids, competenciaids, tipoconteudonome,
+     * @param array $dados name, title, ementaids, competenciaids, tipoconteudonome,
      *                    tipoconteudoids (CSV/legado), teoria, pratica, id
      * @param int $userid
      * @return int
@@ -466,6 +459,47 @@ class unidades {
     }
 
     /**
+     * Exclui conteúdos curriculares em lote: todos ou só os selecionados.
+     *
+     * Chamado pela ação `unidade_excluir_elementos` (§16). Cada linha passa por
+     * `excluir()`, então a relação com as questões do classificador é limpa junto e o
+     * lote inteiro roda em uma transação: ou some tudo, ou nada.
+     *
+     * @param int $userid
+     * @param int[] $ids ids marcados na lista; vazio exclui todos os conteúdos curriculares
+     * @return int quantos conteúdos curriculares foram excluídos
+     */
+    public static function excluir_elementos(int $userid, array $ids = []): int {
+        global $DB;
+        $ids = comum::ids_array($ids);
+        if (!$ids) {
+            // get_records com o campo id devolve as chaves prontas: sem SQL específico de
+            // banco e sem depender da ordem de exclusão.
+            $ids = array_keys($DB->get_records(self::TABELA_ELEMENTO, null, '', 'id'));
+        }
+        if (!$ids) {
+            return 0;
+        }
+        $excluidos = 0;
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            foreach ($ids as $id) {
+                // A seleção pode estar desatualizada: id que já não existe é ignorado.
+                if (!$DB->record_exists(self::TABELA_ELEMENTO, ['id' => $id])) {
+                    continue;
+                }
+                self::excluir(self::ELEMENTO, (int) $id, $userid);
+                $excluidos++;
+            }
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
+        return $excluidos;
+    }
+
+    /**
      * Remove uma competência da lista JSON dos conteúdos curriculares.
      *
      * Chamado por `competencias::excluir()` para não deixar referência órfã.
@@ -520,9 +554,9 @@ class unidades {
     private static function elementos_por_ementa(): array {
         global $DB;
         $mapa = [];
-        foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'name ASC, id ASC') as $elemento) {
+        foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'title ASC, id ASC') as $elemento) {
             foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
-                $mapa[$ementaid][] = ['id' => (int) $elemento->id, 'name' => (string) $elemento->name];
+                $mapa[$ementaid][] = ['id' => (int) $elemento->id, 'name' => (string) $elemento->title];
             }
         }
         return $mapa;
@@ -559,9 +593,8 @@ class unidades {
         $saida = [
             'id' => (int) $registro->id,
             'entidade' => $campo,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
-            'description' => (string) ($registro->description ?? ''),
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];

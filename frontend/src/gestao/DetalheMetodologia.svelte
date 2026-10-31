@@ -63,7 +63,7 @@
     bind:this={painel}>
     <div class="sys-drawer-cabecalho">
         <div class="sys-faixa-escura">
-            <h2 id="gs-md-detalhe-titulo">{registro.code || 'Metodologia didática'}</h2>
+            <h2 id="gs-md-detalhe-titulo">{registro.title || 'Metodologia didática'}</h2>
         </div>
         <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={aoFechar}>Fechar</button>
     </div>
@@ -75,7 +75,7 @@
         {:else if detalhe}
             <dl>
                 <dt>Título</dt>
-                <dd>{detalhe.code || SEM_DATA}</dd>
+                <dd>{detalhe.title || SEM_DATA}</dd>
                 <dt>Sigla</dt>
                 <dd>{detalhe.sigla || SEM_DATA}</dd>
                 <dt>Criado em</dt>

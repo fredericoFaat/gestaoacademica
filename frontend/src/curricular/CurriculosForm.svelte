@@ -93,7 +93,6 @@
 
     let nome = $state('');
     let codigo = $state('');
-    let descricao = $state('');
     let sigla = $state('');
     let datainicio = $state('');
     let curriculoid = $state(0);
@@ -136,13 +135,13 @@
     );
 
     let opcoesUnidades = $derived<Opcao[]>(
-        unidades.map((unidade) => ({ id: unidade.id, nome: `${unidade.name} · ${unidade.code}` })),
+        unidades.map((unidade) => ({ id: unidade.id, nome: unidade.title })),
     );
     let opcoesCursos = $derived<Opcao[]>(
-        cursos.map((curso) => ({ id: curso.id, nome: `${curso.name} · ${curso.code}` })),
+        cursos.map((curso) => ({ id: curso.id, nome: `${curso.name} · ${curso.title}` })),
     );
     let opcoesAvaliacaoTipos = $derived<Opcao[]>(
-        avaliacaotipos.map((tipo) => ({ id: tipo.id, nome: tipo.code || tipo.name })),
+        avaliacaotipos.map((tipo) => ({ id: tipo.id, nome: tipo.title || tipo.name })),
     );
     let opcoesQuizzes = $derived<Opcao[]>(
         quizzes.map((quiz) => ({ id: quiz.id, nome: `${quiz.cursonome} · ${quiz.name}` })),
@@ -199,8 +198,7 @@
         if (registro) {
             if (registro.entidade !== 'vinculo' && registro.entidade === entidade) {
                 nome = registro.name;
-                codigo = registro.code;
-                descricao = registro.description;
+                codigo = registro.title;
                 if (registro.entidade === 'curriculo') {
                     datainicio = paraInputData(registro.datainicio);
                 }
@@ -343,10 +341,6 @@
         if (salvando) return;
         erro = '';
         if (ehSimples || ehAvaliacao) {
-            if (!semNome && !nome.trim()) {
-                erro = 'Preencha o nome.';
-                return;
-            }
             if (!codigo.trim()) {
                 erro = 'Preencha o título.';
                 return;
@@ -459,13 +453,7 @@
         const dados: Record<string, unknown> = {
             // Nos tipos sem Nome o servidor grava o código como rótulo.
             name: semNome ? '' : nome.trim(),
-            code: codigo.trim(),
-            // Módulo, período, currículo e modalidade de avaliação não pedem
-            // Descrição: o valor gravado é preservado na edição (o estado vem do
-            // registro) e no cadastro novo entra vazio.
-            description: (entidade === 'modulo' || entidade === 'periodo'
-                || entidade === 'curriculo' || entidade === 'avaliacao_tipo'
-                || entidade === 'avaliacao') && !editando ? '' : descricao,
+            title: codigo.trim(),
             entidade,
         };
         if (ehCurriculo) {
@@ -490,7 +478,6 @@
         aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             nome = '';
-            descricao = '';
             sigla = '';
             datainicio = '';
             unidadecurricularids = [];
@@ -505,7 +492,6 @@
     function cancelar(): void {
         nome = '';
         codigo = '';
-        descricao = '';
         sigla = '';
         datainicio = '';
         vinculoid = 0;
@@ -549,25 +535,16 @@
                     onchange={trocarCurriculo}>
                     <option value={0}>Selecione o currículo…</option>
                     {#each curriculos as curriculo (curriculo.id)}
-                        <option value={curriculo.id}>{curriculo.name} · {curriculo.code}</option>
+                        <option value={curriculo.id}>{curriculo.title}</option>
                     {/each}
                 </select>
             {/if}
 
             {#if ehSimples || ehAvaliacao}
-                {#if !semNome}
-                    <label class="sys-label" for="ccr-nome">Nome</label>
-                    <input id="ccr-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-                {/if}
-
                 <!-- Módulo, período, currículo e modalidade de avaliação não têm
                      Descrição: o Título (Módulo_/Período_/Currículo_/
                      Modalidade_de_avaliação_) é o rótulo. -->
-                {#if entidade !== 'modulo' && entidade !== 'periodo' && entidade !== 'curriculo'
-                    && entidade !== 'avaliacao_tipo' && entidade !== 'avaliacao'}
-                    <label class="sys-label" for="ccr-descricao">Descrição</label>
-                    <textarea id="ccr-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
-                {/if}
+                
             {/if}
 
             {#if ehCurriculo}
@@ -630,7 +607,7 @@
                             bind:value={linha.unidadecurricularid}>
                             <option value={0}>Selecione a unidade didática…</option>
                             {#each unidades as unidade (unidade.id)}
-                                <option value={unidade.id}>{unidade.name} · {unidade.code}</option>
+                                <option value={unidade.id}>{unidade.title}</option>
                             {/each}
                         </select>
 
@@ -644,7 +621,7 @@
                             bind:value={linha.modulotipoid}>
                             <option value={0}>Selecione o módulo…</option>
                             {#each modulos as modulo (modulo.id)}
-                                <option value={modulo.id}>{modulo.code || modulo.name}</option>
+                                <option value={modulo.id}>{modulo.title || modulo.name}</option>
                             {/each}
                         </select>
 
@@ -653,7 +630,7 @@
                             bind:value={linha.periodotipoid}>
                             <option value={0}>Selecione o período…</option>
                             {#each periodos as periodo (periodo.id)}
-                                <option value={periodo.id}>{periodo.code || periodo.name}</option>
+                                <option value={periodo.id}>{periodo.title || periodo.name}</option>
                             {/each}
                         </select>
 

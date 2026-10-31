@@ -63,15 +63,6 @@ class menu {
     }
 
     /**
-     * URL da página principal do plugin.
-     *
-     * @return \moodle_url
-     */
-    public static function home_url(): \moodle_url {
-        return new \moodle_url('/local/gestaoacademica/index.php');
-    }
-
-    /**
      * Nome do arquivo de página de uma seção.
      *
      * @param string $section

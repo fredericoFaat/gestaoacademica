@@ -73,7 +73,6 @@
                         <th scope="col">Título</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Modalidade de check-list</th>
-                        <th scope="col">Descrição</th>
                         <th scope="col">Situação</th>
                         <th scope="col">Etapa atual</th>
                         <th scope="col">Ações</th>
@@ -83,7 +82,7 @@
                     {#each informes as informe (informe.id)}
                         <tr>
                             <td>{informe.id}</td>
-                            <td>{informe.code}</td>
+                            <td>{informe.title}</td>
                             <td>{informe.tipo}</td>
                             <td>
                                 {#if informe.modalidadenome}
@@ -92,7 +91,6 @@
                                     <span class="sys-muted">{SEM_DATA}</span>
                                 {/if}
                             </td>
-                            <td>{informe.description || SEM_DATA}</td>
                             <td>
                                 <span class={informe.arquivado ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
                                     {informe.arquivado ? 'Arquivado' : 'Em andamento'}
@@ -117,11 +115,11 @@
                                 {/if}
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={() => aoEditar(informe)}>
-                                    Editar<span class="sr-only"> {informe.code}</span>
+                                    Editar<span class="sr-only"> {informe.title}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = informe)}>
-                                    Excluir<span class="sr-only"> {informe.code}</span>
+                                    Excluir<span class="sr-only"> {informe.title}</span>
                                 </button>
                             </td>
                         </tr>
@@ -135,7 +133,7 @@
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
     titulo="Excluir informe"
-    mensagem={`Excluir o informe "${paraExcluir?.code ?? ''}"? O anexo, o fluxo, as caixas e os pareceres ligados a ele serão apagados. A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    mensagem={`Excluir o informe "${paraExcluir?.title ?? ''}"? O anexo, o fluxo, as caixas e os pareceres ligados a ele serão apagados. A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

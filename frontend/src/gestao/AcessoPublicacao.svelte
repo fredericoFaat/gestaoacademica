@@ -82,10 +82,10 @@
             operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios'),
             operationApi<{
-                ocupacoes: { id: number; name: string; code: string }[];
-                acoes: { id: number; name: string; code: string }[];
+                ocupacoes: { id: number; name: string; title: string }[];
+                acoes: { id: number; name: string; title: string }[];
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
-            operationApi<{ unidades: { id: number; name: string; code: string }[] }>(
+            operationApi<{ unidades: { id: number; name: string; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar'),
             operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'publicacao_proximo_codigo',
                 { campo: 'publicacao' }),
@@ -148,7 +148,7 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'publicacao_salvar', {
             entidade: 'publicacao',
-            code: codigo.trim(),
+            title: codigo.trim(),
             modalidadeid: modalidade.id,
             informemodalidadeid,
             valores: valoresDoPayload(slots, textos, linhas),
@@ -208,20 +208,19 @@
                     onchange={selecionarModalidade}>
                     <option value={0}>Selecione a modalidade…</option>
                     {#each modalidades as item (item.id)}
-                        <option value={item.id}>{item.name} · {item.code}</option>
+                        <option value={item.id}>{item.title}</option>
                     {/each}
                 </select>
 
                 {#if modalidade}
                     <p class="sys-muted">
-                        {modalidade.description || 'Modalidade sem descrição.'}
-                        {#if modalidade.tiponome}· Modalidade de fluxo: {modalidade.tiponome}{/if}
+                        {#if modalidade.tiponome}Modalidade de fluxo: {modalidade.tiponome}{/if}
                     </p>
                     <p class="gs-pub-template"><code>{modalidade.template}</code></p>
 
                     {#if tipoDoModalidade && (tipoDoModalidade.tarefas ?? []).length > 0}
                         <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
-                            rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.name}”`}
+                            rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`}
                             nota="A publicação entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
                     {/if}
                 {/if}

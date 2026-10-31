@@ -74,18 +74,19 @@ class dashboard {
         $enquetes = relatorios::resumo_enquetes();
         $informes = relatorios::resumo_informes();
         $listas = relatorios::resumo_listas();
+        $diarios = relatorios::resumo_diarios();
         $publicacoes = relatorios::resumo_publicacoes();
         $programacoes = relatorios::resumo_programacao();
         $cursos = relatorios::resumo_cursos();
 
         $presenca = self::presenca($inicio);
 
-        // Fluxos abertos (informe, publicação e lista) numa lista única, já
+        // Fluxos abertos (informe, publicação, lista e diário) numa lista única, já
         // ordenada pelo tempo parado na etapa atual.
-        $pendentes = self::fluxos_pendentes($informes, $publicacoes, $listas, $fim);
+        $pendentes = self::fluxos_pendentes($informes, $publicacoes, $listas, $fim, $diarios);
 
         $kpis = self::kpis($enquetes, $informes, $listas, $publicacoes, $programacoes, $cursos,
-            $presenca, $pendentes, $inicio, $fim);
+            $presenca, $pendentes, $inicio, $fim, $diarios);
 
         return [
             'periodo' => [
@@ -94,7 +95,10 @@ class dashboard {
                 'fim' => $fim,
             ],
             'kpis' => $kpis,
-            'volumeModalidade' => self::volume_modalidade($enquetes, $informes, $publicacoes, $listas, $fim),
+            // Cartão próprio do Dashboard: total do período, em andamento,
+            // arquivados, estudantes observados e os últimos diários.
+            'diarios' => self::card_diarios($diarios, $inicio, $fim),
+            'volumeModalidade' => self::volume_modalidade($enquetes, $informes, $publicacoes, $listas, $fim, $diarios),
             'taxaEnqueteSerie' => self::taxa_enquete_serie($enquetes, $fim),
             'fluxosPorEtapa' => self::fluxos_por_etapa($pendentes),
             'fluxosPendentes' => array_slice($pendentes, 0, self::LIMITE_FLUXOS),
@@ -108,6 +112,44 @@ class dashboard {
             ],
             'alertas' => self::alertas($enquetes, $listas, $cursos, $programacoes, $presenca,
                 $pendentes, $inicio, $fim),
+        ];
+    }
+
+    /**
+     * Cartão "Diários de instrução" do painel.
+     *
+     * O diário é modalidade própria: o cartão resume o período escolhido e lista
+     * os últimos registros, com situação e estudantes observados.
+     *
+     * @param array $diarios resumo dos diários
+     * @param int $inicio
+     * @param int $fim
+     * @return array
+     */
+    private static function card_diarios(array $diarios, int $inicio, int $fim): array {
+        $periodo = static function (int $timecreated) use ($inicio, $fim): bool {
+            return $inicio === 0 || ($timecreated >= $inicio && $timecreated <= $fim);
+        };
+        $itens = [];
+        foreach (array_slice($diarios, 0, 5) as $diario) {
+            $itens[] = [
+                'id' => (int) $diario['id'],
+                'nome' => (string) $diario['name'],
+                'arquivado' => (bool) $diario['arquivada'],
+                'estudantes' => (int) $diario['estudantes'],
+                'eventos' => (int) $diario['eventos'],
+                'timecreated' => (int) $diario['timecreated'],
+                'etapaatual' => $diario['etapaatual'],
+            ];
+        }
+        return [
+            'total' => count(array_filter($diarios,
+                static fn(array $item): bool => $periodo((int) $item['timecreated']))),
+            'emAndamento' => count(array_filter($diarios, static fn(array $item): bool => !$item['arquivada'])),
+            'arquivados' => count(array_filter($diarios, static fn(array $item): bool => $item['arquivada'])),
+            'estudantes' => array_sum(array_map(
+                static fn(array $item): int => (int) $item['estudantes'], $diarios)),
+            'itens' => $itens,
         ];
     }
 
@@ -131,7 +173,7 @@ class dashboard {
      */
     private static function kpis(array $enquetes, array $informes, array $listas, array $publicacoes,
             array $programacoes, array $cursos, array $presenca, array $pendentes,
-            int $inicio, int $fim): array {
+            int $inicio, int $fim, array $diarios = []): array {
         global $DB;
 
         $ativas = array_values(array_filter($enquetes, static function (array $enquete) use ($fim): bool {
@@ -157,6 +199,7 @@ class dashboard {
             'informesAndamento' => count(array_filter($informes, static fn(array $item): bool => !$item['arquivada'])),
             'publicacoes' => count(array_filter($publicacoes, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'listas' => count(array_filter($listas, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
+            'diarios' => count(array_filter($diarios, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'programacoes' => count(array_filter($programacoes, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'cursosVinculados' => count(array_filter($cursos, static fn(array $item): bool => $item['situacaovinculo'] === 'completo')),
             'fluxosPendentes' => count($pendentes),
@@ -226,12 +269,14 @@ class dashboard {
      * @param int $agora
      * @return array
      */
-    private static function fluxos_pendentes(array $informes, array $publicacoes, array $listas, int $agora): array {
+    private static function fluxos_pendentes(array $informes, array $publicacoes, array $listas, int $agora,
+            array $diarios = []): array {
         $saida = [];
         $origens = [
             informes::MODALIDADE => $informes,
             publicacoes::MODALIDADE => $publicacoes,
             listas_presenca::MODALIDADE => $listas,
+            diarios::MODALIDADE => $diarios,
         ];
         foreach ($origens as $modalidade => $itens) {
             foreach ($itens as $item) {
@@ -242,7 +287,7 @@ class dashboard {
                 $saida[] = [
                     'id' => (int) $item['id'],
                     'nome' => (string) $item['name'],
-                    'codigo' => (string) $item['code'],
+                    'codigo' => (string) $item['title'],
                     'modalidade' => $modalidade,
                     'etapaordem' => (int) ($item['etapaatual']['ordem'] ?? 0),
                     'etapatipo' => (string) ($item['etapaatual']['tipo'] ?? ''),
@@ -323,13 +368,14 @@ class dashboard {
      * @return array
      */
     private static function volume_modalidade(array $enquetes, array $informes, array $publicacoes,
-            array $listas, int $agora): array {
-        $modalidades = ['enquete', 'informe', 'publicacao', 'lista_presenca'];
+            array $listas, int $agora, array $diarios = []): array {
+        $modalidades = ['enquete', 'informe', 'publicacao', 'lista_presenca', 'diario'];
         $conjuntos = [
             'enquete' => $enquetes,
             'informe' => $informes,
             'publicacao' => $publicacoes,
             'lista_presenca' => $listas,
+            'diario' => $diarios,
         ];
 
         $saida = [];

@@ -116,7 +116,7 @@
                         {#each certificacoes as certificacao (certificacao.id)}
                             <tr>
                                 <td>{certificacao.id}</td>
-                                <td>{certificacao.code}</td>
+                                <td>{certificacao.title}</td>
                                 <td>{certificacao.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -161,7 +161,7 @@
                         {#each quadros as quadro (quadro.id)}
                             <tr>
                                 <td>{quadro.id}</td>
-                                <td>{quadro.code}</td>
+                                <td>{quadro.title}</td>
                                 <td>{quadro.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
@@ -207,7 +207,7 @@
                         {#each especialidades as especialidade (especialidade.id)}
                             <tr>
                                 <td>{especialidade.id}</td>
-                                <td>{especialidade.code}</td>
+                                <td>{especialidade.title}</td>
                                 <td>{especialidade.sigla || SEM_DATA}</td>
                                 <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">

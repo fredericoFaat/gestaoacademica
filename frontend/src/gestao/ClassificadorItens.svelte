@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
+    import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
 
     /**
@@ -50,7 +51,7 @@
     interface Relacao {
         id: number;
         name: string;
-        code: string;
+        title: string;
         /** Sigla da função cognitiva: é o rótulo mostrado no classificador. */
         sigla: string;
     }
@@ -69,6 +70,13 @@
     let detalhe = $state<Detalhe | null>(null);
     let funcoes = $state<Relacao[]>([]);
     let conteudos = $state<Relacao[]>([]);
+    // Filtro do catálogo de conteúdos: por unidade didática e por ementa.
+    let unidades = $state<Relacao[]>([]);
+    let ementas = $state<Relacao[]>([]);
+    let unidadeFiltro = $state(0);
+    let ementaFiltro = $state(0);
+    // Catálogo completo (sem filtro) para rotular as relações já gravadas.
+    let catalogoConteudos = $state<Record<number, Relacao>>({});
 
     let categoriaId = $state(0);
     let questaoId = $state(0);
@@ -101,12 +109,18 @@
     // Resolve os ids relacionados no catálogo, com reserva para o id quando a
     // entidade não está mais na lista carregada.
     let funcoesRelacionadas = $derived(funcoesSelecionadas.map((id) =>
-        funcoes.find((funcao) => funcao.id === id) ?? { id, name: `Função #${id}`, code: '', sigla: '' }));
+        funcoes.find((funcao) => funcao.id === id) ?? { id, name: `Função #${id}`, title: '', sigla: '' }));
     let conteudosRelacionados = $derived(conteudosSelecionadas.map((id) =>
-        conteudos.find((conteudo) => conteudo.id === id) ?? { id, name: `Conteúdo #${id}`, code: '' }));
+        catalogoConteudos[id] ?? conteudos.find((conteudo) => conteudo.id === id)
+            ?? { id, name: `Conteúdo #${id}`, title: '' }));
 
     onMount(async () => {
-        await Promise.all([carregarCategorias(), carregarFuncoes(), carregarConteudos()]);
+        await Promise.all([
+            carregarCategorias(),
+            carregarFuncoes(),
+            carregarUnidades(),
+            carregarConteudos(),
+        ]);
     });
 
     async function carregarCategorias(): Promise<void> {
@@ -132,13 +146,63 @@
 
     async function carregarConteudos(): Promise<void> {
         const r = await operationApi<{ conteudos: Relacao[]; max: number }>(
-            config.apiUrl, config.sesskey, 'classificador_conteudos');
+            config.apiUrl, config.sesskey, 'classificador_conteudos',
+            { unidadeid: unidadeFiltro, ementaid: ementaFiltro });
         if (!r.ok) {
             aoErro(r.error);
             return;
         }
         conteudos = r.conteudos ?? [];
         maxConteudos = r.max ?? 4;
+        // O catálogo completo rotula as relações já gravadas, mesmo as que o
+        // filtro atual esconde do seletor.
+        if (unidadeFiltro === 0 && ementaFiltro === 0) {
+            const mapa: Record<number, Relacao> = {};
+            for (const conteudo of conteudos) {
+                mapa[conteudo.id] = conteudo;
+            }
+            catalogoConteudos = { ...catalogoConteudos, ...mapa };
+        }
+    }
+
+    async function carregarUnidades(): Promise<void> {
+        const r = await operationApi<{ unidades: Relacao[] }>(
+            config.apiUrl, config.sesskey, 'classificador_unidades');
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        unidades = r.unidades ?? [];
+    }
+
+    /** Ementas da unidade escolhida (todas quando não há filtro). */
+    async function carregarEmentas(): Promise<void> {
+        const r = await operationApi<{ ementas: Relacao[] }>(
+            config.apiUrl, config.sesskey, 'classificador_ementas', { unidadeid: unidadeFiltro });
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        ementas = r.ementas ?? [];
+    }
+
+    /** Troca a unidade: recarrega as ementas dela e o catálogo de conteúdos. */
+    async function trocarUnidade(): Promise<void> {
+        ementaFiltro = 0;
+        await carregarEmentas();
+        await trocarFiltroConteudos();
+    }
+
+    async function trocarEmenta(): Promise<void> {
+        await trocarFiltroConteudos();
+    }
+
+    /** Recarrega o catálogo com o filtro atual e descarta a seleção que saiu dele. */
+    async function trocarFiltroConteudos(): Promise<void> {
+        await carregarConteudos();
+        const visiveis = new Set(conteudos.map((conteudo) => conteudo.id));
+        conteudosSelecionadas = conteudosSelecionadas.filter((id) => visiveis.has(id));
+        aviso = '';
     }
 
     /** Troca a categoria: limpa a questão aberta e recarrega a lista. */
@@ -288,6 +352,10 @@
                         <p class="gs-classificador-item-meta">
                             Banco: <strong>{categoriaAtual.bank || SEM_DATA}</strong> · {categoriaAtual.questioncount} questão(ões).
                         </p>
+                        <!-- Exportação de leitura: questões da categoria e as duas relações. -->
+                        <BotaoExportar {config} acao="classificador_exportar"
+                            payload={{ categoriaid: categoriaId }}
+                            arquivo="itens-avaliativos.csv" {aoErro} />
                     {/if}
 
                     {#if categoriaId > 0}
@@ -379,7 +447,7 @@
                                 <ul class="gs-classificador-lista-badges">
                                     {#each conteudosRelacionados as conteudo (conteudo.id)}
                                         <li class="gs-classificador-badge">
-                                            <code>{conteudo.code || SEM_DATA}</code>{conteudo.name}
+                                            <code>{conteudo.title || SEM_DATA}</code>{conteudo.name}
                                         </li>
                                     {/each}
                                 </ul>
@@ -466,6 +534,30 @@
                                             {conteudosSelecionadas.length}/{maxConteudos} selecionado(s)
                                         </span>
                                     </div>
+                                    {#if podeGerir && (unidades.length > 0 || ementas.length > 0)}
+                                        <div class="gs-classificador-filtros-conteudo">
+                                            <div class="gs-classificador-campo">
+                                                <label class="sys-label" for="gs-conteudo-unidade">Unidade curricular</label>
+                                                <select id="gs-conteudo-unidade" class="sys-select"
+                                                    bind:value={unidadeFiltro} onchange={trocarUnidade}>
+                                                    <option value={0}>Todas as unidades</option>
+                                                    {#each unidades as unidade (unidade.id)}
+                                                        <option value={unidade.id}>{unidade.title || unidade.name}</option>
+                                                    {/each}
+                                                </select>
+                                            </div>
+                                            <div class="gs-classificador-campo">
+                                                <label class="sys-label" for="gs-conteudo-ementa">Ementa</label>
+                                                <select id="gs-conteudo-ementa" class="sys-select"
+                                                    bind:value={ementaFiltro} onchange={trocarEmenta}>
+                                                    <option value={0}>Todas as ementas</option>
+                                                    {#each ementas as ementa (ementa.id)}
+                                                        <option value={ementa.id}>{ementa.title || ementa.name}</option>
+                                                    {/each}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    {/if}
                                     {#if !podeGerir}
                                         <p class="sys-muted">Você não tem permissão para alterar as relações desta questão.</p>
                                     {:else if conteudos.length === 0}
@@ -486,7 +578,7 @@
                                                         <input type="checkbox" class="sys-checkbox"
                                                             checked={marcada} disabled={bloqueada}
                                                             onchange={() => alternarConteudo(conteudo.id)} />
-                                                        <span class="gs-classificador-codigo">{conteudo.code || SEM_DATA}</span>
+                                                        <span class="gs-classificador-codigo">{conteudo.title || SEM_DATA}</span>
                                                         <span>{conteudo.name}</span>
                                                     </label>
                                                 </li>

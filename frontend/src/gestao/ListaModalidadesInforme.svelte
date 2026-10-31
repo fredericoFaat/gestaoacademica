@@ -96,7 +96,7 @@
                     {#each visiveis as modalidade (modalidade.id)}
                         <tr>
                             <td>{modalidade.id}</td>
-                            <td>{modalidade.code}</td>
+                            <td>{modalidade.title}</td>
                             <td>{modalidade.tiponome || SEM_DATA}</td>
                             <td>
                                 {#if modalidade.areas.length}

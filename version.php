@@ -648,7 +648,98 @@ $plugin->component = 'local_gestaoacademica';
 // título antigo depois de corrigir o Título do cadastro.
 // Diário de instrução: o estado vazio do multiselect fala das legendas marcadas
 // como fato observado (não existe mais cadastro de fatos observados).
-$plugin->version   = 2026103023; // Lista de presença: etapa "Motivo" renomeada para "Tempo limite"
+// Arquivo da unidade didática: leitura do documento padrão novo — ementas na
+// identificação, Abordagem (Te/Pr), Tipo pela letra C/P/A, ID da competência e
+// tipo de unidade ausente (herdado do cadastro ou Disciplina).
+// CSV do conteúdo curricular: o arquivo traz as colunas da lista (tipo, codigo,
+// ementas, tepr, competencias, tiposconteudo), sem nome/descrição.
+// Classificador de itens avaliativos: exportação CSV das questões da categoria
+// com as relações de função cognitiva e conteúdo curricular (sem upload em massa).
+// CSV: todos os cabeçalhos passam a ser `tipo;id;campos do formulário` — sem
+// coluna que a tela não peça (nome/descrição só onde a etapa pede).
+// Itens avaliativos: upload em massa das relações (CSV) e filtro do catálogo de
+// conteúdos curriculares por unidade didática e por ementa.
+// Novo informe: o dropdown de modalidade de informe mostra só o Título do
+// registro (a modalidade de fluxo e os campos ficam na prévia e no formulário).
+// Nova lista de presença: o projeto pedagógico é herdado dos eventos escolhidos
+// (eventos_do_mes devolve os projetos das unidades) no lugar do dropdown de
+// projeto; a ação lista_presenca_projetos sai da API. O campo Título sai do
+// formulário e passa ao modal de confirmação da gravação, como nos demais
+// cadastros (CodigoConfirmacao).
+// Novo diário de instrução: o calendário só aparece depois de escolher a agenda,
+// no mesmo comportamento da lista de presença.
+// Lista de presença: o Título sugerido passa a vir de listas_presenca::proximo_titulo()
+// — a ação chamava um método inexistente e o campo abria vazio, o que impedia
+// encaminhar depois que o Título saiu do formulário.
+// Nova ementa e novo conteúdo curricular: os multiselects mostram só o Título
+// do registro (unidade didática, ementa e competência), sem repetir o nome.
+// Conteúdos curriculares cadastrados: caixa de seleção por linha e
+// "Excluir selecionados" (a ação unidade_excluir_elementos aceita os ids
+// marcados; sem ids continua excluindo todos).
+// Novo diário de instrução: o multiselect de fatos observados mostra só a sigla
+// da legenda (o Título entra quando a sigla está vazia). A observação e os fatos
+// observados passam a ser opcionais em cada estudante, na tela e no serviço (a
+// string erro_diario_estudante_vazio sai dos dois idiomas).
+// Nova lista de presença: a lista e o seletor de responsável mostram só o nome
+// do estudante, sem o e-mail.
+// Diário de instrução: o prefixo do código passa de DINT para
+// Diário_de_instrução_ + 4 números (os registros antigos mantêm o código
+// gravado; a numeração nova começa em 0001).
+// Caixa: a entrada e a saída mostram o Título da lista de presença
+// (Lista_de_presença_ + 4 números) no lugar do rótulo genérico.
+// Lista de presença: o prefixo do código passa de LTPR para Lista_de_presença_
+// + 4 números, o mesmo do Título (os registros antigos mantêm o código gravado).
+// Diário de instrução: o fluxo segue só as análises e o arquivamento da
+// modalidade de fluxo escolhida — a Caixa não abre "Informar motivos" para o
+// diário (podeMotivos exige lista de presença de verdade) e obter/salvar motivos
+// recusam o diário no serviço.
+// Edição dos fluxos de enquete, informe e publicação: o Editar abre os mesmos
+// campos do Novo (com os dropdowns pelo Título) e o serviço regrava os campos,
+// mantendo o fluxo já copiado. Caixa: o selo do diário de instrução é próprio e
+// a análise do diário mostra a sigla dos fatos observados.
+// Avaliação da aprendizagem: o seletor "Curso acadêmico" passa a ser "Curso".
+// Relatório detalhado: o diário de instrução ganha as seções próprias de Análise
+// e de Arquivo (a lista de presença não mostra mais os diários).
+// Sidebar do Relatório detalhado: o diário de instrução usa o ícone `notebook-pen`
+// com o traço no acento do kit e um selo (ponto) próprio no canto do botão.
+// Página principal: menu horizontal (Caixas, Gestão, Relatórios) no lugar da
+// grade de cartões, com Caixas marcada por padrão.
+// Caixa: o Analisar/Arquivar de uma linha do diário de instrução abre a análise
+// e o arquivo próprios do diário (filtro `diario` no app embutido).
+// Avaliação da aprendizagem: os dropdowns de curso e de unidade didática mostram
+// os itens com fundo e texto explícitos (o SeletorUnico herdava a cor da
+// superfície e o item ficava invisível).
+// Gestão: grupos, turmas, subturmas, competência, perfil de egresso, função
+// cognitiva, setor, ocupação, perfil e contexto ocupacional, quadro, especialidade,
+// certificação, modalidade de fluxo, check-list, legenda e ação têm um atalho próprio
+// cada um, abrindo o drawer na etapa única do seu cadastro.
+// Dashboard: card de Diários de instrução (a modalidade própria saiu do recorte da
+// lista de presença).
+// Caixa: a análise do diário de instrução abre (entra na regra das modalidades sem
+// respostas) e o erro de registro indisponível nomeia a modalidade, não "enquete".
+// Diário de instrução com modalidade e tabelas próprias (diario, diario_evento,
+// diario_aluno): sai da lista de presença, com migração dos registros existentes.
+// Gestão: o seletor de etapas só aparece nos fluxos com mais de uma etapa —
+// grupo, turma, subturma, cadastros de base, serviços de etapa única, cursos e
+// avaliação da aprendizagem não o mostram — e cursos e projetos pedagógicos
+// ganham um atalho por cadastro (Nova modalidade de curso, Novo curso, Novo
+// projeto pedagógico de curso e Novo vínculo de curso).
+// Arquivo do diário de instrução: abrir pelo botão Arquivar da Caixa mostra os
+// rótulos do diário ("Arquivo de diário de instrução"), não os da lista de presença.
+// Modalidade de enquete, de informe e de publicação com atalho próprio: o Novo
+// informe, a Nova publicação e a Nova enquete abrem a etapa de envio e o atalho da
+// modalidade abre só o cadastro dela, sem seletor de etapas.
+// Nova agenda e Nova modalidade de horário com atalho próprio: a Nova programação
+// abre direto na edição da programação da agenda e os dois cadastros de apoio têm
+// a etapa única deles, sem seletor de etapas.
+// Caixa de saída: o selo "Analisada" abre a análise embutida já na seção
+// Analisadas (secaoInicial do app da Análise), com o modal do registro.
+// Avaliação da aprendizagem: os dropdowns de curso, unidade didática e avaliação
+// mostram o Título do registro (a API devolve name/title e o SeletorUnico lia `nome`).
+// Análise (gestão): o selo "Analisada" conta as etapas pendentes do próprio
+// usuário, não as da enquete inteira — quem já analisou vê o registro em
+// Analisadas mesmo com outra análise pendente.
+$plugin->version   = 2026103080;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

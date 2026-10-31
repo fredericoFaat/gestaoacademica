@@ -32,7 +32,7 @@
     <div class="sys-drawer-cabecalho">
         <div class="sys-faixa-escura">
             <h2 id="gs-ccr-detalhe-titulo">
-                {registro.entidade === 'vinculo' ? registro.unidadecurricularnome : registro.name}
+                {registro.entidade === 'vinculo' ? registro.unidadecurricularnome : registro.title}
             </h2>
         </div>
         <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={aoFechar}>Fechar</button>
@@ -42,12 +42,8 @@
             <dt>Registro</dt>
             <dd>{ROTULO[registro.entidade]}</dd>
             {#if registro.entidade !== 'vinculo'}
-                {#if registro.entidade !== 'avaliacao'}
-                    <dt>Nome</dt>
-                    <dd>{registro.name}</dd>
-                {/if}
                 <dt>Título</dt>
-                <dd>{registro.code}</dd>
+                <dd>{registro.title}</dd>
             {/if}
             {#if registro.entidade === 'curriculo'}
                 <dt>Data de início</dt>
@@ -79,10 +75,7 @@
                 <dt>Quizzes</dt>
                 <dd>{registro.quizzes.length > 0 ? registro.quizzes.join(', ') : SEM_DATA}</dd>
             {/if}
-            {#if registro.entidade !== 'vinculo' && registro.entidade !== 'avaliacao'}
-                <dt>Descrição</dt>
-                <dd>{registro.description || SEM_DATA}</dd>
-            {/if}
+            
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

@@ -66,7 +66,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
     type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'publicacao' | 'programacao' | 'curso';
     /** Modalidades com tela de Análise e de Arquivo. */
-    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
     /** Seções internas do detalhe do curso acadêmico. */
     type SecaoCurso = 'resumo' | 'projeto' | 'curriculo' | 'unidades' | 'avaliacoes' | 'perfil' | 'mapa';
 
@@ -81,7 +81,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     interface Resposta {
         id: number;
-        enquete: { id: number; name: string; code: string };
+        enquete: { id: number; name: string; title: string };
         tipo: string;
         modalidade: string;
         anonima: boolean;
@@ -118,7 +118,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         enquete: {
             id: number;
             name: string;
-            code: string;
+            title: string;
             anonima: boolean;
             tipo: string;
             modalidade: string;
@@ -138,9 +138,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         enquete: {
             id: number;
             name: string;
-            code: string;
-            modalidade: 'lista_presenca' | 'publicacao';
-            description: string;
+            title: string;
+            modalidade: 'lista_presenca' | 'diario' | 'publicacao';
             timecreated: number;
             arquivada: boolean;
             criadopor: string;
@@ -157,7 +156,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 observacoes: string;
                 /** Diário de instrução: a mesma modalidade da lista, sem presença. */
                 diario?: boolean;
-                fatos?: { id: number; legendaid: number; name: string; sigla: string; code: string }[];
+                fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
             } | null;
             eventos: { id: number; nome: string; data: number; starttime: string; endtime: string }[];
             alunos: {
@@ -181,8 +180,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     interface RelatorioInforme {
         id: number;
         name: string;
-        code: string;
-        description: string;
+        title: string;
         tipo: string;
         arquivado: boolean;
         timecreated: number;
@@ -214,8 +212,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Detalhe da programação: dias com eventos, unidades e métricas. */
     interface DetalheProgramacaoRelatorio {
         id: number;
-        agenda: { id: number; name: string; code: string };
-        modalidade: { id: number; name: string; code: string };
+        agenda: { id: number; name: string; title: string };
+        modalidade: { id: number; name: string; title: string };
         timecreated: number;
         timemodified: number;
         dias: { data: number; eventos: EventoProgramacaoRelatorio[] }[];
@@ -252,8 +250,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     interface AvaliacaoDoCurso {
         id: number;
         name: string;
-        code: string;
-        description: string;
+        title: string;
         tipos: string[];
         unidades: string[];
         quizzes: string[];
@@ -264,16 +261,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     interface DetalheCursoRelatorio {
         id: number;
         name: string;
-        code: string;
-        description: string;
+        title: string;
         tiponome: string;
         timecreated: number;
         timemodified: number;
         totalvinculos: number;
         situacaovinculo: SituacaoVinculo;
-        projeto: { id: number; name: string; code: string; description: string } | null;
-        curriculo: { id: number; name: string; code: string; description: string; datainicio: number } | null;
-        perfil: { id: number; name: string; code: string; description: string } | null;
+        projeto: { id: number; name: string; title: string } | null;
+        curriculo: { id: number; name: string; title: string; datainicio: number } | null;
+        perfil: { id: number; name: string; title: string } | null;
         turmas: string[];
         especialidades: string[];
         vinculosuc: UnidadeDoCurso[];
@@ -286,6 +282,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     interface RegistroAuditoria {
         id: number;
         action: string;
+        /** Texto do registro da trilha (§10). */
         description: string;
         timecreated: number;
         hash: string;
@@ -324,6 +321,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // App de Análise/Arquivo embutido na página: `null` quando não é a vez dele.
     let analiseAlvo = $state<Modalidade | null>(null);
     let arquivoAlvo = $state<Modalidade | null>(null);
+    // O diário de instrução usa a modalidade da lista de presença: estas marcas
+    // separam as seções próprias dele das da lista na mesma modalidade (§1).
+    let analiseDiario = $state(false);
+    let arquivoDiario = $state(false);
     let erro = $state('');
 
     /** Refresco automático enquanto o relatório estiver aberto e a aba visível. */
@@ -504,7 +505,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         const termo = buscaInforme.trim().toLowerCase();
         if (termo) {
-            const alvo = [informe.name, informe.code, informe.description, informe.tipo].join(' ').toLowerCase();
+            const alvo = [informe.name, informe.title, informe.tipo].join(' ').toLowerCase();
             if (!alvo.includes(termo)) {
                 return false;
             }
@@ -541,7 +542,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         const termo = buscaEnquete.trim().toLowerCase();
         if (termo) {
-            const alvo = [enquete.name, enquete.code, enquete.modalidade, enquete.tipo].join(' ').toLowerCase();
+            const alvo = [enquete.name, enquete.title, enquete.modalidade, enquete.tipo].join(' ').toLowerCase();
             if (!alvo.includes(termo)) {
                 return false;
             }
@@ -577,7 +578,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         const termo = buscaPublicacao.trim().toLowerCase();
         if (termo) {
-            const alvo = [publicacao.name, publicacao.code, publicacao.description,
+            const alvo = [publicacao.name, publicacao.title,
                 publicacao.tipo, textoSemTags(publicacao.texto)].join(' ').toLowerCase();
             if (!alvo.includes(termo)) {
                 return false;
@@ -610,7 +611,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         const termo = buscaLista.trim().toLowerCase();
         if (termo) {
-            const alvo = [lista.name, lista.code, lista.description, lista.tipo].join(' ').toLowerCase();
+            const alvo = [lista.name, lista.title, lista.tipo].join(' ').toLowerCase();
             if (!alvo.includes(termo)) {
                 return false;
             }
@@ -647,7 +648,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (termo) {
             const alvo = [
                 curso.name,
-                curso.code,
+                curso.title,
                 curso.tiponome,
                 curso.projetonome,
                 curso.curriculonome,
@@ -1196,7 +1197,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         for (const curso of filtradasCursos) {
             linhas.push([
                 curso.name,
-                curso.code,
+                curso.title,
                 curso.tiponome,
                 curso.projetonome,
                 curso.curriculonome,
@@ -1237,7 +1238,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 unidade.competencias.join(' | '),
             ]);
         }
-        baixarCsv(`relatorio-curso-${cursoDetalhe.code.toLowerCase()}.csv`, linhas);
+        baixarCsv(`relatorio-curso-${cursoDetalhe.title.toLowerCase()}.csv`, linhas);
     }
 
     function mesAnteriorProgramacao(): void {
@@ -1358,7 +1359,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 ]);
             }
         }
-        baixarCsv(`relatorio-programacao-${programacaoDetalhe.agenda.code.toLowerCase()}.csv`, linhas);
+        baixarCsv(`relatorio-programacao-${programacaoDetalhe.agenda.title.toLowerCase()}.csv`, linhas);
     }
 
     /** Filtros da lista que mudam a mensagem de lista vazia. */
@@ -2027,6 +2028,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         secaoAtiva = 'relatorios';
         analiseAlvo = null;
         arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
         vista = 'detalhado';
         void carregar();
     }
@@ -2038,6 +2041,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         secaoAtiva = 'respostas';
         analiseAlvo = null;
         arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
         vista = 'detalhado';
         void carregar();
     }
@@ -2048,6 +2053,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         secaoAtiva = 'tri';
         analiseAlvo = null;
         arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
         vista = 'detalhado';
     }
 
@@ -2061,6 +2068,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function voltarAoDashboard(): void {
         analiseAlvo = null;
         arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
         vista = 'dashboard';
     }
 
@@ -2076,7 +2085,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     /** Item ativo da sidebar nas seções de Análise e de Arquivo. */
     function secaoAtivaDa(secao: 'analise' | 'arquivo', modalidade: Modalidade): boolean {
-        return secao === 'analise' ? analiseAlvo === modalidade : arquivoAlvo === modalidade;
+        return secao === 'analise'
+            ? analiseAlvo === modalidade && !analiseDiario
+            : arquivoAlvo === modalidade && !arquivoDiario;
+    }
+
+    /** Item ativo da sidebar nas seções próprias do diário de instrução. */
+    function diarioAtivo(secao: 'analise' | 'arquivo'): boolean {
+        return secao === 'analise'
+            ? analiseAlvo === 'lista_presenca' && analiseDiario
+            : arquivoAlvo === 'lista_presenca' && arquivoDiario;
     }
 
     /** Item ativo da sidebar: Respostas (só o relatório de enquetes tem). */
@@ -2092,7 +2110,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function abrirAnalise(evento: MouseEvent, modalidade: Modalidade): void {
         gatilho = evento.currentTarget as HTMLElement;
         analiseAlvo = modalidade;
+        analiseDiario = false;
         arquivoAlvo = null;
+        arquivoDiario = false;
         vista = 'detalhado';
     }
 
@@ -2100,7 +2120,32 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function abrirArquivo(evento: MouseEvent, modalidade: Modalidade): void {
         gatilho = evento.currentTarget as HTMLElement;
         arquivoAlvo = modalidade;
+        arquivoDiario = false;
         analiseAlvo = null;
+        analiseDiario = false;
+        vista = 'detalhado';
+    }
+
+    /**
+     * Análise do diário de instrução: mesmo app, na modalidade da lista, com o
+     * filtro `diario` ligado — a lista de presença e o diário não se misturam.
+     */
+    function abrirAnaliseDiario(evento: MouseEvent): void {
+        gatilho = evento.currentTarget as HTMLElement;
+        analiseAlvo = 'lista_presenca';
+        analiseDiario = true;
+        arquivoAlvo = null;
+        arquivoDiario = false;
+        vista = 'detalhado';
+    }
+
+    /** Arquivo do diário de instrução: arquivo próprio, separado do da lista. */
+    function abrirArquivoDiario(evento: MouseEvent): void {
+        gatilho = evento.currentTarget as HTMLElement;
+        arquivoAlvo = 'lista_presenca';
+        arquivoDiario = true;
+        analiseAlvo = null;
+        analiseDiario = false;
         vista = 'detalhado';
     }
 
@@ -2395,9 +2440,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         const linhas: string[][] = [
             ['Informe', relatorioInforme.name],
-            ['Título', relatorioInforme.code],
+            ['Título', relatorioInforme.title],
             ['Tipo', relatorioInforme.tipo],
-            ['Descrição', relatorioInforme.description],
             ['Recebido em', data(relatorioInforme.timecreated)],
             ['Criado por', relatorioInforme.criadopor || SEM_DATA],
             ['Situação', relatorioInforme.arquivado ? 'Arquivado' : 'Em andamento'],
@@ -2433,7 +2477,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             ]);
         }
 
-        baixarCsv(`relatorio-${relatorioInforme.code.toLowerCase()}.csv`, linhas);
+        baixarCsv(`relatorio-${relatorioInforme.title.toLowerCase()}.csv`, linhas);
     }
 
     /** Exporta o registro aberto (lista de presença ou publicação) em CSV. */
@@ -2443,15 +2487,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         const linhas: string[][] = [
             ['Registro', registro.enquete.name],
-            ['Título', registro.enquete.code],
+            ['Título', registro.enquete.title],
             ['Tipo', registro.tipo],
             ['Criada em', data(registro.enquete.timecreated)],
             ['Criada por', registro.enquete.criadopor || SEM_DATA],
             ['Situação', registro.enquete.arquivada ? 'Arquivada' : 'Em andamento'],
         ];
-        if (registro.enquete.description) {
-            linhas.push(['Descrição', registro.enquete.description]);
-        }
         if (registro.texto) {
             linhas.push(['Texto', registro.texto]);
         }
@@ -2471,7 +2512,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 // O diário não tem presença: as colunas são a observação e os fatos.
                 linhas.push(['Fatos observados']);
                 for (const fato of registro.lista.lista?.fatos ?? []) {
-                    linhas.push([fato.sigla, fato.name, fato.code]);
+                    linhas.push([fato.sigla, fato.name, fato.title]);
                 }
                 linhas.push([]);
                 linhas.push(['Estudante', 'E-mail', 'Observação', 'Fatos observados']);
@@ -2506,7 +2547,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             ]);
         }
 
-        baixarCsv(`relatorio-${registro.enquete.code.toLowerCase()}.csv`, linhas);
+        baixarCsv(`relatorio-${registro.enquete.title.toLowerCase()}.csv`, linhas);
     }
 
     /**
@@ -2553,7 +2594,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             const porOrdem = new Map(item.itens.map((pergunta) => [pergunta.ordem, pergunta.resposta]));
             linhas.push([
                 item.enquete.name,
-                item.enquete.code,
+                item.enquete.title,
                 item.modalidade,
                 item.anonima ? 'Anônima' : item.usuario,
                 data(item.timecreated),
@@ -2579,10 +2620,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         for (const informe of filtradasInformes) {
             linhas.push([
                 informe.name,
-                informe.code,
+                informe.title,
                 informe.tipo,
                 data(informe.timecreated),
-                informe.description,
                 nomeEtapa(informe.etapaatual),
                 String(informe.etapasconcluidas),
                 String(informe.etapastotal),
@@ -2614,7 +2654,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente',
                 aluno.motivosigla, aluno.motivo]);
         }
-        baixarCsv(`lista-presenca-${registro.enquete.code.toLowerCase()}-estudantes.csv`, linhas);
+        baixarCsv(`lista-presenca-${registro.enquete.title.toLowerCase()}-estudantes.csv`, linhas);
     }
 
     /**
@@ -2634,7 +2674,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         for (const publicacao of filtradasPublicacoes) {
             linhas.push([
                 publicacao.name,
-                publicacao.code,
+                publicacao.title,
                 publicacao.tipo,
                 data(publicacao.timecreated),
                 nomeEtapa(publicacao.etapaatual),
@@ -2712,7 +2752,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         const linhas: string[][] = [
             ['Enquete', relatorio.enquete.name],
-            ['Título', relatorio.enquete.code],
+            ['Título', relatorio.enquete.title],
             ['Tipo', relatorio.enquete.tipo],
             ['Modalidade', relatorio.enquete.modalidade],
             ['Anônima', relatorio.enquete.anonima ? 'Sim' : 'Não'],
@@ -2756,7 +2796,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }
         }
 
-        baixarCsv(`relatorio-${relatorio.enquete.code.toLowerCase()}.csv`, linhas);
+        baixarCsv(`relatorio-${relatorio.enquete.title.toLowerCase()}.csv`, linhas);
     }
 
     /** Abre a caixa de impressão do navegador (Imprimir/PDF). */
@@ -2772,6 +2812,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
             <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
             <path d="M12 11h4" /><path d="M12 16h4" /><path d="M8 11h.01" /><path d="M8 16h.01" />
+        {:else if nome === 'diario'}
+            <!-- Diário de instrução: Lucide `notebook-pen`, o mesmo ícone do atalho da Gestão. -->
+            <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" />
+            <path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" />
+            <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
         {:else if nome === 'informe'}
             <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
             <path d="M14 2v4a2 2 0 0 0 2 2h4" />
@@ -3032,6 +3077,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 {@render icone(item.valor)}
                             </button>
                         {/each}
+                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item gs-menu-diario"
+                            class:gs-menu-ativo={diarioAtivo('analise')}
+                            aria-label="Análise de diário de instrução" data-dica="Análise de diário de instrução"
+                            aria-current={diarioAtivo('analise') ? 'page' : undefined}
+                            onclick={abrirAnaliseDiario}>
+                            {@render icone('diario')}
+                            <span class="gs-menu-selo" aria-hidden="true"></span>
+                        </button>
                     </div>
                 {/if}
             
@@ -3047,6 +3100,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 {@render icone('arquivo')}
                             </button>
                         {/each}
+                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item gs-menu-diario"
+                            class:gs-menu-ativo={diarioAtivo('arquivo')}
+                            aria-label="Arquivo de diário de instrução" data-dica="Arquivo de diário de instrução"
+                            aria-current={diarioAtivo('arquivo') ? 'page' : undefined}
+                            onclick={abrirArquivoDiario}>
+                            {@render icone('diario')}
+                            <span class="gs-menu-selo" aria-hidden="true"></span>
+                        </button>
                     </div>
                 {/if}
             </nav>
@@ -3064,14 +3125,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
                         podeGerir: config.podeGerir }}
                     naPagina
-                    modoInicial={analiseAlvo}
+                    modoInicial={analiseAlvo === 'diario' ? 'lista_presenca' : analiseAlvo}
+                    diario={analiseDiario}
                     aoAtualizar={atualizarRelatorios} />
             {:else if arquivoAlvo}
                 <ArquivoEnquete
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
                         podeGerir: config.podeGerir }}
                     naPagina
-                    modoInicial={arquivoAlvo}
+                    modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
+                    diario={arquivoDiario}
                     aoAtualizar={atualizarRelatorios} />
             {:else if secaoAtiva === 'tri'}
                 <PainelTri config={config} />
@@ -3174,7 +3237,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
                                 <input type="search" class="sys-input sys-input-sm"
-                                    placeholder="Nome, título, turma ou especialidade"
+                                    placeholder="Título, turma ou especialidade"
                                     bind:value={buscaCurso} />
                             </label>
                         {/if}
@@ -3217,7 +3280,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
                                 <input type="search" class="sys-input sys-input-sm"
-                                    placeholder="Nome, título ou modalidade" bind:value={buscaEnquete} />
+                                    placeholder="Título ou modalidade" bind:value={buscaEnquete} />
                             </label>
                         {/if}
                         {#if modo === 'informe'}
@@ -3250,7 +3313,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
                                 <input type="search" class="sys-input sys-input-sm"
-                                    placeholder="Nome, título ou descrição" bind:value={buscaInforme} />
+                                    placeholder="Título ou descrição" bind:value={buscaInforme} />
                             </label>
                         {/if}
                         {#if modo === 'publicacao'}
@@ -3283,7 +3346,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
                                 <input type="search" class="sys-input sys-input-sm"
-                                    placeholder="Nome, título ou trecho do texto" bind:value={buscaPublicacao} />
+                                    placeholder="Título ou trecho do texto" bind:value={buscaPublicacao} />
                             </label>
                         {/if}
                         {#if modo === 'lista_presenca'}
@@ -3318,7 +3381,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
                                 <input type="search" class="sys-input sys-input-sm"
-                                    placeholder="Nome, título ou descrição" bind:value={buscaLista} />
+                                    placeholder="Título ou descrição" bind:value={buscaLista} />
                             </label>
                         {/if}
                     </div>
@@ -3977,7 +4040,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             <td>
                                                 <strong>{resposta.enquete.name}</strong>
                                                 <div class="gs-relatorio-meta">
-                                                    <span>{resposta.enquete.code}</span>
+                                                    <span>{resposta.enquete.title}</span>
                                                     <span>{resposta.tipo}</span>
                                                     <span>{resposta.modalidade}</span>
                                                 </div>
@@ -4028,7 +4091,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <h2 id="gs-relatorio-detalhe-titulo">{programacaoDetalhe?.agenda.name ?? 'Programação'}</h2>
                             <p class="sys-muted">
                                 {#if programacaoDetalhe}
-                                    {programacaoDetalhe.agenda.code}
+                                    {programacaoDetalhe.agenda.title}
                                     · {programacaoDetalhe.modalidade.name}
                                 {:else}
                                     Detalhes da programação.
@@ -4038,7 +4101,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <h2 id="gs-relatorio-detalhe-titulo">{cursoDetalhe?.name ?? 'Curso acadêmico'}</h2>
                             <p class="sys-muted">
                                 {#if cursoDetalhe}
-                                    {cursoDetalhe.code}
+                                    {cursoDetalhe.title}
                                     {#if cursoDetalhe.tiponome}· {cursoDetalhe.tiponome}{/if}
                                     {#if cursoDetalhe.curriculo}· {cursoDetalhe.curriculo.name}{/if}
                                 {:else}
@@ -4049,10 +4112,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <h2 id="gs-relatorio-detalhe-titulo">{registro?.enquete.name ?? 'Registro'}</h2>
                             <p class="sys-muted">
                                 {#if registro}
-                                    {linhaSecundaria(registro.enquete.name, registro.enquete.code,
-                                        registro.enquete.modalidade === 'lista_presenca'
-                                            ? 'Lista de presença'
-                                            : 'Publicação')}
+                                    {linhaSecundaria(registro.enquete.name, registro.enquete.title,
+                                        registro.enquete.modalidade === 'diario'
+                                            || registro.lista?.lista?.diario
+                                            ? 'Diário de instrução'
+                                            : (registro.enquete.modalidade === 'lista_presenca'
+                                                ? 'Lista de presença'
+                                                : 'Publicação'))}
                                     {#if registro.enquete.arquivada}· Arquivada{/if}
                                 {:else}
                                     Detalhes do registro.
@@ -4062,7 +4128,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <h2 id="gs-relatorio-detalhe-titulo">{relatorioInforme?.name ?? 'Relatório do informe'}</h2>
                             <p class="sys-muted">
                                 {#if relatorioInforme}
-                                    {relatorioInforme.code} · {relatorioInforme.tipo}
+                                    {relatorioInforme.title} · {relatorioInforme.tipo}
                                     {#if relatorioInforme.arquivado}· Arquivado{/if}
                                 {:else}
                                     Detalhes do informe.
@@ -4072,7 +4138,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <h2 id="gs-relatorio-detalhe-titulo">{relatorio?.enquete.name ?? enqueteSelecionada?.name ?? 'Resultados'}</h2>
                             <p class="sys-muted">
                                 {#if relatorio}
-                                    {relatorio.enquete.code} · {relatorio.enquete.tipo} · {relatorio.enquete.modalidade}
+                                    {relatorio.enquete.title} · {relatorio.enquete.tipo} · {relatorio.enquete.modalidade}
                                     {#if relatorio.enquete.anonima}· Anônima{/if}
                                     {#if relatorio.enquete.arquivada}· Arquivada{/if}
                                 {:else}
@@ -4160,12 +4226,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     <div>
                                         <dt>Agenda</dt>
                                         <dd>{programacaoDetalhe.agenda.name}
-                                            <span class="sys-muted">{programacaoDetalhe.agenda.code}</span></dd>
+                                            <span class="sys-muted">{programacaoDetalhe.agenda.title}</span></dd>
                                     </div>
                                     <div>
                                         <dt>Modalidade de horário</dt>
                                         <dd>{programacaoDetalhe.modalidade.name}
-                                            <span class="sys-muted">{programacaoDetalhe.modalidade.code}</span></dd>
+                                            <span class="sys-muted">{programacaoDetalhe.modalidade.title}</span></dd>
                                     </div>
                                     <div>
                                         <dt>Período coberto</dt>
@@ -4335,7 +4401,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     <dl class="gs-informe-dados">
                                         <div>
                                             <dt>Título</dt>
-                                            <dd>{cursoDetalhe.code}</dd>
+                                            <dd>{cursoDetalhe.title}</dd>
                                         </div>
                                         <div>
                                             <dt>Tipo</dt>
@@ -4371,28 +4437,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         </div>
                                     </dl>
 
-                                    {#if cursoDetalhe.description}
-                                        <section class="gs-bloco">
-                                            <h4>Sobre o curso</h4>
-                                            <p class="gs-informe-descricao">{cursoDetalhe.description}</p>
-                                        </section>
-                                    {/if}
                                 {:else if secaoCurso === 'projeto'}
                                     <section class="gs-bloco">
                                         <h4>Projeto pedagógico de curso</h4>
                                         {#if cursoDetalhe.projeto}
                                             <dl class="gs-informe-dados">
                                                 <div>
-                                                    <dt>Nome</dt>
-                                                    <dd>{cursoDetalhe.projeto.name}</dd>
-                                                </div>
-                                                <div>
                                                     <dt>Título</dt>
-                                                    <dd>{cursoDetalhe.projeto.code}</dd>
+                                                    <dd>{cursoDetalhe.projeto.title}</dd>
                                                 </div>
                                                 <div>
-                                                    <dt>Descrição</dt>
-                                                    <dd>{cursoDetalhe.projeto.description || SEM_DATA}</dd>
                                                 </div>
                                             </dl>
                                         {:else}
@@ -4405,12 +4459,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         {#if cursoDetalhe.curriculo}
                                             <dl class="gs-informe-dados">
                                                 <div>
-                                                    <dt>Nome</dt>
-                                                    <dd>{cursoDetalhe.curriculo.name}</dd>
-                                                </div>
-                                                <div>
                                                     <dt>Título</dt>
-                                                    <dd>{cursoDetalhe.curriculo.code}</dd>
+                                                    <dd>{cursoDetalhe.curriculo.title}</dd>
                                                 </div>
                                                 <div>
                                                     <dt>Início</dt>
@@ -4442,9 +4492,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                 </div>
                                             </dl>
 
-                                            {#if cursoDetalhe.curriculo.description}
-                                                <p class="gs-informe-descricao">{cursoDetalhe.curriculo.description}</p>
-                                            {/if}
                                         {:else}
                                             <p class="sys-vazio">Nenhum currículo vinculado ao curso.</p>
                                         {/if}
@@ -4556,7 +4603,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                     <div class="sys-card-body">
                                                         <h5>{avaliacao.name}</h5>
                                                         <p class="gs-relatorio-meta">
-                                                            <span>{avaliacao.code}</span>
+                                                            <span>{avaliacao.title}</span>
                                                             <span>{avaliacao.tipos.join(', ') || 'Sem tipo'}</span>
                                                         </p>
                                                         <p class="gs-curso-linha">
@@ -4578,16 +4625,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         {#if cursoDetalhe.perfil}
                                             <dl class="gs-informe-dados">
                                                 <div>
-                                                    <dt>Nome</dt>
-                                                    <dd>{cursoDetalhe.perfil.name}</dd>
-                                                </div>
-                                                <div>
                                                     <dt>Título</dt>
-                                                    <dd>{cursoDetalhe.perfil.code}</dd>
+                                                    <dd>{cursoDetalhe.perfil.title}</dd>
                                                 </div>
                                                 <div>
-                                                    <dt>Descrição</dt>
-                                                    <dd>{cursoDetalhe.perfil.description || SEM_DATA}</dd>
                                                 </div>
                                             </dl>
                                         {:else}
@@ -4677,7 +4718,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <dl class="gs-informe-dados">
                                     <div>
                                         <dt>Título</dt>
-                                        <dd>{registro.enquete.code}</dd>
+                                        <dd>{registro.enquete.title}</dd>
                                     </div>
                                     <div>
                                         <dt>Tipo</dt>
@@ -4697,12 +4738,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     </div>
                                 </dl>
 
-                                {#if registro.enquete.description}
-                                    <section class="gs-bloco">
-                                        <h4>Descrição</h4>
-                                        <p class="gs-informe-descricao">{registro.enquete.description}</p>
-                                    </section>
-                                {/if}
 
                                 {#if registro.enquete.modalidade === 'publicacao'}
                                     <section class="gs-bloco">
@@ -4812,7 +4847,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                     {#each registro.lista.lista?.fatos ?? [] as fato (fato.id)}
                                                         <li>
                                                             {fato.sigla ? `${fato.sigla} · ` : ''}{fato.name}
-                                                            <span class="gs-relatorio-meta">{fato.code}</span>
+                                                            <span class="gs-relatorio-meta">{fato.title}</span>
                                                         </li>
                                                     {/each}
                                                 </ul>
@@ -5053,7 +5088,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <dl class="gs-informe-dados">
                                     <div>
                                         <dt>Título</dt>
-                                        <dd>{relatorioInforme.code}</dd>
+                                        <dd>{relatorioInforme.title}</dd>
                                     </div>
                                     <div>
                                         <dt>Tipo</dt>
@@ -5081,8 +5116,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                 <dd class="gs-campo-valor">{campo.valor || SEM_DATA}</dd>
                                             {/each}
                                         </dl>
-                                    {:else}
-                                        <p class="gs-informe-descricao">{relatorioInforme.description || SEM_DATA}</p>
                                     {/if}
                                     {#if relatorioInforme.arquivo}
                                         <p>
@@ -5504,6 +5537,33 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         flex-direction: column;
         align-items: center;
         gap: 0.35rem;
+    }
+
+    /* Diário de instrução: seção com ícone e selo próprios. O traço fica no acento
+       do kit e o ponto no canto marca a seção mesmo com o tooltip fechado. */
+    .gs-menu-item.gs-menu-diario {
+        position: relative;
+    }
+
+    .gs-detalhado-menu .gs-menu-item.gs-menu-diario svg {
+        color: var(--sys-acento);
+    }
+
+    /* Ativa: fundo azul-marinho do kit, então o ícone volta ao branco da superfície. */
+    .gs-detalhado-menu .gs-menu-item.gs-menu-diario.gs-menu-ativo svg {
+        color: var(--sys-superficie);
+    }
+
+    .gs-menu-selo {
+        position: absolute;
+        top: 0.2rem;
+        right: 0.2rem;
+        width: 0.45rem;
+        height: 0.45rem;
+        border-radius: 999px;
+        background: var(--sys-acento);
+        box-shadow: 0 0 0 1px var(--sys-dark);
+        pointer-events: none;
     }
 
     .gs-detalhado-divisor {

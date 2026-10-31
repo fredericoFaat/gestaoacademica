@@ -39,7 +39,7 @@ class metodologias {
     /** Tags aceitas no passo a passo: formatação de texto, listas e links. */
     private const TAGS_PERMITIDAS = [
         'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ol', 'ul', 'li',
-        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'code', 'a', 'hr', 'span',
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'title', 'a', 'hr', 'span',
     ];
 
     /** Tags descartadas com o conteúdo: não há nada delas para manter com segurança. */
@@ -72,7 +72,7 @@ class metodologias {
     public static function listar(): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA, null, 'title ASC, id ASC') as $registro) {
             $saida[] = self::formatar($registro);
         }
         return $saida;
@@ -103,25 +103,22 @@ class metodologias {
      * A etapa não pede **Nome** nem **Descrição** (§6): o Título é o rótulo, o
      * nome nasce com o código e o que já estava gravado é preservado na edição.
      *
-     * @param array $dados id, code, sigla, description, passos
+     * @param array $dados id, title, sigla, passos
      * @param int $userid
      * @return int
      */
     public static function salvar(array $dados, int $userid): int {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
-        $codigo = trim((string) ($dados['code'] ?? ''));
+        $codigo = trim((string) ($dados['title'] ?? ''));
         if ($codigo === '') {
             $codigo = $id > 0
-                ? (string) $DB->get_field(self::TABELA, 'code', ['id' => $id], MUST_EXIST)
+                ? (string) $DB->get_field(self::TABELA, 'title', ['id' => $id], MUST_EXIST)
                 : self::proximo_codigo();
         }
-        $dados['code'] = $codigo;
+        $dados['title'] = $codigo;
         // A descrição saiu do formulário: na edição, o envio sem o campo preserva o
         // texto gravado (a importação CSV continua podendo trazê-lo).
-        if (trim((string) ($dados['description'] ?? '')) === '' && $id > 0) {
-            $dados['description'] = (string) $DB->get_field(self::TABELA, 'description', ['id' => $id], IGNORE_MISSING);
-        }
         // O código do cliente vale também na edição (é o único cadastro com o
         // campo editável, a pedido da gestão); o prefixo vazio diz ao comum para
         // não sobrescrever o código informado.
@@ -274,10 +271,9 @@ class metodologias {
     private static function formatar(\stdClass $registro): array {
         return [
             'id' => (int) $registro->id,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'sigla' => (string) ($registro->sigla ?? ''),
-            'description' => (string) ($registro->description ?? ''),
             'passos' => (string) ($registro->passos ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,

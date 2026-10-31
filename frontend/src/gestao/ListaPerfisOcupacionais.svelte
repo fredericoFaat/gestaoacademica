@@ -91,7 +91,7 @@
                     {#each itens as item (item.id)}
                         <tr>
                             <td>{item.id}</td>
-                            <td>{item.code}</td>
+                            <td>{item.title}</td>
                             <td>{item.sigla || SEM_DATA}</td>
                             <td>{item.ocupacaonome || SEM_DATA}</td>
                             <td>{item.competencias.length > 0 ? item.competencias.join(', ') : SEM_DATA}</td>

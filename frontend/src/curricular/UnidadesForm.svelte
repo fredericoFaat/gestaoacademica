@@ -68,7 +68,6 @@
     let nome = $state('');
     let codigo = $state('');
     // Sem campo Descrição na tela: o valor antigo é carregado e devolvido na edição.
-    let descricao = $state('');
     let tiponome = $state('');
     let unidadecurricularids = $state<number[]>([]);
     let ementaids = $state<number[]>([]);
@@ -94,8 +93,10 @@
     let semNome = $derived(entidade === 'ementa' || entidade === 'elemento');
     // Nome exibido nas confirmações: o registro sem nome é identificado pelo código.
     let rotuloRegistro = $derived(nome.trim() || codigo);
+    // Os multiselects mostram só o Título (§6): o nome é o próprio código e
+    // repeti-lo no rótulo não acrescenta nada.
     let opcoesUnidades = $derived<Opcao[]>(
-        unidades.map((unidade) => ({ id: unidade.id, nome: `${unidade.name} · ${unidade.code}` })),
+        unidades.map((unidade) => ({ id: unidade.id, nome: unidade.title })),
     );
     // As quatro fixas; um tipo antigo do registro em edição entra como opção
     // extra para a gravação não trocar a categoria em silêncio.
@@ -103,10 +104,10 @@
         tiponome && !TIPOS_UNIDADE.includes(tiponome) ? [...TIPOS_UNIDADE, tiponome] : TIPOS_UNIDADE,
     );
     let opcoesEmentas = $derived<Opcao[]>(
-        ementas.map((ementa) => ({ id: ementa.id, nome: `${ementa.name} · ${ementa.code}` })),
+        ementas.map((ementa) => ({ id: ementa.id, nome: ementa.title })),
     );
     let opcoesCompetencias = $derived<Opcao[]>(
-        competencias.map((competencia) => ({ id: competencia.id, nome: `${competencia.name} · ${competencia.code}` })),
+        competencias.map((competencia) => ({ id: competencia.id, nome: competencia.title })),
     );
     // As três fixas; um tipo legado do registro em edição entra como opção extra,
     // para a gravação não trocar a categoria em silêncio.
@@ -149,8 +150,7 @@
 
         if (registro && registro.entidade === entidade) {
             nome = registro.name;
-            codigo = registro.code;
-            descricao = registro.description;
+            codigo = registro.title;
             if (registro.entidade === 'unidade') {
                 tiponome = registro.tiponome;
             }
@@ -192,10 +192,6 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
-        if (!semNome && !ehUnidade && !nome.trim()) {
-            erro = 'Preencha o nome.';
-            return;
-        }
         if (!codigo.trim()) {
             erro = 'Preencha o título.';
             return;
@@ -230,8 +226,8 @@
             name: ehUnidade || ehEmenta || ehElemento
                 ? (editando && nome.trim() !== '' ? nome.trim() : codigo.trim())
                 : (semNome ? '' : nome.trim()),
-            code: codigo.trim(),
-            description: descricao,
+            title: codigo.trim(),
+
         };
         if (ehUnidade) {
             dados.tiponome = tiponome;
@@ -259,7 +255,6 @@
         aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             nome = '';
-            descricao = '';
             tiponome = '';
             unidadecurricularids = [];
             ementaids = [];
@@ -275,7 +270,6 @@
     function cancelar(): void {
         nome = '';
         codigo = '';
-        descricao = '';
         tiponome = '';
         unidadecurricularids = [];
         ementaids = [];

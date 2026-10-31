@@ -69,13 +69,12 @@ class especialidades {
     public static function listar_quadros(): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_QUADRO, null, 'name ASC, id ASC') as $quadro) {
+        foreach ($DB->get_records(self::TABELA_QUADRO, null, 'title ASC, id ASC') as $quadro) {
             $saida[] = [
                 'id' => (int) $quadro->id,
-                'name' => (string) $quadro->name,
-                'code' => (string) $quadro->code,
+                'name' => (string) $quadro->title,
+                'title' => (string) $quadro->title,
                 'sigla' => (string) ($quadro->sigla ?? ''),
-                'description' => (string) ($quadro->description ?? ''),
                 'timecreated' => (int) $quadro->timecreated,
                 'timemodified' => (int) $quadro->timemodified,
             ];
@@ -90,16 +89,15 @@ class especialidades {
      */
     public static function listar_especialidades(): array {
         global $DB;
-        $quadros = $DB->get_records_menu(self::TABELA_QUADRO, null, '', 'id, name');
+        $quadros = $DB->get_records_menu(self::TABELA_QUADRO, null, '', 'id, title');
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_ESPECIALIDADE, null, 'name ASC, id ASC') as $especialidade) {
+        foreach ($DB->get_records(self::TABELA_ESPECIALIDADE, null, 'title ASC, id ASC') as $especialidade) {
             $quadroids = comum::ids_array($especialidade->quadroids);
             $saida[] = [
                 'id' => (int) $especialidade->id,
-                'name' => (string) $especialidade->name,
-                'code' => (string) $especialidade->code,
+                'name' => (string) $especialidade->title,
+                'title' => (string) $especialidade->title,
                 'sigla' => (string) ($especialidade->sigla ?? ''),
-                'description' => (string) ($especialidade->description ?? ''),
                 'quadroids' => $quadroids,
                 'quadros' => array_values(array_filter(array_map(
                     static fn(int $id): ?string => $quadros[$id] ?? null,
@@ -120,13 +118,12 @@ class especialidades {
     public static function listar_certificacoes(): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_CERTIFICACAO, null, 'name ASC, id ASC') as $certificacao) {
+        foreach ($DB->get_records(self::TABELA_CERTIFICACAO, null, 'title ASC, id ASC') as $certificacao) {
             $saida[] = [
                 'id' => (int) $certificacao->id,
-                'name' => (string) $certificacao->name,
-                'code' => (string) $certificacao->code,
+                'name' => (string) $certificacao->title,
+                'title' => (string) $certificacao->title,
                 'sigla' => (string) ($certificacao->sigla ?? ''),
-                'description' => (string) ($certificacao->description ?? ''),
                 'timecreated' => (int) $certificacao->timecreated,
                 'timemodified' => (int) $certificacao->timemodified,
             ];
@@ -150,7 +147,7 @@ class especialidades {
     /**
      * Valida e grava um quadro.
      *
-     * @param array $dados name, code, sigla, description, id
+     * @param array $dados name, title, sigla, id
      * @param int $userid
      * @return int
      */
@@ -165,7 +162,7 @@ class especialidades {
     /**
      * Valida e grava uma especialidade, com os quadros escolhidos em JSON.
      *
-     * @param array $dados name, code, sigla, description, quadroids, id
+     * @param array $dados name, title, sigla, quadroids, id
      * @param int $userid
      * @return int
      */
@@ -188,7 +185,7 @@ class especialidades {
     /**
      * Valida e grava uma certificação.
      *
-     * @param array $dados name, code, sigla, description, id
+     * @param array $dados name, title, sigla, id
      * @param int $userid
      * @return int
      */
@@ -216,16 +213,15 @@ class especialidades {
         $saida = [
             'id' => (int) $registro->id,
             'entidade' => $campo,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'sigla' => (string) ($registro->sigla ?? ''),
-            'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
         if ($campo === 'especialidade') {
             $quadroids = comum::ids_array($registro->quadroids);
-            $quadros = $DB->get_records_menu(self::TABELA_QUADRO, null, '', 'id, name');
+            $quadros = $DB->get_records_menu(self::TABELA_QUADRO, null, '', 'id, title');
             $saida['quadroids'] = $quadroids;
             $saida['quadros'] = array_values(array_filter(array_map(
                 static fn(int $quadroid): ?string => $quadros[$quadroid] ?? null,

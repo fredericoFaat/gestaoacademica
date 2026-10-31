@@ -98,10 +98,10 @@
     let opcoesUnidades = $derived<Opcao[]>(
         unidades
             .filter((unidade) => !unidadesUsadas.has(unidade.id) || unidade.id === no?.unidadecurricularid)
-            .map((unidade) => ({ id: unidade.id, nome: `${unidade.name} · ${unidade.code}` })),
+            .map((unidade) => ({ id: unidade.id, nome: `${unidade.name} · ${unidade.title}` })),
     );
     let opcoesCursos = $derived<Opcao[]>(
-        cursos.map((curso) => ({ id: curso.id, nome: `${curso.name} · ${curso.code}` })),
+        cursos.map((curso) => ({ id: curso.id, nome: `${curso.name} · ${curso.title}` })),
     );
 
     /** Entidades que este nó pode receber como vínculo pelo painel. */
@@ -205,10 +205,6 @@
                 bind:selecionados={cursosSelecionados}
                 textoVazio="Nenhum curso do Moodle disponível." />
         {:else}
-            <label class="sys-label" for="gs-prop-nome">Nome</label>
-            <input id="gs-prop-nome" class="sys-input" type="text" maxlength="255" value={no.nome}
-                oninput={(evento) => aoCampo(no.chave, 'nome', evento.currentTarget.value)} />
-
             <label class="sys-label" for="gs-prop-codigo">Título</label>
             <input id="gs-prop-codigo" class="sys-input" type="text" maxlength="80" value={no.codigo}
                 placeholder={`${PREFIXO_CODIGO[no.entidade]}____`}
@@ -223,9 +219,6 @@
                     oninput={(evento) => aoCampo(no.chave, 'datainicio', evento.currentTarget.value)} />
             {/if}
 
-            <label class="sys-label" for="gs-prop-descricao">Descrição</label>
-            <textarea id="gs-prop-descricao" class="sys-textarea" rows="3" value={no.descricao}
-                oninput={(evento) => aoCampo(no.chave, 'descricao', evento.currentTarget.value)}></textarea>
         {/if}
 
         {#if no.entidade === 'avaliacao' && (no.unidadesorfaos?.length ?? 0) > 0}

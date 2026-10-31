@@ -18,7 +18,7 @@
     };
     let titulo = $derived(registro.entidade === 'curso_vinculo'
         ? `${registro.cursonome} · ${registro.projetonome}`
-        : registro.name);
+        : registro.title);
 
     // Foco no painel ao abrir (§17).
     $effect(() => {
@@ -41,7 +41,7 @@
             <dd>{ROTULO[registro.entidade]}</dd>
             {#if registro.entidade === 'curso_vinculo'}
                 <dt>Título</dt>
-                <dd>{registro.code || SEM_DATA}</dd>
+                <dd>{registro.title || SEM_DATA}</dd>
                 <dt>Curso acadêmico</dt>
                 <dd>{registro.cursonome || SEM_DATA}</dd>
                 <dt>Projeto pedagógico</dt>
@@ -56,22 +56,15 @@
                 <dd>{registro.especialidades.length > 0 ? registro.especialidades.join(', ') : SEM_DATA}</dd>
             {:else}
                 <!-- O curso não tem Nome nem Descrição: o Título é o rótulo. -->
-                {#if registro.entidade !== 'curso'}
-                    <dt>Nome</dt>
-                    <dd>{registro.name}</dd>
-                {/if}
                 <dt>Título</dt>
-                <dd>{registro.code}</dd>
+                <dd>{registro.title}</dd>
                 {#if registro.entidade === 'curso'}
                     <dt>Sigla</dt>
                     <dd>{registro.sigla || SEM_DATA}</dd>
                     <dt>Modalidade de curso</dt>
                     <dd>{registro.tiponome || SEM_DATA}</dd>
                 {/if}
-                {#if registro.entidade !== 'curso'}
-                    <dt>Descrição</dt>
-                    <dd>{registro.description || SEM_DATA}</dd>
-                {/if}
+                
             {/if}
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>

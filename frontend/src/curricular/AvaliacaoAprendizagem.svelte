@@ -22,12 +22,17 @@
     type Estudante = { id: number; nome: string; email: string; username: string };
     type Atividade = { id: number; name: string; modulo: string; grademax: number };
     type Notas = Record<number, number | null>;
+    /**
+     * Item dos dropdowns de curso acadêmico, unidade didática e avaliação: a API
+     * devolve o Título em `name`/`title`; o SeletorUnico mostra `nome`.
+     */
+    type OpcaoApi = { id: number; name?: string; title?: string; nome?: string };
 
-    let cursos = $state<Opcao[]>([]);
-    let unidades = $state<Opcao[]>([]);
+    let cursos = $state<OpcaoApi[]>([]);
+    let unidades = $state<OpcaoApi[]>([]);
     let cursosMoodle = $state<CursoMoodle[]>([]);
     let estudantes = $state<Estudante[]>([]);
-    let avaliacoes = $state<Opcao[]>([]);
+    let avaliacoes = $state<OpcaoApi[]>([]);
     let atividades = $state<Atividade[]>([]);
 
     let cursoId = $state(0);
@@ -54,20 +59,27 @@
     let tokenAvaliacoes = 0;
     let tokenAtividades = 0;
 
+    /** Converte o que a API devolve no formato do SeletorUnico (id + nome). */
+    function comoOpcoes(itens: OpcaoApi[]): Opcao[] {
+        return itens.map((item) => ({ id: item.id, nome: item.title || item.name || item.nome || '' }));
+    }
+    const opcoesCursos = $derived<Opcao[]>(comoOpcoes(cursos));
+    const opcoesUnidades = $derived<Opcao[]>(comoOpcoes(unidades));
+    const opcoesAvaliacoes = $derived<Opcao[]>(comoOpcoes(avaliacoes));
     const opcoesCursosMoodle = $derived<Opcao[]>(
         cursosMoodle.map((curso) => ({ id: curso.id, nome: curso.fullname })),
     );
     const opcoesAtividades = $derived<Opcao[]>(
         atividades.map((atividade) => ({ id: atividade.id, nome: atividade.name })),
     );
-    const avaliacaoSelecionada = $derived(avaliacoes.find((a) => a.id === avaliacaoId)?.nome ?? '');
+    const avaliacaoSelecionada = $derived(opcoesAvaliacoes.find((a) => a.id === avaliacaoId)?.nome ?? '');
     const atividadeSelecionada = $derived(atividades.find((a) => a.id === atividadeId)?.name ?? '');
     // Com a lista vazia, a tela diz qual seleção do caminho ainda falta
     // (curso → unidade → curso do Moodle) em vez de repetir o aviso de turma sem
     // estudante, que só vale depois de as três escolhas estarem feitas.
     const mensagemEstudantes = $derived(
         cursoId <= 0
-            ? 'Selecione o curso acadêmico para carregar as unidades didáticas.'
+            ? 'Selecione o curso para carregar as unidades didáticas.'
             : unidadeId <= 0
                 ? 'Selecione a unidade didática para carregar o curso do Moodle vinculado.'
                 : cursoMoodleId <= 0
@@ -113,7 +125,7 @@
 
     async function carregarCursos(): Promise<void> {
         const token = ++tokenCursos;
-        const r = await operationApi<{ cursos: Opcao[] }>(config.apiUrl, config.sesskey,
+        const r = await operationApi<{ cursos: OpcaoApi[] }>(config.apiUrl, config.sesskey,
             'avaliacao_aprendizagem_cursos');
         if (token !== tokenCursos) return;
         if (!r.ok) {
@@ -127,7 +139,7 @@
         const token = ++tokenUnidades;
         unidades = [];
         if (id <= 0) return;
-        const r = await operationApi<{ unidades: Opcao[] }>(config.apiUrl, config.sesskey,
+        const r = await operationApi<{ unidades: OpcaoApi[] }>(config.apiUrl, config.sesskey,
             'avaliacao_aprendizagem_unidades', { cursoid: id });
         if (token !== tokenUnidades) return;
         if (!r.ok) {
@@ -158,7 +170,7 @@
         const token = ++tokenAvaliacoes;
         avaliacoes = [];
         if (unidadeId <= 0) return;
-        const r = await operationApi<{ avaliacoes: Opcao[] }>(config.apiUrl, config.sesskey,
+        const r = await operationApi<{ avaliacoes: OpcaoApi[] }>(config.apiUrl, config.sesskey,
             'avaliacao_aprendizagem_avaliacoes', { unidadecurricularid: unidadeId });
         if (token !== tokenAvaliacoes) return;
         if (!r.ok) {
@@ -361,14 +373,14 @@
 <div class="gs-form">
     <h3 class="gs-passo-titulo">Avaliação da aprendizagem</h3>
     <p class="sys-muted">
-        Escolha o curso acadêmico, a unidade didática e o curso do Moodle vinculado. Os
+        Escolha o curso, a unidade didática e o curso do Moodle vinculado. Os
         estudantes são os inscritos nesse curso do Moodle que também estão na turma do curso.
     </p>
 
     <div class="gs-campos ga-campos">
-        <SeletorUnico rotulo="Curso acadêmico" opcoes={cursos} bind:selecionado={cursoId}
+        <SeletorUnico rotulo="Curso" opcoes={opcoesCursos} bind:selecionado={cursoId}
             placeholder="Selecione o curso" textoVazio="Nenhum curso com currículo vinculado." />
-        <SeletorUnico rotulo="Unidade didática" opcoes={unidades} bind:selecionado={unidadeId}
+        <SeletorUnico rotulo="Unidade didática" opcoes={opcoesUnidades} bind:selecionado={unidadeId}
             placeholder="Selecione a unidade" textoVazio="Nenhuma unidade no currículo do curso." />
         <SeletorUnico rotulo="Curso do Moodle" opcoes={opcoesCursosMoodle} bind:selecionado={cursoMoodleId}
             placeholder="Selecione o curso do Moodle"
@@ -437,7 +449,7 @@
     <fieldset class="gs-fluxo ga-bloco">
         <legend>Avaliação da unidade didática</legend>
         <div class="gs-campos ga-campos">
-            <SeletorUnico rotulo="Avaliação" opcoes={avaliacoes} bind:selecionado={avaliacaoId}
+            <SeletorUnico rotulo="Avaliação" opcoes={opcoesAvaliacoes} bind:selecionado={avaliacaoId}
                 placeholder="Selecione a avaliação"
                 textoVazio="Nenhuma avaliação cadastrada para esta unidade didática." />
         </div>

@@ -42,7 +42,7 @@
 
     onMount(async () => {
         if (registro) {
-            codigo = registro.code;
+            codigo = registro.title;
             sigla = registro.sigla ?? '';
             carregando = false;
             return;
@@ -88,7 +88,7 @@
         erro = '';
         const eraEdicao = editando;
         const dados: Record<string, unknown> = {
-            code: codigo.trim(),
+            title: codigo.trim(),
             sigla: sigla.trim(),
         };
         if (registro) {

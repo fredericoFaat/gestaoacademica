@@ -115,7 +115,7 @@ class curriculos {
     /**
      * Valida e grava um módulo.
      *
-     * @param array $dados name, description, id
+     * @param array $dados name, title, id
      * @param int $userid
      * @return int
      */
@@ -129,7 +129,7 @@ class curriculos {
     /**
      * Valida e grava um tipo de período.
      *
-     * @param array $dados name, description, id
+     * @param array $dados name, title, id
      * @param int $userid
      * @return int
      */
@@ -142,7 +142,7 @@ class curriculos {
     /**
      * Valida e grava uma modalidade de avaliação.
      *
-     * @param array $dados name, description, id
+     * @param array $dados name, title, id
      * @param int $userid
      * @return int
      */
@@ -157,7 +157,7 @@ class curriculos {
      * A data de início é obrigatória. Os pré-requisitos não pertencem ao
      * currículo: eles ficam no vínculo da unidade didática.
      *
-     * @param array $dados name, description, datainicio, id
+     * @param array $dados name, title, datainicio, id
      * @param int $userid
      * @return int
      */
@@ -217,7 +217,7 @@ class curriculos {
      *
      * O vínculo com quizzes do Moodle é opcional; quando vem, precisa existir.
      *
-     * @param array $dados name, description, unidadecurricularids, avaliacaotipoids, quizids, id
+     * @param array $dados name, title, unidadecurricularids, avaliacaotipoids, quizids, id
      * @param int $userid
      * @return int
      */
@@ -517,7 +517,7 @@ class curriculos {
         foreach ($DB->get_records_sql($sql, $paramsCurso) as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
+                'name' => (string) $registro->title,
                 'courseid' => (int) $registro->courseid,
                 'cursonome' => (string) $registro->fullname,
             ];
@@ -538,7 +538,7 @@ class curriculos {
             $saida[] = [
                 'id' => (int) $curso->id,
                 'name' => (string) $curso->fullname,
-                'code' => (string) $curso->shortname,
+                'title' => (string) $curso->shortname,
             ];
         }
         return $saida;
@@ -554,7 +554,7 @@ class curriculos {
     private static function listar_simples(string $tabela, string $campo): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records($tabela, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records($tabela, null, 'title ASC, id ASC') as $registro) {
             $saida[] = self::formatar($registro, $campo);
         }
         return $saida;
@@ -571,7 +571,7 @@ class curriculos {
     private static function listar_curriculos(): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_CURRICULO, null, 'datainicio DESC, name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_CURRICULO, null, 'datainicio DESC, title ASC, id ASC') as $registro) {
             $saida[] = self::formatar($registro, self::CURRICULO);
         }
         return $saida;
@@ -601,7 +601,7 @@ class curriculos {
     private static function listar_avaliacoes(): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records(self::TABELA_AVALIACAO, null, 'name ASC, id ASC') as $registro) {
+        foreach ($DB->get_records(self::TABELA_AVALIACAO, null, 'title ASC, id ASC') as $registro) {
             $item = self::formatar($registro, self::AVALIACAO);
             self::completar_avaliacao($item);
             $saida[] = $item;
@@ -618,11 +618,11 @@ class curriculos {
         global $DB;
         $item['unidades'] = self::nomes(
             $item['unidadecurricularids'],
-            $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, name')
+            $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, title')
         );
         $item['tipos'] = self::nomes(
             $item['avaliacaotipoids'],
-            $DB->get_records_menu(self::TABELA_AVALIACAO_TIPO, null, '', 'id, name')
+            $DB->get_records_menu(self::TABELA_AVALIACAO_TIPO, null, '', 'id, title')
         );
         $item['quizzes'] = self::quizzes_por_ids($item['quizids']);
     }
@@ -677,10 +677,10 @@ class curriculos {
     private static function mapas_do_vinculo(): array {
         global $DB;
         return [
-            'curriculos' => $DB->get_records_menu(self::TABELA_CURRICULO, null, '', 'id, name'),
-            'unidades' => $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, name'),
-            'modulos' => $DB->get_records_menu(self::TABELA_MODULO, null, '', 'id, name'),
-            'periodos' => $DB->get_records_menu(self::TABELA_PERIODO, null, '', 'id, name'),
+            'curriculos' => $DB->get_records_menu(self::TABELA_CURRICULO, null, '', 'id, title'),
+            'unidades' => $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, title'),
+            'modulos' => $DB->get_records_menu(self::TABELA_MODULO, null, '', 'id, title'),
+            'periodos' => $DB->get_records_menu(self::TABELA_PERIODO, null, '', 'id, title'),
             'cursos' => self::nomes_cursos(),
         ];
     }
@@ -727,9 +727,8 @@ class curriculos {
         $saida = [
             'id' => (int) $registro->id,
             'entidade' => $campo,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
-            'description' => (string) ($registro->description ?? ''),
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'sigla' => (string) ($registro->sigla ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,

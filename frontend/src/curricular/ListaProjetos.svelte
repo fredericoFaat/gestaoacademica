@@ -86,7 +86,7 @@
                     {#each projetos as projeto (projeto.id)}
                         <tr>
                             <td>{projeto.id}</td>
-                            <td>{projeto.code}</td>
+                            <td>{projeto.title}</td>
                             <td>{projeto.sigla || SEM_DATA}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"

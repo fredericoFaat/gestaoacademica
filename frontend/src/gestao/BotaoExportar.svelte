@@ -3,7 +3,7 @@
     import type { ConfigApp } from '../lib/mount';
     import type { EntidadeCsv } from './types';
 
-    let { config, entidade = null, acao = 'exportar', rotulo = 'Exportar CSV', arquivo, aoErro }: {
+    let { config, entidade = null, acao = 'exportar', rotulo = 'Exportar CSV', arquivo, payload = {}, aoErro }: {
         config: ConfigApp;
         /**
          * Entidade do CSV (`csv::ENTIDADES`). Fica `null` na exportação que não é
@@ -15,6 +15,8 @@
         rotulo?: string;
         /** Nome do arquivo baixado; o padrão é `<entidade>s.csv`. */
         arquivo?: string;
+        /** Dados extras da ação, para a exportação que depende de uma escolha da tela. */
+        payload?: Record<string, unknown>;
         aoErro: (mensagem: string) => void;
     } = $props();
 
@@ -23,8 +25,12 @@
     /** Baixa os registros no mesmo formato CSV usado pela exportação das etapas. */
     async function exportar(): Promise<void> {
         ocupado = true;
+        const dados: Record<string, unknown> = { ...payload };
+        if (entidade) {
+            dados.entidade = entidade;
+        }
         const resposta = await operationApi<{ csv: string }>(
-            config.apiUrl, config.sesskey, acao, entidade ? { entidade } : {},
+            config.apiUrl, config.sesskey, acao, dados,
         );
         ocupado = false;
         if (!resposta.ok) {

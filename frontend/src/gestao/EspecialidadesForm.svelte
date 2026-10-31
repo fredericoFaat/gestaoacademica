@@ -61,7 +61,6 @@
     let codigo = $state('');
     // Sigla opcional do quadro/especialidade, com até 8 caracteres.
     let sigla = $state('');
-    let descricao = $state('');
     // Quadros da especialidade: multisseleção com consulta (MultiSelect).
     let quadroids = $state<number[]>([]);
     let quadros = $state<Opcao[]>([]);
@@ -129,16 +128,14 @@
             nome = r.item.name;
             // O código do registro em edição não pode ser trocado pelo próximo da etapa.
             geracaoCodigo++;
-            codigo = r.item.code;
+            codigo = r.item.title;
             sigla = r.item.sigla ?? '';
-            descricao = r.item.description ?? '';
             quadroids = r.entidade === 'especialidade' ? [...r.item.quadroids] : [];
             erro = '';
         } else if (passoAnterior !== atual) {
             idAplicado = 0;
             nome = '';
             sigla = '';
-            descricao = '';
             quadroids = [];
             erro = '';
             void atualizarCodigo();
@@ -184,9 +181,9 @@
         const dados: Record<string, unknown> = {
             entidade: passo,
             name: nome.trim(),
-            code: codigo.trim(),
+            title: codigo.trim(),
             sigla,
-            description: descricao,
+
         };
         if (ehEspecialidade) {
             dados.quadroids = quadroids;
@@ -205,7 +202,6 @@
         versaoListas++;
         nome = '';
         sigla = '';
-        descricao = '';
         quadroids = [];
         await atualizarCodigo();
         if (ehEspecialidade) {
@@ -218,7 +214,6 @@
         nome = '';
         codigo = '';
         sigla = '';
-        descricao = '';
         quadroids = [];
         erro = '';
         void atualizarCodigo();

@@ -24,8 +24,7 @@ export interface TipoUnidadeCurricular {
     id: number;
     entidade: 'tipo_uc';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     timecreated: number;
     timemodified: number;
 }
@@ -35,8 +34,7 @@ export interface UnidadeCurricular {
     id: number;
     entidade: 'unidade';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     tipoid: number;
     tiponome: string;
     timecreated: number;
@@ -48,8 +46,7 @@ export interface Ementa {
     id: number;
     entidade: 'ementa';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     unidadecurricularids: number[];
     unidades: string[];
     /** Ids dos conteúdos curriculares que usam esta ementa. */
@@ -68,8 +65,7 @@ export interface ElementoCurricular {
     id: number;
     entidade: 'elemento';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     ementaids: number[];
     ementas: string[];
     competenciaids: number[];
@@ -96,8 +92,7 @@ export interface TipoModuloCurriculo {
     id: number;
     entidade: 'modulo';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     timecreated: number;
     timemodified: number;
 }
@@ -107,8 +102,7 @@ export interface TipoPeriodoCurriculo {
     id: number;
     entidade: 'periodo';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     timecreated: number;
     timemodified: number;
 }
@@ -118,8 +112,7 @@ export interface Curriculo {
     id: number;
     entidade: 'curriculo';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     datainicio: number;
     timecreated: number;
     timemodified: number;
@@ -151,8 +144,7 @@ export interface TipoAvaliacaoCurriculo {
     id: number;
     entidade: 'avaliacao_tipo';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     timecreated: number;
     timemodified: number;
 }
@@ -162,9 +154,8 @@ export interface AvaliacaoCurriculo {
     id: number;
     entidade: 'avaliacao';
     name: string;
-    code: string;
+    title: string;
     sigla: string;
-    description: string;
     unidadecurricularids: number[];
     unidades: string[];
     avaliacaotipoids: number[];
@@ -196,7 +187,7 @@ export interface QuizMoodle {
 export interface CursoMoodle {
     id: number;
     name: string;
-    code: string;
+    title: string;
 }
 
 /** Etapa do fluxo do projeto pedagógico (etapa do fluxo de cursos). */
@@ -207,9 +198,8 @@ export interface ProjetoPedagogico {
     id: number;
     entidade: 'projeto';
     name: string;
-    code: string;
+    title: string;
     sigla: string;
-    description: string;
     timecreated: number;
     timemodified: number;
 }
@@ -225,8 +215,7 @@ export interface TipoCursoAcademico {
     id: number;
     entidade: 'curso_tipo';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     timecreated: number;
     timemodified: number;
 }
@@ -236,9 +225,8 @@ export interface CursoAcademico {
     id: number;
     entidade: 'curso';
     name: string;
-    code: string;
+    title: string;
     sigla: string;
-    description: string;
     tipoid: number;
     tiponome: string;
     timecreated: number;
@@ -253,7 +241,7 @@ export interface VinculoCurso {
     id: number;
     entidade: 'curso_vinculo';
     /** Título do vínculo (Vínculo_de_curso_ + 4 números). */
-    code: string;
+    title: string;
     cursoid: number;
     cursonome: string;
     projetoid: number;
@@ -281,7 +269,7 @@ export type RegistroCursoAcademico =
 export interface OpcaoVinculo {
     id: number;
     name: string;
-    code: string;
+    title: string;
 }
 
 /** Registro de qualquer etapa da Gestão curricular, para edição e detalhe. */
@@ -318,7 +306,7 @@ export interface ConteudoArquivo {
 export interface EmentaArquivo {
     nome: string;
     id: number;
-    code: string;
+    title: string;
     existente: boolean;
     conteudos: ConteudoArquivo[];
 }
@@ -328,6 +316,8 @@ export interface PlanoArquivo {
     tipocodigo: string;
     tipoid: number;
     tiponome: string;
+    /** O documento não traz o tipo: a unidade nova assume a categoria Disciplina. */
+    tipopadrao: boolean;
     unidade: string;
     unidadeid: number;
     unidadecode: string;
@@ -352,7 +342,7 @@ export interface AnaliseArquivo {
 
 /** Resultado da importação (unidade_arquivo_importar). */
 export interface ResultadoArquivo {
-    unidades: { id: number; name: string; code: string; novo: boolean }[];
+    unidades: { id: number; name: string; title: string; novo: boolean }[];
     ementas: number;
     conteudos: number;
     ignorados: number;

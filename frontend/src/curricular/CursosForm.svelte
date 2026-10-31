@@ -61,7 +61,6 @@
     // A modalidade de curso não tem campo Nome: o código é o rótulo.
     let semNome = $derived(entidade === 'curso_tipo' || entidade === 'curso');
     let codigo = $state('');
-    let descricao = $state('');
     let sigla = $state('');
     let tipoid = $state(0);
 
@@ -92,10 +91,10 @@
     let editando = $derived(registro !== null && registro.entidade === entidade);
 
     let opcoesTurmas = $derived<Opcao[]>(
-        turmas.map((item) => ({ id: item.id, nome: `${item.name} · ${item.code}` })),
+        turmas.map((item) => ({ id: item.id, nome: item.title })),
     );
     let opcoesEspecialidades = $derived<Opcao[]>(
-        especialidades.map((item) => ({ id: item.id, nome: `${item.name} · ${item.code}` })),
+        especialidades.map((item) => ({ id: item.id, nome: item.title })),
     );
 
     // O aviso da etapa de vínculo lista só o que ainda falta cadastrar.
@@ -142,13 +141,12 @@
             perfilid = registro.perfilid;
             turmaids = [...registro.turmaids];
             especialidadeids = [...registro.especialidadeids];
-            codigo = registro.code ?? '';
+            codigo = registro.title ?? '';
             return;
         }
         if (registro && registro.entidade === entidade) {
             nome = registro.name;
-            codigo = registro.code;
-            descricao = registro.description;
+            codigo = registro.title;
             // A sigla só existe no curso; a carga ignora o campo nas demais etapas.
             sigla = registro.entidade === 'curso' ? registro.sigla : '';
             if (registro.entidade === 'curso') {
@@ -210,10 +208,6 @@
             confirmar = true;
             return;
         }
-        if (!semNome && !nome.trim()) {
-            erro = 'Preencha o nome.';
-            return;
-        }
         if (!codigo.trim()) {
             erro = 'Preencha o título.';
             return;
@@ -230,7 +224,7 @@
 
         if (ehVinculo) {
             const dados: Record<string, unknown> = {
-                code: codigo.trim(),
+                title: codigo.trim(),
                 cursoid,
                 projetoid,
                 curriculoid,
@@ -263,9 +257,7 @@
         const dados: Record<string, unknown> = {
             // Nos tipos sem Nome o servidor grava o código como rótulo.
             name: semNome ? '' : nome.trim(),
-            code: codigo.trim(),
-            description: (entidade === 'curso' || entidade === 'curso_tipo') && !editando
-                ? '' : descricao,
+            title: codigo.trim(),
             entidade,
         };
         if (entidade === 'curso') {
@@ -284,7 +276,6 @@
         aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             nome = '';
-            descricao = '';
             sigla = '';
             tipoid = 0;
             await atualizarCodigo();
@@ -295,7 +286,6 @@
     function cancelar(): void {
         nome = '';
         codigo = '';
-        descricao = '';
         sigla = '';
         tipoid = 0;
         vinculoid = 0;
@@ -331,7 +321,7 @@
                 <select id="crs-curso" class="sys-select" required bind:value={cursoid}>
                     <option value={0}>Selecione o curso…</option>
                     {#each cursos as curso (curso.id)}
-                        <option value={curso.id}>{curso.name} · {curso.code}</option>
+                        <option value={curso.id}>{curso.title}</option>
                     {/each}
                 </select>
 
@@ -339,7 +329,7 @@
                 <select id="crs-projeto" class="sys-select" required bind:value={projetoid}>
                     <option value={0}>Selecione o projeto pedagógico…</option>
                     {#each projetos as projeto (projeto.id)}
-                        <option value={projeto.id}>{projeto.name} · {projeto.code}</option>
+                        <option value={projeto.id}>{projeto.title}</option>
                     {/each}
                 </select>
 
@@ -347,7 +337,7 @@
                 <select id="crs-curriculo" class="sys-select" required bind:value={curriculoid}>
                     <option value={0}>Selecione o currículo…</option>
                     {#each curriculos as curriculo (curriculo.id)}
-                        <option value={curriculo.id}>{curriculo.name} · {curriculo.code}</option>
+                        <option value={curriculo.id}>{curriculo.title}</option>
                     {/each}
                 </select>
 
@@ -355,7 +345,7 @@
                 <select id="crs-perfil" class="sys-select" required bind:value={perfilid}>
                     <option value={0}>Selecione o perfil de egresso…</option>
                     {#each perfis as perfil (perfil.id)}
-                        <option value={perfil.id}>{perfil.name} · {perfil.code}</option>
+                        <option value={perfil.id}>{perfil.title}</option>
                     {/each}
                 </select>
 
@@ -364,11 +354,6 @@
                 <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
                     bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
             {:else}
-                {#if !semNome}
-                    <label class="sys-label" for="crs-nome">Nome</label>
-                    <input id="crs-nome" class="sys-input" type="text" required maxlength="255" bind:value={nome} />
-                {/if}
-
                 {#if entidade === 'curso'}
                     <label class="sys-label" for="crs-sigla">Sigla</label>
                     <input id="crs-sigla" class="sys-input" type="text" maxlength="8" bind:value={sigla} />
@@ -379,16 +364,13 @@
                     <select id="crs-tipo" class="sys-select" bind:value={tipoid}>
                         <option value={0}>Sem modalidade definida</option>
                         {#each tipos as tipo (tipo.id)}
-                            <option value={tipo.id}>{tipo.code || tipo.name}</option>
+                            <option value={tipo.id}>{tipo.title || tipo.name}</option>
                         {/each}
                     </select>
                 {/if}
 
                 <!-- Modalidade de curso e curso não têm Descrição: o Título é o rótulo. -->
-                {#if entidade !== 'curso' && entidade !== 'curso_tipo'}
-                    <label class="sys-label" for="crs-descricao">Descrição</label>
-                    <textarea id="crs-descricao" class="sys-textarea" rows="4" bind:value={descricao}></textarea>
-                {/if}
+                
             {/if}
 
             <div class="gs-rodape">

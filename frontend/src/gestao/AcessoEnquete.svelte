@@ -152,7 +152,7 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'enquete_salvar', {
             entidade: 'enquete',
-            code: codigo.trim(),
+            title: codigo.trim(),
             tipoid,
             modalidadeid,
             subturmaids,

@@ -43,37 +43,36 @@
     let codigo = $state('');
     // Sigla opcional do perfil, com até 8 caracteres.
     let sigla = $state('');
-    let descricao = $state('');
     // O perfil é de uma ocupação (escolha única) com as competências e as
     // certificações esperadas (multiselect).
     let ocupacaoid = $state(0);
     let competenciaids = $state<number[]>([]);
     let certificacaoids = $state<number[]>([]);
-    let ocupacoes = $state<{ id: number; name: string; code: string }[]>([]);
-    let competencias = $state<{ id: number; name: string; code: string }[]>([]);
-    let certificacoes = $state<{ id: number; name: string; code: string }[]>([]);
+    let ocupacoes = $state<{ id: number; name: string; title: string }[]>([]);
+    let competencias = $state<{ id: number; name: string; title: string }[]>([]);
+    let certificacoes = $state<{ id: number; name: string; title: string }[]>([]);
     let carregando = $state(true);
     let erro = $state('');
     let salvando = $state(false);
     let confirmar = $state(false);
 
     let editando = $derived(registro !== null);
-    let opcoesOcupacoes = $derived(ocupacoes.map((o) => ({ id: o.id, nome: `${o.name} · ${o.code}` })));
-    let opcoesCompetencias = $derived(competencias.map((c) => ({ id: c.id, nome: `${c.name} · ${c.code}` })));
-    let opcoesCertificacoes = $derived(certificacoes.map((c) => ({ id: c.id, nome: `${c.name} · ${c.code}` })));
+    let opcoesOcupacoes = $derived(ocupacoes.map((o) => ({ id: o.id, nome: `${o.title}` })));
+    let opcoesCompetencias = $derived(competencias.map((c) => ({ id: c.id, nome: `${c.title}` })));
+    let opcoesCertificacoes = $derived(certificacoes.map((c) => ({ id: c.id, nome: `${c.title}` })));
     // Sem a base não há como cadastrar: o perfil exige uma ocupação.
     let semBase = $derived(ocupacoes.length === 0);
 
     /** Carrega ocupações, competências e certificações e prepara o código. */
     onMount(async () => {
         const [listaEstrutura, listaCompetencias, listaEspecialidades] = await Promise.all([
-            operationApi<{ ocupacoes: { id: number; name: string; code: string }[] }>(
+            operationApi<{ ocupacoes: { id: number; name: string; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'estrutura_listar',
             ),
-            operationApi<{ competencias: { id: number; name: string; code: string }[] }>(
+            operationApi<{ competencias: { id: number; name: string; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'competencia_listar',
             ),
-            operationApi<{ certificacoes: { id: number; name: string; code: string }[] }>(
+            operationApi<{ certificacoes: { id: number; name: string; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'especialidade_listar',
             ),
         ]);
@@ -96,9 +95,8 @@
 
         if (registro) {
             nome = registro.name;
-            codigo = registro.code;
+            codigo = registro.title;
             sigla = registro.sigla;
-            descricao = registro.description;
             ocupacaoid = registro.ocupacaoid;
             competenciaids = [...registro.competenciaids];
             certificacaoids = [...registro.certificacaoids];
@@ -158,9 +156,9 @@
         const dados: Record<string, unknown> = {
             entidade: 'perfil_ocupacional',
             name: nome.trim(),
-            code: codigo.trim(),
+            title: codigo.trim(),
             sigla: sigla.trim(),
-            description: descricao,
+
             ocupacaoid,
             competenciaids,
             certificacaoids,
@@ -180,7 +178,6 @@
         if (!eraEdicao) {
             nome = '';
             sigla = '';
-            descricao = '';
             ocupacaoid = 0;
             competenciaids = [];
             certificacaoids = [];
@@ -193,7 +190,6 @@
         nome = '';
         codigo = '';
         sigla = '';
-        descricao = '';
         ocupacaoid = 0;
         competenciaids = [];
         certificacaoids = [];

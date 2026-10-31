@@ -66,102 +66,104 @@ class csv {
 
     /** Cabeçalho de cada entidade (nomes normalizados: sem acento, espaço ou sublinhado). */
     private const CABECALHOS = [
-        'grupo' => ['tipo', 'nome', 'codigo', 'descricao', 'usuarios', 'coortes'],
-        'turma' => ['tipo', 'nome', 'codigo', 'descricao', 'usuarios', 'grupos'],
-        'subturma' => ['tipo', 'nome', 'codigo', 'descricao', 'usuarios', 'turmas'],
+        'grupo' => ['tipo', 'id', 'codigo', 'usuarios', 'coortes'],
+        'turma' => ['tipo', 'id', 'codigo', 'usuarios', 'grupos'],
+        'subturma' => ['tipo', 'id', 'codigo', 'usuarios', 'turmas'],
         // Enquete: a **modalidade** escolhe a modalidade de fluxo (`tipocodigo`) e a enquete
         // tem o tipo derivado dele — a etapa Tipo de enquete saiu e não há entidade.
-        'modalidade' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo', 'perguntas'],
-        'enquete' => ['tipo', 'nome', 'codigo', 'modalidadecodigo', 'subturmas', 'usuarios', 'datainicio', 'datafim', 'anonima'],
-        'ocupacao' => ['tipo', 'nome', 'codigo', 'descricao'],
-        'setor' => ['tipo', 'nome', 'codigo', 'descricao'],
+        'modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'perguntas'],
+        'enquete' => ['tipo', 'id', 'modalidadecodigo', 'subturmas', 'usuarios', 'datainicio', 'datafim', 'anonima'],
+        'ocupacao' => ['tipo', 'id', 'codigo'],
+        'setor' => ['tipo', 'id', 'codigo'],
         // Ação tem a sigla no CSV: é um campo do cadastro, como nos demais itens.
-        'acao' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao'],
-        'vinculo' => ['tipo', 'usuario', 'ocupacoes', 'setores'],
+        'acao' => ['tipo', 'id', 'codigo', 'sigla'],
+        'vinculo' => ['tipo', 'id', 'usuario', 'ocupacoes', 'setores'],
         // Currículo: o código das cinco etapas é automático e serve só de referência.
         // Tipos identificados pelo código: sem coluna `nome` no arquivo.
-        'tipo_uc' => ['tipo', 'codigo', 'descricao'],
-        'unidade' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo'],
-        'ementa' => ['tipo', 'nome', 'codigo', 'descricao', 'unidades'],
+        'tipo_uc' => ['tipo', 'id', 'codigo'],
+        'unidade' => ['tipo', 'id', 'codigo', 'tipocodigo'],
+        'ementa' => ['tipo', 'id', 'codigo', 'unidades'],
         // Conteúdo curricular: além das relações, leva a natureza da aula
         // (**Te** e/ou **Pr**), obrigatória como no formulário.
-        'elemento' => ['tipo', 'nome', 'codigo', 'descricao', 'teoria', 'pratica', 'ementas',
-            'competencias', 'tiposconteudo'],
+        // Conteúdo curricular: a tela não pede Nome nem Descrição (§6) — o Título
+        // é o rótulo —, então o arquivo traz as mesmas colunas da lista, com a
+        // natureza numa única coluna Te/Pr.
+        'elemento' => ['tipo', 'id', 'codigo', 'ementas', 'tepr', 'competencias', 'tiposconteudo'],
         // Informes: o informe não tem nome próprio; a descrição é obrigatória. O
         // modalidade de check-list é opcional e o snapshot dos itens vai em `checklist`.
-        'fluxo_tipo' => ['tipo', 'nome', 'codigo', 'descricao', 'modalidades', 'tarefas'],
-        'informe_modalidade' => ['tipo', 'nome', 'codigo', 'descricao', 'itens'],
+        'fluxo_tipo' => ['tipo', 'id', 'codigo', 'modalidades', 'tarefas'],
+        'informe_modalidade' => ['tipo', 'id', 'codigo', 'itens'],
         // Modalidade de informe (MINF): a modalidade de fluxo vem em `tipocodigo` e os campos
         // do formulário vão em `campos`, um JSON de lista com `nome` e `tipo`
         // (`texto` = textarea, `input` = linha única).
-        'informe_modalidade_texto' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo', 'campos'],
-        'informe' => ['tipo', 'codigo', 'tipocodigo', 'modalidadecodigo', 'descricao', 'checklist'],
+        'informe_modalidade_texto' => ['tipo', 'id', 'codigo', 'tipocodigo', 'campos'],
+        'informe' => ['tipo', 'id', 'codigo', 'tipocodigo', 'modalidadecodigo', 'checklist'],
         // Especialidades, competências, funções e programação.
-        'quadro' => ['tipo', 'nome', 'codigo', 'descricao'],
-        'especialidade' => ['tipo', 'nome', 'codigo', 'descricao', 'quadros'],
+        'quadro' => ['tipo', 'id', 'codigo'],
+        'especialidade' => ['tipo', 'id', 'codigo', 'quadros'],
         // Certificação leva a sigla, como a ação: é campo do cadastro.
-        'certificacao' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao'],
+        'certificacao' => ['tipo', 'id', 'codigo', 'sigla'],
         // A competência não tem mais tipo: o próprio código a identifica.
-        'competencia' => ['tipo', 'nome', 'codigo', 'descricao'],
-        'perfil' => ['tipo', 'nome', 'codigo', 'descricao', 'competencias'],
+        'competencia' => ['tipo', 'id', 'codigo'],
+        'perfil' => ['tipo', 'id', 'codigo', 'sigla', 'competencias'],
         // A função cognitiva também não tem mais tipo: o próprio código a identifica.
-        'funcao_cognitiva' => ['tipo', 'nome', 'codigo', 'descricao'],
-        'perfil_ocupacional' => ['tipo', 'nome', 'codigo', 'descricao', 'ocupacao', 'competencias',
+        'funcao_cognitiva' => ['tipo', 'id', 'codigo', 'sigla'],
+        'perfil_ocupacional' => ['tipo', 'id', 'codigo', 'sigla', 'ocupacao', 'competencias',
             'certificacoes'],
-        'contexto' => ['tipo', 'nome', 'codigo', 'descricao', 'ocupacoes', 'competencias'],
+        'contexto' => ['tipo', 'id', 'codigo', 'sigla', 'ocupacoes', 'competencias'],
         // Agenda e modalidade de horário são identificados pelo código: o arquivo não
         // tem coluna de nome (a gravação usa o código como rótulo).
-        'agenda' => ['tipo', 'codigo', 'descricao'],
-        'horario_modalidade' => ['tipo', 'codigo', 'descricao', 'eventos'],
-        'programacao' => ['tipo', 'agendacodigo', 'modalidadecodigo', 'dias'],
+        'agenda' => ['tipo', 'id', 'codigo'],
+        'horario_modalidade' => ['tipo', 'id', 'codigo', 'eventos'],
+        'programacao' => ['tipo', 'id', 'agendacodigo', 'modalidadecodigo', 'dias'],
         // Publicações: a modalidade escolhe a modalidade de fluxo e tem os campos; a publicação
         // tem os valores preenchidos na ordem dos campos da modalidade. Não há etapa de
         // tipo de publicação: o `tipocodigo` é o código de uma modalidade de fluxo (`fluxo_tipo`).
-        'publicacao_modalidade' => ['tipo', 'nome', 'codigo', 'descricao', 'tipocodigo', 'template', 'slots'],
-        'publicacao' => ['tipo', 'modalidadecodigo', 'valores'],
+        'publicacao_modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'template', 'slots'],
+        'publicacao' => ['tipo', 'id', 'modalidadecodigo', 'valores'],
         // Currículo: o código de cada etapa é automático (Módulo_/Período_/Currículo_/Modalidade_de_avaliação_/Avaliação_)
         // e serve só de referência; o vínculo e o pré-requisito apontam para os
         // códigos do currículo e da unidade didática. A avaliação lista as
         // unidades, as modalidades de avaliação e os quizzes.
-        'curriculo_modulo_tipo' => ['tipo', 'codigo', 'descricao'],
-        'curriculo_periodo_tipo' => ['tipo', 'codigo', 'descricao'],
-        'curriculo' => ['tipo', 'nome', 'codigo', 'descricao', 'datainicio'],
-        'curriculo_vinculo' => ['tipo', 'curriculocodigo', 'unidadecodigo', 'cargahoraria',
+        'curriculo_modulo_tipo' => ['tipo', 'id', 'codigo'],
+        'curriculo_periodo_tipo' => ['tipo', 'id', 'codigo'],
+        'curriculo' => ['tipo', 'id', 'codigo', 'datainicio'],
+        'curriculo_vinculo' => ['tipo', 'id', 'curriculocodigo', 'unidadecodigo', 'cargahoraria',
             'modulocodigo', 'periodocodigo', 'cursos'],
-        'curriculo_prerequisito' => ['tipo', 'curriculocodigo', 'unidadecodigo', 'prerequisitos'],
-        'curriculo_avaliacao_tipo' => ['tipo', 'codigo', 'descricao'],
+        'curriculo_prerequisito' => ['tipo', 'id', 'curriculocodigo', 'unidadecodigo', 'prerequisitos'],
+        'curriculo_avaliacao_tipo' => ['tipo', 'id', 'codigo'],
         // A avaliação não tem Nome nem Descrição: o Título (Avaliação_) é o rótulo.
-        'curriculo_avaliacao' => ['tipo', 'codigo', 'sigla', 'unidades',
+        'curriculo_avaliacao' => ['tipo', 'id', 'codigo', 'sigla', 'unidades',
             'tiposavaliacao', 'quizzes'],
         // Cursos e projetos pedagógicos: o tipo do curso é opcional (célula vazia
         // grava sem tipo) e o vínculo precisa das quatro referências e das listas.
-        'curso_tipo' => ['tipo', 'codigo', 'descricao'],
+        'curso_tipo' => ['tipo', 'id', 'codigo'],
         // O curso não tem Nome nem Descrição: o Título (Curso_) é o rótulo.
-        'curso' => ['tipo', 'codigo', 'sigla', 'tipocodigo'],
+        'curso' => ['tipo', 'id', 'codigo', 'sigla', 'tipocodigo'],
         // O projeto pedagógico tem sigla opcional, como a certificação.
-        'projeto' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao'],
-        'curso_vinculo' => ['tipo', 'cursocodigo', 'projetocodigo', 'curriculocodigo',
+        'projeto' => ['tipo', 'id', 'codigo', 'sigla'],
+        'curso_vinculo' => ['tipo', 'id', 'cursocodigo', 'projetocodigo', 'curriculocodigo',
             'perfilcodigo', 'turmas', 'especialidades'],
         // Lista de presença: aponta os eventos da programação e a presença de cada
         // estudante. O `tipocodigo` é o código de uma **modalidade de fluxo**.
         // A lista não traz título no arquivo: o serviço gera Lista_de_presença_ + 4
-        // números e o código LTPR da coluna é só referência.
-        'lista_presenca' => ['tipo', 'codigo', 'tipocodigo', 'projetocodigo', 'responsavel',
+        // números e o código da coluna é só referência.
+        'lista_presenca' => ['tipo', 'id', 'codigo', 'tipocodigo', 'projetocodigo', 'responsavel',
             'observacoes', 'eventos', 'presencas'],
         // Legenda: as duas marcações de uso definem onde ela aparece (motivo de
         // ausência na lista de presença e fato observado no diário).
         // A legenda não tem Nome nem Descrição na tela: o código Legenda_ é o rótulo e
         // o arquivo traz só os campos da etapa.
-        'legenda' => ['tipo', 'codigo', 'sigla', 'motivoausencia', 'fatoobservado'],
-        // Diário de instrução: também não tem nome (o código DINT é o rótulo).
+        'legenda' => ['tipo', 'id', 'codigo', 'sigla', 'motivoausencia', 'fatoobservado'],
+        // Diário de instrução: também não tem nome (o código Diário_de_instrução_ é o rótulo).
         // `eventos` é o JSON dos eventos da programação escolhidos no calendário e
         // `alunos` um JSON com `usuario`, `observacao` e `fatos` (códigos das
         // legendas marcadas no estudante), como as presenças da lista.
-        'diario' => ['tipo', 'codigo', 'tipocodigo', 'curso', 'descricao',
+        'diario' => ['tipo', 'id', 'codigo', 'tipocodigo', 'curso',
             'eventos', 'alunos'],
         // Metodologia didática: o código é editável no cadastro, então a coluna
         // carrega o código do registro; vazia, o serviço gera o próximo Metodologia_.
-        'metodologia' => ['tipo', 'nome', 'codigo', 'sigla', 'descricao', 'passos'],
+        'metodologia' => ['tipo', 'id', 'codigo', 'sigla', 'passos'],
     ];
 
     /** Prefixo do código de exemplo por entidade com código próprio. */
@@ -201,9 +203,9 @@ class csv {
         'curso_tipo' => 'Modalidade_de_curso_',
         'curso' => 'Curso_',
         'projeto' => 'Projeto_',
-        'lista_presenca' => 'LTPR',
+        'lista_presenca' => listas_presenca::PREFIXO_LISTA,
         'legenda' => 'Legenda_',
-        'diario' => 'DINT',
+        'diario' => diarios::PREFIXO,
         'metodologia' => 'Metodologia_',
     ];
 
@@ -221,7 +223,7 @@ class csv {
         'curriculo_prerequisito', 'curriculo_avaliacao_tipo', 'curriculo_avaliacao',
         'curso_tipo', 'curso', 'projeto', 'curso_vinculo',
         'lista_presenca',
-        // Legenda (Legenda_) e diário (DINT): o código é gerado pelo serviço e a
+        // Legenda (Legenda_) e diário (Diário_de_instrução_): o código é gerado pelo serviço e a
         // coluna do arquivo é só referência.
         'legenda', 'diario',
     ];
@@ -267,6 +269,9 @@ class csv {
         $erros = [];
         foreach ($arquivo['linhas'] as $numero => $campos) {
             $linha = self::linha($campos, $colunas);
+            // Nem toda etapa pede Nome, Descrição ou Sigla no formulário: a coluna
+            // ausente do arquivo não pode virar aviso de chave indefinida.
+            $linha += ['codigo' => '', 'nome' => '', 'descricao' => '', 'sigla' => ''];
             $preparada = self::preparar($linha, $entidade);
             if ($preparada['erros']) {
                 foreach ($preparada['erros'] as $mensagem) {
@@ -274,6 +279,8 @@ class csv {
                 }
                 continue;
             }
+            // O `id` é só referência na exportação: importar sempre cria (§16).
+            unset($preparada['dados']['id']);
             // Guarda o número da linha para que erros posteriores (ex.: código duplicado) apontem o arquivo.
             $preparada['dados']['linha'] = $numero;
             $validas[] = $preparada['dados'];
@@ -316,8 +323,8 @@ class csv {
                 // Código automático gerado na hora da gravação: gerar na prévia daria
                 // o mesmo número para todas as linhas novas do arquivo.
                 if (in_array($entidade, self::CODIGO_AUTOMATICO, true)
-                        && trim((string) ($linha['code'] ?? '')) === '') {
-                    $linha['code'] = self::codigo_automatico($entidade);
+                        && trim((string) ($linha['title'] ?? '')) === '') {
+                    $linha['title'] = self::codigo_automatico($entidade);
                 }
                 match ($entidade) {
                     'grupo', 'turma', 'subturma' => gestor::salvar($entidade, $linha, $userid),
@@ -481,11 +488,11 @@ class csv {
             foreach (gestor::listar($entidade) as $registro) {
                 $vinculos = self::vinculos_exportados($registro, $entidade);
                 $linhas[] = match ($entidade) {
-                    'grupo' => [$entidade, $registro->name, $registro->code, $registro->description,
+                    'grupo' => [$entidade, $registro->id, $registro->title,
                         $vinculos['usuarios'], $vinculos['coortes']],
-                    'turma' => [$entidade, $registro->name, $registro->code, $registro->description,
+                    'turma' => [$entidade, $registro->id, $registro->title,
                         $vinculos['usuarios'], $vinculos['grupos']],
-                    default => [$entidade, $registro->name, $registro->code, $registro->description,
+                    default => [$entidade, $registro->id, $registro->title,
                         $vinculos['usuarios'], $vinculos['turmas']],
                 };
             }
@@ -496,9 +503,8 @@ class csv {
             foreach (enquetes::listar_modalidades() as $modalidade) {
                 $linhas[] = [
                     $entidade,
-                    $modalidade->name,
-                    $modalidade->code,
-                    $modalidade->description,
+                    $modalidade->id,
+                    $modalidade->title,
                     self::codigo_registro(enquetes::TABELA_TIPO, (int) $modalidade->tipoid),
                     json_encode($modalidade->perguntas, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 ];
@@ -522,8 +528,7 @@ class csv {
                 }
                 $linhas[] = [
                     $entidade,
-                    $enquete->name,
-                    $enquete->code,
+                    $enquete->id,
                     $modalidades[(int) $enquete->modalidadeid] ?? '',
                     implode('|', array_filter($subturmas, 'strlen')),
                     implode('|', array_filter($usuarios, 'strlen')),
@@ -537,7 +542,7 @@ class csv {
 
         if ($entidade === 'tipo_uc') {
             foreach (unidades::listar_tipos() as $tipo) {
-                $linhas[] = [$entidade, $tipo['code'], $tipo['description']];
+                $linhas[] = [$entidade, $tipo['id'], $tipo['title']];
             }
             return $linhas;
         }
@@ -547,9 +552,8 @@ class csv {
             foreach (unidades::listar_unidades() as $unidade) {
                 $linhas[] = [
                     $entidade,
-                    $unidade['name'],
-                    $unidade['code'],
-                    $unidade['description'],
+                    $unidade['id'],
+                    $unidade['title'],
                     (string) ($tipos[(int) $unidade['tipoid']] ?? ''),
                 ];
             }
@@ -564,9 +568,8 @@ class csv {
                 );
                 $linhas[] = [
                     $entidade,
-                    $ementa['name'],
-                    $ementa['code'],
-                    $ementa['description'],
+                    $ementa['id'],
+                    $ementa['title'],
                     implode('|', array_filter($unidades, 'strlen')),
                 ];
             }
@@ -589,12 +592,10 @@ class csv {
                 );
                 $linhas[] = [
                     $entidade,
-                    $elemento['name'],
-                    $elemento['code'],
-                    $elemento['description'],
-                    !empty($elemento['teoria']) ? 'Sim' : 'Não',
-                    !empty($elemento['pratica']) ? 'Sim' : 'Não',
+                    $elemento['id'],
+                    $elemento['title'],
                     implode('|', array_filter($ementas, 'strlen')),
+                    self::tepr(!empty($elemento['teoria']), !empty($elemento['pratica'])),
                     implode('|', array_filter($competencias, 'strlen')),
                     implode('|', array_filter($tiposconteudo, 'strlen')),
                 ];
@@ -610,7 +611,7 @@ class csv {
                     $username = $DB->get_field('user', 'username', ['id' => (int) $tarefa['userid']]);
                     $tarefas[] = $tarefa['tipo'] . ':' . $username;
                 }
-                $linhas[] = [$entidade, $tipo->name, $tipo->code, (string) $tipo->description,
+                $linhas[] = [$entidade, $tipo->id, $tipo->title,
                     implode('|', $tipo->modalidades), implode('|', $tarefas)];
             }
             return $linhas;
@@ -620,9 +621,8 @@ class csv {
             foreach (informes::listar_modalidades() as $modalidade) {
                 $linhas[] = [
                     $entidade,
-                    $modalidade['name'],
-                    $modalidade['code'],
-                    $modalidade['description'],
+                    $modalidade['id'],
+                    $modalidade['title'],
                     json_encode($modalidade['itens'], JSON_UNESCAPED_UNICODE),
                 ];
             }
@@ -635,9 +635,8 @@ class csv {
             foreach (informes::listar_modalidades_texto() as $modalidade) {
                 $linhas[] = [
                     $entidade,
-                    $modalidade['name'],
-                    $modalidade['code'],
-                    $modalidade['description'],
+                    $modalidade['id'],
+                    $modalidade['title'],
                     self::codigo_registro(enquetes::TABELA_TIPO, (int) ($modalidade['tipoid'] ?? 0)),
                     json_encode(array_map(static fn(array $area): array => [
                         'nome' => $area['nome'],
@@ -652,15 +651,15 @@ class csv {
             $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, code');
             $modalidades = [];
             foreach (informes::listar_modalidades() as $modalidade) {
-                $modalidades[(int) $modalidade['id']] = (string) $modalidade['code'];
+                $modalidades[(int) $modalidade['id']] = (string) $modalidade['title'];
             }
             foreach (informes::listar() as $informe) {
                 $linhas[] = [
                     $entidade,
-                    $informe['code'],
+                    $informe['id'],
+                    $informe['title'],
                     (string) ($tipos[(int) $informe['tipoid']] ?? ''),
                     (string) ($modalidades[(int) $informe['informemodalidadeid']] ?? ''),
-                    $informe['description'],
                     $informe['checklist'] ? json_encode($informe['checklist'], JSON_UNESCAPED_UNICODE) : '',
                 ];
             }
@@ -669,15 +668,15 @@ class csv {
 
         if ($entidade === 'quadro') {
             foreach (especialidades::listar_quadros() as $quadro) {
-                $linhas[] = [$entidade, $quadro['name'], $quadro['code'], $quadro['description']];
+                $linhas[] = [$entidade, $quadro['id'], $quadro['title']];
             }
             return $linhas;
         }
 
         if ($entidade === 'certificacao') {
             foreach (especialidades::listar_certificacoes() as $certificacao) {
-                $linhas[] = [$entidade, $certificacao['name'], $certificacao['code'],
-                    $certificacao['sigla'], $certificacao['description']];
+                $linhas[] = [$entidade, $certificacao['id'], $certificacao['title'],
+                    $certificacao['sigla']];
             }
             return $linhas;
         }
@@ -690,9 +689,8 @@ class csv {
                 );
                 $linhas[] = [
                     $entidade,
-                    $especialidade['name'],
-                    $especialidade['code'],
-                    $especialidade['description'],
+                    $especialidade['id'],
+                    $especialidade['title'],
                     implode('|', array_filter($quadros, 'strlen')),
                 ];
             }
@@ -701,12 +699,7 @@ class csv {
 
         if ($entidade === 'competencia') {
             foreach (competencias::listar_competencias() as $competencia) {
-                $linhas[] = [
-                    $entidade,
-                    $competencia['name'],
-                    $competencia['code'],
-                    $competencia['description'],
-                ];
+                $linhas[] = [$entidade, $competencia['id'], $competencia['title']];
             }
             return $linhas;
         }
@@ -719,9 +712,9 @@ class csv {
                 );
                 $linhas[] = [
                     $entidade,
-                    $perfil['name'],
-                    $perfil['code'],
-                    $perfil['description'],
+                    $perfil['id'],
+                    $perfil['title'],
+                    (string) ($perfil['sigla'] ?? ''),
                     implode('|', array_filter($lista, 'strlen')),
                 ];
             }
@@ -732,9 +725,9 @@ class csv {
             foreach (competencias::listar_funcoes_cognitivas() as $funcao) {
                 $linhas[] = [
                     $entidade,
-                    $funcao['name'],
-                    $funcao['code'],
-                    $funcao['description'],
+                    $funcao['id'],
+                    $funcao['title'],
+                    (string) ($funcao['sigla'] ?? ''),
                 ];
             }
             return $linhas;
@@ -752,9 +745,9 @@ class csv {
                 );
                 $linhas[] = [
                     $entidade,
-                    $perfil['name'],
-                    $perfil['code'],
-                    $perfil['description'],
+                    $perfil['id'],
+                    $perfil['title'],
+                    (string) ($perfil['sigla'] ?? ''),
                     self::token_registro(estrutura::TABELA_OCUPACAO, (int) $perfil['ocupacaoid']),
                     implode('|', array_filter($listaCompetencias, 'strlen')),
                     implode('|', array_filter($listaCertificacoes, 'strlen')),
@@ -775,9 +768,9 @@ class csv {
                 );
                 $linhas[] = [
                     $entidade,
-                    $contexto['name'],
-                    $contexto['code'],
-                    $contexto['description'],
+                    $contexto['id'],
+                    $contexto['title'],
+                    (string) ($contexto['sigla'] ?? ''),
                     implode('|', array_filter($lista, 'strlen')),
                     implode('|', array_filter($listaCompetencias, 'strlen')),
                 ];
@@ -787,7 +780,7 @@ class csv {
 
         if ($entidade === 'agenda') {
             foreach (programacao::listar()['agendas'] as $agenda) {
-                $linhas[] = [$entidade, $agenda['code'], $agenda['description']];
+                $linhas[] = [$entidade, $agenda['id'], $agenda['title']];
             }
             return $linhas;
         }
@@ -796,8 +789,8 @@ class csv {
             foreach (programacao::listar()['modalidades'] as $modalidade) {
                 $linhas[] = [
                     $entidade,
-                    $modalidade['code'],
-                    $modalidade['description'],
+                    $modalidade['id'],
+                    $modalidade['title'],
                     json_encode($modalidade['eventos'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 ];
             }
@@ -827,6 +820,7 @@ class csv {
                 }
                 $linhas[] = [
                     $entidade,
+                    $item['id'],
                     $item['agendacode'],
                     $item['modalidadecode'],
                     json_encode($dias, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -840,9 +834,8 @@ class csv {
             foreach (publicacoes::listar_modalidades() as $modalidade) {
                 $linhas[] = [
                     $entidade,
-                    $modalidade['name'],
-                    $modalidade['code'],
-                    $modalidade['description'],
+                    $modalidade['id'],
+                    $modalidade['title'],
                     (string) ($tipos[(int) $modalidade['tipoid']] ?? ''),
                     $modalidade['template'],
                     json_encode($modalidade['slots'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -862,7 +855,8 @@ class csv {
                 }
                 $linhas[] = [
                     $entidade,
-                    $modalidade['code'],
+                    $item['id'],
+                    $modalidade['title'],
                     json_encode($exportados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 ];
             }
@@ -882,6 +876,7 @@ class csv {
                 );
                 $linhas[] = [
                     $entidade,
+                    $vinculo['id'],
                     (string) $username,
                     implode('|', array_filter($ocupacoes, 'strlen')),
                     implode('|', array_filter($setores, 'strlen')),
@@ -897,14 +892,14 @@ class csv {
                 default => 'avaliacaotipos',
             };
             foreach (curriculos::listar()[$chave] as $item) {
-                $linhas[] = [$entidade, $item['code'], $item['description']];
+                $linhas[] = [$entidade, $item['id'], $item['title']];
             }
             return $linhas;
         }
 
         if ($entidade === 'curriculo') {
             foreach (curriculos::listar()['curriculos'] as $item) {
-                $linhas[] = [$entidade, $item['name'], $item['code'], $item['description'],
+                $linhas[] = [$entidade, $item['id'], $item['title'],
                     (int) $item['datainicio'] > 0 ? date('d/m/Y', (int) $item['datainicio']) : ''];
             }
             return $linhas;
@@ -921,6 +916,7 @@ class csv {
                 }
                 $linhas[] = [
                     $entidade,
+                    $vinculo['id'],
                     self::codigo_registro(curriculos::TABELA_CURRICULO, (int) $vinculo['curriculoid']),
                     self::codigo_registro(unidades::TABELA_UNIDADE, (int) $vinculo['unidadecurricularid']),
                     (string) $vinculo['cargahoraria'],
@@ -946,6 +942,7 @@ class csv {
                 }
                 $linhas[] = [
                     $entidade,
+                    $vinculo['id'],
                     self::codigo_registro(curriculos::TABELA_CURRICULO, (int) $vinculo['curriculoid']),
                     self::codigo_registro(unidades::TABELA_UNIDADE, (int) $vinculo['unidadecurricularid']),
                     implode('|', $prerequisitos),
@@ -972,7 +969,8 @@ class csv {
                 ) : [];
                 $linhas[] = [
                     $entidade,
-                    $avaliacao['code'],
+                    $avaliacao['id'],
+                    $avaliacao['title'],
                     $avaliacao['sigla'],
                     implode('|', array_filter($unidades, 'strlen')),
                     implode('|', array_filter($tipos, 'strlen')),
@@ -984,7 +982,7 @@ class csv {
 
         if ($entidade === 'curso_tipo') {
             foreach (cursos::listar()['tipos'] as $item) {
-                $linhas[] = [$entidade, $item['code'], $item['description']];
+                $linhas[] = [$entidade, $item['id'], $item['title']];
             }
             return $linhas;
         }
@@ -993,7 +991,8 @@ class csv {
             foreach (cursos::listar()['cursos'] as $curso) {
                 $linhas[] = [
                     $entidade,
-                    $curso['code'],
+                    $curso['id'],
+                    $curso['title'],
                     $curso['sigla'],
                     self::codigo_registro(cursos::TABELA_TIPO, (int) $curso['tipoid']),
                 ];
@@ -1003,8 +1002,7 @@ class csv {
 
         if ($entidade === 'projeto') {
             foreach (projetos::listar()['projetos'] as $item) {
-                $linhas[] = [$entidade, $item['name'], $item['code'], $item['sigla'],
-                    $item['description']];
+                $linhas[] = [$entidade, $item['id'], $item['title'], $item['sigla']];
             }
             return $linhas;
         }
@@ -1021,6 +1019,7 @@ class csv {
                 );
                 $linhas[] = [
                     $entidade,
+                    $vinculo['id'],
                     self::codigo_registro(cursos::TABELA_CURSO, (int) $vinculo['cursoid']),
                     self::codigo_registro(projetos::TABELA, (int) $vinculo['projetoid']),
                     self::codigo_registro(curriculos::TABELA_CURRICULO, (int) $vinculo['curriculoid']),
@@ -1061,7 +1060,8 @@ class csv {
                     ['enqueteid' => $enqueteid, 'ordem' => 1], 'userid', IGNORE_MISSING);
                 $linhas[] = [
                     $entidade,
-                    $detalhe['code'],
+                    $enqueteid,
+                    $detalhe['title'],
                     self::codigo_registro(enquetes::TABELA_TIPO, (int) $detalhe['tipoid']),
                     (string) $detalhe['projetocode'],
                     $primeira ? (string) $DB->get_field('user', 'username', ['id' => (int) $primeira->userid]) : '',
@@ -1077,7 +1077,8 @@ class csv {
             foreach (legendas::listar() as $legenda) {
                 $linhas[] = [
                     $entidade,
-                    $legenda['code'],
+                    $legenda['id'],
+                    $legenda['title'],
                     (string) ($legenda['sigla'] ?? ''),
                     !empty($legenda['motivoausencia']) ? 'Sim' : 'Não',
                     !empty($legenda['fatoobservado']) ? 'Sim' : 'Não',
@@ -1093,7 +1094,7 @@ class csv {
                 // é o da legenda que o originou.
                 $codigos = [];
                 foreach ($detalhe['fatos'] as $fato) {
-                    $codigos[(int) $fato['legendaid']] = (string) $fato['code'];
+                    $codigos[(int) $fato['legendaid']] = (string) $fato['title'];
                 }
                 $alunos = [];
                 foreach ($detalhe['alunos'] as $aluno) {
@@ -1121,10 +1122,10 @@ class csv {
                 }
                 $linhas[] = [
                     $entidade,
-                    (string) $detalhe['code'],
+                    $resumo['id'],
+                    (string) $detalhe['title'],
                     self::codigo_registro(enquetes::TABELA_TIPO, (int) $detalhe['tipoid']),
                     self::token_curso((int) $detalhe['cursoid']),
-                    (string) $detalhe['description'],
                     json_encode($eventos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     json_encode($alunos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 ];
@@ -1136,10 +1137,9 @@ class csv {
             foreach (metodologias::listar() as $metodologia) {
                 $linhas[] = [
                     $entidade,
-                    $metodologia['name'],
-                    $metodologia['code'],
+                    $metodologia['id'],
+                    $metodologia['title'],
                     (string) ($metodologia['sigla'] ?? ''),
-                    $metodologia['description'],
                     (string) ($metodologia['passos'] ?? ''),
                 ];
             }
@@ -1155,8 +1155,8 @@ class csv {
         $tabela = $tabelasEstrutura[$entidade] ?? estrutura::TABELA_SETOR;
         foreach (estrutura::listar($tabela) as $item) {
             $linhas[] = $entidade === 'acao'
-                ? [$entidade, $item->name, $item->code, (string) ($item->sigla ?? ''), $item->description]
-                : [$entidade, $item->name, $item->code, $item->description];
+                ? [$entidade, $item->id, $item->title, (string) ($item->sigla ?? '')]
+                : [$entidade, $item->id, $item->title];
         }
         return $linhas;
     }
@@ -1223,8 +1223,8 @@ class csv {
             return ['texto' => 'Texto de exemplo'];
         }
         $usuario = $userid > 0 ? (string) $DB->get_field('user', 'username', ['id' => $userid]) : '';
-        $ocupacao = (string) $DB->get_field_select(estrutura::TABELA_OCUPACAO, 'name', '1 = 1', [], IGNORE_MULTIPLE);
-        $unidade = (string) $DB->get_field_select(unidades::TABELA_UNIDADE, 'name', '1 = 1', [], IGNORE_MULTIPLE);
+        $ocupacao = (string) $DB->get_field_select(estrutura::TABELA_OCUPACAO, 'title', '1 = 1', [], IGNORE_MULTIPLE);
+        $unidade = (string) $DB->get_field_select(unidades::TABELA_UNIDADE, 'title', '1 = 1', [], IGNORE_MULTIPLE);
         $valores = [];
         foreach ($slots as $slot) {
             $token = (string) ($slot['token'] ?? 'texto');
@@ -1259,36 +1259,33 @@ class csv {
             : 'Subturma9001';
 
         return match ($entidade) {
-            'grupo' => [$entidade, 'Grupo exemplo', $codigo, 'Descrição de exemplo', $eu, ''],
-            'turma' => [$entidade, 'Turma exemplo', $codigo, 'Descrição de exemplo', $eu, ''],
-            'subturma' => [$entidade, 'Subturma exemplo', $codigo, 'Descrição de exemplo', $eu, ''],
+            'grupo' => [$entidade, '0', $codigo, $eu, ''],
+            'turma' => [$entidade, '0', $codigo, $eu, ''],
+            'subturma' => [$entidade, '0', $codigo, $eu, ''],
             'modalidade' => [
                 $entidade,
-                'Modalidade de enquete exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'enquete'),
                 json_encode([['tipo' => 'escala10', 'enunciado' => 'Como você avalia o atendimento?']], JSON_UNESCAPED_UNICODE),
             ],
             'enquete' => [
                 $entidade,
-                'Enquete exemplo',
-                'ENQU9001',
-                (string) ($DB->get_field_select(enquetes::TABELA_MODALIDADE, 'code', '1 = 1', [], IGNORE_MULTIPLE) ?: 'Modalidade_de_enquete_9001'),
+                '0',
+                (string) ($DB->get_field_select(enquetes::TABELA_MODALIDADE, 'title', '1 = 1', [], IGNORE_MULTIPLE) ?: 'Modalidade_de_enquete_9001'),
                 $subturmaToken,
                 $eu,
                 date('d/m/Y'),
                 date('d/m/Y', time() + 30 * DAYSECS),
                 'Não',
             ],
-            'ocupacao' => [$entidade, 'Ocupação exemplo', $codigo, 'Descrição de exemplo'],
-            'setor' => [$entidade, 'Setor exemplo', $codigo, 'Descrição de exemplo'],
-            'acao' => [$entidade, 'Ação exemplo', $codigo, 'Ação_', 'Descrição de exemplo'],
+            'ocupacao' => [$entidade, '0', $codigo],
+            'setor' => [$entidade, '0', $codigo],
+            'acao' => [$entidade, '0', $codigo, 'Ação_'],
             'publicacao_modalidade' => [
                 $entidade,
-                'Modalidade de publicação exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'publicacao'),
                 '{{usuarios}} foi designado para {{ocupacoes}}',
                 json_encode([
@@ -1298,15 +1295,17 @@ class csv {
             ],
             'publicacao' => [
                 $entidade,
-                (string) ($DB->get_field_select(publicacoes::TABELA_MODALIDADE, 'code',
+                '0',
+                (string) ($DB->get_field_select(publicacoes::TABELA_MODALIDADE, 'title',
                     '1 = 1', [], IGNORE_MULTIPLE) ?: 'Modalidade_de_publicação_9001'),
                 json_encode(self::valores_exemplo_publicacao($userid), JSON_UNESCAPED_UNICODE),
             ],
-            'curriculo_modulo_tipo' => [$entidade, $codigo, 'Descrição de exemplo'],
-            'curriculo_periodo_tipo' => [$entidade, $codigo, 'Descrição de exemplo'],
-            'curriculo' => [$entidade, 'Currículo exemplo', $codigo, 'Descrição de exemplo', date('d/m/Y')],
+            'curriculo_modulo_tipo' => [$entidade, '0', $codigo],
+            'curriculo_periodo_tipo' => [$entidade, '0', $codigo],
+            'curriculo' => [$entidade, '0', $codigo, date('d/m/Y')],
             'curriculo_vinculo' => [
                 $entidade,
+                '0',
                 self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'Currículo_9001'),
                 self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
                 '80',
@@ -1316,29 +1315,33 @@ class csv {
             ],
             'curriculo_prerequisito' => [
                 $entidade,
+                '0',
                 self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'Currículo_9001'),
                 self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
                 self::token_outra_unidade(),
             ],
-            'curriculo_avaliacao_tipo' => [$entidade, $codigo, 'Descrição de exemplo'],
+            'curriculo_avaliacao_tipo' => [$entidade, '0', $codigo],
             'curriculo_avaliacao' => [
                 $entidade,
+                '0',
                 $codigo,
                 'AVA',
                 self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
                 self::token_ou_exemplo(curriculos::TABELA_AVALIACAO_TIPO, 'Modalidade_de_avaliação_9001'),
                 '',
             ],
-            'curso_tipo' => [$entidade, $codigo, 'Descrição de exemplo'],
+            'curso_tipo' => [$entidade, '0', $codigo],
             'curso' => [
                 $entidade,
+                '0',
                 $codigo,
                 'CURSO',
                 self::codigo_ou_exemplo(cursos::TABELA_TIPO, 'Modalidade_de_curso_9001'),
             ],
-            'projeto' => [$entidade, 'Projeto pedagógico exemplo', $codigo, 'PPC', 'Descrição de exemplo'],
+            'projeto' => [$entidade, '0', $codigo, 'PPC'],
             'curso_vinculo' => [
                 $entidade,
+                '0',
                 self::codigo_ou_exemplo(cursos::TABELA_CURSO, 'Curso_9001'),
                 self::codigo_ou_exemplo(projetos::TABELA, 'Projeto_9001'),
                 self::codigo_ou_exemplo(curriculos::TABELA_CURRICULO, 'Currículo_9001'),
@@ -1348,6 +1351,7 @@ class csv {
             ],
             'legenda' => [
                 $entidade,
+                '0',
                 $codigo,
                 'FAT',
                 'Não',
@@ -1355,26 +1359,26 @@ class csv {
             ],
             'diario' => [
                 $entidade,
-                'DINT9001',
+                '0',
+                'Diário_de_instrução_9001',
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'diario'),
                 (string) ($DB->get_field_select('course', 'fullname', 'id > 1', [], IGNORE_MULTIPLE)
                     ?: 'Curso exemplo'),
-                'Descrição de exemplo',
                 json_encode(self::eventos_exemplo_lista(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 json_encode([['usuario' => $eu, 'observacao' => '', 'fatos' => []]],
                     JSON_UNESCAPED_UNICODE),
             ],
             'metodologia' => [
                 $entidade,
-                'Metodologia didática exemplo',
+                '0',
                 $codigo,
                 'MTD',
-                'Descrição de exemplo',
                 '<ol><li>Primeiro passo</li><li>Segundo passo</li></ol>',
             ],
             'lista_presenca' => [
                 $entidade,
-                'LTPR9001',
+                '0',
+                'Lista_de_presença_9001',
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'lista_presenca'),
                 self::codigo_ou_exemplo(projetos::TABELA, 'Projeto_9001'),
                 $eu,
@@ -1382,118 +1386,111 @@ class csv {
                 json_encode(self::eventos_exemplo_lista(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 json_encode([['usuario' => $eu, 'presenca' => 'P']], JSON_UNESCAPED_UNICODE),
             ],
-            'vinculo' => [$entidade, $eu, '', ''],
-            'tipo_uc' => [$entidade, $codigo, 'Descrição de exemplo'],
+            'vinculo' => [$entidade, '0', $eu, '', ''],
+            'tipo_uc' => [$entidade, '0', $codigo],
             'unidade' => [
                 $entidade,
-                'Unidade didática exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
                 // Categoria fixa: o tipo é criado na importação, sem depender de cadastro prévio.
                 unidades::TIPOS_UNIDADE[0],
             ],
             'ementa' => [
                 $entidade,
-                'Ementa exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
                 self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
             ],
             'elemento' => [
                 $entidade,
-                'Conteúdo curricular exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
-                'Sim',
-                'Não',
                 self::token_ou_exemplo(unidades::TABELA_EMENTA, 'Ementa_9001'),
+                'Te/Pr',
                 self::token_ou_exemplo(competencias::TABELA_COMPETENCIA, 'COMP9001'),
                 self::token_ou_exemplo(unidades::TABELA_TIPO_CONTEUDO, 'Conceitual'),
             ],
-            'fluxo_tipo' => [$entidade, 'Modalidade de fluxo exemplo', $codigo, 'Descrição de exemplo',
+            'fluxo_tipo' => [$entidade, '0', $codigo,
                 implode('|', enquetes::MODALIDADES), 'analise:' . $eu . '|arquivamento:' . $eu],
             'informe_modalidade' => [
                 $entidade,
-                'Modalidade de check-list exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
                 '[{"ordem": 1, "texto": "Documentação anexada"}]',
             ],
             'informe_modalidade_texto' => [
                 $entidade,
-                'Modalidade de informe exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'informe'),
                 '[{"nome": "Relato", "tipo": "texto"}, {"nome": "Responsável", "tipo": "input"}]',
             ],
             'informe' => [
                 $entidade,
+                '0',
                 'Informe_9001',
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'informe'),
                 '',
-                'Descrição de exemplo',
                 '',
             ],
-            'quadro' => [$entidade, 'Quadro exemplo', $codigo, 'Descrição de exemplo'],
-            'certificacao' => [$entidade, 'Certificação exemplo', $codigo, 'Certificação_', 'Descrição de exemplo'],
+            'quadro' => [$entidade, '0', $codigo],
+            'certificacao' => [$entidade, '0', $codigo, 'Certificação_'],
             'especialidade' => [
                 $entidade,
-                'Especialidade exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
                 self::token_ou_exemplo(especialidades::TABELA_QUADRO, 'Quadro_9001'),
             ],
             'competencia' => [
                 $entidade,
-                'Competência exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
             ],
             'perfil' => [
                 $entidade,
-                'Perfil exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
+                'PER',
                 self::token_ou_exemplo(competencias::TABELA_COMPETENCIA, 'COMP9001'),
             ],
             'funcao_cognitiva' => [
                 $entidade,
-                'Função cognitiva exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
+                'FCOG',
             ],
             'perfil_ocupacional' => [
                 $entidade,
-                'Perfil ocupacional exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
+                'POC',
                 self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação_9001'),
                 self::token_ou_exemplo(competencias::TABELA_COMPETENCIA, 'COMP9001'),
                 self::token_ou_exemplo(especialidades::TABELA_CERTIFICACAO, 'Certificação_9001'),
             ],
             'contexto' => [
                 $entidade,
-                'Contexto ocupacional exemplo',
+                '0',
                 $codigo,
-                'Descrição de exemplo',
+                'CTX',
                 self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação_9001'),
                 self::token_ou_exemplo(competencias::TABELA_COMPETENCIA, 'COMP9001'),
             ],
-            'agenda' => [$entidade, $codigo, 'Descrição de exemplo'],
+            'agenda' => [$entidade, '0', $codigo],
             'horario_modalidade' => [
                 $entidade,
+                '0',
                 $codigo,
-                'Descrição de exemplo',
                 json_encode([
                     ['name' => 'Aula', 'starttime' => '08:00', 'endtime' => '10:00'],
                 ], JSON_UNESCAPED_UNICODE),
             ],
             'programacao' => [
                 $entidade,
-                (string) ($DB->get_field_select(programacao::TABELA_AGENDA, 'code',
+                '0',
+                (string) ($DB->get_field_select(programacao::TABELA_AGENDA, 'title',
                     '1 = 1', [], IGNORE_MULTIPLE) ?: 'Agenda_9001'),
-                (string) ($DB->get_field_select(programacao::TABELA_MODALIDADE, 'code',
+                (string) ($DB->get_field_select(programacao::TABELA_MODALIDADE, 'title',
                     '1 = 1', [], IGNORE_MULTIPLE) ?: 'Modalidade_de_horário_9001'),
                 json_encode([[
                     'data' => date('Y-m-d'),
@@ -1532,11 +1529,11 @@ class csv {
             ],
             'turma' => [
                 'userids' => ['usuarios', 'user', 'username'],
-                'groupids' => ['grupos', 'local_gestaoacademica_grupo', 'name'],
+                'groupids' => ['grupos', 'local_gestaoacademica_grupo', 'title'],
             ],
             default => [
                 'userids' => ['usuarios', 'user', 'username'],
-                'turmaids' => ['turmas', 'local_gestaoacademica_turma', 'name'],
+                'turmaids' => ['turmas', 'local_gestaoacademica_turma', 'title'],
             ],
         };
         $vinculos = [];
@@ -1625,12 +1622,12 @@ class csv {
      */
     private static function token_registro(string $tabela, int $id): string {
         global $DB;
-        $registro = $DB->get_record($tabela, ['id' => $id], 'id, name', IGNORE_MISSING);
+        $registro = $DB->get_record($tabela, ['id' => $id], 'id, title', IGNORE_MISSING);
         if (!$registro) {
             return '';
         }
-        $repetido = $DB->count_records($tabela, ['name' => $registro->name]) > 1;
-        return $repetido ? $registro->name . '#' . $registro->id : $registro->name;
+        $repetido = $DB->count_records($tabela, ['title' => $registro->title]) > 1;
+        return $repetido ? $registro->title . '#' . $registro->id : $registro->title;
     }
 
     /**
@@ -1655,6 +1652,8 @@ class csv {
         if (!in_array($entidade, ['vinculo', 'informe', 'programacao', 'publicacao',
                 'curriculo_vinculo', 'curso_vinculo', 'curriculo_prerequisito', 'lista_presenca',
                 'diario', 'agenda', 'horario_modalidade',
+                // Conteúdo curricular: o Título é o rótulo e o arquivo não tem `nome`.
+                'elemento',
                 'tipo_uc',
                 'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_avaliacao_tipo',
                 'curso_tipo'], true)
@@ -1674,18 +1673,14 @@ class csv {
             'modalidade' => self::preparar_modalidade($linha),
             'enquete' => self::preparar_enquete($linha),
             'ocupacao', 'setor' => ['dados' => [
-                'name' => $linha['nome'],
-                'code' => $linha['codigo'],
-                'description' => $linha['descricao'],
+                'title' => $linha['codigo'],
             ], 'erros' => []],
             // A ação tem sigla própria no cadastro (o cabeçalho dela traz a coluna),
             // como a certificação. Sem esta rota a linha caía
             // no `default` (vínculo) e a prévia cobrava um usuário que a etapa não tem.
             'acao' => ['dados' => [
-                'name' => $linha['nome'],
-                'code' => $linha['codigo'],
+                'title' => $linha['codigo'],
                 'sigla' => (string) ($linha['sigla'] ?? ''),
-                'description' => $linha['descricao'],
             ], 'erros' => []],
             'tipo_uc' => self::preparar_simples($linha, true),
             'unidade' => self::preparar_unidade($linha),
@@ -1741,9 +1736,7 @@ class csv {
             $erros[] = 'Vínculo não encontrado: ' . $token;
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
         ] + $resolucao['vinculos'], 'erros' => $erros];
     }
 
@@ -1757,9 +1750,7 @@ class csv {
         $fila = self::tarefas_do_csv((string) $linha['tarefas']);
         $modalidades = self::modalidades_do_csv((string) $linha['modalidades']);
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'modalidades' => $modalidades['modalidades'],
             'tarefas' => $fila['tarefas'],
         ], 'erros' => array_merge($fila['erros'], $modalidades['erros'])];
@@ -1871,9 +1862,7 @@ class csv {
             return ['dados' => [], 'erros' => [$e->getMessage()]];
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'perguntas' => $perguntas,
         ], 'erros' => []];
@@ -1927,9 +1916,7 @@ class csv {
             }
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'areas' => $areas,
         ], 'erros' => $erros];
@@ -1952,7 +1939,7 @@ class csv {
             $erros[] = 'Modalidade de enquete não encontrado: ' . ($linha['modalidadecodigo'] ?: '(vazio)');
         }
         $subturmas = self::resolver_ids((string) ($linha['subturmas'] ?? ''),
-            'local_gestaoacademica_subturma', 'name');
+            'local_gestaoacademica_subturma', 'title');
         foreach ($subturmas['nao_encontrados'] as $token) {
             $erros[] = 'Subturma não encontrada: ' . $token;
         }
@@ -1976,7 +1963,6 @@ class csv {
             $erros[] = 'A data de encerramento deve ser igual ou posterior à de abertura.';
         }
         return ['dados' => [
-            'name' => $linha['nome'],
             'modalidadeid' => (int) $modalidadeid,
             'subturmaids' => $subturmas['ids'],
             'adicionados' => $usuarios['ids'],
@@ -2000,8 +1986,6 @@ class csv {
         // o código de um tipo já cadastrado continua aceito (é o que a exportação traz).
         if (in_array($tipocodigo, unidades::TIPOS_UNIDADE, true)) {
             return ['dados' => [
-                'name' => $linha['nome'],
-                'description' => $linha['descricao'],
                 'tiponome' => $tipocodigo,
             ], 'erros' => []];
         }
@@ -2010,8 +1994,6 @@ class csv {
             $erros[] = 'Tipo de unidade didática não encontrado: ' . ($tipocodigo ?: '(vazio)');
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'description' => $linha['descricao'],
             'tipoid' => (int) $tipoid,
         ], 'erros' => $erros];
     }
@@ -2024,7 +2006,7 @@ class csv {
      */
     private static function preparar_ementa(array $linha): array {
         $erros = [];
-        $unidades = self::resolver_ids((string) $linha['unidades'], unidades::TABELA_UNIDADE, 'name');
+        $unidades = self::resolver_ids((string) $linha['unidades'], unidades::TABELA_UNIDADE, 'title');
         foreach ($unidades['nao_encontrados'] as $token) {
             $erros[] = 'Unidade didática não encontrada: ' . $token;
         }
@@ -2032,8 +2014,6 @@ class csv {
             $erros[] = 'Informe ao menos uma unidade didática.';
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'description' => $linha['descricao'],
             'unidadecurricularids' => $unidades['ids'],
         ], 'erros' => $erros];
     }
@@ -2057,16 +2037,64 @@ class csv {
         return in_array(trim(\core_text::strtolower($valor)), ['sim', '1', 'true', 's'], true) ? 1 : 0;
     }
 
+    /**
+     * Texto da coluna Te/Pr do conteúdo curricular, como a lista e o formulário
+     * mostram: Te, Pr ou as duas.
+     *
+     * @param bool $teoria
+     * @param bool $pratica
+     * @return string
+     */
+    private static function tepr(bool $teoria, bool $pratica): string {
+        if ($teoria && $pratica) {
+            return 'Te/Pr';
+        }
+        if ($teoria) {
+            return 'Te';
+        }
+        return $pratica ? 'Pr' : '';
+    }
+
+    /**
+     * Natureza do conteúdo curricular lida da célula Te/Pr.
+     *
+     * Aceita Te, Pr e as duas marcações juntas ("Te/Pr", "Te - Pr", "Te e Pr").
+     * A célula vazia grava o conteúdo sem natureza, como o campo opcional do
+     * formulário.
+     *
+     * @param string $valor
+     * @return array{teoria: int, pratica: int}
+     */
+    private static function natureza(string $valor): array {
+        $texto = \core_text::strtolower(trim($valor));
+        $texto = strtr($texto, [
+            'á' => 'a', 'ã' => 'a', 'â' => 'a', 'à' => 'a',
+            'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o',
+            'ú' => 'u', 'ç' => 'c',
+        ]);
+        $partes = preg_split('/[^a-z]+/', $texto, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $natureza = ['teoria' => 0, 'pratica' => 0];
+        foreach ($partes as $parte) {
+            if (in_array($parte, ['te', 'teoria', 'teorica', 'teoricas', 'teorico', 'teoricos'], true)) {
+                $natureza['teoria'] = 1;
+            }
+            if (in_array($parte, ['pr', 'pratica', 'praticas', 'pratico', 'praticos'], true)) {
+                $natureza['pratica'] = 1;
+            }
+        }
+        return $natureza;
+    }
+
     private static function preparar_elemento(array $linha): array {
         $erros = [];
-        $ementas = self::resolver_ids((string) $linha['ementas'], unidades::TABELA_EMENTA, 'name');
+        $ementas = self::resolver_ids((string) $linha['ementas'], unidades::TABELA_EMENTA, 'title');
         foreach ($ementas['nao_encontrados'] as $token) {
             $erros[] = 'Ementa não encontrada: ' . $token;
         }
         if (!$ementas['ids']) {
             $erros[] = 'Informe ao menos uma ementa.';
         }
-        $competencias = self::resolver_ids((string) $linha['competencias'], competencias::TABELA_COMPETENCIA, 'name');
+        $competencias = self::resolver_ids((string) $linha['competencias'], competencias::TABELA_COMPETENCIA, 'title');
         foreach ($competencias['nao_encontrados'] as $token) {
             $erros[] = 'Competência não encontrada: ' . $token;
         }
@@ -2076,17 +2104,15 @@ class csv {
             $erros[] = 'Tipo de conteúdo curricular não encontrado: ' . $token;
         }
         // Tipo de conteúdo e natureza (Te/Pr) são opcionais, como no formulário: as
-        // células podem vir vazias, e o que vier precisa existir/marcar.
-        $teoria = self::sim_nao((string) ($linha['teoria'] ?? ''));
-        $pratica = self::sim_nao((string) ($linha['pratica'] ?? ''));
+        // células podem vir vazias, e o que vier precisa existir/marcar. A natureza
+        // vem numa coluna só, igual à lista.
+        $natureza = self::natureza((string) ($linha['tepr'] ?? ''));
         return ['dados' => [
-            'name' => $linha['nome'],
-            'description' => $linha['descricao'],
             'ementaids' => $ementas['ids'],
             'competenciaids' => $competencias['ids'],
             'tipoconteudoids' => $tiposconteudo['ids'],
-            'teoria' => $teoria,
-            'pratica' => $pratica,
+            'teoria' => $natureza['teoria'],
+            'pratica' => $natureza['pratica'],
         ], 'erros' => $erros];
     }
 
@@ -2129,8 +2155,7 @@ class csv {
      */
     private static function preparar_simples(array $linha, bool $semNome = false): array {
         $dados = [
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
         ];
         // Cadastro identificado pelo código: a coluna `nome` não existe no
         // arquivo e a gravação usa o próprio código como rótulo.
@@ -2152,10 +2177,8 @@ class csv {
      */
     private static function preparar_certificacao(array $linha): array {
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
+            'title' => $linha['codigo'],
             'sigla' => (string) ($linha['sigla'] ?? ''),
-            'description' => $linha['descricao'],
         ], 'erros' => []];
     }
 
@@ -2167,8 +2190,7 @@ class csv {
      */
     private static function preparar_agenda(array $linha): array {
         return ['dados' => [
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
         ], 'erros' => []];
     }
 
@@ -2204,11 +2226,10 @@ class csv {
             }
         }
         return ['dados' => [
-            'code' => $linha['codigo'],
+            'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'informemodalidadeid' => $informemodalidadeid,
             'checklist' => $checklist,
-            'description' => $linha['descricao'],
         ], 'erros' => $erros];
     }
 
@@ -2229,9 +2250,7 @@ class csv {
             $erros[] = 'Cadastre ao menos um item na check-list.';
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'itens' => $lista,
         ], 'erros' => $erros];
     }
@@ -2283,9 +2302,7 @@ class csv {
             $erros[] = $e->getMessage();
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'template' => $linha['template'],
             'slots' => $slots,
@@ -2337,7 +2354,7 @@ class csv {
             } else if ($slot['tipo'] === publicacoes::OCUPACOES) {
                 $lista = is_array($bruto) ? implode('|', array_map('strval', $bruto)) : (string) $bruto;
                 // Sem deduplicar: a posição de cada ocupação é a linha da publicação.
-                $ocupacoes = self::resolver_ids($lista, estrutura::TABELA_OCUPACAO, 'name', false);
+                $ocupacoes = self::resolver_ids($lista, estrutura::TABELA_OCUPACAO, 'title', false);
                 foreach ($ocupacoes['nao_encontrados'] as $item) {
                     $erros[] = 'Ocupação não encontrada: ' . $item;
                 }
@@ -2345,7 +2362,7 @@ class csv {
             } else if ($slot['tipo'] === publicacoes::UNIDADES) {
                 $lista = is_array($bruto) ? implode('|', array_map('strval', $bruto)) : (string) $bruto;
                 // Sem deduplicar: a posição de cada unidade é a linha da publicação.
-                $unidades = self::resolver_ids($lista, unidades::TABELA_UNIDADE, 'name', false);
+                $unidades = self::resolver_ids($lista, unidades::TABELA_UNIDADE, 'title', false);
                 foreach ($unidades['nao_encontrados'] as $item) {
                     $erros[] = 'Unidade didática não encontrada: ' . $item;
                 }
@@ -2365,15 +2382,13 @@ class csv {
      * @return array
      */
     private static function preparar_especialidade(array $linha): array {
-        $quadros = self::resolver_ids($linha['quadros'], especialidades::TABELA_QUADRO, 'name');
+        $quadros = self::resolver_ids($linha['quadros'], especialidades::TABELA_QUADRO, 'title');
         $erros = [];
         foreach ($quadros['nao_encontrados'] as $token) {
             $erros[] = 'Quadro não encontrado: ' . $token;
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'quadroids' => $quadros['ids'],
         ], 'erros' => $erros];
     }
@@ -2386,9 +2401,7 @@ class csv {
      */
     private static function preparar_competencia(array $linha): array {
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
         ], 'erros' => []];
     }
 
@@ -2399,15 +2412,13 @@ class csv {
      * @return array
      */
     private static function preparar_perfil(array $linha): array {
-        $competencias = self::resolver_ids($linha['competencias'], competencias::TABELA_COMPETENCIA, 'name');
+        $competencias = self::resolver_ids($linha['competencias'], competencias::TABELA_COMPETENCIA, 'title');
         $erros = [];
         foreach ($competencias['nao_encontrados'] as $token) {
             $erros[] = 'Competência não encontrada: ' . $token;
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'competenciaids' => $competencias['ids'],
         ], 'erros' => $erros];
     }
@@ -2420,9 +2431,7 @@ class csv {
      */
     private static function preparar_funcao_cognitiva(array $linha): array {
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
         ], 'erros' => []];
     }
 
@@ -2439,7 +2448,7 @@ class csv {
         if (!$ocupacaoid) {
             $erros[] = 'Ocupação não encontrada: ' . ($linha['ocupacao'] ?: '(vazio)');
         }
-        $competencias = self::resolver_ids($linha['competencias'], competencias::TABELA_COMPETENCIA, 'name');
+        $competencias = self::resolver_ids($linha['competencias'], competencias::TABELA_COMPETENCIA, 'title');
         foreach ($competencias['nao_encontrados'] as $token) {
             $erros[] = 'Competência não encontrada: ' . $token;
         }
@@ -2448,7 +2457,7 @@ class csv {
         if (!$competencias['ids'] && trim((string) $linha['competencias']) === '') {
             $erros[] = 'Informe ao menos uma competência.';
         }
-        $certificacoes = self::resolver_ids($linha['certificacoes'], especialidades::TABELA_CERTIFICACAO, 'name');
+        $certificacoes = self::resolver_ids($linha['certificacoes'], especialidades::TABELA_CERTIFICACAO, 'title');
         foreach ($certificacoes['nao_encontrados'] as $token) {
             $erros[] = 'Certificação não encontrada: ' . $token;
         }
@@ -2456,9 +2465,7 @@ class csv {
             return ['dados' => [], 'erros' => $erros];
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'ocupacaoid' => $ocupacaoid,
             'competenciaids' => $competencias['ids'],
             'certificacaoids' => $certificacoes['ids'],
@@ -2472,8 +2479,8 @@ class csv {
      * @return array
      */
     private static function preparar_contexto(array $linha): array {
-        $ocupacoes = self::resolver_ids($linha['ocupacoes'], estrutura::TABELA_OCUPACAO, 'name');
-        $competencias = self::resolver_ids($linha['competencias'], competencias::TABELA_COMPETENCIA, 'name');
+        $ocupacoes = self::resolver_ids($linha['ocupacoes'], estrutura::TABELA_OCUPACAO, 'title');
+        $competencias = self::resolver_ids($linha['competencias'], competencias::TABELA_COMPETENCIA, 'title');
         $erros = [];
         foreach ($ocupacoes['nao_encontrados'] as $token) {
             $erros[] = 'Ocupação não encontrada: ' . $token;
@@ -2485,9 +2492,7 @@ class csv {
             $erros[] = 'Competência não encontrada: ' . $token;
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'ocupacaoids' => $ocupacoes['ids'],
             'competenciaids' => $competencias['ids'],
         ], 'erros' => $erros];
@@ -2506,8 +2511,7 @@ class csv {
         }
         // A modalidade de horário é identificado pelo código: sem coluna de nome.
         return ['dados' => [
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'eventos' => $eventos,
         ], 'erros' => []];
     }
@@ -2551,11 +2555,11 @@ class csv {
         if (!$userid) {
             $erros[] = 'Usuário não encontrado: ' . ($linha['usuario'] ?: '(vazio)');
         }
-        $ocupacoes = self::resolver_ids($linha['ocupacoes'], estrutura::TABELA_OCUPACAO, 'name');
+        $ocupacoes = self::resolver_ids($linha['ocupacoes'], estrutura::TABELA_OCUPACAO, 'title');
         foreach ($ocupacoes['nao_encontrados'] as $token) {
             $erros[] = 'Ocupação não encontrada: ' . $token;
         }
-        $setores = self::resolver_ids($linha['setores'], estrutura::TABELA_SETOR, 'name');
+        $setores = self::resolver_ids($linha['setores'], estrutura::TABELA_SETOR, 'title');
         foreach ($setores['nao_encontrados'] as $token) {
             $erros[] = 'Setor não encontrado: ' . $token;
         }
@@ -2580,9 +2584,7 @@ class csv {
             $erros[] = 'Data de início inválida (use dd/mm/aaaa).';
         }
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => $linha['codigo'],
-            'description' => $linha['descricao'],
+            'title' => $linha['codigo'],
             'datainicio' => (string) $linha['datainicio'],
         ], 'erros' => $erros];
     }
@@ -2688,7 +2690,7 @@ class csv {
         if (!$unidadeid) {
             $erros[] = 'Unidade didática não encontrada: ' . ($linha['unidadecodigo'] ?: '(vazio)');
         }
-        $prerequisitos = self::resolver_ids((string) $linha['prerequisitos'], unidades::TABELA_UNIDADE, 'name');
+        $prerequisitos = self::resolver_ids((string) $linha['prerequisitos'], unidades::TABELA_UNIDADE, 'title');
         foreach ($prerequisitos['nao_encontrados'] as $token) {
             $erros[] = 'Unidade didática não encontrada: ' . $token;
         }
@@ -2720,14 +2722,14 @@ class csv {
     private static function preparar_curriculo_avaliacao(array $linha): array {
         global $DB;
         $erros = [];
-        $unidades = self::resolver_ids((string) $linha['unidades'], unidades::TABELA_UNIDADE, 'name');
+        $unidades = self::resolver_ids((string) $linha['unidades'], unidades::TABELA_UNIDADE, 'title');
         foreach ($unidades['nao_encontrados'] as $token) {
             $erros[] = 'Unidade didática não encontrada: ' . $token;
         }
         if (!$unidades['ids']) {
             $erros[] = 'Informe ao menos uma unidade didática.';
         }
-        $tipos = self::resolver_ids((string) $linha['tiposavaliacao'], curriculos::TABELA_AVALIACAO_TIPO, 'name');
+        $tipos = self::resolver_ids((string) $linha['tiposavaliacao'], curriculos::TABELA_AVALIACAO_TIPO, 'title');
         foreach ($tipos['nao_encontrados'] as $token) {
             $erros[] = 'Modalidade de avaliação não encontrada: ' . $token;
         }
@@ -2746,7 +2748,7 @@ class csv {
             }
         }
         return ['dados' => [
-            'code' => $linha['codigo'],
+            'title' => $linha['codigo'],
             'sigla' => $linha['sigla'],
             'unidadecurricularids' => $unidades['ids'],
             'avaliacaotipoids' => $tipos['ids'],
@@ -2770,7 +2772,7 @@ class csv {
             }
         }
         return ['dados' => [
-            'code' => $linha['codigo'],
+            'title' => $linha['codigo'],
             'sigla' => $linha['sigla'],
             'tipoid' => $tipoid,
         ], 'erros' => $erros];
@@ -2800,7 +2802,7 @@ class csv {
             }
             $dados[$campo] = $id;
         }
-        $turmas = self::resolver_ids((string) $linha['turmas'], 'local_gestaoacademica_turma', 'name');
+        $turmas = self::resolver_ids((string) $linha['turmas'], 'local_gestaoacademica_turma', 'title');
         foreach ($turmas['nao_encontrados'] as $token) {
             $erros[] = 'Turma não encontrada: ' . $token;
         }
@@ -2901,8 +2903,8 @@ class csv {
             return ['dados' => [], 'erros' => $erros];
         }
         return ['dados' => [
-            // O código enviado é só referência: a gravação gera o próximo LTPR.
-            'code' => $linha['codigo'],
+            // O código enviado é só referência: a gravação gera o próximo Lista_de_presença_.
+            'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'projetoid' => $projetoid,
             'responsavelid' => $responsavelid,
@@ -2939,7 +2941,7 @@ class csv {
         return ['dados' => [
             'entidade' => 'legenda',
             // Sem nome/descrição: o serviço grava o código como nome (§6).
-            'code' => $linha['codigo'],
+            'title' => $linha['codigo'],
             'sigla' => $sigla,
             legendas::USO_MOTIVO => $motivo,
             legendas::USO_FATO => $fato,
@@ -2978,7 +2980,7 @@ class csv {
         $porcodigo = [];
         $legendaids = [];
         foreach (legendas::listar(legendas::USO_FATO) as $legenda) {
-            $porcodigo[(string) $legenda['code']] = (int) $legenda['id'];
+            $porcodigo[(string) $legenda['title']] = (int) $legenda['id'];
             $legendaids[] = (int) $legenda['id'];
         }
         if (!$legendaids) {
@@ -3050,12 +3052,11 @@ class csv {
             return ['dados' => [], 'erros' => $erros];
         }
         return ['dados' => [
-            // O código enviado é só referência: a gravação gera o próximo DINT.
-            'code' => $linha['codigo'],
+            // O código enviado é só referência: a gravação gera o próximo Diário_de_instrução_.
+            'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'legendaids' => $legendaids,
             'cursoid' => $cursoid,
-            'description' => (string) ($linha['descricao'] ?? ''),
             'eventos' => $eventoids,
             'alunos' => $alunos,
         ], 'erros' => []];
@@ -3070,10 +3071,8 @@ class csv {
      */
     private static function preparar_metodologia(array $linha): array {
         return ['dados' => [
-            'name' => $linha['nome'],
-            'code' => (string) ($linha['codigo'] ?? ''),
+            'title' => (string) ($linha['codigo'] ?? ''),
             'sigla' => (string) ($linha['sigla'] ?? ''),
-            'description' => (string) ($linha['descricao'] ?? ''),
             'passos' => (string) ($linha['passos'] ?? ''),
         ], 'erros' => []];
     }
@@ -3131,14 +3130,14 @@ class csv {
             return $DB->record_exists($tabela, ['id' => (int) $token]) ? (int) $token : 0;
         }
         if (preg_match('/^(.+)#(\d+)$/', $token, $partes)) {
-            return $DB->record_exists($tabela, ['id' => (int) $partes[2], 'name' => $partes[1]])
+            return $DB->record_exists($tabela, ['id' => (int) $partes[2], 'title' => $partes[1]])
                 ? (int) $partes[2] : 0;
         }
-        $porcodigo = (int) $DB->get_field($tabela, 'id', ['code' => $token]);
+        $porcodigo = (int) $DB->get_field($tabela, 'id', ['title' => $token]);
         if ($porcodigo) {
             return $porcodigo;
         }
-        $registros = $DB->get_records($tabela, ['name' => $token], '', 'id');
+        $registros = $DB->get_records($tabela, ['title' => $token], '', 'id');
         return count($registros) === 1 ? (int) reset($registros)->id : 0;
     }
 
@@ -3172,7 +3171,7 @@ class csv {
      */
     private static function codigo_registro(string $tabela, int $id): string {
         global $DB;
-        return $id > 0 ? (string) $DB->get_field($tabela, 'code', ['id' => $id]) : '';
+        return $id > 0 ? (string) $DB->get_field($tabela, 'title', ['id' => $id]) : '';
     }
 
     /**
@@ -3185,7 +3184,7 @@ class csv {
      */
     private static function codigo_ou_exemplo(string $tabela, string $exemplo): string {
         global $DB;
-        $codigo = (string) $DB->get_field_select($tabela, 'code', '1 = 1', [], IGNORE_MULTIPLE);
+        $codigo = (string) $DB->get_field_select($tabela, 'title', '1 = 1', [], IGNORE_MULTIPLE);
         return $codigo !== '' ? $codigo : $exemplo;
     }
 
@@ -3202,9 +3201,9 @@ class csv {
         if ($tabela === enquetes::TABELA_TIPO) {
             // Primeiro tipo que atende a modalidade: o exemplo precisa ser reimportável.
             $tipos = enquetes::listar_tipos($modalidade);
-            return $tipos ? (string) reset($tipos)->code : $exemplo;
+            return $tipos ? (string) reset($tipos)->title : $exemplo;
         }
-        $codigo = (string) $DB->get_field_select($tabela, 'code', '1 = 1', [], IGNORE_MULTIPLE);
+        $codigo = (string) $DB->get_field_select($tabela, 'title', '1 = 1', [], IGNORE_MULTIPLE);
         return $codigo !== '' ? $codigo : $exemplo;
     }
 
@@ -3296,7 +3295,7 @@ class csv {
     private static function id_por_codigo(string $tabela, string $codigo): int {
         global $DB;
         $codigo = trim($codigo);
-        return $codigo === '' ? 0 : (int) $DB->get_field($tabela, 'id', ['code' => $codigo]);
+        return $codigo === '' ? 0 : (int) $DB->get_field($tabela, 'id', ['title' => $codigo]);
     }
 
     /**

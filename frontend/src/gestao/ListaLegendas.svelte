@@ -98,17 +98,17 @@
                     {#each registros as registro (registro.id)}
                         <tr>
                             <td>{registro.id}</td>
-                            <td>{registro.code}</td>
+                            <td>{registro.title}</td>
                             <td>{registro.sigla || SEM_DATA}</td>
                             <td>{usos(registro)}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                     onclick={() => aoEditar(registro)}>
-                                    Editar<span class="sr-only"> {registro.code}</span>
+                                    Editar<span class="sr-only"> {registro.title}</span>
                                 </button>
                                 <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                     onclick={() => (paraExcluir = registro)}>
-                                    Excluir<span class="sr-only"> {registro.code}</span>
+                                    Excluir<span class="sr-only"> {registro.title}</span>
                                 </button>
                             </td>
                         </tr>
@@ -122,7 +122,7 @@
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
     titulo="Excluir legenda"
-    mensagem={`Excluir "${paraExcluir?.code ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    mensagem={`Excluir "${paraExcluir?.title ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

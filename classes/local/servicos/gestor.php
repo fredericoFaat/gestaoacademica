@@ -59,7 +59,7 @@ class gestor {
     public static function listar(string $tipo): array {
         global $DB;
         self::validar_tipo($tipo);
-        return array_values($DB->get_records('local_gestaoacademica_' . $tipo, null, 'name', '*'));
+        return comum::com_nomes($DB->get_records('local_gestaoacademica_' . $tipo, null, 'title', '*'));
     }
 
     /**
@@ -100,7 +100,7 @@ class gestor {
             $registro->turmaids = comum::ids_json($dados['turmaids'] ?? []);
         }
 
-        comum::garantir_codigo_unico($tabela, $registro->code, $id);
+        comum::garantir_codigo_unico($tabela, $registro->title, $id);
 
         if ($id > 0) {
             $registro->id = $id;
@@ -256,10 +256,9 @@ class gestor {
         $registro = $DB->get_record('local_gestaoacademica_' . $tipo, ['id' => $id], '*', MUST_EXIST);
         $detalhe = [
             'id' => (int) $registro->id,
-            'name' => (string) $registro->name,
-            'code' => (string) $registro->code,
+            'name' => (string) $registro->title,
+            'title' => (string) $registro->title,
             'sigla' => (string) ($registro->sigla ?? ''),
-            'description' => (string) $registro->description,
         ];
         foreach (['userids', 'cohortids', 'groupids', 'turmaids'] as $campo) {
             if (property_exists($registro, $campo)) {

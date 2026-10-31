@@ -14,6 +14,7 @@
         informe: 'Informe',
         publicacao: 'Publicação',
         lista_presenca: 'Lista de presença',
+        diario: 'Diário de instrução',
     };
 
     function rotuloEtapa(fluxo: FluxoPendente): string {

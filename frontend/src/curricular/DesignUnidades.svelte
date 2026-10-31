@@ -162,7 +162,7 @@
     }
 
     function assinatura(no: NoMapa): string {
-        return JSON.stringify({ nome: no.nome, codigo: no.codigo, descricao: no.descricao,
+        return JSON.stringify({ nome: no.nome, codigo: no.codigo,
             tiponome: no.tiponome ?? '', vinculos: vinculosDe(no.chave) });
     }
 
@@ -220,32 +220,32 @@
         for (const tipo of tipos) {
             novos.push({
                 chave: chave('tipo_uc', tipo.id), entidade: 'tipo_uc', id: tipo.id,
-                nome: tipo.name, codigo: tipo.code, descricao: tipo.description, x: 0, y: 0,
+                nome: tipo.name, codigo: tipo.title, descricao: '', x: 0, y: 0,
             });
         }
         for (const unidade of unidades) {
             novos.push({
                 chave: chave('unidade', unidade.id), entidade: 'unidade', id: unidade.id,
-                nome: unidade.name, codigo: unidade.code, descricao: unidade.description,
+                nome: unidade.name, codigo: unidade.title, descricao: '',
                 tiponome: unidade.tiponome, x: 0, y: 0,
             });
         }
         for (const ementa of ementas) {
             novos.push({
                 chave: chave('ementa', ementa.id), entidade: 'ementa', id: ementa.id,
-                nome: ementa.name, codigo: ementa.code, descricao: ementa.description, x: 0, y: 0,
+                nome: ementa.name, codigo: ementa.title, descricao: '', x: 0, y: 0,
             });
         }
         for (const elemento of elementos) {
             novos.push({
                 chave: chave('elemento', elemento.id), entidade: 'elemento', id: elemento.id,
-                nome: elemento.name, codigo: elemento.code, descricao: elemento.description, x: 0, y: 0,
+                nome: elemento.name, codigo: elemento.title, descricao: '', x: 0, y: 0,
             });
         }
         for (const competencia of competencias) {
             novos.push({
                 chave: chave('competencia', competencia.id), entidade: 'competencia', id: competencia.id,
-                nome: competencia.name, codigo: competencia.code, descricao: competencia.description, x: 0, y: 0,
+                nome: competencia.name, codigo: competencia.title, descricao: '', x: 0, y: 0,
             });
         }
 
@@ -351,6 +351,9 @@
         const no = porChave(chave);
         if (!no) return;
         no[campo] = valor;
+        // O rótulo do nó é o Título (§6): o nome exibido no card acompanha o
+        // Título digitado, sem um segundo campo para o mesmo valor.
+        if (campo === 'codigo') no.nome = valor;
     }
 
     /** Categoria da unidade: o tipo é criado automaticamente na gravação. */
@@ -382,7 +385,7 @@
             x: centro.x, y: centro.y,
         }];
         selecao = { tipo: 'no', chave };
-        aviso = `${ROTULO_ENTIDADE[entidade]} em rascunho: preencha o nome e crie os vínculos antes de salvar.`;
+        aviso = `${ROTULO_ENTIDADE[entidade]} em rascunho: preencha o título e crie os vínculos antes de salvar.`;
     }
 
     /** Item da paleta solto no canvas: sobre um nó cria vínculo, no fundo posiciona. */
@@ -410,10 +413,6 @@
 
     function validar(): string {
         for (const no of pendentes) {
-            if (!no.nome.trim()) {
-                return `Preencha o nome do nó ${ROTULO_ENTIDADE[no.entidade].toLowerCase()} `
-                    + `(${no.codigo || 'rascunho'}).`;
-            }
             if (no.entidade === 'unidade' && !no.tiponome?.trim()) {
                 return `Selecione o tipo da unidade didática “${no.nome || no.codigo || 'sem título'}”.`;
             }
@@ -477,8 +476,7 @@
             for (const no of fila) {
                 const dados: Record<string, unknown> = {
                     name: no.nome.trim(),
-                    code: no.codigo.trim(),
-                    description: no.descricao,
+                    title: no.codigo.trim(),
                 };
                 if (no.id > 0) dados.id = no.id;
                 if (entidade === 'unidade') {

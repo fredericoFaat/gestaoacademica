@@ -93,7 +93,7 @@
                         <td>
                             <strong>{enquete.name}</strong>
                             <div class="gs-relatorio-meta">
-                                <span>{enquete.code}</span>
+                                <span>{enquete.title}</span>
                                 <span>{enquete.tipo}</span>
                                 <span>{enquete.modalidade}</span>
                                 {#if enquete.anonima}<span>Anônima</span>{/if}

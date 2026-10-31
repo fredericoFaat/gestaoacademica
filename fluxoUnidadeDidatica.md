@@ -134,11 +134,13 @@ e propriedades do nó selecionado.
 A seção **Arquivo** importa o documento `.odt` (ou `.fodt`) da unidade e **não**
 tem etapas.
 
-- **Documento:** seção *A. Identificação* (código do tipo de unidade didática,
-  nome da unidade e as ementas) e um bloco *B. Desdobramento da(s) ementa(s)* por
+- **Documento:** seção *A. Identificação* com **TÍTULO DA UNIDADE
+  CURRICULAR** e **TÍTULO DAS EMENTA(S)** (uma ementa por parágrafo, com a
+  numeração "1.1" opcional) e um bloco *B. Desdobramento da(s) ementa(s)* por
   ementa, com o título da ementa e a tabela
-  `CONTEÚDOS CURRICULARES | Código do tipo de conteúdo curricular |
-  Código da competência | Te/Pr`.
+  `TÍTULO DOS CONTEÚDOS CURRICULARES | Abordagem | Tipo | ID da competência`.
+  Os títulos do documento são os **Títulos** gravados na unidade, na ementa e no
+  conteúdo curricular.
 - **Só códigos:** o documento não traz nomes de tipo/competência. Todo código
   precisa existir no cadastro (`Tipo_de_unidade_`, `Tipo_de_conteúdo_`, `Competência_`); código inexistente vira
   **pendência de erro** e **bloqueia** a importação, dizendo qual código falta.

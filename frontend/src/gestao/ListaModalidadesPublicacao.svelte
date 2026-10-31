@@ -101,7 +101,7 @@
                     {#each modalidades as m (m.id)}
                         <tr>
                             <td>{m.id}</td>
-                            <td>{m.code}</td>
+                            <td>{m.title}</td>
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td class="gs-template-celula" title={m.template}>{m.template || SEM_DATA}</td>
                             <td>{slots(m)}</td>

@@ -49,8 +49,9 @@
     <label class="sys-label" for={`gs-${sufixoId}-modalidade`}>Modalidade de check-list (opcional)</label>
     <select id={`gs-${sufixoId}-modalidade`} class="sys-select" bind:value={modalidadeId}>
         <option value={0}>Sem check-list</option>
+        <!-- Rótulo pelo Título (§6): o nome é o mesmo código nos registros novos. -->
         {#each modalidades as modalidade (modalidade.id)}
-            <option value={modalidade.id}>{modalidade.name}</option>
+            <option value={modalidade.id}>{modalidade.title || modalidade.name}</option>
         {/each}
     </select>
     <p class="sys-muted">
@@ -60,7 +61,7 @@
 
     {#if modalidadeSelecionado}
         <fieldset class="gs-fluxo">
-            <legend>Prévia da check-list “{modalidadeSelecionado.name}”</legend>
+            <legend>Prévia da check-list “{modalidadeSelecionado.title || modalidadeSelecionado.name}”</legend>
             <ul class="gs-fluxo-lista">
                 {#each modalidadeSelecionado.itens as item (item.ordem)}
                     <li>{item.ordem}. {item.texto}</li>

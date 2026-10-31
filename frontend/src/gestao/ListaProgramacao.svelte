@@ -109,22 +109,22 @@
                         {#each agendas as agenda (agenda.id)}
                             <tr>
                                 <td>{agenda.id}</td>
-                                <td>{agenda.code}</td>
+                                <td>{agenda.title}</td>
                                 <td>{agenda.cursonome || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(agenda)}>
-                                        Editar<span class="sr-only"> {agenda.name}</span>
+                                        Editar<span class="sr-only"> {agenda.title || agenda.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(agenda, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {agenda.name}</span>
+                                        Detalhes<span class="sr-only"> {agenda.title || agenda.name}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = agenda)}>
-                                        Excluir<span class="sr-only"> {agenda.name}</span>
+                                        Excluir<span class="sr-only"> {agenda.title || agenda.name}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -151,24 +151,24 @@
                         {#each modalidades as modalidade (modalidade.id)}
                             <tr>
                                 <td>{modalidade.id}</td>
-                                <td>{modalidade.code}</td>
+                                <td>{modalidade.title}</td>
                                 <td>{modalidade.eventos.length > 0
                                     ? modalidade.eventos.map((evento) => `${evento.name} (${evento.starttime}–${evento.endtime})`).join(', ')
                                     : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
                                         onclick={() => aoEditar(modalidade)}>
-                                        Editar<span class="sr-only"> {modalidade.name}</span>
+                                        Editar<span class="sr-only"> {modalidade.title || modalidade.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
                                         onclick={(e) => aoDetalhar(modalidade, e.currentTarget as HTMLElement)}>
-                                        Detalhes<span class="sr-only"> {modalidade.name}</span>
+                                        Detalhes<span class="sr-only"> {modalidade.title || modalidade.name}</span>
                                     </button>
                                     {/if}
                                     <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
                                         onclick={() => (paraExcluir = modalidade)}>
-                                        Excluir<span class="sr-only"> {modalidade.name}</span>
+                                        Excluir<span class="sr-only"> {modalidade.title || modalidade.name}</span>
                                     </button>
                                 </td>
                             </tr>

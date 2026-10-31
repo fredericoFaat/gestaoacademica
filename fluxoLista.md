@@ -110,7 +110,7 @@ ausente — a lista aponta direto para a legenda, sem cadastro intermediário.
 
 É a montagem e o encaminhamento da lista.
 
-- **Campos:** código `LTPR` + 4 números (somente leitura), **tipo de fluxo**
+- **Campos:** código `Lista_de_presença_` + 4 números (somente leitura), **tipo de fluxo**
   (dropdown único, só os de lista de presença), **projeto pedagógico**
   (dropdown único), **eventos** (calendário do mês, com os eventos da
   programação) e **observações**.
@@ -148,7 +148,7 @@ ausente — a lista aponta direto para a legenda, sem cadastro intermediário.
 A gravação (`listas_presenca::salvar_lista()`) acontece em **uma transação**:
 
 1. insere a lista em `local_gestaoacademica_enquete`
-   (`modalidade = lista_presenca`, código `LTPR`, gravado também em `name`);
+   (`modalidade = lista_presenca`, código `Lista_de_presença_`, gravado também em `name`);
 2. grava `local_gestaoacademica_lista_presenca` (tipo, tempo limite, projeto,
    curso e observações);
 3. grava um `local_gestaoacademica_lista_presenca_evento` por evento, com o dia,
@@ -257,8 +257,8 @@ nem na Análise de enquete.
 - **Ações da API:** `lista_presenca_listar`, `lista_presenca_detalhar`,
   `lista_presenca_proximo_codigo`,
   `lista_presenca_salvar`, `lista_presenca_excluir`,
-  `lista_presenca_eventos` (`eventos_do_mes`), `lista_presenca_projetos`,
-  `lista_presenca_estudantes`, `lista_presenca_obter` (Caixa) e
+  `lista_presenca_eventos` (`eventos_do_mes`, com o projeto pedagógico herdado
+  de cada evento), `lista_presenca_estudantes`, `lista_presenca_obter` (Caixa) e
   `lista_presenca_motivos_salvar` (Caixa).
   `lista_presenca_obter` e `lista_presenca_motivos_salvar` não declaram
   capability: a autorização é a linha da caixa do próprio usuário.

@@ -56,7 +56,7 @@
                         <td>
                             <strong>{curso.name}</strong>
                             <div class="gs-relatorio-meta">
-                                <span>{curso.code}</span>
+                                <span>{curso.title}</span>
                                 <span>{curso.tiponome || 'Sem tipo'}</span>
                                 {#if curso.totalvinculos > 1}
                                     <span>{curso.totalvinculos} vínculos</span>

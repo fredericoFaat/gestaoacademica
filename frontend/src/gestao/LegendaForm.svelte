@@ -54,7 +54,7 @@
     onMount(async () => {
         if (registro) {
             sigla = registro.sigla ?? '';
-            codigo = registro.code;
+            codigo = registro.title;
             motivoausencia = Boolean(registro.motivoausencia);
             fatoobservado = Boolean(registro.fatoobservado);
             carregando = false;
@@ -95,7 +95,7 @@
         erro = '';
         const r = await operationApi(config.apiUrl, config.sesskey, 'legenda_salvar', {
             id: registro?.id ?? 0,
-            code: codigo.trim(),
+            title: codigo.trim(),
             sigla: sigla.trim(),
             motivoausencia,
             fatoobservado,

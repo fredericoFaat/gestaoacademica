@@ -50,11 +50,11 @@ class neuro_atividades {
     public static function unidades(): array {
         global $DB;
         $saida = [];
-        foreach ($DB->get_records('local_gestaoacademica_unidade_curricular', null, 'name ASC, id ASC', 'id, name, code') as $registro) {
+        foreach ($DB->get_records('local_gestaoacademica_unidade_curricular', null, 'title ASC, id ASC', 'id, title') as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->name,
-                'code' => (string) $registro->code,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
             ];
         }
         return $saida;
@@ -260,15 +260,15 @@ class neuro_atividades {
         global $DB;
         $unidadeid = (int) $registro->unidadecurricularid;
         $courseid = (int) $registro->courseid;
-        $unidade = $DB->get_record('local_gestaoacademica_unidade_curricular', ['id' => $unidadeid], 'id, name, code');
+        $unidade = $DB->get_record('local_gestaoacademica_unidade_curricular', ['id' => $unidadeid], 'id, title');
         $curso = $DB->get_record('course', ['id' => $courseid], 'id, fullname, shortname');
         $quizids = comum::ids_array($registro->quizids);
         $lessonids = comum::ids_array($registro->lessonids);
         return [
             'id' => (int) $registro->id,
             'unidadecurricularid' => $unidadeid,
-            'unidadenome' => $unidade ? (string) $unidade->name : '',
-            'unidadecodigo' => $unidade ? (string) $unidade->code : '',
+            'unidadenome' => $unidade ? (string) $unidade->title : '',
+            'unidadecodigo' => $unidade ? (string) $unidade->title : '',
             'courseid' => $courseid,
             'cursonome' => $curso ? (string) $curso->fullname : '',
             'cursoshortname' => $curso ? (string) $curso->shortname : '',
@@ -294,8 +294,8 @@ class neuro_atividades {
             return [];
         }
         $saida = [];
-        foreach ($DB->get_records_list($tabela, 'id', $ids, '', 'id, name') as $registro) {
-            $saida[] = ['id' => (int) $registro->id, 'nome' => (string) $registro->name];
+        foreach ($DB->get_records_list($tabela, 'id', $ids, '', 'id, title') as $registro) {
+            $saida[] = ['id' => (int) $registro->id, 'nome' => (string) $registro->title];
         }
         return $saida;
     }

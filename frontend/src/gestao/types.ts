@@ -87,10 +87,9 @@ export interface SubturmaOpcao extends Opcao {
 export interface Registro {
     id: number;
     name: string;
-    code: string;
+    title: string;
     /** Sigla do cadastro, opcional e com até 8 caracteres. */
     sigla?: string;
-    description: string;
 }
 
 /** Registro completo para edição, com os vínculos decodificados pelo backend. */
@@ -119,10 +118,9 @@ export type EntidadeEstrutura =
 export interface ItemEstrutura {
     id: number;
     name: string;
-    code: string;
+    title: string;
     /** Sigla do setor, ocupação ou ação, opcional e com até 8 caracteres. */
     sigla?: string;
-    description: string;
     timecreated?: number;
     timemodified?: number;
 }
@@ -135,7 +133,7 @@ export interface DetalheEstrutura {
     id: number;
     entidade: EntidadeEstrutura;
     name?: string;
-    code?: string;
+    title?: string;
     sigla?: string;
     description?: string;
     usuario?: string;
@@ -157,9 +155,10 @@ export interface DetalheEstrutura {
 export interface Auditoria {
     id: number;
     action: string;
+    /** Texto do registro da trilha (§10): a auditoria mantém a descrição. */
+    description: string;
     entity: string;
     itemid: number;
-    description: string;
     timecreated: number;
     hash: string;
     hashanterior: string;
@@ -198,10 +197,9 @@ export interface RegistroLegenda {
     id: number;
     entidade: EntidadeLegenda;
     name: string;
-    code: string;
+    title: string;
     /** Sigla opcional, usada como rótulo curto no diário. */
     sigla: string;
-    description: string;
     /** Marcações de uso: motivo de ausência e fato observado. */
     motivoausencia: boolean;
     fatoobservado: boolean;
@@ -230,8 +228,7 @@ export interface AreaModalidadeInforme {
 export interface ModalidadeInforme {
     id: number;
     name: string;
-    description: string;
-    code: string;
+    title: string;
     areas: AreaModalidadeInforme[];
     /** Modalidade de fluxo da modalidade: define a fila de tarefas do informe. */
     tipoid?: number;
@@ -256,8 +253,7 @@ export interface ModalidadeChecklistInforme {
     id: number;
     entidade: 'modalidade';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     itens: ItemChecklistModalidade[];
     timecreated?: number;
     timemodified?: number;
@@ -272,10 +268,9 @@ export interface Competencia {
     id: number;
     entidade: 'competencia';
     name: string;
-    code: string;
+    title: string;
     /** Sigla da competência (até 8 caracteres), opcional. */
     sigla: string;
-    description: string;
     timecreated: number;
     timemodified: number;
 }
@@ -285,10 +280,9 @@ export interface Perfil {
     id: number;
     entidade: 'perfil';
     name: string;
-    code: string;
+    title: string;
     /** Sigla do perfil (até 8 caracteres), opcional. */
     sigla: string;
-    description: string;
     competenciaids: number[];
     competencias: string[];
     timecreated: number;
@@ -300,8 +294,7 @@ export interface FuncaoCognitiva {
     id: number;
     entidade: 'funcao_cognitiva';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     /** Sigla curta da função (até 8 caracteres), opcional. */
     sigla: string;
     timecreated: number;
@@ -316,7 +309,7 @@ export interface DetalheCompetencia {
     id: number;
     entidade: EntidadeCompetencia;
     name: string;
-    code: string;
+    title: string;
     description?: string;
     tiponome?: string;
     /** Sigla da função cognitiva, quando a etapa tem o campo. */
@@ -333,10 +326,9 @@ export interface PerfilOcupacional {
     id: number;
     entidade: 'perfil_ocupacional';
     name: string;
-    code: string;
+    title: string;
     /** Sigla do perfil ocupacional (até 8 caracteres), opcional. */
     sigla: string;
-    description: string;
     ocupacaoid: number;
     /** Nome da ocupação resolvido pelo backend. */
     ocupacaonome: string;
@@ -353,10 +345,9 @@ export interface ContextoEmprego {
     id: number;
     entidade: 'contexto';
     name: string;
-    code: string;
+    title: string;
     /** Sigla do contexto ocupacional (até 8 caracteres), opcional. */
     sigla: string;
-    description: string;
     ocupacaoids: number[];
     ocupacoes: string[];
     competenciaids: number[];
@@ -376,10 +367,9 @@ export type EntidadeEspecialidade = 'quadro' | 'especialidade' | 'certificacao';
 export interface ItemQuadro {
     id: number;
     name: string;
-    code: string;
+    title: string;
     /** Sigla do quadro, opcional e com até 8 caracteres. */
     sigla?: string;
-    description: string;
     timecreated?: number;
     timemodified?: number;
 }
@@ -409,7 +399,7 @@ export interface DetalheEspecialidade {
     id: number;
     entidade: EntidadeEspecialidade;
     name: string;
-    code: string;
+    title: string;
     sigla?: string;
     description?: string;
     quadroids?: number[];
@@ -461,7 +451,7 @@ export interface DetalheEnquete {
     id: number;
     entidade: EntidadeEnquete;
     name: string;
-    code: string;
+    title: string;
     description?: string;
     perguntas?: PerguntaModalidade[];
     /** Modalidade de fluxo da modalidade (define a fila da enquete) e o nome dele. */
@@ -507,9 +497,8 @@ export interface DetalheEnquete {
  */
 export interface InformeResumo {
     id: number;
-    code: string;
+    title: string;
     name: string;
-    description: string;
     tipoid: number;
     tipo: string;
     /** Modalidade de check-list escolhida no encaminhamento; 0 = informe sem check-list. */
@@ -530,24 +519,21 @@ export interface InformeResumo {
 
 export interface DadosGrupo {
     name: string;
-    code: string;
-    description: string;
+    title: string;
     userids: number[];
     cohortids: number[];
 }
 
 export interface DadosTurma {
     name: string;
-    code: string;
-    description: string;
+    title: string;
     groupids: number[];
     userids: number[];
 }
 
 export interface DadosSubturma {
     name: string;
-    code: string;
-    description: string;
+    title: string;
     turmaids: number[];
     userids: number[];
 }
@@ -560,8 +546,7 @@ export interface Agenda {
     id: number;
     entidade: 'agenda';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     /** Curso do Moodle da agenda (0 = sem curso). */
     courseid: number;
     cursonome: string;
@@ -583,8 +568,7 @@ export interface HorarioModalidade {
     id: number;
     entidade: 'modalidade';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     eventos: HorarioModalidadeEvento[];
     timecreated: number;
     timemodified: number;
@@ -634,7 +618,7 @@ export interface DetalheProgramacao {
     id: number;
     entidade: EntidadeProgramacao;
     name: string;
-    code?: string;
+    title?: string;
     description?: string;
     eventos?: HorarioModalidadeEvento[];
     /** Curso da agenda, no detalhe de agenda. */
@@ -691,8 +675,7 @@ export interface TipoPublicacao {
     id: number;
     entidade: 'tipo';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     tarefas?: TarefaEnquete[];
     timecreated?: number;
     timemodified?: number;
@@ -703,8 +686,7 @@ export interface ModalidadePublicacao {
     id: number;
     entidade: 'modalidade';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     tipoid: number;
     tiponome: string;
     template: string;
@@ -717,9 +699,8 @@ export interface ModalidadePublicacao {
 export interface Publicacao {
     id: number;
     entidade: 'publicacao';
-    code: string;
+    title: string;
     name: string;
-    description: string;
     modalidadeid: number;
     modalidadenome: string;
     modalidadecode?: string;
@@ -748,7 +729,7 @@ export interface DetalhePublicacao {
     id: number;
     entidade: EntidadePublicacao;
     name: string;
-    code?: string;
+    title?: string;
     description?: string;
     tipoid?: number;
     tiponome?: string;
@@ -791,7 +772,7 @@ export interface TipoFluxo {
     id: number;
     entidade: 'tipo';
     name: string;
-    code: string;
+    title: string;
     description?: string;
     /** Modalidades que o tipo atende (enquete, informe, publicacao, lista_presenca, diario). */
     modalidades?: string[];
@@ -817,6 +798,8 @@ export interface ListaPresencaEventoMoodle {
     unidades?: string[];
     courseids: number[];
     cursos?: string[];
+    /** Projeto pedagógico herdado das unidades do evento (currículo → vínculo do curso). */
+    projetos: { id: number; name: string; title: string }[];
     /** O evento tem unidade com publicação docente em vigor: só então é selecionável. */
     selecionavel?: boolean;
 }
@@ -853,8 +836,7 @@ export interface ListaPresencaResumo {
     enqueteid: number;
     entidade: 'lista';
     name: string;
-    code: string;
-    description: string;
+    title: string;
     tipoid: number;
     tiponome?: string;
     projetoid: number;
@@ -891,9 +873,8 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
 export interface Metodologia {
     id: number;
     name: string;
-    code: string;
+    title: string;
     sigla: string;
-    description: string;
     /** Passo a passo da metodologia, em HTML (mostrado com prévia na tela). */
     passos: string;
     timecreated?: number;
@@ -912,7 +893,7 @@ export interface DiarioFato {
     listaid?: number;
     name: string;
     sigla: string;
-    code: string;
+    title: string;
     timecreated?: number;
     timemodified?: number;
 }
@@ -930,9 +911,8 @@ export interface DiarioAluno {
 /** Diário de instrução encaminhado, como sai em Cadastrados. */
 export interface DiarioResumo {
     id: number;
-    code: string;
+    title: string;
     name: string;
-    description: string;
     tipoid: number;
     tiponome: string;
     cursoid: number;

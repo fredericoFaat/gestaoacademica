@@ -25,7 +25,7 @@
      * `aoFechar` em vez de devolver o foco a um botão daqui (não existe).
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, registroInicial = 0,
-        aoFechar = null, aoAtualizar = null }: {
+        diario = false, secaoInicial = null, aoFechar = null, aoAtualizar = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /**
@@ -37,6 +37,16 @@
         naPagina?: boolean;
         modoInicial?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | null;
         registroInicial?: number;
+        /**
+         * Diário de instrução: usa a modalidade da lista de presença, mas a tela é
+         * própria (§1) e a lista filtra a coluna `diario` no servidor.
+         */
+        diario?: boolean;
+        /**
+         * Seção em que o app embutido abre: o selo "Analisada" da Caixa de saída
+         * abre a lista já em Analisadas.
+         */
+        secaoInicial?: 'analise' | 'analisadas' | null;
         aoFechar?: (() => void) | null;
         /**
          * Embutido na Caixa: avisa o anfitrião depois de concluir a etapa, para
@@ -48,12 +58,14 @@
     type Analise = {
         enqueteid: number;
         name: string;
-        code: string;
-        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
+        title: string;
+        modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
         description?: string;
         datainicio: number;
         datafim: number;
         arquivado: boolean;
+        /** Diário de instrução: mesma modalidade da lista, com o selo próprio. */
+        diario?: boolean;
         /** Já foi analisada e enviada por este analista para o arquivo. */
         enviado: boolean;
         enviados: number;
@@ -70,7 +82,7 @@
     type Situacao = 'aguardando' | 'aberta' | 'encerrada';
     type Movimento = { id: number; origem: string | null; destino: string; timecreated: number };
     type Historico = {
-        enquete: { name: string; code: string; datainicio: number; datafim: number; anonima: boolean; situacao: Situacao; respondida: boolean };
+        enquete: { name: string; title: string; datainicio: number; datafim: number; anonima: boolean; situacao: Situacao; respondida: boolean };
         movimentos: Movimento[];
     };
 
@@ -92,8 +104,8 @@
         enquete: {
             id: number;
             name: string;
-            code: string;
-            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca';
+            title: string;
+            modalidade?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
             description?: string;
             anonima: boolean;
             situacao: Situacao;
@@ -123,7 +135,7 @@
                 observacoes: string;
                 /** Diário de instrução: a mesma modalidade da lista, sem presença. */
                 diario?: boolean;
-                fatos?: { id: number; legendaid: number; name: string; sigla: string; code: string }[];
+                fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
             } | null;
             eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
             alunos: {
@@ -132,6 +144,8 @@
                 observacao?: string;
                 fatolegendaids?: number[];
                 fatos?: string[];
+                /** Siglas dos fatos, na mesma ordem dos nomes. */
+                fatosiglas?: string[];
             }[];
         };
         pareceres: Parecer[];
@@ -175,7 +189,10 @@
     /** Atalho que abriu o drawer: enquetes, informes, publicações e listas de presença têm listas separadas. */
     let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('enquete');
     /** Itens da modalidade do atalho aberto. */
-    let itensDoModo = $derived(enquetes.filter((item) => (item.modalidade ?? 'enquete') === modo));
+    // O diário tem modalidade própria (`diario`): a tela dele filtra pela
+    // modalidade do registro, e não pela modalidade do atalho.
+    let itensDoModo = $derived(enquetes.filter((item) =>
+        (item.modalidade ?? 'enquete') === (diario ? 'diario' : modo)));
     /** Itens que ainda aguardam análise deste analista. */
     let pendentes = $derived(itensDoModo.filter((item) => !item.enviado && !item.arquivado));
     /** Itens já analisados, enviados para o arquivo ou arquivados. */
@@ -186,7 +203,8 @@
     let ehListaPresenca = $derived(modo === 'lista_presenca');
     /** Nome da modalidade, usado no subtítulo do modal e no cabeçalho do drawer. */
     let nomeModalidade = $derived(ehInforme ? 'Informe'
-        : ehPublicacao ? 'Publicação' : ehListaPresenca ? 'Lista de presença' : 'Enquete');
+        : ehPublicacao ? 'Publicação'
+        : ehListaPresenca ? (diario ? 'Diário de instrução' : 'Lista de presença') : 'Enquete');
     /** Rótulo do subtítulo do modal de análise (a enquete diz o modo de resposta). */
     let rotuloModalidade = $derived(modo === 'enquete'
         ? ((historico?.enquete.anonima ?? resultado?.enquete.anonima) ? 'Anônima' : 'Identificada')
@@ -225,7 +243,8 @@
     /** Carrega as enquetes recebidas para análise e as já analisadas pelo usuário. */
     async function carregar(): Promise<void> {
         carregando = true;
-        const r = await operationApi<{ enquetes: Analise[] }>(config.apiUrl, config.sesskey, 'analise_listar');
+        const r = await operationApi<{ enquetes: Analise[] }>(config.apiUrl, config.sesskey,
+            'analise_listar', { diario });
         carregando = false;
         if (r.ok) {
             enquetes = r.enquetes;
@@ -337,7 +356,9 @@
         // publicação e lista de presença usam o mesmo nome da tabela lógica.
         const entidadeAuditoria = item.modalidade === 'informe' ? 'informe'
             : item.modalidade === 'publicacao' ? 'publicacao'
-                : item.modalidade === 'lista_presenca' ? 'lista_presenca' : 'enquete';
+                : (item.modalidade === 'lista_presenca' || item.modalidade === 'diario')
+                    ? 'lista_presenca'
+                    : 'enquete';
         const [r, res, aud] = await Promise.all([
             operationApi<Historico>(config.apiUrl, config.sesskey, 'caixa_historico', { enqueteid: item.enqueteid }),
             operationApi<Resultado>(config.apiUrl, config.sesskey, 'analise_resultado', { enqueteid: item.enqueteid }),
@@ -445,6 +466,8 @@
             return;
         }
         await abrir(null, modoInicial);
+        // O selo "Analisada" da Caixa abre a lista já na seção Analisadas (§11).
+        secaoAtiva = secaoInicial ?? 'analise';
         const item = enquetes.find((registro) => registro.enqueteid === registroInicial);
         if (item) {
             await abrirAnalise(null, item);
@@ -460,6 +483,26 @@
         }
         modo = modoInicial;
         secaoAtiva = 'analise';
+    });
+
+    // A seção do diário e a da lista compartilham a modalidade: recarrega a lista ao
+    // alternar entre elas, senão a tela continuaria com os itens da outra.
+    let diarioCarregado: boolean | null = null;
+    $effect(() => {
+        const alvo = diario;
+        if (!naPagina) {
+            return;
+        }
+        // Primeira execução só registra a seção aberta (a lista já veio do onMount).
+        if (diarioCarregado === null) {
+            diarioCarregado = alvo;
+            return;
+        }
+        if (alvo === diarioCarregado) {
+            return;
+        }
+        diarioCarregado = alvo;
+        void carregar();
     });
 </script>
 
@@ -516,14 +559,18 @@
             <div class="sys-faixa-escura">
                 <h2 id="gs-analises-titulo">{ehInforme ? 'Análise de informe'
                     : ehPublicacao ? 'Análise de publicação'
-                    : ehListaPresenca ? 'Análise de lista de presença' : 'Análise de enquete'}</h2>
+                    : ehListaPresenca
+                        ? (diario ? 'Análise de diário de instrução' : 'Análise de lista de presença')
+                        : 'Análise de enquete'}</h2>
                 <p class="sys-muted">
                     {ehInforme
                         ? 'Informes recebidos para análise e os já analisados.'
                         : ehPublicacao
                             ? 'Publicações recebidas para análise e as já analisadas.'
                             : ehListaPresenca
-                                ? 'Listas de presença recebidas para análise e as já analisadas.'
+                                ? (diario
+                                    ? 'Diários de instrução recebidos para análise e os já analisados.'
+                                    : 'Listas de presença recebidas para análise e as já analisadas.')
                             : 'Enquetes recebidas para análise e as já analisadas.'}
                 </p>
             </div>
@@ -595,17 +642,19 @@
                                     <tr>
                                         <td>
                                             {item.name}
-                                            {#if item.modalidade === 'lista_presenca'}
-                                                <span class="sys-badge sys-badge-info">Lista de presença</span>
-                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code, item.description)}</div>
+                                            {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
+                                                <span class="sys-badge sys-badge-info">{item.diario
+                                                    ? 'Diário de instrução'
+                                                    : 'Lista de presença'}</span>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'informe'}
                                                 <span class="sys-badge sys-badge-info">Informe</span>
-                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code, item.description)}</div>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'publicacao'}
                                                 <span class="sys-badge sys-badge-info">Publicação</span>
-                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code, item.description)}</div>
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else}
-                                                <div class="sys-muted">{linhaSecundaria(item.name, item.code,
+                                                <div class="sys-muted">{linhaSecundaria(item.name, item.title,
                                                     `${data(item.datainicio)} a ${data(item.datafim)}`)}</div>
                                             {/if}
                                             <div class="gs-fluxo-resumo">
@@ -681,7 +730,7 @@
                 <div class="sys-faixa-escura">
                     <h2 id="gs-analise-detalhe-titulo">{resultado.enquete.name}</h2>
                     <p class="sys-muted gs-modal-subtitulo">
-                        {linhaSecundaria(resultado.enquete.name, resultado.enquete.code, rotuloModalidade)}
+                        {linhaSecundaria(resultado.enquete.name, resultado.enquete.title, rotuloModalidade)}
                     </p>
                 </div>
                 <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDetalhe}>Fechar</button>
@@ -689,10 +738,6 @@
             <!-- Código e tipo ficam só no cabeçalho; aqui vai o que é próprio de cada modalidade. -->
             <dl class="gs-relatorio-respostas">
                 {#if resultado?.enquete.modalidade === 'informe'}
-                    {#if resultado.enquete.description}
-                        <dt>Descrição</dt>
-                        <dd>{resultado.enquete.description}</dd>
-                    {/if}
                     {#if resultado.arquivo}
                         <dt>Anexo</dt>
                         <dd><a class="sys-btn sys-btn-outline sys-btn-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
@@ -701,12 +746,8 @@
                         <dt>{campo.nome}</dt>
                         <dd class="gs-campo-valor">{campo.valor || SEM_DATA}</dd>
                     {/each}
-                {:else if resultado?.enquete.modalidade === 'publicacao'}
-                    {#if resultado.enquete.description}
-                        <dt>Descrição</dt>
-                        <dd>{resultado.enquete.description}</dd>
-                    {/if}
-                {:else if resultado?.enquete.modalidade !== 'lista_presenca' && historico}
+                {:else if resultado?.enquete.modalidade !== 'lista_presenca'
+                    && resultado?.enquete.modalidade !== 'diario' && historico}
                     <dt>Período</dt>
                     <dd>{data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)}</dd>
                     <dt>Modo</dt>
@@ -736,8 +777,10 @@
                     </section>
                 {/snippet}
 
-                {#if resultado.enquete.modalidade === 'lista_presenca'}
-                    {@const diario = resultado.lista?.lista?.diario === true}
+                {#if resultado.enquete.modalidade === 'lista_presenca'
+                    || resultado.enquete.modalidade === 'diario'}
+                    {@const diario = resultado.enquete.modalidade === 'diario'
+                        || resultado.lista?.lista?.diario === true}
                     <section aria-labelledby="gs-resultado-titulo">
                         <!-- O diário de instrução é a mesma modalidade da lista: sem
                              presença P/A, o conteúdo é a observação e os fatos. -->
@@ -775,7 +818,7 @@
                             {:else}
                                 <ul class="gs-lista-simples">
                                     {#each resultado.lista?.lista?.fatos ?? [] as fato (fato.id)}
-                                        <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name} ({fato.code})</li>
+                                        <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name}</li>
                                     {/each}
                                 </ul>
                             {/if}
@@ -791,7 +834,11 @@
                                                 <span class="sys-muted"> — {aluno.observacao}</span>
                                             {/if}
                                             {#if (aluno.fatos ?? []).length > 0}
-                                                <span class="sys-muted"> · Fatos: {aluno.fatos?.join(', ')}</span>
+                                                <!-- A sigla da legenda acompanha o fato observado do estudante. -->
+                                                <span class="sys-muted"> · Fatos: {aluno.fatos?.map((nome, indice) =>
+                                                    aluno.fatosiglas?.[indice]
+                                                        ? `${nome} (${aluno.fatosiglas?.[indice]})`
+                                                        : nome).join(', ')}</span>
                                             {/if}
                                         </li>
                                     {/each}
@@ -922,7 +969,7 @@
                     <div class="sys-card">
                         <div class="sys-card-body">
                             <p class="gs-analise-card-rotulo">Título</p>
-                            <p class="gs-analise-card-valor">{detalheResultado.enquete.code || SEM_DATA}</p>
+                            <p class="gs-analise-card-valor">{detalheResultado.enquete.title || SEM_DATA}</p>
                         </div>
                     </div>
                     <div class="sys-card">
@@ -933,8 +980,6 @@
                     </div>
                     <div class="sys-card">
                         <div class="sys-card-body">
-                            <p class="gs-analise-card-rotulo">Descrição</p>
-                            <p class="gs-analise-card-valor">{detalheResultado.enquete.description || SEM_DATA}</p>
                         </div>
                     </div>
                     <div class="sys-card">
