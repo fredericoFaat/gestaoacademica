@@ -33,14 +33,15 @@
         media, nomeEtapa, percentualConcluido, rotuloDias, rotuloVinculo, textoSemTags } from './comum';
     // Tipo das linhas e os painéis por modalidade (§1): a lista de cada
     // modalidade é um componente próprio, não um bloco deste arquivo.
-    import type { EtapaInforme, Parecer, ResumoCurso, ResumoEnquete, ResumoInforme, ResumoLista,
-        ResumoProgramacao, ResumoPublicacao, SituacaoVinculo } from './tipos';
+    import type { EtapaInforme, Parecer, ResumoCurso, ResumoDiario, ResumoEnquete, ResumoInforme,
+        ResumoLista, ResumoProgramacao, ResumoPublicacao, SituacaoVinculo } from './tipos';
     import PainelEnquetes from './paineis/PainelEnquetes.svelte';
     import PainelProgramacao from './paineis/PainelProgramacao.svelte';
     import PainelCursos from './paineis/PainelCursos.svelte';
     import PainelInformes from './paineis/PainelInformes.svelte';
     import PainelPublicacoes from './paineis/PainelPublicacoes.svelte';
     import PainelListas from './paineis/PainelListas.svelte';
+    import PainelDiarios from './paineis/PainelDiarios.svelte';
     import PainelTri from './paineis/PainelTri.svelte';
     // O Dashboard saiu da seção própria e virou card desta página, abaixo do
     // divisor que separa os atalhos (acima) do painel (abaixo) — AGENTS.md §1.
@@ -64,7 +65,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     type Secao = 'relatorios' | 'respostas' | 'tri';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
-    type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'publicacao' | 'programacao' | 'curso';
+    type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'diario' | 'publicacao' | 'programacao' | 'curso';
     /** Modalidades com tela de Análise e de Arquivo. */
     type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
     /** Seções internas do detalhe do curso acadêmico. */
@@ -335,6 +336,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let resumo = $state<ResumoEnquete[]>([]);
     let informes = $state<ResumoInforme[]>([]);
     let listas = $state<ResumoLista[]>([]);
+    let diarios = $state<ResumoDiario[]>([]);
     let publicacoes = $state<ResumoPublicacao[]>([]);
     let programacoes = $state<ResumoProgramacao[]>([]);
     let cursos = $state<ResumoCurso[]>([]);
@@ -360,6 +362,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let filtroListaEstudantes = $state(0);
     let filtroListaEventos = $state(0);
     let buscaLista = $state('');
+    /** Filtros próprios do relatório de diários: período, mínimos, etapa e busca. */
+    let filtroDiarioInicio = $state('');
+    let filtroDiarioFim = $state('');
+    let filtroDiarioEtapa = $state('todas');
+    let filtroDiarioEstudantes = $state(0);
+    let filtroDiarioEventos = $state(0);
+    let buscaDiario = $state('');
     /** Filtro de presença e busca dos estudantes no detalhe da lista. */
     let filtroPresenca = $state<'todos' | 'presente' | 'ausente' | 'motivo'>('todos');
     let buscaAluno = $state('');
@@ -459,6 +468,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { modo: 'informe', rotulo: 'Relatório de informes' },
         { modo: 'publicacao', rotulo: 'Relatório de publicações' },
         { modo: 'lista_presenca', rotulo: 'Relatório de listas de presença' },
+        { modo: 'diario', rotulo: 'Relatório de diários de instrução' },
         { modo: 'programacao', rotulo: 'Relatório de programação' },
         { modo: 'curso', rotulo: 'Relatório de cursos' },
     ];
@@ -619,9 +629,42 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return true;
     }
 
+    /** Filtros do relatório de diários: período, mínimos de estudantes/eventos, etapa e busca. */
+    function passaFiltrosDiario(diario: ResumoDiario): boolean {
+        if (!passaNosFiltros(diario)) {
+            return false;
+        }
+        const inicio = inicioDoDia(filtroDiarioInicio);
+        const fim = fimDoDia(filtroDiarioFim);
+        if (inicio !== null && diario.timecreated < inicio) {
+            return false;
+        }
+        if (fim !== null && diario.timecreated > fim) {
+            return false;
+        }
+        if ((filtroDiarioEstudantes ?? 0) > 0 && diario.estudantes < filtroDiarioEstudantes) {
+            return false;
+        }
+        if ((filtroDiarioEventos ?? 0) > 0 && diario.eventos < filtroDiarioEventos) {
+            return false;
+        }
+        if (filtroDiarioEtapa !== 'todas' && chaveEtapa(diario) !== filtroDiarioEtapa) {
+            return false;
+        }
+        const termo = buscaDiario.trim().toLowerCase();
+        if (termo) {
+            const alvo = [diario.name, diario.title, diario.tipo].join(' ').toLowerCase();
+            if (!alvo.includes(termo)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     let filtradasEnquetes = $derived(resumo.filter(passaFiltrosEnquete));
     let filtradasInformes = $derived(informes.filter(passaFiltrosInforme));
     let filtradasListas = $derived(listas.filter(passaFiltrosLista));
+    let filtradasDiarios = $derived(diarios.filter(passaFiltrosDiario));
     let filtradasPublicacoes = $derived(publicacoes.filter(passaFiltrosPublicacao));
     let filtradasProgramacoes = $derived(programacoes.filter(passaFiltrosProgramacao));
     let filtradasCursos = $derived(cursos.filter(passaFiltrosCurso));
@@ -753,7 +796,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         const itens = modo === 'enquete' ? resumo
             : modo === 'informe' ? informes
                 : modo === 'lista_presenca' ? listas
-                    : modo === 'publicacao' ? publicacoes
+                    : modo === 'diario' ? diarios
+                        : modo === 'publicacao' ? publicacoes
                         : modo === 'programacao' ? []
                             : cursos.map((item) => ({ ...item, tipo: item.tiponome }));
         return [...new Set(itens.map((item) => item.tipo).filter(Boolean))].sort();
@@ -774,6 +818,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let etapasDosInformes = $derived(etapasDisponiveis(informes));
     let etapasDasPublicacoes = $derived(etapasDisponiveis(publicacoes));
     let etapasDasListas = $derived(etapasDisponiveis(listas));
+    let etapasDosDiarios = $derived(etapasDisponiveis(diarios));
 
     /** Paleta dos gráficos: só tokens do tema, sem hex solto no componente. */
     const PALETA_GRAFICO = [
@@ -960,6 +1005,69 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             const chave = lista.tipo || 'Sem tipo';
             const atual = mapa.get(chave) ?? { soma: 0, total: 0 };
             mapa.set(chave, { soma: atual.soma + percentualConcluido(lista), total: atual.total + 1 });
+        }
+        return [...mapa.entries()]
+            .map(([rotulo, dados]) => ({ rotulo, valor: Math.round(dados.soma / dados.total) }))
+            .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+    });
+
+    /** Indicadores do relatório de diários de instrução, sobre a lista filtrada. */
+    let kpisDiario = $derived.by(() => {
+        const lista = filtradasDiarios;
+        const arquivados = lista.filter((item) => item.arquivada).length;
+        return {
+            total: lista.length,
+            andamento: lista.length - arquivados,
+            arquivados,
+            estudantes: lista.reduce((soma, item) => soma + item.estudantes, 0),
+            eventos: lista.reduce((soma, item) => soma + item.eventos, 0),
+            progresso: lista.length
+                ? Math.round(lista.reduce((soma, item) => soma + percentualConcluido(item), 0) / lista.length)
+                : 0,
+        };
+    });
+
+    let fatiasTipoDiario = $derived.by((): FatiaGrafico[] => {
+        const mapa = new Map<string, number>();
+        for (const diario of filtradasDiarios) {
+            const rotulo = diario.tipo || 'Sem tipo';
+            mapa.set(rotulo, (mapa.get(rotulo) ?? 0) + 1);
+        }
+        return [...mapa.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+            .map(([rotulo, total], indice) => ({ rotulo, total, cor: PALETA_GRAFICO[indice % PALETA_GRAFICO.length] }));
+    });
+
+    let fatiasSituacaoDiario = $derived.by((): FatiaGrafico[] => [
+        { rotulo: 'Em andamento', total: kpisDiario.andamento, cor: PALETA_GRAFICO[0] },
+        { rotulo: 'Arquivados', total: kpisDiario.arquivados, cor: PALETA_GRAFICO[1] },
+    ].filter((fatia) => fatia.total > 0));
+
+    /** Diários criados nos seis últimos meses. */
+    let volumeDiarios = $derived.by(() => {
+        const hoje = new Date();
+        const meses: { rotulo: string; total: number }[] = [];
+        for (let deslocamento = 5; deslocamento >= 0; deslocamento--) {
+            const referencia = new Date(hoje.getFullYear(), hoje.getMonth() - deslocamento, 1);
+            const inicio = Math.floor(referencia.getTime() / 1000);
+            const seguinte = new Date(referencia.getFullYear(), referencia.getMonth() + 1, 1);
+            const fim = Math.floor(seguinte.getTime() / 1000);
+            meses.push({
+                rotulo: MESES_CURTOS[referencia.getMonth()],
+                total: filtradasDiarios.filter((diario) =>
+                    diario.timecreated >= inicio && diario.timecreated < fim).length,
+            });
+        }
+        return meses;
+    });
+
+    /** Progresso médio do fluxo por tipo de diário. */
+    let progressoPorTipoDiario = $derived.by(() => {
+        const mapa = new Map<string, { soma: number; total: number }>();
+        for (const diario of filtradasDiarios) {
+            const chave = diario.tipo || 'Sem tipo';
+            const atual = mapa.get(chave) ?? { soma: 0, total: 0 };
+            mapa.set(chave, { soma: atual.soma + percentualConcluido(diario), total: atual.total + 1 });
         }
         return [...mapa.entries()]
             .map(([rotulo, dados]) => ({ rotulo, valor: Math.round(dados.soma / dados.total) }))
@@ -1379,6 +1487,23 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 : 'Nenhuma lista de presença cadastrada.',
     );
 
+    /** Filtros do diário que mudam a mensagem de lista vazia. */
+    let filtrosDiarioAtivos = $derived(
+        filtro !== 'todas' || filtroTipo !== 'todos' || filtroDiarioInicio !== '' || filtroDiarioFim !== ''
+            || filtroDiarioEtapa !== 'todas' || (filtroDiarioEstudantes ?? 0) > 0
+            || (filtroDiarioEventos ?? 0) > 0 || buscaDiario.trim() !== '',
+    );
+
+    let textoVazioDiarios = $derived(
+        filtrosDiarioAtivos
+            ? 'Nenhum diário de instrução com os filtros selecionados.'
+            : filtro === 'arquivadas'
+              ? 'Nenhum diário de instrução arquivado.'
+              : filtro === 'ativas'
+                ? 'Nenhum diário de instrução em andamento.'
+                : 'Nenhum diário de instrução cadastrado.',
+    );
+
     /** Indicadores do relatório de publicações, sempre sobre a lista filtrada. */
     let kpisPublicacao = $derived.by(() => {
         const lista = filtradasPublicacoes;
@@ -1788,15 +1913,18 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Cabeçalho do drawer: cada atalho abre a sua modalidade. */
     let tituloDoModo = $derived(modo === 'informe' ? 'Relatório de informe'
         : modo === 'lista_presenca' ? 'Relatório de lista de presença'
-            : modo === 'publicacao' ? 'Relatório de publicação'
-                : modo === 'programacao' ? 'Relatório de programação'
-                    : modo === 'curso' ? 'Relatório de cursos'
-                        : 'Relatório de enquetes');
+            : modo === 'diario' ? 'Relatório de diário de instrução'
+                : modo === 'publicacao' ? 'Relatório de publicação'
+                    : modo === 'programacao' ? 'Relatório de programação'
+                        : modo === 'curso' ? 'Relatório de cursos'
+                            : 'Relatório de enquetes');
     let descricaoDoModo = $derived(modo === 'informe'
         ? 'Informes existentes, fluxo e pareceres registrados.'
         : modo === 'lista_presenca'
             ? 'Listas de presença, eventos, estudantes e pareceres registrados.'
-            : modo === 'publicacao'
+            : modo === 'diario'
+                ? 'Diários de instrução, eventos, estudantes, fatos observados e pareceres registrados.'
+                : modo === 'publicacao'
                 ? 'Publicações, texto renderizado, fluxo e pareceres registrados.'
                 : modo === 'programacao'
                     ? 'Programações, agendas, modalidades, dias e eventos com as unidades didáticas.'
@@ -1858,6 +1986,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 enquetes: ResumoEnquete[];
                 informes: ResumoInforme[];
                 listas: ResumoLista[];
+                diarios: ResumoDiario[];
                 publicacoes: ResumoPublicacao[];
                 programacoes: ResumoProgramacao[];
                 cursos: ResumoCurso[];
@@ -1876,6 +2005,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             const novoResumo = resposta.enquetes ?? [];
             const novosInformes = resposta.informes ?? [];
             const novasListas = resposta.listas ?? [];
+            const novosDiarios = resposta.diarios ?? [];
             const novasPublicacoes = resposta.publicacoes ?? [];
             const novasProgramacoes = resposta.programacoes ?? [];
             const novosCursos = resposta.cursos ?? [];
@@ -1891,6 +2021,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }
             if (JSON.stringify(novasListas) !== JSON.stringify(listas)) {
                 listas = novasListas;
+            }
+            if (JSON.stringify(novosDiarios) !== JSON.stringify(diarios)) {
+                diarios = novosDiarios;
             }
             if (JSON.stringify(novasPublicacoes) !== JSON.stringify(publicacoes)) {
                 publicacoes = novasPublicacoes;
@@ -1909,7 +2042,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 void fecharDetalhe();
                 return;
             }
-            if (registroAbertoId !== null && ![...novasListas, ...novasPublicacoes]
+            if (registroAbertoId !== null && ![...novasListas, ...novosDiarios, ...novasPublicacoes]
                 .some((item) => item.id === registroAbertoId)) {
                 void fecharDetalhe();
                 return;
@@ -1965,7 +2098,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 await Promise.all([
                     carregarRegistro(registroid, true),
                     carregarAuditoria(registroid, true,
-                        modo === 'lista_presenca' ? 'lista_presenca' : 'publicacao'),
+                        modo === 'lista_presenca' ? 'lista_presenca'
+                            : modo === 'diario' ? 'diario' : 'publicacao'),
                 ]);
             }
             const programacaoid = programacaoAbertaId;
@@ -2276,7 +2410,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             );
             // O detalhe aberto define a trilha ativa: informe, lista/publicação ou enquete.
             const ativo = entidade === 'informe' ? informeAbertoId === itemid
-                : (entidade === 'lista_presenca' || entidade === 'publicacao')
+                : (entidade === 'lista_presenca' || entidade === 'diario' || entidade === 'publicacao')
                     ? registroAbertoId === itemid
                     : enqueteAbertaId === itemid;
             if (resposta.ok && ativo) {
@@ -2415,7 +2549,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         await Promise.all([
             carregarRegistro(enqueteid),
             carregarAuditoria(enqueteid, false,
-                modo === 'lista_presenca' ? 'lista_presenca' : 'publicacao'),
+                modo === 'lista_presenca' ? 'lista_presenca'
+                    : modo === 'diario' ? 'diario' : 'publicacao'),
         ]);
         await tick();
         painelDetalhe?.focus();
@@ -3384,6 +3519,41 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     placeholder="Título ou descrição" bind:value={buscaLista} />
                             </label>
                         {/if}
+                        {#if modo === 'diario'}
+                            <label class="gs-filtro">
+                                <span>Período</span>
+                                <span class="gs-barra-datas">
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criados a partir de"
+                                        bind:value={filtroDiarioInicio} />
+                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criados até"
+                                        bind:value={filtroDiarioFim} />
+                                </span>
+                            </label>
+                            <label class="gs-filtro">
+                                <span>Etapa atual</span>
+                                <select class="sys-select sys-select-sm" bind:value={filtroDiarioEtapa}>
+                                    <option value="todas">Todas as etapas</option>
+                                    {#each etapasDosDiarios as etapa (etapa.valor)}
+                                        <option value={etapa.valor}>{etapa.rotulo}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                            <label class="gs-filtro gs-filtro-numero">
+                                <span>Estudantes (mín.)</span>
+                                <input type="number" min="0" step="1" class="sys-input sys-input-sm"
+                                    aria-label="Mínimo de estudantes" bind:value={filtroDiarioEstudantes} />
+                            </label>
+                            <label class="gs-filtro gs-filtro-numero">
+                                <span>Eventos (mín.)</span>
+                                <input type="number" min="0" step="1" class="sys-input sys-input-sm"
+                                    aria-label="Mínimo de eventos" bind:value={filtroDiarioEventos} />
+                            </label>
+                            <label class="gs-filtro gs-filtro-busca">
+                                <span>Buscar</span>
+                                <input type="search" class="sys-input sys-input-sm"
+                                    placeholder="Título ou descrição" bind:value={buscaDiario} />
+                            </label>
+                        {/if}
                     </div>
 
                     {#if erro}
@@ -3810,6 +3980,110 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </div>
                     {/if}
 
+                    {#if modo === 'diario'}
+                        <section class="gs-kpis" aria-label="Indicadores dos diários de instrução">
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Total de diários</p>
+                                    <p class="gs-kpi-valor">{kpisDiario.total}</p>
+                                    <p class="sys-muted gs-kpi-nota">{kpisDiario.progresso}% do fluxo concluído</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Em andamento</p>
+                                    <p class="gs-kpi-valor">{kpisDiario.andamento}</p>
+                                    <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Arquivados</p>
+                                    <p class="gs-kpi-valor">{kpisDiario.arquivados}</p>
+                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Estudantes</p>
+                                    <p class="gs-kpi-valor">{kpisDiario.estudantes}</p>
+                                    <p class="sys-muted gs-kpi-nota">Somados nos diários do filtro</p>
+                                </div>
+                            </article>
+                            <article class="sys-card">
+                                <div class="sys-card-body">
+                                    <p class="gs-kpi-rotulo">Eventos</p>
+                                    <p class="gs-kpi-valor">{kpisDiario.eventos}</p>
+                                    <p class="sys-muted gs-kpi-nota">Somados nos diários do filtro</p>
+                                </div>
+                            </article>
+                        </section>
+
+                        <div class="gs-graficos">
+                            <section class="sys-card gs-grafico" aria-label="Diários de instrução por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Por tipo</h3>
+                                    <PieChart
+                                        fatias={fatiasTipoDiario}
+                                        centroTitulo={String(fatiasTipoDiario.reduce((s, f) => s + f.total, 0))}
+                                        centroSubtitulo="diários"
+                                        ariaLabel="Diários por tipo"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
+                                    />
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Diários de instrução por situação">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Situação</h3>
+                                    <PieChart
+                                        fatias={fatiasSituacaoDiario}
+                                        centroTitulo={String(fatiasSituacaoDiario.reduce((s, f) => s + f.total, 0))}
+                                        centroSubtitulo="diários"
+                                        ariaLabel="Diários por situação"
+                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
+                                    />
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Volume mensal de diários de instrução">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Volume mensal</h3>
+                                    <BarChart
+                                        barras={volumeDiarios.map((mes) => ({
+                                            id: mes.rotulo,
+                                            rotulo: mes.rotulo,
+                                            valor: mes.total,
+                                            detalhe: { Mês: mes.rotulo, Diários: mes.total },
+                                        }))}
+                                        ariaLabel="Volume mensal de diários"
+                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
+                                    />
+                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
+                                </div>
+                            </section>
+
+                            <section class="sys-card gs-grafico" aria-label="Progresso médio do fluxo do diário por tipo">
+                                <div class="sys-card-body">
+                                    <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
+                                    <BarChart
+                                        barras={progressoPorTipoDiario.map((item) => ({
+                                            id: item.rotulo,
+                                            rotulo: item.rotulo,
+                                            valor: item.valor,
+                                            max: 100,
+                                            detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
+                                        }))}
+                                        ariaLabel="Progresso médio do fluxo do diário"
+                                        sufixo="%"
+                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
+                                    />
+                                    <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
+                                </div>
+                            </section>
+                        </div>
+                    {/if}
+
                     {#if modo === 'programacao'}
                         <section class="gs-kpis" aria-label="Indicadores das programações">
                             <article class="sys-card">
@@ -4001,6 +4275,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     {:else if modo === 'lista_presenca'}
                         <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
                             textoVazio={textoVazioListas} aoDetalhar={abrirRegistro} />
+                    {:else if modo === 'diario'}
+                        <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
+                            textoVazio={textoVazioDiarios} aoDetalhar={abrirRegistro} />
                     {:else if modo === 'programacao'}
                         <PainelProgramacao programacoes={filtradasProgramacoes}
                             abertaId={programacaoAbertaId} podeGerir={config.podeGerir === true}

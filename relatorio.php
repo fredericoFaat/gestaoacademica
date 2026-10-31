@@ -34,7 +34,7 @@ page::set_up($section);
 
 // O Dashboard aponta para o relatório de cada modalidade com ?modo=...: a
 // lista abaixo é a única fonte aceita, para o parâmetro não abrir outra tela.
-$modos = ['enquete', 'informe', 'lista_presenca', 'publicacao', 'programacao', 'curso'];
+$modos = ['enquete', 'informe', 'lista_presenca', 'diario', 'publicacao', 'programacao', 'curso'];
 $modoconfigurado = optional_param('modo', '', PARAM_ALPHAEXT);
 
 // CSS e bundle precisam ser registrados antes de $OUTPUT->header().

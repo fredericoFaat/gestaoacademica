@@ -626,6 +626,9 @@ try {
             gestaoacademica_api_responder(['ok' => true, 'respostas' => relatorios::listar(), 'enquetes' => $resumo,
                 'informes' => relatorios::resumo_informes(),
                 'listas' => relatorios::resumo_listas(),
+                // Diário de instrução tem modalidade e tabelas próprias: o
+                // relatório detalhado tem a lista dele, como as demais (§1).
+                'diarios' => relatorios::resumo_diarios(),
                 'publicacoes' => relatorios::resumo_publicacoes(),
                 'programacoes' => relatorios::resumo_programacao(),
                 'cursos' => relatorios::resumo_cursos()]);

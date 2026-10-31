@@ -30,16 +30,23 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   página principal da Gestão** — não em seções nem em telas separadas: os atalhos
   moram ali e cada um abre o **mesmo drawer**, já no fluxo dele. A home da
   Gestão tem **três grupos** de atalhos separados por divisor horizontal — **Serviços**
-  (Novo informe, Nova modalidade de informe, Nova publicação, Nova modalidade de
-  publicação, Nova enquete, Nova modalidade de enquete, Nova programação, Nova
-  agenda, Nova modalidade de horário, Nova lista de presença e Novo diário de
-  instrução), **Cadastros** (Novo grupo, Nova turma e Nova subturma;
-  Novo setor, Nova ocupação, Novo perfil ocupacional e Novo contexto ocupacional;
-  Novo quadro, Nova especialidade e Nova certificação; Nova competência, Novo perfil
-  de egresso e Nova função cognitiva; **Nova modalidade de fluxo**, **Novo
-  check-list**, **Nova legenda** e **Nova ação**; e **Nova metodologia
-  didática**) e **Curricular**
-  (Nova unidade didática, Novo currículo, Nova modalidade de curso, Novo curso,
+  (Novo informe, Nova publicação, Nova enquete, Nova programação, Nova lista de
+  presença e Novo diário de instrução), **Cadastros** (Novo grupo, Nova turma e Nova
+  subturma; Novo setor, Nova ocupação, Novo perfil ocupacional e Novo contexto
+  ocupacional; Novo quadro, Nova especialidade e Nova certificação; Nova competência,
+  Novo perfil de egresso e Nova função cognitiva; **Nova modalidade de fluxo**,
+  **Novo check-list**, **Nova legenda** e **Nova ação**; **Nova metodologia
+  didática**, **Nova modalidade de informe**, **Nova modalidade de publicação**,
+  **Nova modalidade de enquete**, **Nova agenda** e **Nova modalidade de horário**)
+  e **Curricular**
+  (Nova unidade didática, **Nova ementa** e **Novo conteúdo
+  curricular** — atalhos próprios que abrem o fluxo de unidades na etapa da
+  ementa e na do conteúdo, sem Design nem Arquivo —, **Novo módulo**, **Novo
+  período**, **Novo currículo**, **Novo vínculo do currículo**, **Novo
+  pré-requisito**, **Nova modalidade de avaliação** e **Nova avaliação** — cada um
+  abre o fluxo do currículo na etapa única do seu cadastro, sem Design nem
+  seletor de etapas —, Nova
+  modalidade de curso, Novo curso,
   Novo projeto pedagógico de curso, Novo vínculo de curso, Avaliação da
   aprendizagem e Itens avaliativos e atividades para neuroaprendizagem).
   Implementação real com tabelas
@@ -119,7 +126,7 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   O **Relatório detalhado** — botão do card do Dashboard, atalho do próprio
   painel ou `relatorio.php?modo=...` — troca a vista **sem recarregar** e monta a
   sidebar das seções à esquerda: os relatórios de leitura (**Enquetes**,
-  **Informes**, **Publicações**, **Listas de presença**, **Programação**,
+  **Informes**, **Publicações**, **Listas de presença**, **Diários de instrução**, **Programação**,
   **Cursos** e **Respostas de enquetes**), os quatro de **Análise** e os quatro
   de **Arquivo**. O painel da seção fica ao lado, com o botão **Voltar ao
   Dashboard**; cada relatório de modalidade abre nele (`gs-painel-relatorio`),
@@ -479,7 +486,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-drawer-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-card-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos formam **três grupos** separados por divisor horizontal (`.gs-atalhos-duplo` + `.gs-atalhos-grupo` + `hr.gs-atalhos-divisor`), na ordem da página: **Serviços** (**Novo informe**, **Nova modalidade de informe**, **Nova publicação**, **Nova modalidade de publicação**, **Nova enquete**, **Nova modalidade de enquete**, **Nova programação**, **Nova agenda**, **Nova modalidade de horário**, **Nova lista de presença** e **Novo diário de instrução**), **Cadastros** (**Novos grupos, turmas e subturmas**, **Novos setores, ocupações, perfil e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Nova modalidade de fluxo, check-list, legenda e ações** e **Nova metodologia didática**) e **Curricular** (**Nova unidade didática**, **Novo currículo**, **Nova modalidade de curso**, **Novo curso**, **Novo projeto pedagógico de curso**, **Novo vínculo de curso**, **Avaliação da aprendizagem** e **Itens avaliativos e atividades para neuroaprendizagem**). Sem `view` sobra só o grupo dos serviços, com os cinco rótulos "Acesso a …" — o diário de instrução não tem versão de acesso |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-card-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos formam **três grupos** separados por divisor horizontal (`.gs-atalhos-duplo` + `.gs-atalhos-grupo` + `hr.gs-atalhos-divisor`), **cada grupo em colunas de até 4 atalhos** (`.gs-atalhos-colunas`: grid com fluxo em coluna e 4 linhas, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px), na ordem da página: **Serviços** (**Novo informe**, **Nova publicação**, **Nova enquete**, **Nova programação**, **Nova lista de presença** e **Novo diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de até 4 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas`, grid com fluxo em coluna e 4 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações, perfil e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Nova modalidade de fluxo, check-list, legenda e ações**, **Nova metodologia didática**, **Nova modalidade de informe**, **Nova modalidade de publicação**, **Nova modalidade de enquete**, **Nova agenda** e **Nova modalidade de horário**) e **Curricular** (**Nova unidade didática**, **Novo currículo**, **Nova modalidade de curso**, **Novo curso**, **Novo projeto pedagógico de curso**, **Novo vínculo de curso**, **Avaliação da aprendizagem** e **Itens avaliativos e atividades para neuroaprendizagem**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-card-atalho .gs-atalhos`, que abre o drawer |
 
 - **Campo título**: na tela o campo se chama **Título** e o valor dele é o
@@ -1296,7 +1303,8 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 ### Diário de instrução
 
 - **Atalho**: **Novo diário de instrução** (`notebook-pen`), no grupo **Serviços**
-  da home da Gestão e **só com `view`** (não tem seção Acesso). Duplica a lista de
+  da home da Gestão, com a seção **Acesso** como os demais envios (sem `view` o
+  atalho vira **Acesso ao diário de instrução** e o drawer abre nele). Duplica a lista de
   presença com as mudanças do diário: sem presença P/A e sem estudante responsável
   pela primeira tarefa — quem responde é o responsável da **primeira tarefa da modalidade de fluxo**,como nas demais modalidades — a Caixa não oferece **Informar motivos** ao diário,
   que percorre só as análises e o arquivamento do tipo. O **calendário do mês** é o mesmo da lista de presença (`lib/CalendarioMes.svelte`) e no diário aparece **depois de escolher a agenda**, como na lista de
@@ -1473,12 +1481,12 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   (largo) e o corpo fica em uma coluna só. O título do drawer é fixo
   ("Avaliação da aprendizagem") e a tela (`AvaliacaoAprendizagem.svelte`) cuida
   do conteúdo, recebendo `aoErro`/`aoSucesso`.
-- **Seção Acesso (enquete, informe, publicação, programação e lista de
-  presença)**: esses fluxos têm o item `acesso` na sidebar (`key-round`), que
+- **Seção Acesso (enquete, informe, publicação, programação, lista de presença
+  e diário de instrução)**: esses fluxos têm o item `acesso` na sidebar (`key-round`), que
   abre um **formulário alternativo de envio** no lugar das etapas — nunca uma
   lista de itens recebidos. É a única parte da Gestão aberta a
   **qualquer usuário logado**: sem `view`, a página, o menu e o cartão da
-  principal liberam a seção, a tela mostra só os cinco fluxos (rótulos "Acesso
+  principal liberam a seção, a tela mostra só os seis fluxos (rótulos "Acesso
   a …"), a sidebar fica com o item `acesso` e o drawer abre direto nele, sem
   steps. No **informe** o Acesso escolhe a **modalidade de informe** (que traz a modalidade de fluxo e os campos do formulário) e a modalidade de check-list — a modalidade de fluxo não é
   pedida ali, como na etapa Informe. O Acesso usa a mesma leitura da etapa
@@ -1496,7 +1504,7 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   aceita **somente o registro novo** pelo Acesso (`enquete_salvar` com
   `entidade=enquete`, `informe_salvar` com `id=0`, `publicacao_salvar` com
   `entidade=publicacao`, `programacao_salvar` com `entidade=programacao` e
-  `lista_presenca_salvar` com `entidade=lista`) — cadastrar ou editar etapas
+  `lista_presenca_salvar` com `entidade=lista` e `diario_salvar`) — cadastrar ou editar etapas
   continua exigindo `manage` e é recusado com 403. Nele os steps e a barra Voltar/Próximo ficam
   escondidos. Cada tela (`AcessoEnquete.svelte`, `AcessoInforme.svelte`,
   `AcessoPublicacao.svelte`) usa o desenho `.gs-acesso*` de
@@ -1513,6 +1521,12 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   estado e a mesma gravação (`lista_presenca_salvar`) da etapa Lista, só com a
   apresentação do Acesso, sem steps, sem listar as listas já cadastradas e
   **sem o campo Título** (a lista é identificada pelo código gerado no envio).
+  No **diário de instrução** também é o próprio `DiarioForm.svelte` com
+  `variante="acesso"`: mesma leitura (`diario_cursos`, `legenda_listar`,
+  `programacao_listar`, `lista_presenca_eventos`, `diario_estudantes`,
+  `diario_proximo_codigo`) e mesma gravação (`diario_salvar`, que sem `manage`
+  só aceita registro novo), sem steps, sem o botão de exportar CSV e sem
+  listar diários cadastrados.
 - **Sidebar do drawer (fluxos curriculares da Gestão)**: as mesmas regras de ícones.
   O fluxo de **unidades** tem **Novo** (`+`), **Upload em massa** (`upload`),
   **Design** (`pen-tool`) e **Arquivo** (`archive`), **sem Cadastrados** — as listas
@@ -1822,8 +1836,8 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   para a análise do ODT da unidade didática (que **só lê** — a gravação é a
   ação `unidade_arquivo_importar`, em `ajax/api.php`).
 - **Operações sem capability** (`null` no mapa): Caixa, Análise, Arquivo, Boletim,
-  os motivos da lista de presença e o **Acesso** dos cinco fluxos de envio (as
-  leituras que os formulários usam e as cinco gravações, que no `switch` só
+  os motivos da lista de presença e o **Acesso** dos seis fluxos de envio (as
+  leituras que os formulários usam e as seis gravações, que no `switch` só
   aceitam o registro novo — `id = 0` e a entidade de envio; o resto responde
   403). A autorização fina é a **linha da caixa** ou a **etapa atual do próprio
   usuário**, checada no serviço: `caixa_obter`/`caixa_responder` recusam enquete
@@ -1846,7 +1860,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   usuário vê só o grupo da sua tarefa, sem os relatórios de leitura nem o
   Dashboard (`relatorio.php` passa `podeVer`/`podeAnalisar`/`podeArquivar`).
   A **Gestão** também abre para qualquer usuário logado, mas só a
-  seção **Acesso** dos cinco fluxos de envio (`gestao.php` passa
+  seção **Acesso** dos seis fluxos de envio (`gestao.php` passa
   `podeVer`; sem ele o App esconde a sidebar de cadastro, os steps e os demais
   atalhos). O parecer do relatório de neuroaprendizagem usa `manage` — não há
   papel `specialist` nem capability nova.

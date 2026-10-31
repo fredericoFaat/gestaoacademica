@@ -42,12 +42,26 @@
         username: string;
     }
 
-    let { config, aoSalvo, aoErro }: {
+    let {
+        config,
+        aoSalvo,
+        variante = 'novo',
+        aoErro = () => {},
+    }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
+        /**
+         * 'novo' é a etapa do assistente; 'acesso' é o formulário alternativo de
+         * envio, numa tela só e no desenho do Acesso (§12).
+         */
+        variante?: 'novo' | 'acesso';
         /** Erro da exportação CSV da etapa (§16). */
-        aoErro: (mensagem: string) => void;
+        aoErro?: (mensagem: string) => void;
     } = $props();
+
+    // Mesmo formulário, duas apresentações: a etapa do assistente e o Acesso.
+    // O estado e a gravação são únicos para as duas telas não divergirem.
+    let ehAcesso = $derived(variante === 'acesso');
 
     let tipos = $state<TipoFluxo[]>([]);
     let legendas = $state<RegistroLegenda[]>([]);
@@ -324,8 +338,29 @@
     });
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">Novo: Diário de instrução</h3>
+<div class={ehAcesso ? 'gs-acesso' : 'gs-form'}>
+    {#if ehAcesso}
+        <!-- Formulário alternativo de envio (Acesso): uma tela só, sem etapas,
+             no mesmo desenho do Acesso da lista de presença (AGENTS.md §12). -->
+        <header class="gs-acesso-hero">
+            <span class="gs-acesso-icone" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" />
+                    <path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" />
+                    <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
+                </svg>
+            </span>
+            <div class="gs-acesso-chamada">
+                <h3 id="gs-acesso-titulo">Enviar diário de instrução</h3>
+                <p class="sys-muted">
+                    Registre as observações e os fatos observados dos seus eventos da programação;
+                    o diário segue a fila de tarefas da modalidade de fluxo escolhida.
+                </p>
+            </div>
+        </header>
+    {:else}
+        <h3 class="gs-passo-titulo">Novo: Diário de instrução</h3>
+    {/if}
 
     {#if erro}
         <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
@@ -338,7 +373,10 @@
             Cadastre um <strong>modalidade de fluxo</strong> em <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong> antes de montar o diário.
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+        <form class={ehAcesso ? 'gs-acesso-form' : 'gs-campos'} onsubmit={pedirConfirmacao}
+            aria-labelledby={ehAcesso ? 'gs-acesso-titulo' : undefined}>
+
+            {#snippet blocoDados()}
             <label class="sys-label" for="gs-di-tipo">Modalidade de fluxo</label>
             <select id="gs-di-tipo" class="sys-select" required bind:value={tipoid}>
                 <option value={0}>Selecione a modalidade de fluxo…</option>
@@ -359,7 +397,9 @@
                     antes de montar o diário.
                 </p>
             {/if}
+            {/snippet}
 
+            {#snippet blocoEventos()}
             <label class="sys-label" for="gs-di-agenda">Agenda da programação</label>
             <select id="gs-di-agenda" class="sys-select" required bind:value={agendaid}>
                 <option value={0}>Selecione a agenda…</option>
@@ -413,7 +453,9 @@
                     </fieldset>
                 {/if}
             {/if}
+            {/snippet}
 
+            {#snippet blocoEstudantes()}
             {#if cursoDerivado > 0}
                 <fieldset class="gs-estudantes">
                     <legend>Estudantes do curso</legend>
@@ -455,17 +497,57 @@
                     {/if}
                 </fieldset>
             {/if}
+            {/snippet}
 
-            <!-- Exportação da etapa (§16): os diários encaminhados. -->
-            <div class="gs-exportar">
-                <BotaoExportar {config} entidade="diario" {aoErro} />
-            </div>
+            {#if ehAcesso}
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados do diário
+                    </legend>
+                    {@render blocoDados()}
+                </fieldset>
 
-            <div class="gs-rodape">
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
-                    Encaminhar diário
-                </button>
-            </div>
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Eventos da programação
+                    </legend>
+                    <p class="sys-muted">
+                        Selecione os eventos das suas unidades como docente; o diário usa o mesmo curso do Moodle.
+                    </p>
+                    {@render blocoEventos()}
+                </fieldset>
+
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Estudantes, observações e fatos observados
+                    </legend>
+                    {@render blocoEstudantes()}
+                </fieldset>
+
+                <div class="gs-acesso-acoes">
+                    <button type="button" class="sys-btn sys-btn-outline" onclick={() => void reiniciar()}>
+                        Limpar
+                    </button>
+                    <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                        Enviar diário
+                    </button>
+                </div>
+            {:else}
+                {@render blocoDados()}
+                {@render blocoEventos()}
+                {@render blocoEstudantes()}
+
+                <!-- Exportação da etapa (§16): os diários encaminhados. -->
+                <div class="gs-exportar">
+                    <BotaoExportar {config} entidade="diario" {aoErro} />
+                </div>
+
+                <div class="gs-rodape">
+                    <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                        Encaminhar diário
+                    </button>
+                </div>
+            {/if}
         </form>
     {/if}
 

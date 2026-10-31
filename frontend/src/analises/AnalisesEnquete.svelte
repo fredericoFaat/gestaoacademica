@@ -244,7 +244,9 @@
     async function carregar(): Promise<void> {
         carregando = true;
         const r = await operationApi<{ enquetes: Analise[] }>(config.apiUrl, config.sesskey,
-            'analise_listar', { diario });
+            // Só o diário manda o filtro: `false` fazia o backend filtrar a lista de
+            // presença e descartar enquete, informe e publicação (§14).
+            'analise_listar', diario ? { diario: true } : {});
         carregando = false;
         if (r.ok) {
             enquetes = r.enquetes;

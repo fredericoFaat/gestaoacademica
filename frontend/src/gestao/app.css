@@ -264,3 +264,54 @@
     display: grid;
     gap: 0.15rem;
 }
+
+/* Atalhos da home da Gestão: o quadrado tem o tamanho do ícone (3rem) e o
+   rótulo fica à direita dele, na mesma linha. O botão inteiro continua sendo o
+   alvo do clique e o texto visível é o nome acessível (§6/§17). */
+.gs-atalho {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sys-raio);
+    background: none;
+    color: var(--sys-texto);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.gs-atalho svg {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 3rem;
+    height: 3rem;
+    padding: 0.85rem;
+    border-radius: var(--sys-raio);
+    background: var(--sys-dark);
+    color: var(--color-primary-content);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: background-color 0.15s ease;
+}
+.gs-atalho span {
+    font-size: 0.95rem;
+    font-weight: 650;
+    color: var(--sys-texto);
+}
+.gs-atalho:hover svg,
+.gs-atalho:focus-visible svg {
+    background: var(--sys-brand-darker);
+}
+.gs-atalho:focus-visible {
+    outline: 2px solid var(--sys-acento);
+    outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .gs-atalho svg {
+        transition: none;
+    }
+}

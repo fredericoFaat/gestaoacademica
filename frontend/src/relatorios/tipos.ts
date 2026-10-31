@@ -98,6 +98,13 @@ export interface ResumoLista {
     pareceres?: Parecer[];
 }
 
+/**
+ * Linha do relatório de diários de instrução: mesma forma da lista de presença
+ * (eventos, estudantes e fluxo), mas os estudantes trazem a observação e os
+ * fatos observados em vez da presença P/A.
+ */
+export type ResumoDiario = ResumoLista;
+
 /** Linha do relatório de publicações: texto renderizado, fluxo e situação. */
 export interface ResumoPublicacao {
     id: number;

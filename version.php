@@ -739,7 +739,26 @@ $plugin->component = 'local_gestaoacademica';
 // Análise (gestão): o selo "Analisada" conta as etapas pendentes do próprio
 // usuário, não as da enquete inteira — quem já analisou vê o registro em
 // Analisadas mesmo com outra análise pendente.
-$plugin->version   = 2026103080;
+// Análise e Arquivo: o app só envia o filtro `diario` quando é o diário de
+// instrução — com `false` o backend filtrava lista de presença e descartava
+// enquete, informe e publicação (o modal do informe não abria na Caixa).
+// Home da Gestão: os atalhos usam um quadrado do tamanho do ícone com o rótulo
+// à direita, no lugar do tile de 7,5rem com o rótulo abaixo.
+// Home da Gestão: as modalidades de informe, de publicação e de enquete e a agenda
+// e a modalidade de horário passam do grupo Serviços para o grupo Cadastros, e os
+// três grupos organizam os atalhos em colunas de até 4 itens alinhados na vertical.
+// Nova ementa com atalho próprio: abre o fluxo de unidades na etapa da ementa, sem
+// Design, Arquivo e seletor de etapas.
+// Relatório detalhado de diário de instrução: lista (eventos, estudantes, fluxo e
+// situação), KPIs, gráficos e o detalhe com eventos, observações e fatos observados.
+// Novo currículo com atalho próprio por cadastro: módulo, período, currículo,
+// vínculo, pré-requisito, modalidade de avaliação e avaliação, cada um na etapa
+// única do seu cadastro, sem Design nem seletor de etapas.
+// Novo conteúdo curricular com atalho próprio, como a Nova ementa: abre o fluxo de
+// unidades na etapa do conteúdo, sem Design nem seletor de etapas.
+// Diário de instrução com a seção Acesso: o envio alternativo em tela única, aberto
+// também para quem não tem view (o atalho vira “Acesso ao diário de instrução”).
+$plugin->version   = 2026103087;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';
