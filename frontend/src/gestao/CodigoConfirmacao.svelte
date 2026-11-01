@@ -20,7 +20,7 @@
 
 <div class="gs-campos">
     <label class="sys-label" for={id}>Título</label>
-    <input {id} class="sys-input" type="text" maxlength="80" bind:value={valor} />
+    <input {id} class="sys-campo" type="text" maxlength="80" bind:value={valor} />
     {#if ajuda}
         <p class="sys-muted">{ajuda}</p>
     {/if}

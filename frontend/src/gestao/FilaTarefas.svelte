@@ -61,14 +61,14 @@
                     <label class="sr-only" for={`${prefixo}-responsavel-${indice}`}>
                         Responsável pela tarefa {indice + 1}
                     </label>
-                    <select id={`${prefixo}-responsavel-${indice}`} class="sys-select"
+                    <select id={`${prefixo}-responsavel-${indice}`} class="sys-selecao"
                         bind:value={tarefa.userid}>
                         <option value={0}>Selecione o responsável…</option>
                         {#each usuarios as usuario (usuario.id)}
                             <option value={usuario.id}>{usuario.nome} · {usuario.email}</option>
                         {/each}
                     </select>
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                         onclick={() => remover(indice)}>
                         Remover<span class="sr-only"> tarefa {indice + 1}</span>
                     </button>
@@ -80,11 +80,11 @@
     {#if podeAdicionar}
         <div class="gs-tarefa">
             <label class="gs-tarefa-rotulo" for={`${prefixo}-nova-tarefa`}>Nova tarefa</label>
-            <select id={`${prefixo}-nova-tarefa`} class="sys-select" bind:value={tipoNova}>
+            <select id={`${prefixo}-nova-tarefa`} class="sys-selecao" bind:value={tipoNova}>
                 <option value="analise">Análise</option>
                 <option value="arquivamento">Arquivamento</option>
             </select>
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionar}
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionar}
                 disabled={tipoNova === 'arquivamento' && !temAnalise}>
                 Adicionar tarefa
             </button>
@@ -130,7 +130,7 @@
         font-weight: 600;
     }
     /* Todas as linhas de tarefa (inclusive a de nova tarefa) usam a mesma largura de seletor. */
-    .gs-tarefa .sys-select {
+    .gs-tarefa .sys-selecao {
         flex: 1 1 12rem;
         min-width: 10rem;
     }

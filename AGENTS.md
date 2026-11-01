@@ -30,25 +30,23 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   página principal da Gestão** — não em seções nem em telas separadas: os atalhos
   moram ali e cada um abre o **mesmo drawer**, já no fluxo dele. A home da
   Gestão tem **três grupos** de atalhos separados por divisor horizontal — **Serviços**
-  (Novo informe, Nova publicação, Nova enquete, Nova programação, Nova lista de
-  presença e Novo diário de instrução), **Cadastros** (Novo grupo, Nova turma e Nova
-  subturma; Novo setor, Nova ocupação, Novo perfil ocupacional e Novo contexto
-  ocupacional; Novo quadro, Nova especialidade e Nova certificação; Nova competência,
-  Novo perfil de egresso e Nova função cognitiva; **Nova modalidade de fluxo**,
-  **Novo check-list**, **Nova legenda** e **Nova ação**; **Nova metodologia
-  didática**, **Nova modalidade de informe**, **Nova modalidade de publicação**,
-  **Nova modalidade de enquete**, **Nova agenda** e **Nova modalidade de horário**)
+  (Informe, Publicação, Enquete, Programação, Nova lista de
+  presença e Diário de instrução), **Cadastros** (Grupo, Turma e Nova
+  subturma; Setor, Ocupação, Perfil ocupacional e Novo contexto
+  ocupacional; Quadro, Especialidade e Certificação; Competência,
+  Perfil de egresso e Função cognitiva; **Modalidade de fluxo**,
+  **Check-list** e **Legenda**; **Metodologia didática**, **Modalidade de informe**, **Modalidade de publicação**,
+  **Modalidade de enquete**, **Agenda** e **Modalidade de horário**)
   e **Curricular**
-  (Nova unidade didática, **Nova ementa** e **Novo conteúdo
-  curricular** — atalhos próprios que abrem o fluxo de unidades na etapa da
-  ementa e na do conteúdo, sem Design nem Arquivo —, **Novo módulo**, **Novo
-  período**, **Novo currículo**, **Novo vínculo do currículo**, **Novo
-  pré-requisito**, **Nova modalidade de avaliação** e **Nova avaliação** — cada um
-  abre o fluxo do currículo na etapa única do seu cadastro, sem Design nem
-  seletor de etapas —, Nova
-  modalidade de curso, Novo curso,
-  Novo projeto pedagógico de curso, Novo vínculo de curso, Avaliação da
-  aprendizagem e Itens avaliativos e atividades para neuroaprendizagem).
+  (**Unidade didática** — o fluxo com as etapas Unidade, Ementa e Conteúdo
+  curricular; os atalhos próprios de Ementa e de Conteúdo curricular saíram —,
+  **Módulo**, **Período**, **Currículo**, **Pré-requisito**,
+  **Modalidade de avaliação** e **Avaliação** — cada um abre o fluxo do
+  currículo na etapa única do seu cadastro, sem Design nem seletor de etapas;
+  o **vínculo do currículo** é montado no formulário do currículo —,
+  **Modalidade de curso**, **Curso** (com o **vínculo do curso** no próprio
+  formulário), **Projeto pedagógico de curso**, **Avaliação da aprendizagem**,
+  **Itens avaliativos** e **Atividades para neuroaprendizagem**).
   Implementação real com tabelas
   próprias, CRUD de grupos/turmas/subturmas, estrutura organizacional
   (setor/ocupação/ação/vínculo, perfil ocupacional Perfil_ocupacional_ e
@@ -61,7 +59,8 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   (modalidade Modalidade_de_publicação_ com modalidade de fluxo, template e slots tipados e publicação com código Publicação_), drawer,
   assistente em etapas, lista de cadastrados, upload/exportação CSV, detalhe
   somente leitura, APIs
-  assíncronas e o **fluxo Itens avaliativos e atividades para neuroaprendizagem**, com a sidebar em
+  assíncronas e os **fluxos Itens avaliativos** e **Atividades para neuroaprendizagem**, cada um
+  com o seu drawer próprio (o dos itens com a sidebar em
   duas seções: na primeira, o **Classificador de itens avaliativos** (banco e categoria de
   questões do Moodle, lista por todas/pendentes/classificadas, enunciado com
   alternativas e gabarito e as relações da questão com até **quatro funções
@@ -84,13 +83,12 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   curricular** (unidade `Unidade_didática_`, ementa
   Ementa_ e conteúdo curricular Conteúdo_curricular_,
   com a seção **Arquivo** que importa o documento padrão `.odt` da unidade),
-  **Novo currículo** (módulo Módulo_,
+  **Currículo** (módulo Módulo_,
   tipo de período Período_, currículo Currículo_, vínculos da unidade didática com
   carga horária/módulo/período/cursos e os pré-requisitos por vínculo, tipo de
   avaliação Modalidade_de_avaliação_ e avaliação Avaliação_) e **Cursos e projetos
-  pedagógicos**, com um atalho por cadastro — **Nova modalidade de curso**,
-  **Novo curso**, **Novo projeto pedagógico de curso** e **Novo vínculo de
-  curso** (modalidade de curso Modalidade_de_curso_, curso Curso_, projeto
+  pedagógicos**, com um atalho por cadastro — **Modalidade de curso**,
+  **Curso**, **Projeto pedagógico de curso** e **Vínculo de curso** (modalidade de curso Modalidade_de_curso_, curso Curso_, projeto
   pedagógico Projeto_ e o vínculo do curso com projeto, currículo, perfil de
   egresso, turmas e especialidades), e
   **Avaliação da aprendizagem** (tela única, sem etapas: curso acadêmico,
@@ -112,24 +110,26 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   da resposta a enquete caminha pela fila de tarefas do tipo. O fluxo completo
   está na §11.
 - **Relatório** (`relatorios`): a página tem **duas vistas no mesmo endereço**
-  (§4). A do **Dashboard** (padrão) traz o cartão com os dois relatórios por
-  estudante — **Relatório de neuroaprendizagem** e **Relatório de
-  questionários** —, cada um no drawer do assistente (`.sys-drawer`, canto
-  esquerdo), com seletor de estudante; o de neuroaprendizagem também grava
-  parecer (com `manage`) — e o **Explorador de formação**, no mesmo drawer, com
-  o grafo curricular expansível. O terceiro atalho é o **Histórico acadêmico
-  discente**, no mesmo drawer: **Situação Moodle** (conclusão do curso, somente
-  leitura) e **Situação acadêmica** (curso acadêmico, unidade didática e
-  conteúdo, alterável com `manage`). Abaixo do divisor fica o card do **Dashboard**
-  (ver o primeiro item desta lista). Sem `view` o cartão mostra só os atalhos da
+  (§4). A do **Dashboard** (padrão) traz só o card do **Dashboard** (ver o
+  primeiro item desta lista) — **sem atalhos quadrados e sem botões**: as
+  **seções próprias** (**Relatório de neuroaprendizagem** e **Relatório de
+  questionários**, com seletor de estudante — o de neuroaprendizagem também
+  grava parecer com `manage` —, **Explorador de formação** e **Histórico
+  acadêmico discente**) abrem pela sidebar. Sem `view` ficam só os atalhos da
   tarefa (Análise ou Arquivo) e o card do Dashboard não aparece.
-  O **Relatório detalhado** — botão do card do Dashboard, atalho do próprio
-  painel ou `relatorio.php?modo=...` — troca a vista **sem recarregar** e monta a
+  O **Relatório detalhado** — item da sidebar, atalho do próprio painel ou
+  `relatorio.php?modo=...` — troca a vista **sem recarregar** e monta a
   sidebar das seções à esquerda: os relatórios de leitura (**Enquetes**,
   **Informes**, **Publicações**, **Listas de presença**, **Diários de instrução**, **Programação**,
-  **Cursos** e **Respostas de enquetes**), os quatro de **Análise** e os quatro
-  de **Arquivo**. O painel da seção fica ao lado, com o botão **Voltar ao
-  Dashboard**; cada relatório de modalidade abre nele (`gs-painel-relatorio`),
+  **Cursos** e **Respostas de enquetes**), os **Relatórios de neuroaprendizagem e
+  de questionários**, o **Explorador de formação** e o **Histórico acadêmico
+  discente**. Na sidebar, **Análise** e **Arquivo** trazem os atalhos das
+  **quatro modalidades** (enquete, informe, publicação e lista de presença) e o
+  do **diário de instrução**. A **sidebar aparece nas duas vistas** (Dashboard e Relatório
+  detalhado), com o **Dashboard como primeiro item** (ícone `layout-dashboard`),
+  **separado dos relatórios por um divisor** (`hr.gs-detalhado-divisor`), e
+  marcado como ativo na vista inicial; cada relatório de modalidade
+  abre no painel ao lado (`gs-painel-relatorio`),
   com **filtro por tipo** e por situação. O de enquete traz o resumo por enquete
   (situação, enviados, respondidos, pendentes e taxa) e as respostas obtidas; o
   de informe lista os informes existentes (tipo, recebido em, etapa atual,
@@ -223,7 +223,7 @@ Tailwind — arquivo próprio; não recriar outro componente de mapa.
 
 ## 2. Arquitetura geral
 
-- Frontend em **Svelte 5 + TypeScript + Tailwind CSS v4 + daisyUI 5**,
+- Frontend em **Svelte 5 + TypeScript + Tailwind CSS v4 + Flowbite Svelte**,
   empacotado pelo Vite em `frontend/`.
 - Uma **entrada de bundle por seção com app** (`frontend/vite.config.ts`,
   `entries`): são **três modos** — `caixas`, `gestao` e `relatorios`. Compilar com
@@ -298,6 +298,7 @@ gestaoacademica/
 │   └── src/
 │       ├── lib/                # tipos, mount, foco (focus trap), calendário do mês
 │       │                       # (calendario.ts + CalendarioMes.svelte) e demais compartilhados
+│       │   └── ui/             # adaptadores do kit sobre o Flowbite Svelte: Botao, Selo e Alerta
 │       ├── caixas/             # main.ts + app.css + CaixasEnquete.svelte
 │       ├── gestao/             # app do drawer da Gestão: serviços, cadastros e itens avaliativos/neuroaprendizagem
 │       ├── curricular/         # unidades, currículo, cursos, avaliação da aprendizagem e neuroaprendizagem (montados pela Gestão)
@@ -368,12 +369,12 @@ gestaoacademica/
 - Menu, páginas e guardas de rota usam os mesmos helpers
   (`capabilities::can_view()`, `can_analyse()`, `can_archive()`), para que menu
   e página não divirjam.
-- O **Dashboard** não é seção: é um card da página de **Relatório**, abaixo do
-  divisor dos atalhos. Os atalhos dele apontam para
-  `relatorio.php?modo=<enquete|informe|publicacao|lista_presenca|programacao|curso>`;
+- O **Dashboard** não é seção: é o card da página de **Relatório**, com a
+  sidebar ao lado e **sem botões nem cartões de relatório**. Os relatórios de
+  modalidade abrem pela sidebar (`relatorio.php?modo=<enquete|informe|publicacao|lista_presenca|programacao|curso>`);
   o parâmetro é validado na página e o Relatório já abre no **Relatório
   detalhado**, na modalidade pedida. Sem o parâmetro, o Relatório abre no
-  **Dashboard**; os atalhos do próprio painel abrem o relatório no lugar, sem
+  **Dashboard**; os itens do próprio painel abrem o relatório no lugar, sem
   recarregar.
 - **A Gestão curricular não é mais uma seção**: `gestaocuricular.php`, o bundle
   `gestaopedagogica` e as strings `sec_gestaopedagogica`/`empty_gestaopedagogica`/
@@ -382,8 +383,8 @@ gestaoacademica/
   **Curricular** da home da Gestão e usam o mesmo drawer, com as seções Novo,
   Upload em massa (unidades, currículo e cursos), Cadastrados (unidades e cursos)
   e Design; o **Arquivo** (documento `.odt`) é só do fluxo de unidades.
-- **Itens avaliativos e atividades para neuroaprendizagem é um fluxo da Gestão** (atalho no grupo
-  Curricular): usa o drawer largo, não tem etapas e a sidebar tem **duas seções** —
+- **Itens avaliativos e Atividades para neuroaprendizagem são dois fluxos da Gestão** (dois atalhos no
+  grupo Curricular, cada um com o seu drawer): usa o drawer largo, não tem etapas e a sidebar tem **duas seções** —
   o classificador de itens avaliativos (a tela que já existia) e as atividades de
   neuroaprendizagem (Nova atividade e Cadastradas).
 
@@ -423,14 +424,17 @@ $OUTPUT->footer();
   `Failed opening required '/ddllib.php'`. Use `require_once`.
 - Sem bundle compilado (`shell::is_built()` falso), a página abre normalmente e
   imprime o painel **vazio** — não existe string `buildmissing`.
+- **O painel da página é `#svelte-app.sys-conteudo`**: classe neutra, sem regra
+  de tema. Não usar `sys-painel` no contêiner — essa classe é o drawer fixo do
+  assistente (§12) e prenderia a página inteira no canto esquerdo.
 - **Não existe página principal**: as três páginas de seção imprimem o menu
   horizontal de `page::section_menu($section)` entre o cabeçalho e o painel do
   app. Os links são navegação renderizada no PHP, sempre por `menu::url()`
   (nunca montar link de seção fora dele).
 - O cabeçalho do kit (`page::heading()`) é a única parte de markup fora do app. Ele é impresso **logo
   depois de `$OUTPUT->header()` e antes de `shell::open_panel()`**, nunca dentro
-  do bundle. Emite, nesta ordem: `h1` e `p.sys-muted` — a ordem do DOM é a
-  ordem visual (§6). Não há parágrafo com o nome da área acima do título. O
+  do bundle. Emite **somente o `h1`** — o parágrafo de apoio saiu de todos os
+  cabeçalhos (§6). Não há parágrafo com o nome da área acima do título. O
   único menu da página é o horizontal de seções (§4), logo abaixo do cabeçalho.
 - `page::set_up()` carrega `styles/page.css`, que esconde o
   título duplicado do Moodle (`#page-header h1`/`h2`) nas telas do plugin. O
@@ -438,11 +442,19 @@ $OUTPUT->footer();
 
 ## 6. Padrão visual (kit UI001)
 
-Referência: `styles/theme.css`. A camada de componentes é o **daisyUI 5 sobre
-Tailwind CSS v4**, com o **prefixo `sys-`** e o tema único `sys` (cores do kit em
-`@plugin "daisyui/theme"`). O prefixo é obrigatório: o Bootstrap/Boost do Moodle
-também tem `.btn`, `.card`, `.alert` e `.table` — só os tokens de tema
-(`--color-primary`, `--color-accent`...) são globais.
+Referência: `styles/theme.css`. A camada de componentes é **do kit**: Tailwind
+CSS v4 + Flowbite Svelte, **sem daisyUI** (o plugin saiu do build). As classes
+`sys-*` (`sys-botao`, `sys-cartao`, `sys-etiqueta`, `sys-campo`, `sys-tabela`,
+`sys-etapas`, `sys-painel`, `sys-caixa-dialogo`…) são desenhadas em
+`styles/theme.css`, e o prefixo `sys-` continua obrigatório porque o
+Bootstrap/Boost do Moodle também tem `.btn`, `.card`, `.alert` e `.table`. Os
+tokens de cor (`--color-base-*`, `--color-info`, `--color-success`…) ficam no
+`@theme` do Tailwind, junto da paleta `primary` do Flowbite (azul-marinho
+`#003a79` em `--color-primary-700`). O Flowbite entra por
+`@plugin "flowbite/plugin"` + `@source` da dependência, e a tela usa os
+adaptadores de `frontend/src/lib/ui/` com a API do plugin (`variante`, `tom`,
+`tamanho`): `Botao` e `Alerta` embrulham `Button` e `Alert`; `Selo` desenha a
+pílula do kit (`.sys-etiqueta`). Não espalhar classes do Flowbite pela tela.
 
 **Exceções**: o canvas do Design de unidade didática e de currículo (§12) usa o
 `@xyflow/svelte` com `@xyflow/svelte/dist/base.css` e tema só pelos tokens
@@ -452,10 +464,14 @@ segue `sys-*`/CSS local — os utilitários não são a convenção do plugin. O
 saem **sem prefixo**; onde o Boost repete o nome com `!important`, o componente
 usa valor explícito (§12).
 
-Componentes usados hoje: `sys-btn` (incluindo `sys-btn-quadrado` e
-`sys-btn-quadrado-rotulo`), `sys-card`, `sys-badge`, `sys-alert`, `sys-table`,
-`sys-input`, `sys-select`, `sys-textarea`, `sys-steps`, `sys-toast`,
-`sys-modal`, `sys-drawer`, `sys-drawer-esquerda` e `sys-drawer-direita`.
+Componentes usados hoje: `sys-botao` (incluindo `sys-btn-quadrado` e
+`sys-btn-quadrado-rotulo`), `sys-cartao`, `sys-etiqueta`, `sys-campo`,
+`sys-area-texto`, `sys-selecao`, `sys-tabela`, `sys-caixa-selecao`,
+`sys-label`, `sys-etapas`, `sys-avisos`, `sys-caixa-dialogo`, `sys-painel`,
+`sys-painel-cabecalho`, `sys-painel-corpo` e `sys-painel-direita`. O desenho
+dessas classes vem de `styles/theme.css`; `sys-etiqueta` não é escrito na tela
+— quem monta o selo é o `Selo`. Os adaptadores de `frontend/src/lib/ui/`
+(`Alerta`, `Botao` e `Selo`) são a porta da tela para esses componentes.
 
 Cores **obrigatoriamente** via tema/variáveis CSS — nunca hex solto no componente
 (exceto transparências sobre os tons do kit):
@@ -464,7 +480,7 @@ Cores **obrigatoriamente** via tema/variáveis CSS — nunca hex solto no compon
   (escuro `#002d5e`), claro `#eaf1f8`, borda `#bfd0e1`.
 - Acento: azul-claro `--sys-acento` `#83a9e6` (barra inferior dos cabeçalhos,
   realce de hover dos cartões e seleção do seletor múltiplo). As etapas do
-  assistente usam **azul** (`sys-step-primary`), não o acento.
+  assistente usam **azul** (`sys-etapa-ativa`), não o acento.
 - Textos: `--sys-texto #22343a`, secundário `--sys-muted #647487`.
 - Superfícies brancas e azul-acinzentadas (`--sys-superficie`,
   `--sys-fundo-subtil`).
@@ -473,21 +489,21 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 
 | Uso | Classe / recurso |
 |---|---|
-| Cartão | `.sys-card` + `.sys-card-body` + `.sys-card-title` / `.sys-card-texto`; destaque usa `.sys-card` com `bg-base-200` |
-| Botões | `.sys-btn sys-btn-primary` (principal) / `sys-btn-outline sys-btn-primary` (secundário) / `sys-btn-outline sys-btn-error` (perigo) / `sys-btn-outline` (cancelar/voltar) / `sys-btn-sm` / `sys-btn-xs` / `sys-btn-ghost` (cabeçalho do drawer) |
-| Tabela | `overflow-x-auto` + `.sys-table` |
-| Chip/etiqueta | `.sys-badge` + `.sys-badge-ghost` (neutro) / `.sys-badge-warning`, `.sys-badge-success` (estado) |
-| Campo e textarea | `.sys-label` + `.sys-input` / `.sys-textarea`; o formulário agrupa os campos em `.gs-campos` (grade definida pela própria tela, §13) |
+| Cartão | `.sys-cartao` + `.sys-cartao-corpo` + `.sys-cartao-titulo` / `.sys-cartao-texto`; destaque usa `.sys-cartao` com `bg-base-200` |
+| Botões | `.sys-botao sys-botao-primario` (principal) / `sys-botao-contorno` (secundária, cancelar e voltar) / `sys-botao-perigo` (destrutiva) / `sys-botao-sm` / `sys-botao-xs` / `sys-botao-fantasma` (cabeçalho do drawer); nos formulários que já passaram pela migração, o adaptador `Botao` (`variante`, `tamanho`) |
+| Tabela | `overflow-x-auto` + `.sys-tabela` |
+| Chip/etiqueta | `Selo` (`tom`: `neutro`, `info`, `sucesso`, `aviso`, `erro`; `tamanho="sm"`, `classe` para o extra da tela e `como="button"` no selo que é ação) — ele desenha `.sys-etiqueta` + a variante do tom, então a tela **não** repete `sys-etiqueta*` no markup. Como o selo é componente, o CSS local que mira a classe extra usa `:global(...)` |
+| Campo e textarea | `.sys-label` + `.sys-campo` / `.sys-area-texto` / `.sys-selecao`; o formulário agrupa os campos em `.gs-campos` (grade definida pela própria tela, §13) |
 | Calendário do mês | `lib/CalendarioMes.svelte` + `lib/calendario.ts`: cabeçalho, navegação (Anterior/Próximo) e grade do mês em `gs-calendario`/`gs-dia`, com o **dia atual**  marcado pelo componente (anel azul-claro `gs-dia-hoje` e “, hoje” no nome acessível do dia — a tela não calcula isso); a tela passa `celulas`, `rotuloDia`, `aoDia` e, opcionalmente, `selecionado` (dia alternável, com `aria-pressed`), `ferramentas` (controles à esquerda da navegação) e `conteudo` (marcas dentro do dia). Usado pela programação, pela lista de presença e pelo diário de instrução — não recriar a grade na tela |
 | Fila de tarefas do tipo | `FilaTarefas.svelte`: `fieldset.gs-tarefas` com a lista de tarefas (tipo + responsável + Remover) e o seletor de nova tarefa; `bind:tarefas` e `prefixo` dos ids. É a **edição** da fila; a leitura é o `FluxoTipo`. Usado pelas modalidades de fluxo, publicação e lista de presença; a validação fica na tela e o backend reforça em `tarefas::normalizar()` |
-| Prévia do fluxo de um tipo | `FluxoTipo.svelte`: `section.gs-fluxo` com `p.sys-label`, `ol.gs-tarefas-lista` e `li.gs-tarefa` (número em `sys-badge`, Análise/Arquivamento e responsável). É o desenho da **Nova enquete**, padrão do plugin: todos os formulários que mostram a fila de um tipo usam este componente (`tarefas`, `rotulo`, `nomeUsuario` opcional e `nota`), nunca a frase “Fluxo: a → b” |
+| Prévia do fluxo de um tipo | `FluxoTipo.svelte`: `section.gs-fluxo` com `p.sys-label`, `ol.gs-tarefas-lista` e `li.gs-tarefa` (número em `sys-etiqueta`, Análise/Arquivamento e responsável). É o desenho da **Enquete**, padrão do plugin: todos os formulários que mostram a fila de um tipo usam este componente (`tarefas`, `rotulo`, `nomeUsuario` opcional e `nota`), nunca a frase “Fluxo: a → b” |
 | Seletor de arquivo | `SeletorAnexo.svelte` (padrão do plugin): `.gs-anexo` > `.gs-anexo-campo` (input nativo oculto) + `.gs-anexo-area` (label com `.gs-anexo-icone`, `.gs-anexo-texto`, `.gs-anexo-nome`, `.gs-anexo-botao`) e `.gs-arquivo-ok` |
-| Etapas | `.sys-steps` + `.sys-step`; etapa ativa/concluída recebe `.sys-step-primary` (azul) |
+| Etapas | `.sys-etapas` + `.sys-etapa`; etapa ativa/concluída recebe `.sys-etapa-ativa` (azul) |
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
-| Cabeçalho de drawer | `.sys-drawer-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-card-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos formam **três grupos** separados por divisor horizontal (`.gs-atalhos-duplo` + `.gs-atalhos-grupo` + `hr.gs-atalhos-divisor`), **cada grupo em colunas de até 4 atalhos** (`.gs-atalhos-colunas`: grid com fluxo em coluna e 4 linhas, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px), na ordem da página: **Serviços** (**Novo informe**, **Nova publicação**, **Nova enquete**, **Nova programação**, **Nova lista de presença** e **Novo diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de até 4 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas`, grid com fluxo em coluna e 4 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações, perfil e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Nova modalidade de fluxo, check-list, legenda e ações**, **Nova metodologia didática**, **Nova modalidade de informe**, **Nova modalidade de publicação**, **Nova modalidade de enquete**, **Nova agenda** e **Nova modalidade de horário**) e **Curricular** (**Nova unidade didática**, **Novo currículo**, **Nova modalidade de curso**, **Novo curso**, **Novo projeto pedagógico de curso**, **Novo vínculo de curso**, **Avaliação da aprendizagem** e **Itens avaliativos e atividades para neuroaprendizagem**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
-| Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-card-atalho .gs-atalhos`, que abre o drawer |
+| Cabeçalho de drawer | `.sys-painel-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **6 atalhos por coluna em Cadastros** (`.gs-atalhos-colunas-6`) e **4** nos demais grupos, na ordem da página: **Serviços** (**Informe**, **Publicação**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de até 4 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas`, grid com fluxo em coluna e 4 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações, perfil e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de publicação**, **Modalidade de enquete**, **Agenda** e **Modalidade de horário** — a **Ação** saiu do grupo: o slot das publicações usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Currículo**, **Modalidade de curso**, **Curso**, **Projeto pedagógico de curso**, **Avaliação da aprendizagem**, **Itens avaliativos** e **Atividades para neuroaprendizagem**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
+| Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-cartao-atalho .gs-atalhos`, que abre o drawer |
 
 - **Campo título**: na tela o campo se chama **Título** e o valor dele é o
   código do registro. **É editável em todos os cadastros**, na criação e na
@@ -534,14 +550,14 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 
 - **Botão quadrado** (`.sys-btn-quadrado`): 3rem × 3rem, `min-width: 3rem`,
   `padding: 0`, `border-radius: var(--sys-raio)`; nos cartões fica dentro de
-  `.sys-card-atalho` (`display: flex; justify-content: center`) e, na sidebar
+  `.sys-cartao-atalho` (`display: flex; justify-content: center`) e, na sidebar
   dos drawers, em `.gs-menu` como `.gs-menu-item` (2,25rem). É quadrado, não
   pílula. **Cor:** o mesmo azul-marinho do fundo do cabeçalho (`--sys-dark`,
   `#003a79`), com ícone/fonte em **branco** (`#fff`) — não usar
-  `sys-btn-primary` nem outra cor de botão. Use `.sys-btn sys-btn-quadrado`
-  (sem `sys-btn-primary`); o tema traz as regras de estado (`:hover` e
+  `sys-botao-primario` nem outra cor de botão. Use `.sys-botao sys-btn-quadrado`
+  (sem `sys-botao-primario`); o tema traz as regras de estado (`:hover` e
   `:active` em `--sys-brand-darker`, conteúdo branco, anel azul-claro no
-  `:focus-visible`), não as variáveis de botão do daisyUI. Enquanto
+  `:focus-visible`), e não as variantes do botão do kit. Enquanto
   não houver ação, use `<button disabled>` com `aria-label` e ícone SVG
   `aria-hidden="true"`; o estado desabilitado **não** esmaece o botão
   (`opacity: 1`, azul sólido) e é comunicado por `aria`/`cursor: not-allowed`.
@@ -578,9 +594,9 @@ o plugin mantém o SVG inline (§3), e só os ícones usados entram no bundle.
   (`.sys-btn-quadrado-rotulo svg`), **18px** na sidebar (`.gs-menu-item svg`),
   **1,15rem** nos ícones de área/campo (`.gs-anexo-icone svg`).
 - O mesmo botão mantém o ícone em todas as telas. Nos **atalhos por
-  modalidade**, a enquete usa `clipboard-list` (Nova enquete, Análise de
+  modalidade**, a enquete usa `clipboard-list` (Enquete, Análise de
   enquete, Arquivo de enquete e Relatório de enquetes), o informe usa
-  `file-text` (Novo informe, Análise de informe, Arquivo de informe e
+  `file-text` (Informe, Análise de informe, Arquivo de informe e
   Relatório de informe) e a lista de presença usa `clipboard-check` (Nova
   lista de presença, Análise de lista de presença e Arquivo de lista de
   presença). O SVG do informe é único em `frontend/src/lib/IconeInforme.svelte`,
@@ -595,40 +611,41 @@ o plugin mantém o SVG inline (§3), e só os ícones usados entram no bundle.
 | Gestão | `layout-grid` |
 | Novas competências, perfis e funções cognitivas | `badge-check` |
 | Novos setores, ocupações, perfil e contextos ocupacionais | `network` |
-| Nova programação | `calendar-days` |
-| Nova agenda | `calendar-plus` |
-| Nova modalidade de horário | `clock` |
-| Nova publicação | `megaphone` |
-| Nova modalidade de informe | `file-pen-line` |
-| Nova modalidade de publicação | `layout-template` |
-| Nova modalidade de enquete | `list-ordered` |
-| Novo diário de instrução | `notebook-pen` |
-| Nova metodologia didática | `lightbulb` |
-| Itens avaliativos e atividades para neuroaprendizagem | `list-checks` |
-| Nova unidade didática | `book-open` |
-| Novo currículo | `book-marked` |
-| Nova modalidade de curso | `school` |
-| Novo curso | `graduation-cap` |
-| Novo projeto pedagógico de curso | `scroll-text` |
-| Novo vínculo de curso | `link-2` |
+| Programação | `calendar-days` |
+| Agenda | `calendar-plus` |
+| Modalidade de horário | `clock` |
+| Publicação | `megaphone` |
+| Modalidade de informe | `file-pen-line` |
+| Modalidade de publicação | `layout-template` |
+| Modalidade de enquete | `list-ordered` |
+| Diário de instrução | `notebook-pen` |
+| Metodologia didática | `lightbulb` |
+| Itens avaliativos | `list-checks` |
+| Atividades para neuroaprendizagem | `brain` |
+| Unidade didática | `book-open` |
+| Currículo | `book-marked` |
+| Modalidade de curso | `school` |
+| Curso | `graduation-cap` |
+| Projeto pedagógico de curso | `scroll-text` |
+| Vínculo de curso | `link-2` |
 | Avaliação da aprendizagem | `square-pen` |
 | Em análise (menu) | `clock` |
 | Concluída/arquivada (menu) | `check` |
 
 - Os atalhos da **Gestão** têm um ícone próprio cada um:
-  `users` (Novos grupos e turmas), `network` (Novos setores, ocupações, perfil e contextos ocupacionais), `clipboard-list` (Nova enquete),
-  `file-text` (Novo informe), `workflow` (Nova modalidade de fluxo, check-list, legenda e ações), `layers`
+  `users` (Novos grupos e turmas), `network` (Novos setores, ocupações, perfil e contextos ocupacionais), `clipboard-list` (Enquete),
+  `file-text` (Informe), `workflow` (Modalidade de fluxo, check-list e legenda), `layers`
   (Novos quadros, especialidades e certificações), `badge-check` (Novas
   competências, perfis e funções cognitivas), `calendar-days`
-  (Nova programação), `megaphone` (Nova publicação, em
-  `lib/IconePublicacao.svelte`), `clipboard-check` (Nova lista de presença) e
-  `notebook-pen` (Novo diário de instrução — a lista de presença com fatos
+  (Programação), `megaphone` (Publicação, em
+  `lib/IconePublicacao.svelte`), `clipboard-check` (Lista de presença) e
+  `notebook-pen` (Diário de instrução — a lista de presença com fatos
   observados por estudante, no fluxo `diario`) e `lightbulb` (Nova metodologia
   didática).
 - A **Gestão curricular** tem atalhos com ícone próprio: `book-open`
-  (Nova unidade didática), `book-marked` (Novo currículo), `school`
-  (Nova modalidade de curso), `graduation-cap` (Novo curso), `scroll-text`
-  (Novo projeto pedagógico de curso), `link-2` (Novo vínculo de curso) e
+  (Unidade didática), `book-marked` (Currículo), `school`
+  (Modalidade de curso), `graduation-cap` (Curso), `scroll-text`
+  (Projeto pedagógico de curso), `link-2` (Vínculo de curso) e
   `square-pen` (Avaliação da aprendizagem — lançamento de notas). A tabela
   acima é a fonte para novos atalhos.
 - O ícone nunca é o único nome acessível: mantenha `aria-hidden="true"` e o
@@ -637,10 +654,10 @@ o plugin mantém o SVG inline (§3), e só os ícones usados entram no bundle.
 ### Seletor de arquivo (`.gs-anexo`) — padrão do plugin
 
 O seletor de anexo é o componente compartilhado
-`frontend/src/gestao/SeletorAnexo.svelte`, extraído de **Novo informe**:
+`frontend/src/gestao/SeletorAnexo.svelte`, extraído de **Informe**:
 qualquer tela que envie arquivo como **anexo/rascunho** importa esse componente
 em vez de usar um `<input type="file">` cru ou o filepicker do Moodle. A única
-exceção é o CSV do **Upload em massa** (`input#gs-csv` com `.sys-input`), que é
+exceção é o CSV do **Upload em massa** (`input#gs-csv` com `.sys-campo`), que é
 importação em lote e não anexo.
 
 - O `input` nativo continua no DOM, acessível pelo teclado, mas fica
@@ -651,14 +668,15 @@ importação em lote e não anexo.
   partes: `.gs-anexo-icone` (SVG de upload de 18px, traço do kit),
   `.gs-anexo-texto` (`strong.gs-anexo-nome` com o nome do arquivo e a dica de
   formatos/tamanho em `.sys-muted`) e o botão visual
-  `.sys-btn sys-btn-outline sys-btn-sm gs-anexo-botao` (“Escolher”, depois
+  `.sys-botao sys-botao-contorno sys-botao-sm gs-anexo-botao` (“Escolher”, depois
   “Trocar”).
 - A área usa borda tracejada (`--color-base-300`), fundo `--sys-superficie` e
   raio `--sys-raio`; o hover escurece a borda e o `:focus-visible` do input
   nativo desenha o anel no label (irmão adjacente).
 - Estado vazio: nome “Selecionar arquivo” e a dica com os formatos aceitos e o
-  limite de tamanho. Com arquivo enviado: `p.gs-arquivo-ok` com o badge
-  `sys-badge-success` “Anexado”, nome + tamanho e o botão ghost `Remover`;
+  limite de tamanho. Com arquivo enviado: `p.gs-arquivo-ok` com a etiqueta
+  `sys-etiqueta sys-etiqueta-sucesso` “Anexado”, nome + tamanho e o botão
+  fantasma `Remover`;
   durante o envio, `p.sys-muted` com `role="status"` e `aria-busy="true"`
   (“Enviando o anexo…”).
 - O submit fica `disabled` enquanto o upload corre; **Remover** limpa o estado
@@ -674,8 +692,8 @@ importação em lote e não anexo.
   `dragleave` só encerra o realce quando o ponteiro sai da área, não ao passar
   pelos filhos, e soltar algo que não é arquivo (texto, link) é ignorado, sem
   apagar o anexo já enviado.
-- A validação de extensão e tamanho acontece no componente, com a mensagem em
-  `.sys-alert sys-alert-error`, e é revalidada pelo servidor.
+- A validação de extensão e tamanho acontece no componente, com a mensagem no
+  `Alerta` (`tom="erro"`, `papel="alert"`), e é revalidada pelo servidor.
 - Transporte: `FormData` com `sesskey` + `arquivo` para
   `<seção>/ajax/upload.php` (`multipart/form-data`), resposta
   `{ok, draftitemid}`; o `draftitemid` segue na gravação e o rascunho só é
@@ -685,11 +703,11 @@ importação em lote e não anexo.
   `dica`, `extensoes` e `tamanhoMaximo` conforme o arquivo aceito, e ligar
   `bind:draftitemid` (vai na gravação) e `bind:enviando` (desabilita o envio
   enquanto o upload corre). Erros de validação/upload chegam por `aoErro` e
-  devem ir para o `.sys-alert` do formulário; `aoEscolher` limpa o aviso
+  devem ir para o `Alerta` do formulário; `aoEscolher` limpa o aviso
   anterior assim que um arquivo é escolhido. Para limpar depois de salvar,
   guarde o componente com `bind:this` e chame `limpar()`.
 - Não criar outro seletor, outro ícone nem trocar o botão da direita por
-  `sys-btn-primary`; não copiar as regras `.gs-anexo*` para a tela. Ajuste o
+  `sys-botao-primario`; não copiar as regras `.gs-anexo*` para a tela. Ajuste o
   componente se o novo caso precisar de algo diferente.
 
 ### Cabeçalho de tela (`.sys-page-heading`)
@@ -700,17 +718,20 @@ O markup é sempre gerado por `page::heading($section)`, impresso logo depois de
 ```html
 <header class="sys-page-heading sys-faixa-escura">
     <h1>Caixas</h1>                               <!-- seção -->
-    <p class="sys-muted">Caixas de entrada e saída da gestão acadêmica.</p>
 </header>
 ```
 
 - O bloco é uma **coluna** (`display: flex; flex-direction: column;
-  align-items: flex-start; gap: .25rem`): `h1` (nome da seção) → parágrafo de
-  apoio (`.sys-muted`, descrição). A ordem do DOM é a ordem visual.
+  align-items: flex-start; gap: .25rem`) com **somente o título**. O parágrafo
+  de apoio (`.sys-muted`) saiu de **todos** os cabeçalhos — página, drawers,
+  modais e painéis do Relatório: `.sys-faixa-escura > p { display: none; }`
+  garante o padrão nas faixas montadas pelos componentes. Não acrescentar
+  parágrafo de descrição de volta.
 - **A faixa visual vem de `.sys-faixa-escura`**: fundo `--sys-dark`, barra
-  inferior de 4px em `--sys-acento`, `padding: 1.15rem 1.5rem`, raio
+  inferior de 4px em `--sys-acento`, `padding: 0.7rem 1.5rem` (faixa mais
+  baixa, sem folga vertical sobrando), raio
   `--sys-raio-card`, texto branco e `--sys-sombra-card`. `.sys-page-heading`
-  cuida só do layout/margem; `.sys-drawer-cabecalho` é o contexto de
+  cuida só do layout/margem; `.sys-painel-cabecalho` é o contexto de
   posicionamento do botão Fechar, com a faixa escura ocupando a largura toda.
   Não repetir cor/barra/padding nessas classes nem criar outra faixa escura.
 - **Sem parágrafo de área:** o antigo `p.sys-eyebrow` com o nome do plugin
@@ -720,10 +741,10 @@ O markup é sempre gerado por `page::heading($section)`, impresso logo depois de
   `justify-content: space-between` para reposicionar esses elementos; a pílula
   do usuário, quando houver, fica à direita do bloco (`align-self: flex-end`).
 - Aparência: faixa azul-marinho (`--sys-dark`), barra azul-clara de 4px embaixo
-  (`--sys-acento`), `padding: 1.15rem 1.5rem`, `margin: 0 0 1rem`, cantos
+  (`--sys-acento`), `padding: 0.7rem 1.5rem`, `margin: 0 0 1rem`, cantos
   `--sys-raio-card` e sombra `--sys-sombra-card`. Sobre a faixa, `h1` e
-  `.sys-muted`/`.sys-card-texto` ficam brancos; em `max-width: 600px` o
-  padding cai para `1rem` e o `h1` para `1.45rem`.
+  `.sys-muted`/`.sys-cartao-texto` ficam brancos; em `max-width: 600px` o
+  padding cai para `0.65rem 1rem` e o `h1` para `1.45rem`.
 - **Título do Moodle:** a faixa do kit substitui o título padrão. Esconda
   apenas `#page-header h1` e `#page-header h2` (via `styles/page.css`,
   carregado por `page::set_up()`), sempre escopado por
@@ -738,16 +759,17 @@ O markup é sempre gerado por `page::heading($section)`, impresso logo depois de
 ## 7. Toast (aviso efêmero obrigatório)
 
 - Componente único: `frontend/src/gestao/ToastStack.svelte` (não
-  duplicar em outra seção). daisyUI `sys-toast sys-toast-end`, cada aviso num
-  `sys-alert sys-toast-item` (canto inferior direito, some sozinho, fechável
-  com clique).
+  duplicar em outra seção). `div.sys-avisos` fixo no canto inferior direito —
+  o posicionamento e o `z-index` ficam no tema, não na tela — e, por aviso, um
+  `Alerta` do kit (`tom="sucesso"`/`"erro"`), que some sozinho e fecha no
+  botão de dispensar.
 - A tela guarda a referência do `ToastStack` (`bind:this={toasts}`) e chama
   `toasts?.mostrar('success' | 'error', texto)` a cada ação; não há variáveis
   `notice`/`error`. A mesma mensagem pode ser emitida de novo sem limpeza
   prévia.
 - Duração padrão: **8s** (`DURACAO_TOAST_MS`) — não alterar por tela.
 - Toast tem `role="status"`/`aria-live="polite"`; não criar toasts paralelos.
-- **O toast fica na frente de tudo:** `.sys-toast` tem `z-index: 1100`, acima do
+- **O toast fica na frente de tudo:** `.sys-avisos` tem `z-index: 1100`, acima do
   fundo do drawer (`1040`), do drawer esquerdo (`1050`) e do detalhe/resposta
   (`1070`). Montar o `ToastStack` no **root do app** (fora de `.gs-app`,
   drawers, cartões e diálogos) e nunca dentro de um ancestral com `transform`,
@@ -756,13 +778,12 @@ O markup é sempre gerado por `page::heading($section)`, impresso logo depois de
   deixar o toast dentro da tela que o dispara.
 - **Exceção:** erro de formulário dentro de `<dialog>` **não** vai para o toast.
   O `<dialog>` modal usa a *top layer* do navegador, que pinta acima de
-  qualquer `z-index`: manter `.sys-alert sys-alert-error` com `role="alert"`
+  qualquer `z-index`: manter o `Alerta` (`tom="erro"`, `papel="alert"`)
   dentro do próprio diálogo.
-- Tipos: `sys-alert-success`, `sys-alert-error`, `sys-alert-warning`,
-  `sys-alert-info`.
+- Tipos (`tom` do `Alerta`): `sucesso`, `erro`, `aviso` e `info`.
 - A seção Caixas reutiliza o mesmo `ToastStack` (importado de
   `gestao/`) para sucesso e erro de ação; o erro de formulário dentro do
-  painel de resposta continua `.sys-alert` inline com `role="alert"`.
+  painel de resposta continua um `Alerta` inline com `papel="alert"`.
 
 ## 8. Caixa de alerta customizada (proibido `window.confirm`)
 
@@ -772,14 +793,14 @@ O markup é sempre gerado por `page::heading($section)`, impresso logo depois de
   fundo cancela. Props: `aberto`, `titulo`, `mensagem`, `textoConfirmar`,
   `detalhe` (snippet opcional entre a mensagem e os botões, usado pela modalidade
   de fluxo para mostrar o código), `aoConfirmar` e `aoCancelar`; o botão de confirmar é sempre
-  `sys-btn-error` (não há prop de variante). O componente só apresenta; a
+  `perigo` (não há prop de variante). O componente só apresenta; a
   decisão fica no App via `aoConfirmar`/`aoCancelar`.
-- **Caixas de alerta informativas** dentro da página: `.sys-alert` com variantes
-  `sys-alert-error`, `sys-alert-success`, `sys-alert-warning`, `sys-alert-info`
-  (severidade escolhida pelo conteúdo, nunca pelo gosto). Par `aria` correto:
+- **Caixas de alerta informativas** dentro da página: `Alerta` de
+  `frontend/src/lib/ui/Alerta.svelte` com o `tom` da severidade — `erro`,
+  `sucesso`, `aviso` e `info` — escolhida pelo conteúdo, nunca pelo gosto. Par `aria` correto:
   mensagens de sistema com `role="status"` ou `role="alert"`.
 - Diálogo de confirmação genérica sempre usa o componente compartilhado
-  (`<dialog>` nativo + botões `.sys-btn` do daisyUI).
+  (`<dialog>` nativo + botões `.sys-botao` do kit).
 
 ## 9. Confirmação (assinatura) sem senha
 
@@ -969,7 +990,7 @@ resposta e de trabalho por tarefas:
   `podeGerir` na configuração embutida.
 - **UI** (`frontend/src/caixas/CaixasEnquete.svelte`): dois cartões
   (entrada/saída), lista da caixa ativa, botão **Responder** na entrada e o
-  formulário em **modal central** (`.sys-modal` sobre `<dialog>` nativo, não
+  formulário em **modal central** (`.sys-caixa-dialogo` sobre `<dialog>` nativo, não
   mais drawer) com o formulário por tipo de pergunta
   (`curta`, `longa`, `alternativas5`, `numerica`, `escala10`, `likert5`). A
   resposta da **lista de presença** usa o mesmo modal, com a marcação P/A e o
@@ -1022,7 +1043,7 @@ resposta e de trabalho por tarefas:
   respostas ficam em JSON; as subturmas e a lista final de destinatários
   (`subturmaids`/`userids`) são snapshot em JSON. O fluxo das enquetes já
   encaminhadas fica em `_enquete_etapa`, nunca lido de volta do tipo.
-- **Nova enquete sem Título**: o formulário não pede Título — o campo é o
+- **Enquete sem Título**: o formulário não pede Título — o campo é o
   **Título** (`Enquete_` + 4 números, somente leitura, gerado no envio), e o rótulo
   do registro é o próprio código (o serviço preserva o nome
   antigo na edição e usa o nome do CSV na importação).
@@ -1089,9 +1110,9 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   algum informe já usa a modalidade (`erro_modalidade_informe_em_uso`). A **sigla saiu** do
   cadastro. Não confundir
   com a **modalidade de check-list** (Modalidade_de_check-list_, `_informe_modalidade`), que continua no
-  atalho **Nova modalidade de fluxo, check-list, legenda e ações**.
-- **Novo informe**: etapa única — **Informe**; a **Modalidade de informe** (MINF)
-  tem atalho próprio, **Nova modalidade de informe**.
+  atalho **Modalidade de fluxo, check-list e legenda**.
+- **Informe**: etapa única — **Informe**; a **Modalidade de informe** (MINF)
+  tem atalho próprio, **Modalidade de informe**.
   **Título** com `Informe_` + 4 dígitos crescentes (gerado pelo servidor, somente
   leitura na tela), **modalidade de informe** (que traz a **modalidade de fluxo** e os campos do
   formulário), **modalidade de check-list opcional** e **um anexo opcional** (PDF,
@@ -1148,20 +1169,19 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   por `pluginfile.php` com a mesma autorização do registro (`informes::pode_ver`:
   gestão, criador ou participante do fluxo). A escolha do arquivo na tela segue
   o seletor padrão do §6 (`.gs-anexo`), com a prévia de envio e o botão Remover.
-- **Telas**: a configuração do fluxo saiu do **Novo informe** e ganhou atalho
-  próprio na Gestão, **Nova modalidade de fluxo, check-list, legenda e ações** (fluxo
+- **Telas**: a configuração do fluxo saiu do **Informe** e ganhou atalho
+  próprio na Gestão, **Modalidade de fluxo, check-list e legenda** (fluxo
   `informefluxo`), com as três etapas **Modalidade de fluxo**, **Modalidade de
-  check-list** e **Legenda**; o atalho **Novo informe** fica só com a etapa
-  **Informe** e a **Modalidade de informe** ganhou o atalho **Nova modalidade de
-  informe**, com a etapa única do cadastro dela (sem seletor de etapas).
+  check-list** e **Legenda**; o atalho **Informe** fica só com a etapa
+  **Informe** e a **Modalidade de informe** ganhou o atalho **Modalidade de informe**, com a etapa única do cadastro dela (sem seletor de etapas).
   `InformeTipoForm.svelte` monta a fila (análises em ordem + arquivamento por
   último) e, após o arquivamento, bloqueia novas tarefas;
   `ModalidadeChecklistInformeForm.svelte` cadastra a modalidade (nome, código Modalidade_de_check-list_
   somente leitura e as linhas de item, com Acrescentar/Remover) e
   `ListaModalidadesChecklistInforme.svelte` lista as modalidades com Editar/Excluir;
   no **fim de cada etapa do Novo** fica a lista dos registros dela (tipo,
-  modalidade de check-list, legenda e ações no atalho novo; modalidade de
-  informe e informes no Novo informe) e o **Upload em massa** segue a etapa
+  modalidade de check-list e legenda no atalho novo; modalidade de
+  informe e informes no Informe) e o **Upload em massa** segue a etapa
   ativa;
   `InformeModalidadeForm.svelte` cadastra a modalidade de informe (nome, descrição em
   textarea, código MINF somente leitura, **modalidade de fluxo** em dropdown obrigatório
@@ -1207,9 +1227,10 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 
 ### Legendas
 
-- **Etapa**: **Legenda** (Legenda_) é a penúltima etapa do atalho **Nova modalidade
-  de fluxo, check-list, legenda e ações** (fluxo `informefluxo`), no mesmo
-  drawer; a última é a **Ação**, que reusa o cadastro da estrutura. A
+- **Etapa**: **Legenda** (Legenda_) é a etapa do atalho **Modalidade de fluxo,
+  check-list e legenda** (fluxo `informefluxo`), no mesmo drawer. O cadastro de
+  **Ação** saiu da Gestão e o slot das publicações usa a lista fixa do código
+  (§Publicação). A
   legenda não pertence mais a um tipo: onde havia o dropdown de tipo de legenda
   ficam duas **checkboxes de uso** — **Motivos de ausência** (lista de
   presença) e **Fatos observados** (diário de instrução) —, ao menos uma
@@ -1248,7 +1269,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 
 #### Metodologia didática
 
-- **Atalho**: **Nova metodologia didática** (`lightbulb`), no grupo **Cadastros** da
+- **Atalho**: **Metodologia didática** (`lightbulb`), no grupo **Cadastros** da
   home da Gestão, só com `view` — não tem seção **Acesso**.
 - **CSV**: a etapa tem **Exportar CSV** e **Upload em massa** próprios
   (`csv::ENTIDADES` → `metodologia`, cabeçalho
@@ -1273,7 +1294,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `title` do link, e o `href` precisa ser `http`, `https`, `mailto`, âncora
   (`#…`) ou caminho interno — `javascript:`, `data:` e `vbscript:` saem, inclusive
   disfarçados com espaço/caractere de controle no meio. O que foi removido
-  aparece num `.sys-alert sys-alert-warning` (`role="status"`) na prévia. Mudar
+  aparece num `Alerta` (`tom="aviso"`, `papel="status"`) na prévia. Mudar
   a lista exige mudar **os dois lados**; a prévia mostra o que a gravação
   guarda, e `metodologia_salvar` devolve `passos` já filtrado para a tela se
   corrigir depois de salvar.
@@ -1302,7 +1323,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
 
 ### Diário de instrução
 
-- **Atalho**: **Novo diário de instrução** (`notebook-pen`), no grupo **Serviços**
+- **Atalho**: **Diário de instrução** (`notebook-pen`), no grupo **Serviços**
   da home da Gestão, com a seção **Acesso** como os demais envios (sem `view` o
   atalho vira **Acesso ao diário de instrução** e o drawer abre nele). Duplica a lista de
   presença com as mudanças do diário: sem presença P/A e sem estudante responsável
@@ -1312,7 +1333,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   escolhidos, sem dropdown) e os eventos escolhidos são **gravados** com o diário.
 - **Etapa única** (fluxo `diario`): **Diário de instrução**, sem a antiga etapa
   **Fato observado** — os fatos observados são as **legendas marcadas como fato
-  observado** no atalho **Nova modalidade de fluxo, check-list, legenda e ações**
+  observado** no atalho **Modalidade de fluxo, check-list e legenda**
   (`legenda_listar` com `uso`), oferecidas direto no multiselect de cada
   estudante; não existe catálogo intermediário. A etapa escolhe só a **agenda da
   programação** — o curso vem dos eventos escolhidos, sem dropdown de curso — e
@@ -1325,9 +1346,26 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   `frontend/src/gestao/DiarioForm.svelte`, e o diário grava o snapshot das
   legendas em `_diario_fato` com o `diarioid` dele. O fluxo não tem seção
   Cadastrados (§13).
+- **Ementas, conteúdos e metodologias**: escolhidos os eventos, a etapa mostra
+  **primeiro o multiselect das ementas** das unidades didáticas dos eventos
+  (as unidades em que o usuário tem docência em vigor), por `diario_ementas`
+  (`diarios::ementas()`), e **depois o multiselect dos conteúdos curriculares
+  das ementas selecionadas**, por `diario_conteudos` com `ementaids`
+  (`diarios::conteudos()` resolve unidade ← ementa ← conteúdo e filtra pelas
+  ementas escolhidas). Antes de escolher ementa o segundo multiselect fica
+  desabilitado. A **ementa é obrigatória** (ao menos uma; `erro_diario_sem_ementa`
+  e `erro_diario_ementa_invalida`) e vai em `ementaids` (JSON em
+  `_diario.ementaids`); os conteúdos são opcionais, vão em `conteudoids` (JSON em
+  `_diario.conteudoids`) e `diarios::salvar()` recusa conteúdo fora das ementas e
+  das unidades dos eventos (`erro_diario_conteudo_invalido`). O **multiselect das metodologias
+  didáticas** (`diario_metodologias`, do cadastro `metodologias`) grava
+  `metodologiaids` em `_diario.metodologiaids` e recusa id inexistente
+  (`erro_diario_metodologia_invalida`). `detalhar()`/`resultado()` devolvem
+  `conteudos` e `metodologias` com id e título para o detalhe, as telas de fluxo
+  e o CSV; as ementas são filtro de tela, não snapshot.
 - **Modalidade e tabelas próprias**: o diário é a modalidade **`diario`** em
   `_enquete.modalidade` (e em `_fluxo_tipo.modalidades`), com tabelas próprias —
-  `local_gestaoacademica_diario` (enqueteid, tipoid, cursoid), `_diario_evento`
+  `local_gestaoacademica_diario` (enqueteid, tipoid, cursoid, `conteudoids`), `_diario_evento`
   (eventos do calendário), `_diario_aluno` (observação e `fatolegendaids` por
   estudante) e `_diario_fato` (snapshot das legendas marcadas como fato
   observado). Ele **não** usa `_lista_presenca*`: `listas_presenca::MODALIDADE` é
@@ -1360,7 +1398,7 @@ a  `_enquete` (com etapas, caixas e pareceres). Não tem edição.
 - **CSV**: a etapa tem **Exportar CSV** (`BotaoExportar` no formulário) e
   **Upload em massa** (`secaoVisivel`), com a entidade `diario` (Diário de
   instrução, §16) — a legenda é importada no atalho da modalidade de fluxo,
-  check-list, legenda e ações. Importar um diário
+  check-list e legenda. Importar um diário
   copia o fluxo do tipo e entrega a primeira tarefa, como o formulário, e recusa
   o que ele recusa (legenda sem a marcação de fato observado, evento fora da
   programação ou de outro curso, estudante fora do curso). O
@@ -1383,7 +1421,7 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
 
 ## 12. Drawer (assistente lateral)
 
-- **Painel fixo à esquerda** (`.sys-drawer`, `z-index: 1050`), largura
+- **Painel fixo à esquerda** (`.sys-painel`, `z-index: 1050`), largura
   `min(1120px, calc(100vw - 2.5rem))` — largura padrão de **todos** os drawers
   que abrem pelo canto esquerdo, inclusive o do diário de instrução; só o Design
   do mapa (`gs-drawer-design`) usa `min(1320px, …)` —, fundo `--sys-superficie`, sombra
@@ -1392,21 +1430,18 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   ex.: `gs-drawer-titulo`, `gs-arquivo-titulo`, `gs-relatorio-titulo`),
   `tabindex="-1"` e animação de 0,18s
   (respeitando `prefers-reduced-motion`). O fundo escurecido é
-  `.sys-drawer-fundo` (`z-index: 1040`) e fecha ao clique.
+  `.sys-painel-fundo` (`z-index: 1040`) e fecha ao clique.
 - O app é montado **direto** no drawer, sem iframe. O detalhe
-  (`.sys-drawer-direita`, `z-index: 1070`) abre **por cima** do drawer
+  (`.sys-painel-direita`, `z-index: 1070`) abre **por cima** do drawer
   esquerdo: os dois podem coexistir; não são mutuamente exclusivos.
-- **Relatório de modalidade em modal central** (`.gs-modal-relatorio`, no
+- **Relatório de modalidade no painel da página** (`.gs-painel-relatorio`, no
   `RelatoriosPainel`): os seis relatórios (enquete, informe, publicação, lista
-  de presença, programação e cursos) abrem em `<dialog class="sys-modal">` com
-  `showModal()`, centralizado, `width: min(1100px, …)` e `height: calc(100vh -
-  3rem)`; o corpo (`.gs-drawer-corpo`) rola por dentro, com o cabeçalho fixo. O
-  **detalhe da direita continua abrindo por cima** — e, por isso, seu markup
-  vive **dentro** do `<dialog>`: fora dele o fundo modal o deixaria inerte
-  (nenhum clique ou foco chega a um elemento fora da top layer). O Esc é em
-  camadas no `oncancel` do diálogo: com o detalhe aberto o primeiro Esc fecha o
-  detalhe e o segundo fecha o relatório. Fechar é pelo **Fechar**, pelo clique
-  no fundo (`evento.target === painel`) e pelo Esc; o foco volta ao atalho.
+  de presença, programação e cursos) abrem ao lado da sidebar, no lugar do
+  Dashboard e sem trocar de endereço; a sidebar é a mesma do Dashboard e o
+  **primeiro item** (**Dashboard**, destacado por um divisor antes dos
+  relatórios) devolve a vista inicial. Não há modal central nesse caminho — o **detalhe** é que abre no
+  `.sys-painel-direita`, por cima, com o mapa do fluxo, os pareceres, o CSV e a
+  impressão.
 - **Botão Detalhes**: o detalhe somente leitura (histórico do fluxo, trilha de
   auditoria, resultado consolidado) é da gestão nas listas de Cadastrados da
   Gestão e das curadorias curriculares, na Caixa e no Arquivo — só com `manage`
@@ -1416,7 +1451,7 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   `view`) e na **Análise** das quatro modalidades (o analista vê o Detalhes
   mesmo na aba Analisadas; `caixa_historico`/`analise_resultado` liberam por
   etapa).
-- **Cabeçalho do drawer** (`.sys-drawer-cabecalho` + `.sys-faixa-escura`): usa a
+- **Cabeçalho do drawer** (`.sys-painel-cabecalho` + `.sys-faixa-escura`): usa a
   mesma faixa visual do `.sys-page-heading` (cor, barra azul-clara, padding, raio e
   sombra). A faixa ocupa **toda a largura** do cabeçalho. O botão **Fechar**
   fica no **canto superior direito**, **sobre/dentro** da faixa escura: o
@@ -1428,8 +1463,8 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   o de detalhes e o de resposta. Não criar cabeçalho de drawer com outra cor,
   sem a barra azul-clara ou com padding menor, nem duplicar o visual fora de
   `.sys-faixa-escura`.
-- **Corpo do drawer de detalhes** (`.sys-drawer-corpo`): markup
-  `<div class="sys-drawer-corpo gs-detalhe">`, área rolável (`overflow: auto`,
+- **Corpo do drawer de detalhes** (`.sys-painel-corpo`): markup
+  `<div class="sys-painel-corpo gs-detalhe">`, área rolável (`overflow: auto`,
   `min-height: 0`) com `padding: 1.25rem` em **todos os lados**. O
   `.gs-detalhe` só troca o layout para `display: block` — nunca redefine
   `padding`, para o conteúdo não encostar nas bordas. Não confundir com o corpo
@@ -1441,7 +1476,7 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   só a faixa dos ícones. O `.gs-menu` é uma coluna centralizada
   (`gap: 0.35rem`) com **somente ícones**, sem rótulo visível: botões
   quadrados de `2.25rem` (36px), `padding: 0`, com SVG inline de 18px
-  (tamanho pela regra `.sys-btn.gs-menu-item svg`, sem classe própria de
+  (tamanho pela regra `.sys-botao.gs-menu-item svg`, sem classe própria de
   ícone). Ícones: `+` em Novo, lista em Cadastrados e upload em
   Upload em massa. O nome acessível fica em `aria-label`; o tooltip vem de
   `data-dica` + `::after` no `:hover` e no `:focus-visible` (fundo
@@ -1533,8 +1568,8 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   de cada etapa ficam no fim do formulário Novo. O currículo mantém **Novo**,
   **Cadastrados** (`list` — ausente no currículo e no fluxo de cursos, onde todas
   as etapas levam a lista embutida) e **Design**, com **Upload em massa**; os
-  atalhos de **cursos e projetos pedagógicos** (Nova modalidade de curso, Novo
-  curso, Novo projeto pedagógico de curso e Novo vínculo de curso) mantêm só
+  atalhos de **cursos e projetos pedagógicos** (Modalidade de curso, Novo
+  curso, Projeto pedagógico de curso e Vínculo de curso) mantêm só
   **Novo** e **Upload em massa** — a lista de cada cadastro fica no fim do
   formulário Novo, sem Cadastrados e sem Design.
   Todos os fluxos com
@@ -1593,7 +1628,7 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   teclado/mobile.
   Atalhos: `Ctrl/Cmd+S` salva, `Delete` remove o item selecionado e `Esc` limpa
   a seleção (capturado no mapa, sem fechar o drawer). A seção Design usa o
-  drawer largo (`.sys-drawer.gs-drawer-design`).
+  drawer largo (`.sys-painel.gs-drawer-design`).
 - **Design de currículo** (`DesignCurriculo.svelte`): mapa completo do
   currículo, na mesma grade de três colunas e com o mesmo canvas
   (`mapa/CanvasGrafo.svelte`), card `mapa/curriculo/NoCurriculoCard.svelte` e
@@ -1629,8 +1664,8 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   mesma fonte que o App usa no `passoUpload`) e importar incrementa `versao`
   para as listas recarregarem. Os componentes de CSV são os mesmos da gestão de
   serviços (§16) — não duplicar.
-- **A Gestão** usa `.sys-drawer` à esquerda com essa sidebar e conteúdo à
-  direita, para os dezessete fluxos (serviços, modalidade de fluxo, check-list, legenda e ações,
+- **A Gestão** usa `.sys-painel` à esquerda com essa sidebar e conteúdo à
+  direita, para os dezessete fluxos (serviços, modalidade de fluxo, check-list e legenda,
   cadastros, diário de instrução, itens/neuro e curricular). O drawer de **detalhes** abre à direita
   (largura `min(760px, 100vw)`), por cima do esquerdo, e é **não modal**: sem
   backdrop e sem `aria-modal`. Fecha **somente** pelo botão Fechar e pela
@@ -1638,7 +1673,7 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   do plugin continua disponível com o detalhe aberto. O Esc é em camadas:
   fecha primeiro o detalhe; com ele já fechado, o Esc seguinte fecha o drawer
   esquerdo. Não recriar o backdrop do detalhe (`.gs-fundo-detalhe`) nem um
-  handler de clique fora; o backdrop do drawer esquerdo (`.sys-drawer-fundo`)
+  handler de clique fora; o backdrop do drawer esquerdo (`.sys-painel-fundo`)
   não bloqueia o fechamento: o botão Fechar e o clique no fundo do drawer
   esquerdo funcionam com o detalhe aberto, e o detalhe **continua aberto**
   (as camadas são independentes; ele sai só pelo próprio Fechar/Esc). O detalhe
@@ -1677,13 +1712,13 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
     interna” e “Responsável interno”. Nas demais telas os nomes ficam visíveis.
   - O componente usa **utilitários Tailwind** (`flex`, `w-72`,
     `bg-indigo-50`…) no desenho; só a
-    casca usa `sys-card`/`sys-card-title`. É a **exceção autorizada** ao “só
+    casca usa `sys-cartao`/`sys-cartao-titulo`. É a **exceção autorizada** ao “só
     `sys-*`” do §6 — não espalhar utilitários em componentes novos.
   - **Colisão com o Boost**: o tema define `.border`, `.mb-3`, `.shadow-sm`… com
     `!important`, e vence utilitário de mesma classe. Onde o nome coincide, o
     mapa usa valor explícito (`border-[1px]`, `rounded-[0.5rem]`,
-    `mb-[0.75rem]`, `shadow-[…]`). Não usar `prefix()` do Tailwind: com ele o
-    daisyUI deixa de emitir os componentes `sys-*` no build.
+    `mb-[0.75rem]`, `shadow-[…]`). Não usar `prefix()` do Tailwind: ele
+    renomeia os utilitários e o Flowbite deixa de emitir as classes dele.
   - A região horizontal é rolável e recebe `tabindex="0"` com
     `role="region"` para o teclado percorrer as etapas (aviso
     `a11y_no_noninteractive_tabindex` é esperado e está documentado no arquivo).
@@ -1726,16 +1761,16 @@ Não existe `.flow-wizard` neste plugin. O assistente é um formulário dentro d
 drawer esquerdo, sem cabeçalho ou trilha próprios:
 
 - Estrutura: título `h3.gs-passo-titulo` (“Novo: Grupo”, “Editar: Turma”),
-  eventual `.sys-alert.sys-alert-error` e um `<form class="gs-campos">`. O
+  eventual `Alerta` (`tom="erro"`, `papel="alert"`) e um `<form class="gs-campos">`. O
   contêiner externo é `.gs-form`, um wrapper sem regra de tema; o espaçamento
   visível vem de `.gs-campos` (`display: grid; gap: 0.6rem`, definido em cada
   formulário), com `gap: 1rem` só em `FormularioCadastro`, `EstruturaForm` e
   `EnquetesForm`.
 - O seletor de etapas fica **fora** do formulário, no shell do drawer (App),
   acima do conteúdo e **persistente nas três seções** — Novo, Cadastrados e
-  Upload em massa: `ul.sys-steps.gs-steps.gs-tipos` → `li.sys-step` →
+  Upload em massa: `ul.sys-etapas.gs-steps.gs-tipos` → `li.sys-etapa` →
   `button.gs-step-btn`. Cada botão tem `aria-current="step"` quando é o tipo
-  ativo; os anteriores e o atual recebem `.sys-step-primary` (azul). Fluxo de
+  ativo; os anteriores e o atual recebem `.sys-etapa-ativa` (azul). Fluxo de
   **etapa única não renderiza** o seletor — ele só existe com mais de uma etapa
   (§12).
 - **Barra Voltar/Próximo**: fica **imediatamente abaixo dos steps**, alinhada à
@@ -1759,7 +1794,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   de Salvar. Não condicione a troca de etapa a preencher a etapa atual.
 - As etiquetas ficam em arrays no topo do componente: `itensMenu` (seções da
   sidebar) e um `passos<Fluxo>` por fluxo (estrutura, enquete, informe,
-  modalidade de fluxo, check-list, legenda e ações, especialidade, função, competência, programação,
+  modalidade de fluxo, check-list e legenda, especialidade, função, competência, programação,
   publicação e lista de presença) — a fonte só cobre os fluxos com mais de uma
   etapa; os demais devolvem `passos` vazio, para o seletor não aparecer;
   não espalhar rótulos no markup nem criar prop `textos`.
@@ -1767,10 +1802,10 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   formulário, a lista de **Cadastrados** e o **Upload em massa**. Cadastrados e
   upload nunca misturam tipos: exportação, modalidade, prévia e importação recebem
   `tipo` e rejeitam linhas de outro tipo.
-- **Seletor de etapas ocupa a largura toda**: o daisyUI define `.steps` como
-  `inline-grid`, então `.gs-tipos` usa `width: 100%` + `display: grid` para
-  dividir as etapas em colunas iguais. Cada `.gs-step-btn` tem `width: 100%` e
-  `text-align: center`. Não voltar a deixar o seletor encolhido ao conteúdo.
+- **Seletor de etapas ocupa a largura toda**: `.gs-tipos` (junto de
+  `.gs-steps`) usa `width: 100%` + `display: grid` para dividir as etapas em
+  colunas iguais. Cada `.gs-step-btn` tem `width: 100%` e `text-align: center`.
+  Não voltar a deixar o seletor encolhido ao conteúdo.
 - **Etapas sem Cadastrados (listas no fim do Novo)**: em **quase todos** os
   fluxos de serviços e de cadastros de base a tabela da antiga seção Cadastrados
   fica no **fim do próprio formulário Novo** (`gs-cadastrados-embutidos`:
@@ -1783,10 +1818,10 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   quadros/especialidades/certificações, competências/perfis/funções
   cognitivas, metodologia didática, diário de instrução (fatos observados, na etapa Fato
   observado), as etapas de unidades didáticas, todas as etapas do currículo
-  (**Módulo**, **Período**, **Currículo**, **Vínculos**, **Pré-requisitos**,
-  **Modalidade de avaliação** e **Avaliação**) e todas as etapas de cursos
-  (**Modalidade de curso**, **Curso**, **Projeto pedagógico** e **Vínculo do
-  curso**). A seção **Cadastrados** some nesses fluxos e no currículo
+  (**Módulo**, **Período**, **Currículo** — com os vínculos dentro do próprio
+  formulário —, **Pré-requisitos**, **Modalidade de avaliação** e **Avaliação**) e
+  todas as etapas de cursos (**Modalidade de curso**, **Curso** — com o vínculo do
+  curso dentro do formulário — e **Projeto pedagógico**). A seção **Cadastrados** some nesses fluxos e no currículo
   (`secaoVisivel`, que a mantém só em Modalidade de avaliação) e
   abrir o drawer com ela ativa volta para **Novo**, tanto ao trocar de etapa
   (`irParaPasso`) quanto ao trocar de fluxo (`abrir`). Os formulários recebem
@@ -2091,8 +2126,8 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   perfis ocupacionais (`estrutura::remover_certificacao()`), o único cadastro
   que a cita; excluir uma **competência** a remove do JSON dos contextos e dos
   perfis (`estrutura::remover_competencia()`).
-- A **Ação** saiu desta fila: é a última etapa do atalho **Nova modalidade de fluxo,
-  check-list, legenda e ações**. Aqui as etapas do atalho **Novos setores,
+- A **Ação** saiu do plugin como cadastro da Gestão: o slot de ações da
+  publicação usa a lista fixa do código. Aqui as etapas do atalho **Novos setores,
   ocupações, perfil e contextos ocupacionais** da **Gestão** (`gestao`), no
   mesmo drawer (§12), são **Setor**, **Ocupação** e
   **Perfil ocupacional** (ocupação em `SeletorUnico`, competências e
@@ -2152,8 +2187,7 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   uma agenda remove a programação, os dias e os eventos dela; excluir uma
   programação remove os dias e os eventos. Modalidade em
   uso por programação é recusado (`erro_modalidade_em_uso`).
-- Os atalhos **Nova programação**, **Nova agenda** e **Nova modalidade de
-  horário** ficam na **Gestão** (`gestao`), cada um com a etapa única do seu
+- Os atalhos **Programação**, **Agenda** e **Modalidade de horário** ficam na **Gestão** (`gestao`), cada um com a etapa única do seu
   cadastro (§12): a agenda, a modalidade de horário (com eventos de nome, início
   e término) e a edição da programação da agenda.
   Ao excluir a agenda, a programação dela também
@@ -2180,7 +2214,7 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   caixa ou parecer. A `_caixa` ganhou `origem`/`origemid` para identificar o
   post entregue (`origem = publicacao`), sem uma segunda caixa.
 - **A publicação não tem tipo próprio**: o `tipoid` da modalidade aponta para uma
-  **modalidade de fluxo** (`modalidade = informe`, TIFM), cadastrada no atalho **Nova modalidade de fluxo, check-list, legenda e ações**. A etapa **Tipo de publicação** saiu da
+  **modalidade de fluxo** (`modalidade = informe`, TIFM), cadastrada no atalho **Modalidade de fluxo, check-list e legenda**. A etapa **Tipo de publicação** saiu da
   UI, da API, do CSV e da auditoria; os tipos TPBL que existiam foram
   reclassificados como modalidades de fluxo no upgrade (`2026102802`), preservando o
   código, para as modalidades e publicações antigos continuarem com o mesmo fluxo.
@@ -2214,13 +2248,18 @@ estrutura organizacional, junto com o novo perfil ocupacional.
     zera quando não sobra linha). `usuario_citado()`/`usuarios_citados()` e
     `publicacoes_do_usuario()` alimentam contexto, exportação e eliminação.
 - **Slots do template**: `texto` (livre), `usuarios` (lista de usuários do
-  Moodle), `ocupacoes` (lista de ocupações da estrutura) e `data` (input
-  `type=date`, gravada como `aaaa-mm-dd`). O template é repetido uma vez por
+  Moodle), `ocupacoes` (lista de ocupações da estrutura), `unidades` (lista de
+  unidades didáticas), `acoes` (**lista fixa no código**, não é cadastro da
+  estrutura) e `data` (input `type=date`, gravada como `aaaa-mm-dd`). As ações
+  de `publicacoes::ACOES_FIXAS` — `designado`, `atuar`, `exercer`, `compor`,
+  `presidir`, `receber`, `concluiu` e `obteve` — são o catálogo do token
+  `{{ações}}` (o mesmo de `ACOES_PUBLICACAO` em `publicacao.ts`); a gravação
+  guarda o rótulo e recusa qualquer outro. O template é repetido uma vez por
   **linha**, com texto e data repetidos: `{{usuarios}} foi designado para
   {{ocupacoes}}` com as linhas Frederico+docente e José+chefe sai “Frederico foi
   designado para docente, José foi designado para chefe”. O post guarda o
   texto renderizado **e** o JSON dos valores.
-- **Nova publicação**: um único dropdown de modalidade; a tela mostra o template,
+- **Publicação**: um único dropdown de modalidade; a tela mostra o template,
   um campo por slot de texto/data e uma **tabela de linhas**, cada linha com um
   select por slot de lista (pessoa + ocupação + unidade na mesma linha), com
   Adicionar/Remover. A publicação entra na caixa de entrada do responsável pela
@@ -2242,7 +2281,7 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   `origem = publicacao` e `origemid` = id do post; o card **Boletim** de Caixas lê
   `boletim_listar`, filtra por **modalidade** e mostra o texto renderizado e a data de
   publicação (§11); em fluxo, não aparece.
-- Os atalhos **Nova publicação** e **Nova modalidade de publicação** ficam na
+- Os atalhos **Publicação** e **Modalidade de publicação** ficam na
   Gestão (`gestao`), cada um com a etapa única do seu cadastro (§12) — a etapa
   Tipo de publicação foi removida e a modalidade escolhe a **modalidade de fluxo**.
   **Cadastrados** e o detalhe somente leitura usam `publicacao_detalhar`
@@ -2385,7 +2424,7 @@ diário na etapa **Diário de instrução**.
     legenda aparece — motivo de ausência da lista de presença e/ou fato
     observado do diário). O arquivo tem as colunas da tela: o nome do registro é
     o próprio código e não há descrição)
-  - diário de instrução: `tipo,codigo,tipocodigo,curso,descricao,eventos,alunos`
+  - diário de instrução: `tipo,codigo,tipocodigo,curso,descricao,eventos,ementas,conteudos,metodologias,alunos`
     (o diário **não tem nome** — o `codigo` `Diário_de_instrução_` + 4 números é o rótulo e a
     coluna serve só de referência; `curso` é o nome completo do curso do Moodle
     e `alunos` um JSON com `usuario`, `observacao` e `fatos` — os códigos das
@@ -2583,7 +2622,7 @@ informe_modalidade;Modalidade de conferência;;Conferência do informe;"[{ ""ord
 `texto` (obrigatório) e `ordem` (renumerada pela gravação). Pelo menos um item é
 obrigatório. O código é `Modalidade_de_check-list_` + 4 números, gerado pelo sistema.
 
-**Modalidade de informe** (etapa Modalidade de informe, no Novo informe):
+**Modalidade de informe** (etapa Modalidade de informe, no Informe):
 
 ```csv
 tipo;nome;codigo;descricao;tipocodigo;campos
@@ -2732,10 +2771,12 @@ publicacao_modalidade;Modalidade de comunicado;Modalidade_de_publicação_9001;C
 ```
 
 `tipocodigo` precisa ser o **código** de uma **modalidade de fluxo** já cadastrado
-(`TIFM0001`): não existe entidade de tipo de publicação, então importe a modalidade de fluxo pelo atalho **Nova modalidade de fluxo, check-list, legenda e ações** antes. O
+(`TIFM0001`): não existe entidade de tipo de publicação, então importe a modalidade de fluxo pelo atalho **Modalidade de fluxo, check-list e legenda** antes. O
 `template` é a frase com tokens `{{token}}` e `slots` é um JSON em uma única
 célula, na ordem dos tokens: cada slot tem `token` e `tipo` (`texto`,
-`usuarios`, `ocupacoes` ou `data`). O código é `Modalidade_de_publicação_` + 4 números.
+`usuarios`, `ocupacoes`, `unidades`, `acoes` ou `data`). O token `acoes` (ou
+`{{ações}}`) usa a lista fixa de ações do código. O código é
+`Modalidade_de_publicação_` + 4 números.
 
 **Publicação** (etapa Publicação):
 
@@ -2746,13 +2787,15 @@ publicacao;Modalidade_de_publicação_0001;"{ ""usuarios"": [""docente01"", ""di
 
 `valores` é um JSON de **objeto token → valor**: texto livre, listas de
 usuários por `username` e de ocupações por nome (ou `Nome#id`) separados por `|`
-ou como lista, e data em `dd/mm/aaaa` ou `aaaa-mm-dd`. Cada posição das listas
+ou como lista, **ações da lista fixa** (`designado`, `atuar`, `exercer`,
+`compor`, `presidir`, `receber`, `concluiu`, `obteve`) e data em `dd/mm/aaaa` ou
+`aaaa-mm-dd`. Cada posição das listas
 é uma linha (a mesma pessoa/ocupação pode repetir) e todas precisam ter o mesmo
 tamanho. Importar uma publicação renderiza o texto, grava o post e copia o
 fluxo do tipo, entregando a primeira tarefa nas caixas; o código `Publicação_` é
 gerado pelo sistema.
 
-**Módulo do currículo** (etapa Módulo, em Novo currículo):
+**Módulo do currículo** (etapa Módulo, em Currículo):
 
 ```csv
 tipo;nome;codigo;descricao
@@ -2837,7 +2880,7 @@ especialidade (listas separadas por `|`, com nome, `Nome#id` ou id).
 
 Não existe entidade de **tipo de lista de presença**: o tipo da lista é um
 **tipo de fluxo** da modalidade lista de presença, importado pelo atalho **Novo
-tipo de fluxo, check-list, legenda e ações** (`fluxo_tipo`).
+tipo de fluxo, check-list e legenda** (`fluxo_tipo`).
 
 **Lista de presença** (etapa Lista de presença):
 
@@ -2881,20 +2924,22 @@ pelo sistema — a coluna serve só de referência.
 **Diário de instrução** (etapa Diário de instrução):
 
 ```csv
-tipo;codigo;tipocodigo;curso;descricao;eventos;alunos
-diario;;TLPR0001;Curso exemplo;Observações do encontro;"[{ ""data"": ""2027-03-01"", ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"" }]";"[{ ""usuario"": ""discente01"", ""observacao"": ""Participou das atividades"", ""fatos"": [""Legenda_0001""] }]"
+tipo;codigo;tipocodigo;curso;descricao;eventos;ementas;conteudos;metodologias;alunos
+diario;;TLPR0001;Curso exemplo;Observações do encontro;"[{ ""data"": ""2027-03-01"", ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"" }]";Ementa de Cálculo;Cálculo I|Limites;Sala de aula invertida;"[{ ""usuario"": ""discente01"", ""observacao"": ""Participou das atividades"", ""fatos"": [""Legenda_0001""] }]"
 ```
 
 `tipocodigo` é o código de uma **modalidade de fluxo** da modalidade diário; `curso`
 aceita o nome completo do curso, `Nome#id` ou o id. `eventos` localiza na
 programação, pelo dia, horário e nome, as aulas escolhidas no calendário (ao
-menos uma; o evento precisa ser do curso). `alunos` traz **todos** os
-estudantes do curso, cada um com a observação e os fatos (códigos das legendas
-cadastradas como **fato observado**, que podem vir também separados por `|`).
-Importar copia o fluxo do tipo, entrega a primeira tarefa e grava os eventos, os
-fatos e as observações, como o formulário.
+menos uma; o evento precisa ser do curso). `conteudos` lista os **conteúdos
+curriculares das unidades didáticas dos eventos**, por título ou `Título#id`,
+separados por `|` (opcional: célula vazia grava o diário sem conteúdo). `alunos`
+traz **todos** os estudantes do curso, cada um com a observação e os fatos
+(códigos das legendas cadastradas como **fato observado**, que podem vir também
+separados por `|`). Importar copia o fluxo do tipo, entrega a primeira tarefa e
+grava os eventos, os conteúdos, os fatos e as observações, como o formulário.
 
-**Metodologia didática** (etapa Nova metodologia didática):
+**Metodologia didática** (etapa Metodologia didática):
 
 ```csv
 tipo;nome;codigo;sigla;descricao;passos
@@ -2972,11 +3017,11 @@ viram erro de prévia.
   unidades em multiselect, e Conteúdo curricular sem Nome/Descrição (Título
   `Conteúdo_curricular_`) com ementas, competências opcionais e a categoria
   entre Conceitual, Procedimental e Atitudinal),
-  **Novo currículo** (Módulo, Período, Currículo e Modalidade de avaliação sem
+  **Currículo** (Módulo, Período, Currículo e Modalidade de avaliação sem
   Nome/Descrição, Vínculos,
   Pré-requisitos, Modalidade de avaliação e Avaliação) e os quatro atalhos de
-  **cursos e projetos pedagógicos** (Nova modalidade de curso, Novo curso, Novo
-  projeto pedagógico de curso e Novo vínculo de curso, cada um com a etapa única
+  **cursos e projetos pedagógicos** (Modalidade de curso, Curso, Novo
+  projeto pedagógico de curso e Vínculo de curso, cada um com a etapa única
   do seu cadastro). A unidade **não tem campo de Nome/Título no corpo do formulário**: ela é
   identificada pelo **Título** (código `Unidade_didática_`, no modal de confirmação) e pelo
   tipo, e a etapa **não tem Descrição** — as demais etapas do
@@ -3045,7 +3090,7 @@ ficam escondidos, como no Design, e o título do drawer é
   `unidade`, a mesma da gravação manual, para o histórico da unidade mostrar a
   importação) e apaga o rascunho. A tela confirma pelo `DialogoConfirmacao` antes de chamar a API.
 - **Tela**: `frontend/src/curricular/ArquivoUnidades.svelte`, com input
-  de arquivo no padrão do import (`.sys-input`, como o CSV — não é anexo, então
+  de arquivo no padrão do import (`.sys-campo`, como o CSV — não é anexo, então
   não usa `SeletorAnexo`), botão **Analisar arquivo**, cartões de prévia por
   unidade/ementa/conteúdo (tipo e competência resolvidos, selo de
   novo/já cadastrado) e **Importar unidade didática** desabilitado enquanto
@@ -3077,8 +3122,11 @@ ficam escondidos, como no Design, e o título do drawer é
   do curso**); módulo, período, currículo, modalidade de avaliação,
   modalidade de curso e curso não pedem Nome nem Descrição (o Título é o rótulo, o
   currículo mantém a data de início e curso e avaliação têm sigla).
-- **Vínculos**: a tela envia a lista completa do currículo e o serviço
-  reconcilia por id (atualiza as mantidas, cria as novas e exclui as removidas) — é
+- **Vínculos**: são montados **no formulário do currículo** (a etapa Vínculos e o
+  atalho Vínculo de currículo saíram): o currículo em criação é o dono das linhas e,
+  na edição, o formulário carrega os vínculos do registro; a gravação é
+  `curriculo_vinculos_salvar` logo depois de `curriculo_salvar`. A tela envia a lista
+  completa do currículo e o serviço reconcilia por id (atualiza as mantidas, cria as novas e exclui as removidas) — é
   o que permite editar e **acrescentar mais unidades didáticas**. Cada linha
   exige unidade didática, carga horária somente com números, módulo e
   período; os cursos do Moodle são opcionais e a mesma unidade não pode
@@ -3142,7 +3190,9 @@ ficam escondidos, como no Design, e o título do drawer é
   **tipo de curso** (`tipoid`, opcional: 0 = sem tipo); a lista e o detalhe
   mostram o nome do tipo e excluir um tipo em uso é recusado
   (`erro_curso_tipo_em_uso`).
-- Etapa **Vínculo do curso**: quatro dropdowns únicos — **Curso acadêmico**,
+- Etapa **Vínculo do curso** (no próprio **formulário do curso**, com o curso em criação e
+  sem o dropdown de curso; opcional: sem nenhum campo preenchido o curso nasce sem
+  vínculo): quatro dropdowns únicos — **Curso acadêmico**,
   **Projeto pedagógico** (Projeto_), **Currículo**
   (`local_gestaoacademica_curriculo`) e **Perfil de egresso**
   (`local_gestaoacademica_perfil`, o Perfil_de_egresso_ de "Novas competências, perfis e
@@ -3274,20 +3324,31 @@ Moodle vinculado → estudantes → notas.
 - **Questionários** (`servicos/questionarios.php`): `usuarios()` e
   `resultados()` com os cursos de matrícula ativa, os questionários, as
   tentativas, as questões e os conteúdos/competências ligados a cada questão.
+  O retorno também traz `conteudos`, o acerto **agregado por conteúdo
+  curricular** em todas as tentativas (soma de pontos ÷ soma das notas máximas
+  das questões), que a tela desenha no gráfico de barras do topo, e `evolucao`
+  (`dias` + `series`), o acerto de cada conteúdo por **dia da data do
+  resultado** (soma das tentativas do dia, mesmo peso), que a tela desenha no
+  **gráfico de linhas** logo abaixo — uma linha por conteúdo, com legenda.
 - **API**: `neuro_usuarios`, `neuro_relatorio`, `questionarios_usuarios` e
   `questionarios_relatorio` (leitura, `view`); `neuro_parecer_salvar`
-  (`manage`). As duas telas usam o **drawer esquerdo do assistente** (modal,
-  com focus trap e retorno de foco ao atalho) e não têm CSV.
+  (`manage`). Os dois relatórios são **seções da página do Relatório
+  detalhado** (`NeuroRelatorio`/`QuestionariosRelatorio` com `naPagina`),
+  abertas pelos itens da sidebar — sem drawer. O de
+  questionários traz o gráfico de acerto por conteúdo curricular e o gráfico de
+  linhas da evolução do acerto por conteúdo ao longo do tempo. Nenhum dos dois
+  tem CSV.
 - **Privacidade**: a tabela do parecer entra em `TABELAS_COM_USERID` (o
   estudante) e em `TABELAS_COM_USUARIO_MODIFICADOR` (o autor), com metadados e
   exportação próprios (`privacy:export:neuro_pareceres`).
 
 ### Histórico acadêmico discente
 
-- **Atalho do cartão do Relatório** (com `view`), ao lado do relatório de
-  neuroaprendizagem, do de questionários e do Explorador, no **mesmo drawer do
-  assistente** (`frontend/src/relatorios/HistoricoDiscente.svelte`). Somente a
-  situação acadêmica grava; o resto é leitura.
+- **Atalho do cartão do Relatório** (com `view`), ao lado do Explorador, no
+  **mesmo drawer do assistente**
+  (`frontend/src/relatorios/HistoricoDiscente.svelte`), na **seção própria da
+  página do Relatório detalhado** (`naPagina`, sem drawer). Somente a situação
+  acadêmica grava; o resto é leitura.
 - **Estudante é quem está em subturma**: `usuarios()` lê a coluna JSON `userids`
   de `_subturma` (`usuarios::por_ids()` resolve os nomes) — não as matrículas do
   Moodle. O curso acadêmico sai de subturma → `turmaids` →
@@ -3312,11 +3373,20 @@ Moodle vinculado → estudantes → notas.
 - **Sem linha do tempo**: a alteração entra **só** na trilha encadeada SHA-256
   (§10), uma linha por gravação (`historico_status_salvar`, entidade
   `historico_status`). Não criar tabela de histórico da situação.
+- **Listas de presença e diários do estudante**: `relatorio()` devolve também
+  `listas_presenca` (presença P/A, motivo da ausência com a sigla da legenda,
+  curso, projeto, eventos, observações, data e se está arquivada) e `diarios`
+  (observação, fatos observados com a sigla, eventos, ementas, conteúdos
+  curriculares, metodologias, curso, data e se está arquivado). A leitura é só
+  das linhas do próprio estudante (`_lista_presenca_aluno` e `_diario_aluno`),
+  com os eventos gravados na lista/diário — nunca recalculados da programação.
 - **Serviço** (`servicos/historico_discente.php`): `usuarios()`, `relatorio()`
-  (`usuario`, `moodle`, `cursos`, `avaliacoes`, `resumo`), `progresso_moodle()`,
+  (`usuario`, `moodle`, `cursos`, `avaliacoes`, `resumo`, `listas_presenca`,
+  `diarios`), `progresso_moodle()`,
   `cursos_academicos()`, `unidades_do_curriculo()`, `conteudos_da_unidade()`,
   `avaliacoes()` (notas de `_avaliacao_nota`; `avaliacaoid = 0` é a nota da
-  unidade, as demais são as avaliações da unidade) e `salvar_status()` (valida
+  unidade, as demais são as avaliações da unidade), `listas_presenca()`,
+  `diarios()` e `salvar_status()` (valida
   tipo, situação, estudante e referência; a auditoria é da API). As notas são as
   mesmas da Avaliação da aprendizagem — não recalcular.
 - **API**: `historico_usuarios` e `historico_relatorio` (`view`);
@@ -3327,10 +3397,10 @@ Moodle vinculado → estudantes → notas.
 
 ### Explorador de formação
 
-- **Atalho do cartão do Relatório** (com `view`), no mesmo drawer do assistente
-  dos relatórios por estudante (`frontend/src/relatorios/ExploradorFormacao.svelte`), e
-  também na sidebar do **Relatório detalhado**. Somente leitura: nada é gravado
-  nem auditado.
+- **Atalho do cartão do Relatório** (com `view`) e **seção própria da página do
+  Relatório detalhado** (`frontend/src/relatorios/ExploradorFormacao.svelte` com
+  `naPagina`), aberta pelo botão do Dashboard e pela sidebar — sem drawer.
+  Somente leitura: nada é gravado nem auditado.
 - **Grafo expansível** (`@xyflow/svelte`, como o Design): começa nos **cursos
   acadêmicos** e cada nó carrega os vizinhos sob demanda. A cadeia é curso →
   currículo → unidade didática → ementa → conteúdo curricular →
@@ -3413,16 +3483,16 @@ próprios. É camada de leitura sobre o que o plugin já tem: as tentativas
   `aria-modal` e sem backdrop; foco no painel ao abrir, sem prender. Fecha
   somente por Fechar/Esc para não bloquear a navegação do plugin.
 - **Resposta de enquete e de lista de presença (Caixas, modal central)**:
-  `<dialog class="sys-modal">` nativo com `showModal()`, `aria-labelledby` no
+  `<dialog class="sys-caixa-dialogo">` nativo com `showModal()`, `aria-labelledby` no
   `h2` do cabeçalho; o foco entra no diálogo, Esc fecha e o foco volta ao botão
   **Responder** que o abriu. Não voltar a abrir a resposta em drawer.
 - **Análise (modal central, grupo do cartão do Relatório)**: o detalhe/análise da etapa também usa
-  `<dialog class="sys-modal gs-modal-analise">`, não o drawer da direita; o
+  `<dialog class="sys-caixa-dialogo gs-modal-analise">`, não o drawer da direita; o
   `h2` do cabeçalho é o rótulo acessível, Esc fecha e o foco volta ao botão que
   o abriu. O drawer esquerdo da seção continua sendo a navegação entre
   “Em análise” e “Analisadas”. No **informe**, na **publicação** e na **lista de
   presença** o fluxo e o histórico saem do modal: o botão **Detalhes** abre o
-  `.sys-drawer-direita` não modal (§12), com cabeçalho, `.sys-faixa-escura`,
+  `.sys-painel-direita` não modal (§12), com cabeçalho, `.sys-faixa-escura`,
   mapa do fluxo e histórico; ele fecha só por **Fechar** e **Esc**, e o Esc em
   camadas fecha primeiro ele e depois a lista.
 - Estados com `aria-current="step"` (etapas do assistente) e
@@ -3470,7 +3540,7 @@ npm exec -- vite build --mode relatorios
 - Rebuildar sempre que mudar `src/` ou `styles/theme.css`.
 - Após gerar arquivos: `chgrp www-data -R .` e `chmod g+s` nos diretórios.
 - **Nunca** servir `styles/theme.css` por `$PAGE->requires->css()`: é a fonte do
-  Tailwind (`@import "tailwindcss/..."; @plugin "daisyui"`), não CSS pronto. O
+  Tailwind (`@import "tailwindcss"; @plugin "flowbite/plugin"`), não CSS pronto. O
   navegador resolveria os `@import` relativos e daria 404 em
   `styles/tailwindcss/*`. O CSS do tema chega **só** pelo bundle compilado.
 
@@ -3510,7 +3580,9 @@ verificado.
 | 404 em `styles/tailwindcss/theme.css` | `theme.css` (fonte) servido cru | carregar só `amd/build/*.min.css` |
 | App não monta após alteração | bundle não recompilado / cache do requirejs | rebuild + `purge_caches` + limpar `localcache/requirejs` |
 | CSS do kit ausente na página | `shell::require_css()` chamado depois do `header()` | chamar antes de `$OUTPUT->header()` |
-| Colisão de classes do Moodle | daisyUI sem prefixo | sempre `sys-*` |
+| Colisão de classes do Moodle | classe do kit sem prefixo | sempre `sys-*` |
+| Página inteira aparece dentro de um drawer encostado à esquerda | contêiner do `shell::open_panel()` com `class="sys-painel"`, que é o drawer fixo | o contêiner usa `sys-conteudo`; `sys-painel` só no drawer (§12) |
+| Caixa de diálogo aparece aberta ao carregar a página | `<dialog>` com regra de tema (`display: block`) vencendo o `display: none` do navegador para o diálogo fechado | `.sys-caixa-dialogo:not([open]) { display: none; }` (§6) |
 | `init` não exportado | múltiplas entradas no mesmo build | um `--mode` por build |
 | Consulta a `mdl_role_capabilities` falha | nesta instalação a coluna é a string `capability`, não `capabilityid` | ajustar a query |
 | Tooltip da sidebar fica atrás do seletor de arquivo no Upload em massa | `::after` sem `z-index`/contexto de empilhamento e conteúdo posterior pinta por cima | dar `z-index` ao tooltip e contexto ao item; conferir contra `input#gs-csv` |
@@ -3522,7 +3594,7 @@ verificado.
 | Formulário da lista de presença “salta”/rola ao marcar P ou A | `input type=radio` visualmente escondido recebia o foco e o navegador rolava até ele no container com rolagem | marcar com botões (`role="radio"` + `aria-checked`), sem input oculto; o foco fica onde foi clicado |
 | Usuários da turma/subturma não acompanham os vínculos escolhidos | carga só no `onMount`, sem reação à troca de grupos/turmas | `$effect` sobre `groupids`/`turmaids` chamando `usuarios_grupos`/`usuarios_turmas`, sem botão de carregar |
 | Detalhes de enquete/modalidade mostra “Tipo ou modalidade inexistente” (ou outro cadastro) | `DetalhesDrawer` mandava `entidade: 'tipo'` fixo para tipo, modalidade e enquete, e `enquete_detalhar` busca na tabela da entidade pedida | enviar a entidade real (`enquete`, `modalidade` ou `tipo`; o informe (`Informe_`) usa `enquete`, a mesma `_enquete`) |
-| Detalhe do Relatório para de responder (não rola, não clica) depois de virar modal central | o `.sys-drawer-direita` ficou **fora** do `<dialog>`; com `showModal()` tudo o que está fora da top layer fica inerte | manter o detalhe como filho do próprio `<dialog>` (é `position: fixed`, então continua abrindo na direita, por cima) |
+| Detalhe para de responder (não rola, não clica) quando aberto a partir de um `<dialog>` modal | o `.sys-painel-direita` ficou **fora** do `<dialog>`; com `showModal()` tudo o que está fora da top layer fica inerte | manter o detalhe como filho do próprio `<dialog>` (é `position: fixed`, então continua abrindo na direita, por cima) |
 | Gestor abre a Análise e recebe “Esta enquete não está em sua caixa de entrada” | `caixa_historico` autorizava só por linha de caixa ou etapa do próprio usuário | `caixa_historico` recebe `vertudo` (`capabilities::can_manage()`), como `analise_listar`/`analise_resultado` (§15) |
 
 ## 22. Checklist de alteração
@@ -3552,22 +3624,20 @@ verificado.
 - [ ] Relatório de modalidade em **modal central**, com o detalhe da direita
   como filho do `<dialog>` (senão fica inerte), Esc em camadas (detalhe e depois
   o relatório), Fechar/fundo devolvendo o foco ao atalho
-- [ ] Gestão: home com os **três grupos** (Serviços, Cadastros, Curricular), os
+- [ ] Gestão: home com **Cadastros e Currículo à esquerda e Serviços à direita**, separados por divisor vertical, os
   atalhos abrindo o mesmo drawer e a sidebar de cada fluxo coerente com
   as seções disponíveis (Upload em massa em unidades, currículo e cursos;
   Arquivo só em unidades; Acesso só nos cinco serviços; Design e Arquivo
-  escondendo as etapas; **Nova publicação**, **Nova enquete** e **Novo informe**
-  com etapa única, ao lado dos atalhos **Nova modalidade de publicação**, **Nova
-  modalidade de enquete** e **Nova modalidade de informe**); os cadastros de base com um atalho por
+  escondendo as etapas; **Publicação**, **Enquete** e **Informe**
+  com etapa única, ao lado dos atalhos **Modalidade de publicação**, **Modalidade de enquete** e **Modalidade de informe**); os cadastros de base com um atalho por
   cadastro (grupo, turma, subturma, setor, ocupação, perfil ocupacional, contexto
   ocupacional, quadro, especialidade, certificação, competência, perfil de egresso,
-  função cognitiva, **modalidade de fluxo, check-list, legenda e ação**), cada um
+  função cognitiva, **modalidade de fluxo, check-list e legenda**), cada um
   abrindo a etapa única do seu cadastro (Legenda_, com as checkboxes de motivo de
-  ausência e fato observado), separado do **Novo
-  informe** (etapas Modalidade de informe e Informe, com os campos da modalidade — textarea ou input — obrigatórios no formulário)
-- [ ] Itens avaliativos e atividades para neuroaprendizagem: sidebar em duas seções (classificador
-  e neuroaprendizagem), unidade → curso do Moodle do vínculo → quizzes/lessons,
-  com salvar, lista de cadastradas, edição e exclusão confirmada
+  ausência e fato observado), separado do **Informe** (etapas Modalidade de informe e Informe, com os campos da modalidade — textarea ou input — obrigatórios no formulário)
+- [ ] Itens avaliativos (drawer próprio: classificador e upload das relações) e
+  Atividades para neuroaprendizagem (drawer próprio: nova e cadastradas), unidade →
+  curso do Moodle do vínculo → quizzes/lessons, com salvar, lista, edição e exclusão confirmada
 - [ ] Páginas e hook de navegação verificados
 - [ ] Drawers conferidos na tela: fechamento por backdrop/Fechar/Esc, camadas
   independentes (esquerda e direita), Tab preso por `aprisionarFoco` e **retorno

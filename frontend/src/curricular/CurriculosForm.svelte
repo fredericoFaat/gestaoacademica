@@ -7,6 +7,7 @@
     import MultiSelect from '../gestao/MultiSelect.svelte';
     import ListaCurriculos from './ListaCurriculos.svelte';
     import type { Opcao } from '../gestao/types';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Curriculo,
         CursoMoodle,
@@ -201,6 +202,8 @@
                 codigo = registro.title;
                 if (registro.entidade === 'curriculo') {
                     datainicio = paraInputData(registro.datainicio);
+                    // Os vínculos do currículo são editados no próprio formulário.
+                    carregarLinhas(registro.id);
                 }
             }
             if (ehVinculo && registro.entidade === 'vinculo') {
@@ -360,7 +363,9 @@
             erro = 'Selecione a unidade didática que vai receber os pré-requisitos.';
             return;
         }
-        if (ehVinculo) {
+        // No currículo os vínculos são opcionais: o currículo pode nascer vazio e
+        // receber as unidades depois pelo Design ou pela edição.
+        if (ehVinculo || (ehCurriculo && linhas.length > 0)) {
             if (linhas.length === 0) {
                 erro = 'Adicione ao menos uma unidade didática ao currículo.';
                 return;
@@ -475,11 +480,35 @@
             erro = r.error;
             return;
         }
+        // O currículo em criação é o dono dos vínculos: a lista da tela é gravada
+        // nele logo depois de o currículo existir (§16).
+        if (ehCurriculo) {
+            const curriculoidSalvo = Number((r as { id?: number }).id ?? registro?.id ?? 0);
+            if (curriculoidSalvo > 0 && linhas.length > 0) {
+                const rv = await operationApi(config.apiUrl, config.sesskey, 'curriculo_vinculos_salvar', {
+                    curriculoid: curriculoidSalvo,
+                    vinculos: linhas.map((linha) => ({
+                        id: linha.id ?? 0,
+                        unidadecurricularid: linha.unidadecurricularid,
+                        cargahoraria: linha.cargahoraria,
+                        modulotipoid: linha.modulotipoid,
+                        periodotipoid: linha.periodotipoid,
+                        courseids: linha.courseids,
+                    })),
+                });
+                if (!rv.ok) {
+                    erro = rv.error;
+                    return;
+                }
+                await recarregar();
+            }
+        }
         aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             nome = '';
             sigla = '';
             datainicio = '';
+            linhas = [];
             unidadecurricularids = [];
             avaliacaotipoids = [];
             quizids = [];
@@ -508,10 +537,10 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO[entidade]}` : `Novo: ${ROTULO[entidade]}`}</h3>
+    <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO[entidade]}` : ROTULO[entidade]}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -531,7 +560,7 @@
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             {#if ehVinculo || ehPrerequisito}
                 <label class="sys-label" for="ccr-curriculo">Currículo</label>
-                <select id="ccr-curriculo" class="sys-select" required bind:value={curriculoid}
+                <select id="ccr-curriculo" class="sys-selecao" required bind:value={curriculoid}
                     onchange={trocarCurriculo}>
                     <option value={0}>Selecione o currículo…</option>
                     {#each curriculos as curriculo (curriculo.id)}
@@ -549,12 +578,12 @@
 
             {#if ehCurriculo}
                 <label class="sys-label" for="ccr-data-inicio">Data de início</label>
-                <input id="ccr-data-inicio" class="sys-input" type="date" required bind:value={datainicio} />
+                <input id="ccr-data-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
             {/if}
 
             {#if ehAvaliacao}
                 <label class="sys-label" for="ccr-sigla">Sigla</label>
-                <input id="ccr-sigla" class="sys-input" type="text" maxlength="8" bind:value={sigla} />
+                <input id="ccr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
 
                 <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
                     bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
@@ -567,7 +596,7 @@
 
             {#if ehPrerequisito}
                 <label class="sys-label" for="ccr-prerequisito-unidade">Unidade didática</label>
-                <select id="ccr-prerequisito-unidade" class="sys-select" required
+                <select id="ccr-prerequisito-unidade" class="sys-selecao" required
                     bind:value={vinculoid} onchange={trocarVinculo}>
                     <option value={0}>Selecione a unidade didática…</option>
                     {#each vinculosDoCurriculo as vinculo (vinculo.id)}
@@ -586,10 +615,15 @@
                 {/if}
             {/if}
 
-            {#if ehVinculo}
+            {#if ehVinculo || ehCurriculo}
+                {#if ehCurriculo}
+                    <p class="sys-muted">
+                        As unidades didáticas abaixo entram no currículo que está sendo criado.
+                    </p>
+                {/if}
                 <div class="gs-vinculos-cabecalho">
                     <span class="sys-label">Unidades didáticas vinculadas</span>
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionarLinha}>
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarLinha}>
                         Adicionar unidade didática
                     </button>
                 </div>
@@ -603,7 +637,7 @@
                         <legend class="sys-muted">Vínculo {linhas.indexOf(linha) + 1}</legend>
 
                         <label class="sys-label" for={`ccr-vinculo-unidade-${linha.chave}`}>Unidade didática</label>
-                        <select id={`ccr-vinculo-unidade-${linha.chave}`} class="sys-select" required
+                        <select id={`ccr-vinculo-unidade-${linha.chave}`} class="sys-selecao" required
                             bind:value={linha.unidadecurricularid}>
                             <option value={0}>Selecione a unidade didática…</option>
                             {#each unidades as unidade (unidade.id)}
@@ -612,12 +646,12 @@
                         </select>
 
                         <label class="sys-label" for={`ccr-vinculo-carga-${linha.chave}`}>Carga horária</label>
-                        <input id={`ccr-vinculo-carga-${linha.chave}`} class="sys-input" type="text"
+                        <input id={`ccr-vinculo-carga-${linha.chave}`} class="sys-campo" type="text"
                             inputmode="numeric" required maxlength="6" value={linha.cargahoraria}
                             oninput={(evento) => (linha.cargahoraria = somenteNumeros(evento.currentTarget.value))} />
 
                         <label class="sys-label" for={`ccr-vinculo-modulo-${linha.chave}`}>Módulo</label>
-                        <select id={`ccr-vinculo-modulo-${linha.chave}`} class="sys-select" required
+                        <select id={`ccr-vinculo-modulo-${linha.chave}`} class="sys-selecao" required
                             bind:value={linha.modulotipoid}>
                             <option value={0}>Selecione o módulo…</option>
                             {#each modulos as modulo (modulo.id)}
@@ -626,7 +660,7 @@
                         </select>
 
                         <label class="sys-label" for={`ccr-vinculo-periodo-${linha.chave}`}>Período</label>
-                        <select id={`ccr-vinculo-periodo-${linha.chave}`} class="sys-select" required
+                        <select id={`ccr-vinculo-periodo-${linha.chave}`} class="sys-selecao" required
                             bind:value={linha.periodotipoid}>
                             <option value={0}>Selecione o período…</option>
                             {#each periodos as periodo (periodo.id)}
@@ -638,7 +672,7 @@
                             bind:selecionados={linha.courseids} textoVazio="Nenhum curso cadastrado no Moodle." />
 
                         <div class="gs-vinculo-acoes">
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                 onclick={() => removerLinha(linha.chave)}>
                                 Remover<span class="sr-only"> vínculo {linhas.indexOf(linha) + 1}</span>
                             </button>
@@ -649,9 +683,9 @@
 
             <div class="gs-rodape">
                 {#if editando}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

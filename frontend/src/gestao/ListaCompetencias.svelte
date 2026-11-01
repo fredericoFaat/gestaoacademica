@@ -101,7 +101,7 @@
             <p class="sys-vazio">Nenhum perfil de egresso cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Perfil de egresso">
+                <table class="sys-tabela" aria-label="Cadastrados: Perfil de egresso">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -117,17 +117,17 @@
                                 <td>{perfil.title}</td>
                                 <td>{perfil.competencias.length > 0 ? perfil.competencias.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(perfil)}>
                                         Editar<span class="sr-only"> {perfil.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(perfil, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {perfil.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = perfil)}>
                                         Excluir<span class="sr-only"> {perfil.name}</span>
                                     </button>
@@ -143,7 +143,7 @@
             <p class="sys-vazio">Nenhuma função cognitiva cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Função cognitiva">
+                <table class="sys-tabela" aria-label="Cadastrados: Função cognitiva">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -159,17 +159,17 @@
                                 <td>{funcao.sigla || SEM_DATA}</td>
                                 <td>{funcao.title}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(funcao)}>
                                         Editar<span class="sr-only"> {funcao.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(funcao, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {funcao.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = funcao)}>
                                         Excluir<span class="sr-only"> {funcao.name}</span>
                                     </button>
@@ -185,7 +185,7 @@
             <p class="sys-vazio">Nenhuma competência cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Competência">
+                <table class="sys-tabela" aria-label="Cadastrados: Competência">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -199,17 +199,17 @@
                                 <td>{competencia.id}</td>
                                 <td>{competencia.title}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(competencia)}>
                                         Editar<span class="sr-only"> {competencia.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(competencia, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {competencia.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = competencia)}>
                                         Excluir<span class="sr-only"> {competencia.name}</span>
                                     </button>

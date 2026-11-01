@@ -15,6 +15,7 @@
     import { dataHora, SEM_DATA } from '../lib/datas';
     import { sanitizarHtml } from './htmlSeguro';
     import type { Auditoria, Metodologia } from './types';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, registro, aoFechar }: {
         config: ConfigApp;
@@ -59,17 +60,17 @@
     });
 </script>
 
-<div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-md-detalhe-titulo" tabindex="-1"
+<div class="sys-painel-direita" role="dialog" aria-labelledby="gs-md-detalhe-titulo" tabindex="-1"
     bind:this={painel}>
-    <div class="sys-drawer-cabecalho">
+    <div class="sys-painel-cabecalho">
         <div class="sys-faixa-escura">
             <h2 id="gs-md-detalhe-titulo">{registro.title || 'Metodologia didática'}</h2>
         </div>
-        <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={aoFechar}>Fechar</button>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={aoFechar}>Fechar</button>
     </div>
-    <div class="sys-drawer-corpo gs-detalhe" aria-busy={carregando}>
+    <div class="sys-painel-corpo gs-detalhe" aria-busy={carregando}>
         {#if erro}
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {:else if carregando}
             <p class="sys-muted" role="status">Carregando…</p>
         {:else if detalhe}
@@ -84,14 +85,14 @@
                 <dd>{detalhe.timemodified ? dataHora(detalhe.timemodified) : SEM_DATA}</dd>
             </dl>
 
-            <h3 class="sys-card-title">Passo a passo</h3>
+            <h3 class="sys-cartao-titulo">Passo a passo</h3>
             {#if passos.removidos.length > 0}
                 <!-- Registro antigo gravado antes do filtro: a tela mostra o que a
                      allow-list mantém e avisa o que ficou de fora. -->
-                <div class="sys-alert sys-alert-warning" role="status">
+                <Alerta tom="aviso" papel="status">
                     O passo a passo gravado trazia {passos.removidos.join(', ')}, que não é
                     exibido. Salvar o registro de novo grava o conteúdo já filtrado.
-                </div>
+                </Alerta>
             {/if}
             {#if passos.html.trim()}
                 <div class="gs-metodologia-passos" role="region" aria-label="Passo a passo da metodologia">
@@ -101,7 +102,7 @@
                 <p class="sys-vazio">Sem passo a passo cadastrado.</p>
             {/if}
 
-            <h3 class="sys-card-title">Histórico</h3>
+            <h3 class="sys-cartao-titulo">Histórico</h3>
             {#if historico.length === 0}
                 <p class="sys-vazio">Nenhuma gravação registrada.</p>
             {:else}

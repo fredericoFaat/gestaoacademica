@@ -28,9 +28,9 @@
     };
 </script>
 
-<section class="sys-card sys-card-body mb-7" aria-labelledby={`${id}-titulo`}>
+<section class="sys-cartao sys-cartao-corpo mb-7" aria-labelledby={`${id}-titulo`}>
     <div class="mb-[1rem]">
-        <h3 id={`${id}-titulo`} class="sys-card-title">Mapa do fluxo</h3>
+        <h3 id={`${id}-titulo`} class="sys-cartao-titulo">Mapa do fluxo</h3>
         <p class="mt-1 text-sm text-gray-500">{descricao}</p>
         <ul class="mt-[0.75rem] flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600"
             aria-label="Legenda do mapa do fluxo">

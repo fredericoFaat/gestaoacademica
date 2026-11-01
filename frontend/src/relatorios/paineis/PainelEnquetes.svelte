@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de enquetes (AGENTS.md §1).
      *
@@ -45,10 +46,10 @@
 
 {#if enquetes.length}
     <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={aoAlternarTodas}>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
             {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${marcaTodas})`}
         </button>
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={aoExportar}>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
             Exportar CSV ({contagemExportacao})
         </button>
     </div>
@@ -61,7 +62,7 @@
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
     <div class="gs-relatorio-tabela">
-        <table class="sys-table">
+        <table class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col"><span class="gs-oculto">Selecionar</span></th>
@@ -82,7 +83,7 @@
                 {#each enquetes as enquete (enquete.id)}
                     <tr class:gs-linha-ativa={abertaId === enquete.id}>
                         <td>
-                            <input type="checkbox" class="sys-checkbox"
+                            <input type="checkbox" class="sys-caixa-selecao"
                                 aria-label={`Selecionar ${enquete.name}`}
                                 checked={selecionadas.includes(enquete.id)}
                                 disabled={modalidadeSelecao > 0
@@ -153,15 +154,13 @@
                             {/if}
                         </td>
                         <td>
-                            <span class={enquete.arquivada
-                                ? 'sys-badge sys-badge-success'
-                                : 'sys-badge sys-badge-info'}>
+                            <Selo tom={enquete.arquivada ? 'sucesso' : 'info'}>
                                 {enquete.arquivada ? 'Arquivada' : 'Em andamento'}
-                            </span>
+                            </Selo>
                         </td>
                         <td>
                             <!-- Detalhes é leitura: aparece para todo mundo que vê o relatório. -->
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
                                 onclick={(evento) => aoDetalhar(enquete.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {enquete.name}</span>

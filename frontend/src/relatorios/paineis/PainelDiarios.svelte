@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de diários de instrução (AGENTS.md §1).
      *
@@ -28,13 +29,13 @@
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
     <div class="gs-relatorio-tabela">
-        <table class="sys-table">
+        <table class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col">Diário de instrução</th>
                     <th scope="col">Criado em</th>
                     <th scope="col" class="gs-numero">Eventos</th>
-                    <th scope="col" class="gs-numero">Estudantes</th>
+                    <th scope="col" class="gs-numero">Discentes</th>
                     <th scope="col">Progresso do fluxo</th>
                     <th scope="col">Tempo na etapa</th>
                     <th scope="col">Situação</th>
@@ -83,14 +84,12 @@
                             {/if}
                         </td>
                         <td>
-                            <span class={diario.arquivada
-                                ? 'sys-badge sys-badge-success'
-                                : 'sys-badge sys-badge-info'}>
+                            <Selo tom={diario.arquivada ? 'sucesso' : 'info'}>
                                 {diario.arquivada ? 'Arquivado' : 'Em andamento'}
-                            </span>
+                            </Selo>
                         </td>
                         <td>
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
                                 onclick={(evento) => aoDetalhar(diario.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {diario.name}</span>

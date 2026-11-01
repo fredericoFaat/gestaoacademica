@@ -80,7 +80,9 @@ class classificador {
         foreach ($registros as $registro) {
             $categorias[] = [
                 'id' => (int) $registro->id,
-                'name' => format_string($registro->title),
+                // A categoria do banco de questões tem `name` (não `title`): ler a
+                // coluna errada deixava o nome em branco na lista.
+                'name' => format_string($registro->name),
                 'bank' => self::nome_banco($registro),
                 'questioncount' => (int) $registro->questioncount,
             ];
@@ -145,7 +147,9 @@ class classificador {
         foreach ($registros as $registro) {
             $questao = [
                 'id' => (int) $registro->id,
-                'name' => $formatar ? format_string($registro->title) : (string) $registro->title,
+                // O nome da questão é `question.name`; usar `title` deixava a lista
+                // mostrando só o tipo da questão.
+                'name' => $formatar ? format_string($registro->name) : (string) $registro->name,
                 'qtypename' => self::nome_qtype((string) $registro->qtype),
                 'status' => (string) $registro->status,
                 'funcoes' => $funcoes[(int) $registro->id] ?? [],
@@ -494,14 +498,15 @@ class classificador {
         $params['tiporelacao'] = $tiporelacao;
 
         if ($tiporelacao === self::FUNCAO) {
-            // Função cognitiva aparece pela sigla (código só quando a sigla está vazia).
-            $select = "SELECT r.questionid, CASE WHEN f.sigla = '' THEN f.code ELSE f.sigla END AS rotulo
+            // Função cognitiva aparece pela sigla; sem sigla, o próprio Título (a tabela
+            // não tem `name`/`code`, §16).
+            $select = "SELECT r.questionid, CASE WHEN f.sigla = '' OR f.sigla IS NULL THEN f.title ELSE f.sigla END AS rotulo
                          FROM {" . self::TABELA . "} r
                          JOIN {" . self::TABELA_FUNCAO . "} f ON f.id = r.relacaoid
                         WHERE r.tiporelacao = :tiporelacao AND r.questionid {$sql}
                      ORDER BY f.title ASC";
         } else {
-            $select = "SELECT r.questionid, e.name AS rotulo
+            $select = "SELECT r.questionid, e.title AS rotulo
                          FROM {" . self::TABELA . "} r
                          JOIN {" . self::TABELA_CONTEUDO . "} e ON e.id = r.relacaoid
                         WHERE r.tiporelacao = :tiporelacao AND r.questionid {$sql}
@@ -723,7 +728,7 @@ class classificador {
 
         return [
             'id' => (int) $registro->id,
-            'name' => format_string($registro->title),
+            'name' => format_string($registro->name),
             'qtype' => (string) $registro->qtype,
             'qtypename' => self::nome_qtype((string) $registro->qtype),
             'categoryname' => $categoria ? format_string($categoria->name) : '',

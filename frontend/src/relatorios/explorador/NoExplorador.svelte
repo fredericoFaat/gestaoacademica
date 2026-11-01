@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     // Card de um nó do Explorador de formação (Svelte Flow). Somente leitura:
     // o clique seleciona o nó no painel e o botão Expandir pede os vizinhos ao
     // backend. O card segue o desenho dos nós do Design de unidade didática
@@ -24,14 +25,14 @@
         {#if no.selos.length > 0}
             <span class="gs-explorador-selos">
                 {#each no.selos as selo (selo)}
-                    <span class="sys-badge sys-badge-ghost gs-explorador-selo">{selo}</span>
+                    <Selo tom="neutro" classe="gs-explorador-selo">{selo}</Selo>
                 {/each}
             </span>
         {/if}
     </button>
 
     {#if no.expansivel && !no.expandido}
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs gs-explorador-expandir"
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs gs-explorador-expandir"
             onclick={() => data.aoExpandir(no)} disabled={data.expandindo}
             aria-label={`Expandir ${no.nome}`}>
             {data.expandindo ? 'Abrindo…' : 'Expandir'}
@@ -131,7 +132,7 @@
         gap: 0.25rem;
         margin-top: 0.15rem;
     }
-    .gs-explorador-selo {
+    :global(.gs-explorador-selo) {
         font-size: 0.62rem;
         padding: 0.05rem 0.35rem;
     }

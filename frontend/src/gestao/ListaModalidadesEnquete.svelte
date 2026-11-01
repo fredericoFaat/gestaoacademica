@@ -67,7 +67,7 @@
         <p class="sys-vazio">Nenhuma modalidade de enquete cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Modalidade de enquete">
+            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de enquete">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -85,17 +85,17 @@
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td>{(m.perguntas ?? []).length}</td>
                             <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(m.id)}>
                                         Editar<span class="sr-only"> {m.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar({ enquete: 'modalidade', registro: m }, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {m.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = m)}>
                                         Excluir<span class="sr-only"> {m.name}</span>
                                     </button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import type { ConfigApp } from '../lib/mount';
 
     // Seletor de arquivo padrão do plugin (AGENTS.md §6): input nativo escondido,
@@ -192,7 +193,7 @@
             <strong class="gs-anexo-nome">{nomeArquivo || 'Selecionar arquivo'}</strong>
             <span class="sys-muted" id={`gs-anexo-${uid}-dica`}>{dica}</span>
         </span>
-        <span class="sys-btn sys-btn-outline sys-btn-sm gs-anexo-botao">
+        <span class="sys-botao sys-botao-contorno sys-botao-sm gs-anexo-botao">
             {nomeArquivo ? 'Trocar' : 'Escolher'}
         </span>
     </label>
@@ -200,9 +201,9 @@
         <p class="sys-muted" role="status" aria-busy="true">Enviando o anexo…</p>
     {:else if nomeArquivo && draftitemid}
         <p class="gs-arquivo-ok">
-            <span class="sys-badge sys-badge-success">Anexado</span>
+            <Selo tom="sucesso">Anexado</Selo>
             <span class="gs-anexo-nome">{nomeArquivo}{#if arquivo} · {tamanho(arquivo.size)}{/if}</span>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-xs" disabled={desabilitado}
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs" disabled={desabilitado}
                 onclick={limpar}>Remover</button>
         </p>
     {/if}

@@ -6,6 +6,7 @@
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaCompetencias from './ListaCompetencias.svelte';
     import MultiSelect from './MultiSelect.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Competencia,
         EntidadeCompetencia,
@@ -210,11 +211,11 @@
 
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
-        {editando ? `Editar: ${ROTULO[entidade]}` : `Novo: ${ROTULO[entidade]}`}
+        {editando ? `Editar: ${ROTULO[entidade]}` : `${ROTULO[entidade]}`}
     </h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -233,16 +234,16 @@
 
             {#if !ehCompetencia}
                 <label class="sys-label" for="ped-sigla">Sigla</label>
-                <input id="ped-sigla" class="sys-input" type="text" maxlength="8"
+                <input id="ped-sigla" class="sys-campo" type="text" maxlength="8"
                     bind:value={sigla} placeholder="Até 8 caracteres" />
             {/if}
 
 
             <div class="gs-rodape">
                 {#if editando}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

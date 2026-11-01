@@ -24,6 +24,7 @@
     import NoCurriculoCard from './mapa/curriculo/NoCurriculoCard.svelte';
     import PropriedadesCurriculo from './mapa/curriculo/PropriedadesCurriculo.svelte';
     import type { ArestaMapa, SelecaoMapa } from './mapa/tipos';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         AvaliacaoCurriculo,
         Curriculo,
@@ -889,15 +890,15 @@
 <div class="gs-mapa">
     <div class="gs-mapa-barra">
         <div class="gs-mapa-acoes">
-            <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
+            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                 disabled={salvando || excluindo || pendentes.length === 0} aria-busy={salvando}
                 onclick={pedirSalvar}>
                 {salvando ? 'Salvando…' : 'Salvar estrutura'}
             </button>
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={organizar}>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={organizar}>
                 Organizar
             </button>
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" aria-pressed={vista === 'lista'}
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-pressed={vista === 'lista'}
                 onclick={alternarVista}>
                 {vista === 'mapa' ? 'Lista' : 'Mapa'}
             </button>
@@ -913,7 +914,7 @@
     </p>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
     <p class="sys-muted gs-mapa-aviso" role="status">{aviso}</p>
 
@@ -922,7 +923,7 @@
     {:else}
         <div class="gs-mapa-grade">
             <PaletaMapa {nos} ordem={ORDEM_ENTIDADES} rotulos={ROTULO_ENTIDADE} criaveis={CRIAVEIS}
-                dica="Arraste um item para o canvas para posicioná-lo — ou solte sobre outro nó para criar o vínculo. Unidade didática é a mesma do fluxo Nova unidade didática."
+                dica="Arraste um item para o canvas para posicioná-lo — ou solte sobre outro nó para criar o vínculo. Unidade didática é a mesma do fluxo Unidade didática."
                 aoFocar={focar} aoCriar={(entidade) => criar(entidade as EntidadeCurriculoMapa)} />
 
             {#if vista === 'mapa'}

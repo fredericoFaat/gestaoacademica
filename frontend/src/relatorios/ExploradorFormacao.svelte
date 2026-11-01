@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     /**
      * Explorador de formação (atalho do cartão de Relatório), no drawer do
      * assistente, aberto pelo canto esquerdo (§12).
@@ -14,10 +15,16 @@
     import { SEM_DATA } from '../lib/datas';
     import CanvasExplorador from './explorador/CanvasExplorador.svelte';
     import type { ArestaExplorador, NoExplorador, NoGrafo } from './explorador/types';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
-    let { config, aoFechar }: {
+    let { config, naPagina = false, aoFechar = () => {} }: {
         config: ConfigApp;
-        aoFechar: () => void;
+        /**
+         * Na página do Relatório detalhado: sem drawer, fundo, Fechar nem foco
+         * preso — a navegação da página continua disponível.
+         */
+        naPagina?: boolean;
+        aoFechar?: () => void;
     } = $props();
 
     /** Distância horizontal entre o nó e os filhos. */
@@ -103,7 +110,9 @@
 
     onMount(() => {
         void iniciar();
-        void tick().then(() => painel?.focus());
+        if (!naPagina) {
+            void tick().then(() => painel?.focus());
+        }
     });
 
     /**
@@ -228,6 +237,10 @@
     }
 
     function aoTeclar(evento: KeyboardEvent): void {
+        // Na página não há camada a fechar nem foco a prender.
+        if (naPagina) {
+            return;
+        }
         if (evento.key === 'Tab') {
             aprisionarFoco(evento, [painel], painel);
             return;
@@ -242,42 +255,28 @@
 
 <svelte:window onkeydown={aoTeclar} />
 
-<div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
-<div class="sys-drawer gs-drawer-design" role="dialog" aria-modal="true"
-    aria-labelledby="gs-explorador-titulo" tabindex="-1" bind:this={painel}>
-    <div class="sys-drawer-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-explorador-titulo">Explorador de formação</h2>
-            <p class="sys-muted">
-                Do curso acadêmico ao conteúdo curricular e às competências — expanda os nós
-                para percorrer currículo, ementas, conteúdos, perfis e contextos.
-            </p>
-        </div>
-        <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
-    </div>
-
-    <div class="sys-drawer-corpo gs-explorador-corpo">
+{#snippet corpo()}
         <div class="gs-explorador-barra">
             <form class="gs-explorador-busca" onsubmit={pesquisar} role="search">
                 <label class="sys-label" for="gs-explorador-busca">Buscar no currículo</label>
                 <div class="gs-explorador-busca-linha">
-                    <input id="gs-explorador-busca" class="sys-input" type="search" bind:value={busca}
+                    <input id="gs-explorador-busca" class="sys-campo" type="search" bind:value={busca}
                         placeholder="Curso, unidade, conteúdo, competência…" />
-                    <button type="submit" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
+                    <button type="submit" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
                         disabled={buscando} aria-busy={buscando}>Buscar</button>
                 </div>
             </form>
 
             <div class="gs-explorador-acoes">
                 <div class="gs-explorador-modo" role="group" aria-label="Modo de visualização">
-                    <button type="button" class="sys-btn sys-btn-sm"
-                        class:sys-btn-primary={modo === 'mapa'} class:sys-btn-outline={modo !== 'mapa'}
+                    <button type="button" class="sys-botao sys-botao-sm"
+                        class:sys-botao-primario={modo === 'mapa'} class:sys-botao-contorno={modo !== 'mapa'}
                         aria-pressed={modo === 'mapa'} onclick={() => (modo = 'mapa')}>Mapa</button>
-                    <button type="button" class="sys-btn sys-btn-sm"
-                        class:sys-btn-primary={modo === 'lista'} class:sys-btn-outline={modo !== 'lista'}
+                    <button type="button" class="sys-botao sys-botao-sm"
+                        class:sys-botao-primario={modo === 'lista'} class:sys-botao-contorno={modo !== 'lista'}
                         aria-pressed={modo === 'lista'} onclick={() => (modo = 'lista')}>Lista</button>
                 </div>
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={() => void iniciar()}>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={() => void iniciar()}>
                     Recomeçar
                 </button>
             </div>
@@ -287,7 +286,7 @@
             <ul class="gs-explorador-resultados" aria-label="Resultados da busca">
                 {#each resultados as resultado (resultado.chave)}
                     <li>
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             onclick={() => usarResultado(resultado)}>
                             <span class="gs-explorador-resultado-tipo">{resultado.rotulo}</span>
                             {resultado.nome}
@@ -299,7 +298,7 @@
         {/if}
 
         {#if erro}
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
 
         {#if carregando}
@@ -330,12 +329,12 @@
                                             {item.no.codigo || SEM_DATA}{item.no.meta ? ` · ${item.no.meta}` : ''}
                                         </span>
                                         {#each item.no.selos as selo (selo)}
-                                            <span class="sys-badge sys-badge-ghost">{selo}</span>
+                                            <Selo tom="neutro">{selo}</Selo>
                                         {/each}
                                     </button>
                                     {#if item.no.expansivel && !item.no.expandido}
                                         <button type="button"
-                                            class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                            class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                             onclick={() => void expandir(item.no)}
                                             disabled={expandindo === item.no.chave}>
                                             {expandindo === item.no.chave ? 'Abrindo…' : 'Expandir'}
@@ -347,10 +346,10 @@
                     {/if}
                 </div>
 
-                <aside class="sys-card gs-explorador-painel" aria-label="Detalhes do nó selecionado">
-                    <div class="sys-card-body">
+                <aside class="sys-cartao gs-explorador-painel" aria-label="Detalhes do nó selecionado">
+                    <div class="sys-cartao-corpo">
                         {#if noSelecionado}
-                            <h3 class="sys-card-title">{noSelecionado.nome || 'Sem nome'}</h3>
+                            <h3 class="sys-cartao-titulo">{noSelecionado.nome || 'Sem nome'}</h3>
                             <p class="sys-muted gs-explorador-painel-tipo">{noSelecionado.rotulo}</p>
                             <dl class="gs-explorador-detalhes">
                                 <dt>Título</dt>
@@ -367,7 +366,7 @@
                                 <dd>{noSelecionado.descricao || SEM_DATA}</dd>
                             </dl>
                             {#if noSelecionado.expansivel && !noSelecionado.expandido}
-                                <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
+                                <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                                     onclick={() => void expandir(noSelecionado!)}
                                     disabled={expandindo === noSelecionado.chave}
                                     aria-busy={expandindo === noSelecionado.chave}>
@@ -377,7 +376,7 @@
                                 <p class="sys-muted gs-explorador-painel-nota">Vizinhos já carregados no grafo.</p>
                             {/if}
                         {:else}
-                            <h3 class="sys-card-title">Como usar</h3>
+                            <h3 class="sys-cartao-titulo">Como usar</h3>
                             <p class="sys-muted gs-explorador-painel-nota">
                                 Clique em um nó para ver os detalhes e em <strong>Expandir</strong> para
                                 carregar o próximo nível da formação. O mapa abre nos cursos acadêmicos;
@@ -388,8 +387,42 @@
                 </aside>
             </div>
         {/if}
+{/snippet}
+
+{#if naPagina}
+    <!-- Seção do Relatório detalhado: o explorador abre no painel da página,
+         sem drawer e sem camada (§1). -->
+    <section class="gs-painel-relatorio" aria-labelledby="gs-explorador-titulo">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-explorador-titulo">Explorador de formação</h2>
+            <p class="sys-muted">
+                Do curso acadêmico ao conteúdo curricular e às competências — expanda os nós
+                para percorrer currículo, ementas, conteúdos, perfis e contextos.
+            </p>
+        </div>
+        <div class="gs-explorador-corpo">
+            {@render corpo()}
+        </div>
+    </section>
+{:else}
+    <div class="sys-painel-fundo" onclick={fechar} aria-hidden="true"></div>
+    <div class="sys-painel gs-drawer-design" role="dialog" aria-modal="true"
+        aria-labelledby="gs-explorador-titulo" tabindex="-1" bind:this={painel}>
+        <div class="sys-painel-cabecalho">
+            <div class="sys-faixa-escura">
+                <h2 id="gs-explorador-titulo">Explorador de formação</h2>
+                <p class="sys-muted">
+                    Do curso acadêmico ao conteúdo curricular e às competências — expanda os nós
+                    para percorrer currículo, ementas, conteúdos, perfis e contextos.
+                </p>
+            </div>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+        </div>
+        <div class="sys-painel-corpo gs-explorador-corpo">
+            {@render corpo()}
+        </div>
     </div>
-</div>
+{/if}
 
 <style>
     .gs-explorador-corpo {
@@ -430,7 +463,7 @@
         padding: 0;
         list-style: none;
     }
-    .gs-explorador-resultados .sys-btn {
+    .gs-explorador-resultados .sys-botao {
         justify-content: flex-start;
         gap: 0.35rem;
     }

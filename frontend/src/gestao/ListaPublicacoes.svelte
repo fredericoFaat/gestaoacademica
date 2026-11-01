@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -78,7 +79,7 @@
         <p class="sys-vazio">Nenhuma publicação encaminhada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Publicação">
+            <table class="sys-tabela" aria-label="Cadastrados: Publicação">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -120,24 +121,24 @@
                             <td>{data(item.timecreated)}</td>
                             <td>{etapa(item)}</td>
                             <td>
-                                <span class={item.arquivado ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
+                                <Selo tom={item.arquivado ? 'sucesso' : 'aviso'}>
                                     {item.arquivado ? 'Arquivada' : 'Em fluxo'}
-                                </span>
+                                </Selo>
                             </td>
                             <td class="gs-acoes">
                                 {#if config.podeGerir === true}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(e) => aoDetalhar({ publicacao: 'publicacao', registro: item }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {item.title}</span>
                                 </button>
                                 {/if}
                                 {#if aoEditar}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(item)}>
                                         Editar<span class="sr-only"> {item.title}</span>
                                     </button>
                                 {/if}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = item)}>
                                     Excluir<span class="sr-only"> {item.title}</span>
                                 </button>

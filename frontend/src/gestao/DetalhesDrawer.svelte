@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import { tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -29,6 +30,7 @@
         TipoFluxo,
     } from './types';
     import { SEM_DATA, dataCurta, dataHora as data } from '../lib/datas';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     // Somente leitura (§12): recebe o resumo, busca o detalhe e não repassa ações de edição/exclusão.
     type Resumo = { id: number; name?: string; usuario?: string };
@@ -220,17 +222,17 @@
 
 <svelte:window onkeydown={aoTeclar} />
 
-<div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-detalhe-titulo" tabindex="-1" bind:this={painel}>
-    <div class="sys-drawer-cabecalho">
+<div class="sys-painel-direita" role="dialog" aria-labelledby="gs-detalhe-titulo" tabindex="-1" bind:this={painel}>
+    <div class="sys-painel-cabecalho">
         <div class="sys-faixa-escura">
             <h2 id="gs-detalhe-titulo">{registro.name || registro.usuario || 'Detalhes'}</h2>
         </div>
-        <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={aoFechar}>Fechar</button>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={aoFechar}>Fechar</button>
     </div>
 
-    <div class="sys-drawer-corpo gs-detalhe">
+    <div class="sys-painel-corpo gs-detalhe">
         {#if erro}
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {:else if !detalhe}
             <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
         {:else if estrutura}
@@ -535,7 +537,7 @@
                     <dd>{itemListaPresenca.projetonome || SEM_DATA}</dd>
                     <dt>Curso</dt>
                     <dd>{itemListaPresenca.cursonome || SEM_DATA}</dd>
-                    <dt>Estudantes</dt>
+                    <dt>Discentes</dt>
                     <dd>{itemListaPresenca.alunos?.length ?? 0}</dd>
                     <dt>Observações do docente</dt>
                     <dd>{itemListaPresenca.observacoes || SEM_DATA}</dd>
@@ -562,9 +564,9 @@
 
                 <h3 class="gs-detalhe-titulo">Presenças</h3>
                 {#if (itemListaPresenca.alunos ?? []).length === 0}
-                    <p class="gs-detalhe-vazio">Nenhum estudante.</p>
+                    <p class="gs-detalhe-vazio">Nenhum discente.</p>
                 {:else}
-                    <ul class="gs-detalhe-membros" aria-label="Presenças dos estudantes">
+                    <ul class="gs-detalhe-membros" aria-label="Presenças dos discentes">
                         {#each itemListaPresenca.alunos ?? [] as aluno (aluno.id)}
                             <li>
                                 {aluno.nome}
@@ -659,7 +661,7 @@
                             <li class="gs-coorte">
                                 <strong>{coorte.nome}</strong>
                                 {#if coorte.idnumber}<span class="sys-muted"> ({coorte.idnumber})</span>{/if}
-                                <span class="sys-badge sys-badge-ghost">{coorte.total}</span>
+                                <Selo tom="neutro">{coorte.total}</Selo>
                                 {#if coorte.usuarios.length === 0}
                                     <p class="gs-detalhe-vazio">Nenhum usuário</p>
                                 {:else}

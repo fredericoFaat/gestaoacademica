@@ -9,9 +9,9 @@ encaminhamento até o arquivamento.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão → atalho **Nova enquete** (ícone
+- **Página:** Gestão → atalho **Enquete** (ícone
   `clipboard-list`).
-- **Abertura:** o atalho abre o drawer do painel (`Nova enquete`), com o menu
+- **Abertura:** o atalho abre o drawer do painel (`Enquete`), com o menu
   de ícones à esquerda e o conteúdo à direita.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar tipos,
   modalidades e enquetes; escrita (`local/gestaoacademica:manage`) para cadastrar,

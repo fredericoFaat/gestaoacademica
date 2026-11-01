@@ -196,12 +196,14 @@ class neuro {
 
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'qi');
         $params['tiporelacao'] = classificador::FUNCAO;
-        $sql = "SELECT r.questionid, f.id, f.name, f.code
+        // A função cognitiva é o cadastro do Título (`title`), com a `sigla`
+        // opcional — não existe `name`/`code` nessa tabela (§16).
+        $sql = "SELECT r.questionid, f.id, f.title, f.sigla
                   FROM {" . classificador::TABELA . "} r
                   JOIN {" . classificador::TABELA_FUNCAO . "} f ON f.id = r.relacaoid
                  WHERE r.tiporelacao = :tiporelacao
                    AND r.questionid $insql
-              ORDER BY f.code ASC";
+              ORDER BY f.title ASC";
         $registros = $DB->get_records_sql($sql, $params);
 
         $saida = [];

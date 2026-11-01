@@ -53,7 +53,7 @@
 
 <div class="gs-paleta">
     <h3 class="gs-paleta-titulo">Paleta</h3>
-    <input type="search" class="sys-input" placeholder="Buscar nome ou título…"
+    <input type="search" class="sys-campo" placeholder="Buscar nome ou título…"
         aria-label="Buscar no mapa" bind:value={filtro} />
 
     {#each grupos as grupo (grupo.entidade)}
@@ -63,7 +63,7 @@
                     {rotulos[grupo.entidade]}
                 </h4>
                 {#if criaveis.includes(grupo.entidade)}
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                         aria-label={`Novo ${rotulos[grupo.entidade].toLowerCase()}`}
                         onclick={() => aoCriar(grupo.entidade)}>+ Novo</button>
                 {/if}

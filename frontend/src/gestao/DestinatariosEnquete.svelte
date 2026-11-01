@@ -90,7 +90,7 @@
                         <li class="gs-dest-item">
                             <span class="gs-dest-nome">{nomeUsuario(uid)}</span>
                             <span class="gs-dest-origem sys-muted">{origem(uid)}</span>
-                            <button type="button" class="sys-btn sys-btn-xs sys-btn-outline sys-btn-error"
+                            <button type="button" class="sys-botao sys-botao-xs sys-botao-contorno sys-botao-perigo"
                                 onclick={() => remover(uid)} disabled={desabilitado}
                                 aria-label={`Remover ${nomeUsuario(uid)} dos destinatários`}>
                                 Remover
@@ -102,13 +102,13 @@
 
             <div class="gs-dest-acrescentar">
                 <label class="sys-label" for="gs-dest-novo">Acrescentar usuário</label>
-                <select id="gs-dest-novo" class="sys-select" bind:value={paraAdicionar} disabled={desabilitado}>
+                <select id="gs-dest-novo" class="sys-selecao" bind:value={paraAdicionar} disabled={desabilitado}>
                     <option value={0}>Escolha um usuário…</option>
                     {#each disponiveis as usuario (usuario.id)}
                         <option value={usuario.id}>{usuario.nome} — {usuario.email}</option>
                     {/each}
                 </select>
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary"
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario"
                     onclick={adicionar} disabled={desabilitado || !paraAdicionar}>
                     Adicionar
                 </button>
@@ -182,7 +182,7 @@
         margin: 0;
     }
 
-    .gs-dest-acrescentar .sys-select {
+    .gs-dest-acrescentar .sys-selecao {
         flex: 1 1 14rem;
     }
 </style>

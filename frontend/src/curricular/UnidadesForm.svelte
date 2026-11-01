@@ -7,6 +7,7 @@
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import MultiSelect from '../gestao/MultiSelect.svelte';
     import type { Competencia, Opcao } from '../gestao/types';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Ementa,
         EntidadeUnidade,
@@ -285,11 +286,11 @@
 
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
-        {editando ? `Editar: ${ROTULO[entidade]}` : `Novo: ${ROTULO[entidade]}`}
+        {editando ? `Editar: ${ROTULO[entidade]}` : `${ROTULO[entidade]}`}
     </h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -351,11 +352,11 @@
                 <fieldset class="gs-te-pr">
                     <legend class="sys-label">Abordagem (opcional)</legend>
                     <label class="gs-te-pr-opcao">
-                        <input type="checkbox" class="sys-checkbox" bind:checked={teoria} />
+                        <input type="checkbox" class="sys-caixa-selecao" bind:checked={teoria} />
                         Te (teoria)
                     </label>
                     <label class="gs-te-pr-opcao">
-                        <input type="checkbox" class="sys-checkbox" bind:checked={pratica} />
+                        <input type="checkbox" class="sys-caixa-selecao" bind:checked={pratica} />
                         Pr (prática)
                     </label>
                 </fieldset>
@@ -364,9 +365,9 @@
 
             <div class="gs-rodape">
                 {#if editando}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

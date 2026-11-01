@@ -8,6 +8,7 @@
     import FilaTarefas from './FilaTarefas.svelte';
     import ListaTiposInforme from './ListaTiposInforme.svelte';
     import { MODALIDADES } from './modalidades';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let {
         config,
@@ -136,10 +137,10 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de fluxo' : 'Nova: Modalidade de fluxo'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de fluxo' : 'Modalidade de fluxo'}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -165,9 +166,9 @@
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

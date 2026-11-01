@@ -66,7 +66,7 @@
         <p class="sys-vazio">Nenhuma enquete encaminhada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Enquete">
+            <table class="sys-tabela" aria-label="Cadastrados: Enquete">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -86,17 +86,17 @@
                             <td>{data(e.datafim)}</td>
                             <td>{e.anonima ? 'Sim' : 'Não'}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(e.id)}>
                                     Editar<span class="sr-only"> {e.name}</span>
                                 </button>
                                 {#if config.podeGerir === true}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(evento) => aoDetalhar({ enquete: 'enquete', registro: e }, evento.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {e.name}</span>
                                 </button>
                                 {/if}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = e)}>
                                     Excluir<span class="sr-only"> {e.name}</span>
                                 </button>

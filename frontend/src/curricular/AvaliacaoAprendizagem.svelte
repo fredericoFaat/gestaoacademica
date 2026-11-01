@@ -1,7 +1,7 @@
 <script lang="ts">
     // Avaliação da aprendizagem (Gestão curricular): tela única do drawer, sem
     // etapas. Curso académico → unidade didática → curso do Moodle vinculado
-    // carregam os estudantes (inscritos no curso e na turma do curso); daí saem
+    // carregam os discentes (inscritos no curso e na turma do curso); daí saem
     // os campos de nota da unidade, os da avaliação da unidade e a réplica da
     // nota de uma atividade do livro de notas (AGENTS.md §6, §9 e §14).
     import { onMount } from 'svelte';
@@ -11,6 +11,7 @@
     import type { Opcao } from '../gestao/types';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, aoErro, aoSucesso }: {
         config: ConfigApp;
@@ -19,7 +20,7 @@
     } = $props();
 
     type CursoMoodle = { id: number; fullname: string; shortname: string };
-    type Estudante = { id: number; nome: string; email: string; username: string };
+    type Discente = { id: number; nome: string; email: string; username: string };
     type Atividade = { id: number; name: string; modulo: string; grademax: number };
     type Notas = Record<number, number | null>;
     /**
@@ -31,7 +32,7 @@
     let cursos = $state<OpcaoApi[]>([]);
     let unidades = $state<OpcaoApi[]>([]);
     let cursosMoodle = $state<CursoMoodle[]>([]);
-    let estudantes = $state<Estudante[]>([]);
+    let discentes = $state<Discente[]>([]);
     let avaliacoes = $state<OpcaoApi[]>([]);
     let atividades = $state<Atividade[]>([]);
 
@@ -43,7 +44,7 @@
 
     let notasUnidade = $state<Notas>({});
     let notasAvaliacao = $state<Notas>({});
-    // O campo só aparece depois de o botão criar a linha de cada estudante.
+    // O campo só aparece depois de o botão criar a linha de cada discente.
     let camposUnidade = $state(false);
     let camposAvaliacao = $state(false);
     let carregando = $state(false);
@@ -76,15 +77,15 @@
     const atividadeSelecionada = $derived(atividades.find((a) => a.id === atividadeId)?.name ?? '');
     // Com a lista vazia, a tela diz qual seleção do caminho ainda falta
     // (curso → unidade → curso do Moodle) em vez de repetir o aviso de turma sem
-    // estudante, que só vale depois de as três escolhas estarem feitas.
+    // discente, que só vale depois de as três escolhas estarem feitas.
     const mensagemEstudantes = $derived(
         cursoId <= 0
             ? 'Selecione o curso para carregar as unidades didáticas.'
             : unidadeId <= 0
                 ? 'Selecione a unidade didática para carregar o curso do Moodle vinculado.'
                 : cursoMoodleId <= 0
-                    ? 'Selecione o curso do Moodle para carregar os estudantes da turma do curso.'
-                    : 'Nenhum estudante inscrito no curso do Moodle que também esteja na turma do curso.',
+                    ? 'Selecione o curso do Moodle para carregar os discentes da turma do curso.'
+                    : 'Nenhum discente inscrito no curso do Moodle que também esteja na turma do curso.',
     );
 
     /** Converte o mapa devolvido pela API (chaves em texto) em chaves numéricas. */
@@ -106,7 +107,7 @@
         if (origem === 'curso' || origem === 'unidade') {
             cursosMoodle = [];
             cursoMoodleId = 0;
-            estudantes = [];
+            discentes = [];
             avaliacoes = [];
             avaliacaoId = 0;
             camposUnidade = false;
@@ -119,7 +120,7 @@
             atividadeId = 0;
         }
         if (origem === 'cursoMoodle') {
-            estudantes = [];
+            discentes = [];
         }
     }
 
@@ -182,14 +183,14 @@
 
     async function carregarEstudantes(): Promise<void> {
         const token = ++tokenEstudantes;
-        estudantes = [];
+        discentes = [];
         notasUnidade = {};
         notasAvaliacao = {};
         camposUnidade = false;
         camposAvaliacao = false;
         if (cursoId <= 0 || unidadeId <= 0 || cursoMoodleId <= 0) return;
         carregando = true;
-        const r = await operationApi<{ estudantes: Estudante[] }>(config.apiUrl, config.sesskey,
+        const r = await operationApi<{ estudantes: Discente[] }>(config.apiUrl, config.sesskey,
             'avaliacao_aprendizagem_estudantes', {
                 cursoid: cursoId,
                 unidadecurricularid: unidadeId,
@@ -206,14 +207,14 @@
             aoErro(r.error);
             return;
         }
-        estudantes = r.estudantes;
+        discentes = r.estudantes;
         if (notas.ok) {
             const mapa = normalizarNotas(notas.notas);
             const temCampos = Object.keys(mapa).length > 0;
             notasUnidade = temCampos ? mapa : {};
             camposUnidade = temCampos;
         }
-        // Trocar de curso do Moodle recarrega os estudantes, mas não troca a
+        // Trocar de curso do Moodle recarrega os discentes, mas não troca a
         // avaliação escolhida: os campos dela continuam valendo.
         if (avaliacaoId > 0) {
             await carregarNotasAvaliacao();
@@ -293,15 +294,15 @@
     });
 
     async function criarCampos(avaliacaoid: number): Promise<void> {
-        if (!estudantes.length) {
-            aoErro('Não há estudantes inscritos no curso que também estejam na turma do curso selecionado.');
+        if (!discentes.length) {
+            aoErro('Não há discentes inscritos no curso que também estejam na turma do curso selecionado.');
             return;
         }
         const r = await operationApi<{ criados: number; notas: unknown }>(config.apiUrl, config.sesskey,
             'avaliacao_aprendizagem_campos_criar', {
                 unidadecurricularid: unidadeId,
                 avaliacaoid,
-                userids: estudantes.map((estudante) => estudante.id),
+                userids: discentes.map((discente) => discente.id),
             });
         if (!r.ok) {
             aoErro(r.error);
@@ -315,19 +316,19 @@
             camposUnidade = true;
         }
         aoSucesso(r.criados > 0
-            ? `Campo de nota criado para ${r.criados} estudante(s).`
+            ? `Campo de nota criado para ${r.criados} discente(s).`
             : 'Os campos de nota já existiam para esta seleção.');
     }
 
     /** Grava a nota digitada; vazio limpa o campo (AGENTS.md §14). */
-    async function salvarNota(avaliacaoid: number, estudante: Estudante, evento: Event): Promise<void> {
+    async function salvarNota(avaliacaoid: number, discente: Discente, evento: Event): Promise<void> {
         const alvo = evento.currentTarget as HTMLInputElement;
-        const anterior = avaliacaoid > 0 ? notasAvaliacao[estudante.id] ?? null : notasUnidade[estudante.id] ?? null;
+        const anterior = avaliacaoid > 0 ? notasAvaliacao[discente.id] ?? null : notasUnidade[discente.id] ?? null;
         const r = await operationApi<{ nota: number | null }>(config.apiUrl, config.sesskey,
             'avaliacao_aprendizagem_nota_salvar', {
                 unidadecurricularid: unidadeId,
                 avaliacaoid,
-                userid: estudante.id,
+                userid: discente.id,
                 nota: alvo.value,
             });
         if (!r.ok) {
@@ -336,9 +337,9 @@
             return;
         }
         if (avaliacaoid > 0) {
-            notasAvaliacao = { ...notasAvaliacao, [estudante.id]: r.nota };
+            notasAvaliacao = { ...notasAvaliacao, [discente.id]: r.nota };
         } else {
-            notasUnidade = { ...notasUnidade, [estudante.id]: r.nota };
+            notasUnidade = { ...notasUnidade, [discente.id]: r.nota };
         }
     }
 
@@ -356,8 +357,8 @@
         }
         notasAvaliacao = normalizarNotas(r.notas);
         aoSucesso(r.semnota > 0
-            ? `Notas replicadas para ${r.atualizados} estudante(s); ${r.semnota} sem nota na atividade.`
-            : `Notas replicadas para ${r.atualizados} estudante(s).`);
+            ? `Notas replicadas para ${r.atualizados} discente(s); ${r.semnota} sem nota na atividade.`
+            : `Notas replicadas para ${r.atualizados} discente(s).`);
     }
 
     function notaDe(mapa: Notas, userid: number): string {
@@ -374,7 +375,7 @@
     <h3 class="gs-passo-titulo">Avaliação da aprendizagem</h3>
     <p class="sys-muted">
         Escolha o curso, a unidade didática e o curso do Moodle vinculado. Os
-        estudantes são os inscritos nesse curso do Moodle que também estão na turma do curso.
+        discentes são os inscritos nesse curso do Moodle que também estão na turma do curso.
     </p>
 
     <div class="gs-campos ga-campos">
@@ -388,34 +389,34 @@
     </div>
 
     <fieldset class="gs-fluxo ga-bloco">
-        <legend>Estudantes</legend>
+        <legend>Discentes</legend>
         {#if carregando}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando estudantes…</p>
-        {:else if !estudantes.length}
+            <p class="sys-muted" role="status" aria-busy="true">Carregando discentes…</p>
+        {:else if !discentes.length}
             <p class="sys-vazio">{mensagemEstudantes}</p>
         {:else}
-            <p class="sys-muted">{estudantes.length} estudante(s) na turma do curso.</p>
+            <p class="sys-muted">{discentes.length} discente(s) na turma do curso.</p>
             <div class="overflow-x-auto">
-                <table class="sys-table">
+                <table class="sys-tabela">
                     <thead>
                         <tr>
-                            <th scope="col">Estudante</th>
+                            <th scope="col">Discente</th>
                             <th scope="col">E-mail</th>
                             <th scope="col">Nota da unidade</th>
                             <th scope="col">Nota da avaliação</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {#each estudantes as estudante (estudante.id)}
+                        {#each discentes as discente (discente.id)}
                             <tr>
-                                <td>{estudante.nome}</td>
-                                <td class="sys-muted">{estudante.email || SEM_DATA}</td>
+                                <td>{discente.nome}</td>
+                                <td class="sys-muted">{discente.email || SEM_DATA}</td>
                                 <td>
                                     {#if camposUnidade}
-                                        <input class="sys-input ga-nota" type="text" inputmode="decimal"
-                                            autocomplete="off" aria-label={`Nota da unidade de ${estudante.nome}`}
-                                            value={notaDe(notasUnidade, estudante.id)}
-                                            onchange={(evento) => void salvarNota(0, estudante, evento)}
+                                        <input class="sys-campo ga-nota" type="text" inputmode="decimal"
+                                            autocomplete="off" aria-label={`Nota da unidade de ${discente.nome}`}
+                                            value={notaDe(notasUnidade, discente.id)}
+                                            onchange={(evento) => void salvarNota(0, discente, evento)}
                                             disabled={unidadeId <= 0} />
                                     {:else}
                                         <span class="sys-muted">{SEM_DATA}</span>
@@ -423,10 +424,10 @@
                                 </td>
                                 <td>
                                     {#if camposAvaliacao}
-                                        <input class="sys-input ga-nota" type="text" inputmode="decimal"
-                                            autocomplete="off" aria-label={`Nota da avaliação de ${estudante.nome}`}
-                                            value={notaDe(notasAvaliacao, estudante.id)}
-                                            onchange={(evento) => void salvarNota(avaliacaoId, estudante, evento)}
+                                        <input class="sys-campo ga-nota" type="text" inputmode="decimal"
+                                            autocomplete="off" aria-label={`Nota da avaliação de ${discente.nome}`}
+                                            value={notaDe(notasAvaliacao, discente.id)}
+                                            onchange={(evento) => void salvarNota(avaliacaoId, discente, evento)}
                                             disabled={avaliacaoId <= 0} />
                                     {:else}
                                         <span class="sys-muted">{SEM_DATA}</span>
@@ -438,8 +439,8 @@
                 </table>
             </div>
             <div class="gs-rodape">
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
-                    onclick={() => (confirmarUnidade = true)} disabled={!estudantes.length}>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
+                    onclick={() => (confirmarUnidade = true)} disabled={!discentes.length}>
                     Criar campo de nota da unidade
                 </button>
             </div>
@@ -454,9 +455,9 @@
                 textoVazio="Nenhuma avaliação cadastrada para esta unidade didática." />
         </div>
         <div class="gs-rodape">
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
                 onclick={() => (confirmarAvaliacao = true)}
-                disabled={avaliacaoId <= 0 || !estudantes.length}>
+                disabled={avaliacaoId <= 0 || !discentes.length}>
                 Criar campo de nota da avaliação
             </button>
         </div>
@@ -465,7 +466,7 @@
     <fieldset class="gs-fluxo ga-bloco">
         <legend>Livro de notas</legend>
         <p class="sys-muted">
-            Replica a nota obtida por cada estudante na atividade escolhida nos campos da
+            Replica a nota obtida por cada discente na atividade escolhida nos campos da
             avaliação selecionada.
         </p>
         <div class="gs-campos ga-campos">
@@ -474,22 +475,22 @@
                 textoVazio="Nenhuma atividade com nota neste curso do Moodle." />
         </div>
         <div class="gs-rodape">
-            <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
+            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                 onclick={() => (confirmarReplicar = true)}
                 disabled={atividadeId <= 0 || !camposAvaliacao || avaliacaoId <= 0}>
                 Replicar notas na avaliação
             </button>
         </div>
         {#if atividadeId > 0 && !camposAvaliacao}
-            <p class="sys-alert sys-alert-info" role="status">
+            <Alerta tom="info" papel="status">
                 Crie os campos de nota da avaliação antes de replicar.
-            </p>
+            </Alerta>
         {/if}
     </fieldset>
 </div>
 
 <DialogoConfirmacao aberto={confirmarUnidade} titulo="Criar campo de nota da unidade"
-    mensagem={`Criar um campo de nota da unidade para cada um dos ${estudantes.length} estudante(s)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Criar um campo de nota da unidade para cada um dos ${discentes.length} discente(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Criar campos"
     aoConfirmar={() => {
         confirmarUnidade = false;
@@ -498,7 +499,7 @@
     aoCancelar={() => (confirmarUnidade = false)} />
 
 <DialogoConfirmacao aberto={confirmarAvaliacao} titulo="Criar campo de nota da avaliação"
-    mensagem={`Criar um campo de nota de "${avaliacaoSelecionada}" para cada um dos ${estudantes.length} estudante(s)? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Criar um campo de nota de "${avaliacaoSelecionada}" para cada um dos ${discentes.length} discente(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Criar campos"
     aoConfirmar={() => {
         confirmarAvaliacao = false;
@@ -522,7 +523,7 @@
     .ga-bloco {
         gap: 0.6rem;
         /* A caixa é item da grade do formulário: sem isto o fieldset encolhe até
-           o conteúdo e a tabela de estudantes estoura a largura do drawer. */
+           o conteúdo e a tabela de discentes estoura a largura do drawer. */
         min-width: 0;
     }
     .ga-campos {

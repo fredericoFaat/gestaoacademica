@@ -75,7 +75,7 @@
         <p class="sys-vazio">Nenhuma atividade de neuroaprendizagem cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Atividades de neuroaprendizagem cadastradas">
+            <table class="sys-tabela" aria-label="Atividades de neuroaprendizagem cadastradas">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -95,11 +95,11 @@
                             <td>{nomes(atividade.quizzes)}</td>
                             <td>{nomes(atividade.lessons)}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(atividade)}>
                                     Editar<span class="sr-only"> {atividade.unidadenome}</span>
                                 </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = atividade)}>
                                     Excluir<span class="sr-only"> {atividade.unidadenome}</span>
                                 </button>

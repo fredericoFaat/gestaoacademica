@@ -14,6 +14,36 @@ import type { ModalidadePublicacao, Opcao, SlotPublicacao } from './types';
 export type LinhaPublicacao = Record<string, number>;
 
 /**
+ * Ações fixas do slot `acoes` (mesma lista de `publicacoes::ACOES_FIXAS`).
+ *
+ * A ação não é cadastro da estrutura organizacional: o template da modalidade
+ * (por exemplo `{{ações}}`) escolhe uma destas ações por linha.
+ */
+export const ACOES_PUBLICACAO = [
+    'designado', 'atuar', 'exercer', 'compor', 'presidir', 'receber', 'concluiu', 'obteve',
+] as const;
+
+/** Opções do slot de ações: o id é a posição na lista, enviada como rótulo. */
+export function opcoesAcoes(): Opcao[] {
+    return ACOES_PUBLICACAO.map((acao, indice) => ({ id: indice + 1, nome: acao }));
+}
+
+/** Valor gravado de um slot de lista convertido para o id da opção na tela. */
+export function idDoValor(slot: SlotPublicacao, valor: unknown): number {
+    if (slot.tipo === 'acoes') {
+        // Registro antigo guardava o id da estrutura, que não tem correspondência
+        // na lista fixa: a linha nasce vazia para não exibir a ação errada.
+        if (typeof valor !== 'string') {
+            return 0;
+        }
+        const indice = ACOES_PUBLICACAO.indexOf(valor as (typeof ACOES_PUBLICACAO)[number]);
+        return indice >= 0 ? indice + 1 : 0;
+    }
+    const id = Number(valor ?? 0);
+    return Number.isFinite(id) ? id : 0;
+}
+
+/**
  * Rótulo de um cadastro da estrutura (ocupação, ação) usado nos slots da publicação.
  *
  * O Título (coluna `code`) é o rótulo desses cadastros, e o `name` é preservado na
@@ -145,7 +175,7 @@ export function previaDoTexto(
     const total = linhas.length > 0 ? linhas.length : 1;
     const frases: string[] = [];
     for (let indice = 0; indice < total; indice++) {
-        frases.push(modalidade.template.replace(/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g, (_achado, token: string) => {
+        frases.push(modalidade.template.replace(/\{\{\s*([\p{L}\p{N}_-]+)\s*\}\}/gu, (_achado, token: string) => {
             if (nomes[token]) {
                 return nomes[token][indice] ?? '';
             }
@@ -161,12 +191,17 @@ export function valoresDoPayload(
     slots: SlotPublicacao[],
     textos: TextosPublicacao,
     linhas: LinhaPublicacao[],
-): Record<string, string | number[]> {
-    const valores: Record<string, string | number[]> = {};
+): Record<string, string | number[] | string[]> {
+    const valores: Record<string, string | number[] | string[]> = {};
     for (const slot of slots) {
-        valores[slot.token] = ehSlotLista(slot)
-            ? linhas.map((linha) => linha[slot.token] ?? 0)
-            : (textos[slot.token] ?? '').trim();
+        if (!ehSlotLista(slot)) {
+            valores[slot.token] = (textos[slot.token] ?? '').trim();
+            continue;
+        }
+        // A ação vai como rótulo fixo; os demais slots guardam os ids escolhidos.
+        valores[slot.token] = slot.tipo === 'acoes'
+            ? linhas.map((linha) => ACOES_PUBLICACAO[(linha[slot.token] ?? 0) - 1] ?? '')
+            : linhas.map((linha) => linha[slot.token] ?? 0);
     }
     return valores;
 }

@@ -6,6 +6,7 @@
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
         DetalheProgramacao,
@@ -441,10 +442,10 @@
     <h3 class="gs-passo-titulo">Edição de programação</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
     {#if aviso}
-        <div class="sys-alert sys-alert-success" role="status">{aviso}</div>
+        <Alerta tom="sucesso" papel="status">{aviso}</Alerta>
     {/if}
 
     {#if carregando}
@@ -458,7 +459,7 @@
 
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             <label class="sys-label" for="gs-programacao-agenda">Agenda</label>
-            <select id="gs-programacao-agenda" class="sys-input" bind:value={agendaid} disabled={agendas.length === 0}>
+            <select id="gs-programacao-agenda" class="sys-campo" bind:value={agendaid} disabled={agendas.length === 0}>
                 <option value={0}>Selecione…</option>
                 {#each agendas as agenda (agenda.id)}
                     <option value={agenda.id}>{agenda.title || agenda.name}</option>
@@ -475,7 +476,7 @@
             </p>
 
             <label class="sys-label" for="gs-programacao-modalidade">Modalidade de horários</label>
-            <select id="gs-programacao-modalidade" class="sys-input" bind:value={modalidadeid} disabled={modalidades.length === 0}>
+            <select id="gs-programacao-modalidade" class="sys-campo" bind:value={modalidadeid} disabled={modalidades.length === 0}>
                 <option value={0}>Selecione…</option>
                 {#each modalidades as modalidade (modalidade.id)}
                     <option value={modalidade.id}>{modalidade.title || modalidade.name}</option>
@@ -494,7 +495,7 @@
             </p>
 
             <div class="gs-replicar">
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary"
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario"
                     disabled={!modalidadeEscolhido || dias.length === 0} onclick={replicar}>
                     Replicar modalidade de horários nos dias selecionados
                 </button>
@@ -509,7 +510,7 @@
                                 <strong>{dataCurta(dia.data)}</strong>
                                 <span class="sys-muted">{dia.eventos.length} evento(s)</span>
                             </div>
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-sm"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
                                 onclick={() => abrirDia(dia.data)}>
                                 Detalhes<span class="sr-only"> de {dataCurta(dia.data)}</span>
                             </button>
@@ -519,7 +520,7 @@
             {/if}
 
             <div class="gs-rodape">
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando}
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando}
                     aria-busy={salvando}>Salvar</button>
             </div>
             {/if}
@@ -527,14 +528,14 @@
     {/if}
 </div>
 
-<dialog bind:this={dialogoDia} class="sys-modal gs-modal-largo" aria-labelledby="gs-dia-titulo"
+<dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-dia-titulo"
     oncancel={(evento) => { evento.preventDefault(); fecharDia(); }}>
-    <div class="sys-card-body">
+    <div class="sys-cartao-corpo">
         <div class="gs-modal-cabecalho">
-            <h3 id="gs-dia-titulo" class="sys-card-title">
+            <h3 id="gs-dia-titulo" class="sys-cartao-titulo">
                 {diaDetalhe ? dataCurta(diaDetalhe.data) : 'Dia'}
             </h3>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDia}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
         </div>
 
         {#if diaDetalhe && diaDetalhe.eventos.length === 0}
@@ -553,11 +554,11 @@
                             </span>
                         </div>
                         <div class="gs-evento-dia-acoes">
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                 onclick={() => abrirEvento(indice)}>
                                 Editar<span class="sr-only"> {evento.name}</span>
                             </button>
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                 onclick={() => (paraExcluir = { dia: diaDetalhe.data, indice, nome: evento.name })}>
                                 Excluir<span class="sr-only"> {evento.name}</span>
                             </button>
@@ -568,40 +569,40 @@
         {/if}
 
         <div class="gs-rodape">
-            <button type="button" class="sys-btn sys-btn-primary" onclick={() => abrirEvento(null)}>
+            <button type="button" class="sys-botao sys-botao-primario" onclick={() => abrirEvento(null)}>
                 Novo evento
             </button>
         </div>
     </div>
 </dialog>
 
-<dialog bind:this={dialogoEvento} class="sys-modal" aria-labelledby="gs-evento-titulo"
+<dialog bind:this={dialogoEvento} class="sys-caixa-dialogo" aria-labelledby="gs-evento-titulo"
     oncancel={(evento) => { evento.preventDefault(); fecharEvento(); }}>
-    <div class="sys-card-body gs-evento-form">
-        <h3 id="gs-evento-titulo" class="sys-card-title">
+    <div class="sys-cartao-corpo gs-evento-form">
+        <h3 id="gs-evento-titulo" class="sys-cartao-titulo">
             {eventoEmEdicao === null || eventoEmEdicao === undefined ? 'Novo evento' : 'Editar evento'}
         </h3>
 
         {#if erro}
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
 
         <label class="sys-label" for="gs-evento-nome">Nome do evento</label>
-        <input id="gs-evento-nome" class="sys-input" type="text" maxlength="255" bind:value={formEvento.name} />
+        <input id="gs-evento-nome" class="sys-campo" type="text" maxlength="255" bind:value={formEvento.name} />
 
         <div class="gs-evento-horarios">
             <div>
                 <label class="sys-label" for="gs-evento-inicio">Início</label>
-                <input id="gs-evento-inicio" class="sys-input" type="time" bind:value={formEvento.starttime} />
+                <input id="gs-evento-inicio" class="sys-campo" type="time" bind:value={formEvento.starttime} />
             </div>
             <div>
                 <label class="sys-label" for="gs-evento-fim">Término</label>
-                <input id="gs-evento-fim" class="sys-input" type="time" bind:value={formEvento.endtime} />
+                <input id="gs-evento-fim" class="sys-campo" type="time" bind:value={formEvento.endtime} />
             </div>
         </div>
 
         <label class="sys-label" for="gs-evento-projeto">Projeto pedagógico</label>
-        <select id="gs-evento-projeto" class="sys-select" value={projetoEvento}
+        <select id="gs-evento-projeto" class="sys-selecao" value={projetoEvento}
             onchange={(evento) => escolherProjetoEvento(Number(evento.currentTarget.value))}>
             <option value={0}>Selecione o projeto pedagógico…</option>
             {#each projetos as projeto (projeto.id)}
@@ -610,7 +611,7 @@
         </select>
 
         <label class="sys-label" for="gs-evento-unidade">Unidade didática</label>
-        <select id="gs-evento-unidade" class="sys-select" disabled={projetoEvento <= 0}
+        <select id="gs-evento-unidade" class="sys-selecao" disabled={projetoEvento <= 0}
             value={formEvento.unidadeids[0] ?? 0}
             onchange={(evento) => escolherUnidadeEvento(Number(evento.currentTarget.value))}>
             <option value={0}>
@@ -622,8 +623,8 @@
         </select>
 
         <div class="gs-rodape">
-            <button type="button" class="sys-btn sys-btn-outline" onclick={fecharEvento}>Cancelar</button>
-            <button type="button" class="sys-btn sys-btn-primary" onclick={salvarEvento}>Salvar evento</button>
+            <button type="button" class="sys-botao sys-botao-contorno" onclick={fecharEvento}>Cancelar</button>
+            <button type="button" class="sys-botao sys-botao-primario" onclick={salvarEvento}>Salvar evento</button>
         </div>
     </div>
 </dialog>

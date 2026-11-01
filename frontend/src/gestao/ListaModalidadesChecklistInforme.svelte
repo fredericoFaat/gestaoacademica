@@ -72,7 +72,7 @@
         <p class="sys-vazio">Nenhuma modalidade de check-list cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Modalidade de check-list">
+            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de check-list">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -88,11 +88,11 @@
                             <td>{modalidade.title}</td>
                             <td>{modalidade.itens.map((item) => item.texto).join(' · ')}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(modalidade)}>
                                     Editar<span class="sr-only"> {modalidade.name}</span>
                                 </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = modalidade)}>
                                     Excluir<span class="sr-only"> {modalidade.name}</span>
                                 </button>

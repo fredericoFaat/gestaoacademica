@@ -163,7 +163,7 @@
 
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
-        {registro ? 'Editar: atividades para neuroaprendizagem' : 'Nova: atividades para neuroaprendizagem'}
+        {registro ? 'Editar: atividades para neuroaprendizagem' : 'Atividades para neuroaprendizagem'}
     </h3>
     <p class="sys-muted">
         Escolha a unidade didática e o curso do Moodle vinculado a ela; depois marque os
@@ -190,9 +190,9 @@
 
         <div class="gs-rodape">
             {#if registro}
-                <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
             {/if}
-            <button type="submit" class="sys-btn sys-btn-primary" disabled={carregando}>Salvar</button>
+            <button type="submit" class="sys-botao sys-botao-primario" disabled={carregando}>Salvar</button>
         </div>
     </form>
 </div>

@@ -15,11 +15,17 @@
     import { aprisionarFoco } from '../lib/foco';
     import { SEM_DATA, dataCurta, dataHora } from '../lib/datas';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
-    let { config, podeGerir, aoFechar }: {
+    let { config, podeGerir, naPagina = false, aoFechar = () => {} }: {
         config: ConfigApp;
         podeGerir: boolean;
-        aoFechar: () => void;
+        /**
+         * Na página do Relatório detalhado: sem drawer, fundo, Fechar nem foco
+         * preso — a navegação da página continua disponível.
+         */
+        naPagina?: boolean;
+        aoFechar?: () => void;
     } = $props();
 
     interface Usuario {
@@ -169,6 +175,10 @@
     }
 
     function aoTeclar(evento: KeyboardEvent): void {
+        // Na página não há camada a fechar nem foco a prender.
+        if (naPagina) {
+            return;
+        }
         // O <dialog> de confirmação tem o próprio Esc/foco (§17).
         if (document.querySelector('dialog[open]')) {
             return;
@@ -186,28 +196,20 @@
 
     onMount(() => {
         void carregarUsuarios();
-        void tick().then(() => painel?.focus());
+        if (!naPagina) {
+            void tick().then(() => painel?.focus());
+        }
     });
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
 
-<div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
-<div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-neuro-titulo" tabindex="-1" bind:this={painel}>
-    <div class="sys-drawer-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-neuro-titulo">Relatório de neuroaprendizagem</h2>
-            <p class="sys-muted">Desempenho por função cognitiva nas tentativas finalizadas dos questionários.</p>
-        </div>
-        <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
-    </div>
-
-    <div class="sys-drawer-corpo gs-relatorio">
+{#snippet corpo()}
         <label class="gs-filtro">
-            <span>Estudante</span>
-            <select class="sys-select sys-select-sm" value={usuarioId} onchange={escolherUsuario}
-                disabled={carregandoUsuarios || carregando} aria-label="Estudante do relatório">
-                <option value={0}>Selecione um estudante</option>
+            <span>Discente</span>
+            <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
+                disabled={carregandoUsuarios || carregando} aria-label="Discente do relatório">
+                <option value={0}>Selecione um discente</option>
                 {#each usuarios as usuario (usuario.id)}
                     <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
                 {/each}
@@ -215,21 +217,21 @@
         </label>
 
         {#if carregandoUsuarios}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando estudantes…</p>
+            <p class="sys-muted" role="status" aria-busy="true">Carregando discentes…</p>
         {:else if usuarios.length === 0}
-            <p class="sys-vazio">Nenhum estudante com tentativa finalizada de questionário.</p>
+            <p class="sys-vazio">Nenhum discente com tentativa finalizada de questionário.</p>
         {/if}
 
         {#if erro}
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
 
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando o relatório…</p>
         {:else if relatorio}
-            <section class="sys-card" aria-labelledby="gs-neuro-desempenho">
-                <div class="sys-card-body">
-                    <h3 class="sys-card-title" id="gs-neuro-desempenho">
+            <section class="sys-cartao" aria-labelledby="gs-neuro-desempenho">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-neuro-desempenho">
                         Desempenho por função cognitiva
                     </h3>
                     <p class="sys-muted gs-neuro-nota">
@@ -258,14 +260,14 @@
                 </div>
             </section>
 
-            <section class="sys-card" aria-labelledby="gs-neuro-serie">
-                <div class="sys-card-body">
-                    <h3 class="sys-card-title" id="gs-neuro-serie">Desempenho ao longo do tempo</h3>
+            <section class="sys-cartao" aria-labelledby="gs-neuro-serie">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-neuro-serie">Desempenho ao longo do tempo</h3>
                     {#if relatorio.serie.length === 0}
                         <p class="sys-vazio">Não há tentativas com questões classificadas para montar a série.</p>
                     {:else}
                         <div class="overflow-x-auto">
-                            <table class="sys-table">
+                            <table class="sys-tabela">
                                 <thead>
                                     <tr><th>Data</th><th>Questionário</th><th>Funções</th></tr>
                                 </thead>
@@ -290,11 +292,11 @@
                 </div>
             </section>
 
-            <section class="sys-card" aria-labelledby="gs-neuro-tentativas">
-                <div class="sys-card-body">
-                    <h3 class="sys-card-title" id="gs-neuro-tentativas">Tentativas e questões</h3>
+            <section class="sys-cartao" aria-labelledby="gs-neuro-tentativas">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-neuro-tentativas">Tentativas e questões</h3>
                     {#if relatorio.tentativas.length === 0}
-                        <p class="sys-vazio">Nenhuma tentativa finalizada para este estudante.</p>
+                        <p class="sys-vazio">Nenhuma tentativa finalizada para este discente.</p>
                     {:else}
                         {#each relatorio.tentativas as tentativa (tentativa.id)}
                             <details class="gs-neuro-tentativa">
@@ -312,7 +314,7 @@
                                     <p class="sys-vazio">Nenhuma questão desta tentativa está classificada por função cognitiva.</p>
                                 {:else}
                                     <div class="overflow-x-auto">
-                                        <table class="sys-table">
+                                        <table class="sys-tabela">
                                             <thead>
                                                 <tr><th>Questão</th><th>Funções</th><th>Acerto</th></tr>
                                             </thead>
@@ -334,9 +336,9 @@
                 </div>
             </section>
 
-            <section class="sys-card" aria-labelledby="gs-neuro-pareceres">
-                <div class="sys-card-body">
-                    <h3 class="sys-card-title" id="gs-neuro-pareceres">Pareceres</h3>
+            <section class="sys-cartao" aria-labelledby="gs-neuro-pareceres">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-neuro-pareceres">Pareceres</h3>
                     <p class="sys-muted gs-neuro-nota">
                         O parecer fica a cargo do usuário da sessão e entra na trilha de auditoria do plugin.
                     </p>
@@ -345,21 +347,21 @@
                         <form class="gs-campos" onsubmit={pedirParecer}>
                             <label class="gs-campo">
                                 <span class="sys-label">Parecer</span>
-                                <textarea class="sys-textarea" rows="6" bind:value={textoParecer}
+                                <textarea class="sys-area-texto" rows="6" bind:value={textoParecer}
                                     placeholder="Descreva a leitura do relatório de neuroaprendizagem."></textarea>
                             </label>
                             <label class="gs-campo">
                                 <span class="sys-label">Data do parecer</span>
-                                <input type="date" class="sys-input" bind:value={diaParecer} />
+                                <input type="date" class="sys-campo" bind:value={diaParecer} />
                             </label>
                             {#if erroParecer}
-                                <div class="sys-alert sys-alert-error" role="alert">{erroParecer}</div>
+                                <Alerta tom="erro" papel="alert">{erroParecer}</Alerta>
                             {/if}
                             {#if avisoParecer}
-                                <div class="sys-alert sys-alert-success" role="status">{avisoParecer}</div>
+                                <Alerta tom="sucesso" papel="status">{avisoParecer}</Alerta>
                             {/if}
                             <div class="gs-rodape">
-                                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvandoParecer}
+                                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvandoParecer}
                                     aria-busy={salvandoParecer}>
                                     {salvandoParecer ? 'Salvando…' : 'Salvar parecer'}
                                 </button>
@@ -368,12 +370,12 @@
                     {/if}
 
                     {#if relatorio.pareceres.length === 0}
-                        <p class="sys-vazio">Nenhum parecer registrado para este estudante.</p>
+                        <p class="sys-vazio">Nenhum parecer registrado para este discente.</p>
                     {:else}
                         <ul class="gs-neuro-parecer-lista">
                             {#each relatorio.pareceres as parecer (parecer.id)}
-                                <li class="sys-card">
-                                    <div class="sys-card-body">
+                                <li class="sys-cartao">
+                                    <div class="sys-cartao-corpo">
                                         <p class="gs-neuro-parecer-topo">
                                             <strong>{parecer.autor}</strong>
                                             <span class="sys-muted">{parecer.data ? dataCurta(parecer.data) : SEM_DATA}</span>
@@ -387,8 +389,35 @@
                 </div>
             </section>
         {/if}
+{/snippet}
+
+{#if naPagina}
+    <!-- Seção do Relatório detalhado: o relatório abre no painel da página, sem
+         drawer e sem camada (§1). -->
+    <section class="gs-painel-relatorio" aria-labelledby="gs-neuro-titulo">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-neuro-titulo">Relatório de neuroaprendizagem</h2>
+            <p class="sys-muted">Desempenho por função cognitiva nas tentativas finalizadas dos questionários.</p>
+        </div>
+        <div class="gs-conteudo gs-relatorio">
+            {@render corpo()}
+        </div>
+    </section>
+{:else}
+    <div class="sys-painel-fundo" onclick={fechar} aria-hidden="true"></div>
+    <div class="sys-painel" role="dialog" aria-modal="true" aria-labelledby="gs-neuro-titulo" tabindex="-1" bind:this={painel}>
+        <div class="sys-painel-cabecalho">
+            <div class="sys-faixa-escura">
+                <h2 id="gs-neuro-titulo">Relatório de neuroaprendizagem</h2>
+                <p class="sys-muted">Desempenho por função cognitiva nas tentativas finalizadas dos questionários.</p>
+            </div>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+        </div>
+        <div class="sys-painel-corpo gs-relatorio">
+            {@render corpo()}
+        </div>
     </div>
-</div>
+{/if}
 
 <DialogoConfirmacao
     aberto={confirmandoParecer}

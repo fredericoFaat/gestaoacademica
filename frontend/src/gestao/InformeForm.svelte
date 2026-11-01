@@ -20,6 +20,7 @@
     import ListaInformes from './ListaInformes.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     type TipoInforme = { id: number; name: string; title: string; tarefas: TarefaEnquete[] };
 
@@ -193,10 +194,10 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Informe' : 'Novo: Informe'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Informe' : 'Informe'}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -215,7 +216,7 @@
                 </p>
             {/if}
                 <label class="sys-label" for="gs-if-modalidade">Modalidade de informe</label>
-                <select id="gs-if-modalidade" class="sys-select" required
+                <select id="gs-if-modalidade" class="sys-selecao" required
                     value={informemodalidadetextoid}
                     onchange={(evento) => trocarModalidade(Number((evento.currentTarget as HTMLSelectElement).value))}>
                     <option value={0}>Selecione a modalidade…</option>
@@ -230,12 +231,12 @@
                     campos do formulário.
                 </p>
                 {#if modalidadeSelecionado && !modalidadeSelecionado.tipoid}
-                    <div class="sys-alert sys-alert-error" role="alert">
+                    <Alerta tom="erro" papel="alert">
                         A modalidade de informe escolhida não tem modalidade de fluxo. Edite-a na etapa
                         <strong>Modalidade de informe</strong> e escolha uma modalidade de fluxo antes de encaminhar.
-                    </div>
+                    </Alerta>
                 {/if}
-                <!-- Fluxo herdado da modalidade, no desenho único da Nova enquete:
+                <!-- Fluxo herdado da modalidade, no desenho único da Enquete:
                      as tarefas na ordem e o responsável de cada uma. -->
                 {#if fluxoHerdado.length > 0}
                     <FluxoTipo tarefas={fluxoHerdado}
@@ -254,10 +255,10 @@
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-if-area-${indice}`}>{campo.nome}</label>
                         {#if campo.tipo === 'input'}
-                            <input id={`gs-if-area-${indice}`} class="sys-input" type="text" required maxlength="255"
+                            <input id={`gs-if-area-${indice}`} class="sys-campo" type="text" required maxlength="255"
                                 bind:value={campos[indice].valor} />
                         {:else}
-                            <textarea id={`gs-if-area-${indice}`} class="sys-textarea" rows="4" required
+                            <textarea id={`gs-if-area-${indice}`} class="sys-area-texto" rows="4" required
                                 bind:value={campos[indice].valor}></textarea>
                         {/if}
                     {/each}
@@ -280,9 +281,9 @@
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary"
+                <button type="submit" class="sys-botao sys-botao-primario"
                     disabled={salvando || enviandoAnexo} aria-busy={salvando}>
                     {registro ? 'Salvar alterações' : 'Encaminhar informe'}
                 </button>

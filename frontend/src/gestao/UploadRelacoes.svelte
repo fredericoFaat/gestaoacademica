@@ -4,6 +4,7 @@
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     /**
      * Upload em massa das relações do classificador de itens avaliativos
@@ -191,7 +192,7 @@
 <div class="gs-upload">
     <div class="gs-upload-filtro">
         <label class="sys-label" for="gs-relacao-categoria">Banco / categoria</label>
-        <select id="gs-relacao-categoria" class="sys-select" bind:value={categoriaId}
+        <select id="gs-relacao-categoria" class="sys-selecao" bind:value={categoriaId}
             onchange={trocarCategoria} disabled={ocupado}>
             <option value={0}>Selecione uma categoria</option>
             {#each bancos as [banco, lista] (banco)}
@@ -209,7 +210,7 @@
         {/if}
     </div>
 
-    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={baixarModelo}
+    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={baixarModelo}
         disabled={ocupado || categoriaId <= 0}>
         Baixar arquivo de exemplo
     </button>
@@ -217,7 +218,7 @@
     <label class="sys-label" for="gs-relacoes-csv">Arquivo CSV (relações das questões)</label>
     <div class="gs-upload-area" class:gs-upload-arrastando={arrastando} role="group"
         ondragover={sobreArrasto} ondragleave={sairArrasto} ondrop={soltarArrasto}>
-        <input id="gs-relacoes-csv" class="sys-input" type="file" accept=".csv,text/csv"
+        <input id="gs-relacoes-csv" class="sys-campo" type="file" accept=".csv,text/csv"
             bind:this={entradaCsv} onchange={escolher} disabled={ocupado || categoriaId <= 0} />
         <span class="sys-muted">ou arraste o arquivo até aqui</span>
     </div>
@@ -230,7 +231,7 @@
     </p>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if nomeArquivo}
@@ -239,7 +240,7 @@
 
     {#if amostra.length > 0}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Primeiras linhas do arquivo">
+            <table class="sys-tabela" aria-label="Primeiras linhas do arquivo">
                 <thead>
                     <tr>
                         <th scope="col">Linha</th>
@@ -271,7 +272,7 @@
     {/if}
 
     {#if validas > 0}
-        <button type="button" class="sys-btn sys-btn-primary" onclick={pedirImportacao}
+        <button type="button" class="sys-botao sys-botao-primario" onclick={pedirImportacao}
             disabled={ocupado} aria-busy={ocupado}>
             Importar {validas} linha(s)
         </button>

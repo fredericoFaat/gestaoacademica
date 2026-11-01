@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     /**
      * Histórico acadêmico discente (atalho do cartão de Relatório, §1), no drawer
      * do assistente — o mesmo das telas de neuroaprendizagem e de questionários.
@@ -19,13 +20,19 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { aprisionarFoco } from '../lib/foco';
-    import { SEM_DATA } from '../lib/datas';
+    import { dataCurta, SEM_DATA } from '../lib/datas';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
-    let { config, podeGerir, aoFechar }: {
+    let { config, podeGerir, naPagina = false, aoFechar = () => {} }: {
         config: ConfigApp;
         podeGerir: boolean;
-        aoFechar: () => void;
+        /**
+         * Na página do Relatório detalhado: sem drawer, fundo, Fechar nem foco
+         * preso — a navegação da página continua disponível.
+         */
+        naPagina?: boolean;
+        aoFechar?: () => void;
     } = $props();
 
     type Situacao = 'concluido' | 'nao_concluido' | 'em_andamento';
@@ -80,6 +87,47 @@
         nota: number | null;
     }
 
+    interface Evento {
+        id: number;
+        data: number;
+        nome: string;
+        starttime: string;
+        endtime: string;
+    }
+
+    interface ListaPresenca {
+        id: number;
+        listaid: number;
+        enqueteid: number;
+        titulo: string;
+        curso: string;
+        projeto: string;
+        arquivada: boolean;
+        data: number;
+        presenca: string;
+        motivo: string;
+        motivosigla: string;
+        observacoes: string;
+        eventos: Evento[];
+    }
+
+    interface Diario {
+        id: number;
+        diarioid: number;
+        enqueteid: number;
+        titulo: string;
+        curso: string;
+        arquivado: boolean;
+        data: number;
+        observacao: string;
+        fatos: string[];
+        fatosiglas: string[];
+        eventos: Evento[];
+        ementas: string[];
+        conteudos: string[];
+        metodologias: string[];
+    }
+
     interface Relatorio {
         usuario: Usuario;
         moodle: CursoMoodle[];
@@ -93,6 +141,8 @@
             em_andamento: number;
             avaliacoes: number;
         };
+        listas_presenca: ListaPresenca[];
+        diarios: Diario[];
     }
 
     const ROTULOS: Record<Situacao, string> = {
@@ -206,17 +256,35 @@
         return 'nao_concluido';
     }
 
-    function classeBadge(situacao: Situacao): string {
+    /** Tom do selo da situação acadêmica (AGENTS.md §6). */
+    function tomBadge(situacao: Situacao): 'sucesso' | 'aviso' | 'neutro' {
         if (situacao === 'concluido') {
-            return 'sys-badge sys-badge-success';
+            return 'sucesso';
         }
         if (situacao === 'em_andamento') {
-            return 'sys-badge sys-badge-warning';
+            return 'aviso';
         }
-        return 'sys-badge sys-badge-ghost';
+        return 'neutro';
     }
 
     /** Situação Moodle do curso: só a conclusão do próprio Moodle decide. */
+    /** Eventos da lista/diário em uma linha: data, horário e nome. */
+    function formatarEventos(eventos: Evento[]): string {
+        return eventos
+            .map((evento) => `${dataCurta(evento.data)} ${evento.starttime}–${evento.endtime} ${evento.nome}`)
+            .join(' · ');
+    }
+
+    /** Fatos observados com a sigla da legenda, quando houver. */
+    function formatarFatos(diario: Diario): string {
+        return diario.fatos
+            .map((fato, indice) => {
+                const sigla = diario.fatosiglas[indice] ?? '';
+                return sigla ? `${sigla} — ${fato}` : fato;
+            })
+            .join(' · ');
+    }
+
     function situacaoMoodle(curso: CursoMoodle): string {
         if (curso.concluido) {
             return 'Concluído';
@@ -232,6 +300,10 @@
     }
 
     function aoTeclar(evento: KeyboardEvent): void {
+        // Na página não há camada a fechar nem foco a prender.
+        if (naPagina) {
+            return;
+        }
         // O <dialog> de confirmação tem o próprio Esc/foco (§17).
         if (document.querySelector('dialog[open]')) {
             return;
@@ -249,29 +321,20 @@
 
     onMount(() => {
         void carregarUsuarios();
-        void tick().then(() => painel?.focus());
+        if (!naPagina) {
+            void tick().then(() => painel?.focus());
+        }
     });
 </script>
 
 <svelte:window onkeydown={aoTeclar} />
 
-<div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
-<div class="sys-drawer" role="dialog" aria-modal="true" aria-labelledby="gs-historico-titulo" tabindex="-1"
-    bind:this={painel}>
-    <div class="sys-drawer-cabecalho">
-        <div class="sys-faixa-escura">
-            <h2 id="gs-historico-titulo">Histórico acadêmico discente</h2>
-            <p class="sys-muted">Andamento no Moodle, situação acadêmica e resultados das avaliações por estudante.</p>
-        </div>
-        <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
-    </div>
-
-    <div class="sys-drawer-corpo gs-relatorio">
+{#snippet corpo()}
         <label class="gs-filtro">
-            <span>Estudante</span>
-            <select class="sys-select sys-select-sm" value={usuarioId} onchange={escolherUsuario}
-                disabled={carregandoUsuarios || carregando} aria-label="Estudante do histórico acadêmico">
-                <option value={0}>Selecione um estudante</option>
+            <span>Discente</span>
+            <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
+                disabled={carregandoUsuarios || carregando} aria-label="Discente do histórico acadêmico">
+                <option value={0}>Selecione um discente</option>
                 {#each usuarios as usuario (usuario.id)}
                     <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
                 {/each}
@@ -279,24 +342,24 @@
         </label>
 
         {#if carregandoUsuarios}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando estudantes…</p>
+            <p class="sys-muted" role="status" aria-busy="true">Carregando discentes…</p>
         {:else if usuarios.length === 0}
-            <p class="sys-vazio">Nenhum estudante cadastrado em subturma.</p>
+            <p class="sys-vazio">Nenhum discente cadastrado em subturma.</p>
         {/if}
 
         {#if erro}
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
         {#if aviso}
-            <div class="sys-alert sys-alert-success" role="status">{aviso}</div>
+            <Alerta tom="sucesso" papel="status">{aviso}</Alerta>
         {/if}
 
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando o histórico…</p>
         {:else if relatorio}
-            <section class="sys-card" aria-labelledby="gs-historico-resumo">
-                <div class="sys-card-body">
-                    <h3 class="sys-card-title" id="gs-historico-resumo">
+            <section class="sys-cartao" aria-labelledby="gs-historico-resumo">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-historico-resumo">
                         {relatorio.usuario.nome} <span class="sys-muted">({relatorio.usuario.username})</span>
                     </h3>
                     <ul class="gs-historico-kpis">
@@ -306,13 +369,15 @@
                         <li><strong>{relatorio.resumo.concluidos}</strong> concluído(s)</li>
                         <li><strong>{relatorio.resumo.em_andamento}</strong> em andamento</li>
                         <li><strong>{relatorio.resumo.avaliacoes}</strong> nota(s) lançada(s)</li>
+                        <li><strong>{relatorio.listas_presenca.length}</strong> lista(s) de presença</li>
+                        <li><strong>{relatorio.diarios.length}</strong> diário(s) de instrução</li>
                     </ul>
                 </div>
             </section>
 
-            <section class="sys-card" aria-labelledby="gs-historico-moodle">
-                <div class="sys-card-body">
-                    <h3 class="sys-card-title" id="gs-historico-moodle">Situação Moodle</h3>
+            <section class="sys-cartao" aria-labelledby="gs-historico-moodle">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-historico-moodle">Situação Moodle</h3>
                     <p class="sys-muted gs-historico-nota">
                         Andamento nos cursos do Moodle, pela conclusão do próprio curso (somente leitura).
                     </p>
@@ -320,7 +385,7 @@
                         <p class="sys-vazio">Nenhuma matrícula ativa no Moodle.</p>
                     {:else}
                         <div class="overflow-x-auto">
-                            <table class="sys-table">
+                            <table class="sys-tabela">
                                 <thead>
                                     <tr><th>Curso</th><th>Situação Moodle</th><th>Conclusão</th></tr>
                                 </thead>
@@ -332,11 +397,9 @@
                                                 <span class="sys-muted gs-historico-codigo">{curso.shortname}</span>
                                             </td>
                                             <td>
-                                                <span class:sys-badge={true}
-                                                    class:sys-badge-success={curso.concluido}
-                                                    class:sys-badge-ghost={!curso.concluido}>
+                                                <Selo tom={curso.concluido ? 'sucesso' : 'neutro'}>
                                                     {situacaoMoodle(curso)}
-                                                </span>
+                                                </Selo>
                                             </td>
                                             <td>
                                                 {curso.percentual === null ? SEM_DATA : `${curso.percentual}%`}
@@ -350,9 +413,9 @@
                 </div>
             </section>
 
-            <section class="sys-card" aria-labelledby="gs-historico-academica">
-                <div class="sys-card-body">
-                    <h3 class="sys-card-title" id="gs-historico-academica">Situação acadêmica</h3>
+            <section class="sys-cartao" aria-labelledby="gs-historico-academica">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-historico-academica">Situação acadêmica</h3>
                     <p class="sys-muted gs-historico-nota">
                         Curso acadêmico, unidade didática e conteúdo curricular.
                         {#if podeGerir}
@@ -364,7 +427,7 @@
 
                     {#if relatorio.cursos.length === 0}
                         <p class="sys-vazio">
-                            Nenhum curso acadêmico vinculado às turmas das subturmas deste estudante.
+                            Nenhum curso acadêmico vinculado às turmas das subturmas deste discente.
                         </p>
                     {:else}
                         {#each relatorio.cursos as curso (curso.id)}
@@ -373,13 +436,13 @@
                                     <span class="gs-historico-nome">
                                         {curso.nome} <span class="sys-muted">({curso.codigo})</span>
                                     </span>
-                                    <span class={classeBadge(curso.situacao)}>{ROTULOS[curso.situacao]}</span>
+                                    <Selo tom={tomBadge(curso.situacao)}>{ROTULOS[curso.situacao]}</Selo>
                                 </summary>
 
                                 {#if podeGerir}
                                     <label class="gs-historico-seletor">
                                         <span class="sys-label">Situação acadêmica do curso</span>
-                                        <select class="sys-select sys-select-sm" value={curso.situacao}
+                                        <select class="sys-selecao sys-selecao-sm" value={curso.situacao}
                                             onchange={(evento) => pedirSituacao('curso', curso.id, evento, curso.nome)}
                                             aria-label={`Situação acadêmica de ${curso.nome}`}>
                                             {#each OPCOES as opcao (opcao)}
@@ -400,9 +463,9 @@
                                                     <span class="sys-muted gs-historico-codigo">{unidade.codigo}</span>
                                                 </span>
                                                 <span class="gs-historico-marcas">
-                                                    <span class={classeBadge(unidade.situacao)}>
+                                                    <Selo tom={tomBadge(unidade.situacao)}>
                                                         {ROTULOS[unidade.situacao]}
-                                                    </span>
+                                                    </Selo>
                                                     <span class="sys-muted gs-historico-codigo">
                                                         {unidade.cargahoraria > 0 ? `${unidade.cargahoraria} h` : SEM_DATA}
                                                     </span>
@@ -415,7 +478,7 @@
                                             {#if podeGerir}
                                                 <label class="gs-historico-seletor">
                                                     <span class="sys-label">Situação acadêmica da unidade</span>
-                                                    <select class="sys-select sys-select-sm" value={unidade.situacao}
+                                                    <select class="sys-selecao sys-selecao-sm" value={unidade.situacao}
                                                         onchange={(evento) => pedirSituacao('unidade', unidade.id, evento, unidade.nome)}
                                                         aria-label={`Situação acadêmica de ${unidade.nome}`}>
                                                         {#each OPCOES as opcao (opcao)}
@@ -429,7 +492,7 @@
                                                 <p class="sys-vazio">Sem conteúdos curriculares nesta unidade.</p>
                                             {:else}
                                                 <div class="overflow-x-auto">
-                                                    <table class="sys-table">
+                                                    <table class="sys-tabela">
                                                         <thead>
                                                             <tr><th>Conteúdo curricular</th><th>Situação acadêmica</th></tr>
                                                         </thead>
@@ -441,11 +504,11 @@
                                                                         <span class="sys-muted gs-historico-codigo">{conteudo.codigo}</span>
                                                                     </td>
                                                                     <td class="gs-historico-celula">
-                                                                        <span class={classeBadge(conteudo.situacao)}>
+                                                                        <Selo tom={tomBadge(conteudo.situacao)}>
                                                                             {ROTULOS[conteudo.situacao]}
-                                                                        </span>
+                                                                        </Selo>
                                                                         {#if podeGerir}
-                                                                            <select class="sys-select sys-select-sm" value={conteudo.situacao}
+                                                                            <select class="sys-selecao sys-selecao-sm" value={conteudo.situacao}
                                                                                 onchange={(evento) => pedirSituacao('conteudo', conteudo.id, evento, conteudo.nome)}
                                                                                 aria-label={`Situação acadêmica de ${conteudo.nome}`}>
                                                                                 {#each OPCOES as opcao (opcao)}
@@ -469,14 +532,113 @@
                 </div>
             </section>
 
-            <section class="sys-card" aria-labelledby="gs-historico-avaliacoes">
-                <div class="sys-card-body">
-                    <h3 class="sys-card-title" id="gs-historico-avaliacoes">Resultados das avaliações</h3>
-                    {#if relatorio.avaliacoes.length === 0}
-                        <p class="sys-vazio">Nenhuma nota lançada para este estudante.</p>
+            <section class="sys-cartao" aria-labelledby="gs-historico-listas">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-historico-listas">Listas de presença</h3>
+                    <p class="sys-muted gs-historico-nota">
+                        Presença, motivo da ausência, eventos e observações das listas em que o discente aparece.
+                    </p>
+                    {#if relatorio.listas_presenca.length === 0}
+                        <p class="sys-vazio">Nenhuma lista de presença para este discente.</p>
                     {:else}
                         <div class="overflow-x-auto">
-                            <table class="sys-table">
+                            <table class="sys-tabela">
+                                <thead>
+                                    <tr>
+                                        <th>Título</th><th>Curso / Projeto</th><th>Data</th>
+                                        <th>Presença</th><th>Motivo</th><th>Eventos</th><th>Observações</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {#each relatorio.listas_presenca as lista (lista.id)}
+                                        <tr>
+                                            <td>
+                                                {lista.titulo}
+                                                {#if lista.arquivada}
+                                                    <Selo tom="neutro">Arquivada</Selo>
+                                                {/if}
+                                            </td>
+                                            <td>
+                                                {lista.curso || SEM_DATA}
+                                                {#if lista.projeto}
+                                                    <span class="sys-muted gs-historico-codigo">{lista.projeto}</span>
+                                                {/if}
+                                            </td>
+                                            <td>{dataCurta(lista.data)}</td>
+                                            <td>
+                                                <Selo tom={lista.presenca === 'P' ? 'sucesso' : 'erro'}>
+                                                    {lista.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                                </Selo>
+                                            </td>
+                                            <td>
+                                                {#if lista.motivo}
+                                                    {lista.motivosigla ? `${lista.motivosigla} — ` : ''}{lista.motivo}
+                                                {:else}
+                                                    {SEM_DATA}
+                                                {/if}
+                                            </td>
+                                            <td class="gs-historico-eventos">
+                                                {lista.eventos.length > 0 ? formatarEventos(lista.eventos) : SEM_DATA}
+                                            </td>
+                                            <td>{lista.observacoes || SEM_DATA}</td>
+                                        </tr>
+                                    {/each}
+                                </tbody>
+                            </table>
+                        </div>
+                    {/if}
+                </div>
+            </section>
+
+            <section class="sys-cartao" aria-labelledby="gs-historico-diarios">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-historico-diarios">Diários de instrução</h3>
+                    <p class="sys-muted gs-historico-nota">
+                        Observação, fatos observados, eventos, ementas, conteúdos e metodologias dos diários do discente.
+                    </p>
+                    {#if relatorio.diarios.length === 0}
+                        <p class="sys-vazio">Nenhum diário de instrução para este discente.</p>
+                    {:else}
+                        {#each relatorio.diarios as diario (diario.id)}
+                            <details class="gs-historico-diario">
+                                <summary>
+                                    <span class="gs-historico-nome">{diario.titulo}</span>
+                                    <span class="sys-muted gs-historico-codigo">{dataCurta(diario.data)}</span>
+                                    {#if diario.curso}
+                                        <span class="sys-muted gs-historico-codigo">{diario.curso}</span>
+                                    {/if}
+                                    {#if diario.arquivado}
+                                        <Selo tom="neutro">Arquivado</Selo>
+                                    {/if}
+                                </summary>
+                                <dl class="gs-historico-diario-campos">
+                                    <dt>Observação</dt>
+                                    <dd>{diario.observacao || SEM_DATA}</dd>
+                                    <dt>Fatos observados</dt>
+                                    <dd>{diario.fatos.length > 0 ? formatarFatos(diario) : SEM_DATA}</dd>
+                                    <dt>Eventos</dt>
+                                    <dd>{diario.eventos.length > 0 ? formatarEventos(diario.eventos) : SEM_DATA}</dd>
+                                    <dt>Ementas</dt>
+                                    <dd>{diario.ementas.length > 0 ? diario.ementas.join(' · ') : SEM_DATA}</dd>
+                                    <dt>Conteúdos curriculares</dt>
+                                    <dd>{diario.conteudos.length > 0 ? diario.conteudos.join(' · ') : SEM_DATA}</dd>
+                                    <dt>Metodologias didáticas</dt>
+                                    <dd>{diario.metodologias.length > 0 ? diario.metodologias.join(' · ') : SEM_DATA}</dd>
+                                </dl>
+                            </details>
+                        {/each}
+                    {/if}
+                </div>
+            </section>
+
+            <section class="sys-cartao" aria-labelledby="gs-historico-avaliacoes">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-historico-avaliacoes">Resultados das avaliações</h3>
+                    {#if relatorio.avaliacoes.length === 0}
+                        <p class="sys-vazio">Nenhuma nota lançada para este discente.</p>
+                    {:else}
+                        <div class="overflow-x-auto">
+                            <table class="sys-tabela">
                                 <thead>
                                     <tr><th>Unidade didática</th><th>Avaliação</th><th>Nota</th></tr>
                                 </thead>
@@ -495,8 +657,36 @@
                 </div>
             </section>
         {/if}
+{/snippet}
+
+{#if naPagina}
+    <!-- Seção do Relatório detalhado: o histórico abre no painel da página, sem
+         drawer e sem camada (§1). -->
+    <section class="gs-painel-relatorio" aria-labelledby="gs-historico-titulo">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-historico-titulo">Histórico acadêmico discente</h2>
+            <p class="sys-muted">Andamento no Moodle, situação acadêmica e resultados das avaliações por discente.</p>
+        </div>
+        <div class="gs-conteudo gs-relatorio">
+            {@render corpo()}
+        </div>
+    </section>
+{:else}
+    <div class="sys-painel-fundo" onclick={fechar} aria-hidden="true"></div>
+    <div class="sys-painel" role="dialog" aria-modal="true" aria-labelledby="gs-historico-titulo" tabindex="-1"
+        bind:this={painel}>
+        <div class="sys-painel-cabecalho">
+            <div class="sys-faixa-escura">
+                <h2 id="gs-historico-titulo">Histórico acadêmico discente</h2>
+                <p class="sys-muted">Andamento no Moodle, situação acadêmica e resultados das avaliações por discente.</p>
+            </div>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+        </div>
+        <div class="sys-painel-corpo gs-relatorio">
+            {@render corpo()}
+        </div>
     </div>
-</div>
+{/if}
 
 <DialogoConfirmacao
     aberto={pendente !== null}
@@ -585,5 +775,52 @@
         flex-wrap: wrap;
         gap: 0.4rem;
         align-items: center;
+    }
+
+    .gs-historico-eventos {
+        min-width: 14rem;
+        font-size: 0.78rem;
+    }
+
+    .gs-historico-diario {
+        border-top: 1px solid var(--color-base-300);
+        padding: 0.6rem 0;
+    }
+
+    .gs-historico-diario:first-of-type {
+        border-top: 0;
+    }
+
+    .gs-historico-diario > summary {
+        cursor: pointer;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem 0.6rem;
+        align-items: baseline;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-historico-diario > summary:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: 2px;
+    }
+
+    .gs-historico-diario-campos {
+        display: grid;
+        grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+        gap: 0.3rem 0.75rem;
+        margin: 0.5rem 0 0;
+        font-size: 0.8rem;
+    }
+
+    .gs-historico-diario-campos dt {
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-historico-diario-campos dd {
+        margin: 0;
+        color: var(--sys-texto);
     }
 </style>

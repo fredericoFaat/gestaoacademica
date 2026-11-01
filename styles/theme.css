@@ -2,16 +2,32 @@
    Boost define a mesma classe com !important (.border, .mb-3, .shadow-sm), o
    componente usa valor explícito (border-[1px], rounded-[...]). */
 @import "tailwindcss";
-@plugin "daisyui" {
-    prefix: "sys-";
-    themes: false;
-}
 
-/* Tema único do kit (AGENTS.md §6). Cores só por variável, nunca hex solto. */
-@plugin "daisyui/theme" {
-    name: "sys";
-    default: true;
-    color-scheme: light;
+/* Flowbite Svelte (AGENTS.md §6): biblioteca de componentes do kit. O plugin
+   gera as classes do Flowbite e o @source garante que as classes usadas pelos
+   componentes da dependência entrem no bundle. O daisyUI saiu do build: os
+   componentes do plugin são desenhados aqui, em `sys-*`. */
+@plugin "flowbite/plugin";
+@source "../frontend/node_modules/flowbite-svelte/dist";
+
+/* Tokens do kit (AGENTS.md §6). Cores só por variável, nunca hex solto. Ficam
+   no `@theme` do Tailwind porque deles saem as utilitárias que as telas já usam
+   (`to-info`) e as que os adaptadores do Flowbite usam (`bg-primary-700`,
+   `text-primary-300`, `bg-primary-50`). Antes vinham do tema `sys` do daisyUI,
+   que saiu do build. */
+@theme {
+    --color-primary-50: #eaf1f8;
+    --color-primary-100: #d6e4f2;
+    --color-primary-200: #b3cbe6;
+    --color-primary-300: #83a9e6;
+    --color-primary-400: #5b8ad4;
+    --color-primary-500: #3a6bb8;
+    --color-primary-600: #17518f;
+    --color-primary-700: #003a79;
+    --color-primary-800: #002d5e;
+    --color-primary-900: #00224a;
+    --color-primary-950: #001733;
+
     --color-primary: #003a79;
     --color-primary-content: #ffffff;
     --color-accent: #83a9e6;
@@ -21,9 +37,13 @@
     --color-base-300: #bfd0e1;
     --color-base-content: #22343a;
     --color-error: #d6554b;
+    --color-error-content: #ffffff;
     --color-success: #599c7b;
+    --color-success-content: #ffffff;
     --color-warning: #a8834c;
+    --color-warning-content: #ffffff;
     --color-info: #80a4e8;
+    --color-info-content: #22343a;
     --radius-selector: 0.5rem;
     --radius-field: 0.5rem;
     --radius-box: 0.75rem;
@@ -44,25 +64,83 @@
     --sys-sombra-card: 0 1px 3px rgb(15 23 42 / 0.12), 0 4px 12px rgb(15 23 42 / 0.06);
 }
 
-/* Badge: o padding do daisyUI é apertado demais para os selos do kit (tipo de
-   modalidade na Caixa, situação acadêmica no histórico): .5rem uniforme (§6). */
-.sys-badge {
-    padding: 0.5rem;
+/* Etiqueta do kit (selo de tipo de modalidade na Caixa, situação acadêmica no
+   histórico, contadores das listas). Antes vinha do daisyUI com `sys-badge`;
+   agora o desenho é do kit, em pílula, com padding uniforme de .5rem (§6). */
+.sys-etiqueta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    width: fit-content;
+    flex-shrink: 0;
+    min-height: 1.5rem;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: 999px;
+    background: var(--sys-superficie);
+    color: var(--sys-texto);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.sys-etiqueta-neutra {
+    background: var(--sys-fundo-subtil);
+    border-color: var(--color-base-300);
+    color: var(--sys-muted);
+}
+
+.sys-etiqueta-info {
+    background: var(--color-info);
+    border-color: var(--color-info);
+    color: var(--color-info-content);
+}
+
+.sys-etiqueta-sucesso {
+    background: var(--color-success);
+    border-color: var(--color-success);
+    color: var(--color-success-content);
+}
+
+.sys-etiqueta-aviso {
+    background: var(--color-warning);
+    border-color: var(--color-warning);
+    color: var(--color-warning-content);
+}
+
+.sys-etiqueta-erro {
+    background: var(--color-error);
+    border-color: var(--color-error);
+    color: var(--color-error-content);
+}
+
+.sys-etiqueta-sm {
+    min-height: 1.25rem;
+    padding: 0.125rem 0.375rem;
+    font-size: 0.75rem;
 }
 
 /* Cabeçalho de tela: uma única faixa (AGENTS.md §6). */
 .sys-page-heading {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     align-items: flex-start;
-    gap: 0.25rem;
     margin: 0 0 1rem;
 }
 
 .sys-faixa-escura {
     background: var(--sys-dark);
     color: #fff;
-    padding: 1.15rem 1.5rem;
+    /* Faixa baixa com o título centralizado: o padding é simétrico e a barra
+       de 4px fica fora do conteúdo, então a linha do título não "sobe". */
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0.7rem 1.5rem;
     border-radius: var(--sys-raio-card);
     box-shadow: var(--sys-sombra-card);
     border-bottom: 4px solid var(--sys-acento);
@@ -74,15 +152,23 @@
 .sys-faixa-escura h2 {
     color: #fff;
     margin: 0;
+    /* Mesma linha de base em faixas de página, drawer e painel. */
+    line-height: 1.25;
 }
 
 .sys-faixa-escura .sys-muted {
     color: rgb(255 255 255 / 0.85);
 }
 
+/* Cabeçalho padronizado: a faixa mostra somente o título (§6). O parágrafo de
+   apoio saiu de todas as faixas — página, drawers e painéis do Relatório. */
+.sys-faixa-escura > p {
+    display: none;
+}
+
 @media (max-width: 600px) {
     .sys-faixa-escura {
-        padding: 1rem;
+        padding: 0.65rem 1rem;
     }
     .sys-faixa-escura h1 {
         font-size: 1.45rem;
@@ -97,7 +183,9 @@
 }
 
 /* Cartões. */
-.sys-card {
+.sys-cartao {
+    display: flex;
+    flex-direction: column;
     background: var(--sys-superficie);
     border: 1px solid var(--color-base-300);
     border-radius: var(--sys-raio-card);
@@ -105,30 +193,30 @@
     transition: border-color 0.15s ease;
 }
 
-.sys-card:hover {
+.sys-cartao:hover {
     border-color: var(--sys-acento);
 }
 
-.sys-card-body {
+.sys-cartao-corpo {
     padding: 1.25rem;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
 }
 
-.sys-card-title {
+.sys-cartao-titulo {
     font-size: 1.1rem;
     font-weight: 650;
     color: var(--sys-texto);
     margin: 0;
 }
 
-.sys-card-texto {
+.sys-cartao-texto {
     color: var(--sys-muted);
     margin: 0;
 }
 
-.sys-card-atalho {
+.sys-cartao-atalho {
     display: flex;
     justify-content: center;
     margin-top: 0.5rem;
@@ -147,6 +235,111 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 1.25rem;
+}
+
+/* Botão do kit (AGENTS.md §6). Antes vinha do componente `btn` do daisyUI; na
+   migração o desenho passa a ser do próprio tema, para as telas não dependerem
+   do daisyUI nem perderem os atributos que já usam (aria-busy, aria-pressed,
+   aria-haspopup, data-dica, class: das telas). As variantes repetem as do
+   daisyUI: `sys-botao` (neutro), `-primario`, `-contorno`, `-perigo` e
+   `-fantasma`; os tamanhos são `-xs` e `-sm`. */
+.sys-botao {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    height: 2.5rem;
+    padding: 0 1rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+    background: var(--sys-fundo-subtil);
+    color: var(--sys-texto);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.sys-botao:focus-visible {
+    outline: 2px solid var(--sys-acento);
+    outline-offset: 2px;
+}
+
+.sys-botao:disabled,
+.sys-botao[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.sys-botao-primario {
+    background: var(--sys-brand);
+    border-color: var(--sys-brand);
+    color: #fff;
+}
+
+.sys-botao-primario:hover:not(:disabled) {
+    background: var(--sys-brand-darker);
+    border-color: var(--sys-brand-darker);
+    color: #fff;
+}
+
+.sys-botao-contorno {
+    background: transparent;
+    border-color: var(--sys-brand);
+    color: var(--sys-brand);
+}
+
+.sys-botao-contorno:hover:not(:disabled) {
+    background: var(--sys-brand);
+    border-color: var(--sys-brand);
+    color: #fff;
+}
+
+.sys-botao-perigo {
+    background: transparent;
+    border-color: var(--color-error);
+    color: var(--color-error);
+}
+
+.sys-botao-perigo:hover:not(:disabled) {
+    background: var(--color-error);
+    border-color: var(--color-error);
+    color: #fff;
+}
+
+.sys-botao-fantasma {
+    background: transparent;
+    border-color: transparent;
+    color: var(--sys-texto);
+}
+
+.sys-botao-fantasma:hover:not(:disabled) {
+    background: var(--sys-fundo-subtil);
+    border-color: transparent;
+}
+
+.sys-botao-xs {
+    min-height: 1.5rem;
+    height: 1.5rem;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
+    gap: 0.25rem;
+}
+
+.sys-botao-sm {
+    min-height: 2rem;
+    height: 2rem;
+    padding: 0 0.75rem;
+    font-size: 0.8125rem;
 }
 
 /* Botão quadrado 3rem × 3rem, só ícone (AGENTS.md §6). */
@@ -180,8 +373,8 @@
 }
 
 /* Botão quadrado com rótulo (AGENTS.md §6): tile de 7,5rem com ícone acima e
-   rótulo abaixo. Usa seletor composto para vencer o .sys-btn do daisyUI. */
-.sys-btn.sys-btn-quadrado-rotulo {
+   rótulo abaixo. O seletor composto vence a base `.sys-botao`. */
+.sys-botao.sys-btn-quadrado-rotulo {
     width: 7.5rem;
     height: 7.5rem;
     min-width: 7.5rem;
@@ -204,7 +397,7 @@
 }
 
 /* Ícone do tile: traço único do kit, o mesmo dos cartões e das seções. */
-.sys-btn.sys-btn-quadrado-rotulo svg {
+.sys-botao.sys-btn-quadrado-rotulo svg {
     width: 2.1rem;
     height: 2.1rem;
     flex: none;
@@ -215,13 +408,13 @@
     stroke-linejoin: round;
 }
 
-.sys-btn.sys-btn-quadrado-rotulo:hover,
-.sys-btn.sys-btn-quadrado-rotulo:focus-visible {
+.sys-botao.sys-btn-quadrado-rotulo:hover,
+.sys-botao.sys-btn-quadrado-rotulo:focus-visible {
     background: var(--sys-brand-darker);
     color: #fff;
 }
 
-.sys-btn.sys-btn-quadrado-rotulo:focus-visible {
+.sys-botao.sys-btn-quadrado-rotulo:focus-visible {
     outline: none;
     box-shadow: 0 0 0 1px var(--sys-acento);
 }
@@ -260,7 +453,7 @@
 /* Drawer esquerdo (AGENTS.md §12): painel fixo, z-index 1050, largura
    min(1120px, 100vw - 2.5rem) — a padrão de todos os drawers que abrem pelo
    canto esquerdo —, animação de 0,18s. */
-.sys-drawer {
+.sys-painel {
     position: fixed;
     top: 0;
     left: 0;
@@ -274,19 +467,19 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    animation: sys-drawer-entrada 0.18s ease-out;
+    animation: sys-painel-entrada 0.18s ease-out;
 }
 
-.sys-drawer:focus {
+.sys-painel:focus {
     outline: none;
 }
 
 /* Design de unidade curricular (§16): o mapa curricular usa a largura extra. */
-.sys-drawer.gs-drawer-design {
+.sys-painel.gs-drawer-design {
     width: min(1320px, calc(100vw - 2.5rem));
 }
 
-.sys-drawer-fundo {
+.sys-painel-fundo {
     position: fixed;
     inset: 0;
     z-index: 1040;
@@ -295,20 +488,20 @@
 
 /* Cabeçalho do drawer: faixa ocupa a largura toda; Fechar no canto direito,
    sobre/dentro da faixa, sem uma coluna separada (AGENTS.md §12). */
-.sys-drawer-cabecalho {
+.sys-painel-cabecalho {
     position: relative;
     display: flex;
     align-items: center;
     gap: 0.75rem;
 }
 
-.sys-drawer-cabecalho .sys-faixa-escura {
+.sys-painel-cabecalho .sys-faixa-escura {
     flex: 1;
     /* Reserva o canto do botão para o título não ficar embaixo dele. */
     padding-right: 4.75rem;
 }
 
-.sys-drawer-cabecalho > .sys-btn {
+.sys-painel-cabecalho > .sys-botao {
     position: absolute;
     top: 0.75rem;
     right: 1rem;
@@ -318,7 +511,7 @@
 }
 
 /* Corpo rolável: padding nos quatro lados. */
-.sys-drawer-corpo {
+.sys-painel-corpo {
     flex: 1;
     min-height: 0;
     overflow: auto;
@@ -473,6 +666,37 @@
     font: inherit;
 }
 
+/* Seletor de etapas do assistente desenhado pelo kit (antes vinha do daisyUI
+   com `sys-steps`/`sys-step`/`sys-step-primary`). A etapa atual e as já
+   concluídas recebem o azul de ação; as seguintes ficam neutras. */
+.sys-etapas {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    gap: 0.5rem;
+}
+
+.sys-etapa {
+    display: flex;
+    align-items: stretch;
+    color: var(--sys-muted);
+    background: var(--sys-superficie);
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+    overflow: hidden;
+}
+
+.sys-etapa .gs-step-btn {
+    padding: 0.45rem 0.6rem;
+    color: inherit;
+}
+
+.sys-etapa-ativa {
+    color: #fff;
+    background: var(--sys-brand);
+    border-color: var(--sys-brand);
+}
+
 .gs-nav-passos {
     display: flex;
     flex-wrap: wrap;
@@ -499,7 +723,7 @@
     z-index: 3;
 }
 
-.sys-btn.gs-menu-item {
+.sys-botao.gs-menu-item {
     width: 2.25rem;
     height: 2.25rem;
     min-width: 2.25rem;
@@ -515,7 +739,7 @@
     justify-content: center;
 }
 
-.sys-btn.gs-menu-item svg {
+.sys-botao.gs-menu-item svg {
     width: 18px;
     height: 18px;
     fill: none;
@@ -525,13 +749,13 @@
     stroke-linejoin: round;
 }
 
-.sys-btn.gs-menu-item.gs-menu-ativo {
+.sys-botao.gs-menu-item.gs-menu-ativo {
     background: var(--sys-dark);
     color: #fff;
 }
 
 /* Tooltip vindo de data-dica, só no hover e no foco visível. */
-.sys-btn.gs-menu-item::after {
+.sys-botao.gs-menu-item::after {
     content: attr(data-dica);
     position: absolute;
     left: calc(100% + 0.5rem);
@@ -550,8 +774,8 @@
     z-index: 4;
 }
 
-.sys-btn.gs-menu-item:hover::after,
-.sys-btn.gs-menu-item:focus-visible::after {
+.sys-botao.gs-menu-item:hover::after,
+.sys-botao.gs-menu-item:focus-visible::after {
     opacity: 1;
 }
 
@@ -566,7 +790,7 @@
     }
 }
 
-@keyframes sys-drawer-entrada {
+@keyframes sys-painel-entrada {
     from {
         transform: translateX(-100%);
     }
@@ -576,15 +800,25 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .sys-drawer {
+    .sys-painel {
         animation: none;
     }
 }
 
-/* Campos de formulário (AGENTS.md §6): borda visível na cor do kit. O daisyUI
-   gera a borda como sombra de 20%, quase invisível sobre o fundo branco. */
-.sys-input,
-.sys-textarea {
+/* Rótulo de campo do kit (AGENTS.md §6): antes vinha do componente `label` do
+   daisyUI. Fica acima do campo, com o texto de ação do kit; as telas que
+   precisam de outro arranjo ajustam no CSS local. */
+.sys-label {
+    display: block;
+    margin: 0 0 0.25rem;
+    color: var(--sys-texto);
+    font-size: 0.875rem;
+    font-weight: 650;
+}
+
+/* Campos de formulário (AGENTS.md §6): borda visível na cor do kit. */
+.sys-campo,
+.sys-area-texto {
     border: 1px solid var(--color-base-300);
     border-radius: var(--sys-raio);
     background: var(--sys-superficie);
@@ -594,21 +828,100 @@
     box-shadow: none;
 }
 
-.sys-input:focus,
-.sys-textarea:focus {
+.sys-campo:focus,
+.sys-area-texto:focus {
     outline: 2px solid var(--sys-dark);
     outline-offset: 1px;
     border-color: var(--sys-dark);
 }
 
-.sys-textarea {
+.sys-area-texto {
     min-height: 5rem;
     resize: vertical;
 }
 
+/* Campo de seleção do kit. Antes vinha do daisyUI (`sys-select`), que desenhava
+   o campo como `inline-flex` e a seta por `background-image`; aqui o `<select>`
+   nativo mantém a seta do sistema e o resto acompanha o `sys-campo`. Sem
+   `width: 100%` para não esticar os selects que dividem a linha com outro campo. */
+.sys-selecao {
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+    background: var(--sys-superficie);
+    color: var(--sys-texto);
+    padding: 0.5rem 0.75rem;
+    min-height: 2.5rem;
+    max-width: 100%;
+    font: inherit;
+    font-size: 0.875rem;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+.sys-selecao:focus {
+    outline: 2px solid var(--sys-dark);
+    outline-offset: 1px;
+    border-color: var(--sys-dark);
+}
+
+.sys-selecao:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.sys-selecao-sm {
+    min-height: 2rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8125rem;
+}
+
+/* Tabela do kit. Antes vinha do daisyUI (`sys-table`), que definia a geometria
+   e desenhava as linhas em 5% da cor do texto — quase invisíveis no branco.
+   Aqui a geometria é a mesma e as linhas usam a borda do kit. */
+.sys-tabela {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 0.875rem;
+    color: var(--sys-texto);
+}
+
+.sys-tabela :where(th, td) {
+    vertical-align: middle;
+    padding: 0.75rem 1rem;
+}
+
+.sys-tabela :where(thead, tfoot) {
+    white-space: nowrap;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--sys-muted);
+}
+
+.sys-tabela :where(thead tr > *, tbody tr:not(:last-child) > *) {
+    border-bottom: 1px solid var(--color-base-300);
+}
+
+/* Caixa de seleção do kit. O daisyUI desenhava o `sys-checkbox`; na migração o
+   controle nativo fica com a cor de ação do tema pelo `accent-color`, sem
+   depender do componente do daisyUI nem do `Checkbox` do Flowbite (que traz um
+   `<label>` próprio e brigaria com os rótulos compostos das telas). */
+.sys-caixa-selecao {
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+    margin: 0;
+    accent-color: var(--sys-brand);
+    cursor: pointer;
+}
+
+.sys-caixa-selecao:disabled {
+    cursor: not-allowed;
+}
+
 /* Drawer direito de detalhes (§12): 760px, não modal, sem backdrop. Por cima do
    drawer esquerdo, que continua disponível. */
-.sys-drawer-direita {
+.sys-painel-direita {
     position: fixed;
     top: 0;
     right: 0;
@@ -624,7 +937,7 @@
     gap: 1rem;
 }
 
-.sys-drawer-direita:focus {
+.sys-painel-direita:focus {
     outline: none;
 }
 
@@ -674,10 +987,10 @@
 
 /* Diálogo de confirmação (AGENTS.md §8): caixa com fundo sólido do kit. Sem fundo
    definido, o <dialog> aparece transparente sobre a página. */
-/* Centraliza o <dialog> nativo no meio da tela. O daisyUI dá ao .sys-modal um overlay
-   em grade (display: grid; inset: 0); o <dialog> precisa de margin: auto e sem display
-   próprio, senão a caixa fica colada num canto. */
-.sys-modal {
+/* Centraliza o <dialog> nativo no meio da tela: com `inset: 0` é o `margin:
+   auto` que centraliza, e o `display: block` evita que a caixa fique colada
+   num canto. */
+.sys-caixa-dialogo {
     display: block;
     position: fixed;
     inset: 0;
@@ -695,16 +1008,34 @@
     overflow: auto;
 }
 
-.sys-modal::backdrop {
+/* <dialog> fechado não ocupa a tela: o `display: block` acima venceria o
+   `display: none` que o navegador dá ao diálogo fechado, e a caixa apareceria
+   aberta ao carregar a página (a resposta da Caixa, por exemplo). */
+.sys-caixa-dialogo:not([open]) {
+    display: none;
+}
+
+.sys-caixa-dialogo::backdrop {
     background: rgb(15 23 42 / 0.35);
 }
 
-/* Toast (AGENTS.md §7): camada mais alta do plugin, acima do fundo do drawer
+/* Avisos (AGENTS.md §7): camada mais alta do plugin, acima do fundo do drawer
    (1040), do drawer esquerdo (1050) e do detalhe/resposta (1070). Um <dialog>
    modal usa a top layer do navegador e continua acima — por isso o erro de
-   formulário dentro do diálogo fica inline, não no toast. */
-.sys-toast {
+   formulário dentro do diálogo fica inline, não no toast. O posicionamento
+   mora aqui, e não em utilitários na tela: o ToastStack é o único ponto do
+   plugin que empilha avisos. O nome não usa `sys-toast` porque esse é um
+   componente do daisyUI e as duas regras se somariam (translate, inset-inline
+   e flex-direction vindos do tema da biblioteca). */
+.sys-avisos {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
     z-index: 1100;
+    display: grid;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 24rem;
 }
 
 /* Estado vazio e textos auxiliares. */
@@ -719,7 +1050,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .sys-card {
+    .sys-cartao {
         transition: none;
     }
 }

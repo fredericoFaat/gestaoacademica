@@ -75,7 +75,7 @@
         <p class="sys-vazio">Nenhum contexto ocupacional cadastrado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Contexto ocupacional">
+            <table class="sys-tabela" aria-label="Cadastrados: Contexto ocupacional">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -93,17 +93,17 @@
                             <td>{item.ocupacoes.length > 0 ? item.ocupacoes.join(', ') : SEM_DATA}</td>
                             <td>{item.competencias.length > 0 ? item.competencias.join(', ') : SEM_DATA}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(item)}>
                                     Editar<span class="sr-only"> {item.name}</span>
                                 </button>
                                 {#if config.podeGerir === true}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(e) => aoDetalhar('contexto', item, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {item.name}</span>
                                 </button>
                                 {/if}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = item)}>
                                     Excluir<span class="sr-only"> {item.name}</span>
                                 </button>

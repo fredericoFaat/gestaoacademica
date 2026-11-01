@@ -9,7 +9,7 @@
     import InformeTipoForm from './InformeTipoForm.svelte';
     import ModalidadeChecklistInformeForm from './ModalidadeChecklistInformeForm.svelte';
     import LegendaForm from './LegendaForm.svelte';
-    // Nova metodologia didática: cadastro com o passo a passo em HTML.
+    // Metodologia didática: cadastro com o passo a passo em HTML.
     import MetodologiaForm from './MetodologiaForm.svelte';
     import InformeForm from './InformeForm.svelte';
     import InformeModalidadeForm from './InformeModalidadeForm.svelte';
@@ -27,7 +27,7 @@
     import PublicacaoModalidadeForm from './PublicacaoModalidadeForm.svelte';
     import PublicacaoForm from './PublicacaoForm.svelte';
     import ListaPresencaForm from './ListaPresencaForm.svelte';
-    // Diário de instrução: a lista de presença com fatos observados por estudante.
+    // Diário de instrução: a lista de presença com fatos observados por discente.
     import DiarioForm from './DiarioForm.svelte';
     import DetalheDiario from './DetalheDiario.svelte';
     import DetalheMetodologia from './DetalheMetodologia.svelte';
@@ -95,7 +95,7 @@
         | FluxoCurricular;
     // Grupos, turmas e subturmas têm um atalho próprio cada um: o drawer abre já
     // no tipo escolhido, com uma etapa só (a de cadastro).
-    type Modo = Exclude<Fluxo, 'itens'> | 'itens' | 'grupo' | 'turma' | 'subturma'
+    type Modo = Exclude<Fluxo, 'itens'> | 'itens' | 'classificador' | 'grupo' | 'turma' | 'subturma'
         | 'setor' | 'ocupacao' | 'perfil_ocupacional' | 'contexto' | 'quadro' | 'certificacao'
         | 'perfil' | 'funcao_cognitiva' | 'tipo' | 'checklist' | 'legenda' | 'acao'
         // Cursos e projetos pedagógicos: um atalho por cadastro, cada um abrindo o
@@ -107,20 +107,20 @@
         // Agenda e modalidade de horário: os cadastros de apoio da programação,
         // cada um com atalho próprio.
         | 'agenda' | 'horariomodalidade'
-        // Nova ementa e Novo conteúdo curricular: atalhos próprios que abrem o
+        // Ementa e Conteúdo curricular: atalhos próprios que abrem o
         // fluxo de unidades na etapa única do cadastro.
         | 'ementa' | 'conteudo'
         // Currículo: um atalho por cadastro, cada um abrindo o fluxo do currículo
         // na etapa única dele. O prefixo evita colisão com 'avaliacao' (o fluxo
         // da Avaliação da aprendizagem) e com os demais atalhos.
-        | 'curr_modulo' | 'curr_periodo' | 'curr_curriculo' | 'curr_vinculo'
+        | 'curr_modulo' | 'curr_periodo' | 'curr_curriculo'
         | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'curr_avaliacao';
 
-    /** A Nova ementa abre o fluxo de unidades só na etapa da ementa (§12). */
+    /** A Ementa abre o fluxo de unidades só na etapa da ementa (§12). */
     let ementaSomente = $state(false);
     /** Os atalhos do currículo abrem o fluxo só na etapa do seu cadastro (§12). */
     let curriculoSomente = $state(false);
-    /** O Novo conteúdo curricular abre o fluxo de unidades só na etapa dele. */
+    /** O Conteúdo curricular abre o fluxo de unidades só na etapa dele. */
     let conteudoSomente = $state(false);
 
     let { config }: { config: ConfigApp } = $props();
@@ -165,8 +165,8 @@
     // Fluxo de informes: tipo, modalidade de check-list e informe, no mesmo drawer.
     let informeAberto = $state(false);
     let etapaInforme = $state<EntidadeInforme>('informe');
-    // Atalho "Nova modalidade de fluxo, check-list, legenda e ações": a modalidade de fluxo, a modalidade
-    // de check-list e a legenda, separados do Novo informe (que ficou com a etapa
+    // Atalho "Modalidade de fluxo, check-list, legenda e ações": a modalidade de fluxo, a modalidade
+    // de check-list e a legenda, separados do Informe (que ficou com a etapa
     // Informe).
     let informeFluxoAberto = $state(false);
     let etapaInformeFluxo = $state<'tipo' | 'modalidade' | 'legenda' | 'acao'>('tipo');
@@ -180,7 +180,7 @@
     let informeEditando = $state<InformeResumo | null>(null);
     // Modalidade de check-list do informe em edição, vindo da lista de Cadastrados.
     let informeModalidadeEditando = $state<ModalidadeChecklistInforme | null>(null);
-    // Modalidade de informe (áreas de texto) em edição, vindo da lista do Novo informe.
+    // Modalidade de informe (áreas de texto) em edição, vindo da lista do Informe.
     let informeModalidadeTextoEditando = $state<ModalidadeInforme | null>(null);
     // Fluxo de especialidades: quadro e especialidade, no mesmo drawer.
     let especialidadeAberta = $state(false);
@@ -208,7 +208,7 @@
     // escolhida no próprio formulário da lista.
     let listaPresencaAberta = $state(false);
     let etapaListaPresenca = $state<EntidadeListaPresenca>('lista');
-    // Fluxo do diário de instrução: uma etapa, com os fatos observados por estudante.
+    // Fluxo do diário de instrução: uma etapa, com os fatos observados por discente.
     let diarioAberto = $state(false);
     // Diário aberto no detalhe somente leitura, elevado ao App como o curricular.
     let detalheDiario = $state<{ registro: DiarioResumo; gatilho: HTMLElement | null } | null>(null);
@@ -221,6 +221,9 @@
     let detalheMetodologia = $state<{ registro: Metodologia; gatilho: HTMLElement | null } | null>(null);
     // Fluxo de itens avaliativos e neuroaprendizagem: a sidebar tem duas seções —
     // o classificador de itens (como estava) e as atividades de neuroaprendizagem.
+    // Os itens avaliativos têm atalho e drawer próprios: o classificador não se
+    // mistura com as atividades para neuroaprendizagem (§12).
+    let classificadorAberto = $state(false);
     let itensAberto = $state(false);
     let itensSecao = $state<'classificador' | 'upload' | 'novo' | 'cadastrados'>('classificador');
     // Atividade de neuroaprendizagem em edição, vinda da lista.
@@ -310,7 +313,6 @@
         { valor: 'modulo', rotulo: 'Módulo' },
         { valor: 'periodo', rotulo: 'Período' },
         { valor: 'curriculo', rotulo: 'Currículo' },
-        { valor: 'vinculo', rotulo: 'Vínculos' },
         { valor: 'prerequisito', rotulo: 'Pré-requisitos' },
         { valor: 'avaliacao_tipo', rotulo: 'Modalidade de avaliação' },
         { valor: 'avaliacao', rotulo: 'Avaliação' },
@@ -323,9 +325,9 @@
         elemento: 'Conteúdos curriculares cadastrados',
     };
     const NOVO_UNIDADES: Record<EntidadeUnidade, string> = {
-        unidade: 'Nova unidade didática',
-        ementa: 'Nova ementa',
-        elemento: 'Novo conteúdo curricular',
+        unidade: 'Unidade didática',
+        ementa: 'Ementa',
+        elemento: 'Conteúdo curricular',
     };
     const NOMES_DESIGN: Record<FluxoCurricular, string> = {
         unidades: 'unidade didática',
@@ -336,10 +338,10 @@
     // Cursos e projetos pedagógicos têm um atalho por cadastro: o título do drawer
     // e a etapa única seguem o cadastro do atalho aberto.
     const NOVO_CURSOS: Record<EntidadeCursoAcademico, string> = {
-        curso_tipo: 'Nova modalidade de curso',
-        curso: 'Novo curso',
-        projeto: 'Novo projeto pedagógico de curso',
-        curso_vinculo: 'Novo vínculo de curso',
+        curso_tipo: 'Modalidade de curso',
+        curso: 'Curso',
+        projeto: 'Projeto pedagógico de curso',
+        curso_vinculo: 'Vínculo de curso',
     };
     const NOMES_CURRICULOS: Record<EntidadeCurriculo, string> = {
         modulo: 'módulo',
@@ -350,16 +352,17 @@
         avaliacao_tipo: 'modalidade de avaliação',
         avaliacao: 'avaliação',
     };
-    // Título do drawer nos atalhos por cadastro do currículo (Novo módulo, Novo
+    // Título do drawer nos atalhos por cadastro do currículo (Módulo, Novo
     // período, ...), como NOVO_CURSOS faz nos cursos.
-    const NOVO_CURRICULOS: Record<EntidadeCurriculo, string> = {
-        modulo: 'Novo módulo',
-        periodo: 'Novo período',
-        curriculo: 'Novo currículo',
-        vinculo: 'Novo vínculo do currículo',
-        prerequisito: 'Novo pré-requisito',
-        avaliacao_tipo: 'Nova modalidade de avaliação',
-        avaliacao: 'Nova avaliação',
+    const NOVO_CURRICULOS: Partial<Record<EntidadeCurriculo, string>> = {
+        modulo: 'Módulo',
+        periodo: 'Período',
+        curriculo: 'Currículo',
+        // O vínculo não tem etapa própria: ele é montado no formulário do
+        // currículo, com o currículo em criação (AGENTS.md §16).
+        prerequisito: 'Pré-requisito',
+        avaliacao_tipo: 'Modalidade de avaliação',
+        avaliacao: 'Avaliação',
     };
 
     // Grupos, turmas e subturmas não têm seletor de etapas: cada atalho abre o
@@ -430,8 +433,11 @@
     // Título do cabeçalho do drawer: uma função só, para os quatorze fluxos e as
     // suas seções (Antes era uma cadeia de ternários no markup).
     let titulo: string = $derived.by(() => {
+        if (classificadorAberto) {
+            return 'Itens avaliativos';
+        }
         if (itensAberto) {
-            return 'Itens avaliativos e atividades para neuroaprendizagem';
+            return 'Atividades para neuroaprendizagem';
         }
         if (fluxoCurricular !== null) {
             if (fluxoCurricular === 'avaliacao') {
@@ -452,59 +458,60 @@
             }
             if (fluxoCurricular === 'cursos') {
                 // Cada atalho abre o cadastro do seu próprio botão (Nova modalidade de
-                // curso, Novo curso, Novo projeto pedagógico de curso, Novo vínculo).
-                return NOVO_CURSOS[etapaCurricular as EntidadeCursoAcademico] ?? 'Novo curso';
+                // curso, Curso, Projeto pedagógico de curso, Novo vínculo).
+                return NOVO_CURSOS[etapaCurricular as EntidadeCursoAcademico] ?? 'Curso';
             }
             if (fluxoCurricular === 'curriculos') {
                 const nome = NOMES_CURRICULOS[etapaCurricular as EntidadeCurriculo] ?? '';
                 if (curriculoSomente && secaoAtiva !== 'cadastrados') {
-                    return NOVO_CURRICULOS[etapaCurricular as EntidadeCurriculo] ?? 'Novo';
+                    return NOVO_CURRICULOS[etapaCurricular as EntidadeCurriculo] ?? 'Cadastro';
                 }
                 if (secaoAtiva === 'cadastrados') {
                     return `Cadastrados: ${nome}`;
                 }
-                return etapaCurricular === 'modulo' || etapaCurricular === 'periodo'
-                    ? `Novo ${nome}` : `Novo: ${nome}`;
+                // O título do drawer nomeia o cadastro, sem o "Novo": o mesmo
+                // rótulo do atalho e da etapa (§12).
+                return `${nome.charAt(0).toUpperCase()}${nome.slice(1)}`;
             }
             const chave = etapaCurricular as EntidadeUnidade;
             return secaoAtiva === 'cadastrados'
                 ? (CADASTRADOS_UNIDADES[chave] ?? '')
                 : (NOVO_UNIDADES[chave] ?? '');
         }
-        return metodologiaAberta ? 'Nova metodologia didática'
+        return metodologiaAberta ? 'Metodologia didática'
             : diarioAberto ? (secaoAtiva === 'acesso' ? 'Acesso ao diário de instrução'
-                : 'Novo diário de instrução')
-            : listaPresencaAberta ? 'Nova lista de presença'
+                : 'Diário de instrução')
+            : listaPresencaAberta ? 'Lista de presença'
             : publicacaoAberta ? (etapaPublicacao === 'modalidade'
                 // A primeira etapa cadastra a modalidade, não a publicação: o título
                 // acompanha o formulário.
-                ? (publicacaoEditando ? 'Editar: Modalidade de publicação' : 'Nova modalidade de publicação')
-                : 'Nova publicação')
+                ? (publicacaoEditando ? 'Editar: Modalidade de publicação' : 'Modalidade de publicação')
+                : 'Publicação')
                 : programacaoAberta ? (secaoAtiva === 'acesso' ? 'Abrir programação'
-                    : etapaProgramacao === 'agenda' ? 'Nova agenda'
-                        : etapaProgramacao === 'modalidade' ? 'Nova modalidade de horário'
-                            : 'Nova programação')
-                    : informeFluxoAberto ? (etapaInformeFluxo === 'modalidade' ? 'Novo check-list'
-                        : etapaInformeFluxo === 'legenda' ? 'Nova legenda'
-                            : etapaInformeFluxo === 'acao' ? 'Nova ação' : 'Nova modalidade de fluxo')
+                    : etapaProgramacao === 'agenda' ? 'Agenda'
+                        : etapaProgramacao === 'modalidade' ? 'Modalidade de horário'
+                            : 'Programação')
+                    : informeFluxoAberto ? (etapaInformeFluxo === 'modalidade' ? 'Check-list'
+                        : etapaInformeFluxo === 'legenda' ? 'Legenda'
+                            : etapaInformeFluxo === 'acao' ? 'Ação' : 'Modalidade de fluxo')
                     : informeAberto
                         // As duas etapas levam os cadastrados no fim do próprio
                         // formulário: o título é sempre o do Novo/Editar.
                         ? (etapaInforme === 'modalidade'
-                            ? (informeModalidadeTextoEditando ? 'Editar: Modalidade de informe' : 'Nova: Modalidade de informe')
-                            : (informeEditando ? 'Editar informe' : 'Novo informe'))
+                            ? (informeModalidadeTextoEditando ? 'Editar: Modalidade de informe' : 'Modalidade de informe')
+                            : (informeEditando ? 'Editar informe' : 'Informe'))
                         : enqueteAberta ? (etapaEnquete === 'modalidade'
-                            ? (enqueteEditando ? 'Editar: Modalidade de enquete' : 'Nova modalidade de enquete')
-                            : (enqueteEditando ? 'Editar enquete' : 'Nova enquete'))
-                            : estruturaAberta ? (passoEstrutura === 'ocupacao' ? 'Nova ocupação'
-                                : passoEstrutura === 'perfil_ocupacional' ? 'Novo perfil ocupacional'
-                                    : passoEstrutura === 'contexto' ? 'Novo contexto ocupacional' : 'Novo setor')
-                                : especialidadeAberta ? (passoEspecialidade === 'especialidade' ? 'Nova especialidade'
-                                    : passoEspecialidade === 'certificacao' ? 'Nova certificação' : 'Novo quadro')
-                                    : competenciaAberta ? (etapaCompetencia === 'perfil' ? 'Novo perfil de egresso'
-                                        : etapaCompetencia === 'funcao_cognitiva' ? 'Nova função cognitiva' : 'Nova competência')
-                                        : tipoAtivo === 'turma' ? 'Nova turma'
-                                            : tipoAtivo === 'subturma' ? 'Nova subturma' : 'Novo grupo';
+                            ? (enqueteEditando ? 'Editar: Modalidade de enquete' : 'Modalidade de enquete')
+                            : (enqueteEditando ? 'Editar enquete' : 'Enquete'))
+                            : estruturaAberta ? (passoEstrutura === 'ocupacao' ? 'Ocupação'
+                                : passoEstrutura === 'perfil_ocupacional' ? 'Perfil ocupacional'
+                                    : passoEstrutura === 'contexto' ? 'Contexto ocupacional' : 'Setor')
+                                : especialidadeAberta ? (passoEspecialidade === 'especialidade' ? 'Especialidade'
+                                    : passoEspecialidade === 'certificacao' ? 'Certificação' : 'Quadro')
+                                    : competenciaAberta ? (etapaCompetencia === 'perfil' ? 'Perfil de egresso'
+                                        : etapaCompetencia === 'funcao_cognitiva' ? 'Função cognitiva' : 'Competência')
+                                        : tipoAtivo === 'turma' ? 'Turma'
+                                            : tipoAtivo === 'subturma' ? 'Subturma' : 'Grupo';
     });
     // Upload em massa existe para todas as etapas; as entidades cujo nome da etapa
     // difere do nome da entidade CSV são mapeadas aqui. Currículo e cursos usam o
@@ -522,7 +529,7 @@
                         : etapaInformeFluxo === 'legenda' ? 'legenda' : 'informe_modalidade')
             // Diário de instrução: a etapa importa o registro entregue ao fluxo.
             : fluxo === 'diario' ? 'diario'
-            // O Novo informe tem as duas etapas em csv::ENTIDADES: a modalidade (MINF) e
+            // O Informe tem as duas etapas em csv::ENTIDADES: a modalidade (MINF) e
             // o informe (Informe_), cada uma com o seu arquivo.
             : fluxo === 'informe'
                 ? (etapaInforme === 'modalidade' ? 'informe_modalidade_texto' : 'informe')
@@ -548,13 +555,14 @@
                 : modo === 'curriculos' ? 'curriculos'
                     : modo === 'avaliacao' ? 'avaliacao'
                         : modo === 'curr_modulo' || modo === 'curr_periodo'
-                            || modo === 'curr_curriculo' || modo === 'curr_vinculo'
+                            || modo === 'curr_curriculo'
                             || modo === 'curr_prerequisito' || modo === 'curr_avaliacao_tipo'
                             || modo === 'curr_avaliacao' ? 'curriculos'
                             : modo === 'cursos' || modo === 'curso_tipo' || modo === 'curso'
                                 || modo === 'projeto' || modo === 'curso_vinculo' ? 'cursos' : null;
-        itensAberto = modo === 'itens';
-        itensSecao = 'classificador';
+        classificadorAberto = modo === 'classificador';
+        itensAberto = modo === 'itens' || classificadorAberto;
+        itensSecao = classificadorAberto ? 'classificador' : 'novo';
         // A estrutura organizacional tem quatro atalhos: cada um abre o drawer na
         // sua etapa única (Setor, Ocupação, Perfil ocupacional ou Contexto).
         estruturaAberta = modo === 'estrutura' || modo === 'setor' || modo === 'ocupacao'
@@ -570,7 +578,7 @@
         // um, com a etapa única do seu cadastro.
         informeFluxoAberto = modo === 'informefluxo' || modo === 'tipo' || modo === 'checklist'
             || modo === 'legenda' || modo === 'acao';
-        // Cada atalho abre a etapa do seu cadastro: o Novo informe no informe, o
+        // Cada atalho abre a etapa do seu cadastro: o Informe no informe, o
         // atalho da modalidade no cadastro da modalidade, e a modalidade de fluxo,
         // check-list e legenda na etapa da modalidade de fluxo.
         etapaEnquete = modo === 'enquetemodalidade' ? 'modalidade' : 'enquete';
@@ -634,8 +642,7 @@
                 : fluxoCurricular === 'curriculos'
                     ? (modo === 'curr_periodo' ? 'periodo'
                         : modo === 'curr_curriculo' ? 'curriculo'
-                            : modo === 'curr_vinculo' ? 'vinculo'
-                                : modo === 'curr_prerequisito' ? 'prerequisito'
+                            : modo === 'curr_prerequisito' ? 'prerequisito'
                                     : modo === 'curr_avaliacao_tipo' ? 'avaliacao_tipo'
                                         : modo === 'curr_avaliacao' ? 'avaliacao' : 'modulo')
                     : modo === 'curso' ? 'curso'
@@ -671,6 +678,7 @@
     async function fechar(): Promise<void> {
         drawerAberto = false;
         itensAberto = false;
+        classificadorAberto = false;
         estruturaAberta = false;
         enqueteAberta = false;
         informeAberto = false;
@@ -798,7 +806,7 @@
         // Com um <dialog> de confirmação aberto, o foco pertence a ele: não prender nada.
         if (document.querySelector('dialog[open]')) return;
         if (drawerAberto && evento.key === 'Tab') {
-            aprisionarFoco(evento, [painel, document.querySelector<HTMLElement>('.sys-drawer-direita')], painel);
+            aprisionarFoco(evento, [painel, document.querySelector<HTMLElement>('.sys-painel-direita')], painel);
             return;
         }
         if (evento.key !== 'Escape' || !drawerAberto) return;
@@ -1333,68 +1341,16 @@
 <svelte:window onkeydown={aoTeclar} />
 
 <div class="gs-app">
-    <div class="sys-card-atalho gs-atalhos gs-atalhos-duplo">
-        <!-- Primeiro grupo: os serviços, que geram registros para análise e
-             arquivamento. Sem view o plugin mostra só os cinco envios por Acesso. -->
-        <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-servicos">
-        <h3 class="gs-atalhos-rotulo" id="gs-atalhos-servicos">Serviços</h3>
-        <div class="gs-atalhos-grupo gs-atalhos-colunas">
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informe')}>
-            <IconeInforme />
-            <span>{podeVer ? 'Novo informe' : 'Acesso ao informe'}</span>
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'publicacao')}>
-            <IconePublicacao />
-            <span>{podeVer ? 'Nova publicação' : 'Acesso à publicação'}</span>
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'enquete')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="M12 11h4" /><path d="M12 16h4" />
-                <path d="M8 11h.01" /><path d="M8 16h.01" />
-            </svg>
-            <span>{podeVer ? 'Nova enquete' : 'Acesso à enquete'}</span>
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'programacao')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="18" height="18" x="3" y="4" rx="2" />
-                <path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" />
-                <path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" />
-                <path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />
-            </svg>
-            <span>{podeVer ? 'Nova programação' : 'Acesso à programação'}</span>
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'listapresenca')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="m9 14 2 2 4-4" />
-            </svg>
-            <span>{podeVer ? 'Nova lista de presença' : 'Acesso à lista de presença'}</span>
-        </button>
-        <!-- Diário de instrução: a lista de presença com fatos observados por
-             estudante. Ícone Lucide `notebook-pen`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'diario')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" />
-                <path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" />
-                <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
-            </svg>
-            <span>{podeVer ? 'Novo diário de instrução' : 'Acesso ao diário de instrução'}</span>
-        </button>
-        </div>
-        </section>
-
+    <div class="sys-cartao-atalho gs-atalhos gs-atalhos-duplo">
         {#if podeVer}
-        <hr class="gs-atalhos-divisor" />
-
+        <!-- Metade esquerda: cadastros e currículo, empilhados. -->
+        <div class="gs-atalhos-coluna">
         <!-- Segundo grupo: os cadastros de base (pessoas, estrutura, catálogos). -->
         <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-cadastros">
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-cadastros">Cadastros</h3>
-        <!-- Colunas de até 4 atalhos, preenchidas de cima para baixo, para os
+        <!-- Colunas de até 6 atalhos, preenchidas de cima para baixo, para os
              quadrados e os rótulos ficarem alinhados na vertical. -->
-        <div class="gs-atalhos-grupo gs-atalhos-colunas">
+        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6">
         <!-- Grupos, turmas e subturmas têm atalhos próprios: cada um abre o
              drawer do seu cadastro, com a etapa única e a lista dele. -->
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'grupo')}>
@@ -1404,7 +1360,7 @@
                 <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
                 <circle cx="9" cy="7" r="4" />
             </svg>
-            <span>Novo grupo</span>
+            <span>Grupo</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'turma')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1412,7 +1368,7 @@
                 <circle cx="10" cy="8" r="5" />
                 <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />
             </svg>
-            <span>Nova turma</span>
+            <span>Turma</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'subturma')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1421,7 +1377,7 @@
                 <path d="M19 16v6" />
                 <path d="M22 19h-6" />
             </svg>
-            <span>Nova subturma</span>
+            <span>Subturma</span>
         </button>
         <!-- Setor, ocupação, perfil ocupacional e contexto ocupacional têm atalhos
              próprios: cada um abre o drawer na sua etapa única. -->
@@ -1433,14 +1389,14 @@
                 <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
                 <path d="M12 12V8" />
             </svg>
-            <span>Novo setor</span>
+            <span>Setor</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'ocupacao')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect width="20" height="14" x="2" y="7" rx="2" />
                 <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
             </svg>
-            <span>Nova ocupação</span>
+            <span>Ocupação</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'perfil_ocupacional')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1450,7 +1406,7 @@
                 <circle cx="9" cy="11" r="2" />
                 <rect x="2" y="5" width="20" height="14" rx="2" />
             </svg>
-            <span>Novo perfil ocupacional</span>
+            <span>Perfil ocupacional</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'contexto')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1459,7 +1415,7 @@
                 <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
                 <path d="M10 6h4" /><path d="M10 10h4" /><path d="M10 14h4" /><path d="M10 18h4" />
             </svg>
-            <span>Novo contexto ocupacional</span>
+            <span>Contexto ocupacional</span>
         </button>
         <!-- Quadro, especialidade e certificação têm um atalho próprio cada um. -->
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'quadro')}>
@@ -1468,7 +1424,7 @@
                 <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
                 <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
             </svg>
-            <span>Novo quadro</span>
+            <span>Quadro</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'especialidade')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1476,14 +1432,14 @@
                 <path d="M8 12h4" /><path d="M8 16h8" />
                 <path d="M20 3v4" /><path d="M22 5h-4" />
             </svg>
-            <span>Nova especialidade</span>
+            <span>Especialidade</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'certificacao')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" />
                 <circle cx="12" cy="8" r="6" />
             </svg>
-            <span>Nova certificação</span>
+            <span>Certificação</span>
         </button>
         <!-- Competência, perfil de egresso e função cognitiva têm um atalho próprio
              cada um, com a etapa única do seu cadastro. -->
@@ -1492,7 +1448,7 @@
                 <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
                 <path d="m9 12 2 2 4-4" />
             </svg>
-            <span>Nova competência</span>
+            <span>Competência</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'perfil')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1500,7 +1456,7 @@
                 <circle cx="10" cy="8" r="5" />
                 <path d="m16 19 2 2 4-4" />
             </svg>
-            <span>Novo perfil de egresso</span>
+            <span>Perfil de egresso</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'funcao_cognitiva')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1514,41 +1470,35 @@
                 <path d="M6 18a4 4 0 0 1-1.967-.516" />
                 <path d="M19.967 17.484A4 4 0 0 1 18 18" />
             </svg>
-            <span>Nova função cognitiva</span>
+            <span>Função cognitiva</span>
         </button>
         <!-- Modalidade de fluxo, modalidade de check-list e legenda são a
              configuração do fluxo: cadastro, não serviço de envio. Ícone Lucide
              `workflow`. -->
-        <!-- Modalidade de fluxo, check-list, legenda e ação têm um atalho próprio
-             cada um, com a etapa única do seu cadastro. -->
+        <!-- Modalidade de fluxo, check-list e legenda têm um atalho próprio cada
+             um, com a etapa única do seu cadastro. A ação não é mais cadastro da
+             Gestão: o slot das publicações usa a lista fixa do código. -->
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'tipo')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect width="8" height="8" x="3" y="3" rx="2" />
                 <path d="M7 11v4a2 2 0 0 0 2 2h4" />
                 <rect width="8" height="8" x="13" y="13" rx="2" />
             </svg>
-            <span>Nova modalidade de fluxo</span>
+            <span>Modalidade de fluxo</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'checklist')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" />
                 <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
             </svg>
-            <span>Novo check-list</span>
+            <span>Check-list</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'legenda')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
                 <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
             </svg>
-            <span>Nova legenda</span>
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'acao')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="12" cy="12" r="10" />
-                <circle cx="12" cy="12" r="1" />
-            </svg>
-            <span>Nova ação</span>
+            <span>Legenda</span>
         </button>
         <!-- Metodologia didática: cadastro de apoio ao planejamento. Ícone Lucide
              `lightbulb`. -->
@@ -1558,7 +1508,7 @@
                 <path d="M9 18h6" />
                 <path d="M10 22h4" />
             </svg>
-            <span>Nova metodologia didática</span>
+            <span>Metodologia didática</span>
         </button>
         <!-- Modalidades de informe, publicação e enquete e os cadastros de apoio da
              programação (agenda e modalidade de horário) são cadastros, não
@@ -1572,7 +1522,7 @@
                 <path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
                 <path d="M8 18h1" />
             </svg>
-            <span>Nova modalidade de informe</span>
+            <span>Modalidade de informe</span>
         </button>
         {/if}
         {#if podeVer}
@@ -1584,7 +1534,7 @@
                 <rect width="9" height="7" x="3" y="14" rx="1" />
                 <rect width="5" height="7" x="16" y="14" rx="1" />
             </svg>
-            <span>Nova modalidade de publicação</span>
+            <span>Modalidade de publicação</span>
         </button>
         {/if}
         {#if podeVer}
@@ -1596,7 +1546,7 @@
                 <path d="M4 10h2" /><path d="M4 6h1v4" />
                 <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
             </svg>
-            <span>Nova modalidade de enquete</span>
+            <span>Modalidade de enquete</span>
         </button>
         {/if}
         <!-- Agenda e modalidade de horário: os cadastros de apoio da
@@ -1608,14 +1558,14 @@
                 <rect width="18" height="18" x="3" y="4" rx="2" />
                 <path d="M3 10h18" /><path d="M10 16h4" /><path d="M12 14v4" />
             </svg>
-            <span>Nova agenda</span>
+            <span>Agenda</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'horariomodalidade')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <circle cx="12" cy="12" r="10" />
                 <polyline points="12 6 12 12 16 14" />
             </svg>
-            <span>Nova modalidade de horário</span>
+            <span>Modalidade de horário</span>
         </button>
         {/if}
         </div>
@@ -1633,29 +1583,13 @@
                 <path d="M12 7v14" />
                 <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
             </svg>
-            <span>Nova unidade didática</span>
+            <span>Unidade didática</span>
         </button>
         <!-- Ementa com atalho próprio: abre o fluxo de unidades na etapa da ementa,
              sem o mapa e o arquivo da unidade. Ícone Lucide `scroll-text`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'ementa')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M15 12h-5" /><path d="M15 8h-5" />
-                <path d="M19 17V5a2 2 0 0 0-2-2H4" />
-                <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />
-            </svg>
-            <span>Nova ementa</span>
-        </button>
         <!-- Conteúdo curricular com atalho próprio: abre o fluxo de unidades na
              etapa do conteúdo, sem o mapa e o arquivo da unidade. Ícone Lucide
              `file-plus-2`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'conteudo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
-                <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-                <path d="M3 15h6" /><path d="M6 12v6" />
-            </svg>
-            <span>Novo conteúdo curricular</span>
-        </button>
         <!-- Currículo: um atalho por cadastro, cada um abrindo o fluxo do currículo
              na etapa única dele (sem Design nem seletor de etapas). -->
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_modulo')}>
@@ -1665,7 +1599,7 @@
                 <rect width="7" height="7" x="14" y="14" rx="1" />
                 <rect width="7" height="7" x="3" y="14" rx="1" />
             </svg>
-            <span>Novo módulo</span>
+            <span>Módulo</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_periodo')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1674,22 +1608,14 @@
                 <path d="M17 14h-6" /><path d="M13 18H7" />
                 <path d="M7 14h.01" /><path d="M17 18h.01" />
             </svg>
-            <span>Novo período</span>
+            <span>Período</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_curriculo')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M10 2v8l3-3 3 3V2" />
                 <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
             </svg>
-            <span>Novo currículo</span>
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_vinculo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M9 17H7A5 5 0 0 1 7 7h2" />
-                <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
-                <line x1="8" x2="16" y1="12" y2="12" />
-            </svg>
-            <span>Novo vínculo do currículo</span>
+            <span>Currículo</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_prerequisito')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1697,7 +1623,7 @@
                 <path d="M3 6v4c0 1.1.9 2 2 2h3" />
                 <path d="M3 10v6c0 1.1.9 2 2 2h3" />
             </svg>
-            <span>Novo pré-requisito</span>
+            <span>Pré-requisito</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_avaliacao_tipo')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1706,14 +1632,14 @@
                 <path d="M12 11h4" /><path d="M12 16h4" />
                 <path d="M8 11h.01" /><path d="M8 16h.01" />
             </svg>
-            <span>Nova modalidade de avaliação</span>
+            <span>Modalidade de avaliação</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_avaliacao')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                 <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
             </svg>
-            <span>Nova avaliação</span>
+            <span>Avaliação</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curso_tipo')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1724,7 +1650,7 @@
                 <path d="M6 4.933V21" />
                 <circle cx="12" cy="9" r="2" />
             </svg>
-            <span>Nova modalidade de curso</span>
+            <span>Modalidade de curso</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curso')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1732,7 +1658,7 @@
                 <path d="M22 10v6" />
                 <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
             </svg>
-            <span>Novo curso</span>
+            <span>Curso</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'projeto')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1741,15 +1667,7 @@
                 <path d="M19 17V5a2 2 0 0 0-2-2H4" />
                 <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />
             </svg>
-            <span>Novo projeto pedagógico de curso</span>
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curso_vinculo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M9 17H7A5 5 0 0 1 7 7h2" />
-                <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
-                <line x1="8" x2="16" y1="12" y2="12" />
-            </svg>
-            <span>Novo vínculo de curso</span>
+            <span>Projeto pedagógico de curso</span>
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'avaliacao')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1758,7 +1676,7 @@
             </svg>
             <span>Avaliação da aprendizagem</span>
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'itens')}>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'classificador')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="m3 17 2 2 4-4" />
                 <path d="m3 7 2 2 4-4" />
@@ -1766,11 +1684,75 @@
                 <path d="M13 12h8" />
                 <path d="M13 18h8" />
             </svg>
-            <span>Itens avaliativos e atividades para neuroaprendizagem</span>
+            <span>Itens avaliativos</span>
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'itens')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
+                <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
+                <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
+            </svg>
+            <span>Atividades para neuroaprendizagem</span>
         </button>
         </div>
         </section>
+        </div>
+
+        <!-- Separador vertical no meio da página. -->
+        <hr class="gs-atalhos-divisor-vertical" />
         {/if}
+
+        <!-- Metade direita: os serviços, que geram registros para análise e
+             arquivamento. Sem view o plugin mostra só os seis envios por Acesso. -->
+        <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-servicos">
+        <h3 class="gs-atalhos-rotulo" id="gs-atalhos-servicos">Serviços</h3>
+        <div class="gs-atalhos-grupo gs-atalhos-colunas">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informe')}>
+            <IconeInforme />
+            <span>{podeVer ? 'Informe' : 'Acesso ao informe'}</span>
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'publicacao')}>
+            <IconePublicacao />
+            <span>{podeVer ? 'Publicação' : 'Acesso à publicação'}</span>
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'enquete')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                <path d="M12 11h4" /><path d="M12 16h4" />
+                <path d="M8 11h.01" /><path d="M8 16h.01" />
+            </svg>
+            <span>{podeVer ? 'Enquete' : 'Acesso à enquete'}</span>
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'programacao')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect width="18" height="18" x="3" y="4" rx="2" />
+                <path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" />
+                <path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" />
+                <path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />
+            </svg>
+            <span>{podeVer ? 'Programação' : 'Acesso à programação'}</span>
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'listapresenca')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                <path d="m9 14 2 2 4-4" />
+            </svg>
+            <span>{podeVer ? 'Lista de presença' : 'Acesso à lista de presença'}</span>
+        </button>
+        <!-- Diário de instrução: a lista de presença com fatos observados por
+             estudante. Ícone Lucide `notebook-pen`. -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'diario')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" />
+                <path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" />
+                <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
+            </svg>
+            <span>{podeVer ? 'Diário de instrução' : 'Acesso ao diário de instrução'}</span>
+        </button>
+        </div>
+        </section>
     </div>
 </div>
 
@@ -1779,24 +1761,27 @@
 
 {#if drawerAberto}
     <!-- O detalhe abre por cima do drawer esquerdo (§12) e não impede o fechamento dele. -->
-    <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
+    <div class="sys-painel-fundo" onclick={fechar} aria-hidden="true"></div>
     <!-- Itens avaliativos, Design e Avaliação da aprendizagem usam o drawer largo:
          as grades deles não cabem na largura padrão. -->
-    <div class="sys-drawer" class:gs-drawer-design={itensAberto || secaoAtiva === 'design' || fluxoCurricular === 'avaliacao'}
+    <div class="sys-painel" class:gs-drawer-design={itensAberto || secaoAtiva === 'design' || fluxoCurricular === 'avaliacao'}
         role="dialog" aria-modal="true" aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
-        <div class="sys-drawer-cabecalho">
+        <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-drawer-titulo">{titulo}</h2>
             </div>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
         </div>
-        <div class="sys-drawer-corpo gs-drawer-corpo" class:gs-drawer-unico={fluxoCurricular === 'avaliacao'}>
+        <div class="sys-painel-corpo gs-drawer-corpo" class:gs-drawer-unico={fluxoCurricular === 'avaliacao'}>
             {#if itensAberto}
                 <!-- Itens avaliativos e atividades para neuroaprendizagem: a sidebar tem duas seções —
                      o classificador de itens e as atividades de neuroaprendizagem. -->
-                <nav class="gs-menu" aria-label="Seções de itens avaliativos e neuroaprendizagem">
+                <nav class="gs-menu" aria-label={classificadorAberto
+                    ? 'Seções dos itens avaliativos'
+                    : 'Seções das atividades para neuroaprendizagem'}>
+                    {#if classificadorAberto}
                     <div class="gs-menu-grupo" role="group" aria-label="Itens avaliativos">
-                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
                             class:gs-menu-ativo={itensSecao === 'classificador'}
                             aria-label="Itens avaliativos" data-dica="Itens avaliativos"
                             aria-current={itensSecao === 'classificador' ? 'page' : undefined}
@@ -1807,7 +1792,7 @@
                                 <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
                             </svg>
                         </button>
-                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
                             class:gs-menu-ativo={itensSecao === 'upload'}
                             aria-label="Upload em massa das relações" data-dica="Upload em massa"
                             aria-current={itensSecao === 'upload' ? 'page' : undefined}
@@ -1819,9 +1804,9 @@
                             </svg>
                         </button>
                     </div>
-                    <hr class="gs-menu-divisor" />
+                    {:else}
                     <div class="gs-menu-grupo" role="group" aria-label="Atividades para neuroaprendizagem">
-                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
                             class:gs-menu-ativo={itensSecao === 'novo'}
                             aria-label="Nova atividade de neuroaprendizagem" data-dica="Nova atividade"
                             aria-current={itensSecao === 'novo' ? 'page' : undefined}
@@ -1830,7 +1815,7 @@
                                 <path d="M5 12h14" /><path d="M12 5v14" />
                             </svg>
                         </button>
-                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
                             class:gs-menu-ativo={itensSecao === 'cadastrados'}
                             aria-label="Atividades de neuroaprendizagem cadastradas" data-dica="Cadastradas"
                             aria-current={itensSecao === 'cadastrados' ? 'page' : undefined}
@@ -1841,12 +1826,13 @@
                             </svg>
                         </button>
                     </div>
+                    {/if}
                 </nav>
             {:else if fluxoCurricular !== 'avaliacao'}
                 <nav class="gs-menu" aria-label="Seções do cadastro">
                     {#each itensMenu as item (item.valor)}
                         {#if secaoVisivel(item.valor)}
-                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
                             class:gs-menu-ativo={secaoAtiva === item.valor}
                             aria-label={item.rotulo} data-dica={item.rotulo}
                             aria-current={secaoAtiva === item.valor ? 'page' : undefined}
@@ -1898,9 +1884,9 @@
                 <!-- Acesso é um formulário alternativo, não uma etapa: o seletor de etapas fica fora dele. -->
                 {#if podeVer && passos.length > 1 && !itensAberto && fluxoCurricular !== 'avaliacao' && secaoAtiva !== 'design' && secaoAtiva !== 'arquivo' && !((informeAberto || enqueteAberta || publicacaoAberta || programacaoAberta || listaPresencaAberta) && secaoAtiva === 'acesso')}
                 <div class="gs-passos">
-                    <ul class="sys-steps gs-steps gs-tipos" aria-label={rotuloEtapas}>
+                    <ul class="sys-etapas gs-steps gs-tipos" aria-label={rotuloEtapas}>
                         {#each passos as p (p.valor)}
-                            <li class="sys-step" class:sys-step-primary={passos.indexOf(p) <= indicePasso}>
+                            <li class="sys-etapa" class:sys-etapa-ativa={passos.indexOf(p) <= indicePasso}>
                                 <button type="button" class="gs-step-btn"
                                     aria-current={passoAtual === p.valor ? 'step' : undefined}
                                     onclick={() => irParaPasso(p.valor)}>
@@ -1912,10 +1898,10 @@
 
                     <div class="gs-nav-passos">
                         {#if indicePasso > 0}
-                            <button type="button" class="sys-btn sys-btn-outline" onclick={voltar}>Voltar</button>
+                            <button type="button" class="sys-botao sys-botao-contorno" onclick={voltar}>Voltar</button>
                         {/if}
                         {#if indicePasso >= 0 && indicePasso < passos.length - 1}
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-primary" onclick={proximo}>Próximo</button>
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario" onclick={proximo}>Próximo</button>
                         {/if}
                     </div>
                 </div>
@@ -2191,11 +2177,31 @@
 {/if}
 
 <style>
-    /* Atalhos em três grupos rotulados e separados por divisores horizontais:
-       Serviços, Cadastros e Currículo. */
+    /* Atalhos em duas metades: Cadastros e Currículo à esquerda, Serviços à
+       direita, com um divisor vertical no meio da página. */
     .gs-atalhos-duplo {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+        align-items: stretch;
+        gap: 1.5rem;
+    }
+    .gs-atalhos-coluna {
+        display: flex;
         flex-direction: column;
-        gap: 1rem;
+        gap: 1.5rem;
+        min-width: 0;
+    }
+    /* Sem view só existe o grupo Serviços: ocupa a largura toda, sem coluna vazia. */
+    .gs-atalhos-duplo > .gs-atalhos-secao:only-child {
+        grid-column: 1 / -1;
+    }
+    .gs-atalhos-divisor-vertical {
+        width: 0;
+        height: 100%;
+        margin: 0;
+        border: 0;
+        border-left: 1px solid var(--color-base-300);
+        align-self: stretch;
     }
     .gs-atalhos-secao {
         display: flex;
@@ -2237,10 +2243,21 @@
         min-width: 0;
         max-width: 100%;
     }
+    /* Cadastros: 6 atalhos por coluna (o restante do grupo continua com 4). */
+    .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-6 {
+        grid-template-rows: repeat(6, auto);
+    }
     /* Em telas estreitas a coluna de 4 vira grade de linhas: cada atalho mantém
        o quadrado e o rótulo na mesma linha, sem espremer o texto. */
     @media (max-width: 900px) {
-        .gs-atalhos-grupo.gs-atalhos-colunas {
+        .gs-atalhos-duplo {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .gs-atalhos-divisor-vertical {
+            display: none;
+        }
+        .gs-atalhos-grupo.gs-atalhos-colunas,
+        .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-6 {
             grid-auto-flow: row;
             grid-template-rows: none;
             grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
@@ -2265,11 +2282,5 @@
         display: grid;
         gap: 0.35rem;
         justify-items: center;
-    }
-    .gs-menu-divisor {
-        width: 100%;
-        margin: 0.35rem 0;
-        border: 0;
-        border-top: 1px solid var(--color-base-300);
     }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     /**
      * Detalhe somente leitura do diário de instrução (§12).
      *
@@ -11,6 +12,7 @@
     import type { ConfigApp } from '../lib/mount';
     import { dataCurta, dataHora, SEM_DATA } from '../lib/datas';
     import type { DiarioResumo, DetalheDiario } from './types';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, registro, aoFechar }: {
         config: ConfigApp;
@@ -57,17 +59,17 @@
     }
 </script>
 
-<div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-di-detalhe-titulo" tabindex="-1"
+<div class="sys-painel-direita" role="dialog" aria-labelledby="gs-di-detalhe-titulo" tabindex="-1"
     bind:this={painel}>
-    <div class="sys-drawer-cabecalho">
+    <div class="sys-painel-cabecalho">
         <div class="sys-faixa-escura">
             <h2 id="gs-di-detalhe-titulo">Diário de instrução {registro.title}</h2>
         </div>
-        <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={aoFechar}>Fechar</button>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={aoFechar}>Fechar</button>
     </div>
-    <div class="sys-drawer-corpo gs-detalhe" aria-busy={carregando}>
+    <div class="sys-painel-corpo gs-detalhe" aria-busy={carregando}>
         {#if erro}
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {:else if carregando}
             <p class="sys-muted" role="status">Carregando…</p>
         {:else if detalhe}
@@ -80,15 +82,15 @@
                 <dd>{detalhe.cursonome || SEM_DATA}</dd>
                 <dt>Situação</dt>
                 <dd>
-                    <span class={detalhe.arquivadaem > 0 ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
+                    <Selo tom={detalhe.arquivadaem > 0 ? 'sucesso' : 'aviso'}>
                         {detalhe.arquivadaem > 0 ? 'Arquivado' : 'Em andamento'}
-                    </span>
+                    </Selo>
                 </dd>
                 <dt>Enviado em</dt>
                 <dd>{dataHora(detalhe.timecreated)}</dd>
             </dl>
 
-            <h3 class="sys-card-title">Eventos da programação</h3>
+            <h3 class="sys-cartao-titulo">Eventos da programação</h3>
             {#if (detalhe.eventos ?? []).length === 0}
                 <p class="sys-vazio">Nenhum evento da programação registrado no diário.</p>
             {:else}
@@ -104,7 +106,43 @@
                 </ul>
             {/if}
 
-            <h3 class="sys-card-title">Fatos observados</h3>
+            <h3 class="sys-cartao-titulo">Ementas</h3>
+            {#if (detalhe.ementas ?? []).length === 0}
+                <p class="sys-vazio">Nenhuma ementa registrada no diário.</p>
+            {:else}
+                <ul class="gs-fatos">
+                    {#each detalhe.ementas ?? [] as ementa (ementa.id)}
+                        <li><strong>{ementa.title}</strong></li>
+                    {/each}
+                </ul>
+            {/if}
+
+            <h3 class="sys-cartao-titulo">Conteúdos curriculares</h3>
+            {#if (detalhe.conteudos ?? []).length === 0}
+                <p class="sys-vazio">Nenhum conteúdo curricular registrado no diário.</p>
+            {:else}
+                <ul class="gs-fatos">
+                    {#each detalhe.conteudos ?? [] as conteudo (conteudo.id)}
+                        <li><strong>{conteudo.title}</strong></li>
+                    {/each}
+                </ul>
+            {/if}
+
+            <h3 class="sys-cartao-titulo">Metodologias didáticas</h3>
+            {#if (detalhe.metodologias ?? []).length === 0}
+                <p class="sys-vazio">Nenhuma metodologia didática registrada no diário.</p>
+            {:else}
+                <ul class="gs-fatos">
+                    {#each detalhe.metodologias ?? [] as metodologia (metodologia.id)}
+                        <li>
+                            <strong>{metodologia.title}</strong>
+                            <span class="sys-muted">{metodologia.sigla || SEM_DATA}</span>
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+
+            <h3 class="sys-cartao-titulo">Fatos observados</h3>
             {#if detalhe.fatos.length === 0}
                 <p class="sys-vazio">Nenhum fato observado no diário.</p>
             {:else}
@@ -118,12 +156,12 @@
                 </ul>
             {/if}
 
-            <h3 class="sys-card-title">Fluxo</h3>
+            <h3 class="sys-cartao-titulo">Fluxo</h3>
             {#if (detalhe.etapas ?? []).length === 0}
                 <p class="sys-vazio">O diário ainda não foi encaminhado.</p>
             {:else}
                 <div class="overflow-x-auto">
-                    <table class="sys-table" aria-label="Etapas do fluxo do diário">
+                    <table class="sys-tabela" aria-label="Etapas do fluxo do diário">
                         <thead>
                             <tr>
                                 <th scope="col">Ordem</th>
@@ -148,9 +186,9 @@
                 </div>
             {/if}
 
-            <h3 class="sys-card-title">Estudantes</h3>
+            <h3 class="sys-cartao-titulo">Discentes</h3>
             {#if detalhe.alunos.length === 0}
-                <p class="sys-vazio">Nenhum estudante no diário.</p>
+                <p class="sys-vazio">Nenhum discente no diário.</p>
             {:else}
                 <ul class="gs-diario-alunos">
                     {#each detalhe.alunos as aluno (aluno.userid)}

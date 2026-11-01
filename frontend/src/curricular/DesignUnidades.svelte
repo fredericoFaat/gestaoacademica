@@ -26,6 +26,7 @@
         type SelecaoMapa,
     } from './mapa/tipos';
     import type { Competencia } from '../gestao/types';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Ementa,
         ElementoCurricular,
@@ -631,15 +632,15 @@
 <div class="gs-mapa">
     <div class="gs-mapa-barra">
         <div class="gs-mapa-acoes">
-            <button type="button" class="sys-btn sys-btn-primary sys-btn-sm"
+            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                 disabled={salvando || excluindo || pendentes.length === 0} aria-busy={salvando}
                 onclick={pedirSalvar}>
                 {salvando ? 'Salvando…' : 'Salvar estrutura'}
             </button>
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={organizar}>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={organizar}>
                 Organizar
             </button>
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" aria-pressed={vista === 'lista'}
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-pressed={vista === 'lista'}
                 onclick={alternarVista}>
                 {vista === 'mapa' ? 'Lista' : 'Mapa'}
             </button>
@@ -655,7 +656,7 @@
     </p>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
     <p class="sys-muted gs-mapa-aviso" role="status">{aviso}</p>
 

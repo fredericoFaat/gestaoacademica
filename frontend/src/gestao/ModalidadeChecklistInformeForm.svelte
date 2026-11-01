@@ -12,6 +12,7 @@
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaModalidadesChecklistInforme from './ListaModalidadesChecklistInforme.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let {
         config,
@@ -128,10 +129,10 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de check-list' : 'Nova: Modalidade de check-list'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de check-list' : 'Modalidade de check-list'}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -143,17 +144,17 @@
                 {#each itens as texto, indice (indice)}
                     <div class="gs-item-linha">
                         <span class="sys-muted gs-item-numero">{indice + 1}.</span>
-                        <input class="sys-input gs-item-campo" type="text" required maxlength="500"
+                        <input class="sys-campo gs-item-campo" type="text" required maxlength="500"
                             placeholder="Texto do item"
                             aria-label={`Texto do item ${indice + 1}`} bind:value={itens[indice]} />
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                             disabled={itens.length <= 1} onclick={() => removerItem(indice)}>
                             Remover<span class="sr-only"> o item {indice + 1}</span>
                         </button>
                     </div>
                 {/each}
                 <div class="gs-rodape">
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionarItem}>
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarItem}>
                         Acrescentar item
                     </button>
                 </div>
@@ -161,9 +162,9 @@
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

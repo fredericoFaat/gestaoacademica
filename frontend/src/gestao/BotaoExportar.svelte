@@ -1,6 +1,7 @@
 <script lang="ts">
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
+    import Botao from '../lib/ui/Botao.svelte';
     import type { EntidadeCsv } from './types';
 
     let { config, entidade = null, acao = 'exportar', rotulo = 'Exportar CSV', arquivo, payload = {}, aoErro }: {
@@ -47,9 +48,7 @@
 </script>
 
 <div class="gs-barra">
-    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportar} disabled={ocupado}>
-        {rotulo}
-    </button>
+    <Botao variante="contorno" onclick={() => void exportar()} disabled={ocupado}>{rotulo}</Botao>
 </div>
 
 <style>

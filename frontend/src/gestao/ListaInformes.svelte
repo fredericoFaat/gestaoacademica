@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -66,7 +67,7 @@
         <p class="sys-vazio">Nenhum informe encaminhado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Informe">
+            <table class="sys-tabela" aria-label="Cadastrados: Informe">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -92,9 +93,9 @@
                                 {/if}
                             </td>
                             <td>
-                                <span class={informe.arquivado ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
+                                <Selo tom={informe.arquivado ? 'sucesso' : 'aviso'}>
                                     {informe.arquivado ? 'Arquivado' : 'Em andamento'}
-                                </span>
+                                </Selo>
                                 <div class="sys-muted">Enviado em {dataHora(informe.timecreated)}</div>
                             </td>
                             <td>
@@ -107,17 +108,17 @@
                             </td>
                             <td class="gs-acoes">
                                 {#if informe.arquivo}
-                                    <a class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs" href={informe.arquivo.url}>
+                                    <a class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs" href={informe.arquivo.url}>
                                         Abrir anexo<span class="sr-only"> {informe.arquivo.nome}</span>
                                     </a>
                                 {:else}
                                     <span class="sys-muted">Sem anexo</span>
                                 {/if}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(informe)}>
                                     Editar<span class="sr-only"> {informe.title}</span>
                                 </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = informe)}>
                                     Excluir<span class="sr-only"> {informe.title}</span>
                                 </button>

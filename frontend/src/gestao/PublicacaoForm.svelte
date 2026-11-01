@@ -12,7 +12,9 @@
     } from './types';
     import {
         ehSlotLista,
+        idDoValor,
         linhaVazia,
+        opcoesAcoes,
         opcoesDaLista,
         preenchimentoInicial,
         previaDoTexto,
@@ -26,6 +28,7 @@
     import ListaPublicacoes from './ListaPublicacoes.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import type { DadosDetalhe } from './types';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let {
         config,
@@ -61,7 +64,8 @@
     let tipos = $state<TipoPublicacao[]>([]);
     let usuarios = $state<Opcao[]>([]);
     let ocupacoes = $state<Opcao[]>([]);
-    let acoes = $state<Opcao[]>([]);
+    // A ação é catálogo fixo do plugin (publicacao.ts), não cadastro da estrutura.
+    let acoes = $state<Opcao[]>(opcoesAcoes());
     let unidades = $state<Opcao[]>([]);
     let modalidadeid = $state(0);
     // Modalidade de check-list opcional: 0 publica sem check-list (§11).
@@ -129,13 +133,13 @@
         const escolhido = modalidades.find((item) => item.id === modalidadeid) ?? null;
         const valores = (alvo.valores ?? {}) as Record<string, unknown>;
         const lista = (escolhido?.slots ?? []).filter((slot) => ehLista(slot));
-        const idsDe = (token: string): number[] =>
-            Array.isArray(valores[token]) ? (valores[token] as unknown[]).map(Number) : [];
-        const total = Math.max(0, ...lista.map((slot) => idsDe(slot.token).length));
+        const valoresDe = (token: string): unknown[] =>
+            Array.isArray(valores[token]) ? (valores[token] as unknown[]) : [];
+        const total = Math.max(0, ...lista.map((slot) => valoresDe(slot.token).length));
         linhas = Array.from({ length: total }, (_, indice) => {
             const linha: Record<string, number> = {};
             for (const slot of lista) {
-                linha[slot.token] = idsDe(slot.token)[indice] ?? 0;
+                linha[slot.token] = idDoValor(slot, valoresDe(slot.token)[indice]);
             }
             return linha;
         });
@@ -153,7 +157,7 @@
         prepararPreenchimento(modalidades.find((item) => item.id === modalidadeid) ?? null);
     }
 
-    /** Carrega modalidades, tipos (prévia do fluxo), usuários, ocupações, ações e unidades. */
+    /** Carrega modalidades, tipos (prévia do fluxo), usuários, ocupações e unidades. */
     onMount(async () => {
         const [p, u, e, n, c] = await Promise.all([
             operationApi<{ modalidades: ModalidadePublicacao[]; tipos: TipoPublicacao[] }>(
@@ -162,7 +166,6 @@
                 config.apiUrl, config.sesskey, 'usuarios'),
             operationApi<{
                 ocupacoes: { id: number; name: string; title: string }[];
-                acoes: { id: number; name: string; title: string }[];
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
             operationApi<{ unidades: { id: number; name: string; title: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar'),
@@ -187,7 +190,6 @@
         }
         if (e.ok) {
             ocupacoes = e.ocupacoes.map((ocupacao) => ({ id: ocupacao.id, nome: rotuloEstrutura(ocupacao) }));
-            acoes = e.acoes.map((acao) => ({ id: acao.id, nome: rotuloEstrutura(acao) }));
         }
         if (n.ok) {
             unidades = n.unidades.map((unidade) => ({ id: unidade.id, nome: unidade.name }));
@@ -237,7 +239,7 @@
     }
 
     /** Valores por token, no formato que o servidor normaliza e renderiza. */
-    function valoresDoPayload(): Record<string, string | number[]> {
+    function valoresDoPayload(): Record<string, string | number[] | string[]> {
         return valoresDoPayloadEm(slots, textos, linhas);
     }
 
@@ -278,10 +280,10 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Publicação' : 'Novo: Publicação'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Publicação' : 'Publicação'}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -294,7 +296,7 @@
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             <label class="sys-label" for="gs-pub-modalidade">Modalidade</label>
-            <select id="gs-pub-modalidade" class="sys-select" required value={modalidadeid}
+            <select id="gs-pub-modalidade" class="sys-selecao" required value={modalidadeid}
                 onchange={registro ? undefined : selecionarModalidade}
                 disabled={!!registro}>
                 <option value={0}>Selecione a modalidade…</option>
@@ -317,13 +319,13 @@
                                     <label class="sys-label" for={`gs-pub-campo-${slot.token}`}>
                                         {slot.token} *
                                     </label>
-                                    <input id={`gs-pub-campo-${slot.token}`} class="sys-input" type="date"
+                                    <input id={`gs-pub-campo-${slot.token}`} class="sys-campo" type="date"
                                         required bind:value={textos[slot.token]} />
                                 {:else}
                                     <label class="sys-label" for={`gs-pub-campo-${slot.token}`}>
                                         {slot.token} *
                                     </label>
-                                    <textarea id={`gs-pub-campo-${slot.token}`} class="sys-textarea" rows="3"
+                                    <textarea id={`gs-pub-campo-${slot.token}`} class="sys-area-texto" rows="3"
                                         required bind:value={textos[slot.token]}></textarea>
                                 {/if}
                             </div>
@@ -340,7 +342,7 @@
                             aparecer em mais de uma linha.
                         </p>
                         <div class="overflow-x-auto">
-                            <table class="sys-table" aria-labelledby="gs-pub-linhas-rotulo">
+                            <table class="sys-tabela" aria-labelledby="gs-pub-linhas-rotulo">
                                 <thead>
                                     <tr>
                                         <th scope="col">Linha</th>
@@ -356,7 +358,7 @@
                                             <th scope="row">{indice + 1}</th>
                                             {#each slotsLista as slot (slot.token)}
                                                 <td>
-                                                    <select class="sys-select gs-pub-select"
+                                                    <select class="sys-selecao gs-pub-select"
                                                         aria-label={`${slot.token} da linha ${indice + 1}`}
                                                         bind:value={linha[slot.token]}>
                                                         <option value={0}>Selecione…</option>
@@ -367,7 +369,7 @@
                                                 </td>
                                             {/each}
                                             <td>
-                                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                                     aria-label={`Remover linha ${indice + 1}`}
                                                     onclick={() => removerLinha(indice)}>
                                                     Remover
@@ -382,7 +384,7 @@
                             <p class="sys-vazio">Nenhuma linha. Adicione ao menos uma para publicar.</p>
                         {/if}
                         <div>
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionarLinha}>
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarLinha}>
                                 Adicionar linha
                             </button>
                         </div>
@@ -412,9 +414,9 @@
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary"
+                <button type="submit" class="sys-botao sys-botao-primario"
                     disabled={salvando || !modalidade} aria-busy={salvando}>
                     {registro ? 'Salvar alterações' : 'Encaminhar publicação'}
                 </button>

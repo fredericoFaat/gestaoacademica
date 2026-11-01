@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Alertas do painel.
      *
@@ -49,20 +50,18 @@
     }
 </script>
 
-<section class="sys-card" aria-labelledby="dash-alertas-titulo">
-    <div class="sys-card-body">
+<section class="sys-cartao" aria-labelledby="dash-alertas-titulo">
+    <div class="sys-cartao-corpo">
         <h3 id="dash-alertas-titulo" class="dash-secao-titulo">Alertas</h3>
         {#if alertas.length}
             <ul class="dash-alertas">
                 {#each alertas as alerta (alerta.chave)}
                     {@const textoalerta = texto(alerta)}
                     <li>
-                        <span class="sys-badge dash-badge"
-                            class:sys-badge-error={alerta.nivel === 'alto'}
-                            class:sys-badge-warning={alerta.nivel === 'medio'}
-                            class:sys-badge-ghost={alerta.nivel === 'baixo'}>
+                        <Selo tom={alerta.nivel === 'alto' ? 'erro' : alerta.nivel === 'medio' ? 'aviso' : 'neutro'}
+                            classe="dash-badge">
                             {alerta.nivel === 'alto' ? 'Alto' : alerta.nivel === 'medio' ? 'Médio' : 'Baixo'}
-                        </span>
+                        </Selo>
                         <div>
                             <p class="dash-alerta-titulo">{textoalerta.titulo}</p>
                             <p class="sys-muted dash-alerta-descricao">{textoalerta.descricao}</p>
@@ -99,7 +98,7 @@
         gap: 0.6rem;
     }
 
-    .dash-badge {
+    :global(.dash-badge) {
         flex: none;
         margin-top: 0.1rem;
     }

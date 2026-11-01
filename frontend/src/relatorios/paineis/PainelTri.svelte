@@ -1,9 +1,10 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Análise de itens (TRI) — painel do Relatório detalhado (AGENTS.md §1).
      *
      * Camada de leitura psicométrica sobre o que o plugin já tem: a matriz vem de
-     * `tentativas` (uma tentativa por estudante e questionário, a mais recente) e
+     * `tentativas` (uma tentativa por discente e questionário, a mais recente) e
      * a calibração Rasch grava em `_tri_item` / `_tri_pessoa`. Calibrar exige
      * manage; ver a matriz e os parâmetros exige view.
      */
@@ -13,12 +14,13 @@
     import { baixarCsv } from '../../lib/csv';
     import { SEM_DATA, dataHora } from '../../lib/datas';
     import DialogoConfirmacao from '../../gestao/DialogoConfirmacao.svelte';
+    import Alerta from '../../lib/ui/Alerta.svelte';
 
     /** Questionário com tentativa finalizada (seletor do conjunto). */
     type Questionario = { id: number; name: string; curso: string; tentativas: number };
     /** Item da matriz, como sai de `tri::matriz()`. */
     type ItemMatriz = { questionid: number; nome: string; respostas: number };
-    /** Linha de estudante da matriz (a tentativa que entrou na medida). */
+    /** Linha de discente da matriz (a tentativa que entrou na medida). */
     type PessoaMatriz = { userid: number; nome: string; quizid: number; quiz: string;
         timeconcluida: number; respondidos: number };
     /** Item calibrado nesta sessão, com a marca de válido/inválido. */
@@ -192,7 +194,7 @@
             return;
         }
         baixarCsv(`tri-habilidades-${quizid || 'global'}.csv`, [
-            ['Estudante', 'Habilidade (θ)', 'Erro-padrão', 'Itens', 'Calibrado em'],
+            ['Discente', 'Habilidade (θ)', 'Erro-padrão', 'Itens', 'Calibrado em'],
             ...pessoas.map((pessoa) => [
                 pessoa.nome,
                 numero(pessoa.theta),
@@ -212,8 +214,8 @@
     <div class="sys-faixa-escura">
         <h2 id="gs-tri-titulo">Análise de itens (TRI)</h2>
         <p class="sys-muted">
-            Dificuldade dos itens e habilidade dos estudantes pelo modelo Rasch, a partir das tentativas
-            finalizadas de questionário — uma tentativa por estudante e questionário, a mais recente.
+            Dificuldade dos itens e habilidade dos discentes pelo modelo Rasch, a partir das tentativas
+            finalizadas de questionário — uma tentativa por discente e questionário, a mais recente.
         </p>
     </div>
 
@@ -221,7 +223,7 @@
         <div class="gs-barra">
             <label class="gs-filtro">
                 <span>Questionário</span>
-                <select class="sys-select sys-select-sm" bind:value={quizid}
+                <select class="sys-selecao sys-selecao-sm" bind:value={quizid}
                     onchange={() => {
                         matriz = null;
                         resumo = null;
@@ -236,12 +238,12 @@
                     {/each}
                 </select>
             </label>
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={verMatriz}
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={verMatriz}
                 disabled={calibrando}>
                 Prévia da matriz
             </button>
             {#if podeGerir}
-                <button type="button" class="sys-btn sys-btn-primary sys-btn-sm" onclick={() => (confirmar = true)}
+                <button type="button" class="sys-botao sys-botao-primario sys-botao-sm" onclick={() => (confirmar = true)}
                     disabled={calibrando} aria-busy={calibrando}>
                     {calibrando ? 'Calibrando…' : 'Calibrar'}
                 </button>
@@ -249,10 +251,10 @@
         </div>
 
         {#if erro}
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
         {#if aviso}
-            <div class="sys-alert sys-alert-success" role="status">{aviso}</div>
+            <Alerta tom="sucesso" papel="status">{aviso}</Alerta>
         {/if}
         {#if !podeGerir}
             <p class="sys-muted">
@@ -266,22 +268,22 @@
 
         {#if matriz}
             <section class="gs-kpis" aria-label="Indicadores da matriz">
-                <article class="sys-card">
-                    <div class="sys-card-body">
-                        <p class="gs-kpi-rotulo">Estudantes</p>
+                <article class="sys-cartao">
+                    <div class="sys-cartao-corpo">
+                        <p class="gs-kpi-rotulo">Discentes</p>
                         <p class="gs-kpi-valor">{matriz.n_pessoas}</p>
                         <p class="sys-muted gs-kpi-nota">Tentativas mais recentes</p>
                     </div>
                 </article>
-                <article class="sys-card">
-                    <div class="sys-card-body">
+                <article class="sys-cartao">
+                    <div class="sys-cartao-corpo">
                         <p class="gs-kpi-rotulo">Itens</p>
                         <p class="gs-kpi-valor">{matriz.n_itens}</p>
                         <p class="sys-muted gs-kpi-nota">Questões respondidas</p>
                     </div>
                 </article>
-                <article class="sys-card">
-                    <div class="sys-card-body">
+                <article class="sys-cartao">
+                    <div class="sys-cartao-corpo">
                         <p class="gs-kpi-rotulo">Respostas</p>
                         <p class="gs-kpi-valor">{matriz.n_respostas}</p>
                         <p class="sys-muted gs-kpi-nota">Células preenchidas</p>
@@ -292,7 +294,7 @@
             <section class="gs-bloco">
                 <h4>Itens da matriz</h4>
                 <div class="gs-relatorio-tabela">
-                    <table class="sys-table">
+                    <table class="sys-tabela">
                         <thead>
                             <tr>
                                 <th scope="col">Questão</th>
@@ -309,9 +311,9 @@
                                     <td class="gs-numero">{item.respostas}</td>
                                     <td>
                                         {#if item.respostas >= 10}
-                                            <span class="sys-badge sys-badge-success">Amostra suficiente</span>
+                                            <Selo tom="sucesso">Amostra suficiente</Selo>
                                         {:else}
-                                            <span class="sys-badge sys-badge-warning">Amostra pequena</span>
+                                            <Selo tom="aviso">Amostra pequena</Selo>
                                         {/if}
                                     </td>
                                 </tr>
@@ -335,12 +337,12 @@
                 <p class="sys-vazio">Nenhum item calibrado neste conjunto. {podeGerir ? 'Use Calibrar para calcular.' : ''}</p>
             {:else}
                 <div class="gs-acoes gs-acoes-impressao">
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarItens}>
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarItens}>
                         Exportar CSV ({itens.length})
                     </button>
                 </div>
                 <div class="gs-relatorio-tabela">
-                    <table class="sys-table">
+                    <table class="sys-tabela">
                         <thead>
                             <tr>
                                 <th scope="col">Questão</th>
@@ -373,7 +375,7 @@
                 <h4>Curva característica do item (ICC)</h4>
                 <label class="gs-filtro">
                     <span>Item</span>
-                    <select class="sys-select sys-select-sm" bind:value={itemCurvaId}>
+                    <select class="sys-selecao sys-selecao-sm" bind:value={itemCurvaId}>
                         {#each itens as item (item.questionid)}
                             <option value={item.questionid}>{item.nome} — b = {numero(item.b)}</option>
                         {/each}
@@ -404,20 +406,20 @@
         {/if}
 
         <section class="gs-bloco">
-            <h4>Habilidades dos estudantes — {nomeConjunto}</h4>
+            <h4>Habilidades dos discentes — {nomeConjunto}</h4>
             {#if pessoas.length === 0}
                 <p class="sys-vazio">Nenhuma habilidade estimada neste conjunto.</p>
             {:else}
                 <div class="gs-acoes gs-acoes-impressao">
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarPessoas}>
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarPessoas}>
                         Exportar CSV ({pessoas.length})
                     </button>
                 </div>
                 <div class="gs-relatorio-tabela">
-                    <table class="sys-table">
+                    <table class="sys-tabela">
                         <thead>
                             <tr>
-                                <th scope="col">Estudante</th>
+                                <th scope="col">Discente</th>
                                 <th scope="col" class="gs-numero">Habilidade (θ)</th>
                                 <th scope="col" class="gs-numero">Erro-padrão</th>
                                 <th scope="col" class="gs-numero">Itens</th>

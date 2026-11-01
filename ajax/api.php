@@ -251,7 +251,7 @@ $operacoes = [
     'legenda_proximo_codigo' => capabilities::VIEW,
     'legenda_salvar' => capabilities::MANAGE,
     'legenda_excluir' => capabilities::MANAGE,
-    // Nova metodologia didática: cadastro simples com o passo a passo em HTML.
+    // Metodologia didática: cadastro simples com o passo a passo em HTML.
     'metodologia_listar' => capabilities::VIEW,
     'metodologia_detalhar' => capabilities::VIEW,
     'metodologia_proximo_codigo' => capabilities::VIEW,
@@ -293,6 +293,9 @@ $operacoes = [
     // registro novo; excluir é da gestão.
     'diario_cursos' => null,
     'diario_estudantes' => null,
+    'diario_ementas' => null,
+    'diario_conteudos' => null,
+    'diario_metodologias' => null,
     'diario_proximo_codigo' => null,
     'diario_listar' => capabilities::VIEW,
     'diario_detalhar' => capabilities::VIEW,
@@ -1220,6 +1223,32 @@ try {
         case 'diario_estudantes':
             gestaoacademica_api_responder(['ok' => true, 'estudantes' => diarios::estudantes(
                 (int) ($payload['cursoid'] ?? 0)
+            )]);
+        case 'diario_ementas':
+            // Ementas das unidades didáticas dos eventos escolhidos: a primeira
+            // escolha do diário, antes dos conteúdos curriculares.
+            gestaoacademica_api_responder(['ok' => true, 'ementas' => diarios::ementas(
+                is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
+                (int) $USER->id
+            )]);
+        case 'diario_metodologias':
+            // Metodologias didáticas do cadastro, para a multiseleção do diário.
+            $metodologiasDiario = [];
+            foreach (metodologias::listar() as $metodologia) {
+                $metodologiasDiario[] = [
+                    'id' => (int) $metodologia['id'],
+                    'nome' => (string) $metodologia['title'],
+                    'sigla' => (string) ($metodologia['sigla'] ?? ''),
+                ];
+            }
+            gestaoacademica_api_responder(['ok' => true, 'metodologias' => $metodologiasDiario]);
+        case 'diario_conteudos':
+            // Conteúdos das ementas escolhidas (só as unidades com publicação do
+            // usuário como docente em vigor).
+            gestaoacademica_api_responder(['ok' => true, 'conteudos' => diarios::conteudos(
+                is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
+                (int) $USER->id,
+                is_array($payload['ementaids'] ?? null) ? $payload['ementaids'] : []
             )]);
         case 'diario_proximo_codigo':
             gestaoacademica_api_responder(['ok' => true, 'codigo' => diarios::proximo_codigo()]);

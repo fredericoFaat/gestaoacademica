@@ -58,8 +58,16 @@ class publicacoes {
     /** Tabela dos posts: texto renderizado e JSON dos valores. */
     public const TABELA_POST = 'local_gestaoacademica_publicacao_post';
 
-    /** Slot com uma lista de ações cadastradas na estrutura organizacional. */
+    /** Slot com a lista de ações fixas do plugin. */
     public const ACOES = 'acoes';
+
+    /**
+     * Ações do slot `acoes`: catálogo fixo no código, não um cadastro da estrutura.
+     *
+     * O template da modalidade (por exemplo `{{ações}}`) escolhe uma destas ações
+     * por linha da publicação; a gravação recusa qualquer outro texto.
+     */
+    public const ACOES_FIXAS = ['designado', 'atuar', 'exercer', 'compor', 'presidir', 'receber', 'concluiu', 'obteve'];
 
     /** Slot com uma lista de usuários do Moodle. */
     public const USUARIOS = 'usuarios';
@@ -76,14 +84,14 @@ class publicacoes {
     /** Tipos de slot aceitos na modalidade. */
     public const TIPOS_SLOT = [self::ACOES, self::USUARIOS, self::OCUPACOES, self::UNIDADES, self::DATA];
 
-    /** Padrão dos tokens do template: {{nome}}. */
-    public const PADRAO_TOKEN = '/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/u';
+    /** Padrão dos tokens do template: {{nome}}, inclusive com acento ({{ações}}). */
+    public const PADRAO_TOKEN = '/\{\{\s*([\p{L}\p{N}_-]+)\s*\}\}/u';
 
     /**
      * Próximo código da modalidade de publicação (Modalidade_de_publicação_ + 4 números).
      *
      * A publicação não tem tipo próprio: ela usa uma **modalidade de fluxo** (criada no
-     * atalho "Nova modalidade de fluxo, check-list, legenda e ações") e a modalidade é quem o
+     * atalho "Modalidade de fluxo, check-list, legenda e ações") e a modalidade é quem o
      * escolhe — não há código de tipo na tela.
      *
      * @return string
@@ -555,13 +563,9 @@ class publicacoes {
      */
     private static function formatar_valor(string $tipo, $valor): string {
         if ($tipo === self::ACOES) {
-            // Publicações anteriores a este slot podem ter texto livre gravado
-            // sob o token antigo: mostra o valor em vez de perder a informação.
-            if (is_string($valor) && $valor !== '' && !preg_match('/^[\[\d]/', $valor)) {
-                return $valor;
-            }
+            return implode(', ', self::rotulos_acoes($valor));
         }
-        if ($tipo === self::USUARIOS || $tipo === self::OCUPACOES || $tipo === self::ACOES
+        if ($tipo === self::USUARIOS || $tipo === self::OCUPACOES
                 || $tipo === self::UNIDADES) {
             $ids = comum::ids_lista($valor);
             if (!$ids) {
@@ -574,6 +578,83 @@ class publicacoes {
             return self::data_curta((string) $valor);
         }
         return (string) $valor;
+    }
+
+    /**
+     * Normaliza a lista de ações do slot: rótulos fixos, na ordem das linhas.
+     *
+     * Aceita a lista do formulário e a célula do CSV separada por `|`. A repetição
+     * é válida (a posição é o pareamento das linhas), por isso a lista não é
+     * deduplicada. Rótulo fora de `ACOES_FIXAS` recusa a gravação.
+     *
+     * @param mixed $bruto
+     * @return string[]
+     */
+    private static function normalizar_acoes($bruto): array {
+        if (is_string($bruto)) {
+            $bruto = array_map('trim', explode('|', $bruto));
+        }
+        if (!is_array($bruto)) {
+            return [];
+        }
+        $saida = [];
+        foreach ($bruto as $item) {
+            $acao = mb_strtolower(trim((string) $item));
+            if ($acao === '') {
+                continue;
+            }
+            if (!in_array($acao, self::ACOES_FIXAS, true)) {
+                throw new \moodle_exception('erro_publicacao_acao_invalida', 'local_gestaoacademica');
+            }
+            $saida[] = $acao;
+        }
+        return $saida;
+    }
+
+    /**
+     * Rótulos das ações gravadas no slot, na ordem das linhas.
+     *
+     * Registros anteriores ao catálogo fixo guardavam ids da estrutura
+     * organizacional: esses ids ainda são resolvidos pelo Título da ação, para
+     * o texto publicado continuar legível.
+     *
+     * @param mixed $valor
+     * @return string[]
+     */
+    public static function rotulos_acoes($valor): array {
+        if (is_string($valor)) {
+            $texto = trim($valor);
+            if ($texto === '') {
+                return [];
+            }
+            if (ctype_digit($texto)) {
+                $valor = [(int) $texto];
+            } else if (str_starts_with($texto, '[')) {
+                $valor = json_decode($texto, true);
+            } else {
+                return [$texto];
+            }
+        }
+        if (!is_array($valor)) {
+            return [];
+        }
+        $legados = [];
+        foreach ($valor as $item) {
+            if (is_int($item) || (is_string($item) && ctype_digit($item))) {
+                $legados[] = (int) $item;
+            }
+        }
+        $nomes = $legados ? self::nomes_de(self::ACOES, $legados) : [];
+        $saida = [];
+        $posicao = 0;
+        foreach ($valor as $item) {
+            if (is_int($item) || (is_string($item) && ctype_digit($item))) {
+                $saida[] = (string) ($nomes[$posicao++] ?? '');
+            } else {
+                $saida[] = trim((string) $item);
+            }
+        }
+        return array_values(array_filter($saida, 'strlen'));
     }
 
     /**
@@ -663,14 +744,13 @@ class publicacoes {
                 $saida[$token] = $ids;
                 $tamanhos[$token] = count($ids);
             } else if ($slot['tipo'] === self::ACOES) {
-                $ids = comum::ids_lista($bruto);
-                if (!$ids) {
+                $acoes = self::normalizar_acoes($bruto);
+                if (!$acoes) {
                     throw new \moodle_exception('erro_publicacao_slot_obrigatorio',
                         'local_gestaoacademica', '', $token);
                 }
-                comum::validar_ids($ids, estrutura::TABELA_ACAO, 'erro_publicacao_acao_invalida');
-                $saida[$token] = $ids;
-                $tamanhos[$token] = count($ids);
+                $saida[$token] = $acoes;
+                $tamanhos[$token] = count($acoes);
             } else if ($slot['tipo'] === self::DATA) {
                 $ts = self::timestamp_data((string) $bruto);
                 if ($ts === null || $ts <= 0) {
@@ -710,8 +790,11 @@ class publicacoes {
         foreach ($modalidade['slots'] as $slot) {
             $token = $slot['token'];
             $valor = $valores[$token] ?? '';
-            if ($slot['tipo'] === self::USUARIOS || $slot['tipo'] === self::OCUPACOES
-                    || $slot['tipo'] === self::ACOES || $slot['tipo'] === self::UNIDADES) {
+            if ($slot['tipo'] === self::ACOES) {
+                $formatados[$token] = self::rotulos_acoes($valor);
+                $linhas = max(1, count($formatados[$token]));
+            } else if ($slot['tipo'] === self::USUARIOS || $slot['tipo'] === self::OCUPACOES
+                    || $slot['tipo'] === self::UNIDADES) {
                 $nomes = self::nomes_de($slot['tipo'], comum::ids_lista($valor));
                 $formatados[$token] = $nomes;
                 $linhas = max(1, count($nomes));

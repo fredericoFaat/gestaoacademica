@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../../lib/ui/Selo.svelte';
     // Painel de propriedades do mapa do currículo: edita o nó selecionado e é o
     // caminho de teclado para criar/remover vínculos (alternativa ao arraste).
     // O vínculo reúne unidade didática, carga horária e cursos; módulo,
@@ -165,7 +166,7 @@
     <div class="gs-props-cabecalho">
         <h3 class="gs-props-titulo">Propriedades</h3>
         {#if no}
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-xs" onclick={aoFechar}>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs" onclick={aoFechar}>
                 Limpar seleção
             </button>
         {/if}
@@ -177,13 +178,13 @@
         </p>
     {:else}
         <p class="gs-props-tipo">
-            <span class="sys-badge sys-badge-ghost">{ROTULO_ENTIDADE[no.entidade]}</span>
+            <Selo tom="neutro">{ROTULO_ENTIDADE[no.entidade]}</Selo>
             <span class="sys-muted">{no.codigo || 'rascunho'}</span>
         </p>
 
         {#if no.entidade === 'vinculo'}
             <label class="sys-label" for="gs-prop-unidade">Unidade didática</label>
-            <select id="gs-prop-unidade" class="sys-select" value={no.unidadecurricularid ?? 0}
+            <select id="gs-prop-unidade" class="sys-selecao" value={no.unidadecurricularid ?? 0}
                 onchange={(evento) => aoUnidade(no.chave, Number(evento.currentTarget.value))}>
                 <option value={0}>Selecione a unidade didática…</option>
                 {#each opcoesUnidades as unidade (unidade.id)}
@@ -197,7 +198,7 @@
             </p>
 
             <label class="sys-label" for="gs-prop-carga">Carga horária (horas)</label>
-            <input id="gs-prop-carga" class="sys-input" type="text" inputmode="numeric" maxlength="6"
+            <input id="gs-prop-carga" class="sys-campo" type="text" inputmode="numeric" maxlength="6"
                 value={no.cargahoraria ?? ''}
                 oninput={(evento) => aoCampo(no.chave, 'cargahoraria', evento.currentTarget.value.replace(/\D/g, ''))} />
 
@@ -206,7 +207,7 @@
                 textoVazio="Nenhum curso do Moodle disponível." />
         {:else}
             <label class="sys-label" for="gs-prop-codigo">Título</label>
-            <input id="gs-prop-codigo" class="sys-input" type="text" maxlength="80" value={no.codigo}
+            <input id="gs-prop-codigo" class="sys-campo" type="text" maxlength="80" value={no.codigo}
                 placeholder={`${PREFIXO_CODIGO[no.entidade]}____`}
                 oninput={(evento) => aoCampo(no.chave, 'codigo', evento.currentTarget.value)} />
             <p class="sys-muted gs-props-dica">
@@ -215,7 +216,7 @@
 
             {#if no.entidade === 'curriculo'}
                 <label class="sys-label" for="gs-prop-data">Data de início</label>
-                <input id="gs-prop-data" class="sys-input" type="date" value={no.datainicio ?? ''}
+                <input id="gs-prop-data" class="sys-campo" type="date" value={no.datainicio ?? ''}
                     oninput={(evento) => aoCampo(no.chave, 'datainicio', evento.currentTarget.value)} />
             {/if}
 
@@ -230,7 +231,7 @@
             <ul class="gs-props-vinculos">
                 {#each no.unidadesorfaos ?? [] as unidadeid (unidadeid)}
                     <li class="gs-props-vinculo">
-                        <span class="sys-badge sys-badge-ghost">UC</span>
+                        <Selo tom="neutro">UC</Selo>
                         <span class="gs-props-quem">
                             <strong>{unidades.find((item) => item.id === unidadeid)?.name ?? unidadeid}</strong>
                         </span>
@@ -254,10 +255,10 @@
                             <strong>{item.nome}</strong>
                             <span class="sys-muted">{item.codigo}</span>
                         </span>
-                        <button type="button" class="sys-btn sys-btn-ghost sys-btn-xs"
+                        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
                             onclick={() => aoFocar(item.outro)}>Ir</button>
                         {#if podeRemover(item.entidade)}
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                 onclick={() => aoDesligar(item.aresta)}>Remover</button>
                         {/if}
                     </li>
@@ -273,7 +274,7 @@
                         {ROTULO_ENTIDADE[grupo.entidade]}
                     </label>
                     <div class="gs-props-ajuntar-linha">
-                        <select id={`gs-prop-alvo-${grupo.entidade}`} class="sys-select"
+                        <select id={`gs-prop-alvo-${grupo.entidade}`} class="sys-selecao"
                             bind:value={escolhidos[grupo.entidade]}>
                             <option value="">Selecione…</option>
                             {#each grupo.itens as item (item.chave)}
@@ -282,7 +283,7 @@
                                 </option>
                             {/each}
                         </select>
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             disabled={!escolhidos[grupo.entidade]}
                             onclick={() => adicionar(grupo.entidade)}>Adicionar</button>
                     </div>
@@ -301,7 +302,7 @@
         {/if}
 
         <div class="gs-props-rodape">
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                 onclick={() => aoExcluir(no.chave)}>
                 {no.id === 0 ? 'Descartar rascunho' : 'Excluir registro'}
             </button>

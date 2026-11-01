@@ -18,6 +18,7 @@
     import SeletorAnexo from './SeletorAnexo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import IconeInforme from '../lib/IconeInforme.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, aoSalvo }: {
         config: ConfigApp;
@@ -46,7 +47,7 @@
         modalidadesTexto.find((modalidade) => modalidade.id === informemodalidadetextoid) ?? null,
     );
     // A fila herdada vem junto da modalidade de informe (tarefas + responsáveis) e é
-    // mostrada antes do envio, como no Novo informe; o nome do fluxo acompanha a fila.
+    // mostrada antes do envio, como no Informe; o nome do fluxo acompanha a fila.
     let fluxoHerdado = $derived(modalidadeTextoSelecionado?.tarefas ?? []);
     let nomeFluxo = $derived(modalidadeTextoSelecionado?.tiponome || '');
 
@@ -154,7 +155,7 @@
     </header>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -174,7 +175,7 @@
                     Escolha a modalidade: ela define a modalidade de fluxo do informe — quem analisa e arquiva — e os
                     campos do informe que você preenche abaixo.
                 </p>
-                <select id="gs-acesso-modalidade-texto" class="sys-select" required aria-required="true"
+                <select id="gs-acesso-modalidade-texto" class="sys-selecao" required aria-required="true"
                     aria-label="Modalidade de informe"
                     value={informemodalidadetextoid}
                     onchange={(evento) => trocarModalidadeTexto(Number((evento.currentTarget as HTMLSelectElement).value))}>
@@ -186,10 +187,10 @@
                     {/each}
                 </select>
                 {#if modalidadeTextoSelecionado && !modalidadeTextoSelecionado.tipoid}
-                    <div class="sys-alert sys-alert-error" role="alert">
+                    <Alerta tom="erro" papel="alert">
                         A modalidade de informe escolhida não tem modalidade de fluxo. Edite-a na etapa
                         <strong>Modalidade de informe</strong> e escolha uma modalidade de fluxo antes de enviar.
-                    </div>
+                    </Alerta>
                 {/if}
                 {#if fluxoHerdado.length > 0}
                     <FluxoTipo tarefas={fluxoHerdado}
@@ -217,10 +218,10 @@
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-acesso-area-${indice}`}>{campo.nome}</label>
                         {#if campo.tipo === 'input'}
-                            <input id={`gs-acesso-area-${indice}`} class="sys-input" type="text" required maxlength="255"
+                            <input id={`gs-acesso-area-${indice}`} class="sys-campo" type="text" required maxlength="255"
                                 bind:value={campos[indice].valor} />
                         {:else}
-                            <textarea id={`gs-acesso-area-${indice}`} class="sys-textarea" rows="4" required
+                            <textarea id={`gs-acesso-area-${indice}`} class="sys-area-texto" rows="4" required
                                 bind:value={campos[indice].valor}></textarea>
                         {/if}
                     {/each}
@@ -240,10 +241,10 @@
             </fieldset>
 
             <div class="gs-acesso-acoes">
-                <button type="button" class="sys-btn sys-btn-outline" onclick={limpar}>
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>
                     Limpar
                 </button>
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando || enviandoAnexo}
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando || enviandoAnexo}
                     aria-busy={salvando}>
                     Enviar informe
                 </button>

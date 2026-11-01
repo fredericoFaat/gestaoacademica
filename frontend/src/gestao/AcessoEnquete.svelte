@@ -7,6 +7,7 @@
     import FluxoTipo from './FluxoTipo.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import type { SubturmaOpcao, Usuario } from './types';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     /** Tarefa da fila do tipo: análise (em ordem) ou arquivamento (sempre a última). */
     type Tarefa = { tipo: 'analise' | 'arquivamento'; userid: number };
@@ -205,7 +206,7 @@
     </header>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -226,7 +227,7 @@
                 </p>
 
                 <label class="sys-label" for="gs-acesso-modalidade">Modalidade</label>
-                <select id="gs-acesso-modalidade" class="sys-select" required bind:value={modalidadeid}>
+                <select id="gs-acesso-modalidade" class="sys-selecao" required bind:value={modalidadeid}>
                     <option value={0}>Selecione a modalidade…</option>
                     {#each modalidades as modalidade (modalidade.id)}
                         <option value={modalidade.id}>{modalidade.name}</option>
@@ -257,11 +258,11 @@
                 <div class="gs-acesso-datas">
                     <div>
                         <label class="sys-label" for="gs-acesso-inicio">Data de abertura</label>
-                        <input id="gs-acesso-inicio" class="sys-input" type="date" required bind:value={dataInicio} />
+                        <input id="gs-acesso-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
                     </div>
                     <div>
                         <label class="sys-label" for="gs-acesso-fim">Data de encerramento</label>
-                        <input id="gs-acesso-fim" class="sys-input" type="date" required bind:value={dataFim} />
+                        <input id="gs-acesso-fim" class="sys-campo" type="date" required bind:value={dataFim} />
                     </div>
                 </div>
 
@@ -275,10 +276,10 @@
             </fieldset>
 
             <div class="gs-acesso-acoes">
-                <button type="button" class="sys-btn sys-btn-outline" onclick={limpar}>
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>
                     Limpar
                 </button>
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Encaminhar enquete
                 </button>
             </div>

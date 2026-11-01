@@ -135,6 +135,8 @@ class historico_discente {
         $situacoes = self::situacoes_do_usuario($userid);
         $cursos = self::cursos_academicos($userid, $situacoes);
         $avaliacoes = self::avaliacoes($userid);
+        $listas = self::listas_presenca($userid);
+        $diarios = self::diarios($userid);
 
         return [
             'usuario' => [
@@ -146,7 +148,310 @@ class historico_discente {
             'cursos' => $cursos,
             'avaliacoes' => $avaliacoes,
             'resumo' => self::resumo($cursos, $avaliacoes),
+            'listas_presenca' => $listas,
+            'diarios' => $diarios,
         ];
+    }
+
+    /**
+     * Listas de presença em que o estudante aparece, com presença, motivo,
+     * eventos e observações da lista.
+     *
+     * A linha da lista é a do próprio estudante (`_lista_presenca_aluno`), e os
+     * eventos saem da tabela de eventos da lista — não da programação, que pode
+     * mudar depois da gravação. Diários ficam de fora (tabela própria).
+     *
+     * @param int $userid
+     * @return array
+     */
+    public static function listas_presenca(int $userid): array {
+        global $DB;
+
+        $sql = "SELECT a.id, a.listaid, a.presenca, a.motivolegendaid, a.timecreated,
+                       l.enqueteid, l.projetoid, l.cursoid, l.observacoes,
+                       e.title AS titulo, e.arquivadaem
+                  FROM {local_gestaoacademica_lista_presenca_aluno} a
+                  JOIN {local_gestaoacademica_lista_presenca} l ON l.id = a.listaid
+                  JOIN {local_gestaoacademica_enquete} e ON e.id = l.enqueteid
+                 WHERE a.userid = :userid
+                   AND e.modalidade = :modalidade
+              ORDER BY e.timecreated DESC, a.id DESC";
+        $registros = $DB->get_records_sql($sql, [
+            'userid' => $userid,
+            'modalidade' => listas_presenca::MODALIDADE,
+        ]);
+        if (!$registros) {
+            return [];
+        }
+
+        // Títulos envolvidos, em consultas por lote.
+        $projetos = self::titulos('local_gestaoacademica_projeto_pedagogico',
+            array_column($registros, 'projetoid'));
+        $cursos = self::cursos_moodle(array_column($registros, 'cursoid'));
+        $legendas = self::legendas(array_column($registros, 'motivolegendaid'));
+        $eventos = self::eventos_por_lista(array_column($registros, 'listaid'));
+
+        $saida = [];
+        foreach ($registros as $registro) {
+            $legenda = $legendas[(int) $registro->motivolegendaid] ?? null;
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'listaid' => (int) $registro->listaid,
+                'enqueteid' => (int) $registro->enqueteid,
+                'titulo' => (string) $registro->titulo,
+                'curso' => (string) ($cursos[(int) $registro->cursoid] ?? ''),
+                'projeto' => (string) ($projetos[(int) $registro->projetoid] ?? ''),
+                'arquivada' => (int) $registro->arquivadaem > 0,
+                'data' => (int) $registro->timecreated,
+                'presenca' => (string) $registro->presenca,
+                'motivo' => $legenda ? (string) $legenda['nome'] : '',
+                'motivosigla' => $legenda ? (string) $legenda['sigla'] : '',
+                'observacoes' => (string) ($registro->observacoes ?? ''),
+                'eventos' => $eventos[(int) $registro->listaid] ?? [],
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Diários de instrução do estudante, com a observação, os fatos observados,
+     * os eventos, as ementas, os conteúdos e as metodologias do diário.
+     *
+     * @param int $userid
+     * @return array
+     */
+    public static function diarios(int $userid): array {
+        global $DB;
+
+        $sql = "SELECT a.id, a.diarioid, a.observacao, a.fatolegendaids, a.timecreated,
+                       d.enqueteid, d.cursoid, d.ementaids, d.conteudoids, d.metodologiaids,
+                       e.title AS titulo, e.arquivadaem
+                  FROM {local_gestaoacademica_diario_aluno} a
+                  JOIN {local_gestaoacademica_diario} d ON d.id = a.diarioid
+                  JOIN {local_gestaoacademica_enquete} e ON e.id = d.enqueteid
+                 WHERE a.userid = :userid
+              ORDER BY e.timecreated DESC, a.id DESC";
+        $registros = $DB->get_records_sql($sql, ['userid' => $userid]);
+        if (!$registros) {
+            return [];
+        }
+
+        $cursos = self::cursos_moodle(array_column($registros, 'cursoid'));
+        $eventos = self::eventos_por_diario(array_column($registros, 'diarioid'));
+
+        // Fatos: o snapshot do diário (`_diario_fato`) é a fonte do texto e da sigla.
+        $fatosporlegenda = [];
+        [$insql, $params] = $DB->get_in_or_equal(array_map('intval', array_column($registros, 'diarioid')),
+            SQL_PARAMS_NAMED, 'dia');
+        $fatos = $DB->get_records_select('local_gestaoacademica_diario_fato',
+            "diarioid $insql", $params, 'id ASC', 'id, diarioid, legendaid, name, sigla');
+        foreach ($fatos as $fato) {
+            $fatosporlegenda[(int) $fato->diarioid][(int) $fato->legendaid] = [
+                'nome' => (string) $fato->name,
+                'sigla' => (string) $fato->sigla,
+            ];
+        }
+
+        // Ementas, conteúdos curriculares e metodologias: uma consulta por tabela.
+        $ementas = self::titulos('local_gestaoacademica_unidade_curricular_ementa',
+            self::ids_das_colunas(array_column($registros, 'ementaids')));
+        $conteudos = self::titulos('local_gestaoacademica_unidade_curricular_elemento',
+            self::ids_das_colunas(array_column($registros, 'conteudoids')));
+        $metodologias = self::titulos('local_gestaoacademica_metodologia_didatica',
+            self::ids_das_colunas(array_column($registros, 'metodologiaids')));
+
+        $saida = [];
+        foreach ($registros as $registro) {
+            $diarioid = (int) $registro->diarioid;
+            $legendaids = comum::ids_array($registro->fatolegendaids);
+            $nomes = [];
+            $siglas = [];
+            foreach ($legendaids as $legendaid) {
+                if (!isset($fatosporlegenda[$diarioid][$legendaid])) {
+                    continue;
+                }
+                $nomes[] = $fatosporlegenda[$diarioid][$legendaid]['nome'];
+                $siglas[] = $fatosporlegenda[$diarioid][$legendaid]['sigla'];
+            }
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'diarioid' => $diarioid,
+                'enqueteid' => (int) $registro->enqueteid,
+                'titulo' => (string) $registro->titulo,
+                'curso' => (string) ($cursos[(int) $registro->cursoid] ?? ''),
+                'arquivado' => (int) $registro->arquivadaem > 0,
+                'data' => (int) $registro->timecreated,
+                'observacao' => (string) ($registro->observacao ?? ''),
+                'fatos' => $nomes,
+                'fatosiglas' => $siglas,
+                'eventos' => $eventos[$diarioid] ?? [],
+                'ementas' => self::nomes_dos_ids($ementas, comum::ids_array($registro->ementaids)),
+                'conteudos' => self::nomes_dos_ids($conteudos, comum::ids_array($registro->conteudoids)),
+                'metodologias' => self::nomes_dos_ids($metodologias, comum::ids_array($registro->metodologiaids)),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Eventos das listas de presença, por id da lista.
+     *
+     * @param array $listaids
+     * @return array<int, array>
+     */
+    private static function eventos_por_lista(array $listaids): array {
+        global $DB;
+
+        $listaids = comum::ids_array($listaids);
+        if (!$listaids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($listaids, SQL_PARAMS_NAMED, 'lis');
+        $saida = [];
+        foreach ($DB->get_records_select('local_gestaoacademica_lista_presenca_evento',
+                "listaid $insql", $params, 'data ASC, starttime ASC, id ASC',
+                'id, listaid, data, name, starttime, endtime') as $evento) {
+            $saida[(int) $evento->listaid][] = self::evento($evento);
+        }
+        return $saida;
+    }
+
+    /**
+     * Eventos dos diários de instrução, por id do diário.
+     *
+     * @param array $diarioids
+     * @return array<int, array>
+     */
+    private static function eventos_por_diario(array $diarioids): array {
+        global $DB;
+
+        $diarioids = comum::ids_array($diarioids);
+        if (!$diarioids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($diarioids, SQL_PARAMS_NAMED, 'dia');
+        $saida = [];
+        foreach ($DB->get_records_select('local_gestaoacademica_diario_evento',
+                "diarioid $insql", $params, 'data ASC, starttime ASC, id ASC',
+                'id, diarioid, data, name, starttime, endtime') as $evento) {
+            $saida[(int) $evento->diarioid][] = self::evento($evento);
+        }
+        return $saida;
+    }
+
+    /**
+     * Formato comum do evento na lista e no diário.
+     *
+     * @param \stdClass $evento
+     * @return array
+     */
+    private static function evento(\stdClass $evento): array {
+        return [
+            'id' => (int) $evento->id,
+            'data' => (int) $evento->data,
+            'nome' => (string) $evento->name,
+            'starttime' => (string) $evento->starttime,
+            'endtime' => (string) $evento->endtime,
+        ];
+    }
+
+    /**
+     * Títulos por id de uma tabela de cadastro.
+     *
+     * @param string $tabela
+     * @param array $ids
+     * @return array<int, string>
+     */
+    private static function titulos(string $tabela, array $ids): array {
+        global $DB;
+
+        $ids = comum::ids_array($ids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'tit');
+        $registros = $DB->get_records_select($tabela, "id $insql", $params, '', 'id, title');
+        $saida = [];
+        foreach ($registros as $registro) {
+            $saida[(int) $registro->id] = (string) $registro->title;
+        }
+        return $saida;
+    }
+
+    /**
+     * Ids de várias colunas JSON, sem duplicatas.
+     *
+     * @param array $valores valores das colunas
+     * @return int[]
+     */
+    private static function ids_das_colunas(array $valores): array {
+        $ids = [];
+        foreach ($valores as $valor) {
+            foreach (comum::ids_array($valor) as $id) {
+                $ids[$id] = $id;
+            }
+        }
+        return array_values($ids);
+    }
+
+    /**
+     * Nomes de uma lista de ids, na ordem em que foram passados.
+     *
+     * @param array<int, string> $nomes
+     * @param int[] $ids
+     * @return string[]
+     */
+    private static function nomes_dos_ids(array $nomes, array $ids): array {
+        $saida = [];
+        foreach ($ids as $id) {
+            if (isset($nomes[$id])) {
+                $saida[] = (string) $nomes[$id];
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Legendas por id, com nome e sigla.
+     *
+     * @param array $ids
+     * @return array<int, array{nome: string, sigla: string}>
+     */
+    private static function legendas(array $ids): array {
+        global $DB;
+
+        $ids = comum::ids_array($ids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'leg');
+        $saida = [];
+        foreach ($DB->get_records_select('local_gestaoacademica_legenda', "id $insql", $params,
+                '', 'id, title, sigla') as $legenda) {
+            $saida[(int) $legenda->id] = [
+                'nome' => (string) $legenda->title,
+                'sigla' => (string) $legenda->sigla,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Nomes dos cursos do Moodle por id.
+     *
+     * @param array $courseids
+     * @return array<int, string>
+     */
+    private static function cursos_moodle(array $courseids): array {
+        global $DB;
+
+        $courseids = comum::ids_array($courseids);
+        if (!$courseids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'cou');
+        return array_map('strval', array_column(
+            $DB->get_records_select('course', "id $insql", $params, '', 'id, fullname'), 'fullname', 'id'));
     }
 
     /**

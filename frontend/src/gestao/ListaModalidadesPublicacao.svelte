@@ -86,7 +86,7 @@
         <p class="sys-vazio">Nenhuma modalidade de publicação cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Modalidade de publicação">
+            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de publicação">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -106,17 +106,17 @@
                             <td class="gs-template-celula" title={m.template}>{m.template || SEM_DATA}</td>
                             <td>{slots(m)}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(m.id)}>
                                     Editar<span class="sr-only"> {m.name}</span>
                                 </button>
                                 {#if config.podeGerir === true}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(e) => aoDetalhar({ publicacao: 'modalidade', registro: m }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {m.name}</span>
                                 </button>
                                 {/if}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = m)}>
                                     Excluir<span class="sr-only"> {m.name}</span>
                                 </button>

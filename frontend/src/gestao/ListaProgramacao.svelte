@@ -96,7 +96,7 @@
             <p class="sys-vazio">Nenhuma agenda cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Agenda">
+                <table class="sys-tabela" aria-label="Cadastrados: Agenda">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -112,17 +112,17 @@
                                 <td>{agenda.title}</td>
                                 <td>{agenda.cursonome || SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(agenda)}>
                                         Editar<span class="sr-only"> {agenda.title || agenda.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(agenda, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {agenda.title || agenda.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = agenda)}>
                                         Excluir<span class="sr-only"> {agenda.title || agenda.name}</span>
                                     </button>
@@ -138,7 +138,7 @@
             <p class="sys-vazio">Nenhuma modalidade de horário cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Modalidade de horário">
+                <table class="sys-tabela" aria-label="Cadastrados: Modalidade de horário">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -156,17 +156,17 @@
                                     ? modalidade.eventos.map((evento) => `${evento.name} (${evento.starttime}–${evento.endtime})`).join(', ')
                                     : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(modalidade)}>
                                         Editar<span class="sr-only"> {modalidade.title || modalidade.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(modalidade, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {modalidade.title || modalidade.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = modalidade)}>
                                         Excluir<span class="sr-only"> {modalidade.title || modalidade.name}</span>
                                     </button>
@@ -182,7 +182,7 @@
             <p class="sys-vazio">Nenhuma programação cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Programação">
+                <table class="sys-tabela" aria-label="Cadastrados: Programação">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -200,17 +200,17 @@
                                 <td>{programacao.modalidadecode || programacao.modalidadenome || SEM_DATA}</td>
                                 <td>{programacao.totaldias}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(programacao)}>
                                         Editar<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(programacao, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = programacao)}>
                                         Excluir<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>

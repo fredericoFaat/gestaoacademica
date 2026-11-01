@@ -1,10 +1,11 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Cartão "Diários de instrução" do Dashboard.
      *
      * O diário é modalidade própria (AGENTS.md §11): o cartão resume o período
      * escolhido no selo do painel e lista os últimos registros, com situação,
-     * estudantes observados e a etapa atual do fluxo. A leitura completa fica no
+     * discentes observados e a etapa atual do fluxo. A leitura completa fica no
      * Relatório (Análise e Arquivo do diário).
      */
     import { dataCurta, SEM_DATA } from '../../lib/datas';
@@ -20,14 +21,14 @@
     } = $props();
 </script>
 
-<section class="sys-card dash-diarios" aria-labelledby="dash-diarios-titulo">
-    <div class="sys-card-body">
+<section class="sys-cartao dash-diarios" aria-labelledby="dash-diarios-titulo">
+    <div class="sys-cartao-corpo">
         <div class="dash-diarios-topo">
-            <h3 id="dash-diarios-titulo" class="sys-card-title">Diários de instrução</h3>
-            <a class="sys-btn sys-btn-outline sys-btn-sm" href={relatoriosUrl}>Abrir o Relatório</a>
+            <h3 id="dash-diarios-titulo" class="sys-cartao-titulo">Diários de instrução</h3>
+            <a class="sys-botao sys-botao-contorno sys-botao-sm" href={relatoriosUrl}>Abrir o Relatório</a>
         </div>
 
-        <p class="sys-card-texto sys-muted">
+        <p class="sys-cartao-texto sys-muted">
             Observações e fatos observados registrados por encontro, separados da lista de presença.
         </p>
 
@@ -45,7 +46,7 @@
                 <dd>{diarios.arquivados}</dd>
             </div>
             <div>
-                <dt>Estudantes observados</dt>
+                <dt>Discentes observados</dt>
                 <dd>{diarios.estudantes}</dd>
             </div>
         </dl>
@@ -54,12 +55,12 @@
             <p class="sys-vazio">Nenhum diário de instrução registrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Últimos diários de instrução">
+                <table class="sys-tabela" aria-label="Últimos diários de instrução">
                     <thead>
                         <tr>
                             <th scope="col">Título</th>
                             <th scope="col">Criado em</th>
-                            <th scope="col">Estudantes</th>
+                            <th scope="col">Discentes</th>
                             <th scope="col">Situação</th>
                         </tr>
                     </thead>
@@ -71,13 +72,13 @@
                                 <td>{item.estudantes}</td>
                                 <td>
                                     {#if item.arquivado}
-                                        <span class="sys-badge sys-badge-success">Arquivado</span>
+                                        <Selo tom="sucesso">Arquivado</Selo>
                                     {:else if item.etapaatual}
-                                        <span class="sys-badge sys-badge-info">
+                                        <Selo tom="info">
                                             Etapa {item.etapaatual.ordem} com {item.etapaatual.usuario || SEM_DATA}
-                                        </span>
+                                        </Selo>
                                     {:else}
-                                        <span class="sys-badge sys-badge-warning">Em fluxo</span>
+                                        <Selo tom="aviso">Em fluxo</Selo>
                                     {/if}
                                 </td>
                             </tr>

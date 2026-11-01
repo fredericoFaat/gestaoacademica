@@ -490,7 +490,7 @@ export interface DetalheEnquete {
 }
 
 /**
- * Informe na lista de Cadastrados (Gestão de serviços › Novo informe).
+ * Informe na lista de Cadastrados (Gestão de serviços › Informe).
  *
  * O tipo vem como nome (`tipo`) e id (`tipoid`): a edição precisa dos dois —
  * o nome para exibir, o id para o formulário saber o que está gravado.
@@ -923,10 +923,32 @@ export interface DiarioResumo {
     etapaatual?: EtapaEnquete | null;
 }
 
+/** Conteúdo curricular registrado no diário (snapshot do cadastro). */
+export interface DiarioConteudo {
+    id: number;
+    title: string;
+    nome: string;
+    codigo: string;
+}
+
+/** Metodologia didática registrada no diário (snapshot do cadastro). */
+export interface DiarioMetodologia {
+    id: number;
+    title: string;
+    nome: string;
+    sigla: string;
+}
+
 /** Diário completo para o detalhe somente leitura. */
 export interface DetalheDiario extends DiarioResumo {
     arquivadaem: number;
     fatos: DiarioFato[];
+    /** Ementas trabalhadas na aula (obrigatórias no envio). */
+    ementas: DiarioConteudo[];
+    /** Conteúdos curriculares das ementas escolhidas. */
+    conteudos: DiarioConteudo[];
+    /** Metodologias didáticas usadas na aula. */
+    metodologias: DiarioMetodologia[];
     /** Eventos da programação escolhidos no calendário (a aula registrada). */
     eventos: ListaPresencaEvento[];
     alunos: DiarioAluno[];

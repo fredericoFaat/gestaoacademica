@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Cadastrados da etapa Nova metodologia didática (§16).
+     * Cadastrados da etapa Metodologia didática (§16).
      *
      * Mesmo desenho das demais listas: Detalhes (somente leitura, com o passo a
      * passo renderizado), Editar (abre o formulário com o registro carregado) e
@@ -74,7 +74,7 @@
         <p class="sys-vazio">Nenhuma metodologia didática cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Metodologia didática">
+            <table class="sys-tabela" aria-label="Cadastrados: Metodologia didática">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -90,15 +90,15 @@
                             <td>{registro.title}</td>
                             <td>{registro.sigla || SEM_DATA}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(evento) => aoDetalhar(registro, evento.currentTarget)}>
                                     Detalhes<span class="sr-only"> {registro.title}</span>
                                 </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(registro)}>
                                     Editar<span class="sr-only"> {registro.title}</span>
                                 </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = registro)}>
                                     Excluir<span class="sr-only"> {registro.title}</span>
                                 </button>

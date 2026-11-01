@@ -232,8 +232,8 @@
 
 <div class="dash-graficos">
     <!-- Volume por modalidade (colunas empilhadas originais, com clique no total) -->
-    <section class="sys-card dash-grafico" aria-label="Volume por modalidade nos últimos seis meses">
-        <div class="sys-card-body">
+    <section class="sys-cartao dash-grafico" aria-label="Volume por modalidade nos últimos seis meses">
+        <div class="sys-cartao-corpo">
             <h3 class="dash-grafico-titulo">Volume por modalidade</h3>
             {#if volume.some((mes) => mes.total > 0)}
                 <ul class="dash-colunas">
@@ -289,8 +289,8 @@
     </section>
 
     <!-- Taxa de resposta (área SVG, clique nos pontos) -->
-    <section class="sys-card dash-grafico" aria-label="Taxa de resposta das enquetes nos últimos seis meses">
-        <div class="sys-card-body">
+    <section class="sys-cartao dash-grafico" aria-label="Taxa de resposta das enquetes nos últimos seis meses">
+        <div class="sys-cartao-corpo">
             <h3 class="dash-grafico-titulo">Taxa de resposta das enquetes</h3>
             {#if pontosTaxa}
                 <svg
@@ -344,8 +344,8 @@
     </section>
 
     <!-- Fluxos por etapa (barras padronizadas) -->
-    <section class="sys-card dash-grafico" aria-label="Fluxos em andamento por etapa">
-        <div class="sys-card-body">
+    <section class="sys-cartao dash-grafico" aria-label="Fluxos em andamento por etapa">
+        <div class="sys-cartao-corpo">
             <h3 class="dash-grafico-titulo">Fluxos em andamento por etapa</h3>
             <BarChart
                 barras={barrasFluxo}
@@ -356,8 +356,8 @@
     </section>
 
     <!-- Carga horária -->
-    <section class="sys-card dash-grafico" aria-label="Carga horária por curso">
-        <div class="sys-card-body">
+    <section class="sys-cartao dash-grafico" aria-label="Carga horária por curso">
+        <div class="sys-cartao-corpo">
             <h3 class="dash-grafico-titulo">Carga horária por curso</h3>
             <BarChart
                 barras={barrasCarga}
@@ -370,8 +370,8 @@
     </section>
 
     <!-- Eventos por dia (barras) -->
-    <section class="sys-card dash-grafico" aria-label="Eventos de programação por dia da semana">
-        <div class="sys-card-body">
+    <section class="sys-cartao dash-grafico" aria-label="Eventos de programação por dia da semana">
+        <div class="sys-cartao-corpo">
             <h3 class="dash-grafico-titulo">Eventos por dia da semana</h3>
             <BarChart
                 barras={barrasDia}
@@ -383,8 +383,8 @@
     </section>
 
     <!-- Presença (pizza) -->
-    <section class="sys-card dash-grafico" aria-label="Distribuição de presença">
-        <div class="sys-card-body">
+    <section class="sys-cartao dash-grafico" aria-label="Distribuição de presença">
+        <div class="sys-cartao-corpo">
             <h3 class="dash-grafico-titulo">Distribuição de presença</h3>
             <PieChart
                 fatias={fatiasPresenca}
@@ -393,13 +393,13 @@
                 ariaLabel="Distribuição de presença"
                 onselect={(f) => abrirDetalhe(f.rotulo, f.detalhe)}
             />
-            <p class="sys-muted dash-nota">Estudantes das listas do período.</p>
+            <p class="sys-muted dash-nota">Discentes das listas do período.</p>
         </div>
     </section>
 
     <!-- Teia de aranha (radar) -->
-    <section class="sys-card dash-grafico" aria-label="Visão radar dos indicadores">
-        <div class="sys-card-body">
+    <section class="sys-cartao dash-grafico" aria-label="Visão radar dos indicadores">
+        <div class="sys-cartao-corpo">
             <h3 class="dash-grafico-titulo">Visão em teia de aranha</h3>
             <RadarChart
                 series={serieRadar}

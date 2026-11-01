@@ -1,7 +1,7 @@
-# Novo informe — funcionamento e fluxo
+# Informe — funcionamento e fluxo
 
-Documento de referência dos atalhos **Nova modalidade de fluxo, check-list, legenda e ações** (a configuração: modalidade de fluxo, modalidade de check-list, legenda e ações) e
-**Novo informe** (o registro), da **Gestão** (`gestao.php`).
+Documento de referência dos atalhos **Modalidade de fluxo, check-list, legenda e ações** (a configuração: modalidade de fluxo, modalidade de check-list, legenda e ações) e
+**Informe** (o registro), da **Gestão** (`gestao.php`).
 Descreve as seções do drawer, o que cada etapa grava e, principalmente, **como o
 informe caminha pelo fluxo de tarefas** depois de enviado.
 
@@ -9,8 +9,8 @@ informe caminha pelo fluxo de tarefas** depois de enviado.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão → atalho **Novo informe** (ícone `file-text`).
-- **Abertura:** o atalho abre o drawer do painel (`Novo informe`), com o menu de
+- **Página:** Gestão → atalho **Informe** (ícone `file-text`).
+- **Abertura:** o atalho abre o drawer do painel (`Informe`), com o menu de
   ícones à esquerda e o conteúdo à direita.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar tipos e
   informes; escrita (`local/gestaoacademica:manage`) para cadastrar tipo,
@@ -30,14 +30,14 @@ paralela de fluxo.
 
 | Ícone | Seção | O que faz |
 |---|---|---|
-| `+` | **Novo** | Formulário da etapa ativa: modalidade de fluxo, modalidade de check-list, legenda (no atalho de configuração) ou informe (no **Novo informe**), em etapas |
+| `+` | **Novo** | Formulário da etapa ativa: modalidade de fluxo, modalidade de check-list, legenda (no atalho de configuração) ou informe (no **Informe**), em etapas |
 | lista | **Cadastrados** | Lista a etapa ativa — tipos, modalidades de check-list, legendas ou informes —, com **Editar** e **Excluir** (a modalidade de fluxo tem também **Detalhes**, só com `manage`, §12) |
 | upload | **Upload em massa** | Modalidade, prévia e importação CSV das etapas `fluxo_tipo`, `informe_modalidade`, `legenda` e `informe`. Fica escondida na modalidade de informe |
 | chave | **Acesso** | Formulário alternativo, em tela única: escolhe o tipo e a modalidade, descreve, anexa (opcional) e envia |
 
 O seletor de etapas aparece em **Novo**, **Cadastrados** e **Upload em massa**:
 no atalho de configuração são `Modalidade_de_fluxo_` → `Modalidade de check-list` →
-`Legenda`; no **Novo informe** são `Modalidade de informe` →
+`Legenda`; no **Informe** são `Modalidade de informe` →
 `Informe`. Na seção
 **Acesso** ele fica oculto: ali o envio é feito de uma vez, no mesmo formulário.
 
@@ -117,7 +117,7 @@ A última etapa do atalho de configuração, no mesmo drawer.
 
 ---
 
-## 6. Modalidade de informe (MINF) — 1ª etapa do Novo informe
+## 6. Modalidade de informe (MINF) — 1ª etapa do Informe
 
 O cadastro que define **o fluxo e o formulário** do informe: é ele que carrega a
 **modalidade de fluxo**.
@@ -140,7 +140,7 @@ O cadastro que define **o fluxo e o formulário** do informe: é ele que carrega
 
 ---
 
-## 7. Informe — 2ª etapa do Novo informe
+## 7. Informe — 2ª etapa do Informe
 
 Encaminha o informe ao fluxo **da modalidade de informe escolhida**.
 

@@ -19,6 +19,7 @@
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaModalidadesInforme from './ListaModalidadesInforme.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     type TipoInforme = { id: number; name: string; title: string; tarefas: TarefaEnquete[] };
     type CampoNovo = { nome: string; tipo: TipoCampoInforme };
@@ -169,10 +170,10 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de informe' : 'Nova: Modalidade de informe'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de informe' : 'Modalidade de informe'}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -182,7 +183,7 @@
             <label class="sys-label" for="gs-im-tipo">
                 Modalidade de fluxo <span class="sys-muted">(obrigatória)</span>
             </label>
-            <select id="gs-im-tipo" class="sys-select" required aria-required="true" bind:value={tipoid}>
+            <select id="gs-im-tipo" class="sys-selecao" required aria-required="true" bind:value={tipoid}>
                 <option value="" disabled>Selecione a modalidade…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.title}</option>
@@ -195,7 +196,7 @@
             {#if tipos.length === 0}
                 <p class="sys-muted">
                     Nenhuma modalidade de fluxo cadastrada. Cadastre uma em
-                    <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong> para poder salvar a modalidade.
+                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong> para poder salvar a modalidade.
                 </p>
             {:else if !tipoid}
                 <p class="sys-muted">Escolha a modalidade de fluxo para habilitar o salvamento.</p>
@@ -215,23 +216,23 @@
                 {#each campos as campo, indice (indice)}
                     <div class="gs-item-linha">
                         <span class="sys-muted gs-item-numero">{indice + 1}.</span>
-                        <input class="sys-input gs-item-campo" type="text" required maxlength="100"
+                        <input class="sys-campo gs-item-campo" type="text" required maxlength="100"
                             placeholder="Nome do campo do informe"
                             aria-label={`Nome do campo do informe ${indice + 1}`} bind:value={campos[indice].nome} />
-                        <select class="sys-select gs-item-tipo"
+                        <select class="sys-selecao gs-item-tipo"
                             aria-label={`Tipo do campo ${indice + 1}`} bind:value={campos[indice].tipo}>
                             {#each TIPOS as tipo (tipo.valor)}
                                 <option value={tipo.valor}>{tipo.rotulo}</option>
                             {/each}
                         </select>
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                             disabled={campos.length <= 1} onclick={() => removerCampo(indice)}>
                             Remover<span class="sr-only"> o campo {indice + 1}</span>
                         </button>
                     </div>
                 {/each}
                 <div class="gs-rodape">
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={adicionarCampo}>
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarCampo}>
                         Acrescentar campo do informe
                     </button>
                 </div>
@@ -239,9 +240,9 @@
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary"
+                <button type="submit" class="sys-botao sys-botao-primario"
                     disabled={salvando || !tipoid} aria-busy={salvando}>
                     Salvar
                 </button>

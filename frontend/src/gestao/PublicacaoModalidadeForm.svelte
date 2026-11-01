@@ -8,17 +8,18 @@
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaModalidadesPublicacao from './ListaModalidadesPublicacao.svelte';
     import type { DadosDetalhe } from './types';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
         { valor: 'usuarios', rotulo: 'Lista de usuários' },
         { valor: 'ocupacoes', rotulo: 'Lista de ocupações' },
         { valor: 'unidades', rotulo: 'Lista de unidades didáticas' },
-        { valor: 'acoes', rotulo: 'Lista de ações' },
+        { valor: 'acoes', rotulo: 'Lista de ações (designado, atuar, exercer...)' },
         { valor: 'data', rotulo: 'Data' },
     ];
 
-    /** Padrão dos tokens, igual ao validado pelo servidor. */
-    const PADRAO_TOKEN = /\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g;
+    /** Padrão dos tokens, igual ao validado pelo servidor (aceita acento: {{ações}}). */
+    const PADRAO_TOKEN = /\{\{\s*([\p{L}\p{N}_-]+)\s*\}\}/gu;
 
     let {
         config,
@@ -177,10 +178,10 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de publicação' : 'Nova: Modalidade de publicação'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de publicação' : 'Modalidade de publicação'}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -188,7 +189,7 @@
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             <label class="sys-label" for="gs-pm-tipo">Modalidade de fluxo</label>
-            <select id="gs-pm-tipo" class="sys-select" required bind:value={tipoid}>
+            <select id="gs-pm-tipo" class="sys-selecao" required bind:value={tipoid}>
                 <option value={0}>Selecione a modalidade de fluxo…</option>
                 {#each tipos as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.title}</option>
@@ -196,12 +197,12 @@
             </select>
             <p class="sys-muted">
                 A modalidade de fluxo define a fila de tarefas da publicação e é cadastrado em
-                <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>.
+                <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
             </p>
             {#if tipos.length === 0}
                 <p class="sys-muted">
                     Nenhuma modalidade de fluxo cadastrada. Cadastre-o em
-                    <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>: é ela que define as
+                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong>: é ela que define as
                     tarefas do fluxo.
                 </p>
             {/if}
@@ -214,14 +215,16 @@
                     nota="A publicação entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas. Depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
             {/if}
             <label class="sys-label" for="gs-pm-template">Template</label>
-            <textarea id="gs-pm-template" class="sys-textarea gs-template" rows="4"
+            <textarea id="gs-pm-template" class="sys-area-texto gs-template" rows="4"
                 placeholder={'{{usuarios}} foi designado para {{ocupacoes}}'}
                 value={template}
                 oninput={(evento) => { template = evento.currentTarget.value; analisarTemplate(); }}></textarea>
             <p class="sys-muted">
                 Use tokens como <code>{'{{usuarios}}'}</code>, <code>{'{{ocupacoes}}'}</code>,
-                <code>{'{{unidades}}'}</code>, <code>{'{{acoes}}'}</code> e
-                <code>{'{{data}}'}</code>. As listas são pareadas pelo índice.
+                <code>{'{{unidades}}'}</code>, <code>{'{{ações}}'}</code> e
+                <code>{'{{data}}'}</code>. O token de ações usa a lista fixa
+                designado, atuar, exercer, compor, presidir, receber, concluiu e obteve.
+                As listas são pareadas pelo índice.
                 Publicações com <code>{'{{unidades}}'}</code> e <code>{'{{data}}'}</code>
                 alimentam a lista de presença: a data é o término da vigência.
             </p>
@@ -236,7 +239,7 @@
                                 <label class="sr-only" for={`gs-pm-slot-${indice}`}>
                                     Tipo do slot {slot.token}
                                 </label>
-                                <select id={`gs-pm-slot-${indice}`} class="sys-select gs-slot-tipo"
+                                <select id={`gs-pm-slot-${indice}`} class="sys-selecao gs-slot-tipo"
                                     bind:value={slot.tipo}>
                                     {#each TIPOS_SLOT as opcao (opcao.valor)}
                                         <option value={opcao.valor}>{opcao.rotulo}</option>
@@ -255,9 +258,9 @@
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

@@ -1,8 +1,10 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         AnaliseArquivo,
         PendenciaArquivo,
@@ -122,15 +124,15 @@
     </p>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     <form class="gs-campos" onsubmit={(evento) => { evento.preventDefault(); void analisar(); }}>
         <label class="sys-label" for="gs-arquivo-documento">Arquivo da unidade didática</label>
-        <input id="gs-arquivo-documento" class="sys-input" type="file" accept=".odt,.fodt"
+        <input id="gs-arquivo-documento" class="sys-campo" type="file" accept=".odt,.fodt"
             bind:this={entrada} onchange={escolher} disabled={analisando} />
         <div class="gs-arquivo-acoes">
-            <button type="submit" class="sys-btn sys-btn-outline sys-btn-primary" disabled={!arquivo || analisando}
+            <button type="submit" class="sys-botao sys-botao-contorno sys-botao-primario" disabled={!arquivo || analisando}
                 aria-busy={analisando}>
                 Analisar arquivo
             </button>
@@ -142,14 +144,14 @@
     {/if}
 
     {#if resultado}
-        <section class="sys-card" aria-label="Importação concluída">
-            <div class="sys-card-body">
-                <h3 class="sys-card-title">Importação concluída</h3>
+        <section class="sys-cartao" aria-label="Importação concluída">
+            <div class="sys-cartao-corpo">
+                <h3 class="sys-cartao-titulo">Importação concluída</h3>
                 <ul class="gs-arquivo-lista">
                     {#each resultado.unidades as unidade (unidade.id)}
                         <li>
                             <strong>{unidade.title}</strong>
-                            <span class="sys-badge sys-badge-ghost">{unidade.novo ? 'nova' : 'já cadastrada'}</span>
+                            <Selo tom="neutro">{unidade.novo ? 'nova' : 'já cadastrada'}</Selo>
                         </li>
                     {/each}
                 </ul>
@@ -174,25 +176,25 @@
             </p>
 
             {#if erros.length > 0}
-                <div class="sys-alert sys-alert-error" role="alert">
+                <Alerta tom="erro" papel="alert">
                     <p><strong>Resolva os itens abaixo antes de importar:</strong></p>
                     <ul class="gs-arquivo-lista">
                         {#each erros as pendenciaerro, i (i)}
                             <li>{pendenciaerro.mensagem}</li>
                         {/each}
                     </ul>
-                </div>
+                </Alerta>
             {/if}
 
             {#if avisos.length > 0}
-                <div class="sys-alert sys-alert-warning" role="status">
+                <Alerta tom="aviso" papel="status">
                     <p><strong>Atenção:</strong></p>
                     <ul class="gs-arquivo-lista">
                         {#each avisos as pendenciaaviso, i (i)}
                             <li>{pendenciaaviso.mensagem}</li>
                         {/each}
                     </ul>
-                </div>
+                </Alerta>
             {/if}
 
             {#each analise.planos as plano (plano.unidade + plano.tipocodigo)}
@@ -200,7 +202,7 @@
             {/each}
 
             <div class="gs-arquivo-acoes">
-                <button type="button" class="sys-btn sys-btn-primary" onclick={pedirImportacao}
+                <button type="button" class="sys-botao sys-botao-primario" onclick={pedirImportacao}
                     disabled={analise.bloqueado || importando} aria-busy={importando}>
                     Importar unidade didática
                 </button>
@@ -226,14 +228,14 @@
 
 <!-- Cartão de uma unidade lida do documento. -->
 {#snippet cartaoPlano(plano: PlanoArquivo)}
-    <section class="sys-card" aria-label={`Unidade didática ${plano.unidade}`}>
-        <div class="sys-card-body">
-            <h3 class="sys-card-title">
+    <section class="sys-cartao" aria-label={`Unidade didática ${plano.unidade}`}>
+        <div class="sys-cartao-corpo">
+            <h3 class="sys-cartao-titulo">
                 {plano.unidade || 'Unidade sem nome'}
                 {#if plano.unidadeexistente}
-                    <span class="sys-badge sys-badge-ghost">{plano.unidadecode} · já cadastrada</span>
+                    <Selo tom="neutro">{plano.unidadecode} · já cadastrada</Selo>
                 {:else}
-                    <span class="sys-badge sys-badge-warning">nova unidade</span>
+                    <Selo tom="aviso">nova unidade</Selo>
                 {/if}
             </h3>
             <dl class="gs-arquivo-ident">
@@ -245,10 +247,10 @@
                             <span class="sys-muted">{plano.tipocodigo}</span>
                         {/if}
                         {#if plano.tipopadrao}
-                            <span class="sys-badge sys-badge-warning">padrão do sistema</span>
+                            <Selo tom="aviso">padrão do sistema</Selo>
                         {/if}
                     {:else}
-                        <span class="sys-badge sys-badge-error">{plano.tipocodigo || 'sem código'}</span>
+                        <Selo tom="erro">{plano.tipocodigo || 'sem código'}</Selo>
                     {/if}
                 </dd>
             </dl>
@@ -257,9 +259,9 @@
                 <h4 class="gs-arquivo-ementa">
                     {ementa.nome}
                     {#if ementa.existente}
-                        <span class="sys-badge sys-badge-ghost">já cadastrada</span>
+                        <Selo tom="neutro">já cadastrada</Selo>
                     {:else}
-                        <span class="sys-badge sys-badge-warning">nova</span>
+                        <Selo tom="aviso">nova</Selo>
                     {/if}
                     <span class="sys-muted">({ementa.conteudos.length} conteúdo(s))</span>
                 </h4>
@@ -267,7 +269,7 @@
                     <p class="sys-vazio">Nenhum conteúdo curricular para esta ementa.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-table" aria-label={`Conteúdos da ementa ${ementa.nome}`}>
+                        <table class="sys-tabela" aria-label={`Conteúdos da ementa ${ementa.nome}`}>
                             <thead>
                                 <tr>
                                     <th scope="col">Conteúdo curricular</th>
@@ -289,16 +291,16 @@
                                             {:else if conteudo.pratica}
                                                 Pr
                                             {:else}
-                                                <span class="sys-badge sys-badge-error">sem Te/Pr</span>
+                                                <Selo tom="erro">sem Te/Pr</Selo>
                                             {/if}
                                         </td>
                                         <td>
                                             {#if conteudo.tiponome}
                                                 {conteudo.tiponome}
                                             {:else}
-                                                <span class="sys-badge sys-badge-error">
+                                                <Selo tom="erro">
                                                     {conteudo.tipocodigo || 'sem código'}
-                                                </span>
+                                                </Selo>
                                             {/if}
                                         </td>
                                         <td>{conteudo.competencias.length > 0
@@ -306,9 +308,9 @@
                                             : SEM_DATA}</td>
                                         <td>
                                             {#if conteudo.existente}
-                                                <span class="sys-badge sys-badge-ghost">já cadastrado</span>
+                                                <Selo tom="neutro">já cadastrado</Selo>
                                             {:else}
-                                                <span class="sys-badge sys-badge-success">novo</span>
+                                                <Selo tom="sucesso">novo</Selo>
                                             {/if}
                                         </td>
                                     </tr>

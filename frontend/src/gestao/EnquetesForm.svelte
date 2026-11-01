@@ -9,6 +9,7 @@
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaEnquetes from './ListaEnquetes.svelte';
     import ListaModalidadesEnquete from './ListaModalidadesEnquete.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     // A etapa fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
     // As etapas e a navegação Voltar/Próximo ficam no shell do drawer.
@@ -507,20 +508,20 @@
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
         {#if entidade === 'enquete'}
-            {registro ? 'Editar: Enquete' : 'Novo: Enquete'}
+            {registro ? 'Editar: Enquete' : 'Enquete'}
         {:else}
-            {registro ? 'Editar: Modalidade de enquete' : 'Nova: Modalidade de enquete'}
+            {registro ? 'Editar: Modalidade de enquete' : 'Modalidade de enquete'}
         {/if}
     </h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if entidade === 'enquete'}
         <form class="gs-campos" onsubmit={pedirAssinatura}>
             <label class="sys-label" for="enq-modalidade-sel">Modalidade</label>
-            <select id="enq-modalidade-sel" class="sys-select" required bind:value={modalidadeId}>
+            <select id="enq-modalidade-sel" class="sys-selecao" required bind:value={modalidadeId}>
                 <option value={0} disabled>Escolha uma modalidade</option>
                 {#each modalidadesLista as m (m.id)}
                     <option value={m.id}>{m.title || m.name}</option>
@@ -546,18 +547,18 @@
                 bind:subturmaids bind:removidos bind:adicionados />
 
             <label class="sys-label" for="enq-inicio">Data de abertura</label>
-            <input id="enq-inicio" class="sys-input" type="date" required bind:value={dataInicio} />
+            <input id="enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
 
             <label class="sys-label" for="enq-fim">Data de encerramento</label>
-            <input id="enq-fim" class="sys-input" type="date" required bind:value={dataFim} />
+            <input id="enq-fim" class="sys-campo" type="date" required bind:value={dataFim} />
 
             <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
 
             <div class="gs-rodape">
                 {#if registro}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     {registro ? 'Salvar' : 'Encaminhar'}
                 </button>
             </div>
@@ -577,7 +578,7 @@
         <form class="gs-campos" onsubmit={pedirConfirmacaoModalidade}>
             <!-- A modalidade não pede nome: o código gerado é o rótulo. -->
             <label class="sys-label" for="enq-modalidade-tipo">Modalidade de fluxo</label>
-            <select id="enq-modalidade-tipo" class="sys-select" required bind:value={tipoFluxoModalidadeId}>
+            <select id="enq-modalidade-tipo" class="sys-selecao" required bind:value={tipoFluxoModalidadeId}>
                 <option value={0} disabled>Escolha a modalidade de fluxo</option>
                 {#each tiposLista as tipo (tipo.id)}
                     <option value={tipo.id}>{tipo.title}</option>
@@ -586,12 +587,12 @@
             {#if tiposLista.length === 0}
                 <p class="sys-vazio">
                     Nenhuma modalidade de fluxo marcado para Enquete. Cadastre um em
-                    <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>.
+                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
                 </p>
             {/if}
             <p class="sys-muted">
                 A modalidade de fluxo define as tarefas da enquete e é cadastrada em
-                <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong>. Só aparecem aqui as modalidades marcados para
+                <strong>Modalidade de fluxo, check-list, legenda e ações</strong>. Só aparecem aqui as modalidades marcados para
                 <strong>Enquete</strong>.
             </p>
             {#if tipoFluxoDoModalidade}
@@ -610,16 +611,16 @@
                         {perguntas.length} {perguntas.length === 1 ? 'pergunta' : 'perguntas'}
                     </p>
                 {/if}
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={abrirPerguntas}>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={abrirPerguntas}>
                     {totalPaginas === 0 ? 'Criar páginas e perguntas' : 'Gerenciar perguntas'}
                 </button>
             </section>
 
             <div class="gs-rodape">
                 {#if registro}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando || perguntas.length === 0} aria-busy={salvando}>Salvar</button>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando || perguntas.length === 0} aria-busy={salvando}>Salvar</button>
             </div>
         </form>
 
@@ -637,42 +638,42 @@
 
 <!-- Perguntas da modalidade em modal central: a página é criada primeiro e as
      perguntas entram nela; Voltar/Próximo percorrem as páginas do questionário. -->
-<dialog class="sys-modal gs-modal-perguntas" aria-labelledby="gs-perguntas-titulo"
+<dialog class="sys-caixa-dialogo gs-modal-perguntas" aria-labelledby="gs-perguntas-titulo"
     bind:this={dialogoPerguntas}
     oncancel={(evento) => {
         evento.preventDefault();
         fecharPerguntas();
     }}>
-    <div class="sys-card-body">
+    <div class="sys-cartao-corpo">
         <div class="gs-modal-cabecalho">
             <div>
-                <h2 id="gs-perguntas-titulo" class="sys-card-title">Perguntas da modalidade</h2>
+                <h2 id="gs-perguntas-titulo" class="sys-cartao-titulo">Perguntas da modalidade</h2>
                 <p class="sys-muted gs-modal-subtitulo">
                     Crie as páginas primeiro e insira as perguntas em cada uma.
                 </p>
             </div>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharPerguntas}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharPerguntas}>Fechar</button>
         </div>
 
         {#if erro}
             <!-- O erro também aparece aqui: o formulário fica atrás do modal. -->
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
 
         {#if totalPaginas === 0}
             <p class="sys-vazio">Nenhuma página criada. Crie a primeira página para inserir perguntas.</p>
             <div class="gs-rodape">
-                <button type="button" class="sys-btn sys-btn-primary" onclick={novaPagina}>Nova página</button>
+                <button type="button" class="sys-botao sys-botao-primario" onclick={novaPagina}>Nova página</button>
             </div>
         {:else}
             <div class="gs-paginas-nav">
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" disabled={paginaAtual <= 1}
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" disabled={paginaAtual <= 1}
                     onclick={() => irParaPagina(paginaAtual - 1)}>Voltar</button>
                 <span class="sys-muted" role="status">Página {paginaAtual} de {totalPaginas}</span>
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" disabled={paginaAtual >= totalPaginas}
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" disabled={paginaAtual >= totalPaginas}
                     onclick={() => irParaPagina(paginaAtual + 1)}>Próximo</button>
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={novaPagina}>Nova página</button>
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm sys-btn-error"
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={novaPagina}>Nova página</button>
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm sys-botao-perigo"
                     onclick={pedirRemoverPagina}>Remover página</button>
             </div>
 
@@ -685,17 +686,17 @@
                         <legend>Pergunta {numeroPergunta(p)} · {rotulosPergunta[p.tipo]}</legend>
                         <label class="sys-label" for={`enq-p-${paginaAtual}-${i}`}>Enunciado</label>
                         {#if p.tipo === 'rotulo'}
-                            <textarea id={`enq-p-${paginaAtual}-${i}`} class="sys-textarea" rows="3" required
+                            <textarea id={`enq-p-${paginaAtual}-${i}`} class="sys-area-texto" rows="3" required
                                 bind:value={p.enunciado}></textarea>
                             <p class="sys-muted">Rótulo: o texto aparece na enquete sem pedir resposta.</p>
                         {:else}
-                            <input id={`enq-p-${paginaAtual}-${i}`} class="sys-input" type="text" required
+                            <input id={`enq-p-${paginaAtual}-${i}`} class="sys-campo" type="text" required
                                 bind:value={p.enunciado} />
                         {/if}
                         {#if p.tipo === 'alternativas5'}
                             {#each p.alternativas as _, j}
                                 <label class="sys-label" for={`enq-p-${paginaAtual}-${i}-${j}`}>Alternativa {j + 1}</label>
-                                <input id={`enq-p-${paginaAtual}-${i}-${j}`} class="sys-input" type="text" required
+                                <input id={`enq-p-${paginaAtual}-${i}-${j}`} class="sys-campo" type="text" required
                                     bind:value={p.alternativas[j]} />
                             {/each}
                         {:else if p.tipo === 'escala10'}
@@ -707,19 +708,19 @@
                                 Concordo parcialmente (peso 2) · Concordo totalmente (peso 1).
                             </p>
                         {/if}
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                             onclick={() => removerPergunta(p)}>Remover pergunta</button>
                     </fieldset>
                 {/each}
             </div>
 
             <div class="gs-rodape">
-                <select class="sys-select" aria-label="Tipo da nova pergunta" bind:value={tipoNova}>
+                <select class="sys-selecao" aria-label="Tipo da nova pergunta" bind:value={tipoNova}>
                     {#each Object.entries(rotulosPergunta) as [valor, rotulo] (valor)}
                         <option value={valor}>{rotulo}</option>
                     {/each}
                 </select>
-                <button type="button" class="sys-btn sys-btn-outline" onclick={adicionarPergunta}>Adicionar pergunta</button>
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={adicionarPergunta}>Adicionar pergunta</button>
             </div>
         {/if}
     </div>

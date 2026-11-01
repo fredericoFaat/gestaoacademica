@@ -100,8 +100,8 @@ export function rotuloVinculo(situacao: SituacaoVinculo): string {
 /** Classe do selo da situação do vínculo, na mesma escala do rótulo. */
 export function classeVinculo(situacao: SituacaoVinculo): string {
     return situacao === 'completo'
-        ? 'sys-badge sys-badge-success'
+        ? 'sys-etiqueta sys-etiqueta-sucesso'
         : situacao === 'parcial'
-            ? 'sys-badge sys-badge-warning'
-            : 'sys-badge sys-badge-ghost';
+            ? 'sys-etiqueta sys-etiqueta-aviso'
+            : 'sys-etiqueta sys-etiqueta-neutra';
 }

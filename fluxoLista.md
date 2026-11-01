@@ -9,9 +9,9 @@ o envio até o arquivamento.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão → atalho **Nova lista de presença** (ícone
+- **Página:** Gestão → atalho **Lista de presença** (ícone
   `clipboard-check`).
-- **Abertura:** o atalho abre o drawer do painel (`Nova lista de presença`), com
+- **Abertura:** o atalho abre o drawer do painel (`Lista de presença`), com
   o menu de ícones à esquerda e o conteúdo à direita.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar as modalidades
   de fluxo, as legendas de motivo de ausência e as listas; escrita (`local/gestaoacademica:manage`)
@@ -49,7 +49,7 @@ lista é uma **modalidade de fluxo**.
 
 **CSV:** a lista tem entidade própria (`lista_presenca`, em §16 do `AGENTS.md`) e a
 etapa Motivo de ausência não tem CSV; o tipo da lista **não** é entidade,
-porque é uma modalidade de fluxo importado pelo atalho **Nova modalidade de fluxo,
+porque é uma modalidade de fluxo importado pelo atalho **Modalidade de fluxo,
 check-list, legenda e ações**. A seção **Upload em massa** importa a etapa escolhida,
 aceita arrastar e soltar e valida tudo na prévia antes de gravar. A etapa ativa
 (Motivo ou Lista de presença) é o contexto de **Novo** e do upload; a barra
@@ -65,7 +65,7 @@ inscrito no curso).
 ## 3. Fila de tarefas
 
 A lista de presença **não tem tipo próprio**: o tipo dela é uma **modalidade de fluxo**
-da modalidade `lista_presenca`, cadastrada no atalho **Nova modalidade de fluxo,
+da modalidade `lista_presenca`, cadastrada no atalho **Modalidade de fluxo,
 check-list, legenda e ações** (etapa Tipo de fluxo), e é ele que define **quem analisa e
 quem arquiva**.
 
@@ -84,7 +84,7 @@ quem arquiva**.
 ## 4. Etapa 1 — Motivo de ausência
 
 A etapa **não cadastra motivo**: ela lê as **legendas** marcadas como **Motivo de
-ausência** em **Nova modalidade de fluxo, check-list, legenda e ações**
+ausência** em **Modalidade de fluxo, check-list, legenda e ações**
 (`legenda_listar` com `uso`, em `legendas::listar(legendas::USO_MOTIVO)`). São
 essas legendas que o responsável pela primeira tarefa escolhe para cada estudante
 ausente — a lista aponta direto para a legenda, sem cadastro intermediário.

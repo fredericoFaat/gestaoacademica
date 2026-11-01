@@ -9,9 +9,9 @@ construída e reaproveitada** pela lista de presença.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão → atalho **Nova programação** (ícone
+- **Página:** Gestão → atalho **Programação** (ícone
   `calendar-days`).
-- **Abertura:** o atalho abre o drawer do painel (`Nova programação`), com o
+- **Abertura:** o atalho abre o drawer do painel (`Programação`), com o
   menu de ícones à esquerda e o conteúdo à direita.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar agendas,
   modalidades e programações; escrita (`local/gestaoacademica:manage`) para
@@ -144,7 +144,7 @@ Calendário da agenda  ──►  listas de presença (eventos_do_mes)
 |---|---|
 | **Gestão › Cadastrados** | Agenda, modalidade de horário e programação, com edição, detalhe somente leitura e exclusão confirmada. |
 | **Edição de programação** | Calendário do mês com o **dia atual** marcado, os dias selecionados e a contagem de eventos de cada dia. |
-| **Gestão › Nova lista de presença** | Calendário do mês com os eventos da programação, que alimentam a lista. |
+| **Gestão › Lista de presença** | Calendário do mês com os eventos da programação, que alimentam a lista. |
 | **Detalhe da programação** | Agenda, modalidade, dias, eventos e unidades didáticas, além do histórico de auditoria. |
 
 ---

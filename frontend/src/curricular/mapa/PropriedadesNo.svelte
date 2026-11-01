@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     // Painel de propriedades do mapa: edita o nó selecionado e é o caminho de
     // teclado para criar/remover vínculos (alternativa ao arraste da alça).
     import {
@@ -10,6 +11,7 @@
         type EntidadeNo,
         type NoMapa,
     } from './tipos';
+    import Alerta from '../../lib/ui/Alerta.svelte';
 
     let {
         no,
@@ -105,7 +107,7 @@
     <div class="gs-props-cabecalho">
         <h3 class="gs-props-titulo">Propriedades</h3>
         {#if no}
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-xs" onclick={aoFechar}>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs" onclick={aoFechar}>
                 Limpar seleção
             </button>
         {/if}
@@ -117,24 +119,24 @@
         </p>
     {:else}
         <p class="gs-props-tipo">
-            <span class="sys-badge sys-badge-ghost">{ROTULO_ENTIDADE[no.entidade]}</span>
+            <Selo tom="neutro">{ROTULO_ENTIDADE[no.entidade]}</Selo>
             <span class="sys-muted">{no.codigo || 'rascunho'}</span>
         </p>
 
         {#if no.entidade === 'competencia'}
-            <div class="sys-alert" role="note">
+            <Alerta tom="info" papel="note">
                 A competência é cadastrada e editada no fluxo <strong>Competências e perfis</strong>.
                 Aqui ela aparece como nó, e os vínculos com conteúdos curriculares são editados no elemento.
-            </div>
+            </Alerta>
         {:else if no.entidade === 'tipo_uc'}
-            <div class="sys-alert" role="note">
+            <Alerta tom="info" papel="note">
                 O tipo de unidade didática é criado automaticamente ao salvar a unidade com uma
                 das quatro categorias. Aqui o nó é somente leitura.
-            </div>
+            </Alerta>
         {/if}
 
         <label class="sys-label" for="gs-prop-codigo">Título</label>
-        <input id="gs-prop-codigo" class="sys-input" type="text" maxlength="80" disabled={!editavel}
+        <input id="gs-prop-codigo" class="sys-campo" type="text" maxlength="80" disabled={!editavel}
             value={no.codigo} placeholder={`${PREFIXO_CODIGO[no.entidade]}____`}
             oninput={(evento) => aoCampo(no.chave, 'codigo', evento.currentTarget.value)} />
         <p class="sys-muted gs-props-dica">
@@ -144,7 +146,7 @@
 
         {#if no.entidade === 'unidade'}
             <label class="sys-label" for="gs-prop-tipo">Tipo de unidade didática</label>
-            <select id="gs-prop-tipo" class="sys-select" value={no.tiponome ?? ''}
+            <select id="gs-prop-tipo" class="sys-selecao" value={no.tiponome ?? ''}
                 onchange={(evento) => aoTipo(no.chave, evento.currentTarget.value)}>
                 <option value="">Selecione…</option>
                 {#each TIPOS_UNIDADE as tipo (tipo)}
@@ -171,10 +173,10 @@
                             <strong>{item.nome}</strong>
                             <span class="sys-muted">{item.codigo}</span>
                         </span>
-                        <button type="button" class="sys-btn sys-btn-ghost sys-btn-xs"
+                        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
                             onclick={() => aoFocar(item.outro)}>Ir</button>
                         {#if podeRemover(item.entidade)}
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                 onclick={() => aoDesligar(item.aresta)}>Remover</button>
                         {/if}
                     </li>
@@ -190,7 +192,7 @@
                         {ROTULO_ENTIDADE[grupo.entidade]}
                     </label>
                     <div class="gs-props-ajuntar-linha">
-                        <select id={`gs-prop-alvo-${grupo.entidade}`} class="sys-select"
+                        <select id={`gs-prop-alvo-${grupo.entidade}`} class="sys-selecao"
                             bind:value={escolhidos[grupo.entidade]}>
                             <option value="">Selecione…</option>
                             {#each grupo.itens as item (item.chave)}
@@ -199,7 +201,7 @@
                                 </option>
                             {/each}
                         </select>
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             disabled={!escolhidos[grupo.entidade]}
                             onclick={() => adicionar(grupo.entidade)}>Adicionar</button>
                     </div>
@@ -209,7 +211,7 @@
 
         {#if no.entidade !== 'tipo_uc'}
             <div class="gs-props-rodape">
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                     onclick={() => aoExcluir(no.chave)}>
                     {no.id === 0 ? 'Descartar rascunho' : 'Excluir registro'}
                 </button>

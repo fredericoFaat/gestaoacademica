@@ -9,9 +9,9 @@ até o arquivamento e a entrega no **Boletim**.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão → atalho **Nova publicação** (ícone
+- **Página:** Gestão → atalho **Publicação** (ícone
   `megaphone`, em `lib/IconePublicacao.svelte`).
-- **Abertura:** o atalho abre o drawer do painel (`Nova publicação`), com o menu
+- **Abertura:** o atalho abre o drawer do painel (`Publicação`), com o menu
   de ícones à esquerda e o conteúdo à direita.
 - **Permissões:** leitura (`local/gestaoacademica:view`) para listar modalidades,
   publicações e as modalidades de fluxo do dropdown; escrita
@@ -28,7 +28,7 @@ enquete com `modalidade = publicacao`, como o informe. Não existem tabelas
 paralelas de tarefa, etapa, caixa ou parecer.
 
 **A publicação não tem tipo próprio.** A modalidade de fluxo (TIFM, cadastrado em
-**Nova modalidade de fluxo, check-list, legenda e ações**) é a mesma dos informes e é
+**Modalidade de fluxo, check-list, legenda e ações**) é a mesma dos informes e é
 escolhido na **modalidade**; a etapa Tipo de publicação foi removida. Os tipos de
 publicação que existiam foram reclassificados como modalidades de fluxo
 (`db/upgrade.php`), entãa modalidades e publicações antigos continuam apontando
@@ -65,7 +65,7 @@ que define quem analisa e quem arquiva**.
 
   `tarefas::normalizar()` é a validação única e recusa fila sem análise, sem
   arquivamento, com arquivamento duplicado ou tarefa depois do arquivamento.
-  A fila é editada no atalho **Nova modalidade de fluxo, check-list, legenda e ações**; a modalidade só escolhe um dos tipos já cadastrados
+  A fila é editada no atalho **Modalidade de fluxo, check-list, legenda e ações**; a modalidade só escolhe um dos tipos já cadastrados
   (`erro_modalidade_publicacao_tipo_obrigatorio`/`_invalido`).
 - **Template:** frase com um ou mais tokens no formato `{{token}}`. Chave
   incompleta é recusada; a modalidade exige ao menos um token.
@@ -179,7 +179,7 @@ BOLETIM de todos os usuários ativos  ──►  origem = publicacao
 
 A publicação usa o **mesma modalidade de check-list do informe**
 (`_informe_modalidade`, seção **Informes**), escolhido no formulário de
-**Nova publicação** e no **Acesso** pelo `SeletorChecklist` — que lista as modalidades de `informe_modalidade_listar` e mostra a prévia dos itens. A modalidade é
+**Publicação** e no **Acesso** pelo `SeletorChecklist` — que lista as modalidades de `informe_modalidade_listar` e mostra a prévia dos itens. A modalidade é
 **opcional**: sem ele a publicação segue sem check-list.
 
 - **Snapshot:** `publicacao_salvar` aceita `informemodalidadeid` (0 = sem

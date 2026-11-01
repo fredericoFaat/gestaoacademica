@@ -11,20 +11,13 @@
     import type { ConfigApp } from '../../lib/mount';
     import KpiCards from './KpiCards.svelte';
     import GraficosPrincipais from './GraficosPrincipais.svelte';
-    import AtalhosRelatorios from './AtalhosRelatorios.svelte';
     import CardDiarios from './CardDiarios.svelte';
     import FluxosPendentes from './FluxosPendentes.svelte';
     import AlertasPainel from './AlertasPainel.svelte';
     import type { ResumoDashboard } from './types';
+    import Alerta from '../../lib/ui/Alerta.svelte';
 
-    let {
-        config,
-        aoAbrirRelatorio,
-    }: {
-        config: ConfigApp;
-        /** Abre o relatório da modalidade no painel, sem recarregar a página. */
-        aoAbrirRelatorio?: (evento: MouseEvent, modo: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'programacao' | 'curso') => void;
-    } = $props();
+    let { config }: { config: ConfigApp } = $props();
 
     /** O painel atualiza sozinho enquanto a aba está visível. */
     const INTERVALO_ATUALIZACAO = 30000;
@@ -140,14 +133,14 @@
     <div class="dash-controles">
         <label class="dash-controle">
             <span class="sys-label">Período</span>
-            <select class="sys-select sys-select-sm" value={dias}
+            <select class="sys-selecao sys-selecao-sm" value={dias}
                 onchange={(evento) => void trocarPeriodo(Number(evento.currentTarget.value))}>
                 {#each PERIODOS as periodo (periodo.dias)}
                     <option value={periodo.dias}>{periodo.rotulo}</option>
                 {/each}
             </select>
         </label>
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
             onclick={() => void trocarPeriodo(dias)} disabled={carregandoUsuario}
             aria-busy={carregandoUsuario}>
             Atualizar
@@ -156,7 +149,7 @@
     </div>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if !resumo && carregando}
@@ -169,8 +162,6 @@
         <CardDiarios diarios={resumo.diarios} {relatoriosUrl} />
 
         <GraficosPrincipais {resumo} />
-
-        <AtalhosRelatorios {relatoriosUrl} kpis={resumo.kpis} {aoAbrirRelatorio} />
 
         <div class="dash-paineis">
             <FluxosPendentes fluxos={resumo.fluxosPendentes} {relatoriosUrl} />

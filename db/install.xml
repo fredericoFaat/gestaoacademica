@@ -947,6 +947,9 @@
         <FIELD NAME="enqueteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id do registro em local_gestaoacademica_enquete"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de fluxo do diário"/>
         <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle dos eventos escolhidos"/>
+        <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ementas das unidades didáticas dos eventos (JSON de ids)"/>
+        <FIELD NAME="conteudoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Conteúdos curriculares das ementas escolhidas (JSON de ids)"/>
+        <FIELD NAME="metodologiaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Metodologias didáticas usadas no diário (JSON de ids)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

@@ -82,7 +82,7 @@
         <p class="sys-vazio">Nenhuma modalidade de informe cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Modalidade de informe">
+            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de informe">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -108,11 +108,11 @@
                                 {/if}
                             </td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(modalidade)}>
                                     Editar<span class="sr-only"> {modalidade.name}</span>
                                 </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = modalidade)}>
                                     Excluir<span class="sr-only"> {modalidade.name}</span>
                                 </button>
@@ -124,12 +124,12 @@
         </div>
         {#if totalPaginas > 1}
             <nav class="gs-paginacao" aria-label="Paginação das modalidades de informe">
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                     disabled={paginaAtual <= 1} onclick={() => (pagina = paginaAtual - 1)}>
                     Anterior
                 </button>
                 <span class="sys-muted" role="status">Página {paginaAtual} de {totalPaginas}</span>
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                     disabled={paginaAtual >= totalPaginas} onclick={() => (pagina = paginaAtual + 1)}>
                     Próxima
                 </button>

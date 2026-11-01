@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Fluxos pendentes: informes, publicações e listas ainda no fluxo, do mais
      * parado ao mais recente. "Ver todos" abre a grade de relatórios, já que a
@@ -32,15 +33,15 @@
     }
 </script>
 
-<section class="sys-card" aria-labelledby="dash-pendentes-titulo">
-    <div class="sys-card-body">
+<section class="sys-cartao" aria-labelledby="dash-pendentes-titulo">
+    <div class="sys-cartao-corpo">
         <div class="dash-painel-cabecalho">
             <h3 id="dash-pendentes-titulo" class="dash-secao-titulo">Fluxos pendentes</h3>
-            <a class="sys-btn sys-btn-ghost sys-btn-xs" href={relatoriosUrl}>Ver todos</a>
+            <a class="sys-botao sys-botao-fantasma sys-botao-xs" href={relatoriosUrl}>Ver todos</a>
         </div>
         {#if fluxos.length}
             <div class="overflow-x-auto">
-                <table class="sys-table">
+                <table class="sys-tabela">
                     <thead>
                         <tr>
                             <th scope="col">Item</th>
@@ -57,7 +58,7 @@
                                     <strong>{fluxo.nome}</strong>
                                     <div class="sys-muted dash-meta">{fluxo.codigo}</div>
                                 </td>
-                                <td><span class="sys-badge sys-badge-ghost">{MODALIDADE_ROTULO[fluxo.modalidade]}</span></td>
+                                <td><Selo tom="neutro">{MODALIDADE_ROTULO[fluxo.modalidade]}</Selo></td>
                                 <td>{rotuloEtapa(fluxo)}</td>
                                 <td>{fluxo.responsavel || SEM_DATA}</td>
                                 <td class="dash-tempo">{rotuloTempo(fluxo.tempo)}</td>

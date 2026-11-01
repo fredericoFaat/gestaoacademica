@@ -54,13 +54,18 @@ class page {
     }
 
     /**
-     * Cabeçalho do kit de uma seção (h1 + parágrafo de apoio).
+     * Cabeçalho do kit de uma seção: somente o h1.
+     *
+     * O parágrafo de apoio saiu de todos os cabeçalhos (§6): a faixa mostra
+     * apenas o título da seção.
      *
      * @param string $section seção
      * @return string
      */
     public static function heading(string $section): string {
-        return self::faixa(menu::label($section), menu::description($section));
+        return '<header class="sys-page-heading sys-faixa-escura">'
+            . '<h1>' . s(menu::label($section)) . '</h1>'
+            . '</header>';
     }
 
     /**
@@ -99,17 +104,4 @@ class page {
         return menu::label($section);
     }
 
-    /**
-     * Monta a faixa escura do cabeçalho, com h1 antes do parágrafo.
-     *
-     * @param string $titulo
-     * @param string $apoio
-     * @return string
-     */
-    private static function faixa(string $titulo, string $apoio): string {
-        return '<header class="sys-page-heading sys-faixa-escura">'
-            . '<h1>' . s($titulo) . '</h1>'
-            . '<p class="sys-muted">' . s($apoio) . '</p>'
-            . '</header>';
-    }
 }

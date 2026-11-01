@@ -6,6 +6,7 @@
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaEspecialidades from './ListaEspecialidades.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         DadosDetalhe,
         EntidadeEspecialidade,
@@ -229,16 +230,16 @@
 
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
-        {editando ? `Editar: ${ROTULO[passo]}` : `Novo: ${ROTULO[passo]}`}
+        {editando ? `Editar: ${ROTULO[passo]}` : `${ROTULO[passo]}`}
     </h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     <form class="gs-campos" onsubmit={pedirConfirmacao}>
         <label class="sys-label" for="epc-sigla">Sigla</label>
-        <input id="epc-sigla" class="sys-input" type="text" maxlength="8"
+        <input id="epc-sigla" class="sys-campo" type="text" maxlength="8"
             bind:value={sigla} placeholder="Até 8 caracteres" />
 
 
@@ -253,9 +254,9 @@
 
         <div class="gs-rodape">
             {#if editando}
-                <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
             {/if}
-            <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+            <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                 Salvar
             </button>
         </div>

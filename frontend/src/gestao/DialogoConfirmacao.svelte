@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
+    import Botao from '../lib/ui/Botao.svelte';
 
     // Diálogo de confirmação compartilhado (AGENTS.md §8): só apresenta;
     // a decisão fica no pai via aoConfirmar/aoCancelar.
@@ -55,26 +56,45 @@
     }
 </script>
 
-<dialog bind:this={dialogo} class="sys-modal" aria-labelledby="gs-confirma-titulo"
+<dialog bind:this={dialogo} class="sys-caixa-dialogo" aria-labelledby="gs-confirma-titulo"
     oncancel={aoCancelarNativo} onclick={cliqueFundo} onkeydown={teclar}>
-    <div class="sys-card-body">
-        <h3 id="gs-confirma-titulo" class="sys-card-title">{titulo}</h3>
-        <p class="sys-card-texto">{mensagem}</p>
+    <div class="gs-dialogo-corpo">
+        <h3 id="gs-confirma-titulo" class="gs-dialogo-titulo">{titulo}</h3>
+        <p class="gs-dialogo-texto">{mensagem}</p>
         {#if detalhe}
             <div class="gs-confirmacao-detalhe">
                 {@render detalhe()}
             </div>
         {/if}
         <div class="gs-rodape">
-            <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
-            <button type="button" class="sys-btn sys-btn-outline sys-btn-error" onclick={aoConfirmar}>
-                {textoConfirmar}
-            </button>
+            <Botao variante="contorno" onclick={aoCancelar}>Cancelar</Botao>
+            <Botao variante="perigo" onclick={aoConfirmar}>{textoConfirmar}</Botao>
         </div>
     </div>
 </dialog>
 
 <style>
+    /* Corpo do diálogo: o `.sys-caixa-dialogo` do kit vem sem padding (é o invólucro do
+       <dialog>), então o espaçamento interno mora aqui. */
+    .gs-dialogo-corpo {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        padding: 1.25rem;
+    }
+
+    .gs-dialogo-titulo {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-dialogo-texto {
+        margin: 0;
+        color: var(--sys-muted);
+    }
+
     .gs-confirmacao-detalhe {
         margin-top: 0.75rem;
     }

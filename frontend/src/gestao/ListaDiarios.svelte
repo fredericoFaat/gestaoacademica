@@ -1,6 +1,7 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     /**
-     * Cadastrados do atalho "Novo diário de instrução" (§11).
+     * Cadastrados do atalho "Diário de instrução" (§11).
      *
      * Mesmo desenho das demais listas: Detalhes (somente leitura) e Excluir com
      * confirmação. O diário não tem edição: só descrição, observação e fatos
@@ -69,14 +70,14 @@
         <p class="sys-vazio">Nenhum diário de instrução encaminhado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Diário de instrução">
+            <table class="sys-tabela" aria-label="Cadastrados: Diário de instrução">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade de fluxo</th>
                         <th scope="col">Curso</th>
-                        <th scope="col">Estudantes</th>
+                        <th scope="col">Discentes</th>
                         <th scope="col">Situação</th>
                         <th scope="col">Etapa atual</th>
                         <th scope="col">Ações</th>
@@ -91,9 +92,9 @@
                             <td>{registro.cursonome || SEM_DATA}</td>
                             <td>{registro.estudantes}</td>
                             <td>
-                                <span class={registro.arquivado ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
+                                <Selo tom={registro.arquivado ? 'sucesso' : 'aviso'}>
                                     {registro.arquivado ? 'Arquivado' : 'Em andamento'}
-                                </span>
+                                </Selo>
                                 <div class="sys-muted">Enviado em {dataHora(registro.timecreated)}</div>
                             </td>
                             <td>
@@ -105,11 +106,11 @@
                                 {/if}
                             </td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={(e) => aoDetalhar(registro, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {registro.title}</span>
                                 </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = registro)}>
                                     Excluir<span class="sr-only"> {registro.title}</span>
                                 </button>

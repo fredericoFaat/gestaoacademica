@@ -8,6 +8,7 @@
     import ListaOcupacoes from './ListaOcupacoes.svelte';
     import ListaSetores from './ListaSetores.svelte';
     import type { DadosDetalhe, ItemEstrutura, RegistroEstrutura } from './types';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     // O passo fica no App (bindable) e define a etapa do formulário e a lista.
     let {
@@ -176,24 +177,24 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro?.entidade === item ? `Editar: ${rotulo[item]}` : `Novo: ${rotulo[item]}`}</h3>
+    <h3 class="gs-passo-titulo">{registro?.entidade === item ? `Editar: ${rotulo[item]}` : `${rotulo[item]}`}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     <form class="gs-campos" onsubmit={pedirConfirmacaoItem}>
         {#if item === 'setor'}
             <label class="sys-label" for="est-sigla">Sigla</label>
-            <input id="est-sigla" class="sys-input" type="text" maxlength="8"
+            <input id="est-sigla" class="sys-campo" type="text" maxlength="8"
                 bind:value={sigla} placeholder="Até 8 caracteres" />
         {/if}
 
         <div class="gs-rodape">
             {#if registro?.entidade === item}
-                <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
             {/if}
-            <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>Salvar</button>
+            <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>Salvar</button>
         </div>
     </form>
 

@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Etapa Legenda do atalho "Nova modalidade de fluxo, check-list, legenda e ações" (§11).
+     * Etapa Legenda do atalho "Modalidade de fluxo, check-list, legenda e ações" (§11).
      *
      * A legenda não tem tipo: ela é marcada como **motivo de ausência** da lista
      * de presença e/ou **fato observado** do diário de instrução, e essas duas
@@ -15,6 +15,7 @@
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaLegendas from './ListaLegendas.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let {
         config,
@@ -128,10 +129,10 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Legenda' : 'Nova: Legenda'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Legenda' : 'Legenda'}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -139,7 +140,7 @@
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             <label class="sys-label" for="gs-lg-sigla">Sigla</label>
-            <input id="gs-lg-sigla" class="sys-input" type="text" maxlength={MAX_SIGLA}
+            <input id="gs-lg-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                 bind:value={sigla} />
             <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
 
@@ -157,9 +158,9 @@
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     // Modal central (AGENTS.md §8): <dialog> nativo com showModal(). Grava o parecer
     // via parecer_salvar e avisa o pai pelo aoSalvo.
@@ -86,23 +87,23 @@
     }
 </script>
 
-<dialog bind:this={dialogo} class="sys-modal" aria-labelledby="gs-parecer-dialogo-titulo"
+<dialog bind:this={dialogo} class="sys-caixa-dialogo" aria-labelledby="gs-parecer-dialogo-titulo"
     oncancel={aoCancelarNativo} onclick={cliqueFundo}>
-    <form class="sys-card-body" onsubmit={pedirConfirmacao}>
-        <h3 id="gs-parecer-dialogo-titulo" class="sys-card-title">Parecer da enquete</h3>
+    <form class="sys-cartao-corpo" onsubmit={pedirConfirmacao}>
+        <h3 id="gs-parecer-dialogo-titulo" class="sys-cartao-titulo">Parecer da enquete</h3>
         <p class="sys-muted">{nomeEnquete}</p>
 
         {#if erro}
-            <p class="sys-alert sys-alert-error" role="alert">{erro}</p>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
 
         <label class="sys-label" for="gs-parecer-dialogo-texto">Parecer</label>
-        <textarea id="gs-parecer-dialogo-texto" class="sys-textarea" rows="6" bind:value={texto}
+        <textarea id="gs-parecer-dialogo-texto" class="sys-area-texto" rows="6" bind:value={texto}
             aria-describedby={erro ? 'gs-parecer-dialogo-erro' : undefined}></textarea>
 
         <div class="gs-rodape">
-            <button type="button" class="sys-btn sys-btn-outline" onclick={fechar}>Cancelar</button>
-            <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+            <button type="button" class="sys-botao sys-botao-contorno" onclick={fechar}>Cancelar</button>
+            <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                 Salvar parecer
             </button>
         </div>

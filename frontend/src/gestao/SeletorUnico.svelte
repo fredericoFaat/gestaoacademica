@@ -40,13 +40,13 @@
 
 <div class="gs-unico">
     <span class="sys-label">{rotulo}</span>
-    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" aria-haspopup="listbox" aria-expanded={aberto}
+    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-haspopup="listbox" aria-expanded={aberto}
         disabled={desabilitado} onclick={() => (aberto = !aberto)}>
         {nomeSelecionado || placeholder}
     </button>
 
     {#if aberto}
-        <input type="search" class="sys-input" aria-label={`Filtrar ${rotulo}`} placeholder="Filtrar…"
+        <input type="search" class="sys-campo" aria-label={`Filtrar ${rotulo}`} placeholder="Filtrar…"
             bind:value={filtro} />
         <ul class="gs-unico-lista" role="listbox" aria-label={rotulo}>
             {#if opcoes.length === 0}

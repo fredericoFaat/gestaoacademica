@@ -1,8 +1,9 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     /**
      * Prévia do fluxo de uma **modalidade de fluxo** (AGENTS.md §13).
      *
-     * É o desenho da **Nova enquete**, adotado como padrão do plugin: a fila do
+     * É o desenho da **Enquete**, adotado como padrão do plugin: a fila do
      * tipo na ordem real — número, análise/arquivamento e o responsável —, em vez
      * de uma frase “Fluxo: a → b” em cada formulário. A edição da fila continua
      * no `FilaTarefas`; aqui é só leitura.
@@ -39,7 +40,7 @@
     <ol class="gs-tarefas-lista">
         {#each tarefas as tarefa, indice (indice)}
             <li class="gs-tarefa">
-                <span class="sys-badge sys-badge-ghost">{indice + 1}</span>
+                <Selo tom="neutro">{indice + 1}</Selo>
                 <span class="gs-tarefa-tipo">{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</span>
                 <span class="sys-muted">{responsavel(tarefa)}</span>
             </li>
@@ -51,7 +52,7 @@
 </section>
 
 <style>
-    /* Mesmo desenho da Nova enquete: caixa do kit com a fila numerada. */
+    /* Mesmo desenho da Enquete: caixa do kit com a fila numerada. */
     .gs-fluxo {
         display: grid;
         gap: 0.4rem;

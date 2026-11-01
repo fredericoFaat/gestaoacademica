@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de informes (AGENTS.md §1).
      *
@@ -27,7 +28,7 @@
 
 {#if informes.length}
     <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={aoExportar}>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
             Exportar CSV ({informes.length})
         </button>
     </div>
@@ -36,7 +37,7 @@
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
     <div class="gs-relatorio-tabela">
-        <table class="sys-table">
+        <table class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col">Informe</th>
@@ -94,11 +95,9 @@
                             {/if}
                         </td>
                         <td>
-                            <span class={informe.arquivada
-                                ? 'sys-badge sys-badge-success'
-                                : 'sys-badge sys-badge-info'}>
+                            <Selo tom={informe.arquivada ? 'sucesso' : 'info'}>
                                 {informe.arquivada ? 'Arquivado' : 'Em andamento'}
-                            </span>
+                            </Selo>
                         </td>
                         <td class="gs-numero">{(informe.pareceres ?? []).length}</td>
                         <td class="gs-numero">
@@ -114,7 +113,7 @@
                             {/if}
                         </td>
                         <td>
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
                                 onclick={(evento) => aoDetalhar(informe.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {informe.name}</span>

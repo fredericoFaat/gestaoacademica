@@ -1,10 +1,12 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     /**
      * Classificador de itens avaliativos (AGENTS.md §1).
@@ -335,7 +337,7 @@
                 <div class="gs-classificador-coluna">
                     <div class="gs-classificador-campo">
                         <label class="sys-label" for="gs-classificador-categoria">Banco / categoria</label>
-                        <select id="gs-classificador-categoria" class="sys-select gs-classificador-select"
+                        <select id="gs-classificador-categoria" class="sys-selecao gs-classificador-select"
                             bind:value={categoriaId} onchange={trocarCategoria}>
                             <option value={0}>Selecione uma categoria</option>
                             {#each bancos as [banco, lista] (banco)}
@@ -360,15 +362,15 @@
 
                     {#if categoriaId > 0}
                         <div class="gs-classificador-cabecalho">
-                            <h3 class="sys-card-title">Questões</h3>
+                            <h3 class="sys-cartao-titulo">Questões</h3>
                             <span class="gs-classificador-item-meta">{totalPendentes} pendente(s) de {questoes.length}</span>
                         </div>
                         <div class="gs-classificador-filtros" role="group" aria-label="Filtrar questões">
                             {#each FILTROS as opcao (opcao.valor)}
                                 <button type="button"
-                                    class="sys-btn sys-btn-xs"
-                                    class:sys-btn-primary={filtro === opcao.valor}
-                                    class:sys-btn-outline={filtro !== opcao.valor}
+                                    class="sys-botao sys-botao-xs"
+                                    class:sys-botao-primario={filtro === opcao.valor}
+                                    class:sys-botao-contorno={filtro !== opcao.valor}
                                     aria-pressed={filtro === opcao.valor}
                                     onclick={() => (filtro = opcao.valor)}>{opcao.rotulo}</button>
                             {/each}
@@ -388,20 +390,22 @@
                                             class:ativo={questao.id === questaoId}
                                             aria-current={questao.id === questaoId ? 'true' : undefined}
                                             onclick={() => carregarQuestao(questao.id)}>
+                                            <!-- O rótulo da linha é o nome da questão. O tipo
+                                                 ("Múltipla escolha"...) fica no detalhe. -->
                                             <span class="gs-classificador-item-nome">{questao.name}</span>
-                                            <span class="gs-classificador-item-meta">
-                                                {questao.qtypename}{#if questao.status !== 'ready'} · {questao.status}{/if}
-                                            </span>
+                                            {#if questao.status !== 'ready'}
+                                                <span class="gs-classificador-item-meta">{questao.status}</span>
+                                            {/if}
                                             <span class="gs-classificador-marcas">
                                                 {#if questao.pendente}
-                                                    <span class="sys-badge sys-badge-warning">pendente</span>
+                                                    <Selo tom="aviso">pendente</Selo>
                                                 {:else}
-                                                    <span class="sys-badge sys-badge-success">classificada</span>
+                                                    <Selo tom="sucesso">classificada</Selo>
                                                 {/if}
                                                 {#each questao.funcoes as sigla (sigla)}
-                                                    <span class="sys-badge sys-badge-ghost">{sigla}</span>
+                                                    <Selo tom="neutro">{sigla}</Selo>
                                                 {/each}
-                                                <span class="sys-badge sys-badge-ghost">{questao.conteudos.length} conteúdo(s)</span>
+                                                <Selo tom="neutro">{questao.conteudos.length} conteúdo(s)</Selo>
                                             </span>
                                         </button>
                                     </li>
@@ -488,10 +492,10 @@
                         </fieldset>
 
                         <div class="gs-classificador-editores">
-                            <section class="sys-card">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-classificador-card-funcoes">
+                                <div class="sys-cartao-corpo">
                                     <div class="gs-classificador-cabecalho">
-                                        <h4 class="sys-card-title">Funções cognitivas</h4>
+                                        <h4 class="sys-cartao-titulo">Funções cognitivas</h4>
                                         <span class="gs-classificador-item-meta">
                                             {funcoesSelecionadas.length}/{maxFuncoes} selecionada(s)
                                         </span>
@@ -507,13 +511,13 @@
                                         <p class="gs-classificador-item-meta">
                                             Selecione até {maxFuncoes} funções cognitivas.
                                         </p>
-                                        <ul class="gs-classificador-opcoes">
+                                        <ul class="gs-classificador-opcoes gs-classificador-opcoes-funcoes">
                                             {#each funcoes as funcao (funcao.id)}
                                                 {@const marcada = funcoesSelecionadas.includes(funcao.id)}
                                                 {@const bloqueada = !marcada && funcoesSelecionadas.length >= maxFuncoes}
                                                 <li>
                                                     <label class="gs-classificador-opcao" class:bloqueada>
-                                                        <input type="checkbox" class="sys-checkbox"
+                                                        <input type="checkbox" class="sys-caixa-selecao"
                                                             checked={marcada} disabled={bloqueada}
                                                             onchange={() => alternarFuncao(funcao.id)} />
                                                         <span class="gs-classificador-codigo">{funcao.sigla || SEM_DATA}</span>
@@ -526,10 +530,10 @@
                                 </div>
                             </section>
 
-                            <section class="sys-card">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <div class="gs-classificador-cabecalho">
-                                        <h4 class="sys-card-title">Conteúdos curriculares</h4>
+                                        <h4 class="sys-cartao-titulo">Conteúdos curriculares</h4>
                                         <span class="gs-classificador-item-meta">
                                             {conteudosSelecionadas.length}/{maxConteudos} selecionado(s)
                                         </span>
@@ -538,7 +542,7 @@
                                         <div class="gs-classificador-filtros-conteudo">
                                             <div class="gs-classificador-campo">
                                                 <label class="sys-label" for="gs-conteudo-unidade">Unidade curricular</label>
-                                                <select id="gs-conteudo-unidade" class="sys-select"
+                                                <select id="gs-conteudo-unidade" class="sys-selecao"
                                                     bind:value={unidadeFiltro} onchange={trocarUnidade}>
                                                     <option value={0}>Todas as unidades</option>
                                                     {#each unidades as unidade (unidade.id)}
@@ -548,7 +552,7 @@
                                             </div>
                                             <div class="gs-classificador-campo">
                                                 <label class="sys-label" for="gs-conteudo-ementa">Ementa</label>
-                                                <select id="gs-conteudo-ementa" class="sys-select"
+                                                <select id="gs-conteudo-ementa" class="sys-selecao"
                                                     bind:value={ementaFiltro} onchange={trocarEmenta}>
                                                     <option value={0}>Todas as ementas</option>
                                                     {#each ementas as ementa (ementa.id)}
@@ -563,7 +567,7 @@
                                     {:else if conteudos.length === 0}
                                         <p class="sys-muted">
                                             Nenhum conteúdo curricular cadastrado. Cadastre em Gestão curricular ›
-                                            Nova unidade didática › Conteúdo curricular.
+                                            Unidade didática › Conteúdo curricular.
                                         </p>
                                     {:else}
                                         <p class="gs-classificador-item-meta">
@@ -575,7 +579,7 @@
                                                 {@const bloqueada = !marcada && conteudosSelecionadas.length >= maxConteudos}
                                                 <li>
                                                     <label class="gs-classificador-opcao" class:bloqueada>
-                                                        <input type="checkbox" class="sys-checkbox"
+                                                        <input type="checkbox" class="sys-caixa-selecao"
                                                             checked={marcada} disabled={bloqueada}
                                                             onchange={() => alternarConteudo(conteudo.id)} />
                                                         <span class="gs-classificador-codigo">{conteudo.title || SEM_DATA}</span>
@@ -590,12 +594,12 @@
                         </div>
 
                         {#if podeGerir && aviso}
-                            <div class="sys-alert sys-alert-warning" role="status">{aviso}</div>
+                            <Alerta tom="aviso" papel="status">{aviso}</Alerta>
                         {/if}
 
                         {#if podeGerir && (funcoes.length > 0 || conteudos.length > 0)}
                             <div class="gs-classificador-acoes">
-                                <button type="button" class="sys-btn sys-btn-primary"
+                                <button type="button" class="sys-botao sys-botao-primario"
                                     disabled={salvando} onclick={() => (confirmando = true)}>
                                     {salvando ? 'Salvando…' : 'Salvar relações'}
                                 </button>
@@ -857,6 +861,20 @@
         border: 1px solid var(--color-base-200);
         border-radius: var(--sys-raio);
         background: var(--sys-superficie);
+    }
+
+    /* Funções cognitivas: a lista cresce até o fim do cartão. A grade dos
+       editores iguala a altura dos dois cartões, então o cartão curto acompanha
+       o de conteúdos e a lista ocupa o espaço que sobra. O limite maior evita
+       uma lista sem fim quando há muitas funções cadastradas. */
+    .gs-classificador-card-funcoes > .sys-cartao-corpo {
+        flex: 1;
+        min-height: 0;
+    }
+
+    .gs-classificador-opcoes-funcoes {
+        flex: 1 1 auto;
+        max-height: 34rem;
     }
 
     .gs-classificador-opcao {

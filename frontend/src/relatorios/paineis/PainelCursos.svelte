@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de cursos (AGENTS.md §1).
      *
@@ -28,7 +29,7 @@
 
 {#if cursos.length}
     <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={aoExportar}>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
             Exportar CSV ({cursos.length})
         </button>
     </div>
@@ -37,7 +38,7 @@
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
     <div class="gs-relatorio-tabela">
-        <table class="sys-table">
+        <table class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col">Curso acadêmico</th>
@@ -86,12 +87,12 @@
                         <td class="gs-numero">{curso.cargahorariatotal} h</td>
                         <td>
                             <div class="gs-curso-vinculos">
-                                <span class="sys-badge sys-badge-ghost">
+                                <Selo tom="neutro">
                                     {curso.turmas.length} turma(s)
-                                </span>
-                                <span class="sys-badge sys-badge-ghost">
+                                </Selo>
+                                <Selo tom="neutro">
                                     {curso.especialidades.length} esp.
-                                </span>
+                                </Selo>
                             </div>
                         </td>
                         <td>
@@ -102,7 +103,7 @@
                         <td>
                             <!-- O detalhe do curso é da gestão, como na seção. -->
                             {#if podeGerir}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     aria-haspopup="dialog"
                                     onclick={(evento) => aoDetalhar(curso.id, evento)}>
                                     Detalhes<span class="gs-oculto"> {curso.name}</span>

@@ -84,7 +84,7 @@
         <p class="sys-vazio">Nenhuma legenda cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Legenda">
+            <table class="sys-tabela" aria-label="Cadastrados: Legenda">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -102,11 +102,11 @@
                             <td>{registro.sigla || SEM_DATA}</td>
                             <td>{usos(registro)}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(registro)}>
                                     Editar<span class="sr-only"> {registro.title}</span>
                                 </button>
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = registro)}>
                                     Excluir<span class="sr-only"> {registro.title}</span>
                                 </button>

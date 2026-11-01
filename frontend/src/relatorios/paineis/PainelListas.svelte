@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de listas de presença (AGENTS.md §1).
      *
@@ -27,13 +28,13 @@
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
     <div class="gs-relatorio-tabela">
-        <table class="sys-table">
+        <table class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col">Lista de presença</th>
                     <th scope="col">Criada em</th>
                     <th scope="col" class="gs-numero">Eventos</th>
-                    <th scope="col" class="gs-numero">Estudantes</th>
+                    <th scope="col" class="gs-numero">Discentes</th>
                     <th scope="col">Progresso do fluxo</th>
                     <th scope="col">Tempo na etapa</th>
                     <th scope="col">Situação</th>
@@ -82,14 +83,12 @@
                             {/if}
                         </td>
                         <td>
-                            <span class={lista.arquivada
-                                ? 'sys-badge sys-badge-success'
-                                : 'sys-badge sys-badge-info'}>
+                            <Selo tom={lista.arquivada ? 'sucesso' : 'info'}>
                                 {lista.arquivada ? 'Arquivada' : 'Em andamento'}
-                            </span>
+                            </Selo>
                         </td>
                         <td>
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
                                 onclick={(evento) => aoDetalhar(lista.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {lista.name}</span>

@@ -113,7 +113,7 @@
             <p class="sys-vazio">Nenhuma modalidade de curso cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Modalidade de curso">
+                <table class="sys-tabela" aria-label="Cadastrados: Modalidade de curso">
                     <thead>
                         <tr>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
@@ -128,17 +128,17 @@
                                 <td>{tipo.id}</td>
                                 <td>{tipo.title}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(tipo)}>
                                         Editar<span class="sr-only"> {tipo.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(tipo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {tipo.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = tipo)}>
                                         Excluir<span class="sr-only"> {tipo.name}</span>
                                     </button>
@@ -154,7 +154,7 @@
             <p class="sys-vazio">Nenhum curso acadêmico cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Curso acadêmico">
+                <table class="sys-tabela" aria-label="Cadastrados: Curso acadêmico">
                     <thead>
                         <tr>
                             <!-- O curso não tem Nome nem Descrição: o Título é o rótulo. -->
@@ -173,17 +173,17 @@
                                 <td>{curso.sigla || SEM_DATA}</td>
                                 <td>{curso.tiponome || SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(curso)}>
                                         Editar<span class="sr-only"> {curso.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(curso, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {curso.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = curso)}>
                                         Excluir<span class="sr-only"> {curso.name}</span>
                                     </button>
@@ -199,7 +199,7 @@
             <p class="sys-vazio">Nenhum vínculo de curso cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Vínculo do curso">
+                <table class="sys-tabela" aria-label="Cadastrados: Vínculo do curso">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -225,17 +225,17 @@
                                 <td>{vinculo.turmas.length > 0 ? vinculo.turmas.join(', ') : SEM_DATA}</td>
                                 <td>{vinculo.especialidades.length > 0 ? vinculo.especialidades.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar(vinculo)}>
                                         Editar<span class="sr-only"> {nomeDe(vinculo)}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(vinculo, e.currentTarget as HTMLElement)}>
                                         Detalhes<span class="sr-only"> {nomeDe(vinculo)}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = vinculo)}>
                                         Excluir<span class="sr-only"> {nomeDe(vinculo)}</span>
                                     </button>

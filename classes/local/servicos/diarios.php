@@ -43,6 +43,13 @@ class diarios {
     /** Tabela dos fatos observados do diário. */
     public const TABELA_FATO = 'local_gestaoacademica_diario_fato';
 
+    /** Tabela das ementas (o conteúdo aponta para a ementa, não para a unidade). */
+    public const TABELA_EMENTA = 'local_gestaoacademica_unidade_curricular_ementa';
+    /** Tabela dos conteúdos curriculares. */
+    public const TABELA_ELEMENTO = 'local_gestaoacademica_unidade_curricular_elemento';
+    /** Tabela das unidades didáticas (nome exibido ao lado do conteúdo). */
+    public const TABELA_UNIDADE = 'local_gestaoacademica_unidade_curricular';
+
     /** Prefixo do código do diário. */
     public const PREFIXO = 'Diário_de_instrução_';
 
@@ -91,6 +98,92 @@ class diarios {
      */
     public static function proximo_codigo(): string {
         return comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO);
+    }
+
+    /**
+     * Conteúdos curriculares das unidades didáticas dos eventos escolhidos.
+     *
+     * A unidade não aponta para o conteúdo: o conteúdo aponta para as ementas
+     * (`ementaids`) e a ementa aponta para as unidades
+     * (`unidadecurricularids`). A cadeia é resolvida em PHP, como no histórico
+     * discente — não existe consulta por unidade no schema.
+     *
+     * Com `$userid`, só entram as unidades com publicação do usuário como
+     * docente em vigor (o que o formulário oferece); sem ele, entram todas — é o
+     * caso do CSV, cuja autorização é a gravação.
+     *
+     * @param int[] $eventoids eventos da programação escolhidos
+     * @param int $userid 0 = sem filtro de docência
+     * @return array [{id, nome, codigo, unidadeid, unidadenome}]
+     */
+    public static function conteudos(array $eventoids, int $userid = 0, array $ementaids = []): array {
+        $unidadeids = self::unidades_dos_eventos($eventoids, $userid);
+        if (!$unidadeids) {
+            return [];
+        }
+        return self::conteudos_das_unidades(array_values($unidadeids), $ementaids);
+    }
+
+    /**
+     * Ementas das unidades didáticas dos eventos escolhidos.
+     *
+     * A primeira escolha do diário: escolhidas as ementas, os conteúdos
+     * curriculares oferecidos são só os delas.
+     *
+     * @param int[] $eventoids eventos da programação escolhidos
+     * @param int $userid 0 = sem filtro de docência
+     * @return array [{id, nome, codigo}]
+     */
+    public static function ementas(array $eventoids, int $userid = 0): array {
+        global $DB;
+
+        $unidadeids = self::unidades_dos_eventos($eventoids, $userid);
+        if (!$unidadeids) {
+            return [];
+        }
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_EMENTA, null, 'title ASC, id ASC',
+                'id, title, unidadecurricularids') as $ementa) {
+            $unidades = comum::ids_array($ementa->unidadecurricularids);
+            if (!array_intersect($unidades, array_keys($unidadeids))) {
+                continue;
+            }
+            $saida[] = [
+                'id' => (int) $ementa->id,
+                'nome' => (string) $ementa->title,
+                'codigo' => (string) $ementa->title,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Unidades didáticas dos eventos escolhidos (com docência, quando pedida).
+     *
+     * @param int[] $eventoids
+     * @param int $userid 0 = sem filtro de docência
+     * @return array<int, int> id => id
+     */
+    private static function unidades_dos_eventos(array $eventoids, int $userid = 0): array {
+        global $DB;
+
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'cev');
+        $unidadeids = [];
+        $sql = "SELECT id, unidadeids FROM {" . programacao::TABELA_EVENTO . "} WHERE id $insql";
+        foreach ($DB->get_records_sql($sql, $params) as $evento) {
+            foreach (comum::ids_array(json_decode((string) $evento->unidadeids, true)) as $unidadeid) {
+                $unidadeids[$unidadeid] = $unidadeid;
+            }
+        }
+        if ($userid > 0) {
+            $docencia = array_flip(publicacoes::unidades_em_vigor($userid));
+            $unidadeids = array_intersect_key($unidadeids, $docencia);
+        }
+        return $unidadeids;
     }
 
     /**
@@ -195,6 +288,10 @@ class diarios {
             'cursonome' => (string) ($DB->get_field('course', 'fullname',
                 ['id' => (int) $diario->cursoid]) ?: ''),
             'fatos' => $fatos,
+            // Ementas e conteúdos curriculares registrados no diário (snapshot de ids).
+            'ementas' => self::ementas_por_ids(comum::ids_array($diario->ementaids ?? '[]')),
+            'conteudos' => self::conteudos_por_ids(comum::ids_array($diario->conteudoids ?? '[]')),
+            'metodologias' => self::metodologias_por_ids(comum::ids_array($diario->metodologiaids ?? '[]')),
             'eventos' => self::eventos_do_diario((int) $diario->id),
             'alunos' => $alunos,
             'etapas' => $etapas,
@@ -251,6 +348,43 @@ class diarios {
             if (!array_intersect($evento['unidadeids'], $unidadesdocente)) {
                 throw new \moodle_exception('erro_diario_sem_docencia', 'local_gestaoacademica');
             }
+        }
+
+        // Ementas: obrigatórias — o diário registra ao menos uma ementa trabalhada
+        // na aula, das unidades didáticas dos eventos escolhidos.
+        $ementaids = comum::ids_array($dados['ementaids'] ?? []);
+        if (!$ementaids) {
+            throw new \moodle_exception('erro_diario_sem_ementa', 'local_gestaoacademica');
+        }
+        $ementaspermitidas = [];
+        foreach (self::ementas($eventoids, $userid) as $ementa) {
+            $ementaspermitidas[(int) $ementa['id']] = true;
+        }
+        foreach ($ementaids as $ementaid) {
+            if (!isset($ementaspermitidas[$ementaid])) {
+                throw new \moodle_exception('erro_diario_ementa_invalida', 'local_gestaoacademica');
+            }
+        }
+
+        // Conteúdos curriculares: só os das ementas escolhidas, com docência em vigor.
+        $conteudoids = comum::ids_array($dados['conteudoids'] ?? []);
+        if ($conteudoids) {
+            $permitidos = [];
+            foreach (self::conteudos($eventoids, $userid, $ementaids) as $conteudo) {
+                $permitidos[(int) $conteudo['id']] = true;
+            }
+            foreach ($conteudoids as $conteudoid) {
+                if (!isset($permitidos[$conteudoid])) {
+                    throw new \moodle_exception('erro_diario_conteudo_invalido', 'local_gestaoacademica');
+                }
+            }
+        }
+
+        // Metodologias didáticas usadas na aula: multiseleção opcional do cadastro.
+        $metodologiaids = comum::ids_array($dados['metodologiaids'] ?? []);
+        if ($metodologiaids) {
+            comum::validar_ids($metodologiaids, metodologias::TABELA,
+                'erro_diario_metodologia_invalida');
         }
 
         $estudantes = self::estudantes($cursoid);
@@ -314,6 +448,9 @@ class diarios {
                 'enqueteid' => $enqueteid,
                 'tipoid' => $tipoid,
                 'cursoid' => $cursoid,
+                'ementaids' => json_encode($ementaids),
+                'conteudoids' => json_encode($conteudoids),
+                'metodologiaids' => json_encode($metodologiaids),
                 'timecreated' => $agora,
                 'timemodified' => $agora,
                 'usermodified' => $userid,
@@ -444,10 +581,155 @@ class diarios {
                 'observacoes' => '',
                 'diario' => true,
                 'fatos' => $detalhe['fatos'],
+                'ementas' => $detalhe['ementas'],
+                'conteudos' => $detalhe['conteudos'],
+                'metodologias' => $detalhe['metodologias'],
             ],
             'eventos' => $detalhe['eventos'],
             'alunos' => $alunos,
         ];
+    }
+
+    /**
+     * Conteúdos curriculares de um conjunto de unidades didáticas.
+     *
+     * Resolve a cadeia unidade ← ementa ← conteúdo em duas consultas, porque as
+     * duas colunas são JSON de texto. Cada conteúdo entra uma vez, com a
+     * primeira unidade da lista em que aparece.
+     *
+     * @param int[] $unidadeids
+     * @param int[] $ementaids quando informado, só os conteúdos dessas ementas
+     * @return array [{id, nome, codigo, unidadeid, unidadenome}]
+     */
+    private static function conteudos_das_unidades(array $unidadeids, array $ementaids = []): array {
+        global $DB;
+
+        $alvo = array_flip(comum::ids_array($unidadeids));
+        if (!$alvo) {
+            return [];
+        }
+        $alvoementas = array_flip(comum::ids_array($ementaids));
+
+        $ementas = [];
+        foreach ($DB->get_records(self::TABELA_EMENTA, null, 'id', 'id, unidadecurricularids') as $ementa) {
+            $ementas[(int) $ementa->id] = comum::ids_array($ementa->unidadecurricularids);
+        }
+
+        $nomes = [];
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_ELEMENTO, null, 'title ASC, id ASC',
+                'id, title, ementaids') as $elemento) {
+            $elementoementas = comum::ids_array($elemento->ementaids);
+            // Com ementas escolhidas, o conteúdo só entra se for de uma delas.
+            if ($alvoementas && !array_intersect($elementoementas, array_keys($alvoementas))) {
+                continue;
+            }
+            $unidadeid = 0;
+            foreach ($elementoementas as $ementaid) {
+                foreach ($ementas[$ementaid] ?? [] as $candidata) {
+                    if (isset($alvo[$candidata])) {
+                        $unidadeid = $candidata;
+                        break 2;
+                    }
+                }
+            }
+            if (!$unidadeid) {
+                continue;
+            }
+            if (!isset($nomes[$unidadeid])) {
+                $nomes[$unidadeid] = (string) ($DB->get_field(self::TABELA_UNIDADE, 'title',
+                    ['id' => $unidadeid]) ?: '');
+            }
+            $saida[] = [
+                'id' => (int) $elemento->id,
+                'nome' => (string) $elemento->title,
+                'codigo' => (string) $elemento->title,
+                'unidadeid' => $unidadeid,
+                'unidadenome' => $nomes[$unidadeid],
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Conteúdos de um diário já gravado, pelo snapshot de ids.
+     *
+     * @param int[] $ids
+     * @return array [{id, title, nome, codigo}]
+     */
+    private static function conteudos_por_ids(array $ids): array {
+        global $DB;
+
+        $lista = comum::ids_array($ids);
+        if (!$lista) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($lista, SQL_PARAMS_NAMED, 'cue');
+        $saida = [];
+        foreach ($DB->get_records_select(self::TABELA_ELEMENTO, "id $insql", $params, 'title ASC, id ASC',
+                'id, title') as $conteudo) {
+            $saida[] = [
+                'id' => (int) $conteudo->id,
+                'title' => (string) $conteudo->title,
+                'nome' => (string) $conteudo->title,
+                'codigo' => (string) $conteudo->title,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Ementas de um diário já gravado, pelo snapshot de ids.
+     *
+     * @param int[] $ids
+     * @return array [{id, title, nome, codigo}]
+     */
+    private static function ementas_por_ids(array $ids): array {
+        global $DB;
+
+        $lista = comum::ids_array($ids);
+        if (!$lista) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($lista, SQL_PARAMS_NAMED, 'eme');
+        $saida = [];
+        foreach ($DB->get_records_select(self::TABELA_EMENTA, "id $insql", $params, 'title ASC, id ASC',
+                'id, title') as $ementa) {
+            $saida[] = [
+                'id' => (int) $ementa->id,
+                'title' => (string) $ementa->title,
+                'nome' => (string) $ementa->title,
+                'codigo' => (string) $ementa->title,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Metodologias didáticas de um diário já gravado, pelo snapshot de ids.
+     *
+     * @param int[] $ids
+     * @return array [{id, title, nome, sigla}]
+     */
+    private static function metodologias_por_ids(array $ids): array {
+        global $DB;
+
+        $lista = comum::ids_array($ids);
+        if (!$lista) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($lista, SQL_PARAMS_NAMED, 'mtd');
+        $saida = [];
+        foreach ($DB->get_records_select(metodologias::TABELA, "id $insql", $params,
+                'title ASC, id ASC', 'id, title, sigla') as $metodologia) {
+            $saida[] = [
+                'id' => (int) $metodologia->id,
+                'title' => (string) $metodologia->title,
+                'nome' => (string) $metodologia->title,
+                'sigla' => (string) ($metodologia->sigla ?? ''),
+            ];
+        }
+        return $saida;
     }
 
     /**

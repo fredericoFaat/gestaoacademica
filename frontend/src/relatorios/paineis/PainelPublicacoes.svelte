@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de publicações (AGENTS.md §1).
      *
@@ -27,7 +28,7 @@
 
 {#if publicacoes.length}
     <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={aoExportar}>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
             Exportar CSV ({publicacoes.length})
         </button>
     </div>
@@ -36,7 +37,7 @@
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
     <div class="gs-relatorio-tabela">
-        <table class="sys-table">
+        <table class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col">Publicação</th>
@@ -100,15 +101,13 @@
                             {/if}
                         </td>
                         <td>
-                            <span class={publicacao.arquivada
-                                ? 'sys-badge sys-badge-success'
-                                : 'sys-badge sys-badge-info'}>
+                            <Selo tom={publicacao.arquivada ? 'sucesso' : 'info'}>
                                 {publicacao.arquivada ? 'Arquivada' : 'Em andamento'}
-                            </span>
+                            </Selo>
                         </td>
                         <td class="gs-numero">{(publicacao.pareceres ?? []).length}</td>
                         <td>
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
                                 onclick={(evento) => aoDetalhar(publicacao.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {publicacao.name}</span>

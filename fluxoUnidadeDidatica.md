@@ -10,7 +10,7 @@ currículo.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão curricular → atalho **Nova unidade didática** (ícone
+- **Página:** Gestão curricular → atalho **Unidade didática** (ícone
   `book-open`).
 - **Abertura:** o atalho abre o drawer do painel, com o menu de ícones à
   esquerda e o conteúdo à direita.

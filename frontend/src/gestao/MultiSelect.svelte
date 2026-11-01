@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import type { Opcao } from './types';
 
     let {
@@ -47,13 +48,13 @@
 
 <div class="gs-multi">
     <span class="sys-label">{rotulo}</span>
-    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" aria-haspopup="listbox" aria-expanded={aberto}
+    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-haspopup="listbox" aria-expanded={aberto}
         disabled={desabilitado} onclick={() => (aberto = !aberto)}>
         {selecionados.length} selecionado(s)
     </button>
 
     {#if aberto}
-        <input type="search" class="sys-input" aria-label={`Filtrar ${rotulo}`} placeholder="Filtrar…"
+        <input type="search" class="sys-campo" aria-label={`Filtrar ${rotulo}`} placeholder="Filtrar…"
             bind:value={filtro} />
         <ul class="gs-multi-lista" role="listbox" aria-label={rotulo} aria-multiselectable="true">
             {#if opcoes.length === 0}
@@ -76,10 +77,12 @@
     {#if selecionados.length > 0}
         <ul class="gs-tags" aria-label="Selecionados">
             {#each selecionados as id (id)}
-                <li class="sys-badge sys-badge-ghost">
-                    {nomeDe(id)}
-                    <button type="button" class="gs-tag-remover" aria-label={`Remover ${nomeDe(id)}`}
-                        disabled={desabilitado} onclick={() => alternar(id)}>×</button>
+                <li>
+                    <Selo tom="neutro">
+                        {nomeDe(id)}
+                        <button type="button" class="gs-tag-remover" aria-label={`Remover ${nomeDe(id)}`}
+                            disabled={desabilitado} onclick={() => alternar(id)}>×</button>
+                    </Selo>
                 </li>
             {/each}
         </ul>

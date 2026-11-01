@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Nova metodologia didática (§16): sigla, Título (código Metodologia_, editável
+     * Metodologia didática (§16): sigla, Título (código Metodologia_, editável
      * no modal de confirmação) e o **passo a passo em HTML**, com prévia logo
      * abaixo do campo. A etapa não pede Nome nem Descrição.
      * * O passo a passo é autoria da própria gestão (a tela exige `manage`), mas
@@ -17,6 +17,7 @@
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaMetodologias from './ListaMetodologias.svelte';
     import { sanitizarHtml } from './htmlSeguro';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let {
         config,
@@ -133,11 +134,11 @@
 
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
-        {registro ? 'Editar: Metodologia didática' : 'Nova metodologia didática'}
+        {registro ? 'Editar: Metodologia didática' : 'Metodologia didática'}
     </h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -145,12 +146,12 @@
     {:else}
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             <label class="sys-label" for="gs-md-sigla">Sigla</label>
-            <input id="gs-md-sigla" class="sys-input" type="text" maxlength={MAX_SIGLA}
+            <input id="gs-md-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                 bind:value={sigla} />
             <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
 
             <label class="sys-label" for="gs-md-passos">Passo a passo</label>
-            <textarea id="gs-md-passos" class="sys-textarea gs-metodologia-codigo" rows="10"
+            <textarea id="gs-md-passos" class="sys-area-texto gs-metodologia-codigo" rows="10"
                 spellcheck="false" bind:value={passos}></textarea>
             <p class="sys-muted">
                 Recebe um código HTML (por exemplo <code>&lt;p&gt;</code>, <code>&lt;ol&gt;</code>,
@@ -162,10 +163,10 @@
             {#if previa.removidos.length > 0}
                 <!-- A gravação usa a mesma lista: avisar aqui evita a surpresa de um
                      passo a passo diferente do que a tela mostrou. -->
-                <div class="sys-alert sys-alert-warning" role="status">
+                <Alerta tom="aviso" papel="status">
                     A prévia removeu {previa.removidos.join(', ')}. O passo a passo é gravado
                     já filtrado.
-                </div>
+                </Alerta>
             {/if}
             {#if passos.trim()}
                 <div class="gs-metodologia-preview" role="region" aria-label="Prévia do passo a passo">
@@ -178,9 +179,9 @@
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={aoCancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

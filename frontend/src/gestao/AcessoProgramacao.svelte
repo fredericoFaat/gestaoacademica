@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import type { Agenda, HorarioModalidade } from './types';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     // Acesso da programação: escolhe a agenda e entra na Edição de programação dela.
     // A programação é única por agenda, então este caminho não cria outra: abre o
@@ -58,7 +59,7 @@
     </header>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -78,7 +79,7 @@
                     Cada agenda tem uma única programação: ao escolher a agenda, a edição abre com os
                     dias e eventos já gravados — salvar atualiza essa programação, não cria outra.
                 </p>
-                <select id="gs-acesso-programacao-agenda" class="sys-select" required
+                <select id="gs-acesso-programacao-agenda" class="sys-selecao" required
                     aria-label="Agenda da programação" bind:value={agendaid}
                     onchange={escolher}>
                     <option value={0}>Selecione a agenda…</option>

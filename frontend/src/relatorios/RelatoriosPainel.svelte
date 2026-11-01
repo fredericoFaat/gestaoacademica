@@ -57,12 +57,14 @@ import BarChart from '../lib/graficos/BarChart.svelte';
 import RadarChart from '../lib/graficos/RadarChart.svelte';
 import DetalheGrafico from '../lib/graficos/DetalheGrafico.svelte';
 import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../lib/graficos/types';
+    import Selo from '../lib/ui/Selo.svelte';
     import QuestionariosRelatorio from './QuestionariosRelatorio.svelte';
     import { DIAS_SEMANA, chave, inicioDoMes, mesAnterior as mesAnteriorDe, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config }: { config: ConfigApp } = $props();
 
-    type Secao = 'relatorios' | 'respostas' | 'tri';
+    type Secao = 'relatorios' | 'respostas' | 'neuro' | 'questionarios' | 'explorador' | 'historico' | 'tri';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
     type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'diario' | 'publicacao' | 'programacao' | 'curso';
@@ -164,7 +166,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 userid: number; nome: string; email: string; presenca: string; motivo: string;
                 /** Sigla da legenda marcada como motivo de ausência. */
                 motivosigla: string;
-                /** Diário: observação do docente e fatos observados do estudante. */
+                /** Diário: observação do docente e fatos observados do discente. */
                 observacao?: string;
                 fatolegendaids?: number[];
                 fatos?: string[];
@@ -369,7 +371,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let filtroDiarioEstudantes = $state(0);
     let filtroDiarioEventos = $state(0);
     let buscaDiario = $state('');
-    /** Filtro de presença e busca dos estudantes no detalhe da lista. */
+    /** Filtro de presença e busca dos discentes no detalhe da lista. */
     let filtroPresenca = $state<'todos' | 'presente' | 'ausente' | 'motivo'>('todos');
     let buscaAluno = $state('');
     /** Filtros próprios do relatório de programação: agenda, modalidade, período e busca. */
@@ -417,16 +419,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      */
     let modo = $state<Modo>(untrack(() => (config.modoInicial as Modo) ?? 'enquete'));
 
-    /** Relatórios por estudante: drawer próprio, aberto pelo canto esquerdo. */
-    let neuroAberto = $state(false);
-    let neuroGatilho = $state<HTMLElement>();
-    let questionariosAberto = $state(false);
-    let questionariosGatilho = $state<HTMLElement>();
-    let exploradorAberto = $state(false);
-    let exploradorGatilho = $state<HTMLElement>();
-    let historicoAberto = $state(false);
-    let historicoGatilho = $state<HTMLElement>();
-
     let enqueteAbertaId = $state<number | null>(null);
     let relatorio = $state<Relatorio | null>(null);
     let carregandoRelatorio = $state(false);
@@ -471,14 +463,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { modo: 'diario', rotulo: 'Relatório de diários de instrução' },
         { modo: 'programacao', rotulo: 'Relatório de programação' },
         { modo: 'curso', rotulo: 'Relatório de cursos' },
-    ];
-
-    /** Seções de Análise e de Arquivo da sidebar, uma por modalidade. */
-    const MODALIDADES_RELATORIO: { valor: Modalidade; rotulo: string }[] = [
-        { valor: 'enquete', rotulo: 'Enquete' },
-        { valor: 'informe', rotulo: 'Informe' },
-        { valor: 'publicacao', rotulo: 'Publicação' },
-        { valor: 'lista_presenca', rotulo: 'Lista de presença' },
     ];
 
     // Contas de período e de tempo decorrido vêm de `relatorios/comum.ts`, as
@@ -597,7 +581,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return true;
     }
 
-    /** Filtros do relatório de listas: período, mínimos de estudantes/eventos, etapa e busca. */
+    /** Filtros do relatório de listas: período, mínimos de discentes/eventos, etapa e busca. */
     function passaFiltrosLista(lista: ResumoLista): boolean {
         if (!passaNosFiltros(lista)) {
             return false;
@@ -1616,8 +1600,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /** Estilo dos botões de filtro de presença (ativo em azul, inativo em contorno). */
     function classeFiltroPresenca(valor: typeof filtroPresenca): string {
         return filtroPresenca === valor
-            ? 'sys-btn sys-btn-xs sys-btn-primary'
-            : 'sys-btn sys-btn-xs sys-btn-outline';
+            ? 'sys-botao sys-botao-xs sys-botao-primario'
+            : 'sys-botao sys-botao-xs sys-botao-contorno';
     }
 
     /**
@@ -1921,9 +1905,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let descricaoDoModo = $derived(modo === 'informe'
         ? 'Informes existentes, fluxo e pareceres registrados.'
         : modo === 'lista_presenca'
-            ? 'Listas de presença, eventos, estudantes e pareceres registrados.'
+            ? 'Listas de presença, eventos, discentes e pareceres registrados.'
             : modo === 'diario'
-                ? 'Diários de instrução, eventos, estudantes, fatos observados e pareceres registrados.'
+                ? 'Diários de instrução, eventos, discentes, fatos observados e pareceres registrados.'
                 : modo === 'publicacao'
                 ? 'Publicações, texto renderizado, fluxo e pareceres registrados.'
                 : modo === 'programacao'
@@ -2192,12 +2176,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         vista = 'detalhado';
     }
 
-    /** Abre o Relatório detalhado na seção que já estava ativa (card do Dashboard). */
-    function abrirDetalhado(): void {
-        vista = 'detalhado';
-        void carregar();
-    }
-
     /** Volta do Relatório detalhado para o Dashboard (§1). */
     function voltarAoDashboard(): void {
         analiseAlvo = null;
@@ -2214,18 +2192,25 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     /** Item ativo da sidebar na seção Relatórios. */
     function relatorioAtivo(alvo: Modo): boolean {
-        return !analiseAlvo && !arquivoAlvo && modo === alvo && secaoAtiva === 'relatorios';
+        return vista === 'detalhado' && !analiseAlvo && !arquivoAlvo
+            && modo === alvo && secaoAtiva === 'relatorios';
     }
 
-    /** Item ativo da sidebar nas seções de Análise e de Arquivo. */
-    function secaoAtivaDa(secao: 'analise' | 'arquivo', modalidade: Modalidade): boolean {
-        return secao === 'analise'
-            ? analiseAlvo === modalidade && !analiseDiario
-            : arquivoAlvo === modalidade && !arquivoDiario;
+    /** Item ativo da sidebar: Análise de uma modalidade (sem o diário). */
+    function analiseModalidadeAtivo(modalidade: Modalidade): boolean {
+        return vista === 'detalhado' && analiseAlvo === modalidade && !analiseDiario;
+    }
+
+    /** Item ativo da sidebar: Arquivo de uma modalidade (sem o diário). */
+    function arquivoModalidadeAtivo(modalidade: Modalidade): boolean {
+        return vista === 'detalhado' && arquivoAlvo === modalidade && !arquivoDiario;
     }
 
     /** Item ativo da sidebar nas seções próprias do diário de instrução. */
     function diarioAtivo(secao: 'analise' | 'arquivo'): boolean {
+        if (vista !== 'detalhado') {
+            return false;
+        }
         return secao === 'analise'
             ? analiseAlvo === 'lista_presenca' && analiseDiario
             : arquivoAlvo === 'lista_presenca' && arquivoDiario;
@@ -2233,7 +2218,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     /** Item ativo da sidebar: Respostas (só o relatório de enquetes tem). */
     function respostasAtivo(): boolean {
-        return !analiseAlvo && !arquivoAlvo && modo === 'enquete' && secaoAtiva === 'respostas';
+        return vista === 'detalhado' && !analiseAlvo && !arquivoAlvo
+            && modo === 'enquete' && secaoAtiva === 'respostas';
     }
 
     /**
@@ -2283,47 +2269,60 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         vista = 'detalhado';
     }
 
-    /** Relatório de neuroaprendizagem: atalho do cartão, drawer do assistente. */
-    function abrirNeuro(evento: MouseEvent): void {
-        neuroGatilho = evento.currentTarget as HTMLElement;
-        neuroAberto = true;
+    /**
+     * Relatório de neuroaprendizagem na página: seção própria do Relatório
+     * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
+     */
+    function abrirNeuroPagina(evento?: MouseEvent): void {
+        gatilho = evento?.currentTarget as HTMLElement | undefined;
+        secaoAtiva = 'neuro';
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
+        vista = 'detalhado';
     }
 
-    function fecharNeuro(): void {
-        neuroAberto = false;
-        void tick().then(() => neuroGatilho?.focus());
+    /**
+     * Relatório de questionários na página: seção própria do Relatório
+     * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
+     */
+    function abrirQuestionariosPagina(evento?: MouseEvent): void {
+        gatilho = evento?.currentTarget as HTMLElement | undefined;
+        secaoAtiva = 'questionarios';
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
+        vista = 'detalhado';
     }
 
-    /** Relatório de questionários: atalho do cartão, drawer do assistente. */
-    function abrirQuestionarios(evento: MouseEvent): void {
-        questionariosGatilho = evento.currentTarget as HTMLElement;
-        questionariosAberto = true;
+    /**
+     * Explorador de formação na página: seção própria do Relatório detalhado,
+     * aberta pelo botão do Dashboard — sem drawer (§1).
+     */
+    function abrirExploradorPagina(evento?: MouseEvent): void {
+        gatilho = evento?.currentTarget as HTMLElement | undefined;
+        secaoAtiva = 'explorador';
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
+        vista = 'detalhado';
     }
 
-    function fecharQuestionarios(): void {
-        questionariosAberto = false;
-        void tick().then(() => questionariosGatilho?.focus());
-    }
-
-    /** Explorador de formação: atalho do cartão, drawer do assistente. */
-    function abrirExplorador(evento: MouseEvent): void {
-        exploradorGatilho = evento.currentTarget as HTMLElement;
-        exploradorAberto = true;
-    }
-
-    function fecharExplorador(): void {
-        exploradorAberto = false;
-        void tick().then(() => exploradorGatilho?.focus());
-    }
-    /** Histórico acadêmico discente: atalho do cartão, drawer do assistente. */
-    function abrirHistorico(evento: MouseEvent): void {
-        historicoGatilho = evento.currentTarget as HTMLElement;
-        historicoAberto = true;
-    }
-
-    function fecharHistorico(): void {
-        historicoAberto = false;
-        void tick().then(() => historicoGatilho?.focus());
+    /**
+     * Histórico acadêmico discente na página: seção própria do Relatório
+     * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
+     */
+    function abrirHistoricoPagina(evento?: MouseEvent): void {
+        gatilho = evento?.currentTarget as HTMLElement | undefined;
+        secaoAtiva = 'historico';
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
+        vista = 'detalhado';
     }
 
     /**
@@ -2650,12 +2649,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     linhas.push([fato.sigla, fato.name, fato.title]);
                 }
                 linhas.push([]);
-                linhas.push(['Estudante', 'E-mail', 'Observação', 'Fatos observados']);
+                linhas.push(['Discente', 'E-mail', 'Observação', 'Fatos observados']);
                 for (const aluno of registro.lista.alunos) {
                     linhas.push([aluno.nome, aluno.email, aluno.observacao ?? '', (aluno.fatos ?? []).join(' | ')]);
                 }
             } else {
-                linhas.push(['Estudante', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo']);
+                linhas.push(['Discente', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo']);
                 for (const aluno of registro.lista.alunos) {
                     linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente',
                         aluno.motivosigla, aluno.motivo]);
@@ -2784,12 +2783,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (!registro?.lista) {
             return;
         }
-        const linhas: string[][] = [['Estudante', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo']];
+        const linhas: string[][] = [['Discente', 'E-mail', 'Presença', 'Sigla do motivo', 'Motivo']];
         for (const aluno of alunosFiltrados) {
             linhas.push([aluno.nome, aluno.email, aluno.presenca === 'P' ? 'Presente' : 'Ausente',
                 aluno.motivosigla, aluno.motivo]);
         }
-        baixarCsv(`lista-presenca-${registro.enquete.title.toLowerCase()}-estudantes.csv`, linhas);
+        baixarCsv(`lista-presenca-${registro.enquete.title.toLowerCase()}-discentes.csv`, linhas);
     }
 
     /**
@@ -2985,6 +2984,17 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         {:else if nome === 'explorador'}
             <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
             <path d="m8.59 13.51 6.83 3.98" /><path d="m15.41 6.51-6.82 3.98" />
+        {:else if nome === 'dashboard'}
+            <!-- Dashboard: Lucide `layout-dashboard`, sempre o primeiro item da sidebar. -->
+            <rect width="7" height="9" x="3" y="3" rx="1" />
+            <rect width="7" height="5" x="14" y="3" rx="1" />
+            <rect width="7" height="9" x="14" y="12" rx="1" />
+            <rect width="7" height="5" x="3" y="16" rx="1" />
+        {:else if nome === 'historico'}
+            <!-- Histórico acadêmico: Lucide `graduation-cap`. -->
+            <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+            <path d="M22 10v6" />
+            <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
         {:else if nome === 'tri'}
             <path d="M3 3v16a2 2 0 0 0 2 2h16" />
             <path d="m19 9-5 5-4-4-3 3" />
@@ -2995,69 +3005,171 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         {/if}
     </svg>
 {/snippet}
-{#if vista === 'dashboard'}
-<section class="gs-app">
-    <!-- Grupos no mesmo cartão: os relatórios por estudante acima e as telas de
-         Análise e de Arquivo abaixo, separadas por divisor (§6). Os relatórios
-         de cada modalidade abrem pelo Dashboard. -->
-    <div class="sys-card-atalho gs-atalhos gs-atalhos-grupos">
-        {#if podeVer}
-            <div class="gs-atalhos-grupo">
-            <!-- Os relatórios de cada modalidade saem do cartão: eles abrem no
-                 Dashboard, em "Relatórios detalhados" (§1). Aqui ficam só os
-                 dois relatórios por estudante. -->
-            <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-                onclick={abrirNeuro}>
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
-                    <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
-                    <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
-                    <path d="M17.599 6.5a3 3 0 0 0 .399-1.375" />
-                    <path d="M6.003 5.125A3 3 0 0 0 6.401 6.5" />
-                    <path d="M3.477 10.896a4 4 0 0 1 .585-.396" />
-                    <path d="M19.938 10.5a4 4 0 0 1 .585.396" />
-                    <path d="M6 18a4 4 0 0 1-1.967-.516" />
-                    <path d="M19.967 17.484A4 4 0 0 1 18 18" />
-                </svg>
-                <span>Relatório de neuroaprendizagem</span>
+
+{#snippet menuRelatorios()}
+    <!-- Sidebar das seções: aparece no Dashboard e no Relatório detalhado (§1).
+         O Dashboard é o primeiro item, destacado dos relatórios pelo divisor. -->
+    <nav class="gs-menu gs-detalhado-menu" aria-label="Seções do relatório">
+        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+            class:gs-menu-ativo={vista === 'dashboard'}
+            aria-label="Dashboard" data-dica="Dashboard"
+            aria-current={vista === 'dashboard' ? 'page' : undefined}
+            onclick={voltarAoDashboard}>
+            {@render icone('dashboard')}
+        </button>
+        <hr class="gs-detalhado-divisor" />
+        <div class="gs-menu-grupo" role="group" aria-label="Relatórios">
+            {#each RELATORIOS_DETALHADOS as item (item.modo)}
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={relatorioAtivo(item.modo)}
+                    aria-label={item.rotulo} data-dica={item.rotulo}
+                    aria-current={relatorioAtivo(item.modo) ? 'page' : undefined}
+                    onclick={(evento) => abrirRelatorio(evento, item.modo)}>
+                    {@render icone(item.modo)}
+                </button>
+            {/each}
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                class:gs-menu-ativo={respostasAtivo()}
+                aria-label="Respostas de enquetes" data-dica="Respostas de enquetes"
+                aria-current={respostasAtivo() ? 'page' : undefined}
+                onclick={(evento) => abrirRespostas(evento)}>
+                {@render icone('respostas')}
             </button>
-            <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-                onclick={abrirQuestionarios}>
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" />
-                    <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
-                </svg>
-                <span>Relatório de questionários</span>
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'neuro'}
+                aria-label="Relatório de neuroaprendizagem" data-dica="Relatório de neuroaprendizagem"
+                aria-current={vista === 'detalhado' && secaoAtiva === 'neuro' ? 'page' : undefined}
+                onclick={(evento) => abrirNeuroPagina(evento)}>
+                {@render icone('neuro')}
             </button>
-            <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-                onclick={abrirExplorador}>
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <circle cx="18" cy="5" r="3" />
-                    <circle cx="6" cy="12" r="3" />
-                    <circle cx="18" cy="19" r="3" />
-                    <path d="m8.59 13.51 6.83 3.98" />
-                    <path d="m15.41 6.51-6.82 3.98" />
-                </svg>
-                <span>Explorador de formação</span>
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'questionarios'}
+                aria-label="Relatório de questionários" data-dica="Relatório de questionários"
+                aria-current={vista === 'detalhado' && secaoAtiva === 'questionarios' ? 'page' : undefined}
+                onclick={(evento) => abrirQuestionariosPagina(evento)}>
+                {@render icone('questionarios')}
             </button>
-            <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
-                onclick={abrirHistorico}>
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
-                    <path d="M22 10v6" />
-                    <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
-                </svg>
-                <span>Histórico acadêmico discente</span>
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'explorador'}
+                aria-label="Explorador de formação" data-dica="Explorador de formação"
+                aria-current={vista === 'detalhado' && secaoAtiva === 'explorador' ? 'page' : undefined}
+                onclick={(evento) => abrirExploradorPagina(evento)}>
+                {@render icone('explorador')}
+            </button>
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'historico'}
+                aria-label="Histórico acadêmico discente" data-dica="Histórico acadêmico discente"
+                aria-current={vista === 'detalhado' && secaoAtiva === 'historico' ? 'page' : undefined}
+                onclick={(evento) => abrirHistoricoPagina(evento)}>
+                {@render icone('historico')}
+            </button>
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'tri'}
+                aria-label="Análise de itens (TRI)" data-dica="Análise de itens (TRI)"
+                aria-current={vista === 'detalhado' && secaoAtiva === 'tri' ? 'page' : undefined}
+                onclick={abrirTri}>
+                {@render icone('tri')}
             </button>
         </div>
 
+        {#if podeAnalisar}
+            <hr class="gs-detalhado-divisor" />
+            <!-- Análise: as quatro modalidades e o diário de instrução. -->
+            <div class="gs-menu-grupo" role="group" aria-label="Análise">
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={analiseModalidadeAtivo('enquete')}
+                    aria-label="Análise de enquete" data-dica="Análise de enquete"
+                    aria-current={analiseModalidadeAtivo('enquete') ? 'page' : undefined}
+                    onclick={(evento) => abrirAnalise(evento, 'enquete')}>
+                    {@render icone('enquete')}
+                </button>
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={analiseModalidadeAtivo('informe')}
+                    aria-label="Análise de informe" data-dica="Análise de informe"
+                    aria-current={analiseModalidadeAtivo('informe') ? 'page' : undefined}
+                    onclick={(evento) => abrirAnalise(evento, 'informe')}>
+                    {@render icone('informe')}
+                </button>
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={analiseModalidadeAtivo('publicacao')}
+                    aria-label="Análise de publicação" data-dica="Análise de publicação"
+                    aria-current={analiseModalidadeAtivo('publicacao') ? 'page' : undefined}
+                    onclick={(evento) => abrirAnalise(evento, 'publicacao')}>
+                    {@render icone('publicacao')}
+                </button>
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={analiseModalidadeAtivo('lista_presenca')}
+                    aria-label="Análise de lista de presença" data-dica="Análise de lista de presença"
+                    aria-current={analiseModalidadeAtivo('lista_presenca') ? 'page' : undefined}
+                    onclick={(evento) => abrirAnalise(evento, 'lista_presenca')}>
+                    {@render icone('lista_presenca')}
+                </button>
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item gs-menu-diario"
+                    class:gs-menu-ativo={diarioAtivo('analise')}
+                    aria-label="Análise de diário de instrução" data-dica="Análise de diário de instrução"
+                    aria-current={diarioAtivo('analise') ? 'page' : undefined}
+                    onclick={abrirAnaliseDiario}>
+                    {@render icone('diario')}
+                    <span class="gs-menu-selo" aria-hidden="true"></span>
+                </button>
+            </div>
         {/if}
 
-        <!-- Com view, a Análise inteira vive no Dashboard; sem view não há
-             Dashboard, então os quatro atalhos continuam no grupo. -->
-        {#if !podeVer && podeAnalisar}
+        {#if podeArquivar}
+            <hr class="gs-detalhado-divisor" />
+            <!-- Arquivo: as quatro modalidades e o diário de instrução. -->
+            <div class="gs-menu-grupo" role="group" aria-label="Arquivo">
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={arquivoModalidadeAtivo('enquete')}
+                    aria-label="Arquivo de enquete" data-dica="Arquivo de enquete"
+                    aria-current={arquivoModalidadeAtivo('enquete') ? 'page' : undefined}
+                    onclick={(evento) => abrirArquivo(evento, 'enquete')}>
+                    {@render icone('enquete')}
+                </button>
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={arquivoModalidadeAtivo('informe')}
+                    aria-label="Arquivo de informe" data-dica="Arquivo de informe"
+                    aria-current={arquivoModalidadeAtivo('informe') ? 'page' : undefined}
+                    onclick={(evento) => abrirArquivo(evento, 'informe')}>
+                    {@render icone('informe')}
+                </button>
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={arquivoModalidadeAtivo('publicacao')}
+                    aria-label="Arquivo de publicação" data-dica="Arquivo de publicação"
+                    aria-current={arquivoModalidadeAtivo('publicacao') ? 'page' : undefined}
+                    onclick={(evento) => abrirArquivo(evento, 'publicacao')}>
+                    {@render icone('publicacao')}
+                </button>
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                    class:gs-menu-ativo={arquivoModalidadeAtivo('lista_presenca')}
+                    aria-label="Arquivo de lista de presença" data-dica="Arquivo de lista de presença"
+                    aria-current={arquivoModalidadeAtivo('lista_presenca') ? 'page' : undefined}
+                    onclick={(evento) => abrirArquivo(evento, 'lista_presenca')}>
+                    {@render icone('lista_presenca')}
+                </button>
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item gs-menu-diario"
+                    class:gs-menu-ativo={diarioAtivo('arquivo')}
+                    aria-label="Arquivo de diário de instrução" data-dica="Arquivo de diário de instrução"
+                    aria-current={diarioAtivo('arquivo') ? 'page' : undefined}
+                    onclick={abrirArquivoDiario}>
+                    {@render icone('diario')}
+                    <span class="gs-menu-selo" aria-hidden="true"></span>
+                </button>
+            </div>
+        {/if}
+    </nav>
+{/snippet}
+
+{#if vista === 'dashboard'}
+<section class="gs-app">
+    <!-- Sem view não há Dashboard: os atalhos das telas por estudante saíram do
+         cartão (abrem pelos botões do Dashboard) e sobram os quatro de Análise
+         e os quatro de Arquivo, separados por divisor (§6). -->
+    {#if !podeVer}
+    <div class="sys-cartao-atalho gs-atalhos gs-atalhos-grupos">
+        {#if podeAnalisar}
             <div class="gs-atalhos-grupo">
-                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirAnalise(evento, 'enquete')}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
@@ -3067,17 +3179,17 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     </svg>
                     <span>Análise de enquete</span>
                 </button>
-                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirAnalise(evento, 'informe')}>
                     <IconeInforme />
                     <span>Análise de informe</span>
                 </button>
-                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirAnalise(evento, 'publicacao')}>
                     <IconePublicacao />
                     <span>Análise de publicação</span>
                 </button>
-                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirAnalise(evento, 'lista_presenca')}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
@@ -3091,7 +3203,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
         {#if !podeVer && podeArquivar}
             <div class="gs-atalhos-grupo">
-                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirArquivo(evento, 'enquete')}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
@@ -3101,17 +3213,17 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     </svg>
                     <span>Arquivo de enquete</span>
                 </button>
-                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirArquivo(evento, 'informe')}>
                     <IconeInforme />
                     <span>Arquivo de informe</span>
                 </button>
-                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirArquivo(evento, 'publicacao')}>
                     <IconePublicacao />
                     <span>Arquivo de publicação</span>
                 </button>
-                <button type="button" class="sys-btn sys-btn-quadrado-rotulo" aria-haspopup="dialog"
+                <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirArquivo(evento, 'lista_presenca')}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
@@ -3123,32 +3235,31 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             </div>
         {/if}
     </div>
+    {/if}
 
-    <!-- O Dashboard fica abaixo do divisor: os atalhos abrem os relatórios
-         detalhados, o card resume os mesmos dados no mesmo lugar. Quem só tem
-         tarefa de análise/arquivamento não tem view e não o vê. -->
+    <!-- O Dashboard abre a vista e os botões dele levam às telas por estudante e
+         ao Relatório detalhado. Quem só tem tarefa de análise/arquivamento não
+         tem view e não o vê. -->
     {#if podeVer}
-        <hr class="gs-divisor" />
-
-        <section class="sys-card" aria-labelledby="gs-dashboard-titulo">
-            <div class="sys-card-body">
-                <h2 class="sys-card-title" id="gs-dashboard-titulo">Dashboard</h2>
-                <p class="sys-card-texto">Painel executivo com indicadores, gráficos, atalhos, fluxos pendentes e alertas.</p>
-                <!-- Alterna com a página de Relatório detalhado (§1). -->
-                <div class="gs-detalhado-acoes">
-                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={abrirDetalhado}>
-                        Relatório detalhado
-                    </button>
-                </div>
+        <div class="gs-detalhado">
+            {@render menuRelatorios()}
+            <div class="gs-detalhado-corpo">
+        <section class="sys-cartao" aria-labelledby="gs-dashboard-titulo">
+            <div class="sys-cartao-corpo">
+                <h2 class="sys-cartao-titulo" id="gs-dashboard-titulo">Dashboard</h2>
+                <p class="sys-cartao-texto">Painel executivo com indicadores, gráficos, atalhos, fluxos pendentes e alertas.</p>
+                <!-- As telas por estudante e o Relatório detalhado abrem pela
+                     sidebar; o card não repete os botões (§1). -->
                 <DashboardPainel config={{
                     section: config.section,
                     sesskey: config.sesskey,
                     apiUrl: config.apiUrl,
                     relatoriosUrl,
-                }}
-                    aoAbrirRelatorio={(evento, modoEscolhido) => abrirRelatorio(evento, modoEscolhido)} />
+                }} />
             </div>
         </section>
+            </div>
+        </div>
     {/if}
 </section>
 {/if}
@@ -3158,103 +3269,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         {#if podeVer}
             <!-- Sidebar das seções: relatórios, Análise e Arquivo (§1). Trocar de item
                  não sai da página nem abre camada: a vista muda no lugar. -->
-            <nav class="gs-menu gs-detalhado-menu" aria-label="Seções do relatório detalhado">
-                <div class="gs-menu-grupo" role="group" aria-label="Relatórios">
-                    {#each RELATORIOS_DETALHADOS as item (item.modo)}
-                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                            class:gs-menu-ativo={relatorioAtivo(item.modo)}
-                            aria-label={`Relatório de ${item.rotulo}`} data-dica={`Relatório de ${item.rotulo}`}
-                            aria-current={relatorioAtivo(item.modo) ? 'page' : undefined}
-                            onclick={(evento) => abrirRelatorio(evento, item.modo)}>
-                            {@render icone(item.modo)}
-                        </button>
-                    {/each}
-                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                        class:gs-menu-ativo={respostasAtivo()}
-                        aria-label="Respostas de enquetes" data-dica="Respostas de enquetes"
-                        aria-current={respostasAtivo() ? 'page' : undefined}
-                        onclick={(evento) => abrirRespostas(evento)}>
-                        {@render icone('respostas')}
-                    </button>
-                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                        aria-label="Relatório de neuroaprendizagem" data-dica="Relatório de neuroaprendizagem"
-                        onclick={abrirNeuro}>
-                        {@render icone('neuro')}
-                    </button>
-                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                        aria-label="Relatório de questionários" data-dica="Relatório de questionários"
-                        onclick={abrirQuestionarios}>
-                        {@render icone('questionarios')}
-                    </button>
-                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                        aria-label="Explorador de formação" data-dica="Explorador de formação"
-                        onclick={abrirExplorador}>
-                        {@render icone('explorador')}
-                    </button>
-                    <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                        class:gs-menu-ativo={secaoAtiva === 'tri'}
-                        aria-label="Análise de itens (TRI)" data-dica="Análise de itens (TRI)"
-                        aria-current={secaoAtiva === 'tri' ? 'page' : undefined}
-                        onclick={abrirTri}>
-                        {@render icone('tri')}
-                    </button>
-                </div>
-            
-                {#if podeAnalisar}
-                    <hr class="gs-detalhado-divisor" />
-                    <div class="gs-menu-grupo" role="group" aria-label="Análise">
-                        {#each MODALIDADES_RELATORIO as item (item.valor)}
-                            <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                                class:gs-menu-ativo={secaoAtivaDa('analise', item.valor)}
-                                aria-label={`Análise de ${item.rotulo}`} data-dica={`Análise de ${item.rotulo}`}
-                                aria-current={secaoAtivaDa('analise', item.valor) ? 'page' : undefined}
-                                onclick={(evento) => abrirAnalise(evento, item.valor)}>
-                                {@render icone(item.valor)}
-                            </button>
-                        {/each}
-                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item gs-menu-diario"
-                            class:gs-menu-ativo={diarioAtivo('analise')}
-                            aria-label="Análise de diário de instrução" data-dica="Análise de diário de instrução"
-                            aria-current={diarioAtivo('analise') ? 'page' : undefined}
-                            onclick={abrirAnaliseDiario}>
-                            {@render icone('diario')}
-                            <span class="gs-menu-selo" aria-hidden="true"></span>
-                        </button>
-                    </div>
-                {/if}
-            
-                {#if podeArquivar}
-                    <hr class="gs-detalhado-divisor" />
-                    <div class="gs-menu-grupo" role="group" aria-label="Arquivo">
-                        {#each MODALIDADES_RELATORIO as item (item.valor)}
-                            <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
-                                class:gs-menu-ativo={secaoAtivaDa('arquivo', item.valor)}
-                                aria-label={`Arquivo de ${item.rotulo}`} data-dica={`Arquivo de ${item.rotulo}`}
-                                aria-current={secaoAtivaDa('arquivo', item.valor) ? 'page' : undefined}
-                                onclick={(evento) => abrirArquivo(evento, item.valor)}>
-                                {@render icone('arquivo')}
-                            </button>
-                        {/each}
-                        <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item gs-menu-diario"
-                            class:gs-menu-ativo={diarioAtivo('arquivo')}
-                            aria-label="Arquivo de diário de instrução" data-dica="Arquivo de diário de instrução"
-                            aria-current={diarioAtivo('arquivo') ? 'page' : undefined}
-                            onclick={abrirArquivoDiario}>
-                            {@render icone('diario')}
-                            <span class="gs-menu-selo" aria-hidden="true"></span>
-                        </button>
-                    </div>
-                {/if}
-            </nav>
+            {@render menuRelatorios()}
         {/if}
 
         <div class="gs-detalhado-corpo">
-            <div class="gs-detalhado-acoes">
-                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={voltarAoDashboard}>
-                    Voltar ao Dashboard
-                </button>
-            </div>
-
             {#if analiseAlvo}
                 <AnalisesEnquete
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
@@ -3271,6 +3289,24 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
                     diario={arquivoDiario}
                     aoAtualizar={atualizarRelatorios} />
+            {:else if secaoAtiva === 'neuro'}
+                <NeuroRelatorio
+                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+                    podeGerir={config.podeGerir === true}
+                    naPagina />
+            {:else if secaoAtiva === 'questionarios'}
+                <QuestionariosRelatorio
+                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+                    naPagina />
+            {:else if secaoAtiva === 'explorador'}
+                <ExploradorFormacao
+                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+                    naPagina />
+            {:else if secaoAtiva === 'historico'}
+                <HistoricoDiscente
+                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
+                    podeGerir={config.podeGerir === true}
+                    naPagina />
             {:else if secaoAtiva === 'tri'}
                 <PainelTri config={config} />
             {:else}
@@ -3289,7 +3325,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {#if modo !== 'programacao'}
                             <label class="gs-filtro">
                                 <span>{modo === 'curso' ? 'Modalidade de curso' : 'Tipo'}</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroTipo}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroTipo}>
                                     <option value="todos">Todos os tipos</option>
                                     {#each tiposDoModo as tipo (tipo)}
                                         <option value={tipo}>{tipo}</option>
@@ -3300,7 +3336,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {#if modo !== 'programacao' && modo !== 'curso'}
                             <label class="gs-filtro">
                                 <span>Situação</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtro}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtro}>
                                     <option value="todas">Todas</option>
                                     <option value="ativas">Ativas</option>
                                     <option value="arquivadas">Arquivadas</option>
@@ -3310,7 +3346,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {#if modo === 'programacao'}
                             <label class="gs-filtro">
                                 <span>Agenda</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroProgramacaoAgenda}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroProgramacaoAgenda}>
                                     <option value={0}>Todas</option>
                                     {#each agendasDaProgramacao as agenda (agenda.id)}
                                         <option value={agenda.id}>{agenda.nome}</option>
@@ -3319,7 +3355,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro">
                                 <span>Modalidade</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroProgramacaoModalidade}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroProgramacaoModalidade}>
                                     <option value={0}>Todos</option>
                                     {#each modalidadesDaProgramacao as modalidade (modalidade.id)}
                                         <option value={modalidade.id}>{modalidade.nome}</option>
@@ -3329,22 +3365,22 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro">
                                 <span>Período</span>
                                 <span class="gs-barra-datas">
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Programado a partir de"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Programado a partir de"
                                         bind:value={filtroProgramacaoInicio} />
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Programado até"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Programado até"
                                         bind:value={filtroProgramacaoFim} />
                                 </span>
                             </label>
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
-                                <input type="search" class="sys-input sys-input-sm"
+                                <input type="search" class="sys-campo sys-campo-sm"
                                     placeholder="Agenda, modalidade ou unidade" bind:value={buscaProgramacao} />
                             </label>
                         {/if}
                         {#if modo === 'curso'}
                             <label class="gs-filtro">
                                 <span>Vínculo</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroCursoVinculo}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroCursoVinculo}>
                                     <option value="todos">Todos</option>
                                     <option value="completo">Com vínculo completo</option>
                                     <option value="parcial">Vínculo parcial</option>
@@ -3353,7 +3389,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro">
                                 <span>Projeto pedagógico</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroCursoProjeto}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroCursoProjeto}>
                                     <option value={0}>Todos</option>
                                     {#each projetosDosCursos as projeto (projeto.id)}
                                         <option value={projeto.id}>{projeto.nome}</option>
@@ -3362,7 +3398,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro">
                                 <span>Currículo</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroCursoCurriculo}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroCursoCurriculo}>
                                     <option value={0}>Todos</option>
                                     {#each curriculosDosCursos as curriculo (curriculo.id)}
                                         <option value={curriculo.id}>{curriculo.nome}</option>
@@ -3371,7 +3407,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
-                                <input type="search" class="sys-input sys-input-sm"
+                                <input type="search" class="sys-campo sys-campo-sm"
                                     placeholder="Título, turma ou especialidade"
                                     bind:value={buscaCurso} />
                             </label>
@@ -3380,15 +3416,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro">
                                 <span>Período</span>
                                 <span class="gs-barra-datas">
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Iniciadas a partir de"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Iniciadas a partir de"
                                         bind:value={filtroEnqueteInicio} />
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Iniciadas até"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Iniciadas até"
                                         bind:value={filtroEnqueteFim} />
                                 </span>
                             </label>
                             <label class="gs-filtro">
                                 <span>Modalidade</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroEnqueteModalidade}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroEnqueteModalidade}>
                                     <option value={0}>Todos</option>
                                     {#each modalidadesDasEnquetes as modalidade (modalidade.id)}
                                         <option value={modalidade.id}>{modalidade.nome}</option>
@@ -3397,7 +3433,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro">
                                 <span>Anônima</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroAnonima}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroAnonima}>
                                     <option value="todas">Todas</option>
                                     <option value="sim">Sim</option>
                                     <option value="nao">Não</option>
@@ -3405,7 +3441,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro">
                                 <span>Taxa mínima</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroTaxaMin}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroTaxaMin}>
                                     <option value={0}>Qualquer</option>
                                     <option value={25}>≥ 25%</option>
                                     <option value={50}>≥ 50%</option>
@@ -3414,7 +3450,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
-                                <input type="search" class="sys-input sys-input-sm"
+                                <input type="search" class="sys-campo sys-campo-sm"
                                     placeholder="Título ou modalidade" bind:value={buscaEnquete} />
                             </label>
                         {/if}
@@ -3422,15 +3458,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro">
                                 <span>Período</span>
                                 <span class="gs-barra-datas">
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Recebidos a partir de"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Recebidos a partir de"
                                         bind:value={filtroDataInicio} />
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Recebidos até"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Recebidos até"
                                         bind:value={filtroDataFim} />
                                 </span>
                             </label>
                             <label class="gs-filtro">
                                 <span>Anexo</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroAnexo}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroAnexo}>
                                     <option value="todos">Todos</option>
                                     <option value="com">Com anexo</option>
                                     <option value="sem">Sem anexo</option>
@@ -3438,7 +3474,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro">
                                 <span>Etapa atual</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroEtapa}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroEtapa}>
                                     <option value="todas">Todas as etapas</option>
                                     {#each etapasDosInformes as etapa (etapa.valor)}
                                         <option value={etapa.valor}>{etapa.rotulo}</option>
@@ -3447,7 +3483,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
-                                <input type="search" class="sys-input sys-input-sm"
+                                <input type="search" class="sys-campo sys-campo-sm"
                                     placeholder="Título ou descrição" bind:value={buscaInforme} />
                             </label>
                         {/if}
@@ -3455,15 +3491,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro">
                                 <span>Período</span>
                                 <span class="gs-barra-datas">
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criadas a partir de"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criadas a partir de"
                                         bind:value={filtroPublicacaoInicio} />
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criadas até"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criadas até"
                                         bind:value={filtroPublicacaoFim} />
                                 </span>
                             </label>
                             <label class="gs-filtro">
                                 <span>Texto</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroPublicacaoTexto}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroPublicacaoTexto}>
                                     <option value="todos">Todas</option>
                                     <option value="com">Com texto</option>
                                     <option value="sem">Sem texto</option>
@@ -3471,7 +3507,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro">
                                 <span>Etapa atual</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroPublicacaoEtapa}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroPublicacaoEtapa}>
                                     <option value="todas">Todas as etapas</option>
                                     {#each etapasDasPublicacoes as etapa (etapa.valor)}
                                         <option value={etapa.valor}>{etapa.rotulo}</option>
@@ -3480,7 +3516,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
-                                <input type="search" class="sys-input sys-input-sm"
+                                <input type="search" class="sys-campo sys-campo-sm"
                                     placeholder="Título ou trecho do texto" bind:value={buscaPublicacao} />
                             </label>
                         {/if}
@@ -3488,15 +3524,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro">
                                 <span>Período</span>
                                 <span class="gs-barra-datas">
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criadas a partir de"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criadas a partir de"
                                         bind:value={filtroListaInicio} />
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criadas até"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criadas até"
                                         bind:value={filtroListaFim} />
                                 </span>
                             </label>
                             <label class="gs-filtro">
                                 <span>Etapa atual</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroListaEtapa}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroListaEtapa}>
                                     <option value="todas">Todas as etapas</option>
                                     {#each etapasDasListas as etapa (etapa.valor)}
                                         <option value={etapa.valor}>{etapa.rotulo}</option>
@@ -3504,18 +3540,18 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </select>
                             </label>
                             <label class="gs-filtro gs-filtro-numero">
-                                <span>Estudantes (mín.)</span>
-                                <input type="number" min="0" step="1" class="sys-input sys-input-sm"
-                                    aria-label="Mínimo de estudantes" bind:value={filtroListaEstudantes} />
+                                <span>Discentes (mín.)</span>
+                                <input type="number" min="0" step="1" class="sys-campo sys-campo-sm"
+                                    aria-label="Mínimo de discentes" bind:value={filtroListaEstudantes} />
                             </label>
                             <label class="gs-filtro gs-filtro-numero">
                                 <span>Eventos (mín.)</span>
-                                <input type="number" min="0" step="1" class="sys-input sys-input-sm"
+                                <input type="number" min="0" step="1" class="sys-campo sys-campo-sm"
                                     aria-label="Mínimo de eventos" bind:value={filtroListaEventos} />
                             </label>
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
-                                <input type="search" class="sys-input sys-input-sm"
+                                <input type="search" class="sys-campo sys-campo-sm"
                                     placeholder="Título ou descrição" bind:value={buscaLista} />
                             </label>
                         {/if}
@@ -3523,15 +3559,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             <label class="gs-filtro">
                                 <span>Período</span>
                                 <span class="gs-barra-datas">
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criados a partir de"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criados a partir de"
                                         bind:value={filtroDiarioInicio} />
-                                    <input type="date" class="sys-input sys-input-sm" aria-label="Criados até"
+                                    <input type="date" class="sys-campo sys-campo-sm" aria-label="Criados até"
                                         bind:value={filtroDiarioFim} />
                                 </span>
                             </label>
                             <label class="gs-filtro">
                                 <span>Etapa atual</span>
-                                <select class="sys-select sys-select-sm" bind:value={filtroDiarioEtapa}>
+                                <select class="sys-selecao sys-selecao-sm" bind:value={filtroDiarioEtapa}>
                                     <option value="todas">Todas as etapas</option>
                                     {#each etapasDosDiarios as etapa (etapa.valor)}
                                         <option value={etapa.valor}>{etapa.rotulo}</option>
@@ -3539,52 +3575,52 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </select>
                             </label>
                             <label class="gs-filtro gs-filtro-numero">
-                                <span>Estudantes (mín.)</span>
-                                <input type="number" min="0" step="1" class="sys-input sys-input-sm"
-                                    aria-label="Mínimo de estudantes" bind:value={filtroDiarioEstudantes} />
+                                <span>Discentes (mín.)</span>
+                                <input type="number" min="0" step="1" class="sys-campo sys-campo-sm"
+                                    aria-label="Mínimo de discentes" bind:value={filtroDiarioEstudantes} />
                             </label>
                             <label class="gs-filtro gs-filtro-numero">
                                 <span>Eventos (mín.)</span>
-                                <input type="number" min="0" step="1" class="sys-input sys-input-sm"
+                                <input type="number" min="0" step="1" class="sys-campo sys-campo-sm"
                                     aria-label="Mínimo de eventos" bind:value={filtroDiarioEventos} />
                             </label>
                             <label class="gs-filtro gs-filtro-busca">
                                 <span>Buscar</span>
-                                <input type="search" class="sys-input sys-input-sm"
+                                <input type="search" class="sys-campo sys-campo-sm"
                                     placeholder="Título ou descrição" bind:value={buscaDiario} />
                             </label>
                         {/if}
                     </div>
 
                     {#if erro}
-                        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+                        <Alerta tom="erro" papel="alert">{erro}</Alerta>
                     {/if}
 
                     {#if modo === 'enquete'}
                         <section class="gs-kpis" aria-label="Indicadores das enquetes">
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Total de enquetes</p>
                                     <p class="gs-kpi-valor">{kpisEnquete.total}</p>
                                     <p class="sys-muted gs-kpi-nota">{kpisEnquete.andamento} em andamento</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Em andamento</p>
                                     <p class="gs-kpi-valor">{kpisEnquete.andamento}</p>
                                     <p class="sys-muted gs-kpi-nota">Fora do arquivamento</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Arquivadas</p>
                                     <p class="gs-kpi-valor">{kpisEnquete.arquivadas}</p>
                                     <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Taxa média de resposta</p>
                                     <p class="gs-kpi-valor {classeTaxa(kpisEnquete.taxaMedia)}">
                                         {kpisEnquete.taxaMedia}%
@@ -3592,15 +3628,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     <p class="sys-muted gs-kpi-nota">Consolidada: {kpisEnquete.taxaGeral}%</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Respostas totais</p>
                                     <p class="gs-kpi-valor">{kpisEnquete.respondidos}</p>
                                     <p class="sys-muted gs-kpi-nota">de {kpisEnquete.enviados} encaminhamentos</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
                                     <p class="gs-kpi-valor">
                                         {kpisEnquete.tempoMedio === null ? SEM_DATA : `${kpisEnquete.tempoMedio} d`}
@@ -3611,8 +3647,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
 
                         <div class="gs-graficos">
-                            <section class="sys-card gs-grafico" aria-label="Taxa de resposta por enquete">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Taxa de resposta por enquete">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Taxa de resposta por enquete</h3>
                                     <BarChart
                                         barras={taxaPorEnquete}
@@ -3627,8 +3663,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Enquetes por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Enquetes por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Enquetes por tipo</h3>
                                     <PieChart
                                         fatias={fatiasTipoEnquete}
@@ -3640,8 +3676,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Volume de respostas nos últimos seis meses">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Volume de respostas nos últimos seis meses">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Volume de respostas</h3>
                                     <BarChart
                                         barras={volumeRespostas.map((mes) => ({
@@ -3657,8 +3693,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Distribuição das enquetes por situação">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Distribuição das enquetes por situação">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Andamento × arquivadas</h3>
                                     <PieChart
                                         fatias={fatiasSituacaoEnquete}
@@ -3674,29 +3710,29 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                     {#if modo === 'informe'}
                         <section class="gs-kpis" aria-label="Indicadores dos informes">
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Total de informes</p>
                                     <p class="gs-kpi-valor">{kpisInforme.total}</p>
                                     <p class="sys-muted gs-kpi-nota">{kpisInforme.progresso}% do fluxo concluído</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Em andamento</p>
                                     <p class="gs-kpi-valor">{kpisInforme.andamento}</p>
                                     <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Arquivados</p>
                                     <p class="gs-kpi-valor">{kpisInforme.arquivados}</p>
                                     <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
                                     <p class="gs-kpi-valor">
                                         {kpisInforme.tempoMedio === null ? SEM_DATA : `${kpisInforme.tempoMedio} d`}
@@ -3707,8 +3743,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
 
                         <div class="gs-graficos">
-                            <section class="sys-card gs-grafico" aria-label="Informes por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Informes por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Por tipo</h3>
                                     <PieChart
                                         fatias={fatiasPorTipo}
@@ -3720,8 +3756,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Informes por situação">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Informes por situação">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Situação</h3>
                                     <PieChart
                                         fatias={fatiasPorSituacao}
@@ -3733,8 +3769,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Volume mensal de informes">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Volume mensal de informes">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Volume mensal</h3>
                                     <BarChart
                                         barras={volumeMensal.map((mes) => ({
@@ -3750,8 +3786,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Progresso médio do fluxo por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Progresso médio do fluxo por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
                                     <BarChart
                                         barras={progressoPorTipo.map((item) => ({
@@ -3773,36 +3809,36 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                     {#if modo === 'publicacao'}
                         <section class="gs-kpis" aria-label="Indicadores das publicações">
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Total de publicações</p>
                                     <p class="gs-kpi-valor">{kpisPublicacao.total}</p>
                                     <p class="sys-muted gs-kpi-nota">{kpisPublicacao.progresso}% do fluxo concluído</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Em andamento</p>
                                     <p class="gs-kpi-valor">{kpisPublicacao.andamento}</p>
                                     <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Arquivadas</p>
                                     <p class="gs-kpi-valor">{kpisPublicacao.arquivadas}</p>
                                     <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Pareceres médios</p>
                                     <p class="gs-kpi-valor">{kpisPublicacao.pareceresMedios}</p>
                                     <p class="sys-muted gs-kpi-nota">Por publicação</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
                                     <p class="gs-kpi-valor">
                                         {kpisPublicacao.tempoMedio === null ? SEM_DATA : `${kpisPublicacao.tempoMedio} d`}
@@ -3813,8 +3849,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
 
                         <div class="gs-graficos">
-                            <section class="sys-card gs-grafico" aria-label="Publicações por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Publicações por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Por tipo</h3>
                                     <PieChart
                                         fatias={fatiasTipoPublicacao}
@@ -3826,8 +3862,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Publicações por situação">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Publicações por situação">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Situação</h3>
                                     <PieChart
                                         fatias={fatiasSituacaoPublicacao}
@@ -3839,8 +3875,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Volume mensal de publicações">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Volume mensal de publicações">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Volume mensal</h3>
                                     <BarChart
                                         barras={volumePublicacoes.map((mes) => ({
@@ -3856,8 +3892,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Tempo médio até o arquivamento por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Tempo médio até o arquivamento por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Tempo até o arquivamento</h3>
                                     <BarChart
                                         barras={tempoPorTipoPublicacao.map((item) => ({
@@ -3878,36 +3914,36 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                     {#if modo === 'lista_presenca'}
                         <section class="gs-kpis" aria-label="Indicadores das listas de presença">
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Total de listas</p>
                                     <p class="gs-kpi-valor">{kpisLista.total}</p>
                                     <p class="sys-muted gs-kpi-nota">{kpisLista.progresso}% do fluxo concluído</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Em andamento</p>
                                     <p class="gs-kpi-valor">{kpisLista.andamento}</p>
                                     <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Arquivadas</p>
                                     <p class="gs-kpi-valor">{kpisLista.arquivadas}</p>
                                     <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
-                                    <p class="gs-kpi-rotulo">Estudantes</p>
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
+                                    <p class="gs-kpi-rotulo">Discentes</p>
                                     <p class="gs-kpi-valor">{kpisLista.estudantes}</p>
                                     <p class="sys-muted gs-kpi-nota">Somados nas listas do filtro</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Eventos</p>
                                     <p class="gs-kpi-valor">{kpisLista.eventos}</p>
                                     <p class="sys-muted gs-kpi-nota">Somados nas listas do filtro</p>
@@ -3916,8 +3952,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
 
                         <div class="gs-graficos">
-                            <section class="sys-card gs-grafico" aria-label="Listas de presença por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Listas de presença por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Por tipo</h3>
                                     <PieChart
                                         fatias={fatiasTipoLista}
@@ -3929,8 +3965,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Listas de presença por situação">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Listas de presença por situação">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Situação</h3>
                                     <PieChart
                                         fatias={fatiasSituacaoLista}
@@ -3942,8 +3978,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Volume mensal de listas de presença">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Volume mensal de listas de presença">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Volume mensal</h3>
                                     <BarChart
                                         barras={volumeListas.map((mes) => ({
@@ -3959,8 +3995,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Progresso médio do fluxo por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Progresso médio do fluxo por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
                                     <BarChart
                                         barras={progressoPorTipoLista.map((item) => ({
@@ -3982,36 +4018,36 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                     {#if modo === 'diario'}
                         <section class="gs-kpis" aria-label="Indicadores dos diários de instrução">
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Total de diários</p>
                                     <p class="gs-kpi-valor">{kpisDiario.total}</p>
                                     <p class="sys-muted gs-kpi-nota">{kpisDiario.progresso}% do fluxo concluído</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Em andamento</p>
                                     <p class="gs-kpi-valor">{kpisDiario.andamento}</p>
                                     <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Arquivados</p>
                                     <p class="gs-kpi-valor">{kpisDiario.arquivados}</p>
                                     <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
-                                    <p class="gs-kpi-rotulo">Estudantes</p>
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
+                                    <p class="gs-kpi-rotulo">Discentes</p>
                                     <p class="gs-kpi-valor">{kpisDiario.estudantes}</p>
                                     <p class="sys-muted gs-kpi-nota">Somados nos diários do filtro</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Eventos</p>
                                     <p class="gs-kpi-valor">{kpisDiario.eventos}</p>
                                     <p class="sys-muted gs-kpi-nota">Somados nos diários do filtro</p>
@@ -4020,8 +4056,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
 
                         <div class="gs-graficos">
-                            <section class="sys-card gs-grafico" aria-label="Diários de instrução por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Diários de instrução por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Por tipo</h3>
                                     <PieChart
                                         fatias={fatiasTipoDiario}
@@ -4033,8 +4069,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Diários de instrução por situação">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Diários de instrução por situação">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Situação</h3>
                                     <PieChart
                                         fatias={fatiasSituacaoDiario}
@@ -4046,8 +4082,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Volume mensal de diários de instrução">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Volume mensal de diários de instrução">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Volume mensal</h3>
                                     <BarChart
                                         barras={volumeDiarios.map((mes) => ({
@@ -4063,8 +4099,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Progresso médio do fluxo do diário por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Progresso médio do fluxo do diário por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
                                     <BarChart
                                         barras={progressoPorTipoDiario.map((item) => ({
@@ -4086,36 +4122,36 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                     {#if modo === 'programacao'}
                         <section class="gs-kpis" aria-label="Indicadores das programações">
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Programações</p>
                                     <p class="gs-kpi-valor">{kpisProgramacao.programacoes}</p>
                                     <p class="sys-muted gs-kpi-nota">Na seleção filtrada</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Agendas</p>
                                     <p class="gs-kpi-valor">{kpisProgramacao.agendas}</p>
                                     <p class="sys-muted gs-kpi-nota">Distintas na seleção</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Modalidades de horário</p>
                                     <p class="gs-kpi-valor">{kpisProgramacao.modalidades}</p>
                                     <p class="sys-muted gs-kpi-nota">Base das programações</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Dias programados</p>
                                     <p class="gs-kpi-valor">{kpisProgramacao.dias}</p>
                                     <p class="sys-muted gs-kpi-nota">Somados nas programações</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Eventos</p>
                                     <p class="gs-kpi-valor">{kpisProgramacao.eventos}</p>
                                     <p class="sys-muted gs-kpi-nota">Soma em todos os dias</p>
@@ -4124,8 +4160,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
 
                         <div class="gs-graficos">
-                            <section class="sys-card gs-grafico" aria-label="Dias programados por mês">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Dias programados por mês">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Dias programados por mês</h3>
                                     <BarChart
                                         barras={volumeProgramacao.map((mes) => ({
@@ -4141,8 +4177,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Eventos por dia da semana">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Eventos por dia da semana">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Eventos por dia da semana</h3>
                                     <BarChart
                                         barras={eventosPorDiaSemana.map((dia) => ({
@@ -4157,8 +4193,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Unidades didáticas mais programadas">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Unidades didáticas mais programadas">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Unidades mais programadas</h3>
                                     <BarChart
                                         barras={unidadesMaisProgramadas.map((u) => ({
@@ -4177,36 +4213,36 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                     {#if modo === 'curso'}
                         <section class="gs-kpis" aria-label="Indicadores dos cursos acadêmicos">
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Cursos acadêmicos</p>
                                     <p class="gs-kpi-valor">{kpisCurso.cursos}</p>
                                     <p class="sys-muted gs-kpi-nota">Na seleção filtrada</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Com vínculo completo</p>
                                     <p class="gs-kpi-valor">{kpisCurso.comVinculo}</p>
                                     <p class="sys-muted gs-kpi-nota">PPC, currículo, perfil e vínculos</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Projetos pedagógicos</p>
                                     <p class="gs-kpi-valor">{kpisCurso.projetos}</p>
                                     <p class="sys-muted gs-kpi-nota">Distintos na seleção</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Currículos vinculados</p>
                                     <p class="gs-kpi-valor">{kpisCurso.curriculos}</p>
                                     <p class="sys-muted gs-kpi-nota">Um por vínculo do curso</p>
                                 </div>
                             </article>
-                            <article class="sys-card">
-                                <div class="sys-card-body">
+                            <article class="sys-cartao">
+                                <div class="sys-cartao-corpo">
                                     <p class="gs-kpi-rotulo">Unidades no total</p>
                                     <p class="gs-kpi-valor">{kpisCurso.unidades}</p>
                                     <p class="sys-muted gs-kpi-nota">{kpisCurso.carga} h somadas</p>
@@ -4215,8 +4251,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         </section>
 
                         <div class="gs-graficos">
-                            <section class="sys-card gs-grafico" aria-label="Cursos por tipo">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Cursos por tipo">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Cursos por tipo</h3>
                                     <PieChart
                                         fatias={fatiasTipoCurso}
@@ -4228,8 +4264,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Cobertura do vínculo do curso">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Cobertura do vínculo do curso">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Cobertura de vínculo</h3>
                                     <PieChart
                                         fatias={fatiasVinculoCurso}
@@ -4241,8 +4277,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
 
-                            <section class="sys-card gs-grafico" aria-label="Carga horária total por curso">
-                                <div class="sys-card-body">
+                            <section class="sys-cartao gs-grafico" aria-label="Carga horária total por curso">
+                                <div class="sys-cartao-corpo">
                                     <h3 class="gs-grafico-titulo">Carga horária por curso</h3>
                                     <BarChart
                                         barras={cargaPorCurso.map((c) => ({
@@ -4294,14 +4330,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     {/if}
                 {:else}
                     {#if erro}
-                        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+                        <Alerta tom="erro" papel="alert">{erro}</Alerta>
                     {/if}
 
                     {#if !respostas.length}
                         <p class="sys-vazio">{textoVazio}</p>
                     {:else}
                         <div class="gs-relatorio-tabela">
-                            <table class="sys-table">
+                            <table class="sys-tabela">
                                 <thead>
                                     <tr>
                                         <th scope="col">Enquete</th>
@@ -4332,7 +4368,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             <td>{data(resposta.timecreated)}</td>
                                             <td class="gs-numero">{resposta.itens.length}</td>
                                             <td>
-                                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                                     onclick={(evento) => abrirDetalhe(resposta.id, evento)}>
                                                     Detalhes<span class="gs-oculto"> resposta de {resposta.anonima
                                                         ? 'enquete anônima' : resposta.usuario}</span>
@@ -4354,10 +4390,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
 {#if detalhe || enqueteAbertaId !== null || informeAbertoId !== null || registroAbertoId !== null
     || programacaoAbertaId !== null || cursoAbertoId !== null}
-        <div class="sys-drawer-direita" role="dialog"
+        <div class="sys-painel-direita" role="dialog"
                 aria-labelledby={detalhe ? 'gs-relatorio-resposta-titulo' : 'gs-relatorio-detalhe-titulo'}
                 tabindex="-1" bind:this={painelDetalhe}>
-                <div class="sys-drawer-cabecalho">
+                <div class="sys-painel-cabecalho">
                     <div class="sys-faixa-escura">
                         {#if detalhe}
                             <h2 id="gs-relatorio-resposta-titulo">{detalhe.enquete.name}</h2>
@@ -4424,12 +4460,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </p>
                         {/if}
                     </div>
-                    <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDetalhe}>
+                    <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalhe}>
                         Fechar
                     </button>
                 </div>
 
-                <div class="sys-drawer-corpo gs-relatorio">
+                <div class="sys-painel-corpo gs-relatorio">
                     {#if detalhe}
                         <ol class="gs-detalhe-itens">
                             {#each detalhe.itens as item (item.ordem)}
@@ -4449,49 +4485,49 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             {#if carregandoProgramacao}
                                 <p class="sys-muted" role="status" aria-busy="true">Carregando programação…</p>
                             {:else if erroProgramacao}
-                                <div class="sys-alert sys-alert-error" role="alert">{erroProgramacao}</div>
+                                <Alerta tom="erro" papel="alert">{erroProgramacao}</Alerta>
                             {:else if programacaoDetalhe}
                                 <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                         onclick={exportarProgramacaoDetalheCsv}>
                                         Exportar CSV
                                     </button>
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
                                         Imprimir/PDF
                                     </button>
                                 </div>
 
                                 <section class="gs-kpis" aria-label="Indicadores da programação">
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
+                                    <article class="sys-cartao">
+                                        <div class="sys-cartao-corpo">
                                             <p class="gs-kpi-rotulo">Dias programados</p>
                                             <p class="gs-kpi-valor">{programacaoDetalhe.metricas.dias}</p>
                                             <p class="sys-muted gs-kpi-nota">No período coberto</p>
                                         </div>
                                     </article>
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
+                                    <article class="sys-cartao">
+                                        <div class="sys-cartao-corpo">
                                             <p class="gs-kpi-rotulo">Eventos</p>
                                             <p class="gs-kpi-valor">{programacaoDetalhe.metricas.eventos}</p>
                                             <p class="sys-muted gs-kpi-nota">Somados nos dias</p>
                                         </div>
                                     </article>
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
+                                    <article class="sys-cartao">
+                                        <div class="sys-cartao-corpo">
                                             <p class="gs-kpi-rotulo">Unidades</p>
                                             <p class="gs-kpi-valor">{programacaoDetalhe.metricas.unidades}</p>
                                             <p class="sys-muted gs-kpi-nota">Distintas nos eventos</p>
                                         </div>
                                     </article>
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
+                                    <article class="sys-cartao">
+                                        <div class="sys-cartao-corpo">
                                             <p class="gs-kpi-rotulo">Carga horária</p>
                                             <p class="gs-kpi-valor">{programacaoDetalhe.metricas.cargahoras} h</p>
                                             <p class="sys-muted gs-kpi-nota">Soma das durações</p>
                                         </div>
                                     </article>
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
+                                    <article class="sys-cartao">
+                                        <div class="sys-cartao-corpo">
                                             <p class="gs-kpi-rotulo">Média por dia</p>
                                             <p class="gs-kpi-valor">{programacaoDetalhe.metricas.mediaeventos}</p>
                                             <p class="sys-muted gs-kpi-nota">Eventos por dia programado</p>
@@ -4543,7 +4579,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     <p class="sys-muted">
                                         Clique em um dia para ver só os eventos dele.
                                         {#if diaProgramacao !== null}
-                                            <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                                 onclick={() => (diaProgramacao = null)}>
                                                 Mostrar todos os dias
                                             </button>
@@ -4564,9 +4600,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             <article class="gs-programacao-dia">
                                                 <header class="gs-programacao-dia-cabecalho">
                                                     <h5>{dataCurta(dia.data)}</h5>
-                                                    <span class="sys-badge sys-badge-ghost">
+                                                    <Selo tom="neutro">
                                                         {dia.eventos.length} evento(s)
-                                                    </span>
+                                                    </Selo>
                                                 </header>
                                                 {#if dia.eventos.length === 0}
                                                     <p class="sys-muted">Nenhum evento neste dia.</p>
@@ -4619,14 +4655,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             {#if carregandoCurso}
                                 <p class="sys-muted" role="status" aria-busy="true">Carregando curso…</p>
                             {:else if erroCurso}
-                                <div class="sys-alert sys-alert-error" role="alert">{erroCurso}</div>
+                                <Alerta tom="erro" papel="alert">{erroCurso}</Alerta>
                             {:else if cursoDetalhe}
                                 <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                         onclick={exportarCursoDetalheCsv}>
                                         Exportar CSV
                                     </button>
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
                                         Imprimir/PDF
                                     </button>
                                 </div>
@@ -4634,7 +4670,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 <nav class="gs-secoes" aria-label="Seções do curso">
                                     {#each SECOES_CURSO as secao (secao.valor)}
                                         <button type="button"
-                                            class="sys-btn sys-btn-outline sys-btn-sm gs-secao"
+                                            class="sys-botao sys-botao-contorno sys-botao-sm gs-secao"
                                             class:gs-secao-ativa={secaoCurso === secao.valor}
                                             aria-current={secaoCurso === secao.valor ? 'page' : undefined}
                                             onclick={() => (secaoCurso = secao.valor)}>
@@ -4645,29 +4681,29 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                                 {#if secaoCurso === 'resumo'}
                                     <section class="gs-kpis" aria-label="Indicadores do curso">
-                                        <article class="sys-card">
-                                            <div class="sys-card-body">
+                                        <article class="sys-cartao">
+                                            <div class="sys-cartao-corpo">
                                                 <p class="gs-kpi-rotulo">Unidades</p>
                                                 <p class="gs-kpi-valor">{cursoDetalhe.totalunidades}</p>
                                                 <p class="sys-muted gs-kpi-nota">No currículo</p>
                                             </div>
                                         </article>
-                                        <article class="sys-card">
-                                            <div class="sys-card-body">
+                                        <article class="sys-cartao">
+                                            <div class="sys-cartao-corpo">
                                                 <p class="gs-kpi-rotulo">Carga horária</p>
                                                 <p class="gs-kpi-valor">{cursoDetalhe.cargahorariatotal} h</p>
                                                 <p class="sys-muted gs-kpi-nota">Soma dos vínculos</p>
                                             </div>
                                         </article>
-                                        <article class="sys-card">
-                                            <div class="sys-card-body">
+                                        <article class="sys-cartao">
+                                            <div class="sys-cartao-corpo">
                                                 <p class="gs-kpi-rotulo">Avaliações</p>
                                                 <p class="gs-kpi-valor">{cursoDetalhe.totalavaliacoes}</p>
                                                 <p class="sys-muted gs-kpi-nota">Ligadas às unidades</p>
                                             </div>
                                         </article>
-                                        <article class="sys-card">
-                                            <div class="sys-card-body">
+                                        <article class="sys-cartao">
+                                            <div class="sys-cartao-corpo">
                                                 <p class="gs-kpi-rotulo">Turmas</p>
                                                 <p class="gs-kpi-valor">{cursoDetalhe.turmas.length}</p>
                                                 <p class="sys-muted gs-kpi-nota">No vínculo do curso</p>
@@ -4780,7 +4816,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             <p class="sys-vazio">Nenhuma unidade didática no currículo.</p>
                                         {:else}
                                             <div class="gs-relatorio-tabela">
-                                                <table class="sys-table">
+                                                <table class="sys-tabela">
                                                     <thead>
                                                         <tr>
                                                             <th scope="col">Unidade didática</th>
@@ -4808,7 +4844,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                     {#if unidade.prerequisitos.length}
                                                                         <div class="gs-curso-vinculos">
                                                                             {#each unidade.prerequisitos as prerequisito (prerequisito)}
-                                                                                <span class="sys-badge sys-badge-ghost">{prerequisito}</span>
+                                                                                <Selo tom="neutro">{prerequisito}</Selo>
                                                                             {/each}
                                                                         </div>
                                                                     {:else}
@@ -4817,7 +4853,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                 </td>
                                                                 <td>
                                                                     <button type="button"
-                                                                        class="sys-btn sys-btn-outline sys-btn-xs"
+                                                                        class="sys-botao sys-botao-contorno sys-botao-xs"
                                                                         aria-expanded={unidadeCursoAberta === unidade.id}
                                                                         onclick={() => (unidadeCursoAberta = unidadeCursoAberta === unidade.id
                                                                             ? null
@@ -4855,7 +4891,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                                 <p class="gs-curso-rotulo">Competências</p>
                                                                                 <div class="gs-curso-vinculos">
                                                                                     {#each unidade.competencias as competencia (competencia)}
-                                                                                        <span class="sys-badge sys-badge-ghost">{competencia}</span>
+                                                                                        <Selo tom="neutro">{competencia}</Selo>
                                                                                     {/each}
                                                                                 </div>
                                                                             {/if}
@@ -4876,8 +4912,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             <p class="sys-vazio">Nenhuma avaliação ligada às unidades do currículo.</p>
                                         {:else}
                                             {#each cursoDetalhe.avaliacoes as avaliacao (avaliacao.id)}
-                                                <article class="sys-card gs-curso-avaliacao">
-                                                    <div class="sys-card-body">
+                                                <article class="sys-cartao gs-curso-avaliacao">
+                                                    <div class="sys-cartao-corpo">
                                                         <h5>{avaliacao.name}</h5>
                                                         <p class="gs-relatorio-meta">
                                                             <span>{avaliacao.title}</span>
@@ -4918,7 +4954,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         {#if cursoDetalhe.turmas.length}
                                             <div class="gs-curso-vinculos">
                                                 {#each cursoDetalhe.turmas as turma (turma)}
-                                                    <span class="sys-badge sys-badge-info">{turma}</span>
+                                                    <Selo tom="info">{turma}</Selo>
                                                 {/each}
                                             </div>
                                         {:else}
@@ -4931,7 +4967,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         {#if cursoDetalhe.especialidades.length}
                                             <div class="gs-curso-vinculos">
                                                 {#each cursoDetalhe.especialidades as especialidade (especialidade)}
-                                                    <span class="sys-badge sys-badge-ghost">{especialidade}</span>
+                                                    <Selo tom="neutro">{especialidade}</Selo>
                                                 {/each}
                                             </div>
                                         {:else}
@@ -4962,7 +4998,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                         <span class="gs-mapa-prerequisitos">
                                                             {#if unidade.prerequisitos.length}
                                                                 {#each unidade.prerequisitos as prerequisito (prerequisito)}
-                                                                    <span class="sys-badge sys-badge-ghost">{prerequisito}</span>
+                                                                    <Selo tom="neutro">{prerequisito}</Selo>
                                                                 {/each}
                                                             {:else}
                                                                 <span class="sys-muted">Sem pré-requisito</span>
@@ -4981,13 +5017,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             {#if carregandoRegistro}
                                 <p class="sys-muted" role="status" aria-busy="true">Carregando registro…</p>
                             {:else if erroRegistro}
-                                <div class="sys-alert sys-alert-error" role="alert">{erroRegistro}</div>
+                                <Alerta tom="erro" papel="alert">{erroRegistro}</Alerta>
                             {:else if registro}
                                 <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarRegistroCsv}>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarRegistroCsv}>
                                         Exportar CSV
                                     </button>
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
                                         Imprimir/PDF
                                     </button>
                                 </div>
@@ -5078,7 +5114,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         <h4>Presença</h4>
                                         <dl class="gs-estatisticas">
                                             <div>
-                                                <dt>Estudantes</dt>
+                                                <dt>Discentes</dt>
                                                 <dd>{statsPresenca.total}</dd>
                                             </div>
                                             <div>
@@ -5153,15 +5189,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     </section>
 
                                     <section class="gs-bloco">
-                                        <h4>Estudantes</h4>
+                                        <h4>Discentes</h4>
                                         {#if registro.lista.lista?.diario}
                                             <!-- Diário: cada estudante tem a observação do docente
                                                  e os fatos observados marcados nele. -->
                                             <div class="gs-relatorio-tabela">
-                                                <table class="sys-table">
+                                                <table class="sys-tabela">
                                                     <thead>
                                                         <tr>
-                                                            <th scope="col">Estudante</th>
+                                                            <th scope="col">Discente</th>
                                                             <th scope="col">Observação</th>
                                                             <th scope="col">Fatos observados</th>
                                                         </tr>
@@ -5185,7 +5221,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         {:else if registro.lista.alunos.length}
                                             <div class="gs-acoes gs-acoes-impressao">
                                                 <div class="gs-filtros-presenca" role="group"
-                                                    aria-label="Filtrar estudantes por presença">
+                                                    aria-label="Filtrar discentes por presença">
                                                     <button type="button" class={classeFiltroPresenca('todos')}
                                                         aria-pressed={filtroPresenca === 'todos'}
                                                         onclick={() => (filtroPresenca = 'todos')}>Todos</button>
@@ -5199,20 +5235,20 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                         aria-pressed={filtroPresenca === 'motivo'}
                                                         onclick={() => (filtroPresenca = 'motivo')}>Com motivo</button>
                                                 </div>
-                                                <input type="search" class="sys-input sys-input-sm"
-                                                    placeholder="Buscar estudante ou e-mail"
-                                                    aria-label="Buscar estudante ou e-mail" bind:value={buscaAluno} />
-                                                <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                                                <input type="search" class="sys-campo sys-campo-sm"
+                                                    placeholder="Buscar discente ou e-mail"
+                                                    aria-label="Buscar discente ou e-mail" bind:value={buscaAluno} />
+                                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                                     onclick={exportarEstudantesCsv}>
                                                     Exportar CSV ({alunosFiltrados.length})
                                                 </button>
                                             </div>
                                             {#if alunosFiltrados.length}
                                                 <div class="gs-relatorio-tabela">
-                                                    <table class="sys-table">
+                                                    <table class="sys-tabela">
                                                         <thead>
                                                             <tr>
-                                                                <th scope="col">Estudante</th>
+                                                                <th scope="col">Discente</th>
                                                                 <th scope="col">E-mail</th>
                                                                 <th scope="col">Presença</th>
                                                                 <th scope="col">Sigla</th>
@@ -5225,11 +5261,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                     <td>{aluno.nome}</td>
                                                                     <td>{aluno.email || SEM_DATA}</td>
                                                                     <td>
-                                                                        <span class={aluno.presenca === 'P'
-                                                                            ? 'sys-badge sys-badge-success'
-                                                                            : 'sys-badge sys-badge-warning'}>
+                                                                        <Selo tom={aluno.presenca === 'P' ? 'sucesso' : 'aviso'}>
                                                                             {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                                                        </span>
+                                                                        </Selo>
                                                                     </td>
                                                                     <td>{aluno.motivosigla || SEM_DATA}</td>
                                                                     <td>{aluno.motivo || SEM_DATA}</td>
@@ -5239,10 +5273,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                     </table>
                                                 </div>
                                             {:else}
-                                                <p class="sys-muted">Nenhum estudante com o filtro selecionado.</p>
+                                                <p class="sys-muted">Nenhum discente com o filtro selecionado.</p>
                                             {/if}
                                         {:else}
-                                            <p class="sys-muted">Nenhum estudante registrado.</p>
+                                            <p class="sys-muted">Nenhum discente registrado.</p>
                                         {/if}
                                     </section>
                                 {/if}
@@ -5351,13 +5385,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             {#if carregandoInforme}
                                 <p class="sys-muted" role="status" aria-busy="true">Carregando informe…</p>
                             {:else if erroInforme}
-                                <div class="sys-alert sys-alert-error" role="alert">{erroInforme}</div>
+                                <Alerta tom="erro" papel="alert">{erroInforme}</Alerta>
                             {:else if relatorioInforme}
                                 <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarInformeCsv}>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarInformeCsv}>
                                         Exportar CSV
                                     </button>
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
                                         Imprimir/PDF
                                     </button>
                                 </div>
@@ -5396,7 +5430,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     {/if}
                                     {#if relatorioInforme.arquivo}
                                         <p>
-                                            <a class="sys-btn sys-btn-outline sys-btn-sm" href={relatorioInforme.arquivo.url}>
+                                            <a class="sys-botao sys-botao-contorno sys-botao-sm" href={relatorioInforme.arquivo.url}>
                                                 Abrir anexo ({relatorioInforme.arquivo.nome})
                                             </a>
                                         </p>
@@ -5519,13 +5553,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             {#if carregandoRelatorio}
                                 <p class="sys-muted" role="status" aria-busy="true">Carregando resultados…</p>
                             {:else if erroRelatorio}
-                                <div class="sys-alert sys-alert-error" role="alert">{erroRelatorio}</div>
+                                <Alerta tom="erro" papel="alert">{erroRelatorio}</Alerta>
                             {:else if relatorio}
                                 <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={exportarCsv}>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarCsv}>
                                         Exportar CSV
                                     </button>
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={imprimir}>
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
                                         Imprimir/PDF
                                     </button>
                                 </div>
@@ -5542,29 +5576,29 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </p>
 
                                 <section class="gs-kpis gs-kpis-enquete" aria-label="Indicadores da enquete">
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
+                                    <article class="sys-cartao">
+                                        <div class="sys-cartao-corpo">
                                             <p class="gs-kpi-rotulo">Encaminhados</p>
                                             <p class="gs-kpi-valor">{relatorio.estatisticas.enviados}</p>
                                             <p class="sys-muted gs-kpi-nota">Destinatários dos grupos</p>
                                         </div>
                                     </article>
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
+                                    <article class="sys-cartao">
+                                        <div class="sys-cartao-corpo">
                                             <p class="gs-kpi-rotulo">Respondidos</p>
                                             <p class="gs-kpi-valor">{relatorio.estatisticas.respondidos}</p>
                                             <p class="sys-muted gs-kpi-nota">Respostas registradas</p>
                                         </div>
                                     </article>
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
+                                    <article class="sys-cartao">
+                                        <div class="sys-cartao-corpo">
                                             <p class="gs-kpi-rotulo">Pendentes</p>
                                             <p class="gs-kpi-valor">{relatorio.estatisticas.pendentes}</p>
                                             <p class="sys-muted gs-kpi-nota">Ainda não responderam</p>
                                         </div>
                                     </article>
-                                    <article class="sys-card">
-                                        <div class="sys-card-body">
+                                    <article class="sys-cartao">
+                                        <div class="sys-cartao-corpo">
                                             <p class="gs-kpi-rotulo">Taxa de resposta</p>
                                             <p class="gs-kpi-valor {classeTaxa(relatorio.estatisticas.taxa)}">
                                                 {relatorio.estatisticas.taxa}%
@@ -5594,14 +5628,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         <form class="gs-parecer-form" onsubmit={pedirParecer}>
                                             <label class="gs-campo" for="gs-parecer-texto">
                                                 <span>Seu parecer</span>
-                                                <textarea id="gs-parecer-texto" class="sys-textarea" rows="4"
+                                                <textarea id="gs-parecer-texto" class="sys-area-texto" rows="4"
                                                     bind:value={textoParecer}
                                                     placeholder="Registre a análise da enquete."></textarea>
                                             </label>
                                             {#if erroParecer}
-                                                <div class="sys-alert sys-alert-error" role="alert">{erroParecer}</div>
+                                                <Alerta tom="erro" papel="alert">{erroParecer}</Alerta>
                                             {/if}
-                                            <button type="submit" class="sys-btn sys-btn-primary sys-btn-sm"
+                                            <button type="submit" class="sys-botao sys-botao-primario sys-botao-sm"
                                                 disabled={salvandoParecer || !textoParecer.trim()}>
                                                 {salvandoParecer ? 'Salvando…' : 'Salvar parecer'}
                                             </button>
@@ -5618,9 +5652,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             <article class="gs-pergunta">
                                                 <header>
                                                     <h5>{pergunta.ordem}. {pergunta.enunciado}</h5>
-                                                    <span class="sys-badge sys-badge-ghost">
+                                                    <Selo tom="neutro">
                                                         {rotuloTipo(pergunta.tipo)}
-                                                    </span>
+                                                    </Selo>
                                                 </header>
                                                 <p class="sys-muted">
                                                     {pergunta.total}
@@ -5737,32 +5771,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
 <!-- Os apps de Análise e de Arquivo são montados dentro da página de Relatório
      detalhado (acima), com `naPagina`: sem drawer e com as seções em abas (§1). -->
-
-<!-- Relatórios por estudante: drawer do assistente, aberto pelo canto esquerdo (§12). -->
-{#if neuroAberto}
-    <NeuroRelatorio
-        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
-        podeGerir={config.podeGerir === true}
-        aoFechar={fecharNeuro} />
-{/if}
-
-{#if questionariosAberto}
-    <QuestionariosRelatorio
-        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
-        aoFechar={fecharQuestionarios} />
-{/if}
-
-{#if exploradorAberto}
-    <ExploradorFormacao
-        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
-        aoFechar={fecharExplorador} />
-{/if}
-{#if historicoAberto}
-    <HistoricoDiscente
-        config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
-        podeGerir={config.podeGerir === true}
-        aoFechar={fecharHistorico} />
-{/if}
 
 <ToastStack bind:this={toasts} />
 
@@ -5908,7 +5916,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         gap: 0.35rem;
     }
 
-    .gs-barra-datas .sys-input {
+    .gs-barra-datas .sys-campo {
         width: 9.5rem;
     }
 
@@ -5917,11 +5925,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         min-width: 12rem;
     }
 
-    .gs-filtro-numero .sys-input {
+    .gs-filtro-numero .sys-campo {
         width: 7rem;
     }
 
-    .gs-filtro-busca .sys-input {
+    .gs-filtro-busca .sys-campo {
         width: 100%;
     }
 
@@ -5931,7 +5939,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         gap: 0.75rem;
     }
 
-    .gs-kpis .sys-card-body {
+    .gs-kpis .sys-cartao-corpo {
         display: flex;
         flex-direction: column;
         gap: 0.15rem;
@@ -6425,12 +6433,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         gap: 0.4rem;
     }
 
-    /* Variantes do daisyUI usam as variáveis do botão: mexer nelas evita
-       perder a cor ativa para a regra do outline. */
+    /* A seção ativa vence as variantes do botão do kit pelo próprio seletor. */
     .gs-secao-ativa {
-        --sys-btn-bg: var(--sys-dark);
-        --sys-btn-fg: var(--color-primary-content);
-        --sys-btn-border: var(--sys-dark);
         background: var(--sys-dark);
         border-color: var(--sys-dark);
         color: var(--color-primary-content);
@@ -6649,9 +6653,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             display: none !important;
         }
 
-        .sys-drawer,
-        .sys-drawer-direita,
-        .sys-drawer-corpo,
+        .sys-painel,
+        .sys-painel-direita,
+        .sys-painel-corpo,
         .gs-drawer-corpo {
             position: static;
             display: block;

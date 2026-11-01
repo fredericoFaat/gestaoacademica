@@ -7,6 +7,7 @@
     import MultiSelect from '../gestao/MultiSelect.svelte';
     import ListaCursos from './ListaCursos.svelte';
     import type { Opcao } from '../gestao/types';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         CursoAcademico,
         EntidadeCursoAcademico,
@@ -88,7 +89,14 @@
     let confirmar = $state(false);
 
     let ehVinculo = $derived(entidade === 'curso_vinculo');
+    // O vínculo do curso é montado no formulário do próprio curso, que é o curso
+    // em criação: a seção só aparece no cadastro novo (§16).
+    let ehCurso = $derived(entidade === 'curso');
     let editando = $derived(registro !== null && registro.entidade === entidade);
+    // Vínculo opcional: o curso pode nascer sem projeto/currículo/perfil e receber
+    // os vínculos depois. Se um campo for preenchido, todos passam a ser exigidos.
+    let vinculoPreenchido = $derived(projetoid > 0 || curriculoid > 0 || perfilid > 0
+        || turmaids.length > 0 || especialidadeids.length > 0);
 
     let opcoesTurmas = $derived<Opcao[]>(
         turmas.map((item) => ({ id: item.id, nome: item.title })),
@@ -180,6 +188,17 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
+        if (ehCurso && vinculoPreenchido) {
+            const faltaNoVinculo = !projetoid ? 'Selecione o projeto pedagógico do vínculo.'
+                : !curriculoid ? 'Selecione o currículo do vínculo.'
+                    : !perfilid ? 'Selecione o perfil de egresso do vínculo.'
+                        : turmaids.length === 0 ? 'Selecione ao menos uma turma do vínculo.'
+                            : especialidadeids.length === 0 ? 'Selecione ao menos uma especialidade do vínculo.' : '';
+            if (faltaNoVinculo) {
+                erro = faltaNoVinculo;
+                return;
+            }
+        }
         if (ehVinculo) {
             if (!cursoid) {
                 erro = 'Selecione o curso.';
@@ -273,11 +292,37 @@
             erro = r.error;
             return;
         }
+        // O curso em criação é o dono do vínculo: grava a seção da tela nele assim
+        // que o curso existe (§16). Sem nenhum campo preenchido, o curso nasce sem
+        // vínculo.
+        if (ehCurso && !eraEdicao && vinculoPreenchido) {
+            const cursoidSalvo = Number((r as { id?: number }).id ?? 0);
+            if (cursoidSalvo > 0) {
+                const rv = await operationApi(config.apiUrl, config.sesskey, 'curso_vinculo_salvar', {
+                    title: '',
+                    cursoid: cursoidSalvo,
+                    projetoid,
+                    curriculoid,
+                    perfilid,
+                    turmaids,
+                    especialidadeids,
+                });
+                if (!rv.ok) {
+                    erro = rv.error;
+                    return;
+                }
+            }
+        }
         aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             nome = '';
             sigla = '';
             tipoid = 0;
+            projetoid = 0;
+            curriculoid = 0;
+            perfilid = 0;
+            turmaids = [];
+            especialidadeids = [];
             await atualizarCodigo();
         }
     }
@@ -302,10 +347,10 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO[entidade]}` : `Novo: ${ROTULO[entidade]}`}</h3>
+    <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO[entidade]}` : ROTULO[entidade]}</h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -318,7 +363,7 @@
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
             {#if ehVinculo}
                 <label class="sys-label" for="crs-curso">Curso</label>
-                <select id="crs-curso" class="sys-select" required bind:value={cursoid}>
+                <select id="crs-curso" class="sys-selecao" required bind:value={cursoid}>
                     <option value={0}>Selecione o curso…</option>
                     {#each cursos as curso (curso.id)}
                         <option value={curso.id}>{curso.title}</option>
@@ -326,7 +371,7 @@
                 </select>
 
                 <label class="sys-label" for="crs-projeto">Projeto pedagógico</label>
-                <select id="crs-projeto" class="sys-select" required bind:value={projetoid}>
+                <select id="crs-projeto" class="sys-selecao" required bind:value={projetoid}>
                     <option value={0}>Selecione o projeto pedagógico…</option>
                     {#each projetos as projeto (projeto.id)}
                         <option value={projeto.id}>{projeto.title}</option>
@@ -334,7 +379,7 @@
                 </select>
 
                 <label class="sys-label" for="crs-curriculo">Currículo</label>
-                <select id="crs-curriculo" class="sys-select" required bind:value={curriculoid}>
+                <select id="crs-curriculo" class="sys-selecao" required bind:value={curriculoid}>
                     <option value={0}>Selecione o currículo…</option>
                     {#each curriculos as curriculo (curriculo.id)}
                         <option value={curriculo.id}>{curriculo.title}</option>
@@ -342,7 +387,7 @@
                 </select>
 
                 <label class="sys-label" for="crs-perfil">Perfil de egresso</label>
-                <select id="crs-perfil" class="sys-select" required bind:value={perfilid}>
+                <select id="crs-perfil" class="sys-selecao" required bind:value={perfilid}>
                     <option value={0}>Selecione o perfil de egresso…</option>
                     {#each perfis as perfil (perfil.id)}
                         <option value={perfil.id}>{perfil.title}</option>
@@ -356,12 +401,12 @@
             {:else}
                 {#if entidade === 'curso'}
                     <label class="sys-label" for="crs-sigla">Sigla</label>
-                    <input id="crs-sigla" class="sys-input" type="text" maxlength="8" bind:value={sigla} />
+                    <input id="crs-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
                 {/if}
 
                 {#if entidade === 'curso'}
                     <label class="sys-label" for="crs-tipo">Modalidade de curso</label>
-                    <select id="crs-tipo" class="sys-select" bind:value={tipoid}>
+                    <select id="crs-tipo" class="sys-selecao" bind:value={tipoid}>
                         <option value={0}>Sem modalidade definida</option>
                         {#each tipos as tipo (tipo.id)}
                             <option value={tipo.id}>{tipo.title || tipo.name}</option>
@@ -373,11 +418,49 @@
                 
             {/if}
 
+            {#if ehCurso && !editando}
+                <!-- Vínculo do curso no próprio cadastro: o curso é o que está sendo
+                     criado, então não há dropdown de curso (§16). -->
+                <h4 class="gs-passo-subtitulo">Vínculo do curso</h4>
+                <p class="sys-muted">
+                    Opcional: o vínculo abaixo é gravado para o curso que está sendo criado.
+                </p>
+
+                <label class="sys-label" for="crs-projeto">Projeto pedagógico</label>
+                <select id="crs-projeto" class="sys-selecao" bind:value={projetoid}>
+                    <option value={0}>Selecione o projeto pedagógico…</option>
+                    {#each projetos as projeto (projeto.id)}
+                        <option value={projeto.id}>{projeto.title}</option>
+                    {/each}
+                </select>
+
+                <label class="sys-label" for="crs-curriculo">Currículo</label>
+                <select id="crs-curriculo" class="sys-selecao" bind:value={curriculoid}>
+                    <option value={0}>Selecione o currículo…</option>
+                    {#each curriculos as curriculo (curriculo.id)}
+                        <option value={curriculo.id}>{curriculo.title}</option>
+                    {/each}
+                </select>
+
+                <label class="sys-label" for="crs-perfil">Perfil de egresso</label>
+                <select id="crs-perfil" class="sys-selecao" bind:value={perfilid}>
+                    <option value={0}>Selecione o perfil de egresso…</option>
+                    {#each perfis as perfil (perfil.id)}
+                        <option value={perfil.id}>{perfil.title}</option>
+                    {/each}
+                </select>
+
+                <MultiSelect rotulo="Turmas" opcoes={opcoesTurmas}
+                    bind:selecionados={turmaids} textoVazio="Nenhuma turma cadastrada." />
+                <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
+                    bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
+            {/if}
+
             <div class="gs-rodape">
                 {#if editando}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

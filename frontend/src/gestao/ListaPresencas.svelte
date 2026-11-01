@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -67,14 +68,14 @@
         <p class="sys-vazio">Nenhuma lista de presença encaminhada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Lista de presença">
+            <table class="sys-tabela" aria-label="Cadastrados: Lista de presença">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Projeto</th>
                         <th scope="col">Curso</th>
-                        <th scope="col">Estudantes</th>
+                        <th scope="col">Discentes</th>
                         <th scope="col">Situação</th>
                         <th scope="col">Etapa atual</th>
                         <th scope="col">Ações</th>
@@ -89,9 +90,9 @@
                             <td>{lista.cursonome || SEM_DATA}</td>
                             <td>{lista.estudantes}</td>
                             <td>
-                                <span class={lista.arquivado ? 'sys-badge sys-badge-success' : 'sys-badge sys-badge-warning'}>
+                                <Selo tom={lista.arquivado ? 'sucesso' : 'aviso'}>
                                     {lista.arquivado ? 'Arquivada' : 'Em andamento'}
-                                </span>
+                                </Selo>
                                 <div class="sys-muted">Enviada em {dataHora(lista.timecreated)}</div>
                             </td>
                             <td>
@@ -104,13 +105,13 @@
                             </td>
                             <td class="gs-acoes">
                                 {#if config.podeGerir === true}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={(e) => aoDetalhar(
                                         { listapresenca: 'lista', registro: lista }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {lista.name || lista.title}</span>
                                 </button>
                                 {/if}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = lista)}>
                                     Excluir<span class="sr-only"> {lista.name || lista.title}</span>
                                 </button>

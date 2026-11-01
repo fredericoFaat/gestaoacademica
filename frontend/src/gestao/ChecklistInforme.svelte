@@ -75,7 +75,8 @@
         <ul class="gs-checklist-lista">
             {#each locais as item (item.ordem)}
                 <li class="gs-checklist-item">
-                    <input class="sys-checkbox" type="checkbox" id={`gs-checklist-${enqueteid}-${item.ordem}`}
+                    <input class="sys-caixa-selecao" type="checkbox"
+                        id={`gs-checklist-${enqueteid}-${item.ordem}`}
                         checked={item.cumprido} disabled={!podeMarcar || gravando}
                         onchange={() => alternar(item)} />
                     <label class="gs-checklist-texto" class:gs-checklist-cumprido={item.cumprido}

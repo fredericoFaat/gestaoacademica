@@ -2,6 +2,8 @@
     // Duração padrão fixa, não alterar por tela (AGENTS.md §7).
     const DURACAO_TOAST_MS = 8000;
 
+    import Alerta from '../lib/ui/Alerta.svelte';
+
     type Aviso = { id: number; tipo: 'success' | 'error'; texto: string };
 
     let avisos = $state<Aviso[]>([]);
@@ -19,11 +21,12 @@
     }
 </script>
 
-<div class="sys-toast sys-toast-end" role="status" aria-live="polite">
+<!-- Camada mais alta do plugin (AGENTS.md §7): acima do fundo do drawer (1040),
+     do drawer (1050) e do detalhe/resposta (1070). Montado no root do app. -->
+<div class="sys-avisos" role="status" aria-live="polite">
     {#each avisos as aviso (aviso.id)}
-        <button type="button" class="sys-alert sys-alert-{aviso.tipo} sys-toast-item"
-            onclick={() => fechar(aviso.id)}>
+        <Alerta tom={aviso.tipo === 'success' ? 'sucesso' : 'erro'} aoFechar={() => fechar(aviso.id)}>
             {aviso.texto}
-        </button>
+        </Alerta>
     {/each}
 </div>

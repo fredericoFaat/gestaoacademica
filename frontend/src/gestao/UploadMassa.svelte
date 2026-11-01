@@ -3,6 +3,7 @@
     import type { ConfigApp } from '../lib/mount';
     import type { EntidadeCsv } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, entidade, aoImportado }: {
         config: ConfigApp;
@@ -223,7 +224,7 @@
 </script>
 
 <div class="gs-upload">
-    <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" onclick={baixarModalidade} disabled={ocupado}>
+    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={baixarModalidade} disabled={ocupado}>
         Baixar arquivo de exemplo
     </button>
 
@@ -231,14 +232,14 @@
     {#key entidade}
         <div class="gs-upload-area" class:gs-upload-arrastando={arrastando} role="group"
             ondragover={sobreArrasto} ondragleave={sairArrasto} ondrop={soltarArrasto}>
-            <input id="gs-csv" class="sys-input" type="file" accept=".csv,text/csv" bind:this={entradaCsv}
+            <input id="gs-csv" class="sys-campo" type="file" accept=".csv,text/csv" bind:this={entradaCsv}
                 onchange={escolher} disabled={ocupado} />
             <span class="sys-muted">ou arraste o arquivo até aqui</span>
         </div>
     {/key}
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if nomeArquivo}
@@ -247,7 +248,7 @@
 
     {#if amostra.length > 0}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Primeiras linhas do arquivo">
+            <table class="sys-tabela" aria-label="Primeiras linhas do arquivo">
                 <thead>
                     <tr>
                         <th scope="col">Linha</th>
@@ -279,7 +280,7 @@
     {/if}
 
     {#if validas > 0}
-        <button type="button" class="sys-btn sys-btn-primary" onclick={pedirImportacao} disabled={ocupado} aria-busy={ocupado}>
+        <button type="button" class="sys-botao sys-botao-primario" onclick={pedirImportacao} disabled={ocupado} aria-busy={ocupado}>
             Importar {validas} linha(s)
         </button>
     {/if}

@@ -73,7 +73,7 @@
         <p class="sys-vazio">Nenhum projeto pedagógico cadastrado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-table" aria-label="Cadastrados: Projeto pedagógico de curso">
+            <table class="sys-tabela" aria-label="Cadastrados: Projeto pedagógico de curso">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -89,17 +89,17 @@
                             <td>{projeto.title}</td>
                             <td>{projeto.sigla || SEM_DATA}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                     onclick={() => aoEditar(projeto)}>
                                     Editar<span class="sr-only"> {projeto.name}</span>
                                 </button>
                                 {#if config.podeGerir === true}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(e) => aoDetalhar(projeto, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {projeto.name}</span>
                                 </button>
                                 {/if}
-                                <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                     onclick={() => (paraExcluir = projeto)}>
                                     Excluir<span class="sr-only"> {projeto.name}</span>
                                 </button>

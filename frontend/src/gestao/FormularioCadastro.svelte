@@ -6,6 +6,7 @@
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaCadastrados from './ListaCadastrados.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Coorte,
         DadosDetalhe,
@@ -268,12 +269,12 @@
         {#if registro}
             Editando: {registro.name || registro.title}
         {:else}
-            Novo: {rotulosTipo[tipoAtivo]}
+            {rotulosTipo[tipoAtivo]}
         {/if}
     </h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     <form class="gs-campos" onsubmit={pedirConfirmacao}>
@@ -297,12 +298,12 @@
         {/if}
 
         <div class="gs-rodape">
-            <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+            <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                 Salvar
             </button>
             <div class="gs-rodape-direita">
                 {#if registro}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={() => aoCancelar?.()}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={() => aoCancelar?.()}>Cancelar</button>
                 {/if}
             </div>
         </div>

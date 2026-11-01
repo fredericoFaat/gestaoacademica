@@ -7,6 +7,7 @@
     import ListaPerfisOcupacionais from './ListaPerfisOcupacionais.svelte';
     import MultiSelect from './MultiSelect.svelte';
     import SeletorUnico from './SeletorUnico.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         EntidadeEstrutura,
         PerfilOcupacional,
@@ -207,11 +208,11 @@
 
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
-        {editando ? `Editar: ${ROTULO}` : `Novo: ${ROTULO}`}
+        {editando ? `Editar: ${ROTULO}` : `${ROTULO}`}
     </h3>
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if carregando}
@@ -233,14 +234,14 @@
                 bind:selecionados={certificacaoids} textoVazio="Nenhuma certificação cadastrada." />
 
             <label class="sys-label" for="perf-sigla">Sigla</label>
-            <input id="perf-sigla" class="sys-input" type="text" maxlength="8"
+            <input id="perf-sigla" class="sys-campo" type="text" maxlength="8"
                 bind:value={sigla} placeholder="Até 8 caracteres" />
 
             <div class="gs-rodape">
                 {#if editando}
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                 {/if}
-                <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>

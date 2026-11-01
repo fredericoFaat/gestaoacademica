@@ -9,7 +9,7 @@ destacando **como o currículo é montado** e como ele chega aos cursos.
 
 ## 1. Onde fica e quem usa
 
-- **Página:** Gestão curricular → atalho **Novo currículo** (ícone
+- **Página:** Gestão curricular → atalho **Currículo** (ícone
   `book-marked`).
 - **Abertura:** o atalho abre o drawer do painel, com o menu de ícones à
   esquerda e o conteúdo à direita.

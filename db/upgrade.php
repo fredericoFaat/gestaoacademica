@@ -2038,5 +2038,36 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026103070, 'local', 'gestaoacademica');
     }
 
+    if ($oldversion < 2026103092) {
+        // Diário de instrução: conteúdos curriculares das unidades didáticas dos
+        // eventos escolhidos (JSON de ids, snapshot do que foi registrado).
+        $tabelaDiarioConteudo = new \xmldb_table('local_gestaoacademica_diario');
+        $campoConteudos = new \xmldb_field('conteudoids', XMLDB_TYPE_TEXT, null, null, null, null, null, 'cursoid');
+        if (!$dbman->field_exists($tabelaDiarioConteudo, $campoConteudos)) {
+            $dbman->add_field($tabelaDiarioConteudo, $campoConteudos);
+        }
+        upgrade_plugin_savepoint(true, 2026103092, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026103094) {
+        // Diário de instrução: metodologias didáticas usadas na aula (JSON de ids).
+        $tabelaDiarioMetodologia = new \xmldb_table('local_gestaoacademica_diario');
+        $campoMetodologias = new \xmldb_field('metodologiaids', XMLDB_TYPE_TEXT, null, null, null, null, null, 'conteudoids');
+        if (!$dbman->field_exists($tabelaDiarioMetodologia, $campoMetodologias)) {
+            $dbman->add_field($tabelaDiarioMetodologia, $campoMetodologias);
+        }
+        upgrade_plugin_savepoint(true, 2026103094, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026103095) {
+        // Diário de instrução: ementas das unidades didáticas (obrigatórias no envio).
+        $tabelaDiarioEmenta = new \xmldb_table('local_gestaoacademica_diario');
+        $campoEmentas = new \xmldb_field('ementaids', XMLDB_TYPE_TEXT, null, null, null, null, null, 'cursoid');
+        if (!$dbman->field_exists($tabelaDiarioEmenta, $campoEmentas)) {
+            $dbman->add_field($tabelaDiarioEmenta, $campoEmentas);
+        }
+        upgrade_plugin_savepoint(true, 2026103095, 'local', 'gestaoacademica');
+    }
+
     return true;
 }

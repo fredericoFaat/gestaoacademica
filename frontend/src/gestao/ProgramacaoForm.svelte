@@ -6,6 +6,7 @@
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import ListaProgramacao from './ListaProgramacao.svelte';
     import ProgramacaoCalendario from './ProgramacaoCalendario.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         DetalheProgramacao,
         EntidadeProgramacao,
@@ -192,10 +193,10 @@
         aoSalvo={sucessoLista} />
 {:else}
     <div class="gs-form">
-        <h3 class="gs-passo-titulo">{editando ? `Editar: ${TITULO[entidade]}` : `Novo: ${TITULO[entidade]}`}</h3>
+        <h3 class="gs-passo-titulo">{editando ? `Editar: ${TITULO[entidade]}` : `${TITULO[entidade]}`}</h3>
 
         {#if erro}
-            <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+            <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
 
         {#if carregando}
@@ -206,7 +207,7 @@
                     <div class="gs-eventos-modalidade">
                         <div class="gs-eventos-cabecalho">
                             <span class="sys-label">Eventos da modalidade</span>
-                            <button type="button" class="sys-btn sys-btn-outline sys-btn-sm"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                 onclick={adicionarEvento}>Adicionar evento</button>
                         </div>
                         {#if eventos.length === 0}
@@ -216,15 +217,15 @@
                                 {#each eventos as evento, indice (indice)}
                                     <li class="gs-evento-linha">
                                         <label class="sys-label" for={`gs-evento-nome-${indice}`}>Evento</label>
-                                        <input id={`gs-evento-nome-${indice}`} class="sys-input" type="text"
+                                        <input id={`gs-evento-nome-${indice}`} class="sys-campo" type="text"
                                             maxlength="255" placeholder="Nome do evento" bind:value={evento.name} />
                                         <label class="sys-label" for={`gs-evento-inicio-${indice}`}>Início</label>
-                                        <input id={`gs-evento-inicio-${indice}`} class="sys-input" type="time"
+                                        <input id={`gs-evento-inicio-${indice}`} class="sys-campo" type="time"
                                             bind:value={evento.starttime} />
                                         <label class="sys-label" for={`gs-evento-fim-${indice}`}>Término</label>
-                                        <input id={`gs-evento-fim-${indice}`} class="sys-input" type="time"
+                                        <input id={`gs-evento-fim-${indice}`} class="sys-campo" type="time"
                                             bind:value={evento.endtime} />
-                                        <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-sm"
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                                             onclick={() => removerEvento(indice)}>
                                             Remover<span class="sr-only"> {evento.name || 'evento'}</span>
                                         </button>
@@ -237,9 +238,9 @@
 
                 <div class="gs-rodape">
                     {#if editando}
-                        <button type="button" class="sys-btn sys-btn-outline" onclick={cancelar}>Cancelar</button>
+                        <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
                     {/if}
-                    <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando}
+                    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando}
                         aria-busy={salvando}>Salvar</button>
                 </div>
             </form>

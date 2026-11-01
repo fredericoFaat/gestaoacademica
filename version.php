@@ -225,7 +225,7 @@ $plugin->component = 'local_gestaoacademica';
 // Análise da lista de presença: o parecer deixa de bloquear Concluir análise (o
 // backend já o trata como opcional nessa modalidade).
 // Análise da lista de presença: o modal usa a altura disponível e o corpo
-// (.sys-card-body) ocupa o tamanho inteiro, rolando por dentro.
+// (.sys-cartao-corpo) ocupa o tamanho inteiro, rolando por dentro.
 // O mesmo modal de altura cheia vale para as análises de informe e publicação,
 // e também na análise de enquete.
 // Análise: o modal usa o cabeçalho da faixa escura (com o Fechar no canto) e os
@@ -758,7 +758,50 @@ $plugin->component = 'local_gestaoacademica';
 // unidades na etapa do conteúdo, sem Design nem seletor de etapas.
 // Diário de instrução com a seção Acesso: o envio alternativo em tela única, aberto
 // também para quem não tem view (o atalho vira “Acesso ao diário de instrução”).
-$plugin->version   = 2026103087;
+// Migração da camada visual do daisyUI para o Flowbite Svelte: dependências, plugin
+// do Flowbite com a paleta do kit e adaptadores Botao, Selo e Alerta. As classes do
+// kit (sys-botao, sys-cartao, sys-etiqueta, sys-campo, sys-tabela, sys-etapas,
+// sys-painel, sys-caixa-dialogo) passam a ser desenhadas pelo tema, sem depender
+// dos componentes do daisyUI; o Alerta já é usado por todas as telas que mostram
+// aviso e o ToastStack empilha os avisos em `sys-avisos`.
+// O daisyUI saiu do build: os tokens de cor do kit foram para o `@theme` do
+// Tailwind, o `sys-label` passou a ser do tema e todas as etiquetas das telas
+// usam o adaptador `Selo`.
+// Correção da renomeação: o contêiner da página usa `sys-conteudo` (e não
+// `sys-painel`, que é o drawer fixo) e o `<dialog>` fechado volta a ficar oculto.
+// Relatório de neuroaprendizagem e classificador: as consultas usam as colunas
+// reais do cadastro de função cognitiva e do conteúdo curricular (`title`/`sigla`),
+// que não têm `name`/`code`.
+// Diário de instrução: conteúdos curriculares das unidades didáticas dos eventos escolhidos.
+// Gestão: atalhos e etapas sem o prefixo "Novo/Nova"; os vínculos do currículo e do
+// curso passam a ser montados nos formulários do currículo e do curso em criação.
+// Diário de instrução: ementas, conteúdos curriculares e metodologias didáticas em multiseleção.
+// Diário de instrução: ementas obrigatórias (ao menos uma) no envio.
+// Análise do diário de instrução exige parecer desta etapa antes de concluir.
+// Classificador: a lista de funções cognitivas ocupa a altura do cartão.
+// Classificador: a lista de questões mostra o nome da questão (coluna `name`).
+// Relatório de questionários: gráfico de acerto por conteúdo curricular.
+// Relatório de neuroaprendizagem: seção da página do Relatório (botão do Dashboard).
+// Relatório: questionários, explorador e histórico também viram seções da página; o tooltip da sidebar não repete o rótulo.
+// Kit: a faixa escura (.sys-faixa-escura) fica mais baixa, com menos padding vertical.
+// Relatório: saem os atalhos quadrados das telas por estudante (ficam só nos botões do Dashboard).
+// Relatório detalhado: saem os atalhos quadrados de Análise e de Arquivo por modalidade (fica só o diário).
+// Dashboard: os cartões de atalho dos relatórios usam padding de 10px.
+// Cabeçalhos: a faixa escura mostra somente o título (sem parágrafo de apoio); ícones dos relatórios alinhados aos das modalidades.
+// Faixa escura: título centralizado verticalmente; botões do Dashboard empilham em telas estreitas; ícone do diário na Caixa.
+// Relatório: o Dashboard é o primeiro item da sidebar do Relatório detalhado (o botão "Voltar ao Dashboard" saiu).
+// Relatório detalhado: um divisor destaca o Dashboard dos relatórios na sidebar.
+// Relatório: a sidebar das seções também aparece na vista do Dashboard.
+// Relatório de questionários: gráfico de linhas do acerto por conteúdo ao longo do tempo.
+// Histórico acadêmico: listas de presença e diários de instrução do discente.
+// Relatório: o Dashboard fica só com o painel; os relatórios abrem pela sidebar.
+// Textos: "estudante" passa a "discente" na interface.
+// Relatório: Análise e Arquivo das quatro modalidades na sidebar; Dashboard sem botões/cartões.
+// Gestão: cadastros e currículo à esquerda, serviços à direita, com divisor vertical.
+// Gestão: as colunas de Cadastros passam a mostrar 6 atalhos.
+// Análise e Arquivo: saem os atalhos soltos por modalidade (ficam só na sidebar).
+// Publicação: o slot de ações passa a usar a lista fixa do código ({{ações}}).
+$plugin->version   = 2026103113;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

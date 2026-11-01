@@ -10,7 +10,6 @@
     "@sveltejs/vite-plugin-svelte": "^7.0.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.19.2",
-    "daisyui": "^5.7.0",
     "esbuild": "^0.28.2",
     "svelte": "^5.57.0",
     "svelte-check": "^4.0.0",
@@ -19,6 +18,8 @@
     "vite": "^8.3.0"
   },
   "dependencies": {
-    "@xyflow/svelte": "^1.7.0"
+    "@xyflow/svelte": "^1.7.0",
+    "flowbite": "^4.0.2",
+    "flowbite-svelte": "^1.33.1"
   }
 }

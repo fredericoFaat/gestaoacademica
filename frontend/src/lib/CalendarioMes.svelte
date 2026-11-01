@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from './ui/Selo.svelte';
     import type { Snippet } from 'svelte';
     import { DIAS_SEMANA, chave, type Celula } from './calendario';
 
@@ -48,10 +49,10 @@
         {#if ferramentas}
             {@render ferramentas()}
         {/if}
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" aria-label="Mês anterior"
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-label="Mês anterior"
             onclick={aoAnterior}>Anterior</button>
         <span class="gs-calendario-mes" aria-live="polite">{rotulo}</span>
-        <button type="button" class="sys-btn sys-btn-outline sys-btn-sm" aria-label="Próximo mês"
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-label="Próximo mês"
             onclick={aoSeguinte}>Próximo</button>
     </div>
 </div>
@@ -81,7 +82,7 @@
                                 {#if contagem}
                                     {@const total = contagem(celula.data)}
                                     {#if total > 0}
-                                        <span class="sys-badge sys-badge-sm gs-dia-badge" aria-hidden="true">{total}</span>
+                                        <Selo tom="neutro" tamanho="sm" classe="gs-dia-badge" oculto>{total}</Selo>
                                     {/if}
                                 {/if}
                             </button>
@@ -152,8 +153,10 @@
         color: var(--color-primary-content);
         font-weight: 600;
     }
-    /* Contagem de eventos: badge do daisyUI ao lado do número do dia. */
-    .gs-dia .gs-dia-badge {
+    /* Contagem de eventos: selo do kit ao lado do número do dia. O `:global`
+       alcança a classe repassada ao Selo pela prop `classe` (o elemento é do
+       componente filho, fora do escopo dos estilos daqui). */
+    .gs-dia :global(.gs-dia-badge) {
         height: 1.05rem;
         min-width: 1.05rem;
         padding: 0 0.25rem;
@@ -162,7 +165,7 @@
         border-color: var(--sys-dark);
         color: #fff;
     }
-    .gs-dia-selecionado .gs-dia-badge {
+    .gs-dia-selecionado :global(.gs-dia-badge) {
         background: var(--color-primary-content);
         border-color: var(--color-primary-content);
         color: var(--color-primary);

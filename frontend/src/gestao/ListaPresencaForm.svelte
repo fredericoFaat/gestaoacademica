@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import { mesAnterior as mesAnteriorDe, chave, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
@@ -9,6 +10,7 @@
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaPresencas from './ListaPresencas.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
         DadosDetalhe,
@@ -64,7 +66,7 @@
     let referencia = $state<Date>(inicioDoMes(new Date()));
     let eventos = $state<ListaPresencaEventoMoodle[]>([]);
     let selecionados = $state<ListaPresencaEventoMoodle[]>([]);
-    let estudantes = $state<Estudante[]>([]);
+    let discentes = $state<Estudante[]>([]);
     let alunos = $state<Record<number, 'P' | 'A'>>({});
     // O responsável pelos motivos de ausência sai da mesma lista marcada em P/A.
     let responsavelid = $state(0);
@@ -196,7 +198,7 @@
 
     async function carregarEstudantes(): Promise<void> {
         if (!projetoid || !cursoComum) {
-            estudantes = [];
+            discentes = [];
             return;
         }
         carregandoEstudantes = true;
@@ -210,17 +212,17 @@
         carregandoEstudantes = false;
         if (!r.ok) {
             erro = r.error;
-            estudantes = [];
+            discentes = [];
             return;
         }
-        estudantes = r.estudantes;
+        discentes = r.estudantes;
         const marcações: Record<number, 'P' | 'A'> = {};
-        for (const estudante of estudantes) {
-            marcações[estudante.id] = alunos[estudante.id] ?? 'P';
+        for (const discente of discentes) {
+            marcações[discente.id] = alunos[discente.id] ?? 'P';
         }
         alunos = marcações;
         // Trocar o projeto muda a turma: o responsável escolhido pode não estar mais nela.
-        if (!estudantes.some((estudante) => estudante.id === responsavelid)) {
+        if (!discentes.some((discente) => discente.id === responsavelid)) {
             responsavelid = 0;
         }
     }
@@ -264,10 +266,10 @@
         await recarregarSelecao();
     }
 
-    /** Depois de mudar os eventos, recarrega os estudantes da turma do projeto herdado. */
+    /** Depois de mudar os eventos, recarrega os discentes da turma do projeto herdado. */
     async function recarregarSelecao(): Promise<void> {
         alunos = {};
-        estudantes = [];
+        discentes = [];
         await carregarEstudantes();
     }
 
@@ -302,16 +304,16 @@
             erro = motivoSemProjeto || 'Os eventos escolhidos não têm um projeto pedagógico em comum.';
             return;
         }
-        if (estudantes.length === 0) {
-            erro = 'Não há estudantes para listar no projeto pedagógico dos eventos.';
+        if (discentes.length === 0) {
+            erro = 'Não há discentes para listar no projeto pedagógico dos eventos.';
             return;
         }
-        if (estudantes.some((estudante) => !alunos[estudante.id])) {
-            erro = 'Marque P (presente) ou A (ausente) para todos os estudantes.';
+        if (discentes.some((discente) => !alunos[discente.id])) {
+            erro = 'Marque P (presente) ou A (ausente) para todos os discentes.';
             return;
         }
-        if (!responsavelid || !estudantes.some((estudante) => estudante.id === responsavelid)) {
-            erro = 'Selecione o estudante responsável pelos motivos de ausência entre os listados.';
+        if (!responsavelid || !discentes.some((discente) => discente.id === responsavelid)) {
+            erro = 'Selecione o discente responsável pelos motivos de ausência entre os listados.';
             return;
         }
         // O Título mora no modal de confirmação (§6): não bloqueia aqui. Vazio, o
@@ -331,9 +333,9 @@
             responsavelid,
             observacoes,
             eventos: selecionados.map((evento) => evento.id),
-            alunos: estudantes.map((estudante) => ({
-                userid: estudante.id,
-                presenca: alunos[estudante.id],
+            alunos: discentes.map((discente) => ({
+                userid: discente.id,
+                presenca: alunos[discente.id],
             })),
         });
         salvando = false;
@@ -342,7 +344,7 @@
             return;
         }
         versaoListas++;
-        aoSalvo('Lista de presença encaminhada ao estudante responsável pelos motivos de ausência.');
+        aoSalvo('Lista de presença encaminhada ao discente responsável pelos motivos de ausência.');
         reiniciar();
     }
 
@@ -356,7 +358,7 @@
         titulo = '';
         observacoes = '';
         selecionados = [];
-        estudantes = [];
+        discentes = [];
         alunos = {};
         responsavelid = 0;
         await carregarProximoTitulo();
@@ -425,26 +427,26 @@
             <div class="gs-acesso-chamada">
                 <h3 id="gs-acesso-titulo">Enviar lista de presença</h3>
                 <p class="sys-muted">
-                    Monte a lista dos seus eventos e escolha o estudante que registra os motivos de ausência.
+                    Monte a lista dos seus eventos e escolha o discente que registra os motivos de ausência.
                 </p>
             </div>
         </header>
     {:else}
-        <h3 class="gs-passo-titulo">Novo: Lista de presença</h3>
+        <h3 class="gs-passo-titulo">Lista de presença</h3>
     {/if}
 
     {#if erro}
-        <div class="sys-alert sys-alert-error" role="alert">{erro}</div>
+        <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
     {#if aviso}
-        <div class="sys-alert sys-alert-success" role="status">{aviso}</div>
+        <Alerta tom="sucesso" papel="status">{aviso}</Alerta>
     {/if}
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if tipos.length === 0}
         <p class="sys-vazio">
-            Cadastre um <strong>modalidade de fluxo</strong> em <strong>Nova modalidade de fluxo, check-list, legenda e ações</strong> antes de montar a lista.
+            Cadastre um <strong>modalidade de fluxo</strong> em <strong>Modalidade de fluxo, check-list, legenda e ações</strong> antes de montar a lista.
         </p>
     {:else}
         <form class={ehAcesso ? 'gs-acesso-form' : 'gs-campos'} onsubmit={pedirConfirmacao}
@@ -452,7 +454,7 @@
 
             {#snippet blocoDados()}
                 <label class="sys-label" for="gs-lp-tipo">Modalidade de fluxo</label>
-                <select id="gs-lp-tipo" class="sys-select" required bind:value={tipoid}>
+                <select id="gs-lp-tipo" class="sys-selecao" required bind:value={tipoid}>
                     <option value={0}>Selecione a modalidade de fluxo…</option>
                     {#each tipos as tipo (tipo.id)}
                         <option value={tipo.id}>{tipo.title}</option>
@@ -466,7 +468,7 @@
 
             {#snippet blocoEventos()}
                 <label class="sys-label" for="gs-lp-agenda">Agenda</label>
-                <select id="gs-lp-agenda" class="sys-select" bind:value={agendaid}>
+                <select id="gs-lp-agenda" class="sys-selecao" bind:value={agendaid}>
                     <option value={0}>Selecione a agenda…</option>
                     {#each agendas as agenda (agenda.id)}
                         <option value={agenda.id}>{agenda.name}</option>
@@ -505,7 +507,7 @@
                                             {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
                                         </span>
                                     </span>
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => void alternarEvento(evento)}>
                                         Remover<span class="sr-only"> {evento.name}</span>
                                     </button>
@@ -532,38 +534,38 @@
                     currículo e o vínculo do curso traz o projeto. Não há projeto a escolher.
                 </p>
                 {#if motivoSemProjeto}
-                    <div class="sys-alert sys-alert-warning" role="status">{motivoSemProjeto}</div>
+                    <Alerta tom="aviso" papel="status">{motivoSemProjeto}</Alerta>
                 {/if}
 
                 {#if projetoid > 0}
-                    <fieldset class="gs-estudantes">
-                        <legend>Estudantes da turma do projeto</legend>
+                    <fieldset class="gs-discentes">
+                        <legend>Discentes da turma do projeto</legend>
                         {#if carregandoEstudantes}
-                            <p class="sys-muted" role="status" aria-busy="true">Carregando os estudantes…</p>
-                        {:else if estudantes.length === 0}
-                            <p class="sys-vazio">Nenhum estudante inscrito no curso está na turma do projeto.</p>
+                            <p class="sys-muted" role="status" aria-busy="true">Carregando os discentes…</p>
+                        {:else if discentes.length === 0}
+                            <p class="sys-vazio">Nenhum discente inscrito no curso está na turma do projeto.</p>
                         {:else}
-                            <ul class="gs-estudantes-lista">
-                                {#each estudantes as estudante (estudante.id)}
-                                    <li class="gs-estudante">
-                                        <span class="gs-estudante-nome">
-                                            <strong>{estudante.nome}</strong>
+                            <ul class="gs-discentes-lista">
+                                {#each discentes as discente (discente.id)}
+                                    <li class="gs-discente">
+                                        <span class="gs-discente-nome">
+                                            <strong>{discente.nome}</strong>
                                         </span>
                                         <!-- Botões (não rádio oculto): o foco não rola o formulário ao
                                              marcar P/A, que era o salto de tela ao clicar (§17). -->
-                                        <span class="gs-presenca" role="radiogroup" aria-label={`Presença de ${estudante.nome}`}>
+                                        <span class="gs-presenca" role="radiogroup" aria-label={`Presença de ${discente.nome}`}>
                                             <button type="button" role="radio"
-                                                aria-checked={alunos[estudante.id] === 'P'}
-                                                class="sys-btn sys-btn-outline sys-btn-xs"
-                                                class:gs-presenca-ativo={alunos[estudante.id] === 'P'}
-                                                onclick={() => (alunos = { ...alunos, [estudante.id]: 'P' })}>
+                                                aria-checked={alunos[discente.id] === 'P'}
+                                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                class:gs-presenca-ativo={alunos[discente.id] === 'P'}
+                                                onclick={() => (alunos = { ...alunos, [discente.id]: 'P' })}>
                                                 P
                                             </button>
                                             <button type="button" role="radio"
-                                                aria-checked={alunos[estudante.id] === 'A'}
-                                                class="sys-btn sys-btn-outline sys-btn-xs"
-                                                class:gs-presenca-ativo={alunos[estudante.id] === 'A'}
-                                                onclick={() => (alunos = { ...alunos, [estudante.id]: 'A' })}>
+                                                aria-checked={alunos[discente.id] === 'A'}
+                                                class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                class:gs-presenca-ativo={alunos[discente.id] === 'A'}
+                                                onclick={() => (alunos = { ...alunos, [discente.id]: 'A' })}>
                                                 A
                                             </button>
                                         </span>
@@ -574,16 +576,16 @@
                     </fieldset>
                 {/if}
 
-                <label class="sys-label" for="gs-lp-responsavel">Estudante responsável pelos motivos de ausência</label>
-                <select id="gs-lp-responsavel" class="sys-select" bind:value={responsavelid}
-                    disabled={estudantes.length === 0}>
-                    <option value={0}>Selecione o estudante…</option>
-                    {#each estudantes as estudante (estudante.id)}
-                        <option value={estudante.id}>{estudante.nome}</option>
+                <label class="sys-label" for="gs-lp-responsavel">Discente responsável pelos motivos de ausência</label>
+                <select id="gs-lp-responsavel" class="sys-selecao" bind:value={responsavelid}
+                    disabled={discentes.length === 0}>
+                    <option value={0}>Selecione o discente…</option>
+                    {#each discentes as discente (discente.id)}
+                        <option value={discente.id}>{discente.nome}</option>
                     {/each}
                 </select>
                 <p class="sys-muted">
-                    A lista é a mesma dos estudantes marcados acima: o escolhido passa a ter uma tarefa
+                    A lista é a mesma dos discentes marcados acima: o escolhido passa a ter uma tarefa
                     nova, a primeira do fluxo, para informar o motivo de cada ausente. A fila do tipo
                     não é alterada.
                 </p>
@@ -591,7 +593,7 @@
 
             {#snippet blocoObservacoes()}
                 <label class="sys-label" for="gs-lp-observacoes">Observações do docente</label>
-                <textarea id="gs-lp-observacoes" class="sys-textarea" rows="4" bind:value={observacoes}></textarea>
+                <textarea id="gs-lp-observacoes" class="sys-area-texto" rows="4" bind:value={observacoes}></textarea>
             {/snippet}
 
             {#if ehAcesso}
@@ -614,7 +616,7 @@
 
                 <fieldset class="gs-acesso-bloco">
                     <legend class="gs-acesso-legenda">
-                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Estudantes e presença
+                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Discentes e presença
                     </legend>
                     {@render blocoEstudantes()}
                 </fieldset>
@@ -627,10 +629,10 @@
                 </fieldset>
 
                 <div class="gs-acesso-acoes">
-                    <button type="button" class="sys-btn sys-btn-outline" onclick={() => void reiniciar()}>
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
                         Limpar
                     </button>
-                    <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                         Enviar lista
                     </button>
                 </div>
@@ -641,7 +643,7 @@
                 {@render blocoObservacoes()}
 
                 <div class="gs-rodape">
-                    <button type="submit" class="sys-btn sys-btn-primary" disabled={salvando} aria-busy={salvando}>
+                    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                         Encaminhar lista
                     </button>
                 </div>
@@ -661,14 +663,14 @@
     {/if}
 </div>
 
-<dialog bind:this={dialogoDia} class="sys-modal gs-modal-largo" aria-labelledby="gs-lp-dia-titulo"
+<dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-lp-dia-titulo"
     oncancel={(evento) => { evento.preventDefault(); fecharDia(); }}>
-    <div class="sys-card-body">
+    <div class="sys-cartao-corpo">
         <div class="gs-modal-cabecalho">
-            <h3 id="gs-lp-dia-titulo" class="sys-card-title">
+            <h3 id="gs-lp-dia-titulo" class="sys-cartao-titulo">
                 {diaAberto ? dataCurta(diaAberto) : 'Dia'}
             </h3>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDia}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
         </div>
 
         {#if diaDetalhe.length === 0}
@@ -686,9 +688,9 @@
                             </span>
                         </div>
                         {#if !marcado && evento.unidadesdocente.length === 0}
-                            <span class="sys-badge sys-badge-warning">Sem publicação docente</span>
+                            <Selo tom="aviso">Sem publicação docente</Selo>
                         {/if}
-                        <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                             disabled={!marcado && !podeSelecionar(evento)}
                             onclick={() => void alternarEvento(evento)}>
                             {marcado ? 'Remover' : 'Selecionar'}
@@ -703,7 +705,7 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar lista de presença"
-    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${estudantes.length} estudante(s), encaminhando-a ao estudante responsável pelos motivos de ausência? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${discentes.length} discente(s), encaminhando-a ao discente responsável pelos motivos de ausência? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
@@ -717,7 +719,7 @@
 </DialogoConfirmacao>
 
 <style>
-    /* Calendário, eventos escolhidos e estudantes vêm de `gestao/app.css`: as
+    /* Calendário, eventos escolhidos e discentes vêm de `gestao/app.css`: as
        mesmas classes são usadas pelo diário de instrução. */
     .gs-presenca {
         display: inline-flex;

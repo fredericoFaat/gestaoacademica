@@ -73,7 +73,9 @@ class shell {
      * @return string
      */
     public static function open_panel(string $containerid, array $attrs = []): string {
-        $html = '<div id="' . s($containerid) . '" class="sys-painel"';
+        // Contêiner neutro da página. Não usar `sys-painel`: essa classe é o
+        // drawer fixo do assistente (§12) e prenderia a página no canto esquerdo.
+        $html = '<div id="' . s($containerid) . '" class="sys-conteudo"';
         foreach ($attrs as $key => $value) {
             $html .= ' ' . s($key) . '="' . s((string) $value) . '"';
         }

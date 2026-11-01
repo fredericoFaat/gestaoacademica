@@ -68,6 +68,17 @@ class questionarios {
             $poruid[$questao['uid']][] = $questao;
         }
 
+        // Acerto por conteúdo curricular no relatório inteiro: acumula os pontos
+        // das tentativas de todos os cursos para o gráfico do topo. O percentual
+        // é ponderado pela nota máxima das questões (não é a média dos percentuais).
+        $geral = [];
+
+        // Evolução do acerto por conteúdo ao longo do tempo: um ponto por dia
+        // (data de conclusão da tentativa), somando as tentativas daquele dia no
+        // mesmo conteúdo. O peso é a nota máxima, como no total do relatório.
+        $evolucao = [];
+        $dias = [];
+
         $porcurso = [];
         foreach ($tentativas as $tentativa) {
             $courseid = (int) $tentativa['courseid'];
@@ -128,6 +139,35 @@ class questionarios {
                     'questoes' => $dados['questoes'],
                     'competencias' => $competencias,
                 ];
+
+                $diaconteudo = strtotime(date('Y-m-d', (int) $tentativa['timeconcluida']));
+                $dias[$diaconteudo] = true;
+                if (!isset($evolucao[$dados['id']])) {
+                    $evolucao[$dados['id']] = ['id' => $dados['id'], 'nome' => $dados['nome'], 'dias' => []];
+                }
+                if (!isset($evolucao[$dados['id']]['dias'][$diaconteudo])) {
+                    $evolucao[$dados['id']]['dias'][$diaconteudo] = ['ganhos' => 0.0, 'maximo' => 0.0, 'questoes' => 0];
+                }
+                $evolucao[$dados['id']]['dias'][$diaconteudo]['ganhos'] += $dados['ganhos'];
+                $evolucao[$dados['id']]['dias'][$diaconteudo]['maximo'] += $dados['maximo'];
+                $evolucao[$dados['id']]['dias'][$diaconteudo]['questoes'] += $dados['questoes'];
+
+                if (!isset($geral[$dados['id']])) {
+                    $geral[$dados['id']] = [
+                        'id' => $dados['id'],
+                        'nome' => $dados['nome'],
+                        'ganhos' => 0.0,
+                        'maximo' => 0.0,
+                        'questoes' => 0,
+                        'competencias' => [],
+                    ];
+                }
+                $geral[$dados['id']]['ganhos'] += $dados['ganhos'];
+                $geral[$dados['id']]['maximo'] += $dados['maximo'];
+                $geral[$dados['id']]['questoes'] += $dados['questoes'];
+                foreach ($dados['competencias'] as $competenciaid => $competencia) {
+                    $geral[$dados['id']]['competencias'][(int) $competenciaid] = $competencia;
+                }
             }
             usort($conteudosdatentativa, static fn(array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
 
@@ -141,6 +181,44 @@ class questionarios {
                 'conteudos' => $conteudosdatentativa,
             ];
         }
+
+        $conteudosgerais = [];
+        foreach ($geral as $dados) {
+            $competencias = array_values($dados['competencias']);
+            sort($competencias);
+            $conteudosgerais[] = [
+                'id' => $dados['id'],
+                'nome' => $dados['nome'],
+                'percentual' => $dados['maximo'] > 0
+                    ? round(($dados['ganhos'] / $dados['maximo']) * 100) : 0,
+                'questoes' => $dados['questoes'],
+                'competencias' => $competencias,
+            ];
+        }
+        usort($conteudosgerais, static fn(array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
+
+        // Série de cada conteúdo, com os dias em ordem crescente.
+        $series = [];
+        foreach ($evolucao as $dados) {
+            ksort($dados['dias']);
+            $pontos = [];
+            foreach ($dados['dias'] as $dia => $valores) {
+                $pontos[] = [
+                    'data' => (int) $dia,
+                    'percentual' => $valores['maximo'] > 0
+                        ? round(($valores['ganhos'] / $valores['maximo']) * 100) : 0,
+                    'questoes' => (int) $valores['questoes'],
+                ];
+            }
+            $series[] = [
+                'id' => (int) $dados['id'],
+                'nome' => (string) $dados['nome'],
+                'pontos' => $pontos,
+            ];
+        }
+        usort($series, static fn(array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
+        $diasordenados = array_keys($dias);
+        sort($diasordenados);
 
         $saida = [];
         foreach ($cursos as $courseid => $nome) {
@@ -160,6 +238,13 @@ class questionarios {
                 'username' => (string) $usuario->username,
             ],
             'cursos' => $saida,
+            // Percentual de acerto por conteúdo curricular, para o gráfico do topo.
+            'conteudos' => $conteudosgerais,
+            // Evolução do acerto por conteúdo, com a data dos resultados.
+            'evolucao' => [
+                'dias' => array_map('intval', $diasordenados),
+                'series' => $series,
+            ],
         ];
     }
 
@@ -179,7 +264,7 @@ class questionarios {
 
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'qi');
         $params['tiporelacao'] = classificador::CONTEUDO;
-        $sql = "SELECT r.questionid, e.id, e.name, e.competenciaids
+        $sql = "SELECT r.questionid, e.id, e.title, e.competenciaids
                   FROM {" . classificador::TABELA . "} r
                   JOIN {" . classificador::TABELA_CONTEUDO . "} e ON e.id = r.relacaoid
                  WHERE r.tiporelacao = :tiporelacao

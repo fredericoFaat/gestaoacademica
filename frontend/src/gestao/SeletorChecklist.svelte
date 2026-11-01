@@ -47,7 +47,7 @@
     <p class="sys-muted" role="status" aria-busy="true">Carregando as modalidades de check-list…</p>
 {:else}
     <label class="sys-label" for={`gs-${sufixoId}-modalidade`}>Modalidade de check-list (opcional)</label>
-    <select id={`gs-${sufixoId}-modalidade`} class="sys-select" bind:value={modalidadeId}>
+    <select id={`gs-${sufixoId}-modalidade`} class="sys-selecao" bind:value={modalidadeId}>
         <option value={0}>Sem check-list</option>
         <!-- Rótulo pelo Título (§6): o nome é o mesmo código nos registros novos. -->
         {#each modalidades as modalidade (modalidade.id)}

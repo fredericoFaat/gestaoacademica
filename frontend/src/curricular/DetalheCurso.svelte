@@ -27,15 +27,15 @@
     });
 </script>
 
-<div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-crs-detalhe-titulo" tabindex="-1"
+<div class="sys-painel-direita" role="dialog" aria-labelledby="gs-crs-detalhe-titulo" tabindex="-1"
     bind:this={painel}>
-    <div class="sys-drawer-cabecalho">
+    <div class="sys-painel-cabecalho">
         <div class="sys-faixa-escura">
             <h2 id="gs-crs-detalhe-titulo">{titulo}</h2>
         </div>
-        <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={aoFechar}>Fechar</button>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={aoFechar}>Fechar</button>
     </div>
-    <div class="sys-drawer-corpo gs-detalhe">
+    <div class="sys-painel-corpo gs-detalhe">
         <dl>
             <dt>Registro</dt>
             <dd>{ROTULO[registro.entidade]}</dd>

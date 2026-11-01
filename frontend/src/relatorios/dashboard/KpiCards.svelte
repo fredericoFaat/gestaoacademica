@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * KPIs globais do painel (AGENTS.md §6: `.sys-card` + `.sys-card-body`).
+     * KPIs globais do painel (AGENTS.md §6: `.sys-cartao` + `.sys-cartao-corpo`).
      *
      * O estado atual aparece ao lado do volume do período: enquetes, informes e
      * fluxos pendentes são "agora"; publicações, listas, programações e
@@ -15,57 +15,57 @@
 </script>
 
 <section class="dash-kpis" aria-label="Indicadores globais">
-    <article class="sys-card">
-        <div class="sys-card-body">
+    <article class="sys-cartao">
+        <div class="sys-cartao-corpo">
             <p class="dash-kpi-rotulo">Enquetes ativas</p>
             <p class="dash-kpi-valor">{kpis.enquetesAtivas}</p>
             <p class="sys-muted dash-kpi-nota">Taxa média de {kpis.taxaMediaEnquete}%</p>
         </div>
     </article>
-    <article class="sys-card">
-        <div class="sys-card-body">
+    <article class="sys-cartao">
+        <div class="sys-cartao-corpo">
             <p class="dash-kpi-rotulo">Informes em fluxo</p>
             <p class="dash-kpi-valor">{kpis.informesAndamento}</p>
             <p class="sys-muted dash-kpi-nota">Fora do arquivamento</p>
         </div>
     </article>
-    <article class="sys-card">
-        <div class="sys-card-body">
+    <article class="sys-cartao">
+        <div class="sys-cartao-corpo">
             <p class="dash-kpi-rotulo">Publicações</p>
             <p class="dash-kpi-valor">{kpis.publicacoes}</p>
             <p class="sys-muted dash-kpi-nota">{escopo}</p>
         </div>
     </article>
-    <article class="sys-card">
-        <div class="sys-card-body">
+    <article class="sys-cartao">
+        <div class="sys-cartao-corpo">
             <p class="dash-kpi-rotulo">Listas de presença</p>
             <p class="dash-kpi-valor">{kpis.listas}</p>
             <p class="sys-muted dash-kpi-nota">Presença média de {kpis.taxaPresenca}%</p>
         </div>
     </article>
-    <article class="sys-card">
-        <div class="sys-card-body">
+    <article class="sys-cartao">
+        <div class="sys-cartao-corpo">
             <p class="dash-kpi-rotulo">Programações</p>
             <p class="dash-kpi-valor">{kpis.programacoes}</p>
             <p class="sys-muted dash-kpi-nota">{escopo}</p>
         </div>
     </article>
-    <article class="sys-card">
-        <div class="sys-card-body">
+    <article class="sys-cartao">
+        <div class="sys-cartao-corpo">
             <p class="dash-kpi-rotulo">Cursos com vínculo</p>
             <p class="dash-kpi-valor dash-valor-ok">{kpis.cursosVinculados}</p>
             <p class="sys-muted dash-kpi-nota">PPC, currículo, perfil e turmas</p>
         </div>
     </article>
-    <article class="sys-card">
-        <div class="sys-card-body">
+    <article class="sys-cartao">
+        <div class="sys-cartao-corpo">
             <p class="dash-kpi-rotulo">Fluxos pendentes</p>
             <p class="dash-kpi-valor dash-valor-atencao">{kpis.fluxosPendentes}</p>
             <p class="sys-muted dash-kpi-nota">Informes, publicações e listas</p>
         </div>
     </article>
-    <article class="sys-card">
-        <div class="sys-card-body">
+    <article class="sys-cartao">
+        <div class="sys-cartao-corpo">
             <p class="dash-kpi-rotulo">Pareceres</p>
             <p class="dash-kpi-valor">{kpis.pareceresPeriodo}</p>
             <p class="sys-muted dash-kpi-nota">{escopo}</p>
@@ -80,7 +80,7 @@
         gap: 0.75rem;
     }
 
-    .dash-kpis .sys-card-body {
+    .dash-kpis .sys-cartao-corpo {
         display: flex;
         flex-direction: column;
         gap: 0.15rem;

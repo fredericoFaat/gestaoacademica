@@ -103,7 +103,7 @@
             <p class="sys-vazio">Nenhuma certificação cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Certificação">
+                <table class="sys-tabela" aria-label="Cadastrados: Certificação">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -119,12 +119,12 @@
                                 <td>{certificacao.title}</td>
                                 <td>{certificacao.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'certificacao', item: certificacao })}>
                                         Editar<span class="sr-only"> {certificacao.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(
                                             { especialidade: 'certificacao', registro: certificacao },
                                             e.currentTarget as HTMLElement,
@@ -132,7 +132,7 @@
                                         Detalhes<span class="sr-only"> {certificacao.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = { id: certificacao.id, name: certificacao.name })}>
                                         Excluir<span class="sr-only"> {certificacao.name}</span>
                                     </button>
@@ -148,7 +148,7 @@
             <p class="sys-vazio">Nenhum quadro cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Quadro">
+                <table class="sys-tabela" aria-label="Cadastrados: Quadro">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -164,12 +164,12 @@
                                 <td>{quadro.title}</td>
                                 <td>{quadro.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'quadro', item: quadro })}>
                                         Editar<span class="sr-only"> {quadro.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(
                                             { especialidade: 'quadro', registro: quadro },
                                             e.currentTarget as HTMLElement,
@@ -177,7 +177,7 @@
                                         Detalhes<span class="sr-only"> {quadro.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = { id: quadro.id, name: quadro.name })}>
                                         Excluir<span class="sr-only"> {quadro.name}</span>
                                     </button>
@@ -193,7 +193,7 @@
             <p class="sys-vazio">Nenhuma especialidade cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-table" aria-label="Cadastrados: Especialidade">
+                <table class="sys-tabela" aria-label="Cadastrados: Especialidade">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -211,12 +211,12 @@
                                 <td>{especialidade.sigla || SEM_DATA}</td>
                                 <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-primary sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'especialidade', item: especialidade })}>
                                         Editar<span class="sr-only"> {especialidade.name}</span>
                                     </button>
                                     {#if config.podeGerir === true}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={(e) => aoDetalhar(
                                             { especialidade: 'especialidade', registro: especialidade },
                                             e.currentTarget as HTMLElement,
@@ -224,7 +224,7 @@
                                         Detalhes<span class="sr-only"> {especialidade.name}</span>
                                     </button>
                                     {/if}
-                                    <button type="button" class="sys-btn sys-btn-outline sys-btn-error sys-btn-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                                         onclick={() => (paraExcluir = { id: especialidade.id, name: especialidade.name })}>
                                         Excluir<span class="sr-only"> {especialidade.name}</span>
                                     </button>

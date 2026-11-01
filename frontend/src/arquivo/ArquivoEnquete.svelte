@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import { aprisionarFoco } from '../lib/foco';
@@ -9,8 +10,6 @@
     import type { ItemChecklistInforme } from '../gestao/types';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
-    import IconeInforme from '../lib/IconeInforme.svelte';
-    import IconePublicacao from '../lib/IconePublicacao.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
@@ -112,7 +111,7 @@
             eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
             alunos: {
                 id: number; nome: string; presenca: 'P' | 'A'; motivo: string;
-                /** Diário: observação do docente e fatos observados do estudante. */
+                /** Diário: observação do docente e fatos observados do discente. */
                 observacao?: string;
                 fatolegendaids?: number[];
                 fatos?: string[];
@@ -254,7 +253,7 @@
         // Na página não há camada para prender nem para fechar com Esc: só o
         // detalhe da direita, quando estiver aberto.
         if (aberto && !naPagina && evento.key === 'Tab') {
-            aprisionarFoco(evento, [painel, document.querySelector<HTMLElement>('.sys-drawer-direita')], painel);
+            aprisionarFoco(evento, [painel, document.querySelector<HTMLElement>('.sys-painel-direita')], painel);
             return;
         }
         if (evento.key !== 'Escape') return;
@@ -388,54 +387,21 @@
 
 <svelte:window onkeydown={aoTeclar} />
 
-{#if !embutido}
-<div class="gs-app">
-    <div class="sys-card-atalho gs-atalhos">
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
-            onclick={(evento) => abrir(evento, 'enquete')} aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="M12 11h4" /><path d="M12 16h4" />
-                <path d="M8 11h.01" /><path d="M8 16h.01" />
-            </svg>
-            <span>Arquivo de enquete</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
-            onclick={(evento) => abrir(evento, 'informe')} aria-haspopup="dialog">
-            <IconeInforme />
-            <span>Arquivo de informe</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
-            onclick={(evento) => abrir(evento, 'publicacao')} aria-haspopup="dialog">
-            <IconePublicacao />
-            <span>Arquivo de publicação</span>
-        </button>
-        <button type="button" class="sys-btn sys-btn-quadrado-rotulo"
-            onclick={(evento) => abrir(evento, 'lista_presenca')} aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="m9 14 2 2 4-4" />
-            </svg>
-            <span>Arquivo de lista de presença</span>
-        </button>
-    </div>
-</div>
-{/if}
+<!-- As quatro modalidades de Arquivo abrem pela sidebar do Relatório; o app
+     aqui é sempre embutido (Caixa/Relatório), sem atalhos próprios. -->
 
 {#if aberto || naPagina}
     {#if !naPagina}
-        <div class="sys-drawer-fundo" onclick={fechar} aria-hidden="true"></div>
+        <div class="sys-painel-fundo" onclick={fechar} aria-hidden="true"></div>
     {/if}
     <!-- Na página o painel não é uma camada: sem papel de diálogo, sem Fechar e
          sem foco preso — a navegação do Relatório continua disponível. -->
-    <div class={naPagina ? 'gs-na-pagina' : 'sys-drawer'}
+    <div class={naPagina ? 'gs-na-pagina' : 'sys-painel'}
         {...(naPagina ? {} : { role: 'dialog', 'aria-modal': 'true',
             'aria-labelledby': 'gs-arquivo-titulo', tabindex: -1 })}
         bind:this={painel}>
         {#if !naPagina}
-        <div class="sys-drawer-cabecalho">
+        <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-arquivo-titulo">{ehInforme ? 'Arquivo de informe'
                     : ehPublicacao ? 'Arquivo de publicação'
@@ -453,27 +419,27 @@
                             : 'Enquetes pendentes de arquivamento e já arquivadas.'}
                 </p>
             </div>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fechar}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
         </div>
         {/if}
-        <div class={naPagina ? 'gs-na-pagina' : 'sys-drawer-corpo gs-drawer-corpo'}>
+        <div class={naPagina ? 'gs-na-pagina' : 'sys-painel-corpo gs-drawer-corpo'}>
             {#if naPagina}
                 <!-- Na página as duas seções são abas, não itens da sidebar (§1). -->
                 <div class="gs-abas" role="group" aria-label="Seções do arquivo">
-                    <button type="button" class="sys-btn sys-btn-sm"
-                        class:sys-btn-primary={secaoAtiva === 'pendentes'}
-                        class:sys-btn-outline={secaoAtiva !== 'pendentes'}
+                    <button type="button" class="sys-botao sys-botao-sm"
+                        class:sys-botao-primario={secaoAtiva === 'pendentes'}
+                        class:sys-botao-contorno={secaoAtiva !== 'pendentes'}
                         aria-pressed={secaoAtiva === 'pendentes'}
                         onclick={() => (secaoAtiva = 'pendentes')}>Pendentes</button>
-                    <button type="button" class="sys-btn sys-btn-sm"
-                        class:sys-btn-primary={secaoAtiva === 'arquivadas'}
-                        class:sys-btn-outline={secaoAtiva !== 'arquivadas'}
+                    <button type="button" class="sys-botao sys-botao-sm"
+                        class:sys-botao-primario={secaoAtiva === 'arquivadas'}
+                        class:sys-botao-contorno={secaoAtiva !== 'arquivadas'}
                         aria-pressed={secaoAtiva === 'arquivadas'}
                         onclick={() => (secaoAtiva = 'arquivadas')}>Arquivadas</button>
                 </div>
             {:else}
             <nav class="gs-menu" aria-label="Seções do arquivo">
-                <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
                     class:gs-menu-ativo={secaoAtiva === 'pendentes'}
                     aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} pendentes`} data-dica="Pendentes"
                     aria-current={secaoAtiva === 'pendentes' ? 'page' : undefined}
@@ -483,7 +449,7 @@
                         <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
                     </svg>
                 </button>
-                <button type="button" class="sys-btn sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
                     class:gs-menu-ativo={secaoAtiva === 'arquivadas'}
                     aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ${rotuloConcluido}`} data-dica="Arquivadas"
                     aria-current={secaoAtiva === 'arquivadas' ? 'page' : undefined}
@@ -502,7 +468,7 @@
                     <p class="sys-vazio">{textoVazioSecao}</p>
                 {:else}
                     <div class="gs-relatorio-tabela">
-                        <table class="sys-table" aria-label={rotuloTabela}>
+                        <table class="sys-tabela" aria-label={rotuloTabela}>
                             <thead>
                                 <tr>
                                     <th scope="col">Registro</th>
@@ -517,15 +483,15 @@
                                         <td>
                                             {item.name}
                                             {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
-                                                <span class="sys-badge sys-badge-info">{item.diario
+                                                <Selo tom="info">{item.diario
                                                     ? 'Diário de instrução'
-                                                    : 'Lista de presença'}</span>
+                                                    : 'Lista de presença'}</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'informe'}
-                                                <span class="sys-badge sys-badge-info">Informe</span>
+                                                <Selo tom="info">Informe</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'publicacao'}
-                                                <span class="sys-badge sys-badge-info">Publicação</span>
+                                                <Selo tom="info">Publicação</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else}
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title,
@@ -533,35 +499,33 @@
                                             {/if}
                                             <div class="gs-fluxo-resumo">
                                                 {#if item.etapaatual}
-                                                    <span class="sys-badge sys-badge-info">
+                                                    <Selo tom="info">
                                                         Etapa {item.etapaatual.ordem} de {item.etapastotal}
-                                                    </span>
+                                                    </Selo>
                                                     <span class="sys-muted">
                                                         {item.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
                                                         com {item.etapaatual.usuario}
                                                     </span>
                                                 {:else}
-                                                    <span class="sys-badge sys-badge-success">Fluxo concluído</span>
+                                                    <Selo tom="sucesso">Fluxo concluído</Selo>
                                                 {/if}
                                             </div>
                                         </td>
                                         <td>{dataHora(item.timemodified)}</td>
                                         <td>
-                                            <span class={item.status === 'arquivado'
-                                                ? 'sys-badge sys-badge-success'
-                                                : item.podearquivar
-                                                  ? 'sys-badge sys-badge-warning'
-                                                  : 'sys-badge sys-badge-ghost'}>
+                                            <Selo tom={item.status === 'arquivado'
+                                                ? 'sucesso'
+                                                : item.podearquivar ? 'aviso' : 'neutro'}>
                                                 {item.status === 'arquivado'
                                                     ? 'Arquivado'
                                                     : item.podearquivar
                                                       ? 'Aguardando arquivamento'
                                                       : 'Aguardando etapa anterior'}
-                                            </span>
+                                            </Selo>
                                         </td>
                                         <td class="gs-acoes">
                                             {#if config.podeGerir === true}
-                                            <button type="button" class="sys-btn sys-btn-outline sys-btn-xs"
+                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                                 disabled={carregandoHistorico}
                                                 onclick={(evento) => verDetalhes(evento, item)}>
                                                 Detalhes<span class="sr-only"> {item.name}</span>
@@ -570,7 +534,7 @@
                                             {#if item.podearquivar}
                                                 <button
                                                     type="button"
-                                                    class="sys-btn sys-btn-primary sys-btn-xs"
+                                                    class="sys-botao sys-botao-primario sys-botao-xs"
                                                     disabled={finalizando === item.enqueteid}
                                                     onclick={() => pedirFinalizacao(item)}
                                                 >
@@ -590,8 +554,8 @@
 {/if}
 
 {#if historico}
-    <div class="sys-drawer-direita" role="dialog" aria-labelledby="gs-arquivo-detalhe-titulo" tabindex="-1" bind:this={painelDetalhe}>
-        <div class="sys-drawer-cabecalho">
+    <div class="sys-painel-direita" role="dialog" aria-labelledby="gs-arquivo-detalhe-titulo" tabindex="-1" bind:this={painelDetalhe}>
+        <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-arquivo-detalhe-titulo">{historico.enquete.name}</h2>
                 {#if resultado?.enquete.modalidade === 'lista_presenca'
@@ -611,9 +575,9 @@
                         historico.enquete.anonima ? 'Anônima' : 'Identificada')}</p>
                 {/if}
             </div>
-            <button type="button" class="sys-btn sys-btn-ghost sys-btn-sm" onclick={fecharDetalhe}>Fechar</button>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalhe}>Fechar</button>
         </div>
-        <div class="sys-drawer-corpo gs-relatorio">
+        <div class="sys-painel-corpo gs-relatorio">
             <dl class="gs-relatorio-respostas">
                 <dt>Título</dt>
                 <dd>{historico.enquete.title}</dd>
@@ -628,7 +592,7 @@
                     <dd>Informe</dd>
                     {#if resultado.arquivo}
                         <dt>Anexo</dt>
-                        <dd><a class="sys-btn sys-btn-outline sys-btn-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
+                        <dd><a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
                     {/if}
                 {:else if resultado?.enquete.modalidade === 'publicacao'}
                     <dt>Tipo</dt>
@@ -716,9 +680,9 @@
                                     {/each}
                                 </ul>
                             {/if}
-                            <h5>Estudantes</h5>
+                            <h5>Discentes</h5>
                             {#if (resultado.lista?.alunos ?? []).length === 0}
-                                <p class="sys-muted">Nenhum estudante.</p>
+                                <p class="sys-muted">Nenhum discente.</p>
                             {:else}
                                 <ul class="gs-lista-simples">
                                     {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
@@ -737,7 +701,7 @@
                         {:else}
                             <h5>Presenças</h5>
                             {#if (resultado.lista?.alunos ?? []).length === 0}
-                                <p class="sys-muted">Nenhum estudante.</p>
+                                <p class="sys-muted">Nenhum discente.</p>
                             {:else}
                                 <ul class="gs-lista-simples">
                                     {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}

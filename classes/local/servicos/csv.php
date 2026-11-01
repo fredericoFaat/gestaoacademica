@@ -160,7 +160,7 @@ class csv {
         // `alunos` um JSON com `usuario`, `observacao` e `fatos` (códigos das
         // legendas marcadas no estudante), como as presenças da lista.
         'diario' => ['tipo', 'id', 'codigo', 'tipocodigo', 'curso',
-            'eventos', 'alunos'],
+            'eventos', 'ementas', 'conteudos', 'metodologias', 'alunos'],
         // Metodologia didática: o código é editável no cadastro, então a coluna
         // carrega o código do registro; vazia, o serviço gera o próximo Metodologia_.
         'metodologia' => ['tipo', 'id', 'codigo', 'sigla', 'passos'],
@@ -1120,6 +1120,19 @@ class csv {
                         'name' => (string) $evento['nome'],
                     ];
                 }
+                // Conteúdos curriculares do diário: o código do conteúdo é o título.
+                $conteudos = [];
+                foreach ($detalhe['conteudos'] ?? [] as $conteudo) {
+                    $conteudos[] = (string) $conteudo['title'];
+                }
+                $metodologias = [];
+                foreach ($detalhe['metodologias'] ?? [] as $metodologia) {
+                    $metodologias[] = (string) $metodologia['title'];
+                }
+                $ementas = [];
+                foreach ($detalhe['ementas'] ?? [] as $ementa) {
+                    $ementas[] = (string) $ementa['title'];
+                }
                 $linhas[] = [
                     $entidade,
                     $resumo['id'],
@@ -1127,6 +1140,9 @@ class csv {
                     self::codigo_registro(enquetes::TABELA_TIPO, (int) $detalhe['tipoid']),
                     self::token_curso((int) $detalhe['cursoid']),
                     json_encode($eventos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    implode('|', $ementas),
+                    implode('|', $conteudos),
+                    implode('|', $metodologias),
                     json_encode($alunos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 ];
             }
@@ -1191,6 +1207,9 @@ class csv {
             );
             return implode('|', array_filter($ocupacoes, 'strlen'));
         }
+        if ($tipo === publicacoes::ACOES) {
+            return implode('|', publicacoes::rotulos_acoes($valor));
+        }
         if ($tipo === publicacoes::UNIDADES) {
             $unidades = array_map(
                 static fn(int $id): string => self::token_registro(unidades::TABELA_UNIDADE, $id),
@@ -1232,6 +1251,7 @@ class csv {
             $valores[$token] = match ($tipo) {
                 publicacoes::USUARIOS => $usuario,
                 publicacoes::OCUPACOES => $ocupacao,
+                publicacoes::ACOES => publicacoes::ACOES_FIXAS[0],
                 publicacoes::UNIDADES => $unidade,
                 publicacoes::DATA => date('d/m/Y'),
                 default => 'Texto de exemplo',
@@ -1365,6 +1385,9 @@ class csv {
                 (string) ($DB->get_field_select('course', 'fullname', 'id > 1', [], IGNORE_MULTIPLE)
                     ?: 'Curso exemplo'),
                 json_encode(self::eventos_exemplo_lista(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                '',
+                '',
+                '',
                 json_encode([['usuario' => $eu, 'observacao' => '', 'fatos' => []]],
                     JSON_UNESCAPED_UNICODE),
             ],
@@ -3048,6 +3071,92 @@ class csv {
             ];
         }
 
+        // Ementas: obrigatórias, as das unidades didáticas dos eventos, por título
+        // (ou `Título#id`), separadas por `|`.
+        $ementaids = [];
+        $porementa = [];
+        $porementaid = [];
+        foreach (diarios::ementas($eventoids) as $ementa) {
+            $porementa[(string) $ementa['codigo']] = (int) $ementa['id'];
+            $porementaid[(int) $ementa['id']] = (int) $ementa['id'];
+        }
+        $tokensEmenta = array_filter(
+            array_map('trim', explode('|', (string) ($linha['ementas'] ?? ''))),
+            'strlen'
+        );
+        foreach ($tokensEmenta as $token) {
+            $ementaid = 0;
+            if (preg_match('/#(\d+)$/', $token, $coincidencia)
+                    && isset($porementaid[(int) $coincidencia[1]])) {
+                $ementaid = (int) $coincidencia[1];
+            } else if (isset($porementa[$token])) {
+                $ementaid = $porementa[$token];
+            }
+            if (!$ementaid) {
+                $erros[] = 'Ementa não encontrada nas unidades dos eventos: ' . $token;
+                continue;
+            }
+            $ementaids[] = $ementaid;
+        }
+        if (!$ementaids) {
+            $erros[] = 'Informe ao menos uma ementa das unidades didáticas dos eventos.';
+        }
+
+        // Conteúdos curriculares: os das ementas escolhidas, por título (ou
+        // `Título#id`), separados por `|`.
+        $conteudoids = [];
+        $porcodigoconteudo = [];
+        $poridconteudo = [];
+        foreach (diarios::conteudos($eventoids, 0, $ementaids) as $conteudo) {
+            $porcodigoconteudo[(string) $conteudo['codigo']] = (int) $conteudo['id'];
+            $poridconteudo[(int) $conteudo['id']] = (int) $conteudo['id'];
+        }
+        $tokensConteudo = array_filter(
+            array_map('trim', explode('|', (string) ($linha['conteudos'] ?? ''))),
+            'strlen'
+        );
+        foreach ($tokensConteudo as $token) {
+            $conteudoid = 0;
+            if (preg_match('/#(\d+)$/', $token, $coincidencia)
+                    && isset($poridconteudo[(int) $coincidencia[1]])) {
+                $conteudoid = (int) $coincidencia[1];
+            } else if (isset($porcodigoconteudo[$token])) {
+                $conteudoid = $porcodigoconteudo[$token];
+            }
+            if (!$conteudoid) {
+                $erros[] = 'Conteúdo curricular não encontrado nas unidades dos eventos: ' . $token;
+                continue;
+            }
+            $conteudoids[] = $conteudoid;
+        }
+
+        // Metodologias didáticas do diário, pelo título (ou `Título#id`).
+        $metodologiaids = [];
+        $pormetodologia = [];
+        $pormetodologiaid = [];
+        foreach (metodologias::listar() as $metodologia) {
+            $pormetodologia[(string) $metodologia['title']] = (int) $metodologia['id'];
+            $pormetodologiaid[(int) $metodologia['id']] = (int) $metodologia['id'];
+        }
+        $tokensMetodologia = array_filter(
+            array_map('trim', explode('|', (string) ($linha['metodologias'] ?? ''))),
+            'strlen'
+        );
+        foreach ($tokensMetodologia as $token) {
+            $metodologiaid = 0;
+            if (preg_match('/#(\d+)$/', $token, $coincidencia)
+                    && isset($pormetodologiaid[(int) $coincidencia[1]])) {
+                $metodologiaid = (int) $coincidencia[1];
+            } else if (isset($pormetodologia[$token])) {
+                $metodologiaid = $pormetodologia[$token];
+            }
+            if (!$metodologiaid) {
+                $erros[] = 'Metodologia didática não encontrada: ' . $token;
+                continue;
+            }
+            $metodologiaids[] = $metodologiaid;
+        }
+
         if ($erros) {
             return ['dados' => [], 'erros' => $erros];
         }
@@ -3058,6 +3167,9 @@ class csv {
             'legendaids' => $legendaids,
             'cursoid' => $cursoid,
             'eventos' => $eventoids,
+            'ementaids' => $ementaids,
+            'conteudoids' => $conteudoids,
+            'metodologiaids' => $metodologiaids,
             'alunos' => $alunos,
         ], 'erros' => []];
     }
