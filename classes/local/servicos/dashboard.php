@@ -95,9 +95,6 @@ class dashboard {
                 'fim' => $fim,
             ],
             'kpis' => $kpis,
-            // Cartão próprio do Dashboard: total do período, em andamento,
-            // arquivados, estudantes observados e os últimos diários.
-            'diarios' => self::card_diarios($diarios, $inicio, $fim),
             'volumeModalidade' => self::volume_modalidade($enquetes, $informes, $publicacoes, $listas, $fim, $diarios),
             'taxaEnqueteSerie' => self::taxa_enquete_serie($enquetes, $fim),
             'fluxosPorEtapa' => self::fluxos_por_etapa($pendentes),
@@ -112,44 +109,6 @@ class dashboard {
             ],
             'alertas' => self::alertas($enquetes, $listas, $cursos, $programacoes, $presenca,
                 $pendentes, $inicio, $fim),
-        ];
-    }
-
-    /**
-     * Cartão "Diários de instrução" do painel.
-     *
-     * O diário é modalidade própria: o cartão resume o período escolhido e lista
-     * os últimos registros, com situação e estudantes observados.
-     *
-     * @param array $diarios resumo dos diários
-     * @param int $inicio
-     * @param int $fim
-     * @return array
-     */
-    private static function card_diarios(array $diarios, int $inicio, int $fim): array {
-        $periodo = static function (int $timecreated) use ($inicio, $fim): bool {
-            return $inicio === 0 || ($timecreated >= $inicio && $timecreated <= $fim);
-        };
-        $itens = [];
-        foreach (array_slice($diarios, 0, 5) as $diario) {
-            $itens[] = [
-                'id' => (int) $diario['id'],
-                'nome' => (string) $diario['name'],
-                'arquivado' => (bool) $diario['arquivada'],
-                'estudantes' => (int) $diario['estudantes'],
-                'eventos' => (int) $diario['eventos'],
-                'timecreated' => (int) $diario['timecreated'],
-                'etapaatual' => $diario['etapaatual'],
-            ];
-        }
-        return [
-            'total' => count(array_filter($diarios,
-                static fn(array $item): bool => $periodo((int) $item['timecreated']))),
-            'emAndamento' => count(array_filter($diarios, static fn(array $item): bool => !$item['arquivada'])),
-            'arquivados' => count(array_filter($diarios, static fn(array $item): bool => $item['arquivada'])),
-            'estudantes' => array_sum(array_map(
-                static fn(array $item): int => (int) $item['estudantes'], $diarios)),
-            'itens' => $itens,
         ];
     }
 

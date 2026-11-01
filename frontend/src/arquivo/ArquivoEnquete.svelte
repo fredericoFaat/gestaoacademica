@@ -1,18 +1,17 @@
 <script lang="ts">
+    import { CheckOutline, InboxOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import { aprisionarFoco } from '../lib/foco';
+    import { dica } from '../lib/dica';
     import type { ConfigApp } from '../lib/mount';
     import ToastStack from '../gestao/ToastStack.svelte';
-    import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
     import { linhaSecundaria } from '../lib/registros';
-    import type { ItemChecklistInforme } from '../gestao/types';
+    import type { Auditoria, ItemChecklistInforme } from '../gestao/types';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
-    import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
-    import MapaFluxo from '../lib/MapaFluxo.svelte';
-    import { passosDoFluxo } from '../lib/fluxo';
-    import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
+    import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
+    import { dataCurta as data, dataHora } from '../lib/datas';
 
     /**
      * Modo embutido: a Caixa abre o arquivamento sem sair da página (§1).
@@ -141,6 +140,13 @@
     let historico = $state<Historico | null>(null);
     let resultado = $state<Resultado | null>(null);
     let carregandoHistorico = $state(false);
+    /** Trilha de auditoria do registro (§10): `null` enquanto não carregada. */
+    let auditoriaDetalhe = $state<Auditoria[] | null>(null);
+    /** Entidade da trilha por modalidade (o diário tem a sua própria). */
+    const ENTIDADE_AUDITORIA: Record<string, string> = {
+        enquete: 'enquete', informe: 'informe', publicacao: 'publicacao',
+        lista_presenca: 'lista_presenca', diario: 'diario',
+    };
     let detalheGatilho: HTMLElement | null = null;
     let painelDetalhe: HTMLElement | null = $state(null);
     // Avisos e erros de ação vão para o ToastStack único (AGENTS.md §7).
@@ -273,11 +279,18 @@
         carregandoHistorico = true;
         historico = null;
         resultado = null;
-        const [r, res] = await Promise.all([
+        auditoriaDetalhe = null;
+        const [r, res, trilha] = await Promise.all([
             operationApi<Historico>(config.apiUrl, config.sesskey, 'caixa_historico', { enqueteid: item.enqueteid }),
             operationApi<Resultado>(config.apiUrl, config.sesskey, 'arquivo_resultado', { enqueteid: item.enqueteid }),
+            // A trilha é leitura com `view`: sem a capability o bloco fica oculto.
+            operationApi<{ registros: Auditoria[] }>(config.apiUrl, config.sesskey, 'auditoria_listar', {
+                entidade: ENTIDADE_AUDITORIA[item.modalidade ?? 'enquete'],
+                itemid: item.enqueteid,
+            }),
         ]);
         carregandoHistorico = false;
+        auditoriaDetalhe = trilha.ok ? trilha.registros : [];
         if (!r.ok) {
             toasts?.mostrar('error', r.error);
             return;
@@ -439,24 +452,19 @@
                 </div>
             {:else}
             <nav class="gs-menu" aria-label="Seções do arquivo">
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={secaoAtiva === 'pendentes'}
                     aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} pendentes`} data-dica="Pendentes"
                     aria-current={secaoAtiva === 'pendentes' ? 'page' : undefined}
                     onclick={() => (secaoAtiva = 'pendentes')}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
-                        <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
-                    </svg>
+                    <InboxOutline />
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={secaoAtiva === 'arquivadas'}
                     aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ${rotuloConcluido}`} data-dica="Arquivadas"
                     aria-current={secaoAtiva === 'arquivadas' ? 'page' : undefined}
                     onclick={() => (secaoAtiva = 'arquivadas')}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M20 6 9 17l-5-5" />
-                    </svg>
+                    <CheckOutline />
                 </button>
             </nav>
             {/if}
@@ -553,204 +561,12 @@
     </div>
 {/if}
 
+<!-- Detalhes do fluxo: o MESMO drawer da direita usado pela Análise (§12). -->
 {#if historico}
-    <div class="sys-painel-direita" role="dialog" aria-labelledby="gs-arquivo-detalhe-titulo" tabindex="-1" bind:this={painelDetalhe}>
-        <div class="sys-painel-cabecalho">
-            <div class="sys-faixa-escura">
-                <h2 id="gs-arquivo-detalhe-titulo">{historico.enquete.name}</h2>
-                {#if resultado?.enquete.modalidade === 'lista_presenca'
-                    || resultado?.enquete.modalidade === 'diario'}
-                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.title,
-                        resultado?.enquete.modalidade === 'diario' || resultado?.lista?.lista?.diario
-                            ? 'Diário de instrução'
-                            : 'Lista de presença')}</p>
-                {:else if resultado?.enquete.modalidade === 'informe'}
-                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.title,
-                        'Informe')}</p>
-                {:else if resultado?.enquete.modalidade === 'publicacao'}
-                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.title,
-                        'Publicação')}</p>
-                {:else}
-                    <p class="sys-muted">{linhaSecundaria(historico.enquete.name, historico.enquete.title,
-                        historico.enquete.anonima ? 'Anônima' : 'Identificada')}</p>
-                {/if}
-            </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalhe}>Fechar</button>
-        </div>
-        <div class="sys-painel-corpo gs-relatorio">
-            <dl class="gs-relatorio-respostas">
-                <dt>Título</dt>
-                <dd>{historico.enquete.title}</dd>
-                {#if resultado?.enquete.modalidade === 'lista_presenca'
-                    || resultado?.enquete.modalidade === 'diario'}
-                    <dt>Tipo</dt>
-                    <dd>{resultado.enquete.modalidade === 'diario' || resultado.lista?.lista?.diario
-                        ? 'Diário de instrução'
-                        : 'Lista de presença'}</dd>
-                {:else if resultado?.enquete.modalidade === 'informe'}
-                    <dt>Tipo</dt>
-                    <dd>Informe</dd>
-                    {#if resultado.arquivo}
-                        <dt>Anexo</dt>
-                        <dd><a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
-                    {/if}
-                {:else if resultado?.enquete.modalidade === 'publicacao'}
-                    <dt>Tipo</dt>
-                    <dd>Publicação</dd>
-                {:else}
-                    <dt>Período</dt>
-                    <dd>{data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)}</dd>
-                    <dt>Modo</dt>
-                    <dd>{historico.enquete.anonima ? 'Anônima' : 'Identificada'}</dd>
-                    <dt>Resposta</dt>
-                    <dd>{historico.enquete.respondida ? 'Respondida' : 'Não respondida'}</dd>
-                {/if}
-                <dt>Situação</dt>
-                <dd>{rotuloSituacao(historico.enquete.situacao)}</dd>
-                {#if resultado?.enquete.arquivadaem}
-                    <dt>Arquivada por</dt>
-                    <dd>{resultado.arquivadapor || SEM_DATA} · {dataHora(resultado.enquete.arquivadaem)}</dd>
-                {/if}
-            </dl>
-
-            {#if resultado}
-                <MapaFluxo id="gs-arquivo-mapa"
-                    passos={passosDoFluxo({
-                        timecreated: resultado.enquete.timecreated,
-                        criadopor: resultado.enquete.criadopor,
-                        etapas: resultado.etapas,
-                        etapaatual: resultado.etapaatual,
-                    })}
-                    descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
-                    vazio="A enquete ainda não foi encaminhada: as etapas nascem das tarefas do tipo de enquete." />
-                {#if resultado.enquete.arquivadaem}
-                    <p class="sys-muted">Fluxo concluído{resultado.arquivadapor ? ` — arquivado por ${resultado.arquivadapor}` : ''}.</p>
-                {/if}
-
-                {#snippet checklistDoFluxo(atual: NonNullable<typeof resultado>)}
-                    <!-- A check-list fecha na análise: no arquivamento ela é só leitura (§11). -->
-                    <section aria-labelledby="gs-arquivo-checklist-titulo">
-                        <h4 id="gs-arquivo-checklist-titulo">Check-list</h4>
-                        <ChecklistInforme {config} enqueteid={atual.enquete.id}
-                            itens={atual.checklist ?? []} podeMarcar={atual.podechecklist ?? false}
-                            aoErro={(mensagem) => toasts?.mostrar('error', mensagem)}
-                            aoAtualizar={(itens) => {
-                                if (resultado) resultado = { ...resultado, checklist: itens };
-                            }} />
-                    </section>
-                {/snippet}
-
-                {#if resultado.enquete.modalidade === 'lista_presenca'
-                    || resultado.enquete.modalidade === 'diario'}
-                    {@const diario = resultado.lista?.lista?.diario === true}
-                    <section aria-labelledby="gs-arquivo-lista-titulo">
-                        <!-- Diário de instrução: mesma modalidade da lista, com fatos
-                             observados e a observação de cada estudante. -->
-                        <h4 id="gs-arquivo-lista-titulo">{diario ? 'Diário de instrução' : 'Lista de presença'}</h4>
-                        {#if resultado.lista?.lista}
-                            <dl class="gs-relatorio-respostas">
-                                {#if !diario}
-                                    <dt>Projeto pedagógico</dt>
-                                    <dd>{resultado.lista.lista.projetonome || SEM_DATA}</dd>
-                                {/if}
-                                <dt>Curso</dt>
-                                <dd>{resultado.lista.lista.cursonome || SEM_DATA}</dd>
-                                <dt>Observações do docente</dt>
-                                <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
-                            </dl>
-                        {/if}
-                        <h5>Eventos</h5>
-                        {#if (resultado.lista?.eventos ?? []).length === 0}
-                            <p class="sys-muted">Nenhum evento vinculado.</p>
-                        {:else}
-                            <ul class="gs-lista-simples">
-                                {#each resultado.lista?.eventos ?? [] as evento (evento.id)}
-                                    <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
-                                {/each}
-                            </ul>
-                        {/if}
-                        {#if diario}
-                            <h5>Fatos observados</h5>
-                            {#if (resultado.lista?.lista?.fatos ?? []).length === 0}
-                                <p class="sys-muted">Nenhum fato observado registrado.</p>
-                            {:else}
-                                <ul class="gs-lista-simples">
-                                    {#each resultado.lista?.lista?.fatos ?? [] as fato (fato.id)}
-                                        <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name} ({fato.title})</li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                            <h5>Discentes</h5>
-                            {#if (resultado.lista?.alunos ?? []).length === 0}
-                                <p class="sys-muted">Nenhum discente.</p>
-                            {:else}
-                                <ul class="gs-lista-simples">
-                                    {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
-                                        <li>
-                                            <strong>{aluno.nome}</strong>
-                                            {#if aluno.observacao}
-                                                <span class="sys-muted"> — {aluno.observacao}</span>
-                                            {/if}
-                                            {#if (aluno.fatos ?? []).length > 0}
-                                                <span class="sys-muted"> · Fatos: {aluno.fatos?.join(', ')}</span>
-                                            {/if}
-                                        </li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                        {:else}
-                            <h5>Presenças</h5>
-                            {#if (resultado.lista?.alunos ?? []).length === 0}
-                                <p class="sys-muted">Nenhum discente.</p>
-                            {:else}
-                                <ul class="gs-lista-simples">
-                                    {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
-                                        <li>{aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}{aluno.motivo ? ` · ${aluno.motivo}` : ''}</li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                        {/if}
-                    </section>
-                {:else if resultado.enquete.modalidade === 'informe'}
-                    {@render checklistDoFluxo(resultado)}
-                {:else if resultado.enquete.modalidade === 'publicacao'}
-                    <section aria-labelledby="gs-arquivo-conteudo-titulo">
-                        <h4 id="gs-arquivo-conteudo-titulo">Conteúdo publicado</h4>
-                        {#if resultado.texto}
-                            <p class="gs-relatorio-texto">{resultado.texto}</p>
-                        {/if}
-                        {#if (resultado.campos ?? []).length === 0}
-                            <p class="sys-muted">Nenhum slot preenchido.</p>
-                        {:else}
-                            <dl class="gs-relatorio-respostas">
-                                {#each resultado.campos ?? [] as campo (campo.indice)}
-                                    <dt>{campo.rotulo}</dt>
-                                    <dd>{campo.valor || SEM_DATA}</dd>
-                                {/each}
-                            </dl>
-                        {/if}
-                    </section>
-                    {@render checklistDoFluxo(resultado)}
-                {/if}
-
-                <section aria-labelledby="gs-arquivo-pareceres-titulo">
-                    <h4 id="gs-arquivo-pareceres-titulo">Pareceres</h4>
-                    {#if resultado.pareceres.length === 0}
-                        <p class="sys-muted">Nenhum parecer registrado.</p>
-                    {:else}
-                        {#each resultado.pareceres as parecer, indice (indice)}
-                            <article class="gs-parecer-texto">
-                                <p class="gs-relatorio-meta">{parecer.usuario} · {dataHora(parecer.timemodified)}</p>
-                                <p>{parecer.parecer}</p>
-                            </article>
-                        {/each}
-                    {/if}
-                </section>
-            {/if}
-
-            <HistoricoMovimentos id="gs-arquivo-historico" movimentos={historico.movimentos} />
-        </div>
-    </div>
+    <DetalheFluxo {config} {resultado} {historico}
+        auditoria={auditoriaDetalhe ?? []} carregando={carregandoHistorico}
+        situacao={rotuloSituacao(historico.enquete.situacao)}
+        aoFechar={fecharDetalhe} aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
 {/if}
 
 <DialogoConfirmacao
@@ -764,21 +580,6 @@
 <ToastStack bind:this={toasts} />
 
 <style>
-    .gs-lista-simples {
-        list-style: none;
-        margin: 0 0 0.6rem;
-        padding: 0;
-        display: grid;
-        gap: 0.25rem;
-    }
-    .gs-relatorio-texto {
-        margin: 0;
-        padding: 0.6rem 0.75rem;
-        background: var(--sys-fundo-subtil);
-        border-left: 3px solid var(--sys-acento);
-        border-radius: var(--sys-raio);
-        white-space: pre-wrap;
-    }
 
     .gs-relatorio-tabela {
         overflow-x: auto;
@@ -793,14 +594,5 @@
         font-size: 0.8125rem;
     }
 
-    .gs-parecer-texto {
-        white-space: pre-wrap;
-        margin: 0 0 0.5rem;
-    }
 
-    .gs-relatorio-meta {
-        margin: 0;
-        font-size: 0.8125rem;
-        color: var(--sys-muted);
-    }
 </style>

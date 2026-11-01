@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { BookOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     /**
      * Etapa Diário do atalho "Diário de instrução" (§11).
@@ -426,11 +427,7 @@
              no mesmo desenho do Acesso da lista de presença (AGENTS.md §12). -->
         <header class="gs-acesso-hero">
             <span class="gs-acesso-icone" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false">
-                    <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" />
-                    <path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" />
-                    <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
-                </svg>
+                <BookOutline />
             </span>
             <div class="gs-acesso-chamada">
                 <h3 id="gs-acesso-titulo">Enviar diário de instrução</h3>
@@ -658,13 +655,15 @@
 <!-- Dia do calendário: eventos do curso naquela data, com Selecionar/Remover. -->
 <dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-di-dia-titulo"
     oncancel={(evento) => { evento.preventDefault(); fecharDia(); }}>
-    <div class="sys-cartao-corpo">
-        <div class="gs-modal-cabecalho">
-            <h3 id="gs-di-dia-titulo" class="sys-cartao-titulo">
+    <div class="sys-painel-cabecalho">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-di-dia-titulo">
                 {diaAberto ? dataCurta(diaAberto) : 'Dia'}
-            </h3>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
+            </h2>
         </div>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
+    </div>
+    <div class="sys-cartao-corpo sys-dialogo-corpo">
 
         {#if diaDetalhe.length === 0}
             <p class="sys-vazio">Nenhum evento da programação deste curso nesta data.</p>

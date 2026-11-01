@@ -346,30 +346,25 @@ class caixas {
         if (!$existe) {
             $existe = $DB->record_exists(tarefas::TABELA_ETAPA, ['enqueteid' => $enqueteid, 'userid' => $userid]);
         }
+        // Quem encaminhou acompanha o próprio registro pelo card de acompanhamento:
+        // o Detalhes dele abre o mesmo histórico, sem ser tarefa nem resposta (§11).
+        if (!$existe) {
+            $existe = (int) $DB->get_field(enquetes::TABELA_ENQUETE, 'usermodified',
+                ['id' => $enqueteid]) === $userid;
+        }
         if (!$existe) {
             throw self::erro_indisponivel($enqueteid);
         }
         $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
-        $filtroMovimento = $vertudo
-            ? ['enqueteid' => $enqueteid]
-            : ['enqueteid' => $enqueteid, 'userid' => $userid];
-        $registros = $DB->get_records(self::TABELA_MOVIMENTO,
-            $filtroMovimento, 'timecreated ASC, id ASC');
-        $movimentos = [];
-        foreach ($registros as $registro) {
-            $movimentos[] = [
-                'id' => (int) $registro->id,
-                'origem' => $registro->origem === null ? null : (string) $registro->origem,
-                'destino' => (string) $registro->destino,
-                'timecreated' => (int) $registro->timecreated,
-            ];
-        }
+        $movimentos = self::movimentos($enqueteid, $vertudo ? null : $userid);
         // Nomes só para quem participa do fluxo (tem etapa na enquete). O
         // respondente vê etapa, situação e datas, mas não quem analisa: os nomes
         // são removidos aqui, não apenas escondidos na tela.
-        $participa = $vertudo || $DB->record_exists(tarefas::TABELA_ETAPA, [
-            'enqueteid' => $enqueteid, 'userid' => $userid,
-        ]);
+        $participa = $vertudo
+            || (int) $enquete->usermodified === $userid
+            || $DB->record_exists(tarefas::TABELA_ETAPA, [
+                'enqueteid' => $enqueteid, 'userid' => $userid,
+            ]);
         $etapas = tarefas::listar_etapas($enqueteid);
         $etapaatual = tarefas::etapa_atual_detalhada($enqueteid);
         $criador = usuarios::por_ids([(int) $enquete->usermodified]);
@@ -428,6 +423,35 @@ class caixas {
             'nomesvisiveis' => $participa,
             'movimentos' => $movimentos,
         ];
+    }
+
+    /**
+     * Movimentações da enquete no histórico simples (§11).
+     *
+     * `null` em `$userid` devolve a trilha inteira do registro — é o que o
+     * Relatório e a gestão leem no detalhe de fluxo (§12); com um usuário, só as
+     * linhas dele, como o histórico da Caixa.
+     *
+     * @param int $enqueteid
+     * @param int|null $userid
+     * @return array<int, array{id: int, origem: string|null, destino: string, timecreated: int}>
+     */
+    public static function movimentos(int $enqueteid, ?int $userid = null): array {
+        global $DB;
+        $filtro = $userid === null
+            ? ['enqueteid' => $enqueteid]
+            : ['enqueteid' => $enqueteid, 'userid' => $userid];
+        $registros = $DB->get_records(self::TABELA_MOVIMENTO, $filtro, 'timecreated ASC, id ASC');
+        $movimentos = [];
+        foreach ($registros as $registro) {
+            $movimentos[] = [
+                'id' => (int) $registro->id,
+                'origem' => $registro->origem === null ? null : (string) $registro->origem,
+                'destino' => (string) $registro->destino,
+                'timecreated' => (int) $registro->timecreated,
+            ];
+        }
+        return $movimentos;
     }
 
     /**
@@ -610,6 +634,10 @@ class caixas {
         $criador = usuarios::por_ids([(int) $enquete->usermodified]);
         $nomesArquivadores = usuarios::nomes_por_ids([(int) $enquete->arquivadapor]);
         $arquivadapor = $nomesArquivadores[(int) $enquete->arquivadapor] ?? '';
+        // Estatísticas por pergunta: só a enquete tem respostas por questão; os
+        // gráficos do drawer vêm da mesma agregação do Relatório de enquetes.
+        $temperguntas = !$informe && !$publicacao && !$listapresenca
+            && (string) ($enquete->modalidade ?? 'enquete') !== 'diario';
         return [
             'enquete' => [
                 'id' => (int) $enquete->id,
@@ -640,6 +668,7 @@ class caixas {
             'podearquivar' => (int) $enquete->arquivadaem === 0
                 && tarefas::pode_concluir($enqueteid, $userid, tarefas::ARQUIVAMENTO),
             'pareceres' => relatorios::pareceres_da_enquete($enqueteid),
+            'perguntas' => $temperguntas ? (relatorios::detalhar($enqueteid)['perguntas'] ?? []) : [],
         ];
     }
 
@@ -677,6 +706,18 @@ class caixas {
             static fn($registro): int => (int) $registro->enqueteid,
             $registros
         )));
+
+        // Card de acompanhamento: o registro que o usuário encaminhou aparece na
+        // entrada enquanto o fluxo corre e na saída depois do arquivamento. Ele
+        // não existe para quem tem linha na caixa daquele registro — com tarefa
+        // de análise/arquivamento, o card da tarefa é que vale (§11).
+        $acompanhamentos = self::acompanhamentos($userid, $caixa === self::SAIDA);
+        if (count($acompanhamentos) > 0) {
+            $enqueteids = array_values(array_unique(array_merge(
+                $enqueteids,
+                array_map(static fn(\stdClass $registro): int => (int) $registro->id, $acompanhamentos)
+            )));
+        }
 
         // Arquivamento pendente aparece na entrada do responsável mesmo sem linha
         // própria na caixa. Os ids dele entram no "já respondeu" abaixo: sem isso o
@@ -760,9 +801,9 @@ class caixas {
 
         // Nome da modalidade de informe em uma consulta para toda a caixa: buscá-lo
         // dentro do laço fazia uma consulta por linha da lista (§12).
-        $modalidadestextos = informes::nomes_modalidades_texto(array_map(
-            static fn($registro): int => (int) ($registro->informemodalidadetextoid ?? 0),
-            $registros
+        $modalidadestextos = informes::nomes_modalidades_texto(array_merge(
+            array_map(static fn($registro): int => (int) ($registro->informemodalidadetextoid ?? 0), $registros),
+            array_map(static fn($registro): int => (int) ($registro->informemodalidadetextoid ?? 0), $acompanhamentos)
         ));
 
         // Uma linha por enquete: quem respondeu e depois analisou tem duas linhas.
@@ -843,6 +884,50 @@ class caixas {
                     && $destinatario && !$analise,
             ];
             $saida[] = $item;
+            $vistos[$enqueteid] = true;
+        }
+
+        // Acompanhamento do envio: nem resposta nem tarefa — só os selos do fluxo
+        // e o Detalhes. As chaves são as mesmas de um item normal, para os filtros
+        // da tela valerem igual.
+        foreach ($acompanhamentos as $registro) {
+            $enqueteid = (int) $registro->id;
+            if (isset($vistos[$enqueteid])) {
+                continue;
+            }
+            $arquivada = (int) $registro->arquivadaem > 0;
+            $situacaoEnquete = (string) ($registro->modalidade ?? 'enquete');
+            $progressoEnquete = $progresso[$enqueteid] ?? ['analises' => 0, 'concluidas' => 0];
+            $analisada = $progressoEnquete['analises'] > 0
+                && $progressoEnquete['concluidas'] >= $progressoEnquete['analises'];
+            $saida[] = [
+                'id' => 0,
+                'enqueteid' => $enqueteid,
+                'caixa' => $caixa,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
+                'modalidade' => $situacaoEnquete,
+                'modalidadeid' => (int) $registro->modalidadeid,
+                'informemodalidadetextonome' => $situacaoEnquete === informes::MODALIDADE
+                    ? ($modalidadestextos[(int) ($registro->informemodalidadetextoid ?? 0)] ?? '')
+                    : '',
+                'datainicio' => (int) $registro->datainicio,
+                'datafim' => (int) $registro->datafim,
+                'situacao' => self::situacao($registro),
+                'analise' => false,
+                'respondida' => false,
+                'concluida' => false,
+                'destinatario' => false,
+                'paraAnalisar' => false,
+                'podeMotivos' => false,
+                'diario' => $situacaoEnquete === diarios::MODALIDADE,
+                'arquivamento' => $arquivada || $analisada,
+                'detalheAnalise' => !empty($etapasDoUsuario[$enqueteid][tarefas::ANALISE]),
+                'detalheArquivo' => !empty($etapasDoUsuario[$enqueteid][tarefas::ARQUIVAMENTO]),
+                'status' => $arquivada ? 'arquivado' : 'pendente',
+                'acompanhamento' => true,
+                'disponivel' => false,
+            ];
             $vistos[$enqueteid] = true;
         }
 
@@ -1278,6 +1363,9 @@ class caixas {
             'pareceratual' => $pareceratual,
             'podeparecer' => $podeparecer,
             'podeconcluir' => $podeparecer,
+            // Estatísticas por pergunta (gráficos do drawer): a mesma agregação do
+            // Relatório de enquetes, com a distribuição e o peso do Likert.
+            'perguntas' => $semrespostas ? [] : (relatorios::detalhar($enqueteid)['perguntas'] ?? []),
             'etapaatual' => $atualdetalhada,
             'etapas' => $etapas,
         ];
@@ -1291,6 +1379,40 @@ class caixas {
      * @param int $userid arquivista
      * @return array
      */
+    /**
+     * Registros que o usuário encaminhou e apenas acompanha (§11).
+     *
+     * O card de acompanhamento não é tarefa nem resposta: mora na entrada
+     * enquanto o fluxo corre e migra para a saída depois do arquivamento. Só
+     * existe quando o usuário não tem linha na caixa daquele registro — quem tem
+     * tarefa (ou resposta) vê o card da tarefa, que substitui este. As linhas do
+     * boletim não contam: elas existem para todo mundo e não são trabalho.
+     *
+     * @param int $userid quem encaminhou
+     * @param bool $arquivado true para os já arquivados (saída)
+     * @return array
+     */
+    private static function acompanhamentos(int $userid, bool $arquivado): array {
+        global $DB;
+
+        $sql = "SELECT e.id, e.title, e.modalidadeid, e.datainicio, e.datafim, e.arquivadaem,
+                       e.modalidade, e.informemodalidadetextoid
+                  FROM {" . enquetes::TABELA_ENQUETE . "} e
+                 WHERE e.usermodified = :userid
+                   AND e.arquivadaem " . ($arquivado ? '>' : '=') . " 0
+                   AND NOT EXISTS (SELECT 1
+                                     FROM {" . self::TABELA_CAIXA . "} c
+                                    WHERE c.enqueteid = e.id
+                                      AND c.userid = :userid2
+                                      AND c.caixa <> :boletim)
+              ORDER BY e.title";
+        return array_values($DB->get_records_sql($sql, [
+            'userid' => $userid,
+            'userid2' => $userid,
+            'boletim' => self::BOLETIM,
+        ]));
+    }
+
     public static function pendentes_arquivo(int $userid): array {
         global $DB;
         $atuais = tarefas::etapas_atuais_do_usuario($userid, tarefas::ARQUIVAMENTO);

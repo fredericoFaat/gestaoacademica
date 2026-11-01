@@ -1,19 +1,18 @@
 <script lang="ts">
+    import { CheckOutline, ClockOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import { aprisionarFoco } from '../lib/foco';
+    import { dica } from '../lib/dica';
     import type { ConfigApp } from '../lib/mount';
     import ToastStack from '../gestao/ToastStack.svelte';
     import type { Auditoria, ItemChecklistInforme } from '../gestao/types';
-    import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
     import { linhaSecundaria } from '../lib/registros';
-    import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import DialogoParecer from './DialogoParecer.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
-    import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
-    import MapaFluxo from '../lib/MapaFluxo.svelte';
-    import { passosDoFluxo } from '../lib/fluxo';
+    import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
+    import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
 
     /**
@@ -569,24 +568,19 @@
                 </div>
             {:else}
             <nav class="gs-menu" aria-label="Seções da análise">
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={secaoAtiva === 'analise'}
                     aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} em análise`} data-dica="Em análise"
                     aria-current={secaoAtiva === 'analise' ? 'page' : undefined}
                     onclick={() => (secaoAtiva = 'analise')}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="M12 6v6l4 2" />
-                    </svg>
+                    <ClockOutline />
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={secaoAtiva === 'analisadas'}
                     aria-label={`${nomePlural.charAt(0).toUpperCase()}${nomePlural.slice(1)} ${rotuloConcluido}`} data-dica="Analisadas"
                     aria-current={secaoAtiva === 'analisadas' ? 'page' : undefined}
                     onclick={() => (secaoAtiva = 'analisadas')}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M20 6 9 17l-5-5" />
-                    </svg>
+                    <CheckOutline />
                 </button>
             </nav>
             {/if}
@@ -698,16 +692,17 @@
             evento.preventDefault();
             void fecharDetalhe();
         }}>
-        <div class="sys-cartao-corpo gs-relatorio">
-            <div class="sys-painel-cabecalho">
-                <div class="sys-faixa-escura">
-                    <h2 id="gs-analise-detalhe-titulo">{resultado.enquete.name}</h2>
-                    <p class="sys-muted gs-modal-subtitulo">
-                        {linhaSecundaria(resultado.enquete.name, resultado.enquete.title, rotuloModalidade)}
-                    </p>
-                </div>
-                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalhe}>Fechar</button>
+        <!-- Cabeçalho, corpo e rodapé no padrão único das caixas de diálogo (§6/§17). -->
+        <div class="sys-painel-cabecalho">
+            <div class="sys-faixa-escura">
+                <h2 id="gs-analise-detalhe-titulo">{resultado.enquete.name}</h2>
+                <p class="sys-muted gs-modal-subtitulo">
+                    {linhaSecundaria(resultado.enquete.name, resultado.enquete.title, rotuloModalidade)}
+                </p>
             </div>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalhe}>Fechar</button>
+        </div>
+        <div class="sys-cartao-corpo sys-dialogo-corpo gs-relatorio">
             <!-- Código e tipo ficam só no cabeçalho; aqui vai o que é próprio de cada modalidade. -->
             <dl class="gs-relatorio-respostas">
                 {#if resultado?.enquete.modalidade === 'informe'}
@@ -921,112 +916,11 @@
     </dialog>
 {/if}
 
-<!-- Detalhes das modalidades com duas camadas: drawer da direita, não modal (§12).
-     Fecha só por Fechar e Esc, sem backdrop; o fluxo (mapa) e o histórico ficam aqui. -->
+<!-- Detalhes do fluxo: o MESMO drawer da direita usado pelo Arquivo (§12). -->
 {#if detalheAberto}
-    <div class="sys-painel-direita" role="dialog" aria-labelledby="gs-analise-drawer-titulo" tabindex="-1"
-        bind:this={painelDetalhe}>
-        <div class="sys-painel-cabecalho">
-            <div class="sys-faixa-escura">
-                <h2 id="gs-analise-drawer-titulo">{detalheResultado?.enquete.name ?? 'Detalhes'}</h2>
-                <p class="sys-muted">Fluxo, histórico e auditoria</p>
-            </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDrawer}>Fechar</button>
-        </div>
-        <div class="sys-painel-corpo gs-detalhe">
-            {#if detalheCarregando}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
-            {:else if detalheResultado}
-                <!-- Identificação em cards separados, como pedido para o drawer. -->
-                <div class="gs-analise-cards">
-                    <div class="sys-cartao">
-                        <div class="sys-cartao-corpo">
-                            <p class="gs-analise-card-rotulo">Título</p>
-                            <p class="gs-analise-card-valor">{detalheResultado.enquete.title || SEM_DATA}</p>
-                        </div>
-                    </div>
-                    <div class="sys-cartao">
-                        <div class="sys-cartao-corpo">
-                            <p class="gs-analise-card-rotulo">Tipo</p>
-                            <p class="gs-analise-card-valor">{nomeModalidade}</p>
-                        </div>
-                    </div>
-                    <div class="sys-cartao">
-                        <div class="sys-cartao-corpo">
-                        </div>
-                    </div>
-                    <div class="sys-cartao">
-                        <div class="sys-cartao-corpo">
-                            <p class="gs-analise-card-rotulo">Situação</p>
-                            <p class="gs-analise-card-valor">{detalheSituacao || SEM_DATA}</p>
-                        </div>
-                    </div>
-                    <div class="sys-cartao">
-                        <div class="sys-cartao-corpo">
-                            <p class="gs-analise-card-rotulo">Arquivada por</p>
-                            <p class="gs-analise-card-valor">{detalheResultado.enquete.arquivadapor || SEM_DATA}</p>
-                        </div>
-                    </div>
-                </div>
-
-                <section class="gs-analise-usuarios" aria-labelledby="gs-analise-usuarios-titulo">
-                    <h3 id="gs-analise-usuarios-titulo" class="sys-cartao-titulo">Usuários</h3>
-                    <dl class="gs-relatorio-respostas">
-                        <dt>Enviado por</dt>
-                        <dd>{detalheResultado.enquete.criadopor || SEM_DATA}</dd>
-                        <dt>Enviado em</dt>
-                        <dd>{dataHora(detalheResultado.enquete.timecreated)}</dd>
-                        {#if detalheResultado.etapaatual}
-                            <dt>Etapa atual</dt>
-                            <dd>
-                                {detalheResultado.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
-                                com {detalheResultado.etapaatual.usuario || SEM_DATA}
-                            </dd>
-                        {/if}
-                    </dl>
-                </section>
-
-                <MapaFluxo id="gs-analise-drawer-mapa"
-                    passos={passosDoFluxo({
-                        timecreated: detalheResultado.enquete.timecreated,
-                        criadopor: detalheResultado.enquete.criadopor,
-                        etapas: detalheResultado.etapas,
-                        etapaatual: detalheResultado.etapaatual,
-                    })}
-                    descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma." />
-
-                <section class="gs-analise-usuarios" aria-labelledby="gs-analise-participantes-titulo">
-                    <h3 id="gs-analise-participantes-titulo" class="sys-cartao-titulo">Participantes do fluxo</h3>
-                    {#if (detalheResultado.etapas ?? []).length === 0}
-                        <p class="sys-muted">Nenhuma etapa definida.</p>
-                    {:else}
-                        <ul class="gs-lista-simples">
-                            {#each detalheResultado.etapas as etapa (etapa.id)}
-                                <li>
-                                    {etapa.ordem}. {etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento'} — {etapa.usuario}
-                                    {etapa.situacao === 'concluida' ? ' (concluída)' : ''}
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                </section>
-
-                {#if detalheHistorico}
-                    <HistoricoMovimentos id="gs-analise-drawer-historico"
-                        movimentos={detalheHistorico.movimentos} />
-                {/if}
-
-                <section aria-labelledby="gs-analise-drawer-auditoria-titulo">
-                    <h3 id="gs-analise-drawer-auditoria-titulo" class="sys-cartao-titulo">Trilha de auditoria</h3>
-                    {#if detalheAuditoria.length === 0}
-                        <p class="sys-muted">Nenhum registro de auditoria.</p>
-                    {:else}
-                        <AuditoriaLista registros={detalheAuditoria} />
-                    {/if}
-                </section>
-            {/if}
-        </div>
-    </div>
+    <DetalheFluxo {config} resultado={detalheResultado} historico={detalheHistorico}
+        auditoria={detalheAuditoria} carregando={detalheCarregando} situacao={detalheSituacao}
+        aoFechar={fecharDrawer} aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
 {/if}
 
 <DialogoConfirmacao
@@ -1083,24 +977,20 @@
     /* O conteúdo ocupa todo o modal em todas as modalidades. O diálogo usa a altura
        disponível e o corpo (.sys-cartao-corpo) toma o tamanho inteiro, rolando por
        dentro — com o cabeçalho (e o Fechar) fixo no topo. */
+    /* Coluna com o cabeçalho no lugar e só o corpo rolando: a faixa escura e o
+       Fechar continuam visíveis no topo do modal (§6/§17). */
     .gs-modal-analise-cheia {
+        display: flex;
+        flex-direction: column;
         height: calc(100vh - 3rem);
         overflow: hidden;
     }
     .gs-modal-analise-cheia > .sys-cartao-corpo {
         box-sizing: border-box;
         width: 100%;
-        height: 100%;
+        flex: 1 1 auto;
+        min-height: 0;
         overflow-y: auto;
-    }
-    /* Cabeçalho no padrão do drawer (faixa escura + Fechar no canto), fixo no topo
-       enquanto o corpo rola. */
-    .gs-modal-analise-cheia > .sys-cartao-corpo > .sys-painel-cabecalho {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        padding-bottom: 0.5rem;
-        background: var(--sys-superficie);
     }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;
@@ -1162,32 +1052,6 @@
     }
 
     /* Identificação do drawer Detalhes: um card por informação. */
-    .gs-analise-cards {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-        gap: 0.6rem;
-    }
-
-    .gs-analise-cards .sys-cartao-corpo {
-        padding: 0.7rem 0.85rem;
-        gap: 0.15rem;
-    }
-
-    .gs-analise-card-rotulo {
-        margin: 0;
-        font-size: 0.72rem;
-        font-weight: 650;
-        letter-spacing: 0.03em;
-        text-transform: uppercase;
-        color: var(--sys-muted);
-    }
-
-    .gs-analise-card-valor {
-        margin: 0;
-        color: var(--sys-texto);
-        overflow-wrap: anywhere;
-    }
-
     .gs-parecer-texto {
         white-space: pre-wrap;
         margin: 0;

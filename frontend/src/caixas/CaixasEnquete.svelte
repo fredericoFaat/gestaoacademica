@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { ArchiveOutline, BookOutline, BullhornOutline, CheckOutline, ClipboardCheckOutline, ClipboardListOutline, ClockOutline, FileLinesOutline, LockOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -10,9 +11,14 @@
     import BotaoExportar from '../gestao/BotaoExportar.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
-    import { passosDoFluxo, type EtapaFluxo } from '../lib/fluxo';
+    import DetalheCards from '../lib/detalhe/DetalheCards.svelte';
+    import DetalheUsuarios from '../lib/detalhe/DetalheUsuarios.svelte';
+    import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
+    import ParticipantesFluxo from '../lib/detalhe/ParticipantesFluxo.svelte';
+    import AuditoriaLista from '../lib/AuditoriaLista.svelte';
+    import type { EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
-    import type { DetalheListaPresenca, ItemChecklistInforme, RegistroLegenda } from '../gestao/types';
+    import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme, RegistroLegenda } from '../gestao/types';
     import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
     // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
     // correspondente sem sair da página (§1).
@@ -58,6 +64,11 @@
         detalheAnalise?: boolean;
         detalheArquivo?: boolean;
         status?: 'pendente' | 'arquivado';
+        /**
+         * Card de acompanhamento: o usuário encaminhou e só segue o fluxo.
+         * Não é tarefa nem resposta — mostra os selos e o Detalhes (§11).
+         */
+        acompanhamento?: boolean;
         /** Informe: modalidade escolhida no encaminhamento, mostrado no lugar do código. */
         informemodalidadetextonome?: string;
     };
@@ -81,7 +92,7 @@
     type FiltroModalidade = 'todas' | 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
     // Status disponíveis em cada caixa: os mesmos selos que a lista desenha.
     type FiltroStatus = 'todos' | 'aberta' | 'aguardando' | 'encerrada' | 'analise' | 'arquivo'
-        | 'respondida' | 'concluida' | 'analisada' | 'arquivada';
+        | 'respondida' | 'concluida' | 'analisada' | 'arquivada' | 'acompanhamento';
 
     // Boletim (abaixo do cabeçalho da página): posts entregues na caixa do usuário.
     type PublicacaoBoletim = {
@@ -130,6 +141,7 @@
             { valor: 'encerrada', rotulo: 'Encerrada' },
             { valor: 'analise', rotulo: 'Aguardando análise' },
             { valor: 'arquivo', rotulo: 'Para arquivo' },
+            { valor: 'acompanhamento', rotulo: 'Acompanhamento' },
         ],
         saida: [
             { valor: 'todos', rotulo: 'Todos' },
@@ -138,6 +150,7 @@
             { valor: 'analise', rotulo: 'Em análise' },
             { valor: 'analisada', rotulo: 'Analisada' },
             { valor: 'arquivada', rotulo: 'Arquivada' },
+            { valor: 'acompanhamento', rotulo: 'Acompanhamento' },
         ],
     };
     // Paginação própria de cada caixa: 5 itens por página, com a página guardada
@@ -318,9 +331,46 @@
         /** Informe: check-list do snapshot, somente leitura aqui (§12). */
         checklist?: ItemChecklistInforme[];
     };
+
+
     const rotulosCaixa: Record<string, string> = { entrada: 'Caixa de entrada', saida: 'Caixa de saída', analise: 'Análise', arquivamento: 'Arquivo' };
+    /** Situação do registro na tela de quem abriu o detalhe (§12). */
+    const ROTULOS_SITUACAO_DETALHE: Record<string, string> = {
+        aguardando: 'Aguarda abertura', aberta: 'Aberta', encerrada: 'Encerrada',
+    };
+    /** Entidade da trilha de auditoria (§10) por modalidade do registro. */
+    const ENTIDADE_AUDITORIA: Record<string, string> = {
+        enquete: 'enquete', informe: 'informe', publicacao: 'publicacao',
+        lista_presenca: 'lista_presenca', diario: 'diario',
+    };
     let historico = $state<Historico | null>(null);
+    /**
+     * O detalhe da Caixa é o MESMO `DetalheFluxo` da Análise, do Arquivo e do
+     * Relatório (§12): o histórico do fluxo entra no contrato daquele componente.
+     */
+    let detalheHistorico = $derived(historico ? {
+        enquete: {
+            id: historico.enquete.id,
+            name: historico.enquete.name,
+            title: historico.enquete.title,
+            modalidade: historico.enquete.diario ? 'diario' : historico.enquete.modalidade,
+            datainicio: historico.enquete.datainicio,
+            datafim: historico.enquete.datafim,
+            anonima: historico.enquete.anonima,
+            respondida: historico.enquete.respondida,
+            situacao: historico.enquete.situacao,
+            timecreated: historico.enquete.timecreated,
+            criadopor: historico.enquete.criadopor,
+        },
+        etapas: historico.etapas,
+        etapaatual: historico.etapaatual,
+        pareceres: [],
+        checklist: historico.checklist ?? [],
+        arquivo: historico.arquivo ?? null,
+    } : null);
     let carregandoHistorico = $state(false);
+    /** Trilha de auditoria do registro: `null` quando a leitura não é permitida. */
+    let auditoriaDetalhe = $state<Auditoria[] | null>(null);
     let painelHistorico: HTMLElement | null = $state(null);
     // Botão "Detalhes" que abriu o histórico: recebe o foco de volta ao fechar (§17).
     let historicoGatilho: HTMLElement | null = null;
@@ -330,13 +380,21 @@
         historicoGatilho = evento.currentTarget as HTMLElement;
         carregandoHistorico = true;
         historico = null;
+        auditoriaDetalhe = null;
         const r = await operationApi<Historico>(config.apiUrl, config.sesskey, 'caixa_historico', { enqueteid: item.enqueteid });
-        carregandoHistorico = false;
         if (r.ok) {
             historico = r;
+            // Trilha de auditoria (§10): a leitura pede `view`; sem ela o bloco fica oculto.
+            const trilha = await operationApi<{ registros: Auditoria[] }>(config.apiUrl, config.sesskey,
+                'auditoria_listar', {
+                    entidade: ENTIDADE_AUDITORIA[r.enquete.modalidade ?? 'enquete'],
+                    itemid: r.enquete.id,
+                });
+            auditoriaDetalhe = trilha.ok ? trilha.registros : [];
         } else {
             toasts?.mostrar('error', r.error);
         }
+        carregandoHistorico = false;
     }
 
     /**
@@ -547,6 +605,8 @@
 
     /** Status efetivo da entrada, na mesma prioridade dos selos da lista. */
     function statusEntrada(item: Item): FiltroStatus {
+        // O acompanhamento do envio não entra na fila de resposta nem de tarefa.
+        if (item.acompanhamento) return 'acompanhamento';
         // Quem ainda deve responder entra pelo estado da janela (aberta/aguardando),
         // não pelo trabalho que já pode estar na caixa dele.
         if (deveResponder(item)) return item.situacao;
@@ -560,6 +620,7 @@
         if (filtro === 'todos') return true;
         if (cx === 'entrada') return statusEntrada(item) === filtro;
         const arquivada = item.status === 'arquivado';
+        if (filtro === 'acompanhamento') return Boolean(item.acompanhamento);
         if (filtro === 'arquivada') return arquivada;
         // Selos são cumulativos: "Analisada" continua no item depois do
         // arquivamento, então o filtro também continua casando com ele (§11).
@@ -567,7 +628,7 @@
         if (filtro === 'respondida') return Boolean(item.respondida);
         if (filtro === 'concluida') return Boolean(item.concluida);
         // "Em análise": o fluxo ainda não chegou ao arquivamento.
-        return !item.arquivamento && !arquivada;
+        return !item.acompanhamento && !item.arquivamento && !arquivada;
     }
 
     /** Texto do vazio da caixa, distinguindo lista sem itens de filtro sem resultado. */
@@ -631,46 +692,25 @@
 
 <!-- Ícones dos selos (Lucide): cada selo é um badge do daisyUI com ícone + texto. -->
 {#snippet iconeSelo(nome: 'relogio' | 'check' | 'arquivo' | 'lista' | 'diario' | 'enquete' | 'informe' | 'publicacao' | 'bloqueado')}
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        {#if nome === 'relogio'}
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-        {:else if nome === 'check'}
-            <path d="M20 6 9 17l-5-5" />
-        {:else if nome === 'arquivo'}
-            <rect width="20" height="5" x="2" y="3" rx="1" />
-            <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
-            <path d="M10 12h4" />
-        {:else if nome === 'lista'}
-            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-            <path d="m9 14 2 2 4-4" />
-        {:else if nome === 'diario'}
-            <!-- Diário de instrução: Lucide `notebook-pen`, o mesmo ícone da modalidade. -->
-            <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" />
-            <path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" />
-            <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
-        {:else if nome === 'informe'}
-            <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
-            <path d="M14 2v5a1 1 0 0 0 1 1h5" />
-            <path d="M10 9H8" />
-            <path d="M16 13H8" />
-            <path d="M16 17H8" />
-        {:else if nome === 'enquete'}
-            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-            <path d="M12 11h4" />
-            <path d="M12 16h4" />
-            <path d="M8 11h.01" />
-            <path d="M8 16h.01" />
-        {:else if nome === 'publicacao'}
-            <path d="m3 11 18-5v12L3 14v-3z" />
-            <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
-        {:else}
-            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        {/if}
-    </svg>
+    {#if nome === 'relogio'}
+        <ClockOutline />
+    {:else if nome === 'check'}
+        <CheckOutline />
+    {:else if nome === 'arquivo'}
+        <ArchiveOutline />
+    {:else if nome === 'lista'}
+        <ClipboardCheckOutline />
+    {:else if nome === 'diario'}
+        <BookOutline />
+    {:else if nome === 'informe'}
+        <FileLinesOutline />
+    {:else if nome === 'enquete'}
+        <ClipboardListOutline />
+    {:else if nome === 'publicacao'}
+        <BullhornOutline />
+    {:else}
+        <LockOutline />
+    {/if}
 {/snippet}
 
 <svelte:window onkeydown={aoTeclar} />
@@ -779,7 +819,9 @@
         <p class="sys-vazio">{textoVazioCaixa(cx, itens.length)}</p>
     {:else}
         <ul class="gs-lista-caixa" aria-label={rotulosCaixa[cx]}>
-            {#each itensDaPagina(cx, visiveis) as item (item.arquivamento ? `arq-${item.enqueteid}` : item.id)}
+            {#each itensDaPagina(cx, visiveis) as item (item.acompanhamento
+                ? `ac-${item.enqueteid}`
+                : item.arquivamento ? `arq-${item.enqueteid}` : item.id)}
                 <li class="gs-item">
                     <div class="gs-item-texto">
                         <strong>{tituloRegistro(item)}</strong>
@@ -799,7 +841,25 @@
                             <Selo tom="info" classe="gs-selo">{@render iconeSelo('enquete')}Enquete</Selo>
                         {/if}
                     </div>
-                    {#if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
+                    {#if item.acompanhamento}
+                        <!-- Acompanhamento: o usuário encaminhou e só segue o fluxo. Não há
+                             Responder, Analisar nem Arquivar — só os selos do andamento e o
+                             Detalhes, como nas demais linhas (§11). -->
+                        <span class="gs-etapas"
+                            aria-label={`Acompanhamento: ${item.status === 'arquivado'
+                                ? 'arquivada'
+                                : (item.arquivamento ? 'analisada, para arquivo' : 'em análise')}`}>
+                            <Selo tom="neutro" classe="gs-selo">{@render iconeSelo('relogio')}Acompanhamento</Selo>
+                            <Selo tom={item.arquivamento ? 'sucesso' : 'aviso'} classe="gs-selo">
+                                {@render iconeSelo(item.arquivamento ? 'check' : 'relogio')}{item.arquivamento
+                                    ? 'Analisada'
+                                    : 'Em análise'}
+                            </Selo>
+                            <Selo tom={item.status === 'arquivado' ? 'sucesso' : 'neutro'} classe="gs-selo">
+                                {@render iconeSelo('arquivo')}{item.status === 'arquivado' ? 'Arquivada' : 'Para arquivo'}
+                            </Selo>
+                        </span>
+                    {:else if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
                             onclick={() => abrir(item)}>
                             Informar motivos<span class="sr-only"> {tituloRegistro(item)}</span>
@@ -884,7 +944,7 @@
                             {/if}
                         </span>
                     {/if}
-                    {#if podeDetalhar}
+                    {#if podeDetalhar || item.acompanhamento}
                         <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
                             onclick={(evento) => verDetalhes(item, evento)}>
                             Detalhes<span class="sr-only"> {tituloRegistro(item)}</span>
@@ -917,56 +977,15 @@
     </div>
 
 {#if carregandoHistorico || historico}
-    <div class="sys-painel-direita" role="dialog" aria-labelledby="gs-historico-titulo" tabindex="-1"
-        bind:this={painelHistorico}>
-        <div class="sys-painel-cabecalho">
-            <div class="sys-faixa-escura">
-                <h2 id="gs-historico-titulo">{historico ? tituloRegistro(historico.enquete) : 'Detalhes'}</h2>
-            </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDetalhes}>Fechar</button>
-        </div>
-        <div class="sys-painel-corpo gs-detalhe">
-        {#if carregandoHistorico}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando detalhes…</p>
-        {:else if historico}
-            {#if historico.enquete.modalidade === 'informe'}
-                <p class="sys-muted">
-                    Informe{#if historico.enquete.informemodalidadetextonome} · {historico.enquete.informemodalidadetextonome}{/if}
-                </p>
-                {#if historico.arquivo}
-                    <p><a class="sys-botao sys-botao-contorno sys-botao-sm" href={historico.arquivo.url}>Abrir anexo</a></p>
-                {/if}
-                <!-- Check-list só de leitura na Caixa: quem marca é o responsável pela
-                     etapa atual, e ele faz isso na Análise (§12). -->
-                {#if (historico.checklist ?? []).length > 0}
-                    <h4>Check-list</h4>
-                    <ChecklistInforme {config} enqueteid={historico.enquete.id}
-                        itens={historico.checklist ?? []} aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
-                {/if}
-            {:else if historico.enquete.modalidade === 'publicacao'}
-                <p class="sys-muted">Publicação</p>
-            {:else if historico.enquete.modalidade === 'lista_presenca'
-                || historico.enquete.modalidade === 'diario'}
-                <!-- A lista não tem período de resposta: o código fica fora da Caixa e
-                     a descrição já é o título do drawer. -->
-                <p class="sys-muted">{historico.enquete.diario ? 'Diário de instrução' : 'Lista de presença'}</p>
-            {:else}
-                <p class="sys-muted">{data(historico.enquete.datainicio)} a {data(historico.enquete.datafim)} · {historico.enquete.respondida ? 'Respondida' : 'Não respondida'}{historico.enquete.anonima ? ' · Anônima' : ''}</p>
-            {/if}
-            <MapaFluxo id="gs-caixa-mapa"
-                passos={passosDoFluxo({
-                    timecreated: historico.enquete.timecreated,
-                    criadopor: historico.enquete.criadopor,
-                    etapas: historico.etapas,
-                    etapaatual: historico.etapaatual,
-                    nomesvisiveis: historico.nomesvisiveis,
-                })}
-                descricao="Onde a enquete está no fluxo de análise e arquivamento."
-                vazio="A enquete ainda não possui etapas." />
-            <HistoricoMovimentos id="gs-caixa-historico" movimentos={historico.movimentos} />
-        {/if}
-        </div>
-    </div>
+    <DetalheFluxo {config} resultado={detalheHistorico} historico={historico}
+        auditoria={auditoriaDetalhe ?? []} carregando={carregandoHistorico}
+        nomesvisiveis={historico?.nomesvisiveis ?? true} mostrarPareceres={false}
+        tituloCustom={historico ? tituloRegistro(historico.enquete) : 'Detalhes'}
+        situacao={historico
+            ? (ROTULOS_SITUACAO_DETALHE[historico.enquete.situacao] ?? SEM_DATA)
+            : SEM_DATA}
+        aoFechar={fecharDetalhes}
+        aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
 {/if}
 
 </div>
@@ -979,20 +998,21 @@
             evento.preventDefault();
             fechar();
         }}>
-        <div class="sys-cartao-corpo gs-caixa-form">
-            <div class="gs-modal-cabecalho">
-                <div>
-                    <h2 id="gs-caixa-titulo" class="sys-cartao-titulo">{tituloRegistro(enquete)}</h2>
-                    <p class="sys-muted gs-modal-subtitulo">
-                            {#if enquete.modalidade === 'lista_presenca'}
-                                Lista de presença
-                            {:else}
-                                {data(enquete.datainicio)} a {data(enquete.datafim)}
-                            {/if}
-                        </p>
-                </div>
-                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+        <!-- Cabeçalho, corpo e rodapé no padrão único das caixas de diálogo (§6/§17). -->
+        <div class="sys-painel-cabecalho">
+            <div class="sys-faixa-escura">
+                <h2 id="gs-caixa-titulo">{tituloRegistro(enquete)}</h2>
+                <p class="sys-muted gs-modal-subtitulo">
+                    {#if enquete.modalidade === 'lista_presenca'}
+                        Lista de presença
+                    {:else}
+                        {data(enquete.datainicio)} a {data(enquete.datafim)}
+                    {/if}
+                </p>
             </div>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+        </div>
+        <div class="sys-cartao-corpo sys-dialogo-corpo gs-caixa-form">
             {#if erroEnquete}
                 <Alerta tom="erro" papel="alert">{erroEnquete}</Alerta>
             {/if}
@@ -1062,7 +1082,7 @@
                         </Alerta>
                     {/if}
                     {#if listaPresenca.pode_motivos}
-                        <div class="gs-rodape">
+                        <div class="sys-dialogo-rodape">
                             <button type="submit" class="sys-botao sys-botao-primario" disabled={enviando} aria-busy={enviando}>
                                 Salvar motivos e concluir tarefa
                             </button>
@@ -1123,7 +1143,7 @@
                         {/if}
                     {/each}
 
-                    <div class="gs-rodape">
+                    <div class="sys-dialogo-rodape">
                         {#if paginasResposta > 1}
                             <span class="sys-muted" role="status">Página {paginaResposta} de {paginasResposta}</span>
                             <button type="button" class="sys-botao sys-botao-contorno" disabled={paginaResposta <= 1}
@@ -1322,12 +1342,6 @@
         max-height: calc(100vh - 3rem);
         overflow-y: auto;
     }
-    .gs-modal-cabecalho {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 0.75rem;
-    }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;
     }
@@ -1364,11 +1378,6 @@
         display: flex;
         align-items: center;
         gap: 0.5rem;
-    }
-    .gs-rodape {
-        display: flex;
-        justify-content: flex-end;
-        gap: 0.6rem;
     }
 
     /* Boletim: card fixo logo abaixo do cabeçalho, antes das caixas. */

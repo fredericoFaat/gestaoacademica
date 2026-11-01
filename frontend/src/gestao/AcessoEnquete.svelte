@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { ClipboardListOutline } from 'flowbite-svelte-icons';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -192,12 +193,7 @@
     <header class="gs-acesso-hero">
         <span class="gs-acesso-icone" aria-hidden="true">
             <!-- Lucide `clipboard-list`: a mesma enquete dos atalhos da seção. -->
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="M12 11h4" /><path d="M12 16h4" />
-                <path d="M8 11h.01" /><path d="M8 16h.01" />
-            </svg>
+            <ClipboardListOutline />
         </span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-acesso-titulo">Enviar enquete</h3>

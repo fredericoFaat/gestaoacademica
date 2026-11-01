@@ -16,6 +16,9 @@
     import { SEM_DATA, dataCurta, dataHora } from '../lib/datas';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import LineChart from '../lib/graficos/LineChart.svelte';
+    import RadarChart from '../lib/graficos/RadarChart.svelte';
+    import type { SerieLinha, SerieRadar } from '../lib/graficos/types';
 
     let { config, podeGerir, naPagina = false, aoFechar = () => {} }: {
         config: ConfigApp;
@@ -68,6 +71,19 @@
         funcoes: { id: number; codigo: string; percentual: number; questoes: number }[];
     }
 
+    /** Ponto da evolução: um dia (data de término da tentativa) por conteúdo. */
+    interface PontoEvolucao {
+        data: number;
+        percentual: number;
+        questoes: number;
+    }
+
+    interface SerieEvolucao {
+        id: number;
+        nome: string;
+        pontos: PontoEvolucao[];
+    }
+
     interface Parecer {
         id: number;
         parecer: string;
@@ -81,6 +97,9 @@
         funcoes: Funcao[];
         tentativas: Tentativa[];
         serie: PontoSerie[];
+        evolucao: { dias: number[]; series: SerieEvolucao[] };
+        /** Mesma evolução, por função cognitiva (gráfico de linhas). */
+        evolucaoFuncoes: { dias: number[]; series: SerieEvolucao[] };
         pareceres: Parecer[];
     }
 
@@ -102,6 +121,67 @@
 
     let totalQuestoes = $derived(relatorio ? relatorio.funcoes.reduce((soma, funcao) => soma + funcao.questoes, 0) : 0);
     let maiorPercentual = $derived(100);
+
+    // Gráfico de linhas: % de acerto de cada conteúdo curricular na data de
+    // término da tentativa, agregada por dia (mesma regra de questionarios).
+    let evolucao = $derived(relatorio
+        ? relatorio.evolucao
+        : { dias: [] as number[], series: [] as SerieEvolucao[] });
+    let temEvolucao = $derived(evolucao.series.some((serie) => serie.pontos.length > 0));
+
+    /** Evolução por função cognitiva (linhas), no formato de `LineChart`. */
+    let seriesEvolucaoFuncoes = $derived<SerieLinha[]>(
+        (relatorio?.evolucaoFuncoes.series ?? [])
+            .filter((serie) => serie.pontos.length > 0)
+            .map((serie) => ({
+                id: serie.id,
+                rotulo: serie.nome,
+                pontos: serie.pontos.map((ponto) => ({
+                    data: ponto.data,
+                    valor: ponto.percentual,
+                    nota: `${ponto.questoes} questão(ões)`,
+                })),
+            })),
+    );
+    let temEvolucaoFuncoes = $derived(seriesEvolucaoFuncoes.length > 0);
+
+    /** Radar do acerto acumulado de cada função cognitiva calculada. */
+    let serieRadarFuncoes = $derived<SerieRadar[]>(
+        relatorio
+            ? [
+                  {
+                      id: 'funcoes',
+                      rotulo: 'Funções cognitivas',
+                      pontos: relatorio.funcoes.map((funcao) => ({
+                          eixo: funcao.codigo,
+                          valor: funcao.percentual,
+                          max: 100,
+                          detalhe: {
+                              Função: funcao.nome,
+                              Acerto: `${funcao.percentual}%`,
+                              Questões: funcao.questoes,
+                          },
+                      })),
+                  },
+              ]
+            : [],
+    );
+    let temRadarFuncoes = $derived((relatorio?.funcoes.length ?? 0) >= 3);
+
+    /** Séries do gráfico de linhas (ECharts), já no formato de `LineChart`. */
+    let seriesEvolucao = $derived<SerieLinha[]>(
+        evolucao.series
+            .filter((serie) => serie.pontos.length > 0)
+            .map((serie) => ({
+                id: serie.id,
+                rotulo: serie.nome,
+                pontos: serie.pontos.map((ponto) => ({
+                    data: ponto.data,
+                    valor: ponto.percentual,
+                    nota: `${ponto.questoes} questão(ões)`,
+                })),
+            })),
+    );
 
     async function carregarUsuarios(): Promise<void> {
         carregandoUsuarios = true;
@@ -256,6 +336,67 @@
                                 </li>
                             {/each}
                         </ul>
+                    {/if}
+                </div>
+            </section>
+
+            <section class="sys-cartao" aria-labelledby="gs-neuro-evolucao-funcoes">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-neuro-evolucao-funcoes">
+                        Acerto por função cognitiva ao longo do tempo
+                    </h3>
+                    <p class="sys-muted gs-neuro-nota">
+                        Percentual de acerto de cada função cognitiva na data de término das
+                        tentativas, dia a dia.
+                    </p>
+                    {#if !temEvolucaoFuncoes}
+                        <p class="sys-vazio">
+                            Nenhuma questão das tentativas está relacionada a uma função cognitiva no Classificador.
+                        </p>
+                    {:else}
+                        <LineChart
+                            series={seriesEvolucaoFuncoes}
+                            ariaLabel="Evolução do acerto por função cognitiva, com um ponto por dia de término de tentativa"
+                        />
+                    {/if}
+                </div>
+            </section>
+
+            {#if temRadarFuncoes}
+                <section class="sys-cartao" aria-labelledby="gs-neuro-radar">
+                    <div class="sys-cartao-corpo">
+                        <h3 class="sys-cartao-titulo" id="gs-neuro-radar">
+                            Funções cognitivas em teia de aranha
+                        </h3>
+                        <p class="sys-muted gs-neuro-nota">
+                            Acerto acumulado de cada função cognitiva calculada nas tentativas do discente.
+                        </p>
+                        <RadarChart
+                            series={serieRadarFuncoes}
+                            ariaLabel="Acerto por função cognitiva do discente"
+                        />
+                    </div>
+                </section>
+            {/if}
+
+            <section class="sys-cartao" aria-labelledby="gs-neuro-evolucao">
+                <div class="sys-cartao-corpo">
+                    <h3 class="sys-cartao-titulo" id="gs-neuro-evolucao">
+                        Acerto por conteúdo curricular ao longo do tempo
+                    </h3>
+                    <p class="sys-muted gs-neuro-nota">
+                        Percentual de acerto de cada conteúdo curricular na data de término das
+                        tentativas, dia a dia.
+                    </p>
+                    {#if !temEvolucao}
+                        <p class="sys-vazio">
+                            Nenhuma questão das tentativas está relacionada a um conteúdo curricular no Classificador.
+                        </p>
+                    {:else}
+                        <LineChart
+                            series={seriesEvolucao}
+                            ariaLabel="Evolução do acerto por conteúdo curricular, com um ponto por dia de término de tentativa"
+                        />
                     {/if}
                 </div>
             </section>
@@ -544,4 +685,5 @@
         white-space: pre-wrap;
         font-size: 0.85rem;
     }
+
 </style>

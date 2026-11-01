@@ -41,6 +41,7 @@ use local_gestaoacademica\local\servicos\competencias;
 use local_gestaoacademica\local\servicos\csv;
 use local_gestaoacademica\local\servicos\cursos;
 use local_gestaoacademica\local\servicos\dashboard;
+use local_gestaoacademica\local\servicos\diagnostico;
 use local_gestaoacademica\local\servicos\curriculos;
 use local_gestaoacademica\local\servicos\diarios;
 use local_gestaoacademica\local\servicos\enquetes;
@@ -286,6 +287,8 @@ $operacoes = [
     'lista_presenca_estudantes' => null,
     // A 3.ª etapa carrega a programação da agenda escolhida.
     'programacao_por_agenda' => null,
+    // Exportação do .ics da programação gravada da agenda: só leitura.
+    'programacao_exportar_ics' => null,
     // Lista de presença na Caixa: a autorização é a linha da caixa/primeira etapa.
     'lista_presenca_obter' => null,
     'lista_presenca_motivos_salvar' => null,
@@ -358,6 +361,10 @@ $operacoes = [
     'historico_usuarios' => capabilities::VIEW,
     'historico_relatorio' => capabilities::VIEW,
     'historico_status_salvar' => capabilities::MANAGE,
+    // Diagnóstico discente: leitura do cruzamento por estudante (cursos,
+    // projetos, unidades, eventos, presenças, diários e avaliações).
+    'diagnostico_usuarios' => capabilities::VIEW,
+    'diagnostico_relatorio' => capabilities::VIEW,
     // Caixa: qualquer usuário logado; o login já é exigido acima e cada operação usa só a própria caixa.
     'caixa_listar' => null,
     'caixa_obter' => null,
@@ -740,6 +747,17 @@ try {
                     'convergiu' => $resultadoTri['convergiu'],
                 ]);
             gestaoacademica_api_responder(['ok' => true, 'gravado' => $gravadoTri] + $resultadoTri);
+        case 'diagnostico_usuarios':
+            // Seletor do diagnóstico discente: os mesmos estudantes das subturmas.
+            gestaoacademica_api_responder(['ok' => true, 'usuarios' => diagnostico::usuarios()]);
+        case 'diagnostico_relatorio':
+            // Presença, metodologias, fatos e acerto por função/conteúdo do estudante.
+            gestaoacademica_api_responder(['ok' => true, 'relatorio' => diagnostico::relatorio(
+                (int) ($payload['userid'] ?? 0),
+                (int) ($payload['cursoid'] ?? 0),
+                (int) ($payload['projetoid'] ?? 0),
+                (int) ($payload['unidadeid'] ?? 0)
+            )]);
         case 'historico_usuarios':
             // Seletor do histórico acadêmico discente: estudantes das subturmas.
             gestaoacademica_api_responder(['ok' => true, 'usuarios' => historico_discente::usuarios()]);
@@ -1001,6 +1019,11 @@ try {
             // única com seus dias e eventos (ou null numa agenda antiga).
             gestaoacademica_api_responder(['ok' => true,
                 'registro' => programacao::por_agenda((int) ($payload['agendaid'] ?? 0))]);
+        case 'programacao_exportar_ics':
+            // Exportação: devolve o conteúdo do .ics da programação gravada da
+            // agenda, que a tela baixa como arquivo (nada é gravado).
+            $exportacaoIcal = programacao::exportar_ics((int) ($payload['agendaid'] ?? 0));
+            gestaoacademica_api_responder(['ok' => true] + $exportacaoIcal);
         case 'programacao_proximo_codigo':
             gestaoacademica_api_responder(['ok' => true, 'codigo' => programacao::proximo_codigo(
                 (string) ($payload['campo'] ?? programacao::AGENDA)

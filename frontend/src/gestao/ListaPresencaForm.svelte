@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { ClipboardCheckOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -418,11 +419,7 @@
              no mesmo desenho do Acesso do informe (AGENTS.md §12). -->
         <header class="gs-acesso-hero">
             <span class="gs-acesso-icone" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false">
-                    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                    <path d="m9 14 2 2 4-4" />
-                </svg>
+                <ClipboardCheckOutline />
             </span>
             <div class="gs-acesso-chamada">
                 <h3 id="gs-acesso-titulo">Enviar lista de presença</h3>
@@ -665,13 +662,15 @@
 
 <dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-lp-dia-titulo"
     oncancel={(evento) => { evento.preventDefault(); fecharDia(); }}>
-    <div class="sys-cartao-corpo">
-        <div class="gs-modal-cabecalho">
-            <h3 id="gs-lp-dia-titulo" class="sys-cartao-titulo">
+    <div class="sys-painel-cabecalho">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-lp-dia-titulo">
                 {diaAberto ? dataCurta(diaAberto) : 'Dia'}
-            </h3>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
+            </h2>
         </div>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
+    </div>
+    <div class="sys-cartao-corpo sys-dialogo-corpo">
 
         {#if diaDetalhe.length === 0}
             <p class="sys-vazio">Nenhum evento da programação nesta data.</p>
@@ -730,12 +729,5 @@
         border-color: var(--sys-dark);
         /* Texto claro sobre a faixa escura: token do tema, nunca hex solto (§6). */
         color: var(--color-primary-content);
-    }
-    .gs-modal-cabecalho {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        margin-bottom: 0.6rem;
     }
 </style>

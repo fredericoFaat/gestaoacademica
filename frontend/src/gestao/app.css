@@ -297,11 +297,6 @@
     stroke-linejoin: round;
     transition: background-color 0.15s ease;
 }
-.gs-atalho span {
-    font-size: 0.95rem;
-    font-weight: 650;
-    color: var(--sys-texto);
-}
 .gs-atalho:hover svg,
 .gs-atalho:focus-visible svg {
     background: var(--sys-brand-darker);
@@ -314,4 +309,17 @@
     .gs-atalho svg {
         transition: none;
     }
+}
+
+/* Serviços: atalhos maiores que os dos cadastros, porque os nomes são mais
+   longos (Lista de presença, Diário de instrução). O quadrado cresce junto com
+   o rótulo para o botão inteiro ganhar área de clique. */
+.gs-atalhos-servicos .gs-atalho {
+    gap: 0.85rem;
+    min-height: 4.5rem;
+}
+.gs-atalhos-servicos .gs-atalho svg {
+    width: 4.5rem;
+    height: 4.5rem;
+    padding: 1.25rem;
 }

@@ -541,7 +541,7 @@ class relatorios {
         global $DB;
 
         $sql = "SELECT e.id, e.title, e.modalidade, e.timecreated,
-                       e.arquivadaem, e.usermodified, t.title AS tiponame
+                       e.arquivadaem, e.arquivadapor, e.usermodified, t.title AS tiponame
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
                  WHERE e.id = :id";
@@ -555,6 +555,12 @@ class relatorios {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         $criador = usuarios::por_ids([(int) $registro->usermodified]);
+        // Quem arquivou: o card "Arquivada por" do detalhe de fluxo compartilhado (§12).
+        $nomeArquivador = '';
+        if ((int) $registro->arquivadapor > 0) {
+            $nomesArquivadores = usuarios::nomes_por_ids([(int) $registro->arquivadapor]);
+            $nomeArquivador = $nomesArquivadores[(int) $registro->arquivadapor] ?? '';
+        }
 
         return [
             'enquete' => [
@@ -564,6 +570,8 @@ class relatorios {
                 'modalidade' => $modalidade,
                 'timecreated' => (int) $registro->timecreated,
                 'arquivada' => (int) $registro->arquivadaem > 0,
+                'arquivadaem' => (int) $registro->arquivadaem,
+                'arquivadapor' => $nomeArquivador,
                 'criadopor' => $criador[0]['nome'] ?? '',
             ],
             'tipo' => (string) $registro->tiponame,
@@ -596,7 +604,8 @@ class relatorios {
         global $DB;
 
         $sql = "SELECT e.id, e.title, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
-                       e.timecreated, t.title AS tiponame, m.title AS modalidadename, m.perguntas
+                       e.arquivadapor, e.timecreated, e.usermodified, t.title AS tiponame,
+                       m.title AS modalidadename, m.perguntas
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
@@ -607,6 +616,16 @@ class relatorios {
         }
 
         $perguntas = json_decode((string) $enquete->perguntas, true) ?: [];
+        // Mesmo detalhe de fluxo da Análise, do Arquivo e da Caixa (§12): o
+        // relatório também precisa do criador e das etapas do snapshot.
+        $criador = usuarios::por_ids([(int) $enquete->usermodified]);
+        // Quem arquivou entra no card "Arquivada por" do detalhe de fluxo, como na
+        // Análise, no Arquivo e na Caixa (§12).
+        $nomeArquivador = '';
+        if ((int) $enquete->arquivadapor > 0) {
+            $nomesArquivadores = usuarios::nomes_por_ids([(int) $enquete->arquivadapor]);
+            $nomeArquivador = $nomesArquivadores[(int) $enquete->arquivadapor] ?? '';
+        }
         $registros = $DB->get_records('local_gestaoacademica_resposta', ['enqueteid' => $enqueteid],
             'timecreated ASC, id ASC');
         $anonima = (bool) $enquete->anonima;
@@ -729,6 +748,7 @@ class relatorios {
                 'timecreated' => (int) $enquete->timecreated,
                 'arquivadaem' => (int) $enquete->arquivadaem,
                 'arquivada' => (int) $enquete->arquivadaem > 0,
+                'criadopor' => $criador[0]['nome'] ?? '',
             ],
             'estatisticas' => [
                 'enviados' => $enviados,
@@ -737,7 +757,13 @@ class relatorios {
                 'taxa' => $enviados ? (int) round($respondidos / $enviados * 100) : 0,
             ],
             'perguntas' => $resultado,
+            'etapas' => tarefas::listar_etapas($enqueteid),
+            'etapaatual' => tarefas::etapa_atual_detalhada($enqueteid),
             'pareceres' => self::pareceres_da_enquete($enqueteid),
+            'arquivadapor' => $nomeArquivador,
+            // Trilha de movimentações do registro: o mesmo bloco que a Análise, o
+            // Arquivo e a Caixa mostram no detalhe de fluxo (§12).
+            'movimentos' => caixas::movimentos($enqueteid),
         ];
     }
 

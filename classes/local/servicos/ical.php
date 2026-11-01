@@ -417,4 +417,102 @@ class ical {
         }
         return $avisos;
     }
+
+    /**
+     * Monta o arquivo iCalendar da programação de uma agenda.
+     *
+     * Os dias já vêm da programação gravada (`programacao::detalhar()`), no fuso
+     * do site: cada evento sai com `DTSTART`/`DTEND` nesse `TZID`, o que faz o
+     * arquivo voltar pelo leitor com o mesmo dia e horário. As unidades
+     * didáticas do evento vão na descrição.
+     *
+     * @param string $agendanome título da agenda (vira o nome do calendário)
+     * @param array $dias dias da programação, com os eventos de cada um
+     * @return string conteúdo do arquivo .ics
+     */
+    public static function exportar(string $agendanome, array $dias): string {
+        global $CFG;
+
+        $fuso = \core_date::get_server_timezone();
+        $fusoobj = \core_date::get_server_timezone_object();
+        $host = (string) (parse_url((string) $CFG->wwwroot, PHP_URL_HOST) ?: 'localhost');
+        $stamp = gmdate('Ymd\THis\Z');
+
+        $linhas = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//Gestao academica//Programacao//PT-BR',
+            'CALSCALE:GREGORIAN',
+            'METHOD:PUBLISH',
+            'X-WR-CALNAME:' . self::escapar($agendanome),
+        ];
+        foreach ($dias as $dia) {
+            // A data do dia é a meia-noite no fuso do site: formatar no mesmo fuso
+            // evita o evento cair no dia anterior num fuso a oeste de UTC.
+            $data = (new \DateTimeImmutable('@' . (int) $dia['data']))->setTimezone($fusoobj);
+            $ymd = $data->format('Ymd');
+            foreach ($dia['eventos'] as $evento) {
+                $linhas[] = 'BEGIN:VEVENT';
+                $linhas[] = 'UID:evento-' . (int) $evento['id'] . '@' . $host;
+                $linhas[] = 'DTSTAMP:' . $stamp;
+                $linhas[] = 'DTSTART;TZID=' . $fuso . ':' . $ymd . 'T' . str_replace(':', '', (string) $evento['starttime']) . '00';
+                $linhas[] = 'DTEND;TZID=' . $fuso . ':' . $ymd . 'T' . str_replace(':', '', (string) $evento['endtime']) . '00';
+                $linhas[] = 'SUMMARY:' . self::escapar((string) $evento['name']);
+                $unidades = array_filter(array_map('strval', $evento['unidades'] ?? []));
+                if (count($unidades) > 0) {
+                    $linhas[] = 'DESCRIPTION:' . self::escapar(
+                        get_string('ical_exportar_unidades', 'local_gestaoacademica', implode(', ', $unidades))
+                    );
+                }
+                $linhas[] = 'END:VEVENT';
+            }
+        }
+        $linhas[] = 'END:VCALENDAR';
+
+        $dobradas = [];
+        foreach ($linhas as $linha) {
+            foreach (self::dobrar($linha) as $parte) {
+                $dobradas[] = $parte;
+            }
+        }
+        return implode("\r\n", $dobradas) . "\r\n";
+    }
+
+    /**
+     * Escapa o texto do iCalendar (RFC 5545 §3.3.11).
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function escapar(string $texto): string {
+        return str_replace(
+            ["\\", ';', ',', "\r\n", "\n", "\r"],
+            ['\\\\', '\\;', '\\,', '\\n', '\\n', '\\n'],
+            $texto
+        );
+    }
+
+    /**
+     * Dobra uma linha no limite de 75 octetos, sem cortar caractere multibyte.
+     *
+     * @param string $linha
+     * @return array
+     */
+    private static function dobrar(string $linha): array {
+        $partes = [];
+        $limite = 73;
+        while (strlen($linha) > $limite) {
+            $corte = $limite;
+            while ($corte > 0 && (ord($linha[$corte]) & 0xC0) === 0x80) {
+                $corte--;
+            }
+            if ($corte === 0) {
+                $corte = $limite;
+            }
+            $partes[] = substr($linha, 0, $corte);
+            $linha = ' ' . substr($linha, $corte);
+        }
+        $partes[] = $linha;
+        return $partes;
+    }
 }

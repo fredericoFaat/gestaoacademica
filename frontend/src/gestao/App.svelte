@@ -1,4 +1,49 @@
 <script lang="ts">
+    // Ícones do kit: todo ícone da tela vem de flowbite-svelte-icons (AGENTS.md, Ícones).
+    import {
+        ApiKeyOutline,
+        ArchiveOutline,
+        AwardOutline,
+        BadgeCheckOutline,
+        BookOpenOutline,
+        BookmarkOutline,
+        BookOutline,
+        BrainOutline,
+        BriefcaseOutline,
+        BuildingOutline,
+        CalendarMonthOutline,
+        CalendarPlusOutline,
+        CalendarWeekOutline,
+        CheckCircleOutline,
+        ClipboardCheckOutline,
+        ClipboardListOutline,
+        ClockOutline,
+        CodeMergeOutline,
+        DrawSquareOutline,
+        FileCheckOutline,
+        FileCirclePlusOutline,
+        FileDocOutline,
+        FilePenOutline,
+        GraduationCapOutline,
+        GridOutline,
+        LayersOutline,
+        LightbulbOutline,
+        LinkOutline,
+        ListOutline,
+        MapPinAltOutline,
+        OrderedListOutline,
+        PenNibOutline,
+        PlusOutline,
+        ProfileCardOutline,
+        RectangleListOutline,
+        SchoolOutline,
+        TagOutline,
+        UploadOutline,
+        UserAddOutline,
+        UserGraduateOutline,
+        UsersGroupOutline,
+        UsersOutline,
+    } from 'flowbite-svelte-icons';
     import { tick } from 'svelte';
     import type { ConfigApp } from '../lib/mount';
     import FormularioCadastro from './FormularioCadastro.svelte';
@@ -71,6 +116,7 @@
     import DetalhesDrawer from './DetalhesDrawer.svelte';
     import { operationApi } from '../lib/api';
     import { aprisionarFoco } from '../lib/foco';
+    import { dica } from '../lib/dica';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
@@ -541,8 +587,10 @@
     );
 
     /** Abre o drawer e move o foco para o painel depois do render. O fluxo é definido aqui, a cada abertura. */
-    async function abrir(evento: MouseEvent, modo: Modo = 'grupos'): Promise<void> {
-        gatilho = evento.currentTarget as HTMLElement;
+    async function abrir(alvo: Event | HTMLElement, modo: Modo = 'grupos'): Promise<void> {
+        // O atalho de Cadastros chega pelo `aoAbrir` da dica (sem evento, no segundo
+        // clique); as demais telas continuam passando o clique.
+        gatilho = alvo instanceof HTMLElement ? alvo : alvo.currentTarget as HTMLElement;
         // Curricular e serviços são grupos distintos: abrir um zera o outro, para
         // não sobrar estado de um fluxo dentro do outro.
         // Cursos e projetos pedagógicos têm um atalho por cadastro: cada um abre o
@@ -610,8 +658,9 @@
         // O atalho da ementa abre o fluxo de unidades escondido atrás de uma
         // etapa só: sem Design nem Arquivo, que são da unidade didática.
         ementaSomente = modo === 'ementa';
-        // O mesmo para o conteúdo curricular e para os atalhos do currículo:
-        // uma etapa só e sem Design.
+        // O mesmo para o conteúdo curricular e para os atalhos do currículo: uma
+        // etapa só. O Design continua disponível no currículo (o mapa é do
+        // currículo inteiro), então `curriculoSomente` só filtra as etapas.
         conteudoSomente = modo === 'conteudo';
         curriculoSomente = modo.startsWith('curr_');
         // Cada atalho abre o drawer do seu tipo (grupo, turma ou subturma), sem
@@ -1281,10 +1330,14 @@
         }
         if (fluxoCurricular !== null) {
             // Design existe em unidades e currículo: as telas de cursos e de
-            // avaliação da aprendizagem ainda não têm mapa.
+            // avaliação da aprendizagem ainda não têm mapa. No currículo ele
+            // continua visível mesmo nos atalhos de etapa única (Módulo, Período,
+            // Currículo...): o mapa é do currículo inteiro, não da etapa.
             if (valor === 'design') {
-                return !ementaSomente && !conteudoSomente && !curriculoSomente
-                    && (fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos');
+                if (fluxoCurricular === 'curriculos') {
+                    return true;
+                }
+                return !ementaSomente && !conteudoSomente && fluxoCurricular === 'unidades';
             }
             if (valor === 'novo') {
                 return true;
@@ -1350,165 +1403,76 @@
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-cadastros">Cadastros</h3>
         <!-- Colunas de até 6 atalhos, preenchidas de cima para baixo, para os
              quadrados e os rótulos ficarem alinhados na vertical. -->
-        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6">
+        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6 gs-atalhos-icones">
         <!-- Grupos, turmas e subturmas têm atalhos próprios: cada um abre o
              drawer do seu cadastro, com a etapa única e a lista dele. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'grupo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                <path d="M16 3.128a4 4 0 0 1 0 7.744" />
-                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                <circle cx="9" cy="7" r="4" />
-            </svg>
-            <span>Grupo</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Grupo', aoAbrir: (elemento) => abrir(elemento, 'grupo') }} aria-label="Grupo">
+            <UsersOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'turma')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M18 21a8 8 0 0 0-16 0" />
-                <circle cx="10" cy="8" r="5" />
-                <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />
-            </svg>
-            <span>Turma</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Turma', aoAbrir: (elemento) => abrir(elemento, 'turma') }} aria-label="Turma">
+            <UsersGroupOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'subturma')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M2 21a8 8 0 0 1 13.292-6" />
-                <circle cx="10" cy="8" r="5" />
-                <path d="M19 16v6" />
-                <path d="M22 19h-6" />
-            </svg>
-            <span>Subturma</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Subturma', aoAbrir: (elemento) => abrir(elemento, 'subturma') }} aria-label="Subturma">
+            <UserAddOutline />
         </button>
         <!-- Setor, ocupação, perfil ocupacional e contexto ocupacional têm atalhos
              próprios: cada um abre o drawer na sua etapa única. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'setor')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect x="16" y="16" width="6" height="6" rx="1" />
-                <rect x="2" y="16" width="6" height="6" rx="1" />
-                <rect x="9" y="2" width="6" height="6" rx="1" />
-                <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
-                <path d="M12 12V8" />
-            </svg>
-            <span>Setor</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Setor', aoAbrir: (elemento) => abrir(elemento, 'setor') }} aria-label="Setor">
+            <BuildingOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'ocupacao')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="20" height="14" x="2" y="7" rx="2" />
-                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-            </svg>
-            <span>Ocupação</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Ocupação', aoAbrir: (elemento) => abrir(elemento, 'ocupacao') }} aria-label="Ocupação">
+            <BriefcaseOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'perfil_ocupacional')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M16 10h2" />
-                <path d="M16 14h2" />
-                <path d="M6.17 15a3 3 0 0 1 5.66 0" />
-                <circle cx="9" cy="11" r="2" />
-                <rect x="2" y="5" width="20" height="14" rx="2" />
-            </svg>
-            <span>Perfil ocupacional</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Perfil ocupacional', aoAbrir: (elemento) => abrir(elemento, 'perfil_ocupacional') }} aria-label="Perfil ocupacional">
+            <ProfileCardOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'contexto')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
-                <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
-                <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
-                <path d="M10 6h4" /><path d="M10 10h4" /><path d="M10 14h4" /><path d="M10 18h4" />
-            </svg>
-            <span>Contexto ocupacional</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Contexto ocupacional', aoAbrir: (elemento) => abrir(elemento, 'contexto') }} aria-label="Contexto ocupacional">
+            <MapPinAltOutline />
         </button>
         <!-- Quadro, especialidade e certificação têm um atalho próprio cada um. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'quadro')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
-                <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
-                <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
-            </svg>
-            <span>Quadro</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Quadro', aoAbrir: (elemento) => abrir(elemento, 'quadro') }} aria-label="Quadro">
+            <LayersOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'especialidade')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M13 3H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-9" />
-                <path d="M8 12h4" /><path d="M8 16h8" />
-                <path d="M20 3v4" /><path d="M22 5h-4" />
-            </svg>
-            <span>Especialidade</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Especialidade', aoAbrir: (elemento) => abrir(elemento, 'especialidade') }} aria-label="Especialidade">
+            <FileCirclePlusOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'certificacao')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" />
-                <circle cx="12" cy="8" r="6" />
-            </svg>
-            <span>Certificação</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Certificação', aoAbrir: (elemento) => abrir(elemento, 'certificacao') }} aria-label="Certificação">
+            <AwardOutline />
         </button>
         <!-- Competência, perfil de egresso e função cognitiva têm um atalho próprio
              cada um, com a etapa única do seu cadastro. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'competencia')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
-                <path d="m9 12 2 2 4-4" />
-            </svg>
-            <span>Competência</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Competência', aoAbrir: (elemento) => abrir(elemento, 'competencia') }} aria-label="Competência">
+            <BadgeCheckOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'perfil')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M2 21a8 8 0 0 1 13.292-6" />
-                <circle cx="10" cy="8" r="5" />
-                <path d="m16 19 2 2 4-4" />
-            </svg>
-            <span>Perfil de egresso</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Perfil de egresso', aoAbrir: (elemento) => abrir(elemento, 'perfil') }} aria-label="Perfil de egresso">
+            <UserGraduateOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'funcao_cognitiva')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
-                <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
-                <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
-                <path d="M17.599 6.5a3 3 0 0 0 .399-1.375" />
-                <path d="M6.003 5.125A3 3 0 0 0 6.401 6.5" />
-                <path d="M3.477 10.896a4 4 0 0 1 .585-.396" />
-                <path d="M19.938 10.5a4 4 0 0 1 .585.396" />
-                <path d="M6 18a4 4 0 0 1-1.967-.516" />
-                <path d="M19.967 17.484A4 4 0 0 1 18 18" />
-            </svg>
-            <span>Função cognitiva</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Função cognitiva', aoAbrir: (elemento) => abrir(elemento, 'funcao_cognitiva') }} aria-label="Função cognitiva">
+            <BrainOutline />
         </button>
         <!-- Modalidade de fluxo, modalidade de check-list e legenda são a
-             configuração do fluxo: cadastro, não serviço de envio. Ícone Lucide
-             `workflow`. -->
+             configuração do fluxo: cadastro, não serviço de envio. Ícone
+             `CodeMergeOutline` (as análises convergindo no arquivamento). -->
         <!-- Modalidade de fluxo, check-list e legenda têm um atalho próprio cada
              um, com a etapa única do seu cadastro. A ação não é mais cadastro da
              Gestão: o slot das publicações usa a lista fixa do código. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'tipo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="8" x="3" y="3" rx="2" />
-                <path d="M7 11v4a2 2 0 0 0 2 2h4" />
-                <rect width="8" height="8" x="13" y="13" rx="2" />
-            </svg>
-            <span>Modalidade de fluxo</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de fluxo', aoAbrir: (elemento) => abrir(elemento, 'tipo') }} aria-label="Modalidade de fluxo">
+            <CodeMergeOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'checklist')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" />
-                <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
-            </svg>
-            <span>Check-list</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Check-list', aoAbrir: (elemento) => abrir(elemento, 'checklist') }} aria-label="Check-list">
+            <CheckCircleOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'legenda')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
-                <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
-            </svg>
-            <span>Legenda</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Legenda', aoAbrir: (elemento) => abrir(elemento, 'legenda') }} aria-label="Legenda">
+            <TagOutline />
         </button>
-        <!-- Metodologia didática: cadastro de apoio ao planejamento. Ícone Lucide
-             `lightbulb`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'metodologia')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .3 2.2 1.5 3.5.8.8 1.3 1.5 1.5 2.5" />
-                <path d="M9 18h6" />
-                <path d="M10 22h4" />
-            </svg>
-            <span>Metodologia didática</span>
+        <!-- Metodologia didática: cadastro de apoio ao planejamento. -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Metodologia didática', aoAbrir: (elemento) => abrir(elemento, 'metodologia') }} aria-label="Metodologia didática">
+            <LightbulbOutline />
+        </button>
+        <!-- Atividades para neuroaprendizagem: catálogo de quizzes e lessons por
+             unidade didática, ao lado das demais atividades pedagógicas. -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Atividades para neuroaprendizagem', aoAbrir: (elemento) => abrir(elemento, 'itens') }} aria-label="Atividades para neuroaprendizagem">
+            <BrainOutline />
         </button>
         <!-- Modalidades de informe, publicação e enquete e os cadastros de apoio da
              programação (agenda e modalidade de horário) são cadastros, não
@@ -1516,56 +1480,32 @@
         {#if podeVer}
         <!-- Modalidade de informe: o cadastro dos campos do formulário (MINF).
              Ícone Lucide `file-pen-line`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informemodalidade')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
-                <path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
-                <path d="M8 18h1" />
-            </svg>
-            <span>Modalidade de informe</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de informe', aoAbrir: (elemento) => abrir(elemento, 'informemodalidade') }} aria-label="Modalidade de informe">
+            <FilePenOutline />
         </button>
         {/if}
         {#if podeVer}
         <!-- Modalidade de publicação: template e slots. Ícone Lucide
              `layout-template`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'publicacaomodalidade')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="18" height="7" x="3" y="3" rx="1" />
-                <rect width="9" height="7" x="3" y="14" rx="1" />
-                <rect width="5" height="7" x="16" y="14" rx="1" />
-            </svg>
-            <span>Modalidade de publicação</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de publicação', aoAbrir: (elemento) => abrir(elemento, 'publicacaomodalidade') }} aria-label="Modalidade de publicação">
+            <RectangleListOutline />
         </button>
         {/if}
         {#if podeVer}
         <!-- Modalidade de enquete: as perguntas do formulário. Ícone Lucide
              `list-ordered`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'enquetemodalidade')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M10 12h11" /><path d="M10 18h11" /><path d="M10 6h11" />
-                <path d="M4 10h2" /><path d="M4 6h1v4" />
-                <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
-            </svg>
-            <span>Modalidade de enquete</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de enquete', aoAbrir: (elemento) => abrir(elemento, 'enquetemodalidade') }} aria-label="Modalidade de enquete">
+            <OrderedListOutline />
         </button>
         {/if}
         <!-- Agenda e modalidade de horário: os cadastros de apoio da
              programação. Ícones Lucide `calendar-plus` e `clock`. -->
         {#if podeVer}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'agenda')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M8 2v4" /><path d="M16 2v4" />
-                <rect width="18" height="18" x="3" y="4" rx="2" />
-                <path d="M3 10h18" /><path d="M10 16h4" /><path d="M12 14v4" />
-            </svg>
-            <span>Agenda</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Agenda', aoAbrir: (elemento) => abrir(elemento, 'agenda') }} aria-label="Agenda">
+            <CalendarPlusOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'horariomodalidade')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-            </svg>
-            <span>Modalidade de horário</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de horário', aoAbrir: (elemento) => abrir(elemento, 'horariomodalidade') }} aria-label="Modalidade de horário">
+            <ClockOutline />
         </button>
         {/if}
         </div>
@@ -1574,16 +1514,12 @@
         <hr class="gs-atalhos-divisor" />
 
         <!-- Terceiro grupo: o currículo (unidades, currículo, cursos, avaliação da
-             aprendizagem e itens avaliativos/neuroaprendizagem). -->
+             aprendizagem e itens avaliativos). -->
         <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-curriculo">
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-curriculo">Currículo</h3>
-        <div class="gs-atalhos-grupo gs-atalhos-colunas">
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'unidades')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12 7v14" />
-                <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
-            </svg>
-            <span>Unidade didática</span>
+        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6 gs-atalhos-icones">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Unidade didática', aoAbrir: (elemento) => abrir(elemento, 'unidades') }} aria-label="Unidade didática">
+            <BookOpenOutline />
         </button>
         <!-- Ementa com atalho próprio: abre o fluxo de unidades na etapa da ementa,
              sem o mapa e o arquivo da unidade. Ícone Lucide `scroll-text`. -->
@@ -1592,107 +1528,38 @@
              `file-plus-2`. -->
         <!-- Currículo: um atalho por cadastro, cada um abrindo o fluxo do currículo
              na etapa única dele (sem Design nem seletor de etapas). -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_modulo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="7" height="7" x="3" y="3" rx="1" />
-                <rect width="7" height="7" x="14" y="3" rx="1" />
-                <rect width="7" height="7" x="14" y="14" rx="1" />
-                <rect width="7" height="7" x="3" y="14" rx="1" />
-            </svg>
-            <span>Módulo</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Módulo', aoAbrir: (elemento) => abrir(elemento, 'curr_modulo') }} aria-label="Módulo">
+            <GridOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_periodo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="18" height="18" x="3" y="4" rx="2" />
-                <path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" />
-                <path d="M17 14h-6" /><path d="M13 18H7" />
-                <path d="M7 14h.01" /><path d="M17 18h.01" />
-            </svg>
-            <span>Período</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Período', aoAbrir: (elemento) => abrir(elemento, 'curr_periodo') }} aria-label="Período">
+            <CalendarMonthOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_curriculo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M10 2v8l3-3 3 3V2" />
-                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
-            </svg>
-            <span>Currículo</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Currículo', aoAbrir: (elemento) => abrir(elemento, 'curr_curriculo') }} aria-label="Currículo">
+            <BookmarkOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_prerequisito')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M21 12h-8" /><path d="M21 6H8" /><path d="M21 18h-8" />
-                <path d="M3 6v4c0 1.1.9 2 2 2h3" />
-                <path d="M3 10v6c0 1.1.9 2 2 2h3" />
-            </svg>
-            <span>Pré-requisito</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Pré-requisito', aoAbrir: (elemento) => abrir(elemento, 'curr_prerequisito') }} aria-label="Pré-requisito">
+            <LinkOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_avaliacao_tipo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="M12 11h4" /><path d="M12 16h4" />
-                <path d="M8 11h.01" /><path d="M8 16h.01" />
-            </svg>
-            <span>Modalidade de avaliação</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao_tipo') }} aria-label="Modalidade de avaliação">
+            <FileCheckOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curr_avaliacao')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
-            </svg>
-            <span>Avaliação</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao') }} aria-label="Avaliação">
+            <DrawSquareOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curso_tipo')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M14 21v-3a2 2 0 0 0-4 0v3" />
-                <path d="M18 4.933V21" />
-                <path d="m4 6 7.106-3.79a2 2 0 0 1 1.788 0L20 6" />
-                <path d="m6 11-3.52 2.147a1 1 0 0 0-.48.854V19a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a1 1 0 0 0-.48-.853L18 11" />
-                <path d="M6 4.933V21" />
-                <circle cx="12" cy="9" r="2" />
-            </svg>
-            <span>Modalidade de curso</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de curso', aoAbrir: (elemento) => abrir(elemento, 'curso_tipo') }} aria-label="Modalidade de curso">
+            <SchoolOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'curso')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
-                <path d="M22 10v6" />
-                <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
-            </svg>
-            <span>Curso</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Curso', aoAbrir: (elemento) => abrir(elemento, 'curso') }} aria-label="Curso">
+            <GraduationCapOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'projeto')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M15 12h-5" />
-                <path d="M15 8h-5" />
-                <path d="M19 17V5a2 2 0 0 0-2-2H4" />
-                <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />
-            </svg>
-            <span>Projeto pedagógico de curso</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Projeto pedagógico de curso', aoAbrir: (elemento) => abrir(elemento, 'projeto') }} aria-label="Projeto pedagógico de curso">
+            <FileDocOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'avaliacao')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
-            </svg>
-            <span>Avaliação da aprendizagem</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Avaliação da aprendizagem', aoAbrir: (elemento) => abrir(elemento, 'avaliacao') }} aria-label="Avaliação da aprendizagem">
+            <DrawSquareOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'classificador')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="m3 17 2 2 4-4" />
-                <path d="m3 7 2 2 4-4" />
-                <path d="M13 6h8" />
-                <path d="M13 12h8" />
-                <path d="M13 18h8" />
-            </svg>
-            <span>Itens avaliativos</span>
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'itens')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
-                <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
-                <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
-            </svg>
-            <span>Atividades para neuroaprendizagem</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Itens avaliativos', aoAbrir: (elemento) => abrir(elemento, 'classificador') }} aria-label="Itens avaliativos">
+            <ClipboardListOutline />
         </button>
         </div>
         </section>
@@ -1706,50 +1573,28 @@
              arquivamento. Sem view o plugin mostra só os seis envios por Acesso. -->
         <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-servicos">
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-servicos">Serviços</h3>
-        <div class="gs-atalhos-grupo gs-atalhos-colunas">
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'informe')}>
+        <!-- Serviços: os atalhos têm o quadrado e o rótulo um pouco maiores (os
+             nomes são mais longos que os dos cadastros). -->
+        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6 gs-atalhos-servicos gs-atalhos-icones">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Informe' : 'Acesso ao informe', aoAbrir: (elemento) => abrir(elemento, 'informe') }} aria-label={podeVer ? 'Informe' : 'Acesso ao informe'}>
             <IconeInforme />
-            <span>{podeVer ? 'Informe' : 'Acesso ao informe'}</span>
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'publicacao')}>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Publicação' : 'Acesso à publicação', aoAbrir: (elemento) => abrir(elemento, 'publicacao') }} aria-label={podeVer ? 'Publicação' : 'Acesso à publicação'}>
             <IconePublicacao />
-            <span>{podeVer ? 'Publicação' : 'Acesso à publicação'}</span>
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'enquete')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="M12 11h4" /><path d="M12 16h4" />
-                <path d="M8 11h.01" /><path d="M8 16h.01" />
-            </svg>
-            <span>{podeVer ? 'Enquete' : 'Acesso à enquete'}</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Enquete' : 'Acesso à enquete', aoAbrir: (elemento) => abrir(elemento, 'enquete') }} aria-label={podeVer ? 'Enquete' : 'Acesso à enquete'}>
+            <ClipboardListOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'programacao')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="18" height="18" x="3" y="4" rx="2" />
-                <path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" />
-                <path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" />
-                <path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />
-            </svg>
-            <span>{podeVer ? 'Programação' : 'Acesso à programação'}</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Programação' : 'Acesso à programação', aoAbrir: (elemento) => abrir(elemento, 'programacao') }} aria-label={podeVer ? 'Programação' : 'Acesso à programação'}>
+            <CalendarWeekOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'listapresenca')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <path d="m9 14 2 2 4-4" />
-            </svg>
-            <span>{podeVer ? 'Lista de presença' : 'Acesso à lista de presença'}</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Lista de presença' : 'Acesso à lista de presença', aoAbrir: (elemento) => abrir(elemento, 'listapresenca') }} aria-label={podeVer ? 'Lista de presença' : 'Acesso à lista de presença'}>
+            <ClipboardCheckOutline />
         </button>
         <!-- Diário de instrução: a lista de presença com fatos observados por
              estudante. Ícone Lucide `notebook-pen`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" onclick={(evento) => abrir(evento, 'diario')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" />
-                <path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" />
-                <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
-            </svg>
-            <span>{podeVer ? 'Diário de instrução' : 'Acesso ao diário de instrução'}</span>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Diário de instrução' : 'Acesso ao diário de instrução', aoAbrir: (elemento) => abrir(elemento, 'diario') }} aria-label={podeVer ? 'Diário de instrução' : 'Acesso ao diário de instrução'}>
+            <BookOutline />
         </button>
         </div>
         </section>
@@ -1781,49 +1626,36 @@
                     : 'Seções das atividades para neuroaprendizagem'}>
                     {#if classificadorAberto}
                     <div class="gs-menu-grupo" role="group" aria-label="Itens avaliativos">
-                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                             class:gs-menu-ativo={itensSecao === 'classificador'}
                             aria-label="Itens avaliativos" data-dica="Itens avaliativos"
                             aria-current={itensSecao === 'classificador' ? 'page' : undefined}
                             onclick={() => (itensSecao = 'classificador')}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                <path d="m3 17 2 2 4-4" />
-                                <path d="m3 7 2 2 4-4" />
-                                <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
-                            </svg>
+                            <ClipboardListOutline />
                         </button>
-                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                             class:gs-menu-ativo={itensSecao === 'upload'}
                             aria-label="Upload em massa das relações" data-dica="Upload em massa"
                             aria-current={itensSecao === 'upload' ? 'page' : undefined}
                             onclick={() => (itensSecao = 'upload')}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                <polyline points="17 8 12 3 7 8" />
-                                <line x1="12" x2="12" y1="3" y2="15" />
-                            </svg>
+                            <UploadOutline />
                         </button>
                     </div>
                     {:else}
                     <div class="gs-menu-grupo" role="group" aria-label="Atividades para neuroaprendizagem">
-                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                             class:gs-menu-ativo={itensSecao === 'novo'}
                             aria-label="Nova atividade de neuroaprendizagem" data-dica="Nova atividade"
                             aria-current={itensSecao === 'novo' ? 'page' : undefined}
                             onclick={() => (itensSecao = 'novo')}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                <path d="M5 12h14" /><path d="M12 5v14" />
-                            </svg>
+                            <PlusOutline />
                         </button>
-                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                             class:gs-menu-ativo={itensSecao === 'cadastrados'}
                             aria-label="Atividades de neuroaprendizagem cadastradas" data-dica="Cadastradas"
                             aria-current={itensSecao === 'cadastrados' ? 'page' : undefined}
                             onclick={() => (itensSecao = 'cadastrados')}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                <path d="M3 5h.01" /><path d="M3 12h.01" /><path d="M3 19h.01" />
-                                <path d="M8 5h13" /><path d="M8 12h13" /><path d="M8 19h13" />
-                            </svg>
+                            <ListOutline />
                         </button>
                     </div>
                     {/if}
@@ -1832,47 +1664,27 @@
                 <nav class="gs-menu" aria-label="Seções do cadastro">
                     {#each itensMenu as item (item.valor)}
                         {#if secaoVisivel(item.valor)}
-                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                             class:gs-menu-ativo={secaoAtiva === item.valor}
                             aria-label={item.rotulo} data-dica={item.rotulo}
                             aria-current={secaoAtiva === item.valor ? 'page' : undefined}
                             onclick={() => (secaoAtiva = item.valor)}>
                             {#if item.valor === 'novo'}
-                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                    <path d="M5 12h14" /><path d="M12 5v14" />
-                                </svg>
+                                <PlusOutline />
                             {:else if item.valor === 'cadastrados'}
-                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                    <path d="M3 5h.01" /><path d="M3 12h.01" /><path d="M3 19h.01" />
-                                    <path d="M8 5h13" /><path d="M8 12h13" /><path d="M8 19h13" />
-                                </svg>
+                                <ListOutline />
                             {:else if item.valor === 'upload'}
-                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                    <path d="M12 3v12" /><path d="m17 8-5-5-5 5" />
-                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                </svg>
+                                <UploadOutline />
                             {:else if item.valor === 'design'}
                                 <!-- Lucide `pen-tool`: mapa da unidade didática e do currículo. -->
-                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                    <path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z" />
-                                    <path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18" />
-                                    <path d="m2.3 2.3 7.286 7.286" />
-                                    <circle cx="11" cy="11" r="2" />
-                                </svg>
+                                <PenNibOutline />
                             {:else if item.valor === 'arquivo'}
                                 <!-- Lucide `archive`: importação do documento da unidade didática. -->
-                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                    <rect width="20" height="5" x="2" y="3" rx="1" />
-                                    <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
-                                    <path d="M10 12h4" />
-                                </svg>
+                                <ArchiveOutline />
                             {:else}
                                 <!-- Lucide `key-round`: acesso ao envio do informe, da enquete, da publicação,
                                      da programação e da lista de presença. -->
-                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                    <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
-                                    <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
-                                </svg>
+                                <ApiKeyOutline />
                             {/if}
                         </button>
                         {/if}
@@ -2222,8 +2034,8 @@
         justify-content: center;
         gap: 1.25rem;
     }
-    /* Cadastros: colunas de até 4 atalhos, preenchidas de cima para baixo, para
-       os quadrados e os rótulos ficarem alinhados na vertical. A rolagem
+    /* Colunas de atalhos preenchidas de cima para baixo, para os quadrados e os
+       rótulos ficarem alinhados na vertical. A rolagem
        horizontal aparece só quando as colunas não cabem na largura da página.
        O seletor composto vence o `.gs-atalhos-grupo` acima (mesma
        especificidade do escopo, ordem depois). */
@@ -2243,12 +2055,12 @@
         min-width: 0;
         max-width: 100%;
     }
-    /* Cadastros: 6 atalhos por coluna (o restante do grupo continua com 4). */
+    /* Cadastros, Currículo e Serviços: 6 atalhos por coluna. */
     .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-colunas-6 {
         grid-template-rows: repeat(6, auto);
     }
-    /* Em telas estreitas a coluna de 4 vira grade de linhas: cada atalho mantém
-       o quadrado e o rótulo na mesma linha, sem espremer o texto. */
+    /* Em telas estreitas a coluna vira grade de linhas: cada atalho mantém o
+       quadrado e o rótulo na mesma linha, sem espremer o texto. */
     @media (max-width: 900px) {
         .gs-atalhos-duplo {
             grid-template-columns: minmax(0, 1fr);
@@ -2282,5 +2094,28 @@
         display: grid;
         gap: 0.35rem;
         justify-items: center;
+    }
+    /* Cadastros: atalhos **só com o ícone** — o nome fica no `aria-label` e no
+       tooltip de clique da ação `dica` (§12), e a grade acompanha o quadrado de
+       3rem em vez de reservar espaço para o texto. */
+    .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-icones {
+        grid-auto-columns: 3rem;
+        gap: 0.5rem 0.75rem;
+    }
+    @media (max-width: 900px) {
+        .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-icones {
+            grid-template-columns: repeat(auto-fill, 3rem);
+            justify-content: start;
+        }
+    }
+    /* Serviços: o ícone é maior (4,5rem), então a coluna acompanha o quadrado. */
+    .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-icones.gs-atalhos-servicos {
+        grid-auto-columns: 4.5rem;
+        gap: 0.65rem 0.9rem;
+    }
+    @media (max-width: 900px) {
+        .gs-atalhos-grupo.gs-atalhos-colunas.gs-atalhos-icones.gs-atalhos-servicos {
+            grid-template-columns: repeat(auto-fill, 4.5rem);
+        }
     }
 </style>

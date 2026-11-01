@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { PaperClipOutline } from 'flowbite-svelte-icons';
     import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de informes (AGENTS.md §1).
@@ -103,9 +104,7 @@
                         <td class="gs-numero">
                             {#if informe.arquivo}
                                 <span class="gs-anexo-selo" title={informe.arquivo.nome}>
-                                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                        <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-                                    </svg>
+                                    <PaperClipOutline />
                                     <span class="gs-oculto">Com anexo</span>
                                 </span>
                             {:else}
@@ -133,7 +132,7 @@
         color: var(--sys-brand);
     }
 
-    .gs-anexo-selo svg {
+    .gs-anexo-selo :global(svg) {
         width: 1.05rem;
         height: 1.05rem;
         fill: none;

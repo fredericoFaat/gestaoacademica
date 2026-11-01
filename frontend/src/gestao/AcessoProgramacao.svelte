@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { CalendarWeekOutline } from 'flowbite-svelte-icons';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -43,12 +44,7 @@
 <div class="gs-acesso">
     <header class="gs-acesso-hero">
         <span class="gs-acesso-icone" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false">
-                <rect width="18" height="18" x="3" y="4" rx="2" />
-                <path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" />
-                <path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" />
-                <path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />
-            </svg>
+            <CalendarWeekOutline />
         </span>
         <div class="gs-acesso-chamada">
             <h3 id="gs-acesso-titulo">Abrir programação</h3>

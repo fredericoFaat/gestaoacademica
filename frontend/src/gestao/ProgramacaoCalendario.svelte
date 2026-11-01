@@ -98,6 +98,7 @@
     let analisandoIcal = $state(false);
     let erroIcal = $state('');
     let previaIcal = $state<PreviaIcal | null>(null);
+    let exportandoIcal = $state(false);
 
     // A programação da agenda escolhida: carregada para edição dos dias/eventos.
     let carregandoProgramacao = $state(false);
@@ -357,6 +358,35 @@
             entradaIcal.value = '';
         }
         fecharIcal();
+    }
+
+    /**
+     * Baixa o .ics da programação gravada da agenda escolhida.
+     *
+     * A exportação lê o registro no servidor: o arquivo traz o que está salvo,
+     * não o rascunho da tela (as alterações pendentes entram depois do Salvar).
+     */
+    async function exportarIcal(): Promise<void> {
+        if (agendaid <= 0 || exportandoIcal) return;
+        exportandoIcal = true;
+        erro = '';
+        const r = await operationApi<{ nome: string; conteudo: string; eventos: number }>(
+            config.apiUrl, config.sesskey, 'programacao_exportar_ics', { agendaid },
+        );
+        exportandoIcal = false;
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        const url = URL.createObjectURL(new Blob([r.conteudo], { type: 'text/calendar;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = r.nome;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        aviso = `Arquivo ${r.nome} exportado com ${r.eventos} evento(s) da programação gravada.`;
     }
 
     async function abrirDia(data: number): Promise<void> {
@@ -639,6 +669,12 @@
                     disabled={carregandoProgramacao} onclick={abrirIcal}>
                     Importar iCal (.ics)
                 </button>
+                <button type="button" class="sys-botao sys-botao-contorno"
+                    disabled={carregandoProgramacao || exportandoIcal}
+                    onclick={() => void exportarIcal()}
+                    title="Exporta a programação gravada desta agenda em .ics">
+                    Exportar iCal (.ics)
+                </button>
                 <span class="sys-muted">{dias.length} dia(s) selecionado(s)</span>
             </div>
 
@@ -670,13 +706,15 @@
 
 <dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-dia-titulo"
     oncancel={(evento) => { evento.preventDefault(); fecharDia(); }}>
-    <div class="sys-cartao-corpo">
-        <div class="gs-modal-cabecalho">
-            <h3 id="gs-dia-titulo" class="sys-cartao-titulo">
+    <div class="sys-painel-cabecalho">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-dia-titulo">
                 {diaDetalhe ? dataCurta(diaDetalhe.data) : 'Dia'}
-            </h3>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
+            </h2>
         </div>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharDia}>Fechar</button>
+    </div>
+    <div class="sys-cartao-corpo sys-dialogo-corpo">
 
         {#if diaDetalhe && diaDetalhe.eventos.length === 0}
             <p class="sys-vazio">Nenhum evento da programação neste dia.</p>
@@ -708,7 +746,7 @@
             </ul>
         {/if}
 
-        <div class="gs-rodape">
+        <div class="sys-dialogo-rodape">
             <button type="button" class="sys-botao sys-botao-primario" onclick={() => abrirEvento(null)}>
                 Novo evento
             </button>
@@ -718,10 +756,15 @@
 
 <dialog bind:this={dialogoEvento} class="sys-caixa-dialogo" aria-labelledby="gs-evento-titulo"
     oncancel={(evento) => { evento.preventDefault(); fecharEvento(); }}>
-    <div class="sys-cartao-corpo gs-evento-form">
-        <h3 id="gs-evento-titulo" class="sys-cartao-titulo">
-            {eventoEmEdicao === null || eventoEmEdicao === undefined ? 'Novo evento' : 'Editar evento'}
-        </h3>
+    <div class="sys-painel-cabecalho">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-evento-titulo">
+                {eventoEmEdicao === null || eventoEmEdicao === undefined ? 'Novo evento' : 'Editar evento'}
+            </h2>
+        </div>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharEvento}>Fechar</button>
+    </div>
+    <div class="sys-cartao-corpo sys-dialogo-corpo gs-evento-form">
 
         {#if erro}
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -762,7 +805,7 @@
             {/each}
         </select>
 
-        <div class="gs-rodape">
+        <div class="sys-dialogo-rodape">
             <button type="button" class="sys-botao sys-botao-contorno" onclick={fecharEvento}>Cancelar</button>
             <button type="button" class="sys-botao sys-botao-primario" onclick={salvarEvento}>Salvar evento</button>
         </div>
@@ -771,13 +814,15 @@
 
 <dialog bind:this={dialogoIcal} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-ical-titulo"
     oncancel={(evento) => { evento.preventDefault(); fecharIcal(); }}>
-    <div class="sys-cartao-corpo gs-ical">
-        <div class="gs-modal-cabecalho">
-            <h3 id="gs-ical-titulo" class="sys-cartao-titulo">Importar iCal (.ics)</h3>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharIcal}>
-                Fechar
-            </button>
+    <div class="sys-painel-cabecalho">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-ical-titulo">Importar iCal (.ics)</h2>
         </div>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharIcal}>
+            Fechar
+        </button>
+    </div>
+    <div class="sys-cartao-corpo sys-dialogo-corpo gs-ical">
 
         <p class="sys-muted">
             Envie o arquivo de calendário (<strong>.ics</strong> ou <strong>.ical</strong>) com os eventos da
@@ -797,7 +842,7 @@
                 Até 5 MB. Eventos de dia inteiro e eventos cancelados não entram, e das recorrências só a
                 primeira ocorrência é importada — a programação grava dia, início e término de cada evento.
             </p>
-            <div class="gs-rodape">
+            <div class="sys-dialogo-rodape">
                 <button type="submit" class="sys-botao sys-botao-contorno sys-botao-primario"
                     disabled={!arquivoIcal || analisandoIcal} aria-busy={analisandoIcal}>
                     Analisar arquivo
@@ -840,7 +885,7 @@
                 {/each}
             </ul>
 
-            <div class="gs-rodape">
+            <div class="sys-dialogo-rodape">
                 <button type="button" class="sys-botao sys-botao-primario" onclick={importarIcal}>
                     Importar para o calendário
                 </button>
@@ -910,13 +955,6 @@
         display: flex;
         flex-wrap: wrap;
         gap: 0.35rem;
-    }
-    .gs-modal-cabecalho {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        margin-bottom: 0.6rem;
     }
     /* `.gs-modal-largo` fica em `gestao/app.css`: a lista de presença e o diário
        abrem o mesmo modal do dia. */

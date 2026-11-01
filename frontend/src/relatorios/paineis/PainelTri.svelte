@@ -15,6 +15,9 @@
     import { SEM_DATA, dataHora } from '../../lib/datas';
     import DialogoConfirmacao from '../../gestao/DialogoConfirmacao.svelte';
     import Alerta from '../../lib/ui/Alerta.svelte';
+    import EChart from '../../lib/graficos/EChart.svelte';
+    import { comAlfa, tema } from '../../lib/graficos/tema';
+    import type { EChartsOption } from 'echarts';
 
     /** Questionário com tentativa finalizada (seletor do conjunto). */
     type Questionario = { id: number; name: string; curso: string; tentativas: number };
@@ -61,31 +64,73 @@
         quizid > 0 ? (questionarios.find((q) => q.id === quizid)?.name ?? `Questionário #${quizid}`) : 'conjunto global',
     );
 
+    /** Item selecionado para a curva (o primeiro quando nenhum foi escolhido). */
+    const curva = $derived.by(() => {
+        const item = itens.find((candidato) => candidato.questionid === itemCurvaId) ?? itens[0];
+        return item ?? null;
+    });
+
     /**
-     * Curva característica do item (ICC) no modelo Rasch.
+     * Curva característica do item (ICC) no modelo Rasch, em ECharts.
      *
      * P(θ) = 1 / (1 + e^-(θ - b)): a probabilidade de acerto sobe de 0 a 1 com a
      * habilidade e passa por 50% exatamente em θ = b, o ponto marcado no gráfico.
-     * As coordenadas já saem no viewBox do SVG (100 × 40), para o desenho ser só
-     * uma polilinha.
      */
-    const curva = $derived.by(() => {
-        const item = itens.find((candidato) => candidato.questionid === itemCurvaId) ?? itens[0];
-        if (!item) {
-            return null;
+    let opcaoCurva = $derived.by((): EChartsOption => {
+        const t = tema();
+        if (!curva) {
+            return {};
         }
-        const pontos: { x: number; y: number }[] = [];
+        const pontos: [number, number][] = [];
         for (let passo = 0; passo <= 60; passo++) {
             const theta = -3 + (passo * 6) / 60;
-            const probabilidade = 1 / (1 + Math.exp(-(theta - item.b)));
-            pontos.push({ x: ((theta + 3) / 6) * 100, y: (1 - probabilidade) * 40 });
+            pontos.push([Number(theta.toFixed(2)), 1 / (1 + Math.exp(-(theta - curva.b)))]);
         }
-        const caminho = pontos
-            .map((ponto, indice) => `${indice === 0 ? 'M' : 'L'}${ponto.x.toFixed(2)},${ponto.y.toFixed(2)}`)
-            .join(' ');
         // b fora de [-3, 3] fica na borda, para o marcador não sair do desenho.
-        const marcax = Math.min(100, Math.max(0, ((item.b + 3) / 6) * 100));
-        return { item, caminho, marcax };
+        const bLimitado = Math.min(3, Math.max(-3, curva.b));
+        return {
+            animation: false,
+            grid: { left: 8, right: 24, top: 24, bottom: 8, containLabel: true },
+            tooltip: {
+                trigger: 'axis',
+                confine: true,
+                valueFormatter: (valor) => `${Math.round(Number(valor) * 100)}%`,
+            },
+            xAxis: {
+                type: 'value',
+                min: -3,
+                max: 3,
+                name: 'θ',
+                nameTextStyle: { color: t.muted },
+                axisLabel: { color: t.muted },
+                axisLine: { lineStyle: { color: t.borda } },
+                splitLine: { lineStyle: { color: t.grade } },
+            },
+            yAxis: {
+                type: 'value',
+                min: 0,
+                max: 1,
+                axisLabel: { color: t.muted },
+                splitLine: { lineStyle: { color: t.grade } },
+            },
+            series: [
+                {
+                    type: 'line',
+                    name: 'Probabilidade de acerto',
+                    data: pontos,
+                    symbol: 'none',
+                    lineStyle: { color: t.brand, width: 2 },
+                    areaStyle: { color: comAlfa(t.brand, 0.12) },
+                    markLine: {
+                        silent: true,
+                        symbol: 'none',
+                        label: { formatter: `b = ${numero(curva.b)}`, color: t.muted, position: 'insideEndTop' },
+                        lineStyle: { color: t.acento, type: 'dashed' },
+                        data: [{ yAxis: 0.5 }, { xAxis: bLimitado }],
+                    },
+                },
+            ],
+        };
     });
 
     /** Número com três casas e o marcador único de ausência. */
@@ -383,23 +428,16 @@
                 </label>
 
                 {#if curva}
-                    <svg class="gs-tri-icc" viewBox="0 0 100 44" role="img"
-                        aria-label={`Curva característica do item: probabilidade de acerto em função da habilidade, com dificuldade ${numero(curva.item.b)} e 50% de acerto nesse ponto.`}>
-                        <!-- Guias: 50% de acerto e θ = 0. -->
-                        <line x1="0" y1="20" x2="100" y2="20" class="gs-tri-icc-guia" />
-                        <line x1="50" y1="0" x2="50" y2="40" class="gs-tri-icc-guia" />
-                        <!-- Eixos: probabilidade (0 a 1) por habilidade (−3 a +3). -->
-                        <line x1="0" y1="40" x2="100" y2="40" class="gs-tri-icc-eixo" />
-                        <line x1="0" y1="0" x2="0" y2="40" class="gs-tri-icc-eixo" />
-                        <path d={curva.caminho} class="gs-tri-icc-curva" />
-                        <circle cx={curva.marcax} cy="20" r="1.3" class="gs-tri-icc-ponto" />
-                        <text x="1.5" y="38.5" class="gs-tri-icc-rotulo">0</text>
-                        <text x="1.5" y="4.5" class="gs-tri-icc-rotulo">1</text>
-                        <text x="96" y="37.5" class="gs-tri-icc-rotulo">θ</text>
-                    </svg>
+                    <div class="gs-tri-grafico">
+                        <EChart
+                            option={opcaoCurva}
+                            altura="15rem"
+                            ariaLabel={`Curva característica do item: probabilidade de acerto em função da habilidade, com dificuldade ${numero(curva.b)} e 50% de acerto nesse ponto.`}
+                        />
+                    </div>
                     <p class="sys-muted gs-grafico-nota">
                         Probabilidade de acerto do item selecionado, para habilidade de −3 a +3.
-                        O ponto marca a dificuldade (b = {numero(curva.item.b)}), onde a chance de acerto é 50%.
+                        A linha tracejada marca a dificuldade (b = {numero(curva.b)}), onde a chance de acerto é 50%.
                     </p>
                 {/if}
             </section>
@@ -454,39 +492,11 @@
 />
 
 <style>
-    /* Curva do item: só o desenho é local; as cores vêm do tema. */
-    .gs-tri-icc {
-        width: 100%;
-        height: auto;
-        max-height: 260px;
+    /* A curva é desenhada pelo ECharts: aqui só a moldura do card. */
+    .gs-tri-grafico {
         margin-top: 0.5rem;
         background: var(--sys-superficie);
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio-card);
-    }
-    .gs-tri-icc-eixo {
-        stroke: var(--sys-texto);
-        stroke-width: 0.5;
-    }
-    .gs-tri-icc-guia {
-        stroke: var(--color-base-300);
-        stroke-width: 0.3;
-        stroke-dasharray: 1.5 1.5;
-    }
-    .gs-tri-icc-curva {
-        fill: none;
-        stroke: var(--color-primary);
-        stroke-width: 1.4;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-    }
-    .gs-tri-icc-ponto {
-        fill: var(--sys-acento);
-        stroke: var(--color-primary);
-        stroke-width: 0.4;
-    }
-    .gs-tri-icc-rotulo {
-        fill: var(--sys-muted);
-        font-size: 3px;
     }
 </style>

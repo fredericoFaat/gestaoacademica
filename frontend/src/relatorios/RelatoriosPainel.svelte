@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ChartLineUpOutline, ChartPieOutline, ClipboardCheckOutline, ClipboardListOutline, FileCheckOutline, FileLinesOutline, GraduationCapOutline, GridOutline, MessagesOutline, SchoolOutline, ShareNodesOutline } from 'flowbite-svelte-icons';
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
@@ -12,6 +13,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { baixarCsv } from '../lib/csv';
+    import { dica } from '../lib/dica';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
@@ -42,6 +44,10 @@
     import PainelPublicacoes from './paineis/PainelPublicacoes.svelte';
     import PainelListas from './paineis/PainelListas.svelte';
     import PainelDiarios from './paineis/PainelDiarios.svelte';
+    import CardDiarios from './paineis/CardDiarios.svelte';
+    import ParticipantesFluxo from '../lib/detalhe/ParticipantesFluxo.svelte';
+    import PareceresFluxo from '../lib/detalhe/PareceresFluxo.svelte';
+    import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import PainelTri from './paineis/PainelTri.svelte';
     // O Dashboard saiu da seção própria e virou card desta página, abaixo do
     // divisor que separa os atalhos (acima) do painel (abaixo) — AGENTS.md §1.
@@ -50,6 +56,8 @@
     // pelo canto esquerdo (§12).
     import NeuroRelatorio from './NeuroRelatorio.svelte';
     import HistoricoDiscente from './HistoricoDiscente.svelte';
+    // Diagnóstico discente: seção própria do Relatório detalhado (AGENTS.md §16).
+    import DiagnosticoDiscente from './DiagnosticoDiscente.svelte';
     // Explorador de formação: atalho do cartão, no mesmo drawer do assistente.
     import ExploradorFormacao from './ExploradorFormacao.svelte';
 import PieChart from '../lib/graficos/PieChart.svelte';
@@ -64,7 +72,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     let { config }: { config: ConfigApp } = $props();
 
-    type Secao = 'relatorios' | 'respostas' | 'neuro' | 'questionarios' | 'explorador' | 'historico' | 'tri';
+    type Secao = 'relatorios' | 'respostas' | 'neuro' | 'questionarios' | 'explorador' | 'historico'
+        | 'diagnostico' | 'tri';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
     type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'diario' | 'publicacao' | 'programacao' | 'curso';
@@ -134,6 +143,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         estatisticas: { enviados: number; respondidos: number; pendentes: number; taxa: number };
         perguntas: PerguntaResultado[];
         pareceres: Parecer[];
+        /** Quem arquivou, no card "Arquivada por" do detalhe de fluxo (§12). */
+        arquivadapor?: string;
+        /** Trilha de movimentações: o mesmo bloco da Análise, do Arquivo e da Caixa. */
+        movimentos?: { id: number; origem: string | null; destino: string; timecreated: number }[];
+    }
+
+    /** Situação do fluxo no detalhe compartilhado (§12). */
+    function situacaoFluxo(arquivada: boolean): 'aberta' | 'encerrada' {
+        return arquivada ? 'encerrada' : 'aberta';
     }
 
     /** Detalhe somente leitura da lista de presença ou da publicação. */
@@ -145,6 +163,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             modalidade: 'lista_presenca' | 'diario' | 'publicacao';
             timecreated: number;
             arquivada: boolean;
+            /** Data do arquivamento e quem arquivou (card "Arquivada por", §12). */
+            arquivadaem?: number;
+            arquivadapor?: string;
             criadopor: string;
         };
         tipo: string;
@@ -188,6 +209,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         arquivado: boolean;
         timecreated: number;
         arquivadaem?: number;
+        arquivadapor?: string;
         criadopor?: string;
         etapas: EtapaInforme[];
         etapaatual: EtapaInforme | null;
@@ -2326,6 +2348,20 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /**
+     * Diagnóstico discente na página: seção própria do Relatório detalhado,
+     * aberta pela sidebar — sem drawer (§1).
+     */
+    function abrirDiagnosticoPagina(evento?: MouseEvent): void {
+        gatilho = evento?.currentTarget as HTMLElement | undefined;
+        secaoAtiva = 'diagnostico';
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
+        vista = 'detalhado';
+    }
+
+    /**
      * Fecha só o detalhe (resposta ou resultados) e devolve o foco ao gatilho.
      * Se a lista já fechou, o botão de origem não existe mais: volta ao atalho.
      */
@@ -2937,80 +2973,106 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function imprimir(): void {
         window.print();
     }
+
+    /** Detalhe de fluxo compartilhado (§12) do informe do Relatório. */
+    let resultadoInforme = $derived(relatorioInforme ? {
+        enquete: {
+            id: relatorioInforme.id,
+            name: relatorioInforme.name,
+            title: relatorioInforme.title,
+            modalidade: 'informe',
+            timecreated: relatorioInforme.timecreated,
+            arquivadaem: relatorioInforme.arquivadaem ?? 0,
+            arquivadapor: relatorioInforme.arquivadapor ?? '',
+            criadopor: relatorioInforme.criadopor ?? '',
+        },
+        arquivo: relatorioInforme.arquivo ?? null,
+        checklist: relatorioInforme.checklist ?? [],
+        informecampos: relatorioInforme.campos ?? [],
+        etapas: relatorioInforme.etapas,
+        etapaatual: relatorioInforme.etapaatual,
+        pareceres: relatorioInforme.pareceres,
+    } : null);
+
+    /** Detalhe de fluxo compartilhado (§12) da lista, do diário e da publicação. */
+    let resultadoRegistro = $derived(registro ? {
+        enquete: {
+            id: registro.enquete.id,
+            name: registro.enquete.name,
+            title: registro.enquete.title,
+            modalidade: registro.enquete.modalidade,
+            timecreated: registro.enquete.timecreated,
+            arquivadaem: registro.enquete.arquivadaem ?? 0,
+            arquivadapor: registro.enquete.arquivadapor ?? '',
+            criadopor: registro.enquete.criadopor,
+        },
+        texto: registro.texto,
+        // O detalhe compartilhado mostra rótulo e valor; o tipo do slot é texto livre.
+        campos: (registro.campos ?? []).map((campo) => ({ ...campo, tipo: 'texto' })),
+        checklist: registro.checklist ?? [],
+        // `undefined` (e não `null`) é o contrato do detalhe compartilhado, que usa
+        // `id` no discente e a presença como `P`/`A` (§12).
+        lista: registro.lista ? {
+            lista: registro.lista.lista,
+            eventos: registro.lista.eventos,
+            alunos: registro.lista.alunos.map((aluno) => ({
+                id: aluno.userid,
+                nome: aluno.nome,
+                presenca: aluno.presenca === 'P' ? 'P' as const
+                    : aluno.presenca === 'A' ? 'A' as const : undefined,
+                motivo: aluno.motivo,
+                observacao: aluno.observacao,
+                fatos: aluno.fatos,
+            })),
+        } : undefined,
+        etapas: registro.etapas,
+        etapaatual: registro.etapaatual,
+        pareceres: registro.pareceres,
+    } : null);
 </script>
 
 
 {#snippet icone(nome: string)}
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        {#if nome === 'enquete'}
-            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-            <path d="M12 11h4" /><path d="M12 16h4" /><path d="M8 11h.01" /><path d="M8 16h.01" />
-        {:else if nome === 'diario'}
-            <!-- Diário de instrução: Lucide `notebook-pen`, o mesmo ícone do atalho da Gestão. -->
-            <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" />
-            <path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" />
-            <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
-        {:else if nome === 'informe'}
-            <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-            <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-            <path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" />
-        {:else if nome === 'lista_presenca'}
-            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-            <path d="m9 14 2 2 4-4" />
-        {:else if nome === 'publicacao'}
-            <path d="m3 11 18-5v12L3 14v-3z" />
-            <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
-        {:else if nome === 'programacao'}
-            <path d="M8 2v4" /><path d="M16 2v4" />
-            <rect width="18" height="18" x="3" y="4" rx="2" />
-            <path d="M3 10h18" /><path d="M8 14h.01" /><path d="M12 14h.01" />
-            <path d="M16 14h.01" /><path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" />
-        {:else if nome === 'curso'}
-            <path d="M14 22v-4a2 2 0 1 0-4 0v4" />
-            <path d="m18 10 3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.382a1 1 0 0 1 .553-.894L6 10" />
-            <path d="M18 5v17" />
-            <path d="m4 6 7.106-3.553a2 2 0 0 1 1.788 0L20 6" />
-            <path d="M6 5v17" /><circle cx="12" cy="9" r="2" />
-        {:else if nome === 'respostas'}
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-        {:else if nome === 'neuro'}
-            <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
-            <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
-        {:else if nome === 'questionarios'}
-            <path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" />
-            <path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" />
-        {:else if nome === 'explorador'}
-            <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
-            <path d="m8.59 13.51 6.83 3.98" /><path d="m15.41 6.51-6.82 3.98" />
-        {:else if nome === 'dashboard'}
-            <!-- Dashboard: Lucide `layout-dashboard`, sempre o primeiro item da sidebar. -->
-            <rect width="7" height="9" x="3" y="3" rx="1" />
-            <rect width="7" height="5" x="14" y="3" rx="1" />
-            <rect width="7" height="9" x="14" y="12" rx="1" />
-            <rect width="7" height="5" x="3" y="16" rx="1" />
-        {:else if nome === 'historico'}
-            <!-- Histórico acadêmico: Lucide `graduation-cap`. -->
-            <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
-            <path d="M22 10v6" />
-            <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
-        {:else if nome === 'tri'}
-            <path d="M3 3v16a2 2 0 0 0 2 2h16" />
-            <path d="m19 9-5 5-4-4-3 3" />
-        {:else}
-            <rect width="20" height="5" x="2" y="3" rx="1" />
-            <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
-            <path d="M10 12h4" />
-        {/if}
-    </svg>
+    {#if nome === 'enquete'}
+        <ClipboardListOutline />
+    {:else if nome === 'diario'}
+        <BookOutline />
+    {:else if nome === 'informe'}
+        <FileLinesOutline />
+    {:else if nome === 'lista_presenca'}
+        <ClipboardCheckOutline />
+    {:else if nome === 'publicacao'}
+        <BullhornOutline />
+    {:else if nome === 'programacao'}
+        <CalendarWeekOutline />
+    {:else if nome === 'curso'}
+        <SchoolOutline />
+    {:else if nome === 'respostas'}
+        <MessagesOutline />
+    {:else if nome === 'neuro'}
+        <BrainOutline />
+    {:else if nome === 'questionarios'}
+        <FileCheckOutline />
+    {:else if nome === 'explorador'}
+        <ShareNodesOutline />
+    {:else if nome === 'dashboard'}
+        <GridOutline />
+    {:else if nome === 'historico'}
+        <GraduationCapOutline />
+    {:else if nome === 'diagnostico'}
+        <ChartPieOutline />
+    {:else if nome === 'tri'}
+        <ChartLineUpOutline />
+    {:else}
+        <ArchiveOutline />
+    {/if}
 {/snippet}
 
 {#snippet menuRelatorios()}
     <!-- Sidebar das seções: aparece no Dashboard e no Relatório detalhado (§1).
          O Dashboard é o primeiro item, destacado dos relatórios pelo divisor. -->
     <nav class="gs-menu gs-detalhado-menu" aria-label="Seções do relatório">
-        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+        <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
             class:gs-menu-ativo={vista === 'dashboard'}
             aria-label="Dashboard" data-dica="Dashboard"
             aria-current={vista === 'dashboard' ? 'page' : undefined}
@@ -3020,7 +3082,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         <hr class="gs-detalhado-divisor" />
         <div class="gs-menu-grupo" role="group" aria-label="Relatórios">
             {#each RELATORIOS_DETALHADOS as item (item.modo)}
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={relatorioAtivo(item.modo)}
                     aria-label={item.rotulo} data-dica={item.rotulo}
                     aria-current={relatorioAtivo(item.modo) ? 'page' : undefined}
@@ -3028,42 +3090,49 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     {@render icone(item.modo)}
                 </button>
             {/each}
-            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                 class:gs-menu-ativo={respostasAtivo()}
                 aria-label="Respostas de enquetes" data-dica="Respostas de enquetes"
                 aria-current={respostasAtivo() ? 'page' : undefined}
                 onclick={(evento) => abrirRespostas(evento)}>
                 {@render icone('respostas')}
             </button>
-            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                 class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'neuro'}
                 aria-label="Relatório de neuroaprendizagem" data-dica="Relatório de neuroaprendizagem"
                 aria-current={vista === 'detalhado' && secaoAtiva === 'neuro' ? 'page' : undefined}
                 onclick={(evento) => abrirNeuroPagina(evento)}>
                 {@render icone('neuro')}
             </button>
-            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                 class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'questionarios'}
                 aria-label="Relatório de questionários" data-dica="Relatório de questionários"
                 aria-current={vista === 'detalhado' && secaoAtiva === 'questionarios' ? 'page' : undefined}
                 onclick={(evento) => abrirQuestionariosPagina(evento)}>
                 {@render icone('questionarios')}
             </button>
-            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                 class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'explorador'}
                 aria-label="Explorador de formação" data-dica="Explorador de formação"
                 aria-current={vista === 'detalhado' && secaoAtiva === 'explorador' ? 'page' : undefined}
                 onclick={(evento) => abrirExploradorPagina(evento)}>
                 {@render icone('explorador')}
             </button>
-            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                 class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'historico'}
                 aria-label="Histórico acadêmico discente" data-dica="Histórico acadêmico discente"
                 aria-current={vista === 'detalhado' && secaoAtiva === 'historico' ? 'page' : undefined}
                 onclick={(evento) => abrirHistoricoPagina(evento)}>
                 {@render icone('historico')}
             </button>
-            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
+                class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'diagnostico'}
+                aria-label="Diagnóstico discente" data-dica="Diagnóstico discente"
+                aria-current={vista === 'detalhado' && secaoAtiva === 'diagnostico' ? 'page' : undefined}
+                onclick={(evento) => abrirDiagnosticoPagina(evento)}>
+                {@render icone('diagnostico')}
+            </button>
+            <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                 class:gs-menu-ativo={vista === 'detalhado' && secaoAtiva === 'tri'}
                 aria-label="Análise de itens (TRI)" data-dica="Análise de itens (TRI)"
                 aria-current={vista === 'detalhado' && secaoAtiva === 'tri' ? 'page' : undefined}
@@ -3076,35 +3145,35 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             <hr class="gs-detalhado-divisor" />
             <!-- Análise: as quatro modalidades e o diário de instrução. -->
             <div class="gs-menu-grupo" role="group" aria-label="Análise">
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={analiseModalidadeAtivo('enquete')}
                     aria-label="Análise de enquete" data-dica="Análise de enquete"
                     aria-current={analiseModalidadeAtivo('enquete') ? 'page' : undefined}
                     onclick={(evento) => abrirAnalise(evento, 'enquete')}>
                     {@render icone('enquete')}
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={analiseModalidadeAtivo('informe')}
                     aria-label="Análise de informe" data-dica="Análise de informe"
                     aria-current={analiseModalidadeAtivo('informe') ? 'page' : undefined}
                     onclick={(evento) => abrirAnalise(evento, 'informe')}>
                     {@render icone('informe')}
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={analiseModalidadeAtivo('publicacao')}
                     aria-label="Análise de publicação" data-dica="Análise de publicação"
                     aria-current={analiseModalidadeAtivo('publicacao') ? 'page' : undefined}
                     onclick={(evento) => abrirAnalise(evento, 'publicacao')}>
                     {@render icone('publicacao')}
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={analiseModalidadeAtivo('lista_presenca')}
                     aria-label="Análise de lista de presença" data-dica="Análise de lista de presença"
                     aria-current={analiseModalidadeAtivo('lista_presenca') ? 'page' : undefined}
                     onclick={(evento) => abrirAnalise(evento, 'lista_presenca')}>
                     {@render icone('lista_presenca')}
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item gs-menu-diario"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item gs-menu-diario" use:dica
                     class:gs-menu-ativo={diarioAtivo('analise')}
                     aria-label="Análise de diário de instrução" data-dica="Análise de diário de instrução"
                     aria-current={diarioAtivo('analise') ? 'page' : undefined}
@@ -3119,35 +3188,35 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             <hr class="gs-detalhado-divisor" />
             <!-- Arquivo: as quatro modalidades e o diário de instrução. -->
             <div class="gs-menu-grupo" role="group" aria-label="Arquivo">
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={arquivoModalidadeAtivo('enquete')}
                     aria-label="Arquivo de enquete" data-dica="Arquivo de enquete"
                     aria-current={arquivoModalidadeAtivo('enquete') ? 'page' : undefined}
                     onclick={(evento) => abrirArquivo(evento, 'enquete')}>
                     {@render icone('enquete')}
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={arquivoModalidadeAtivo('informe')}
                     aria-label="Arquivo de informe" data-dica="Arquivo de informe"
                     aria-current={arquivoModalidadeAtivo('informe') ? 'page' : undefined}
                     onclick={(evento) => abrirArquivo(evento, 'informe')}>
                     {@render icone('informe')}
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={arquivoModalidadeAtivo('publicacao')}
                     aria-label="Arquivo de publicação" data-dica="Arquivo de publicação"
                     aria-current={arquivoModalidadeAtivo('publicacao') ? 'page' : undefined}
                     onclick={(evento) => abrirArquivo(evento, 'publicacao')}>
                     {@render icone('publicacao')}
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                     class:gs-menu-ativo={arquivoModalidadeAtivo('lista_presenca')}
                     aria-label="Arquivo de lista de presença" data-dica="Arquivo de lista de presença"
                     aria-current={arquivoModalidadeAtivo('lista_presenca') ? 'page' : undefined}
                     onclick={(evento) => abrirArquivo(evento, 'lista_presenca')}>
                     {@render icone('lista_presenca')}
                 </button>
-                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item gs-menu-diario"
+                <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item gs-menu-diario" use:dica
                     class:gs-menu-ativo={diarioAtivo('arquivo')}
                     aria-label="Arquivo de diário de instrução" data-dica="Arquivo de diário de instrução"
                     aria-current={diarioAtivo('arquivo') ? 'page' : undefined}
@@ -3171,12 +3240,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             <div class="gs-atalhos-grupo">
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirAnalise(evento, 'enquete')}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                        <path d="M12 11h4" /><path d="M12 16h4" />
-                        <path d="M8 11h.01" /><path d="M8 16h.01" />
-                    </svg>
+                    <ClipboardListOutline />
                     <span>Análise de enquete</span>
                 </button>
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
@@ -3191,11 +3255,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 </button>
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirAnalise(evento, 'lista_presenca')}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                        <path d="m9 14 2 2 4-4" />
-                    </svg>
+                    <ClipboardCheckOutline />
                     <span>Análise de lista de presença</span>
                 </button>
             </div>
@@ -3205,12 +3265,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             <div class="gs-atalhos-grupo">
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirArquivo(evento, 'enquete')}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                        <path d="M12 11h4" /><path d="M12 16h4" />
-                        <path d="M8 11h.01" /><path d="M8 16h.01" />
-                    </svg>
+                    <ClipboardListOutline />
                     <span>Arquivo de enquete</span>
                 </button>
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
@@ -3225,11 +3280,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 </button>
                 <button type="button" class="sys-botao sys-btn-quadrado-rotulo" aria-haspopup="dialog"
                     onclick={(evento) => abrirArquivo(evento, 'lista_presenca')}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                        <path d="m9 14 2 2 4-4" />
-                    </svg>
+                    <ClipboardCheckOutline />
                     <span>Arquivo de lista de presença</span>
                 </button>
             </div>
@@ -3307,6 +3358,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
                     podeGerir={config.podeGerir === true}
                     naPagina />
+            {:else if secaoAtiva === 'diagnostico'}
+                <DiagnosticoDiscente
+                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }} />
             {:else if secaoAtiva === 'tri'}
                 <PainelTri config={config} />
             {:else}
@@ -4017,43 +4071,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     {/if}
 
                     {#if modo === 'diario'}
-                        <section class="gs-kpis" aria-label="Indicadores dos diários de instrução">
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Total de diários</p>
-                                    <p class="gs-kpi-valor">{kpisDiario.total}</p>
-                                    <p class="sys-muted gs-kpi-nota">{kpisDiario.progresso}% do fluxo concluído</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Em andamento</p>
-                                    <p class="gs-kpi-valor">{kpisDiario.andamento}</p>
-                                    <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Arquivados</p>
-                                    <p class="gs-kpi-valor">{kpisDiario.arquivados}</p>
-                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Discentes</p>
-                                    <p class="gs-kpi-valor">{kpisDiario.estudantes}</p>
-                                    <p class="sys-muted gs-kpi-nota">Somados nos diários do filtro</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Eventos</p>
-                                    <p class="gs-kpi-valor">{kpisDiario.eventos}</p>
-                                    <p class="sys-muted gs-kpi-nota">Somados nos diários do filtro</p>
-                                </div>
-                            </article>
-                        </section>
+                        <!-- Cartão movido do Dashboard: resumo do filtro acima dos gráficos. -->
+                        <CardDiarios kpis={kpisDiario} />
 
                         <div class="gs-graficos">
                             <section class="sys-cartao gs-grafico" aria-label="Diários de instrução por tipo">
@@ -4388,8 +4407,297 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     </section>
 {/if}
 
-{#if detalhe || enqueteAbertaId !== null || informeAbertoId !== null || registroAbertoId !== null
-    || programacaoAbertaId !== null || cursoAbertoId !== null}
+{#snippet acoesEnquete()}
+    <div class="gs-acoes gs-acoes-impressao">
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarCsv}>
+            Exportar CSV
+        </button>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
+            Imprimir/PDF
+        </button>
+    </div>
+{/snippet}
+
+{#snippet extrasEnquete()}
+    {#if relatorio}
+        <p class="sys-muted gs-detalhe-enquete">
+            Criada em {data(relatorio.enquete.timecreated)}
+            {#if relatorio.enquete.datainicio || relatorio.enquete.datafim}
+                · Janela {dataCurta(relatorio.enquete.datainicio)} a
+                {dataCurta(relatorio.enquete.datafim)}
+            {/if}
+            {#if relatorio.enquete.arquivadaem}
+                · Arquivada em {data(relatorio.enquete.arquivadaem)}
+            {/if}
+        </p>
+
+        <section class="gs-kpis gs-kpis-enquete" aria-label="Indicadores da enquete">
+            <article class="sys-cartao">
+                <div class="sys-cartao-corpo">
+                    <p class="gs-kpi-rotulo">Encaminhados</p>
+                    <p class="gs-kpi-valor">{relatorio.estatisticas.enviados}</p>
+                    <p class="sys-muted gs-kpi-nota">Destinatários dos grupos</p>
+                </div>
+            </article>
+            <article class="sys-cartao">
+                <div class="sys-cartao-corpo">
+                    <p class="gs-kpi-rotulo">Respondidos</p>
+                    <p class="gs-kpi-valor">{relatorio.estatisticas.respondidos}</p>
+                    <p class="sys-muted gs-kpi-nota">Respostas registradas</p>
+                </div>
+            </article>
+            <article class="sys-cartao">
+                <div class="sys-cartao-corpo">
+                    <p class="gs-kpi-rotulo">Pendentes</p>
+                    <p class="gs-kpi-valor">{relatorio.estatisticas.pendentes}</p>
+                    <p class="sys-muted gs-kpi-nota">Ainda não responderam</p>
+                </div>
+            </article>
+            <article class="sys-cartao">
+                <div class="sys-cartao-corpo">
+                    <p class="gs-kpi-rotulo">Taxa de resposta</p>
+                    <p class="gs-kpi-valor {classeTaxa(relatorio.estatisticas.taxa)}">
+                        {relatorio.estatisticas.taxa}%
+                    </p>
+                    <p class="sys-muted gs-kpi-nota">Respondidos ÷ encaminhados</p>
+                </div>
+            </article>
+        </section>
+    {/if}
+{/snippet}
+
+{#snippet parecerEnquete()}
+    {#if enqueteSelecionada?.podeparecer}
+        <form class="gs-parecer-form" onsubmit={pedirParecer}>
+            <label class="gs-campo" for="gs-parecer-texto">
+                <span>Seu parecer</span>
+                <textarea id="gs-parecer-texto" class="sys-area-texto" rows="4"
+                    bind:value={textoParecer}
+                    placeholder="Registre a análise da enquete."></textarea>
+            </label>
+            {#if erroParecer}
+                <Alerta tom="erro" papel="alert">{erroParecer}</Alerta>
+            {/if}
+            <button type="submit" class="sys-botao sys-botao-primario sys-botao-sm"
+                disabled={salvandoParecer || !textoParecer.trim()}>
+                {salvandoParecer ? 'Salvando…' : 'Salvar parecer'}
+            </button>
+        </form>
+    {/if}
+{/snippet}
+
+<!-- O detalhe de enquete, informe e registro do Relatório é o MESMO `DetalheFluxo`
+     da Análise, do Arquivo e da Caixa (§12): mesmo cabeçalho (título + Fechar),
+     mesmos blocos e os snippets próprios do Relatório (CSV, KPIs e parecer). -->
+{#snippet acoesInforme()}
+    <div class="gs-acoes gs-acoes-impressao">
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+            onclick={exportarInformeCsv}>Exportar CSV</button>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+            onclick={imprimir}>Imprimir/PDF</button>
+    </div>
+{/snippet}
+
+{#snippet acoesRegistro()}
+    <div class="gs-acoes gs-acoes-impressao">
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+            onclick={exportarRegistroCsv}>Exportar CSV</button>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+            onclick={imprimir}>Imprimir/PDF</button>
+    </div>
+{/snippet}
+
+{#snippet extrasInforme()}
+    {#if relatorioInforme && metricasInforme}
+        {@const informe = relatorioInforme}
+        {@const metricas = metricasInforme}
+        {#if informe && metricas}
+                <section class="gs-bloco">
+                    <h4>Métricas do fluxo</h4>
+                    <dl class="gs-estatisticas">
+                        <div>
+                            <dt>{informe.arquivado
+                                ? 'Tempo até o arquivamento'
+                                : 'Tempo em andamento'}</dt>
+                            <dd>{rotuloDias(metricas.totaldias)}</dd>
+                        </div>
+                        <div>
+                            <dt>Tempo médio por etapa</dt>
+                            <dd>{metricas.mediaEtapa === null
+                                ? SEM_DATA
+                                : rotuloDias(metricas.mediaEtapa)}</dd>
+                        </div>
+                        <div>
+                            <dt>Etapa mais demorada</dt>
+                            <dd class="gs-metrica-texto">
+                                {#if metricas.maisDemorada}
+                                    {metricas.maisDemorada.rotulo}
+                                    · {rotuloDias(metricas.maisDemorada.dias)}
+                                {:else}
+                                    {SEM_DATA}
+                                {/if}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Progresso</dt>
+                            <dd>{metricas.progresso}%</dd>
+                        </div>
+                    </dl>
+                    <ul class="gs-barras">
+                        {#each metricas.linhas as linha (linha.ordem)}
+                            <li>
+                                <span class="gs-barra-rotulo">{linha.rotulo}</span>
+                                <span class="gs-barra-trilho" aria-hidden="true">
+                                    <span class="gs-barra-preenchida"
+                                        style:width={`${Math.round((linha.dias / metricas.maiorDia) * 100)}%`}>
+                                    </span>
+                                </span>
+                                <span class="gs-barra-total">
+                                    {rotuloDias(linha.dias)}
+                                    {#if !linha.concluida}
+                                        <span class="sys-muted">em curso</span>
+                                    {/if}
+                                </span>
+                            </li>
+                        {/each}
+                    </ul>
+                </section>
+        {/if}
+    {/if}
+{/snippet}
+
+{#snippet extrasRegistro()}
+    {#if registro}
+        {@const dados = registro}
+        {@const metricas = metricasRegistro}
+        {#if metricas && dados.etapas.length}
+                <section class="gs-bloco">
+                    <h4>Métricas do fluxo</h4>
+                    <dl class="gs-estatisticas">
+                        <div>
+                            <dt>{dados.enquete.arquivada
+                                ? 'Tempo até o arquivamento'
+                                : 'Tempo em andamento'}</dt>
+                            <dd>{rotuloDias(metricas.totaldias)}</dd>
+                        </div>
+                        <div>
+                            <dt>Tempo médio por etapa</dt>
+                            <dd>{metricas.mediaEtapa === null
+                                ? SEM_DATA
+                                : rotuloDias(metricas.mediaEtapa)}</dd>
+                        </div>
+                        <div>
+                            <dt>Etapas concluídas</dt>
+                            <dd>
+                                {dados.etapas.filter((etapa) => etapa.timeconcluida > 0).length}
+                                de {dados.etapas.length}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Tempo na etapa atual</dt>
+                            <dd>{metricas.diasEtapaAtual === null
+                                ? SEM_DATA
+                                : rotuloDias(metricas.diasEtapaAtual)}</dd>
+                        </div>
+                    </dl>
+                    <ul class="gs-barras">
+                        {#each metricas.linhas as linha (linha.ordem)}
+                            <li>
+                                <span class="gs-barra-rotulo">{linha.rotulo}</span>
+                                <span class="gs-barra-trilho" aria-hidden="true">
+                                    <span class="gs-barra-preenchida"
+                                        style:width={`${Math.round((linha.dias / metricas.maiorDia) * 100)}%`}>
+                                    </span>
+                                </span>
+                                <span class="gs-barra-total">
+                                    {rotuloDias(linha.dias)}
+                                    {#if !linha.concluida}
+                                        <span class="sys-muted">em curso</span>
+                                    {/if}
+                                </span>
+                            </li>
+                        {/each}
+                    </ul>
+                </section>
+        {/if}
+        {#if dados?.lista && !dados.lista.lista?.diario}
+            <section class="gs-bloco">
+                <h4>Presença</h4>
+                <dl class="gs-estatisticas">
+                    <div>
+                        <dt>Discentes</dt>
+                        <dd>{statsPresenca.total}</dd>
+                    </div>
+                    <div>
+                        <dt>Presentes</dt>
+                        <dd>{statsPresenca.presentes}</dd>
+                    </div>
+                    <div>
+                        <dt>Ausentes</dt>
+                        <dd>{statsPresenca.ausentes}</dd>
+                    </div>
+                    <div>
+                        <dt>Ausências com motivo</dt>
+                        <dd>{statsPresenca.comMotivo}</dd>
+                    </div>
+                    <div>
+                        <dt>Eventos</dt>
+                        <dd>{dados.lista.eventos.length}</dd>
+                    </div>
+                    <div>
+                        <dt>Taxa de presença</dt>
+                        <dd>{statsPresenca.taxa}%</dd>
+                    </div>
+                </dl>
+                {#if fatiasPresenca.length}
+                    <PieChart
+                        fatias={fatiasPresenca}
+                        centroTitulo={`${statsPresenca.taxa}%`}
+                        centroSubtitulo="presença"
+                        ariaLabel="Distribuição de presença"
+                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
+                    />
+                {/if}
+            </section>
+        {/if}
+    {/if}
+{/snippet}
+
+{#if enqueteAbertaId !== null}
+    <DetalheFluxo {config} resultado={relatorio}
+        situacao={relatorio?.enquete.arquivada ? 'Arquivado' : 'Em andamento'}
+        carregando={carregandoRelatorio}
+        historico={relatorio ? {
+            enquete: {
+                name: relatorio.enquete.name,
+                title: relatorio.enquete.title,
+                datainicio: relatorio.enquete.datainicio,
+                datafim: relatorio.enquete.datafim,
+                anonima: relatorio.enquete.anonima,
+                situacao: situacaoFluxo(relatorio.enquete.arquivada),
+            },
+            movimentos: relatorio.movimentos ?? [],
+        } : null}
+        auditoria={auditoria} carregandoAuditoria={carregandoAuditoria}
+        acoes={acoesEnquete} extras={extrasEnquete} rodape={parecerEnquete}
+        aoFechar={fecharDetalhe} />
+{:else if informeAbertoId !== null}
+    <DetalheFluxo {config} resultado={resultadoInforme}
+        situacao={relatorioInforme?.arquivado ? 'Arquivado' : 'Em andamento'}
+        carregando={carregandoInforme}
+        auditoria={auditoria} carregandoAuditoria={carregandoAuditoria}
+        acoes={acoesInforme} extras={extrasInforme}
+        aoFechar={fecharDetalhe} />
+{:else if registroAbertoId !== null}
+    <DetalheFluxo {config} resultado={resultadoRegistro}
+        situacao={registro?.enquete.arquivada ? 'Arquivado' : 'Em andamento'}
+        carregando={carregandoRegistro}
+        auditoria={auditoria} carregandoAuditoria={carregandoAuditoria}
+        acoes={acoesRegistro} extras={extrasRegistro}
+        aoFechar={fecharDetalhe} />
+{/if}
+
+{#if detalhe || programacaoAbertaId !== null || cursoAbertoId !== null}
         <div class="sys-painel-direita" role="dialog"
                 aria-labelledby={detalhe ? 'gs-relatorio-resposta-titulo' : 'gs-relatorio-detalhe-titulo'}
                 tabindex="-1" bind:this={painelDetalhe}>
@@ -4419,43 +4727,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     {#if cursoDetalhe.curriculo}· {cursoDetalhe.curriculo.name}{/if}
                                 {:else}
                                     Detalhes do curso acadêmico.
-                                {/if}
-                            </p>
-                        {:else if registroAbertoId !== null}
-                            <h2 id="gs-relatorio-detalhe-titulo">{registro?.enquete.name ?? 'Registro'}</h2>
-                            <p class="sys-muted">
-                                {#if registro}
-                                    {linhaSecundaria(registro.enquete.name, registro.enquete.title,
-                                        registro.enquete.modalidade === 'diario'
-                                            || registro.lista?.lista?.diario
-                                            ? 'Diário de instrução'
-                                            : (registro.enquete.modalidade === 'lista_presenca'
-                                                ? 'Lista de presença'
-                                                : 'Publicação'))}
-                                    {#if registro.enquete.arquivada}· Arquivada{/if}
-                                {:else}
-                                    Detalhes do registro.
-                                {/if}
-                            </p>
-                        {:else if informeAbertoId !== null}
-                            <h2 id="gs-relatorio-detalhe-titulo">{relatorioInforme?.name ?? 'Relatório do informe'}</h2>
-                            <p class="sys-muted">
-                                {#if relatorioInforme}
-                                    {relatorioInforme.title} · {relatorioInforme.tipo}
-                                    {#if relatorioInforme.arquivado}· Arquivado{/if}
-                                {:else}
-                                    Detalhes do informe.
-                                {/if}
-                            </p>
-                        {:else}
-                            <h2 id="gs-relatorio-detalhe-titulo">{relatorio?.enquete.name ?? enqueteSelecionada?.name ?? 'Resultados'}</h2>
-                            <p class="sys-muted">
-                                {#if relatorio}
-                                    {relatorio.enquete.title} · {relatorio.enquete.tipo} · {relatorio.enquete.modalidade}
-                                    {#if relatorio.enquete.anonima}· Anônima{/if}
-                                    {#if relatorio.enquete.arquivada}· Arquivada{/if}
-                                {:else}
-                                    Resultados consolidados da enquete.
                                 {/if}
                             </p>
                         {/if}
@@ -5012,741 +5283,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 {/if}
                             {/if}
                         </section>
-                    {:else if registroAbertoId !== null}
-                        <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
-                            {#if carregandoRegistro}
-                                <p class="sys-muted" role="status" aria-busy="true">Carregando registro…</p>
-                            {:else if erroRegistro}
-                                <Alerta tom="erro" papel="alert">{erroRegistro}</Alerta>
-                            {:else if registro}
-                                <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarRegistroCsv}>
-                                        Exportar CSV
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
-                                        Imprimir/PDF
-                                    </button>
-                                </div>
-
-                                <dl class="gs-informe-dados">
-                                    <div>
-                                        <dt>Título</dt>
-                                        <dd>{registro.enquete.title}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Tipo</dt>
-                                        <dd>{registro.tipo || SEM_DATA}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Criada em</dt>
-                                        <dd>{data(registro.enquete.timecreated)}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Criada por</dt>
-                                        <dd>{registro.enquete.criadopor || SEM_DATA}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Situação</dt>
-                                        <dd>{registro.enquete.arquivada ? 'Arquivada' : 'Em andamento'}</dd>
-                                    </div>
-                                </dl>
-
-
-                                {#if registro.enquete.modalidade === 'publicacao'}
-                                    <section class="gs-bloco">
-                                        <h4>Texto da publicação</h4>
-                                        <p class="gs-publicacao-texto">{registro.texto || SEM_DATA}</p>
-                                    </section>
-
-                                    {#if registro.campos.length}
-                                        <section class="gs-bloco">
-                                            <h4>Campos da modalidade</h4>
-                                            <dl class="gs-informe-dados">
-                                                {#each registro.campos as campo (campo.indice)}
-                                                    <div>
-                                                        <dt>{campo.rotulo}</dt>
-                                                        <dd>{campo.valor || SEM_DATA}</dd>
-                                                    </div>
-                                                {/each}
-                                            </dl>
-                                        </section>
-                                    {/if}
-
-                                    {#if (registro.checklist ?? []).length > 0}
-                                        <section class="gs-bloco">
-                                            <h4>Check-list</h4>
-                                            <ChecklistInforme {config} enqueteid={registro.enquete.id}
-                                                itens={registro.checklist ?? []} />
-                                        </section>
-                                    {/if}
-                                {:else if registro.lista}
-                                    <section class="gs-bloco">
-                                        <h4>Dados da lista</h4>
-                                        <dl class="gs-informe-dados">
-                                            {#if registro.lista.lista?.diario}
-                                                <div>
-                                                    <dt>Curso</dt>
-                                                    <dd>{registro.lista.lista?.cursonome || SEM_DATA}</dd>
-                                                </div>
-                                            {:else}
-                                                <div>
-                                                    <dt>Projeto pedagógico</dt>
-                                                    <dd>{registro.lista.lista?.projetonome || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Curso</dt>
-                                                    <dd>{registro.lista.lista?.cursonome || SEM_DATA}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Tempo limite</dt>
-                                                    <dd>{registro.lista.lista?.tempo_limite ?? 0} minuto(s)</dd>
-                                                </div>
-                                            {/if}
-                                            <div>
-                                                <dt>Observações</dt>
-                                                <dd>{registro.lista.lista?.observacoes || SEM_DATA}</dd>
-                                            </div>
-                                        </dl>
-                                    </section>
-
-                                    {#if !registro.lista.lista?.diario}
-                                    <section class="gs-bloco">
-                                        <h4>Presença</h4>
-                                        <dl class="gs-estatisticas">
-                                            <div>
-                                                <dt>Discentes</dt>
-                                                <dd>{statsPresenca.total}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Presentes</dt>
-                                                <dd>{statsPresenca.presentes}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Ausentes</dt>
-                                                <dd>{statsPresenca.ausentes}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Ausências com motivo</dt>
-                                                <dd>{statsPresenca.comMotivo}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Eventos</dt>
-                                                <dd>{registro.lista.eventos.length}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Taxa de presença</dt>
-                                                <dd>{statsPresenca.taxa}%</dd>
-                                            </div>
-                                        </dl>
-                                        {#if fatiasPresenca.length}
-                                            <PieChart
-                                                fatias={fatiasPresenca}
-                                                centroTitulo={`${statsPresenca.taxa}%`}
-                                                centroSubtitulo="presença"
-                                                ariaLabel="Distribuição de presença"
-                                                onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
-                                            />
-                                        {/if}
-                                    </section>
-                                    {/if}
-
-                                    {#if registro.lista.lista?.diario}
-                                        <!-- Diário: as legendas marcadas como fato
-                                             observado são o vocabulário do que foi visto. -->
-                                        <section class="gs-bloco">
-                                            <h4>Fatos observados</h4>
-                                            {#if (registro.lista.lista?.fatos ?? []).length}
-                                                <ul class="gs-lista-simples">
-                                                    {#each registro.lista.lista?.fatos ?? [] as fato (fato.id)}
-                                                        <li>
-                                                            {fato.sigla ? `${fato.sigla} · ` : ''}{fato.name}
-                                                            <span class="gs-relatorio-meta">{fato.title}</span>
-                                                        </li>
-                                                    {/each}
-                                                </ul>
-                                            {:else}
-                                                <p class="sys-muted">Nenhum fato observado registrado.</p>
-                                            {/if}
-                                        </section>
-                                    {/if}
-
-                                    <section class="gs-bloco">
-                                        <h4>Eventos</h4>
-                                        {#if registro.lista.eventos.length}
-                                            <ul class="gs-lista-eventos">
-                                                {#each registro.lista.eventos as evento (evento.id)}
-                                                    <li>
-                                                        <strong>{evento.nome}</strong>
-                                                        <span class="gs-relatorio-meta">
-                                                            {dataCurta(evento.data)} · {evento.starttime}–{evento.endtime}
-                                                        </span>
-                                                    </li>
-                                                {/each}
-                                            </ul>
-                                        {:else}
-                                            <p class="sys-muted">Nenhum evento registrado.</p>
-                                        {/if}
-                                    </section>
-
-                                    <section class="gs-bloco">
-                                        <h4>Discentes</h4>
-                                        {#if registro.lista.lista?.diario}
-                                            <!-- Diário: cada estudante tem a observação do docente
-                                                 e os fatos observados marcados nele. -->
-                                            <div class="gs-relatorio-tabela">
-                                                <table class="sys-tabela">
-                                                    <thead>
-                                                        <tr>
-                                                            <th scope="col">Discente</th>
-                                                            <th scope="col">Observação</th>
-                                                            <th scope="col">Fatos observados</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        {#each registro.lista.alunos as aluno (aluno.userid)}
-                                                            <tr>
-                                                                <td>
-                                                                    {aluno.nome}
-                                                                    {#if aluno.email}
-                                                                        <div class="gs-relatorio-meta">{aluno.email}</div>
-                                                                    {/if}
-                                                                </td>
-                                                                <td>{aluno.observacao || SEM_DATA}</td>
-                                                                <td>{(aluno.fatos ?? []).join(', ') || SEM_DATA}</td>
-                                                            </tr>
-                                                        {/each}
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        {:else if registro.lista.alunos.length}
-                                            <div class="gs-acoes gs-acoes-impressao">
-                                                <div class="gs-filtros-presenca" role="group"
-                                                    aria-label="Filtrar discentes por presença">
-                                                    <button type="button" class={classeFiltroPresenca('todos')}
-                                                        aria-pressed={filtroPresenca === 'todos'}
-                                                        onclick={() => (filtroPresenca = 'todos')}>Todos</button>
-                                                    <button type="button" class={classeFiltroPresenca('presente')}
-                                                        aria-pressed={filtroPresenca === 'presente'}
-                                                        onclick={() => (filtroPresenca = 'presente')}>Presentes</button>
-                                                    <button type="button" class={classeFiltroPresenca('ausente')}
-                                                        aria-pressed={filtroPresenca === 'ausente'}
-                                                        onclick={() => (filtroPresenca = 'ausente')}>Ausentes</button>
-                                                    <button type="button" class={classeFiltroPresenca('motivo')}
-                                                        aria-pressed={filtroPresenca === 'motivo'}
-                                                        onclick={() => (filtroPresenca = 'motivo')}>Com motivo</button>
-                                                </div>
-                                                <input type="search" class="sys-campo sys-campo-sm"
-                                                    placeholder="Buscar discente ou e-mail"
-                                                    aria-label="Buscar discente ou e-mail" bind:value={buscaAluno} />
-                                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                                    onclick={exportarEstudantesCsv}>
-                                                    Exportar CSV ({alunosFiltrados.length})
-                                                </button>
-                                            </div>
-                                            {#if alunosFiltrados.length}
-                                                <div class="gs-relatorio-tabela">
-                                                    <table class="sys-tabela">
-                                                        <thead>
-                                                            <tr>
-                                                                <th scope="col">Discente</th>
-                                                                <th scope="col">E-mail</th>
-                                                                <th scope="col">Presença</th>
-                                                                <th scope="col">Sigla</th>
-                                                                <th scope="col">Motivo</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {#each alunosFiltrados as aluno (aluno.userid)}
-                                                                <tr>
-                                                                    <td>{aluno.nome}</td>
-                                                                    <td>{aluno.email || SEM_DATA}</td>
-                                                                    <td>
-                                                                        <Selo tom={aluno.presenca === 'P' ? 'sucesso' : 'aviso'}>
-                                                                            {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                                                        </Selo>
-                                                                    </td>
-                                                                    <td>{aluno.motivosigla || SEM_DATA}</td>
-                                                                    <td>{aluno.motivo || SEM_DATA}</td>
-                                                                </tr>
-                                                            {/each}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            {:else}
-                                                <p class="sys-muted">Nenhum discente com o filtro selecionado.</p>
-                                            {/if}
-                                        {:else}
-                                            <p class="sys-muted">Nenhum discente registrado.</p>
-                                        {/if}
-                                    </section>
-                                {/if}
-
-                                <MapaFluxo id="gs-relatorio-registro-mapa" passos={passosRegistro}
-                                    rotuloAria="Etapas do fluxo do registro"
-                                    descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
-                                    vazio="O registro ainda não foi encaminhado." />
-
-                                {#if metricasRegistro && registro.etapas.length}
-                                    <section class="gs-bloco">
-                                        <h4>Métricas do fluxo</h4>
-                                        <dl class="gs-estatisticas">
-                                            <div>
-                                                <dt>{registro.enquete.arquivada
-                                                    ? 'Tempo até o arquivamento'
-                                                    : 'Tempo em andamento'}</dt>
-                                                <dd>{rotuloDias(metricasRegistro.totaldias)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Tempo médio por etapa</dt>
-                                                <dd>{metricasRegistro.mediaEtapa === null
-                                                    ? SEM_DATA
-                                                    : rotuloDias(metricasRegistro.mediaEtapa)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Etapas concluídas</dt>
-                                                <dd>
-                                                    {registro.etapas.filter((etapa) => etapa.timeconcluida > 0).length}
-                                                    de {registro.etapas.length}
-                                                </dd>
-                                            </div>
-                                            <div>
-                                                <dt>Tempo na etapa atual</dt>
-                                                <dd>{metricasRegistro.diasEtapaAtual === null
-                                                    ? SEM_DATA
-                                                    : rotuloDias(metricasRegistro.diasEtapaAtual)}</dd>
-                                            </div>
-                                        </dl>
-                                        <ul class="gs-barras">
-                                            {#each metricasRegistro.linhas as linha (linha.ordem)}
-                                                <li>
-                                                    <span class="gs-barra-rotulo">{linha.rotulo}</span>
-                                                    <span class="gs-barra-trilho" aria-hidden="true">
-                                                        <span class="gs-barra-preenchida"
-                                                            style:width={`${Math.round((linha.dias / metricasRegistro.maiorDia) * 100)}%`}>
-                                                        </span>
-                                                    </span>
-                                                    <span class="gs-barra-total">
-                                                        {rotuloDias(linha.dias)}
-                                                        {#if !linha.concluida}
-                                                            <span class="sys-muted">em curso</span>
-                                                        {/if}
-                                                    </span>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                    </section>
-                                {/if}
-
-                                <section class="gs-bloco">
-                                    <h4>Pareceres</h4>
-                                    {#if registro.pareceres.length}
-                                        {#each registro.pareceres as parecer, indice (indice)}
-                                            <article class="gs-parecer">
-                                                <p class="gs-parecer-texto">{parecer.parecer}</p>
-                                                <p class="gs-relatorio-meta">
-                                                    <span>{parecer.usuario}</span>
-                                                    <span>{data(parecer.timemodified)}</span>
-                                                </p>
-                                            </article>
-                                        {/each}
-                                    {:else}
-                                        <p class="sys-muted">Nenhum parecer registrado.</p>
-                                    {/if}
-                                </section>
-
-                                <section class="gs-bloco">
-                                    <h4>Trilha de auditoria</h4>
-                                    {#if carregandoAuditoria}
-                                        <p class="sys-muted">Carregando histórico…</p>
-                                    {:else if !auditoria.length}
-                                        <p class="sys-muted">Nenhum registro de auditoria para este item.</p>
-                                    {:else}
-                                        <ul class="gs-auditoria-lista">
-                                            {#each auditoria as item (item.id)}
-                                                <li>
-                                                    <span class="gs-auditoria-descricao">{item.description}</span>
-                                                    <span class="gs-relatorio-meta">
-                                                        <span>{item.usuario}</span>
-                                                        <span>{data(item.timecreated)}</span>
-                                                    </span>
-                                                    <code title={item.hash}>{item.hash.slice(0, 12)}…</code>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                        <p class="sys-muted">
-                                            Cada registro é encadeado ao anterior por SHA-256.
-                                        </p>
-                                    {/if}
-                                </section>
-                            {/if}
-                        </section>
-                    {:else if informeAbertoId !== null}
-                        <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
-                            {#if carregandoInforme}
-                                <p class="sys-muted" role="status" aria-busy="true">Carregando informe…</p>
-                            {:else if erroInforme}
-                                <Alerta tom="erro" papel="alert">{erroInforme}</Alerta>
-                            {:else if relatorioInforme}
-                                <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarInformeCsv}>
-                                        Exportar CSV
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
-                                        Imprimir/PDF
-                                    </button>
-                                </div>
-
-                                <dl class="gs-informe-dados">
-                                    <div>
-                                        <dt>Título</dt>
-                                        <dd>{relatorioInforme.title}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Tipo</dt>
-                                        <dd>{relatorioInforme.tipo || SEM_DATA}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Recebido em</dt>
-                                        <dd>{data(relatorioInforme.timecreated)}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Situação</dt>
-                                        <dd>{relatorioInforme.arquivado ? 'Arquivado' : 'Em andamento'}</dd>
-                                    </div>
-                                </dl>
-
-                                <section class="gs-bloco">
-                                    <h4>Conteúdo do informe</h4>
-                                    {#if relatorioInforme.modalidadetextonome}
-                                        <p class="gs-relatorio-meta">Modalidade de informe: {relatorioInforme.modalidadetextonome}</p>
-                                    {/if}
-                                    {#if (relatorioInforme.campos ?? []).length > 0}
-                                        <dl class="gs-relatorio-respostas">
-                                            {#each relatorioInforme.campos ?? [] as campo (campo.nome)}
-                                                <dt>{campo.nome}</dt>
-                                                <dd class="gs-campo-valor">{campo.valor || SEM_DATA}</dd>
-                                            {/each}
-                                        </dl>
-                                    {/if}
-                                    {#if relatorioInforme.arquivo}
-                                        <p>
-                                            <a class="sys-botao sys-botao-contorno sys-botao-sm" href={relatorioInforme.arquivo.url}>
-                                                Abrir anexo ({relatorioInforme.arquivo.nome})
-                                            </a>
-                                        </p>
-                                    {:else}
-                                        <p class="sys-muted">Informe sem anexo.</p>
-                                    {/if}
-                                </section>
-
-                                <section class="gs-bloco">
-                                    <h4>Check-list</h4>
-                                    <p class="gs-relatorio-meta">Modalidade: {relatorioInforme.modalidadenome || SEM_DATA}</p>
-                                    <!-- Somente leitura: quem marca é o responsável pela etapa atual (§15). -->
-                                    <ChecklistInforme {config} enqueteid={relatorioInforme.id}
-                                        itens={relatorioInforme.checklist ?? []} />
-                                </section>
-
-                                <MapaFluxo id="gs-relatorio-informe-mapa" passos={passosInforme}
-                                    rotuloAria="Etapas do fluxo do informe"
-                                    descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
-                                    vazio="O informe ainda não foi encaminhado." />
-
-                                {#if metricasInforme}
-                                    <section class="gs-bloco">
-                                        <h4>Métricas do fluxo</h4>
-                                        <dl class="gs-estatisticas">
-                                            <div>
-                                                <dt>{relatorioInforme.arquivado
-                                                    ? 'Tempo até o arquivamento'
-                                                    : 'Tempo em andamento'}</dt>
-                                                <dd>{rotuloDias(metricasInforme.totaldias)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Tempo médio por etapa</dt>
-                                                <dd>{metricasInforme.mediaEtapa === null
-                                                    ? SEM_DATA
-                                                    : rotuloDias(metricasInforme.mediaEtapa)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Etapa mais demorada</dt>
-                                                <dd class="gs-metrica-texto">
-                                                    {#if metricasInforme.maisDemorada}
-                                                        {metricasInforme.maisDemorada.rotulo}
-                                                        · {rotuloDias(metricasInforme.maisDemorada.dias)}
-                                                    {:else}
-                                                        {SEM_DATA}
-                                                    {/if}
-                                                </dd>
-                                            </div>
-                                            <div>
-                                                <dt>Progresso</dt>
-                                                <dd>{metricasInforme.progresso}%</dd>
-                                            </div>
-                                        </dl>
-                                        <ul class="gs-barras">
-                                            {#each metricasInforme.linhas as linha (linha.ordem)}
-                                                <li>
-                                                    <span class="gs-barra-rotulo">{linha.rotulo}</span>
-                                                    <span class="gs-barra-trilho" aria-hidden="true">
-                                                        <span class="gs-barra-preenchida"
-                                                            style:width={`${Math.round((linha.dias / metricasInforme.maiorDia) * 100)}%`}>
-                                                        </span>
-                                                    </span>
-                                                    <span class="gs-barra-total">
-                                                        {rotuloDias(linha.dias)}
-                                                        {#if !linha.concluida}
-                                                            <span class="sys-muted">em curso</span>
-                                                        {/if}
-                                                    </span>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                    </section>
-                                {/if}
-
-                                <section class="gs-bloco">
-                                    <h4>Pareceres</h4>
-                                    {#if relatorioInforme.pareceres.length}
-                                        {#each relatorioInforme.pareceres as parecer, indice (indice)}
-                                            <article class="gs-parecer">
-                                                <p class="gs-parecer-texto">{parecer.parecer}</p>
-                                                <p class="gs-relatorio-meta">
-                                                    <span>{parecer.usuario}</span>
-                                                    <span>{data(parecer.timemodified)}</span>
-                                                </p>
-                                            </article>
-                                        {/each}
-                                    {:else}
-                                        <p class="sys-muted">Nenhum parecer registrado.</p>
-                                    {/if}
-                                </section>
-
-                                <section class="gs-bloco">
-                                    <h4>Trilha de auditoria</h4>
-                                    {#if carregandoAuditoria}
-                                        <p class="sys-muted">Carregando histórico…</p>
-                                    {:else if !auditoria.length}
-                                        <p class="sys-muted">Nenhum registro de auditoria para este informe.</p>
-                                    {:else}
-                                        <ul class="gs-auditoria-lista">
-                                            {#each auditoria as registro (registro.id)}
-                                                <li>
-                                                    <span class="gs-auditoria-descricao">{registro.description}</span>
-                                                    <span class="gs-relatorio-meta">
-                                                        <span>{registro.usuario}</span>
-                                                        <span>{data(registro.timecreated)}</span>
-                                                    </span>
-                                                    <code title={registro.hash}>{registro.hash.slice(0, 12)}…</code>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                        <p class="sys-muted">
-                                            Cada registro é encadeado ao anterior por SHA-256.
-                                        </p>
-                                    {/if}
-                                </section>
-                            {/if}
-                        </section>
-                    {:else}
-                        <section class="gs-resultados gs-relatorio-impressao" aria-live="polite">
-                            {#if carregandoRelatorio}
-                                <p class="sys-muted" role="status" aria-busy="true">Carregando resultados…</p>
-                            {:else if erroRelatorio}
-                                <Alerta tom="erro" papel="alert">{erroRelatorio}</Alerta>
-                            {:else if relatorio}
-                                <div class="gs-acoes gs-acoes-impressao">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={exportarCsv}>
-                                        Exportar CSV
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={imprimir}>
-                                        Imprimir/PDF
-                                    </button>
-                                </div>
-
-                                <p class="sys-muted gs-detalhe-enquete">
-                                    Criada em {data(relatorio.enquete.timecreated)}
-                                    {#if relatorio.enquete.datainicio || relatorio.enquete.datafim}
-                                        · Janela {dataCurta(relatorio.enquete.datainicio)} a
-                                        {dataCurta(relatorio.enquete.datafim)}
-                                    {/if}
-                                    {#if relatorio.enquete.arquivadaem}
-                                        · Arquivada em {data(relatorio.enquete.arquivadaem)}
-                                    {/if}
-                                </p>
-
-                                <section class="gs-kpis gs-kpis-enquete" aria-label="Indicadores da enquete">
-                                    <article class="sys-cartao">
-                                        <div class="sys-cartao-corpo">
-                                            <p class="gs-kpi-rotulo">Encaminhados</p>
-                                            <p class="gs-kpi-valor">{relatorio.estatisticas.enviados}</p>
-                                            <p class="sys-muted gs-kpi-nota">Destinatários dos grupos</p>
-                                        </div>
-                                    </article>
-                                    <article class="sys-cartao">
-                                        <div class="sys-cartao-corpo">
-                                            <p class="gs-kpi-rotulo">Respondidos</p>
-                                            <p class="gs-kpi-valor">{relatorio.estatisticas.respondidos}</p>
-                                            <p class="sys-muted gs-kpi-nota">Respostas registradas</p>
-                                        </div>
-                                    </article>
-                                    <article class="sys-cartao">
-                                        <div class="sys-cartao-corpo">
-                                            <p class="gs-kpi-rotulo">Pendentes</p>
-                                            <p class="gs-kpi-valor">{relatorio.estatisticas.pendentes}</p>
-                                            <p class="sys-muted gs-kpi-nota">Ainda não responderam</p>
-                                        </div>
-                                    </article>
-                                    <article class="sys-cartao">
-                                        <div class="sys-cartao-corpo">
-                                            <p class="gs-kpi-rotulo">Taxa de resposta</p>
-                                            <p class="gs-kpi-valor {classeTaxa(relatorio.estatisticas.taxa)}">
-                                                {relatorio.estatisticas.taxa}%
-                                            </p>
-                                            <p class="sys-muted gs-kpi-nota">Respondidos ÷ encaminhados</p>
-                                        </div>
-                                    </article>
-                                </section>
-
-                                <section class="gs-bloco">
-                                    <h4>Pareceres</h4>
-                                    {#if relatorio.pareceres.length}
-                                        {#each relatorio.pareceres as parecer, indice (indice)}
-                                            <article class="gs-parecer">
-                                                <p class="gs-parecer-texto">{parecer.parecer}</p>
-                                                <p class="gs-relatorio-meta">
-                                                    <span>{parecer.usuario}</span>
-                                                    <span>{data(parecer.timemodified)}</span>
-                                                </p>
-                                            </article>
-                                        {/each}
-                                    {:else}
-                                        <p class="sys-muted">Nenhum parecer registrado.</p>
-                                    {/if}
-
-                                    {#if enqueteSelecionada?.podeparecer}
-                                        <form class="gs-parecer-form" onsubmit={pedirParecer}>
-                                            <label class="gs-campo" for="gs-parecer-texto">
-                                                <span>Seu parecer</span>
-                                                <textarea id="gs-parecer-texto" class="sys-area-texto" rows="4"
-                                                    bind:value={textoParecer}
-                                                    placeholder="Registre a análise da enquete."></textarea>
-                                            </label>
-                                            {#if erroParecer}
-                                                <Alerta tom="erro" papel="alert">{erroParecer}</Alerta>
-                                            {/if}
-                                            <button type="submit" class="sys-botao sys-botao-primario sys-botao-sm"
-                                                disabled={salvandoParecer || !textoParecer.trim()}>
-                                                {salvandoParecer ? 'Salvando…' : 'Salvar parecer'}
-                                            </button>
-                                        </form>
-                                    {/if}
-                                </section>
-
-                                <section class="gs-bloco">
-                                    <h4>Respostas por pergunta</h4>
-                                    {#if !relatorio.perguntas.length}
-                                        <p class="sys-muted">Esta enquete ainda não tem respostas.</p>
-                                    {:else}
-                                        {#each relatorio.perguntas as pergunta (pergunta.ordem)}
-                                            <article class="gs-pergunta">
-                                                <header>
-                                                    <h5>{pergunta.ordem}. {pergunta.enunciado}</h5>
-                                                    <Selo tom="neutro">
-                                                        {rotuloTipo(pergunta.tipo)}
-                                                    </Selo>
-                                                </header>
-                                                <p class="sys-muted">
-                                                    {pergunta.total}
-                                                    {pergunta.total === 1 ? 'resposta' : 'respostas'}
-                                                    {#if pergunta.media !== null}· média {pergunta.media}{/if}
-                                                </p>
-
-                                                {#if pergunta.tipo === 'curta' || pergunta.tipo === 'longa'}
-                                                    {#if pergunta.textos.length}
-                                                        <ul class="gs-textos">
-                                                            {#each pergunta.textos as texto, indice (indice)}
-                                                                <li>
-                                                                    <p>{texto.resposta}</p>
-                                                                    <p class="gs-relatorio-meta">
-                                                                        {#if texto.respondente}
-                                                                            <span>{texto.respondente}</span>
-                                                                        {/if}
-                                                                        <span>{data(texto.timecreated)}</span>
-                                                                    </p>
-                                                                </li>
-                                                            {/each}
-                                                        </ul>
-                                                    {:else}
-                                                        <p class="sys-muted">Sem respostas para esta pergunta.</p>
-                                                    {/if}
-                                                {:else if pergunta.tipo === 'alternativas5' || pergunta.tipo === 'likert5'}
-                                                    {#if fatiasDaPergunta(pergunta).length}
-                                                        <PieChart
-                                                            fatias={fatiasDaPergunta(pergunta)}
-                                                            centroTitulo={String(pergunta.total)}
-                                                            centroSubtitulo="respostas"
-                                                            ariaLabel="Distribuição da pergunta"
-                                                            onselect={(f) => abrirDetalheGrafico(f.rotulo, {
-                                                                Alternativa: f.rotulo,
-                                                                ...(f.detalhe ?? {}),
-                                                                Total: f.total,
-                                                                Percentual: percentual(f.total, pergunta.total),
-                                                            })}
-                                                        />
-                                                    {:else}
-                                                        <p class="sys-muted">Sem respostas para esta pergunta.</p>
-                                                    {/if}
-                                                {:else}
-                                                    <BarChart
-                                                        barras={pergunta.distribuicao.map((item, indice) => ({
-                                                            id: indice,
-                                                            rotulo: item.rotulo,
-                                                            valor: item.total,
-                                                            detalhe: {
-                                                                Valor: item.rotulo,
-                                                                Total: item.total,
-                                                                Percentual: percentual(item.total, pergunta.total),
-                                                            },
-                                                        }))}
-                                                        ariaLabel="Distribuição dos valores"
-                                                        onselect={(b) => abrirDetalheGrafico(String(b.rotulo), b.detalhe)}
-                                                    />
-                                                    <p class="sys-muted gs-grafico-nota">
-                                                        Distribuição dos valores respondidos. Clique para detalhe.
-                                                    </p>
-                                                {/if}
-                                            </article>
-                                        {/each}
-                                    {/if}
-                                </section>
-
-                                <section class="gs-bloco">
-                                    <h4>Trilha de auditoria</h4>
-                                    {#if carregandoAuditoria}
-                                        <p class="sys-muted">Carregando histórico…</p>
-                                    {:else if !auditoria.length}
-                                        <p class="sys-muted">Nenhum registro de auditoria para esta enquete.</p>
-                                    {:else}
-                                        <ul class="gs-auditoria-lista">
-                                            {#each auditoria as registro (registro.id)}
-                                                <li>
-                                                    <span class="gs-auditoria-descricao">{registro.description}</span>
-                                                    <span class="gs-relatorio-meta">
-                                                        <span>{registro.usuario}</span>
-                                                        <span>{data(registro.timecreated)}</span>
-                                                    </span>
-                                                    <code title={registro.hash}>{registro.hash.slice(0, 12)}…</code>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                        <p class="sys-muted">
-                                            Cada registro é encadeado ao anterior por SHA-256.
-                                        </p>
-                                    {/if}
-                                </section>
-                            {/if}
-                        </section>
                     {/if}
                     </div>
                 </div>
@@ -5830,12 +5366,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         position: relative;
     }
 
-    .gs-detalhado-menu .gs-menu-item.gs-menu-diario svg {
+    .gs-detalhado-menu .gs-menu-item.gs-menu-diario :global(svg) {
         color: var(--sys-acento);
     }
 
     /* Ativa: fundo azul-marinho do kit, então o ícone volta ao branco da superfície. */
-    .gs-detalhado-menu .gs-menu-item.gs-menu-diario.gs-menu-ativo svg {
+    .gs-detalhado-menu .gs-menu-item.gs-menu-diario.gs-menu-ativo :global(svg) {
         color: var(--sys-superficie);
     }
 
@@ -6123,10 +5659,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         margin-top: 0.5rem;
     }
 
-    .gs-estatisticas dd.gs-metrica-texto {
-        font-size: 0.9rem;
-        line-height: 1.3;
-    }
 
     .gs-relatorio-tabela {
         overflow-x: auto;
@@ -6236,35 +5768,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         display: grid;
         gap: 0.4rem;
     }
-    .gs-lista-eventos > li {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 0.5rem;
-        padding: 0.5rem 0.6rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        background: var(--sys-superficie);
-    }
 
-    .gs-estatisticas > div {
-        padding: 0.65rem 0.75rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        background: var(--sys-superficie);
-    }
 
-    .gs-estatisticas dt {
-        color: var(--sys-muted);
-        font-size: 0.75rem;
-    }
 
-    .gs-estatisticas dd {
-        margin: 0.15rem 0 0;
-        font-size: 1.35rem;
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
 
     .gs-bloco {
         display: flex;
@@ -6307,22 +5813,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         gap: 0.5rem;
     }
 
-    .gs-pergunta header {
-        display: flex;
-        justify-content: space-between;
-        gap: 0.5rem;
-        align-items: flex-start;
-    }
 
-    .gs-pergunta h5 {
-        margin: 0;
-        font-size: 0.9rem;
-        font-weight: 650;
-    }
 
-    .gs-pergunta p {
-        margin: 0;
-    }
 
     .gs-barras {
         list-style: none;
@@ -6333,13 +5825,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         gap: 0.35rem;
     }
 
-    .gs-barras li {
-        display: grid;
-        grid-template-columns: minmax(6rem, 12rem) minmax(0, 1fr) auto;
-        gap: 0.5rem;
-        align-items: center;
-        font-size: 0.82rem;
-    }
 
     .gs-barra-rotulo {
         overflow-wrap: anywhere;
@@ -6566,17 +6051,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         gap: 0.45rem;
     }
 
-    .gs-textos li {
-        padding: 0.5rem 0.6rem;
-        border-radius: var(--sys-raio);
-        background: color-mix(in oklab, var(--sys-dark) 4%, transparent);
-        font-size: 0.85rem;
-    }
 
-    .gs-textos p {
-        margin: 0;
-        white-space: pre-wrap;
-    }
 
     .gs-auditoria-lista {
         list-style: none;
@@ -6588,25 +6063,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         font-size: 0.82rem;
     }
 
-    .gs-auditoria-lista li {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 0.25rem 0.5rem;
-        padding-bottom: 0.35rem;
-        border-bottom: 1px dashed var(--color-base-300);
-    }
 
     .gs-auditoria-descricao {
         grid-column: 1;
     }
 
-    .gs-auditoria-lista code {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-        align-self: center;
-        font-size: 0.72rem;
-        color: var(--sys-muted);
-    }
 
     .gs-detalhe-itens {
         margin: 0;
@@ -6665,5 +6126,32 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             padding: 0;
             box-shadow: none;
         }
+    }
+    .gs-estatisticas > div {
+        padding: 0.65rem 0.75rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+    }
+    .gs-estatisticas dt {
+        color: var(--sys-muted);
+        font-size: 0.75rem;
+    }
+    .gs-estatisticas dd {
+        margin: 0.15rem 0 0;
+        font-size: 1.35rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+    .gs-estatisticas dd.gs-metrica-texto {
+        font-size: 0.9rem;
+        line-height: 1.3;
+    }
+    .gs-barras li {
+        display: grid;
+        grid-template-columns: minmax(6rem, 12rem) minmax(0, 1fr) auto;
+        gap: 0.5rem;
+        align-items: center;
+        font-size: 0.82rem;
     }
 </style>

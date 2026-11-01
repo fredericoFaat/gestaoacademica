@@ -1,0 +1,557 @@
+<script lang="ts">
+    // Detalhe do fluxo (§12): o MESMO drawer da direita para a Análise, o Arquivo,
+    // a Caixa e o Relatório. É somente leitura — parecer, conclusão da etapa e
+    // arquivamento continuam nas telas de origem, com os seus próprios botões.
+    //
+    // `embutido` monta só o conteúdo: o Relatório já tem o painel dele aberto e
+    // coloca o detalhe dentro. Os demais abrem o drawer inteiro.
+    import type { Snippet } from 'svelte';
+    import ChecklistInforme from '../../gestao/ChecklistInforme.svelte';
+    import type { ItemChecklistInforme } from '../../gestao/types';
+    import type { AuditoriaLinha } from '../auditoria';
+    import BarChart from '../graficos/BarChart.svelte';
+    import PieChart from '../graficos/PieChart.svelte';
+    import type { Barra, Fatia } from '../graficos/types';
+    import Selo from '../ui/Selo.svelte';
+    import { SEM_DATA, dataCurta as data, dataHora } from '../datas';
+    import { passosDoFluxo, type EtapaFluxo } from '../fluxo';
+    import type { ConfigApp } from '../mount';
+    import { linhaSecundaria } from '../registros';
+    import AuditoriaLista from '../AuditoriaLista.svelte';
+    import HistoricoMovimentos from '../HistoricoMovimentos.svelte';
+    import MapaFluxo from '../MapaFluxo.svelte';
+    import DetalheCards from './DetalheCards.svelte';
+    import DetalheUsuarios from './DetalheUsuarios.svelte';
+    import PareceresFluxo from './PareceresFluxo.svelte';
+    import ParticipantesFluxo from './ParticipantesFluxo.svelte';
+
+    type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
+    type Situacao = 'aguardando' | 'aberta' | 'encerrada';
+    type Parecer = { usuario: string; parecer: string; timemodified: number };
+    /** Estatística de uma pergunta: distribuição, textos e média (Relatório de enquetes). */
+    type Pergunta = {
+        ordem: number;
+        tipo: string;
+        enunciado: string;
+        alternativas: string[];
+        total: number;
+        distribuicao: { rotulo: string; total: number; peso?: number }[];
+        textos: { resposta: string; respondente: string; timecreated: number }[];
+        media: number | null;
+    };
+    type Resposta = {
+        id: number;
+        usuario: string;
+        timecreated: number;
+        itens: { ordem: number; tipo: string; enunciado: string; resposta: string }[];
+    };
+    /** O que as quatro telas devolvem (`analise_resultado`, `arquivo_resultado`, `caixa_historico` e `relatorio_detalhar`). */
+    type Resultado = {
+        enquete: {
+            id: number;
+            name: string;
+            title: string;
+            modalidade?: Modalidade | string;
+            description?: string;
+            datainicio?: number;
+            datafim?: number;
+            anonima?: boolean;
+            respondida?: boolean;
+            situacao?: Situacao;
+            arquivadaem?: number;
+            arquivadapor?: string;
+            timecreated?: number;
+            criadopor?: string;
+        };
+        arquivadapor?: string;
+        anonima?: boolean;
+        respostas?: Resposta[];
+        perguntas?: Pergunta[];
+        arquivo?: { nome: string; tamanho: number; url: string } | null;
+        checklist?: ItemChecklistInforme[];
+        informecampos?: { ordem: number; nome: string; valor: string }[];
+        texto?: string;
+        campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
+        lista?: {
+            lista: {
+                tempo_limite: number;
+                projetonome?: string;
+                cursonome: string;
+                observacoes: string;
+                diario?: boolean;
+                fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
+            } | null;
+            eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
+            alunos: {
+                id: number;
+                nome: string;
+                presenca?: 'P' | 'A';
+                motivo?: string;
+                observacao?: string;
+                fatos?: string[];
+                fatosiglas?: string[];
+            }[];
+        };
+        pareceres?: Parecer[];
+        etapas?: EtapaFluxo[];
+        etapaatual?: EtapaFluxo | null;
+    };
+    type Historico = {
+        enquete: {
+            name: string;
+            title?: string;
+            datainicio?: number;
+            datafim?: number;
+            anonima?: boolean;
+            situacao?: Situacao;
+            respondida?: boolean;
+        };
+        movimentos: { id: number; origem: string | null; destino: string; timecreated: number }[];
+    };
+
+    let { config, resultado = null, historico = null, auditoria = null, carregando = false,
+        carregandoAuditoria = false,
+        situacao = '', tituloCustom = '', nomesvisiveis = true, mostrarPareceres = true,
+        embutido = false, acoes, extras, rodape, aoFechar = () => {}, aoErro }: {
+        config: ConfigApp;
+        resultado?: Resultado | null;
+        historico?: Historico | null;
+        /** Trilha de auditoria (§10): `null` quando a tela não a carrega (sem `view`). */
+        auditoria?: AuditoriaLinha[] | null;
+        carregandoAuditoria?: boolean;
+        carregando?: boolean;
+        /** Rótulo da situação na tela que abriu o detalhe. */
+        situacao?: string;
+        /** Título do registro quando a tela tem um rótulo próprio (Caixa). */
+        tituloCustom?: string;
+        /** `false` na Caixa: quem só respondeu não vê os nomes das etapas (§11). */
+        nomesvisiveis?: boolean;
+        /** `false` na Caixa: a modalidade não expõe pareceres ao respondente. */
+        mostrarPareceres?: boolean;
+        /** Monta só o conteúdo, dentro do painel que a tela já tem aberto. */
+        embutido?: boolean;
+        /** Ações da tela no topo do conteúdo (CSV, impressão). */
+        acoes?: Snippet;
+        /** Blocos próprios da tela antes do fluxo (KPIs do relatório). */
+        extras?: Snippet;
+        /** Bloco próprio da tela no fim (registrar parecer). */
+        rodape?: Snippet;
+        aoFechar?: () => void;
+        aoErro?: (mensagem: string) => void;
+    } = $props();
+
+    let painel: HTMLElement | null = $state(null);
+    // Foco entra no painel ao abrir; o retorno ao gatilho é da tela que o abriu (§17).
+    $effect(() => {
+        painel?.focus();
+    });
+
+    let modalidade = $derived<Modalidade>((resultado?.enquete.modalidade ?? 'enquete') as Modalidade);
+    let ehDiario = $derived(modalidade === 'diario' || resultado?.lista?.lista?.diario === true);
+    let ehLista = $derived(modalidade === 'lista_presenca');
+    let rotuloTipo = $derived(ehDiario ? 'Diário de instrução'
+        : ehLista ? 'Lista de presença'
+            : modalidade === 'informe' ? 'Informe'
+                : modalidade === 'publicacao' ? 'Publicação' : 'Enquete');
+    let titulo = $derived(tituloCustom || historico?.enquete.name || resultado?.enquete.name || 'Detalhes');
+    let arquivadapor = $derived(resultado?.arquivadapor || resultado?.enquete.arquivadapor || '');
+    let etapas = $derived(resultado?.etapas ?? []);
+    let etapaatual = $derived(resultado?.etapaatual ?? null);
+    let pareceres = $derived(resultado?.pareceres ?? []);
+    let anonima = $derived(resultado?.anonima ?? resultado?.enquete.anonima ?? false);
+
+    /** Percentual inteiro de um item sobre o total da pergunta. */
+    function percentual(total: number, base: number): number {
+        return base > 0 ? Math.round((total / base) * 100) : 0;
+    }
+
+    /** No Likert o rótulo da escala leva o peso, como no Relatório de enquetes (§1). */
+    function rotuloFatia(item: { rotulo: string; peso?: number }): string {
+        return item.peso ? `${item.rotulo} (peso ${item.peso})` : item.rotulo;
+    }
+
+    function fatiasDaPergunta(pergunta: Pergunta): Fatia[] {
+        return pergunta.distribuicao
+            .filter((item) => item.total > 0)
+            .map((item, indice) => ({
+                id: indice,
+                rotulo: rotuloFatia(item),
+                total: item.total,
+                detalhe: {
+                    Total: item.total,
+                    Percentual: percentual(item.total, pergunta.total),
+                },
+            }));
+    }
+
+    function barrasDaPergunta(pergunta: Pergunta): Barra[] {
+        return pergunta.distribuicao.map((item, indice) => ({
+            id: indice,
+            rotulo: rotuloFatia(item),
+            valor: item.total,
+            detalhe: {
+                Valor: item.rotulo,
+                Total: item.total,
+                Percentual: percentual(item.total, pergunta.total),
+            },
+        }));
+    }
+
+    /** Nome do tipo de pergunta, como no Relatório de enquetes. */
+    function rotuloTipoPergunta(tipo: string): string {
+        const rotulos: Record<string, string> = {
+            curta: 'Resposta curta',
+            longa: 'Resposta longa',
+            alternativas5: 'Alternativas',
+            numerica: 'Numérica',
+            escala10: 'Escala 0–10',
+            likert5: 'Escala Likert',
+        };
+        return rotulos[tipo] ?? tipo;
+    }
+</script>
+
+{#snippet conteudo()}
+    {@render acoes?.()}
+
+    {#if carregando}
+        <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
+    {:else if resultado}
+        <!-- Identificação e usuários no padrão único de todos os detalhes (§12). -->
+        <DetalheCards cards={[
+            { rotulo: 'Título', valor: resultado.enquete.title || resultado.enquete.name },
+            { rotulo: 'Tipo', valor: rotuloTipo },
+            { rotulo: 'Situação', valor: situacao || SEM_DATA },
+            ...(resultado.enquete.arquivadaem
+                ? [{
+                    rotulo: 'Arquivada por',
+                    valor: arquivadapor || SEM_DATA,
+                    nota: dataHora(resultado.enquete.arquivadaem),
+                }]
+                : []),
+        ]} />
+
+        <DetalheUsuarios id="gs-detalhe-usuarios" linhas={[
+            { rotulo: 'Enviado por', valor: resultado.enquete.criadopor || SEM_DATA },
+            { rotulo: 'Enviado em', valor: dataHora(resultado.enquete.timecreated ?? 0) },
+            ...(etapaatual
+                ? [{
+                    rotulo: 'Etapa atual',
+                    valor: `${etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}`
+                        + ` com ${etapaatual.usuario || (nomesvisiveis ? `Usuário #${etapaatual.userid}` : 'Responsável interno')}`,
+                }]
+                : []),
+        ]} />
+
+        {@render extras?.()}
+
+        <!-- Dados do registro: o que a modalidade acrescenta antes do fluxo. -->
+        {#if modalidade === 'informe'}
+            <section aria-labelledby="gs-detalhe-anexo-titulo">
+                <h4 id="gs-detalhe-anexo-titulo" class="sys-cartao-titulo">Informe</h4>
+                {#if resultado.arquivo}
+                    <p>
+                        <a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>
+                            Abrir {resultado.arquivo.nome}
+                        </a>
+                    </p>
+                {:else}
+                    <p class="sys-muted">Sem anexo.</p>
+                {/if}
+                {#if (resultado.informecampos ?? []).length > 0}
+                    <dl class="gs-relatorio-respostas">
+                        {#each resultado.informecampos ?? [] as campo (campo.ordem)}
+                            <dt>{campo.nome}</dt>
+                            <dd>{campo.valor || SEM_DATA}</dd>
+                        {/each}
+                    </dl>
+                {/if}
+            </section>
+        {:else if modalidade === 'publicacao'}
+            <section aria-labelledby="gs-detalhe-conteudo-titulo">
+                <h4 id="gs-detalhe-conteudo-titulo" class="sys-cartao-titulo">Conteúdo publicado</h4>
+                {#if resultado.texto}
+                    <p class="gs-relatorio-texto">{resultado.texto}</p>
+                {/if}
+                {#if (resultado.campos ?? []).length === 0}
+                    <p class="sys-muted">Nenhum slot preenchido.</p>
+                {:else}
+                    <dl class="gs-relatorio-respostas">
+                        {#each resultado.campos ?? [] as campo (campo.indice)}
+                            <dt>{campo.rotulo}</dt>
+                            <dd>{campo.valor || SEM_DATA}</dd>
+                        {/each}
+                    </dl>
+                {/if}
+            </section>
+        {:else if ehLista || ehDiario}
+            <section aria-labelledby="gs-detalhe-lista-titulo">
+                <!-- Diário de instrução: mesma modalidade da lista, com fatos
+                     observados e a observação de cada estudante. -->
+                <h4 id="gs-detalhe-lista-titulo" class="sys-cartao-titulo">{rotuloTipo}</h4>
+                {#if resultado.lista?.lista}
+                    <dl class="gs-relatorio-respostas">
+                        {#if !ehDiario}
+                            <dt>Projeto pedagógico</dt>
+                            <dd>{resultado.lista.lista.projetonome || SEM_DATA}</dd>
+                        {/if}
+                        <dt>Curso</dt>
+                        <dd>{resultado.lista.lista.cursonome || SEM_DATA}</dd>
+                        <dt>Observações do docente</dt>
+                        <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
+                    </dl>
+                {/if}
+                <h5>Eventos</h5>
+                {#if (resultado.lista?.eventos ?? []).length === 0}
+                    <p class="sys-muted">Nenhum evento vinculado.</p>
+                {:else}
+                    <ul class="gs-lista-simples">
+                        {#each resultado.lista?.eventos ?? [] as evento (evento.id)}
+                            <li>{data(evento.data)} · {evento.starttime}–{evento.endtime} · {evento.nome}</li>
+                        {/each}
+                    </ul>
+                {/if}
+                {#if ehDiario}
+                    <h5>Fatos observados</h5>
+                    {#if (resultado.lista?.lista?.fatos ?? []).length === 0}
+                        <p class="sys-muted">Nenhum fato observado registrado.</p>
+                    {:else}
+                        <ul class="gs-lista-simples">
+                            {#each resultado.lista?.lista?.fatos ?? [] as fato (fato.id)}
+                                <li>{fato.sigla ? `${fato.sigla} · ` : ''}{fato.name}</li>
+                            {/each}
+                        </ul>
+                    {/if}
+                    <h5>Discentes</h5>
+                    {#if (resultado.lista?.alunos ?? []).length === 0}
+                        <p class="sys-muted">Nenhum discente.</p>
+                    {:else}
+                        <ul class="gs-lista-simples">
+                            {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
+                                <li>
+                                    <strong>{aluno.nome}</strong>
+                                    {#if aluno.observacao}
+                                        <span class="sys-muted"> — {aluno.observacao}</span>
+                                    {/if}
+                                    {#if (aluno.fatos ?? []).length > 0}
+                                        <!-- A sigla da legenda acompanha o fato observado do estudante. -->
+                                        <span class="sys-muted"> · Fatos: {aluno.fatos?.map((nome, indice) =>
+                                            aluno.fatosiglas?.[indice]
+                                                ? `${nome} (${aluno.fatosiglas?.[indice]})`
+                                                : nome).join(', ')}</span>
+                                    {/if}
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                {:else}
+                    <h5>Presenças</h5>
+                    {#if (resultado.lista?.alunos ?? []).length === 0}
+                        <p class="sys-muted">Nenhum discente.</p>
+                    {:else}
+                        <ul class="gs-lista-simples">
+                            {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
+                                <li>
+                                    {aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                    {aluno.motivo ? ` · ${aluno.motivo}` : ''}
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                {/if}
+            </section>
+        {:else}
+            <section aria-labelledby="gs-detalhe-periodo-titulo">
+                <h4 id="gs-detalhe-periodo-titulo" class="sys-cartao-titulo">Enquete</h4>
+                <dl class="gs-relatorio-respostas">
+                    <dt>Período</dt>
+                    <dd>{data(resultado.enquete.datainicio ?? historico?.enquete.datainicio ?? 0)} a
+                        {data(resultado.enquete.datafim ?? historico?.enquete.datafim ?? 0)}</dd>
+                    <dt>Modo</dt>
+                    <dd>{anonima ? 'Anônima' : 'Identificada'}</dd>
+                    {#if resultado.enquete.respondida !== undefined || historico?.enquete.respondida !== undefined}
+                        <dt>Resposta</dt>
+                        <dd>{(resultado.enquete.respondida ?? historico?.enquete.respondida)
+                            ? 'Respondida' : 'Não respondida'}</dd>
+                    {/if}
+                </dl>
+            </section>
+        {/if}
+
+        <MapaFluxo id="gs-detalhe-mapa"
+            passos={passosDoFluxo({
+                timecreated: resultado.enquete.timecreated ?? 0,
+                criadopor: resultado.enquete.criadopor ?? '',
+                etapas,
+                etapaatual,
+                nomesvisiveis,
+            })}
+            descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
+            vazio="A enquete ainda não foi encaminhada: as etapas nascem das tarefas do tipo de enquete." />
+
+        <ParticipantesFluxo id="gs-detalhe-participantes" etapas={etapas} {nomesvisiveis} />
+
+        <!-- Conteúdo da modalidade que o fluxo carrega junto do registro. -->
+        {#if modalidade === 'informe' || modalidade === 'publicacao'}
+            <section aria-labelledby="gs-detalhe-checklist-titulo">
+                <!-- A check-list fecha na análise: aqui ela é somente leitura (§11). -->
+                <h4 id="gs-detalhe-checklist-titulo" class="sys-cartao-titulo">Check-list</h4>
+                <ChecklistInforme {config} enqueteid={resultado.enquete.id}
+                    itens={resultado.checklist ?? []} podeMarcar={false}
+                    aoErro={(mensagem) => aoErro?.(mensagem)}
+                    aoAtualizar={() => {}} />
+            </section>
+        {/if}
+
+        {#if modalidade === 'enquete' && (resultado.perguntas?.length ?? 0) > 0}
+            <section aria-labelledby="gs-detalhe-perguntas-titulo">
+                <h4 id="gs-detalhe-perguntas-titulo" class="sys-cartao-titulo">Respostas por pergunta</h4>
+                {#each resultado.perguntas ?? [] as pergunta (pergunta.ordem)}
+                    <!-- Cada pergunta é um accordion: o gráfico abre só quando o analista quer. -->
+                    <details class="gs-resposta">
+                        <summary>
+                            <span>{pergunta.ordem}. {pergunta.enunciado}</span>
+                            <span class="gs-relatorio-meta">
+                                <Selo tom="neutro" tamanho="sm">{rotuloTipoPergunta(pergunta.tipo)}</Selo>
+                                {pergunta.total}
+                                {pergunta.total === 1 ? 'resposta' : 'respostas'}
+                                {#if pergunta.media !== null}· média {pergunta.media}{/if}
+                            </span>
+                        </summary>
+                        {#if pergunta.tipo === 'curta' || pergunta.tipo === 'longa'}
+                            {#if pergunta.textos.length > 0}
+                                <ul class="gs-lista-simples">
+                                    {#each pergunta.textos as texto, indice (indice)}
+                                        <li>
+                                            <p>{texto.resposta}</p>
+                                            <p class="gs-relatorio-meta">
+                                                {texto.respondente ? `${texto.respondente} · ` : ''}{dataHora(texto.timecreated)}
+                                            </p>
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {:else}
+                                <p class="sys-muted">Sem respostas para esta pergunta.</p>
+                            {/if}
+                        {:else if pergunta.tipo === 'alternativas5' || pergunta.tipo === 'likert5'}
+                            <PieChart fatias={fatiasDaPergunta(pergunta)}
+                                centroTitulo={String(pergunta.total)} centroSubtitulo="respostas"
+                                ariaLabel={`Distribuição: ${pergunta.enunciado}`} />
+                        {:else}
+                            <BarChart barras={barrasDaPergunta(pergunta)}
+                                ariaLabel={`Distribuição dos valores: ${pergunta.enunciado}`} />
+                        {/if}
+                        {#if pergunta.distribuicao.length > 0}
+                            <dl class="gs-relatorio-respostas">
+                                {#each pergunta.distribuicao as item (item.rotulo)}
+                                    <dt>{rotuloFatia(item)}</dt>
+                                    <dd>{item.total} ({percentual(item.total, pergunta.total)}%)</dd>
+                                {/each}
+                            </dl>
+                        {/if}
+                    </details>
+                {/each}
+            </section>
+        {/if}
+
+        {#if modalidade === 'enquete' && resultado.respostas}
+            <section aria-labelledby="gs-detalhe-respostas-titulo">
+                <h4 id="gs-detalhe-respostas-titulo" class="sys-cartao-titulo">Respostas</h4>
+                {#if anonima}
+                    <p class="sys-muted">Enquete anônima: as respostas não são exibidas.</p>
+                {:else if resultado.respostas.length === 0}
+                    <p class="sys-muted">Nenhuma resposta registrada.</p>
+                {:else}
+                    {#each resultado.respostas as resposta (resposta.id)}
+                        <details class="gs-resposta">
+                            <summary>
+                                <span class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</span>
+                            </summary>
+                            <dl class="gs-relatorio-respostas">
+                                {#each resposta.itens as item (item.ordem)}
+                                    <dt>{item.enunciado}</dt>
+                                    <dd>{item.resposta || SEM_DATA}</dd>
+                                {/each}
+                            </dl>
+                        </details>
+                    {/each}
+                {/if}
+            </section>
+        {/if}
+
+        {#if mostrarPareceres}
+            <PareceresFluxo id="gs-detalhe-pareceres" {pareceres} />
+        {/if}
+
+        {#if historico}
+            <HistoricoMovimentos id="gs-detalhe-historico" movimentos={historico.movimentos} />
+        {/if}
+
+        {#if auditoria !== null}
+            <section aria-labelledby="gs-detalhe-auditoria-titulo">
+                <h4 id="gs-detalhe-auditoria-titulo" class="sys-cartao-titulo">Trilha de auditoria</h4>
+                {#if carregandoAuditoria}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando histórico…</p>
+                {:else if auditoria.length === 0}
+                    <p class="sys-muted">Nenhum registro de auditoria para este item.</p>
+                {:else}
+                    <AuditoriaLista registros={auditoria} />
+                {/if}
+                <p class="sys-muted">Cada registro é encadeado ao anterior por SHA-256.</p>
+            </section>
+        {/if}
+
+        {@render rodape?.()}
+    {/if}
+{/snippet}
+
+{#if embutido}
+    {@render conteudo()}
+{:else}
+    <div class="sys-painel-direita" role="dialog" aria-labelledby="gs-detalhe-titulo" tabindex="-1"
+        bind:this={painel}>
+        <div class="sys-painel-cabecalho">
+            <div class="sys-faixa-escura">
+                <h2 id="gs-detalhe-titulo">{titulo}</h2>
+                <p class="sys-muted">{linhaSecundaria(titulo, resultado?.enquete.title ?? '', rotuloTipo)}</p>
+            </div>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={aoFechar}>Fechar</button>
+        </div>
+        <div class="sys-painel-corpo gs-detalhe gs-relatorio">
+            {@render conteudo()}
+        </div>
+    </div>
+{/if}
+
+<style>
+    .gs-lista-simples {
+        list-style: none;
+        margin: 0 0 0.6rem;
+        padding: 0;
+        display: grid;
+        gap: 0.25rem;
+    }
+    .gs-relatorio-texto {
+        margin: 0;
+        padding: 0.6rem 0.75rem;
+        background: var(--sys-fundo-subtil);
+        border-left: 3px solid var(--sys-acento);
+        border-radius: var(--sys-raio);
+        white-space: pre-wrap;
+    }
+    /* Accordion das perguntas e das respostas: cabeçalho com o enunciado e os números. */
+    .gs-resposta {
+        margin: 0 0 0.6rem;
+        padding: 0.5rem 0.65rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+    }
+    .gs-resposta summary {
+        cursor: pointer;
+        display: grid;
+        gap: 0.15rem;
+    }
+    .gs-resposta[open] summary {
+        margin-bottom: 0.5rem;
+    }
+</style>

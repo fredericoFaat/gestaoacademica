@@ -582,8 +582,10 @@
                                                         <input type="checkbox" class="sys-caixa-selecao"
                                                             checked={marcada} disabled={bloqueada}
                                                             onchange={() => alternarConteudo(conteudo.id)} />
-                                                        <span class="gs-classificador-codigo">{conteudo.title || SEM_DATA}</span>
-                                                        <span>{conteudo.name}</span>
+                                                        <!-- O Título (código) é o rótulo do conteúdo curricular; o
+                                                             `name` nasce igual a ele, então repetir aqui duplicaria
+                                                             o mesmo texto (§6). -->
+                                                        <span class="gs-classificador-codigo">{conteudo.title || conteudo.name || SEM_DATA}</span>
                                                     </label>
                                                 </li>
                                             {/each}
@@ -633,7 +635,10 @@
         display: grid;
         grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
         gap: 1.25rem;
-        align-items: start;
+        /* A coluna das questões acompanha a altura do detalhe: o fim da lista
+           fica alinhado ao fim do card de funções cognitivas (ambos no rodapé
+           da coluna da direita). */
+        align-items: stretch;
     }
 
     @media (max-width: 960px) {
@@ -642,7 +647,13 @@
         }
     }
 
-    .gs-classificador-coluna,
+    .gs-classificador-coluna {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+
     .gs-classificador-detalhe {
         display: grid;
         gap: 0.75rem;
@@ -682,11 +693,15 @@
         gap: 0.35rem;
     }
 
+    /* A lista ocupa o espaço que sobra da coluna (que estica com a grade), em
+       vez de parar num limite fixo: o cartão termina junto do card de funções
+       cognitivas. O `min-height` garante uma área útil quando o detalhe é curto. */
     .gs-classificador-lista {
         list-style: none;
         margin: 0;
         padding: 0;
-        max-height: 34rem;
+        flex: 1 1 auto;
+        min-height: 12rem;
         overflow-y: auto;
         border: 1px solid var(--color-base-300);
         border-radius: var(--sys-raio);

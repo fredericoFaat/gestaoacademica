@@ -58,15 +58,21 @@
 
 <dialog bind:this={dialogo} class="sys-caixa-dialogo" aria-labelledby="gs-confirma-titulo"
     oncancel={aoCancelarNativo} onclick={cliqueFundo} onkeydown={teclar}>
-    <div class="gs-dialogo-corpo">
-        <h3 id="gs-confirma-titulo" class="gs-dialogo-titulo">{titulo}</h3>
-        <p class="gs-dialogo-texto">{mensagem}</p>
+    <!-- Cabeçalho, corpo e rodapé no padrão único das caixas de diálogo (§6/§17). -->
+    <div class="sys-painel-cabecalho">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-confirma-titulo">{titulo}</h2>
+        </div>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={aoCancelar}>Fechar</button>
+    </div>
+    <div class="sys-cartao-corpo sys-dialogo-corpo">
+        <p class="sys-muted">{mensagem}</p>
         {#if detalhe}
             <div class="gs-confirmacao-detalhe">
                 {@render detalhe()}
             </div>
         {/if}
-        <div class="gs-rodape">
+        <div class="sys-dialogo-rodape">
             <Botao variante="contorno" onclick={aoCancelar}>Cancelar</Botao>
             <Botao variante="perigo" onclick={aoConfirmar}>{textoConfirmar}</Botao>
         </div>
@@ -74,36 +80,9 @@
 </dialog>
 
 <style>
-    /* Corpo do diálogo: o `.sys-caixa-dialogo` do kit vem sem padding (é o invólucro do
-       <dialog>), então o espaçamento interno mora aqui. */
-    .gs-dialogo-corpo {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-        padding: 1.25rem;
-    }
-
-    .gs-dialogo-titulo {
-        margin: 0;
-        font-size: 1.1rem;
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
-
-    .gs-dialogo-texto {
-        margin: 0;
-        color: var(--sys-muted);
-    }
-
+    /* O detalhe (código do registro, por exemplo) fica junto da mensagem; o resto
+       do desenho do diálogo vem do tema (`.sys-dialogo-*`, §6). */
     .gs-confirmacao-detalhe {
-        margin-top: 0.75rem;
-    }
-
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 1rem;
+        margin-top: 0.25rem;
     }
 </style>

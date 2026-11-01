@@ -811,7 +811,19 @@ $plugin->component = 'local_gestaoacademica';
 // Gráficos do plugin passam a usar o Apache ECharts (casco único em lib/graficos).
 // Programação: importar iCal (.ics) no calendário da agenda (leitura em ajax/ical.php,
 // mescla no rascunho e gravação pela própria programação).
-$plugin->version   = 2026110100;
+// Caixa: card de acompanhamento do envio (entrada enquanto o fluxo corre, saída
+// depois do arquivamento) no lugar de uma tarefa.
+// Programação: exportar iCal (.ics) da programação gravada da agenda
+// (programacao_exportar_ics + ical::exportar).// 2026110104: detalhes de fluxo com os mesmos blocos (cards, usuários, mapa, participantes,
+// pareceres, histórico e auditoria) e card de Diários de instrução no relatório do diário.
+// 2026110105: atalhos de Cadastros, Currículo e Serviços da Gestão mostram o tooltip no
+// primeiro clique e abrem o drawer no segundo (a ação `dica` é dona do clique do botão).
+// O detalhe de enquete do Relatório é o mesmo `DetalheFluxo` da Análise, do Arquivo e da
+// Caixa: `relatorios::detalhar()` passa a devolver `arquivadapor` e as movimentações.
+// Diagnóstico discente: nova seção do Relatório detalhado (serviço
+// `diagnostico`, ações `diagnostico_usuarios`/`diagnostico_relatorio`), com
+// CSV, gráficos e o detalhe de presença/diário por evento.
+$plugin->version = 2026110107;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

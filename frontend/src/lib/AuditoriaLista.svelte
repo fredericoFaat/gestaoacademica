@@ -1,8 +1,8 @@
 <script lang="ts">
-    import type { Auditoria } from '../gestao/types';
+    import type { AuditoriaLinha } from './auditoria';
     import { SEM_DATA, dataCurta as data } from './datas';
 
-    let { registros }: { registros: Auditoria[] } = $props();
+    let { registros }: { registros: AuditoriaLinha[] } = $props();
 
     /** Rótulos curtos das ações gravadas pela auditoria (§10). */
     const ROTULOS_ACAO: Record<string, string> = {

@@ -644,16 +644,16 @@
         evento.preventDefault();
         fecharPerguntas();
     }}>
-    <div class="sys-cartao-corpo">
-        <div class="gs-modal-cabecalho">
-            <div>
-                <h2 id="gs-perguntas-titulo" class="sys-cartao-titulo">Perguntas da modalidade</h2>
-                <p class="sys-muted gs-modal-subtitulo">
-                    Crie as páginas primeiro e insira as perguntas em cada uma.
-                </p>
-            </div>
-            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharPerguntas}>Fechar</button>
+    <div class="sys-painel-cabecalho">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-perguntas-titulo">Perguntas da modalidade</h2>
+            <p class="sys-muted gs-modal-subtitulo">
+                Crie as páginas primeiro e insira as perguntas em cada uma.
+            </p>
         </div>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharPerguntas}>Fechar</button>
+    </div>
+    <div class="sys-cartao-corpo sys-dialogo-corpo">
 
         {#if erro}
             <!-- O erro também aparece aqui: o formulário fica atrás do modal. -->
@@ -662,7 +662,7 @@
 
         {#if totalPaginas === 0}
             <p class="sys-vazio">Nenhuma página criada. Crie a primeira página para inserir perguntas.</p>
-            <div class="gs-rodape">
+            <div class="sys-dialogo-rodape">
                 <button type="button" class="sys-botao sys-botao-primario" onclick={novaPagina}>Nova página</button>
             </div>
         {:else}
@@ -714,7 +714,7 @@
                 {/each}
             </div>
 
-            <div class="gs-rodape">
+            <div class="sys-dialogo-rodape">
                 <select class="sys-selecao" aria-label="Tipo da nova pergunta" bind:value={tipoNova}>
                     {#each Object.entries(rotulosPergunta) as [valor, rotulo] (valor)}
                         <option value={valor}>{rotulo}</option>
@@ -783,12 +783,6 @@
         width: min(720px, calc(100vw - 2rem));
         max-height: calc(100vh - 3rem);
         overflow-y: auto;
-    }
-    .gs-modal-cabecalho {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 0.75rem;
     }
     .gs-modal-subtitulo {
         margin: 0.15rem 0 0;

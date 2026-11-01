@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { UploadOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import type { ConfigApp } from '../lib/mount';
 
@@ -183,11 +184,7 @@
         aria-labelledby={`gs-anexo-${uid}-rotulo`} aria-describedby={`gs-anexo-${uid}-dica`} />
     <label class="gs-anexo-area" for={`gs-anexo-${uid}-campo`}>
         <span class="gs-anexo-icone" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false">
-                <path d="M12 3v12" />
-                <path d="m17 8-5-5-5 5" />
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            </svg>
+            <UploadOutline />
         </span>
         <span class="gs-anexo-texto">
             <strong class="gs-anexo-nome">{nomeArquivo || 'Selecionar arquivo'}</strong>
@@ -260,7 +257,7 @@
         background: var(--color-base-100, transparent);
         color: var(--sys-dark);
     }
-    .gs-anexo-icone svg {
+    .gs-anexo-icone :global(svg) {
         width: 1.15rem;
         height: 1.15rem;
         fill: none;

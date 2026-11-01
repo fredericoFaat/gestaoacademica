@@ -635,6 +635,12 @@ class informes {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         $criador = usuarios::por_ids([(int) $informe->usermodified]);
+        // Quem arquivou: o card "Arquivada por" do detalhe de fluxo compartilhado (§12).
+        $nomeArquivador = '';
+        if ((int) $informe->arquivadapor > 0) {
+            $nomesArquivadores = usuarios::nomes_por_ids([(int) $informe->arquivadapor]);
+            $nomeArquivador = $nomesArquivadores[(int) $informe->arquivadapor] ?? '';
+        }
         return [
             'id' => (int) $informe->id,
             'title' => (string) $informe->title,
@@ -651,6 +657,7 @@ class informes {
             'timecreated' => (int) $informe->timecreated,
             // Data do arquivamento: fecha o tempo total do fluxo no detalhe.
             'arquivadaem' => (int) $informe->arquivadaem,
+            'arquivadapor' => $nomeArquivador,
             'criadopor' => $criador[0]['nome'] ?? '',
             'etapas' => tarefas::listar_etapas($id),
             'etapaatual' => tarefas::etapa_atual_detalhada($id),

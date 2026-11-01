@@ -775,8 +775,28 @@
 }
 
 .sys-botao.gs-menu-item:hover::after,
-.sys-botao.gs-menu-item:focus-visible::after {
+.sys-botao.gs-menu-item:focus-visible::after,
+.sys-botao.gs-menu-item.gs-dica-aberta::after {
     opacity: 1;
+}
+
+/* Tooltip de clique com texto (atalhos da Gestão e demais botões da tela).
+   O balão é criado no <body> pela ação `dica` (lib/dica.ts), porque os atalhos
+   ficam dentro de um contêiner com rolagem horizontal, que recortaria o
+   `::after`. Fica acima do toast (1100) e das camadas. */
+.gs-dica-flutuante {
+    position: fixed;
+    z-index: 1200;
+    max-width: 18rem;
+    padding: 0.3rem 0.55rem;
+    border-radius: var(--sys-raio);
+    background: var(--sys-dark);
+    color: #fff;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    text-align: center;
+    box-shadow: var(--sys-sombra-card);
+    pointer-events: none;
 }
 
 /* No mobile a sidebar vira linha acima do conteúdo. */
@@ -1017,6 +1037,49 @@
 
 .sys-caixa-dialogo::backdrop {
     background: rgb(15 23 42 / 0.35);
+}
+
+/* Estrutura única das caixas de diálogo (§6 e §17). Toda
+   `<dialog class="sys-caixa-dialogo">` monta as três partes na mesma ordem:
+   1. cabeçalho `.sys-painel-cabecalho` (a faixa escura do drawer, com o Fechar
+      absoluto no canto direito e o título em `h2`);
+   2. corpo `.sys-dialogo-corpo` (o espaçamento e o ritmo dos campos);
+   3. rodapé `.sys-dialogo-rodape` (botões à direita, o secundário/Cancelar
+      antes do primário).
+   A tela escolhe só a largura (`gs-modal-largo`, `gs-modal-resposta`...) e o que
+   vai em cada parte: fonte, disposição e posição dos botões vêm daqui. */
+.sys-dialogo-corpo {
+    display: grid;
+    gap: 0.6rem;
+    min-height: 0;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.sys-dialogo-corpo > :first-child {
+    margin-top: 0;
+}
+
+/* Título e subtítulo do cabeçalho do diálogo (o mesmo desenho da faixa do
+   drawer, sem alterar as faixas que não são de diálogo). */
+.sys-caixa-dialogo .sys-painel-cabecalho .sys-faixa-escura > h2 {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 650;
+    line-height: 1.3;
+}
+
+.sys-caixa-dialogo .sys-painel-cabecalho .sys-faixa-escura > p {
+    margin: 0.15rem 0 0;
+}
+
+.sys-dialogo-rodape {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    margin-top: 0.25rem;
 }
 
 /* Avisos (AGENTS.md §7): camada mais alta do plugin, acima do fundo do drawer

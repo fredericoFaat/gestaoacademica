@@ -378,6 +378,35 @@ class programacao {
     }
 
     /**
+     * Conteúdo .ics da programação gravada de uma agenda (exportação).
+     *
+     * Exporta o que está no banco, não o rascunho da tela: o arquivo sai do
+     * mesmo `detalhar()` que alimenta o calendário, com o fuso do site, e volta
+     * pelo leitor (`ical::ler()`) com os mesmos dias e horários.
+     *
+     * @param int $agendaid
+     * @return array{nome: string, conteudo: string, eventos: int}
+     */
+    public static function exportar_ics(int $agendaid): array {
+        global $DB;
+
+        $programacao = self::por_agenda($agendaid);
+        if ($programacao === null || count($programacao['dias'] ?? []) === 0) {
+            throw new \moodle_exception('ical_erro_exportar_vazio', 'local_gestaoacademica');
+        }
+        $agendanome = (string) $DB->get_field(self::TABELA_AGENDA, 'title', ['id' => $agendaid]);
+        $eventos = 0;
+        foreach ($programacao['dias'] as $dia) {
+            $eventos += count($dia['eventos']);
+        }
+        return [
+            'nome' => preg_replace('/[^A-Za-z0-9_.-]+/', '_', $agendanome !== '' ? $agendanome : 'programacao') . '.ics',
+            'conteudo' => ical::exportar($agendanome, $programacao['dias']),
+            'eventos' => $eventos,
+        ];
+    }
+
+    /**
      * Devolve a programação da agenda, se ela já existir.
      *
      * A agenda criada pelo fluxo já nasce com a programação, mas uma agenda

@@ -14,6 +14,8 @@
     import { aprisionarFoco } from '../lib/foco';
     import { dataCurta, dataHora, SEM_DATA } from '../lib/datas';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import LineChart from '../lib/graficos/LineChart.svelte';
+    import type { SerieLinha } from '../lib/graficos/types';
 
     let { config, naPagina = false, aoFechar = () => {} }: {
         config: ConfigApp;
@@ -105,63 +107,25 @@
         + curso.quizzes.reduce((parcial, quiz) => parcial + quiz.tentativas.length, 0), 0));
 
     // Gráfico de linhas: % de acerto de cada conteúdo na data dos resultados.
-    const LARGURA_GRAFICO = 720;
-    const ALTURA_GRAFICO = 300;
-    const MARGEM_GRAFICO = { topo: 12, direita: 16, base: 40, esquerda: 44 };
-    const LARGURA_AREA = LARGURA_GRAFICO - MARGEM_GRAFICO.esquerda - MARGEM_GRAFICO.direita;
-    const ALTURA_AREA = ALTURA_GRAFICO - MARGEM_GRAFICO.topo - MARGEM_GRAFICO.base;
-
     let evolucao = $derived(relatorio
         ? relatorio.evolucao
         : { dias: [] as number[], series: [] as SerieEvolucao[] });
     let temEvolucao = $derived(evolucao.series.some((serie) => serie.pontos.length > 0));
 
-    function posicaoX(indice: number): number {
-        if (evolucao.dias.length <= 1) {
-            return MARGEM_GRAFICO.esquerda + LARGURA_AREA / 2;
-        }
-        return MARGEM_GRAFICO.esquerda + (indice / (evolucao.dias.length - 1)) * LARGURA_AREA;
-    }
-
-    function posicaoY(percentual: number): number {
-        const valor = Math.max(0, Math.min(100, percentual));
-        return MARGEM_GRAFICO.topo + (1 - valor / 100) * ALTURA_AREA;
-    }
-
-    let linhasEvolucao = $derived.by(() => {
-        const indices = new Map(evolucao.dias.map((dia, indice) => [dia, indice]));
-        return evolucao.series
+    /** Séries do gráfico de linhas (ECharts), já no formato de `LineChart`. */
+    let seriesEvolucao = $derived<SerieLinha[]>(
+        evolucao.series
             .filter((serie) => serie.pontos.length > 0)
-            .map((serie, indice) => ({
-                ...serie,
-                classe: `gs-serie-${indice % 8}`,
+            .map((serie) => ({
+                id: serie.id,
+                rotulo: serie.nome,
                 pontos: serie.pontos.map((ponto) => ({
-                    ...ponto,
-                    x: posicaoX(indices.get(ponto.data) ?? 0),
-                    y: posicaoY(ponto.percentual),
+                    data: ponto.data,
+                    valor: ponto.percentual,
+                    nota: `${ponto.questoes} questão(ões)`,
                 })),
-            }));
-    });
-
-    let rotulosX = $derived.by(() => {
-        const total = evolucao.dias.length;
-        if (total === 0) {
-            return [];
-        }
-        const passo = Math.max(1, Math.ceil(total / 6));
-        const indices: number[] = [];
-        for (let i = 0; i < total; i += passo) {
-            indices.push(i);
-        }
-        if (indices[indices.length - 1] !== total - 1) {
-            indices.push(total - 1);
-        }
-        return indices.map((i) => ({
-            x: posicaoX(i),
-            texto: dataCurta(evolucao.dias[i]),
-            ancora: i === 0 ? 'start' : i === total - 1 ? 'end' : 'middle',
-        }));
-    });
+            })),
+    );
 
     async function carregarUsuarios(): Promise<void> {
         carregandoUsuarios = true;
@@ -305,52 +269,10 @@
                         {#if !temEvolucao}
                             <p class="sys-vazio">Nenhum resultado com data para mostrar a evolução.</p>
                         {:else}
-                            <div class="gs-evolucao-rolagem">
-                                <svg class="gs-evolucao-grafico" viewBox={`0 0 ${LARGURA_GRAFICO} ${ALTURA_GRAFICO}`}
-                                    role="img" aria-labelledby="gs-evolucao-titulo gs-evolucao-desc">
-                                    <title id="gs-evolucao-titulo">Evolução do acerto por conteúdo curricular</title>
-                                    <desc id="gs-evolucao-desc">
-                                        Percentual de acerto de cada conteúdo curricular ao longo do tempo,
-                                        com um ponto por dia de resultado.
-                                    </desc>
-
-                                    {#each [0, 25, 50, 75, 100] as valor}
-                                        <line class="gs-evolucao-grade"
-                                            x1={MARGEM_GRAFICO.esquerda} x2={LARGURA_GRAFICO - MARGEM_GRAFICO.direita}
-                                            y1={posicaoY(valor)} y2={posicaoY(valor)} />
-                                        <text class="gs-evolucao-eixo"
-                                            x={MARGEM_GRAFICO.esquerda - 8} y={posicaoY(valor) + 4}
-                                            text-anchor="end">{valor}%</text>
-                                    {/each}
-
-                                    {#each rotulosX as rotulo}
-                                        <text class="gs-evolucao-eixo" x={rotulo.x}
-                                            y={ALTURA_GRAFICO - 14} text-anchor={rotulo.ancora}>{rotulo.texto}</text>
-                                    {/each}
-
-                                    {#each linhasEvolucao as linha (linha.id)}
-                                        {#if linha.pontos.length > 1}
-                                            <polyline class={`gs-evolucao-linha ${linha.classe}`}
-                                                points={linha.pontos.map((ponto) => `${ponto.x},${ponto.y}`).join(' ')} />
-                                        {/if}
-                                        {#each linha.pontos as ponto (ponto.data)}
-                                            <circle class={`gs-evolucao-ponto ${linha.classe}`}
-                                                cx={ponto.x} cy={ponto.y} r="3">
-                                                <title>{linha.nome}: {ponto.percentual}% em {dataCurta(ponto.data)}</title>
-                                            </circle>
-                                        {/each}
-                                    {/each}
-                                </svg>
-                            </div>
-
-                            <ul class="gs-evolucao-legenda" aria-label="Conteúdos do gráfico">
-                                {#each linhasEvolucao as linha (linha.id)}
-                                    <li>
-                                        <span class={`gs-evolucao-cor ${linha.classe}`} aria-hidden="true"></span>
-                                        <span>{linha.nome}</span>
-                                    </li>
-                                {/each}
-                            </ul>
+                            <LineChart
+                                series={seriesEvolucao}
+                                ariaLabel="Evolução do acerto por conteúdo curricular, com um ponto por dia de resultado"
+                            />
                         {/if}
                     </div>
                 </section>
@@ -585,74 +507,4 @@
         font-size: 0.75rem;
     }
 
-    /* Gráfico de linhas: evolução do acerto por conteúdo (§16, Relatório de
-       questionários). Cores só pelos tokens do kit — nada de hex solto. */
-    .gs-evolucao-rolagem {
-        overflow-x: auto;
-        padding-bottom: 0.25rem;
-    }
-
-    .gs-evolucao-grafico {
-        display: block;
-        width: 100%;
-        min-width: 32rem;
-        height: auto;
-    }
-
-    .gs-evolucao-grade {
-        stroke: color-mix(in oklab, var(--sys-brand) 14%, transparent);
-        stroke-width: 1;
-    }
-
-    .gs-evolucao-eixo {
-        fill: var(--sys-muted);
-        font-size: 11px;
-    }
-
-    .gs-evolucao-linha {
-        fill: none;
-        stroke: var(--gs-serie-cor);
-        stroke-width: 2.2;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-    }
-
-    .gs-evolucao-ponto {
-        fill: var(--gs-serie-cor);
-        stroke: var(--sys-superficie);
-        stroke-width: 1.5;
-    }
-
-    .gs-evolucao-legenda {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.3rem 0.9rem;
-        list-style: none;
-        margin: 0.5rem 0 0;
-        padding: 0;
-        font-size: 0.78rem;
-        color: var(--sys-texto);
-    }
-
-    .gs-evolucao-legenda li {
-        display: flex;
-        align-items: center;
-        gap: 0.35rem;
-    }
-
-    .gs-evolucao-cor {
-        width: 0.7rem;
-        height: 0.2rem;
-        border-radius: 999px;
-        background: var(--gs-serie-cor);
-    }
-
-    .gs-serie-0 { --gs-serie-cor: var(--sys-brand); }
-    .gs-serie-1 { --gs-serie-cor: var(--color-success); }
-    .gs-serie-2 { --gs-serie-cor: var(--color-warning); }
-    .gs-serie-3 { --gs-serie-cor: var(--color-error); }
-    .gs-serie-4 { --gs-serie-cor: var(--color-info); }
-    .gs-serie-5 { --gs-serie-cor: color-mix(in oklab, var(--sys-brand) 55%, var(--sys-acento)); }
-    .gs-serie-6 { --gs-serie-cor: color-mix(in oklab, var(--color-success) 60%, var(--sys-brand)); }
-    .gs-serie-7 { --gs-serie-cor: color-mix(in oklab, var(--color-warning) 65%, var(--sys-brand)); }
 </style>

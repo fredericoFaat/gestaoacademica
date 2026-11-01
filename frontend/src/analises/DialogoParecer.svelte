@@ -89,10 +89,16 @@
 
 <dialog bind:this={dialogo} class="sys-caixa-dialogo" aria-labelledby="gs-parecer-dialogo-titulo"
     oncancel={aoCancelarNativo} onclick={cliqueFundo}>
-    <form class="sys-cartao-corpo" onsubmit={pedirConfirmacao}>
-        <h3 id="gs-parecer-dialogo-titulo" class="sys-cartao-titulo">Parecer da enquete</h3>
-        <p class="sys-muted">{nomeEnquete}</p>
+    <!-- Cabeçalho, corpo e rodapé no padrão único das caixas de diálogo (§6/§17). -->
+    <div class="sys-painel-cabecalho">
+        <div class="sys-faixa-escura">
+            <h2 id="gs-parecer-dialogo-titulo">Parecer da enquete</h2>
+            <p class="sys-muted">{nomeEnquete}</p>
+        </div>
+        <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+    </div>
 
+    <form class="sys-cartao-corpo sys-dialogo-corpo" onsubmit={pedirConfirmacao}>
         {#if erro}
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
@@ -101,7 +107,7 @@
         <textarea id="gs-parecer-dialogo-texto" class="sys-area-texto" rows="6" bind:value={texto}
             aria-describedby={erro ? 'gs-parecer-dialogo-erro' : undefined}></textarea>
 
-        <div class="gs-rodape">
+        <div class="sys-dialogo-rodape">
             <button type="button" class="sys-botao sys-botao-contorno" onclick={fechar}>Cancelar</button>
             <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                 Salvar parecer
@@ -119,12 +125,3 @@
     aoCancelar={() => (confirmacaoAberta = false)}
 />
 
-<style>
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 1rem;
-    }
-</style>

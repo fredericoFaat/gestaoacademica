@@ -12,6 +12,7 @@
     import CanvasGrafo from './mapa/CanvasGrafo.svelte';
     import PaletaMapa from './mapa/PaletaMapa.svelte';
     import { layoutHierarquico } from './mapa/layoutHierarquico';
+    import MatrizCurricular from './mapa/curriculo/MatrizCurricular.svelte';
     import {
         ORDEM_ENTIDADES,
         ROTULO_ENTIDADE,
@@ -76,7 +77,7 @@
     let inicial = $state<Record<string, string>>({});
     let selecao = $state<SelecaoMapa | null>(null);
     let recusados = $state<string[]>([]);
-    let vista = $state<'mapa' | 'lista'>('mapa');
+    let vista = $state<'mapa' | 'lista' | 'matriz'>('mapa');
     let carregando = $state(true);
     let salvando = $state(false);
     let excluindo = $state(false);
@@ -842,9 +843,13 @@
         }
     }
 
-    function alternarVista(): void {
-        vista = vista === 'mapa' ? 'lista' : 'mapa';
-        if (vista === 'mapa') void tick().then(() => canvas?.centralizar());
+    function irParaVista(nova: 'mapa' | 'lista' | 'matriz'): void {
+        if (nova === vista) return;
+        vista = nova;
+        // A matriz é uma tabela (somente leitura): só o mapa precisa de layout.
+        if (nova === 'mapa') {
+            organizar();
+        }
     }
 
     /**
@@ -895,23 +900,34 @@
                 onclick={pedirSalvar}>
                 {salvando ? 'Salvando…' : 'Salvar estrutura'}
             </button>
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={organizar}>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                disabled={vista === 'matriz'} onclick={organizar}>
                 Organizar
             </button>
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-pressed={vista === 'lista'}
-                onclick={alternarVista}>
-                {vista === 'mapa' ? 'Lista' : 'Mapa'}
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                aria-pressed={vista === 'mapa'} onclick={() => irParaVista('mapa')}>
+                Mapa
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                aria-pressed={vista === 'matriz'} onclick={() => irParaVista('matriz')}>
+                Matriz
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                aria-pressed={vista === 'lista'} onclick={() => irParaVista('lista')}>
+                Lista
             </button>
         </div>
         <p class="sys-muted gs-mapa-status" role="status">{status}</p>
     </div>
 
-    <p class="sys-muted gs-mapa-dica" id="gs-mapa-curriculo-dica">
-        Arraste o fundo para navegar e use a roda do mouse para o zoom; os controles no canto
-        inferior esquerdo aproximam, ajustam à tela e travam a edição do mapa. A alça à direita do
-        nó cria vínculos. Teclado: Tab percorre os nós, Enter abre as propriedades, Delete remove o
-        item selecionado e Esc limpa a seleção.
-    </p>
+    {#if vista === 'mapa'}
+        <p class="sys-muted gs-mapa-dica" id="gs-mapa-curriculo-dica">
+            Arraste o fundo para navegar e use a roda do mouse para o zoom; os controles no canto
+            inferior esquerdo aproximam, ajustam à tela e travam a edição do mapa. A alça à direita do
+            nó cria vínculos. Teclado: Tab percorre os nós, Enter abre as propriedades, Delete remove o
+            item selecionado e Esc limpa a seleção.
+        </p>
+    {/if}
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -920,6 +936,9 @@
 
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando o mapa do currículo…</p>
+    {:else if vista === 'matriz'}
+        <!-- Matriz acadêmica: tabela módulo × período, com carga horária e pré-requisitos. -->
+        <MatrizCurricular {nos} {arestas} />
     {:else}
         <div class="gs-mapa-grade">
             <PaletaMapa {nos} ordem={ORDEM_ENTIDADES} rotulos={ROTULO_ENTIDADE} criaveis={CRIAVEIS}
@@ -941,7 +960,8 @@
                         }
                         return { de: deCanonica, para: paraCanonica };
                     }}
-                    rotulo="Mapa do currículo" descricaoId="gs-mapa-curriculo-dica"
+                    rotulo="Mapa do currículo"
+                    descricaoId="gs-mapa-curriculo-dica"
                     vazio="O mapa está vazio. Crie um currículo na paleta para começar."
                     aoSelecionar={(nova) => (selecao = nova)} aoMoverNo={moverNo}
                     aoLigar={ligar} aoSoltarItem={soltarItem} />
