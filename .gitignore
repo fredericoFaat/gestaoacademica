@@ -17,3 +17,8 @@ Thumbs.db
 # Temporários
 *.tmp
 *.bak
+
+# Artefatos locais de ferramentas/patches
+.perch/
+*.zip
+*.zip:Zone.Identifier
