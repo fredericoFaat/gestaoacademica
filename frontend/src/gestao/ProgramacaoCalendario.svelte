@@ -37,6 +37,28 @@
         eventos: EventoRascunho[];
     }
 
+    /** Evento lido de um arquivo iCalendar (ajax/ical.php). */
+    interface IcalEvento {
+        name: string;
+        starttime: string;
+        endtime: string;
+    }
+
+    /** Dia do arquivo iCalendar, com os eventos dele. */
+    interface IcalDia {
+        data: number;
+        dataformatada: string;
+        eventos: IcalEvento[];
+    }
+
+    /** Prévia da leitura do arquivo iCalendar. */
+    interface PreviaIcal {
+        arquivo: string;
+        dias: IcalDia[];
+        avisos: string[];
+        total: number;
+    }
+
     let agendas = $state<Agenda[]>([]);
     let modalidades = $state<HorarioModalidade[]>([]);
     let unidades = $state<Opcao[]>([]);
@@ -66,6 +88,16 @@
     let eventosGuardados = $state<Map<number, EventoRascunho[]>>(new Map());
     let referencia = $state<Date>(inicioDoMes(new Date()));
     let confirmar = $state(false);
+
+    // Importação de iCalendar (.ics): a leitura só alimenta o rascunho da agenda;
+    // gravar continua sendo o Salvar do formulário, com confirmação e auditoria.
+    let icalUrl = $derived(config.apiUrl.replace(/api\.php$/, 'ical.php'));
+    let dialogoIcal: HTMLDialogElement | undefined = $state();
+    let entradaIcal: HTMLInputElement | undefined = $state();
+    let arquivoIcal = $state<File | null>(null);
+    let analisandoIcal = $state(false);
+    let erroIcal = $state('');
+    let previaIcal = $state<PreviaIcal | null>(null);
 
     // A programação da agenda escolhida: carregada para edição dos dias/eventos.
     let carregandoProgramacao = $state(false);
@@ -221,6 +253,110 @@
             return { ...dia, eventos: existentes };
         });
         aviso = `Modalidade replicado em ${dias.length} dia(s).`;
+    }
+
+    /** Abre o diálogo de importação: os eventos entram na agenda escolhida. */
+    async function abrirIcal(): Promise<void> {
+        if (agendaid <= 0) return;
+        erroIcal = '';
+        previaIcal = null;
+        await tick();
+        if (dialogoIcal && !dialogoIcal.open) {
+            dialogoIcal.showModal();
+        }
+    }
+
+    function fecharIcal(): void {
+        if (dialogoIcal?.open) {
+            dialogoIcal.close();
+        }
+    }
+
+    /** Escolha do arquivo: a prévia anterior deixa de valer. */
+    function escolherIcal(evento: Event): void {
+        const campo = evento.currentTarget as HTMLInputElement;
+        arquivoIcal = campo.files?.[0] ?? null;
+        previaIcal = null;
+        erroIcal = '';
+    }
+
+    /** Envia o arquivo para leitura (nada é gravado) e mostra a prévia. */
+    async function analisarIcal(): Promise<void> {
+        if (!arquivoIcal || analisandoIcal) return;
+        analisandoIcal = true;
+        erroIcal = '';
+        previaIcal = null;
+        const dados = new FormData();
+        dados.append('sesskey', config.sesskey);
+        dados.append('arquivo', arquivoIcal);
+        try {
+            const resposta = await fetch(icalUrl, {
+                method: 'POST',
+                body: dados,
+                credentials: 'same-origin',
+            });
+            const corpo = await resposta.json() as { ok: boolean; error?: string } & PreviaIcal;
+            if (!corpo.ok) {
+                erroIcal = corpo.error ?? 'Não foi possível ler o arquivo do calendário.';
+                return;
+            }
+            previaIcal = corpo;
+        } catch {
+            erroIcal = 'Não foi possível ler o arquivo do calendário.';
+        } finally {
+            analisandoIcal = false;
+        }
+    }
+
+    /**
+     * Mescla os eventos lidos no rascunho da agenda, sem duplicar o que já está lá.
+     *
+     * O arquivo não grava nada: os dias entram selecionados no calendário e o
+     * Salvar do formulário grava a programação da agenda, como sempre.
+     */
+    function importarIcal(): void {
+        if (!previaIcal) return;
+        const mapa = new Map<number, EventoRascunho[]>();
+        for (const dia of dias) {
+            mapa.set(dia.data, dia.eventos.map((evento) => ({ ...evento, unidadeids: [...evento.unidadeids] })));
+        }
+        // Dia desmarcado guarda o rascunho: o que veio do arquivo se soma a ele.
+        const guardados = new Map(eventosGuardados);
+        let importados = 0;
+        for (const dia of previaIcal.dias) {
+            const atuais = mapa.get(dia.data)
+                ?? (guardados.get(dia.data) ?? []).map((evento) => ({ ...evento, unidadeids: [...evento.unidadeids] }));
+            guardados.delete(dia.data);
+            for (const evento of dia.eventos) {
+                const repetido = atuais.some((item) => item.name === evento.name
+                    && item.starttime === evento.starttime && item.endtime === evento.endtime);
+                if (repetido) {
+                    continue;
+                }
+                atuais.push({ ...evento, unidadeids: [] });
+                importados++;
+            }
+            atuais.sort((a, b) => a.starttime.localeCompare(b.starttime));
+            mapa.set(dia.data, atuais);
+        }
+        eventosGuardados = guardados;
+        dias = [...mapa.entries()]
+            .map(([data, eventos]) => ({ data, eventos }))
+            .sort((a, b) => a.data - b.data);
+        const primeiro = previaIcal.dias[0]?.data;
+        if (primeiro) {
+            referencia = inicioDoMes(new Date(primeiro * 1000));
+        }
+        erro = '';
+        aviso = importados > 0
+            ? `${importados} evento(s) importado(s) em ${previaIcal.dias.length} dia(s). Revise o calendário e clique em Salvar para gravar.`
+            : 'Os eventos do arquivo já estão no calendário desta agenda.';
+        previaIcal = null;
+        arquivoIcal = null;
+        if (entradaIcal) {
+            entradaIcal.value = '';
+        }
+        fecharIcal();
     }
 
     async function abrirDia(data: number): Promise<void> {
@@ -499,6 +635,10 @@
                     disabled={!modalidadeEscolhido || dias.length === 0} onclick={replicar}>
                     Replicar modalidade de horários nos dias selecionados
                 </button>
+                <button type="button" class="sys-botao sys-botao-contorno"
+                    disabled={carregandoProgramacao} onclick={abrirIcal}>
+                    Importar iCal (.ics)
+                </button>
                 <span class="sys-muted">{dias.length} dia(s) selecionado(s)</span>
             </div>
 
@@ -629,6 +769,86 @@
     </div>
 </dialog>
 
+<dialog bind:this={dialogoIcal} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-ical-titulo"
+    oncancel={(evento) => { evento.preventDefault(); fecharIcal(); }}>
+    <div class="sys-cartao-corpo gs-ical">
+        <div class="gs-modal-cabecalho">
+            <h3 id="gs-ical-titulo" class="sys-cartao-titulo">Importar iCal (.ics)</h3>
+            <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fecharIcal}>
+                Fechar
+            </button>
+        </div>
+
+        <p class="sys-muted">
+            Envie o arquivo de calendário (<strong>.ics</strong> ou <strong>.ical</strong>) com os eventos da
+            agenda. Os eventos entram no calendário como rascunho: nada é gravado antes de
+            <strong>Salvar</strong> a programação.
+        </p>
+
+        {#if erroIcal}
+            <Alerta tom="erro" papel="alert">{erroIcal}</Alerta>
+        {/if}
+
+        <form class="gs-campos" onsubmit={(evento) => { evento.preventDefault(); void analisarIcal(); }}>
+            <label class="sys-label" for="gs-ical-arquivo">Arquivo do calendário</label>
+            <input id="gs-ical-arquivo" class="sys-campo" type="file" accept=".ics,.ical,text/calendar"
+                bind:this={entradaIcal} onchange={escolherIcal} disabled={analisandoIcal} />
+            <p class="sys-muted">
+                Até 5 MB. Eventos de dia inteiro e eventos cancelados não entram, e das recorrências só a
+                primeira ocorrência é importada — a programação grava dia, início e término de cada evento.
+            </p>
+            <div class="gs-rodape">
+                <button type="submit" class="sys-botao sys-botao-contorno sys-botao-primario"
+                    disabled={!arquivoIcal || analisandoIcal} aria-busy={analisandoIcal}>
+                    Analisar arquivo
+                </button>
+            </div>
+        </form>
+
+        {#if analisandoIcal}
+            <p class="sys-muted" role="status" aria-busy="true">Lendo o arquivo do calendário…</p>
+        {/if}
+
+        {#if previaIcal}
+            <p class="sys-muted" role="status">
+                {previaIcal.arquivo}: {previaIcal.total} evento(s) em {previaIcal.dias.length} dia(s).
+            </p>
+
+            {#if previaIcal.avisos.length > 0}
+                <Alerta tom="aviso" papel="status">
+                    <ul class="gs-ical-avisos">
+                        {#each previaIcal.avisos as avisoIcal, i (i)}
+                            <li>{avisoIcal}</li>
+                        {/each}
+                    </ul>
+                </Alerta>
+            {/if}
+
+            <ul class="gs-ical-dias" aria-label="Eventos lidos do arquivo">
+                {#each previaIcal.dias as dia (dia.data)}
+                    <li>
+                        <div class="gs-ical-dia-info">
+                            <strong>{dataCurta(dia.data)}</strong>
+                            <span class="sys-muted">{dia.eventos.length} evento(s)</span>
+                        </div>
+                        <ul class="gs-ical-eventos">
+                            {#each dia.eventos as evento, i (i)}
+                                <li>{evento.name} · {evento.starttime}–{evento.endtime}</li>
+                            {/each}
+                        </ul>
+                    </li>
+                {/each}
+            </ul>
+
+            <div class="gs-rodape">
+                <button type="button" class="sys-botao sys-botao-primario" onclick={importarIcal}>
+                    Importar para o calendário
+                </button>
+            </div>
+        {/if}
+    </div>
+</dialog>
+
 <DialogoConfirmacao aberto={paraExcluir !== null} titulo="Excluir evento"
     mensagem={paraExcluir
         ? `Excluir "${paraExcluir.nome}" do dia ${dataCurta(paraExcluir.dia)}? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
@@ -708,5 +928,42 @@
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
         gap: 0.5rem;
+    }
+    .gs-ical {
+        display: grid;
+        gap: 0.6rem;
+    }
+    .gs-ical-avisos,
+    .gs-ical-eventos {
+        list-style: none;
+        margin: 0.25rem 0 0;
+        padding: 0;
+        display: grid;
+        gap: 0.15rem;
+    }
+    .gs-ical-dias {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.5rem;
+        max-height: 22rem;
+        overflow-y: auto;
+    }
+    .gs-ical-dias > li {
+        display: grid;
+        gap: 0.2rem;
+        padding: 0.5rem 0.6rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+    }
+    .gs-ical-dia-info {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.5rem;
+    }
+    .gs-ical-eventos {
+        font-size: 0.85rem;
     }
 </style>

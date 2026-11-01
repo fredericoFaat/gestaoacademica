@@ -320,6 +320,22 @@ $string['erro_evento_nome_obrigatorio'] = 'Enter the event name.';
 $string['erro_evento_horario_obrigatorio'] = 'Enter the event start and end times.';
 $string['erro_evento_horario_ordem'] = 'The end time must be after the start time.';
 $string['erro_modalidade_horario_em_uso'] = 'This time template has schedules. Delete them before deleting the template.';
+// Calendar (.ics) import in the schedule editor: the file only fills the agenda
+// draft — saving is still the schedule save.
+$string['ical_erro_arquivo'] = 'Select the calendar file (.ics).';
+$string['ical_erro_tipo'] = 'Upload a calendar file in .ics (or .ical) format.';
+$string['ical_erro_conteudo'] = 'The file is not an iCalendar: the BEGIN:VCALENDAR block is missing.';
+$string['ical_erro_vazio'] = 'The file has no events with a start and end time to import.';
+$string['ical_erro_limite'] = 'The file has more than {$a} events. Import it in smaller parts.';
+$string['ical_erro_data'] = 'One event in the file has an invalid date or time.';
+$string['ical_erro_leitura'] = 'Could not read the calendar file. Check that the .ics file is intact.';
+$string['ical_evento_sem_nome'] = 'Imported event';
+$string['ical_aviso_dia_inteiro'] = '{$a} all-day event(s) were ignored: the schedule uses start and end times.';
+$string['ical_aviso_recorrente'] = '{$a} recurring event(s) brought only the first occurrence: the file repetitions are not expanded.';
+$string['ical_aviso_cancelado'] = '{$a} cancelled event(s) in the file were ignored.';
+$string['ical_aviso_sem_nome'] = '{$a} untitled event(s) came in as "Imported event".';
+$string['ical_aviso_horario'] = '{$a} event(s) without a valid end time were given one hour.';
+$string['ical_aviso_repetido'] = '{$a} duplicated event(s) in the file came in only once.';
 $string['erro_modalidade_publicacao_tipo_obrigatorio'] = 'Select the publication flow type.';
 $string['erro_modalidade_publicacao_tipo_invalido'] = 'The selected type is not a flow type.';
 $string['erro_modalidade_publicacao_em_uso'] = 'This template has publications. Delete them before deleting the template.';

@@ -260,6 +260,7 @@ gestaoacademica/
 ├── ajax/api.php                # ações assíncronas de todas as seções
 ├── ajax/upload.php             # rascunho do anexo do informe (multipart)
 ├── ajax/arquivo.php            # análise do ODT da unidade didática (multipart, só lê)
+├── ajax/ical.php               # leitura do .ics da programação (multipart, só lê)
 ├── lib.php                     # pluginfile do anexo do informe
 ├── db/
 │   ├── access.php              # capabilities
@@ -502,7 +503,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-painel-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **6 atalhos por coluna em Cadastros** (`.gs-atalhos-colunas-6`) e **4** nos demais grupos, na ordem da página: **Serviços** (**Informe**, **Publicação**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de até 4 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas`, grid com fluxo em coluna e 4 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações, perfil e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de publicação**, **Modalidade de enquete**, **Agenda** e **Modalidade de horário** — a **Ação** saiu do grupo: o slot das publicações usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Currículo**, **Modalidade de curso**, **Curso**, **Projeto pedagógico de curso**, **Avaliação da aprendizagem**, **Itens avaliativos** e **Atividades para neuroaprendizagem**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **6 atalhos por coluna em Cadastros, Currículo e Serviços** (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Publicação**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de 6 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas.gs-atalhos-colunas-6`, grid com fluxo em coluna e 6 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações, perfil e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de publicação**, **Modalidade de enquete**, **Agenda** e **Modalidade de horário** — a **Ação** saiu do grupo: o slot das publicações usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Currículo**, **Modalidade de curso**, **Curso**, **Projeto pedagógico de curso**, **Avaliação da aprendizagem**, **Itens avaliativos** e **Atividades para neuroaprendizagem**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-cartao-atalho .gs-atalhos`, que abre o drawer |
 
 - **Campo título**: na tela o campo se chama **Título** e o valor dele é o
@@ -755,6 +756,29 @@ O markup é sempre gerado por `page::heading($section)`, impresso logo depois de
 - Respeitar `prefers-reduced-motion` (as animações já o fazem; manter em novas).
 - CSS do componente só para o que é local; o que se repete vira classe `sys-*`
   e/ou variável CSS em `styles/theme.css`.
+
+### Gráficos (Apache ECharts)
+
+Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
+(`echarts`, a segunda dependência de UI além do kit), nunca SVG montado à mão.
+
+- Componentes em `frontend/src/lib/graficos/`: `EChart.svelte` é o **casco
+  único** (inicializa no canvas, acompanha o tamanho do container pelo
+  `ResizeObserver`, repassa o clique e descarta o gráfico ao desmontar). As
+  telas montam a `option` e usam o casco; não inicializar `echarts.init()`
+  dentro de tela nem espalhar configuração do ECharts pelos componentes.
+- Adaptadores com a API do kit: `BarChart` (`barras`, `sufixo`, `onselect`),
+  `PieChart` (donut, `fatias`, `centroTitulo`/`centroSubtitulo`), `RadarChart`
+  (`series`, `onselect`) e `LineChart` (`series`, séries por dia com eixo de
+  tempo). O clique continua emitindo o item (`Fatia`/`Barra`/`SerieRadar`), que
+  alimenta o `DetalheGrafico`.
+- **Cores só pelos tokens do tema**: `lib/graficos/tema.ts` lê `--sys-*` e
+  `--color-*` e resolve `var()`/`color-mix()` em RGB para o canvas (que não
+  entende funções CSS). Use `tema()`, `paletaSeries()`, `resolverCor()`,
+  `misturar()` e `comAlfa()` — nunca hex solto no componente.
+- O bundle só traz os módulos registrados em `EChart.svelte` (`echarts/core` +
+  gráficos, componentes e `CanvasRenderer`); importar `echarts` inteiro não é
+  permitido. O build continua sendo um `--mode` por vez (§2).
 
 ## 7. Toast (aviso efêmero obrigatório)
 
@@ -1596,8 +1620,9 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   recusado com borda vermelha e aviso em `role="status"`. O **tipo de conteúdo
   curricular** (Tipo_de_conteúdo_) não é nó do mapa nem etapa do fluxo: as
   três categorias fixas são escolhidas no próprio conteúdo curricular.
-  O canvas é o **[Svelte Flow](https://svelteflow.dev)** (`@xyflow/svelte`, a
-  única dependência de UI além do kit): `mapa/CanvasGrafo.svelte` monta o
+  O canvas é o **[Svelte Flow](https://svelteflow.dev)** (`@xyflow/svelte`, uma
+  das duas dependências de UI além do kit — a outra é o ECharts dos gráficos):
+  `mapa/CanvasGrafo.svelte` monta o
   `<SvelteFlow>` com `mapa/NoCurriculo.svelte` como nó customizado, os
   `<Controls>` nativos (zoom, ajustar à tela e travar/liberar a edição, com
   rótulos em português via `ariaLabelConfig`) e `mapa/ControleFluxo.svelte`
@@ -1652,6 +1677,14 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   alternativa mostra currículo, vínculos, tipos, avaliações e unidades no
   mesmo grafo em texto. Atalhos, `Ctrl/Cmd+S`, `Delete`/`Esc` e drawer largo
   são os mesmos do Design de unidade didática.
+  **Vistas**: a barra tem **Mapa**, **Matriz** e **Lista**. A **Matriz**
+  (`mapa/curriculo/MatrizCurricular.svelte`) é uma **tabela HTML somente
+  leitura** — módulos nas linhas, períodos nas colunas, cada célula com as
+  unidades, a **carga horária** e os **pré-requisitos** (a linha e a coluna
+  “Sem módulo”/“Sem período” entram quando existem vínculos soltos, e o rodapé
+  soma a carga por período). Ela lê os mesmos `nos`/`arestas` do mapa (nada é
+  gravado) e usa `.sys-tabela` com CSS de impressão; a edição continua no Mapa
+  e a paleta/propriedades não aparecem nessa vista.
   **CSV da gestão curricular**: cada lista (de **Cadastrados** ou embutida no fim
   do **Novo**) tem **Exportar
   CSV** (`BotaoExportar.svelte`, com o nome do arquivo da etapa) e os fluxos de
@@ -1867,9 +1900,10 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   desconhecida”; o `switch` abaixo do mapa implementa cada ação. O `fetch` usa
   `config.apiUrl`, a URL que a página passa para o bundle; arquivos binários têm
   endpoint próprio ao lado da API, com `FormData` (`sesskey` + `arquivo`):
-  `ajax/upload.php` para o rascunho do anexo do informe e `ajax/arquivo.php`
-  para a análise do ODT da unidade didática (que **só lê** — a gravação é a
-  ação `unidade_arquivo_importar`, em `ajax/api.php`).
+  `ajax/upload.php` para o rascunho do anexo do informe, `ajax/arquivo.php`
+  para a análise do ODT da unidade didática e `ajax/ical.php` para a leitura do
+  `.ics` da programação (os dois últimos **só leem** — a gravação é a
+  ação `unidade_arquivo_importar`/`programacao_salvar`, em `ajax/api.php`).
 - **Operações sem capability** (`null` no mapa): Caixa, Análise, Arquivo, Boletim,
   os motivos da lista de presença e o **Acesso** dos seis fluxos de envio (as
   leituras que os formulários usam e as seis gravações, que no `switch` só
@@ -2183,6 +2217,12 @@ estrutura organizacional, junto com o novo perfil ocupacional.
   início (`erro_evento_horario_ordem`). As unidades didáticas do evento são
   validadas contra `local_gestaoacademica_unidade_curricular`
   (`erro_programacao_unidade_invalida`).
+- **Importar iCal**: a edição de programação tem o botão **Importar iCal (.ics)**
+  ao lado do Replicar. O arquivo (`ajax/ical.php`, multipart, até 5 MB, **só lê**)
+  vira dias e eventos por `servicos/ical`: horários convertidos para o fuso do
+  site, dia inteiro/cancelados fora e só a primeira ocorrência das recorrências;
+  a tela mescla no rascunho da agenda sem duplicar evento idêntico e gravar
+  continua sendo o **Salvar** da programação (confirmação e auditoria).
 - **Cascata**: excluir uma modalidade remove os eventos dele; excluir
   uma agenda remove a programação, os dias e os eventos dela; excluir uma
   programação remove os dias e os eventos. Modalidade em
@@ -3316,7 +3356,13 @@ Moodle vinculado → estudantes → notas.
   questões e cursos com matrícula ativa; os dois serviços delegam para ele.
 - **Neuroaprendizagem** (`servicos/neuro.php`): `usuarios()`, `relatorio()`
   (desempenho por função, tentativas com as questões e série por tentativa) e o
-  parecer. O parecer fica em `local_gestaoacademica_neuro_parecer` (`userid` =
+  parecer. O retorno também traz `evolucao` (`dias` + `series`), o acerto de
+  cada **conteúdo curricular** por **dia da data de término da tentativa**
+  (soma das tentativas do dia, peso da nota máxima) — a tela desenha o gráfico
+  de **linhas** com uma linha por conteúdo — e `evolucaoFuncoes`, a mesma
+  evolução agora por **função cognitiva** (série própria, gerada pela mesma
+  `series_por_dia()`), que a tela desenha no gráfico de linhas de funções e no
+  **radar** do acerto acumulado de `funcoes`. O parecer fica em `local_gestaoacademica_neuro_parecer` (`userid` =
   estudante avaliado, `usermodified` = autor, `parecer`, `data` à meia-noite,
   `timecreated`/`timemodified`) — o autor é o usuário da sessão, como no parecer
   do fluxo, e a gravação entra na auditoria (`neuro_parecer_salvar`, entidade
@@ -3336,8 +3382,10 @@ Moodle vinculado → estudantes → notas.
   detalhado** (`NeuroRelatorio`/`QuestionariosRelatorio` com `naPagina`),
   abertas pelos itens da sidebar — sem drawer. O de
   questionários traz o gráfico de acerto por conteúdo curricular e o gráfico de
-  linhas da evolução do acerto por conteúdo ao longo do tempo. Nenhum dos dois
-  tem CSV.
+  linhas da evolução do acerto por conteúdo ao longo do tempo; o de
+  neuroaprendizagem traz os gráficos de linhas da evolução do acerto por
+  conteúdo curricular e por **função cognitiva** (data de término da tentativa)
+  e o **radar** das funções cognitivas. Nenhum dos dois tem CSV.
 - **Privacidade**: a tabela do parecer entra em `TABELAS_COM_USERID` (o
   estudante) e em `TABELAS_COM_USUARIO_MODIFICADOR` (o autor), com metadados e
   exportação próprios (`privacy:export:neuro_pareceres`).

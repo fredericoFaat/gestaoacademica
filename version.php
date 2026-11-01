@@ -801,7 +801,17 @@ $plugin->component = 'local_gestaoacademica';
 // Gestão: as colunas de Cadastros passam a mostrar 6 atalhos.
 // Análise e Arquivo: saem os atalhos soltos por modalidade (ficam só na sidebar).
 // Publicação: o slot de ações passa a usar a lista fixa do código ({{ações}}).
-$plugin->version   = 2026103113;
+// Design do currículo: vista Matriz curricular (períodos em colunas, cores por módulo).
+// Gestão: o item Design volta a aparecer nos atalhos de etapa única do currículo.
+// Design do currículo: matriz acadêmica em tabela (módulo × período) e 6 atalhos por coluna em Currículo e Serviços.
+// Gestão: os atalhos de Serviços ganham quadrado e rótulo maiores.
+// Itens avaliativos: o card de conteúdos mostra o Título uma única vez.
+// Itens avaliativos: a lista de questões estica até o fim dos cards de seleção.
+// Relatório de neuroaprendizagem: gráfico de linhas do acerto por conteúdo curricular ao longo do tempo.
+// Gráficos do plugin passam a usar o Apache ECharts (casco único em lib/graficos).
+// Programação: importar iCal (.ics) no calendário da agenda (leitura em ajax/ical.php,
+// mescla no rascunho e gravação pela própria programação).
+$plugin->version   = 2026110100;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

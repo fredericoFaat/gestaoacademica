@@ -320,6 +320,22 @@ $string['erro_evento_nome_obrigatorio'] = 'Informe o nome do evento.';
 $string['erro_evento_horario_obrigatorio'] = 'Informe o horário de início e o horário de término do evento.';
 $string['erro_evento_horario_ordem'] = 'O horário de término precisa ser depois do horário de início.';
 $string['erro_modalidade_horario_em_uso'] = 'Esta modalidade de horários tem programações cadastradas. Exclua-as antes de excluir a modalidade.';
+// Importação de calendário (.ics) na edição de programação: o arquivo só
+// preenche o rascunho da agenda — a gravação continua sendo a da programação.
+$string['ical_erro_arquivo'] = 'Selecione o arquivo do calendário (.ics).';
+$string['ical_erro_tipo'] = 'Envie um arquivo de calendário no formato .ics (ou .ical).';
+$string['ical_erro_conteudo'] = 'O arquivo não é um calendário iCalendar: falta o bloco BEGIN:VCALENDAR.';
+$string['ical_erro_vazio'] = 'O arquivo não tem eventos com horário de início e término para importar.';
+$string['ical_erro_limite'] = 'O arquivo tem mais de {$a} eventos. Importe-o em partes menores.';
+$string['ical_erro_data'] = 'Um evento do arquivo tem data ou horário inválido.';
+$string['ical_erro_leitura'] = 'Não foi possível ler o arquivo do calendário. Verifique se o .ics está íntegro.';
+$string['ical_evento_sem_nome'] = 'Evento importado';
+$string['ical_aviso_dia_inteiro'] = '{$a} evento(s) de dia inteiro foram ignorados: a programação usa horário de início e término.';
+$string['ical_aviso_recorrente'] = '{$a} evento(s) recorrentes trouxeram só a primeira ocorrência: as repetições do arquivo não são expandidas.';
+$string['ical_aviso_cancelado'] = '{$a} evento(s) cancelados no arquivo foram ignorados.';
+$string['ical_aviso_sem_nome'] = '{$a} evento(s) sem título entraram como "Evento importado".';
+$string['ical_aviso_horario'] = '{$a} evento(s) sem término válido receberam uma hora de duração.';
+$string['ical_aviso_repetido'] = '{$a} evento(s) repetidos no arquivo entraram uma única vez.';
 $string['erro_modalidade_publicacao_tipo_obrigatorio'] = 'Selecione a modalidade de fluxo da publicação.';
 $string['erro_modalidade_publicacao_tipo_invalido'] = 'O tipo selecionado não é uma modalidade de fluxo.';
 $string['erro_modalidade_publicacao_em_uso'] = 'Esta modalidade tem publicações cadastradas. Exclua-as antes de excluir a modalidade.';
