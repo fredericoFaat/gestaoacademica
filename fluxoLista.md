@@ -116,14 +116,14 @@ ausente — a lista aponta direto para a legenda, sem cadastro intermediário.
   programação) e **observações**.
 - **Sem nome:** a lista **não tem campo Nome** — o código gerado na gravação é
   o rótulo do registro. Como `_enquete.name` é NOT NULL e compartilhada com a
-  enquete, o informe e a publicação, a lista grava o próprio código nela (o
+  enquete, o informe e o aviso, a lista grava o próprio código nela (o
   upgrade `2026102789` reescreveu o nome das listas antigas para o código).
 - **Código no Acesso:** o formulário do **Acesso** não mostra o campo Código; a
   etapa Lista do assistente continua mostrando, somente leitura.
 - **Eventos:** o calendário (`lib/CalendarioMes.svelte`) mostra os eventos da
   programação do mês. Só entram eventos cujas unidades didáticas estejam
   entre as unidades em que o docente tem **docência em vigor**
-  (`publicacoes::unidades_em_vigor()`); evento sem docência é recusado
+  (`docencias::unidades_em_vigor()`); evento sem docência é recusado
   (`erro_lista_presenca_sem_docencia`).
 - **Mesmo curso:** todos os eventos precisam pertencer a cursos do Moodle
   ligados às unidades; sem curso comum a lista é recusada

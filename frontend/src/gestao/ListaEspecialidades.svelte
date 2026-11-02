@@ -119,7 +119,7 @@
                                 <td>{certificacao.title}</td>
                                 <td>{certificacao.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'certificacao', item: certificacao })}>
                                         Editar<span class="sr-only"> {certificacao.name}</span>
                                     </button>
@@ -164,7 +164,7 @@
                                 <td>{quadro.title}</td>
                                 <td>{quadro.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'quadro', item: quadro })}>
                                         Editar<span class="sr-only"> {quadro.name}</span>
                                     </button>
@@ -211,7 +211,7 @@
                                 <td>{especialidade.sigla || SEM_DATA}</td>
                                 <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'especialidade', item: especialidade })}>
                                         Editar<span class="sr-only"> {especialidade.name}</span>
                                     </button>

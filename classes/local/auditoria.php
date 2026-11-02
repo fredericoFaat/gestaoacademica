@@ -118,7 +118,7 @@ class auditoria {
      *
      * Os serviços usam nomes curtos ('tipo', 'modalidade', 'vinculo') que existem em
      * mais de uma tabela: tipo de enquete, de competência, de agenda, de
-     * publicação e de lista de presença convivem com o mesmo id. Como `listar()`
+     * aviso e de lista de presença convivem com o mesmo id. Como `listar()`
      * filtra só por entidade e id, gravar o nome curto faz o histórico de um
      * cadastro mostrar linhas de outro. A trilha grava então o nome único da
      * tabela lógica.
@@ -150,8 +150,8 @@ class auditoria {
                 'modalidade' => 'horario_modalidade',
                 'programacao' => 'programacao',
             ],
-            // A publicação não tem tipo próprio: a modalidade escolhe uma modalidade de fluxo
-            // (entidade `fluxo_tipo`) e só a modalidade e a publicação têm trilha aqui.
+            // O aviso não tem tipo próprio: a modalidade escolhe uma modalidade de fluxo
+            // (entidade `fluxo_tipo`) e só a modalidade e o aviso têm trilha aqui.
             'publicacao' => [
                 'modalidade' => 'publicacao_modalidade',
                 'publicacao' => 'publicacao',

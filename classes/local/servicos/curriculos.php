@@ -36,6 +36,19 @@ namespace local_gestaoacademica\local\servicos;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class curriculos {
+    /**
+     * Campos do vínculo do currículo: valor gravado => rótulo exibido.
+     *
+     * O campo entra na linha do vínculo logo depois da carga horária; o padrão é
+     * `geral`, e o serviço recusa chave desconhecida
+     * (`erro_curriculo_campo_invalido`).
+     */
+    public const CAMPOS = [
+        'profissional' => 'Campo profissional',
+        'militar' => 'Campo militar',
+        'geral' => 'Campo geral',
+    ];
+
     /** Tabela dos tipos de módulo. */
     public const TABELA_MODULO = 'local_gestaoacademica_curriculo_modulo_tipo';
     /** Tabela dos tipos de período. */
@@ -292,6 +305,14 @@ class curriculos {
             if ($cargahoraria === '' || !ctype_digit($cargahoraria)) {
                 throw new \moodle_exception('erro_curriculo_carga_horaria_invalida', 'local_gestaoacademica');
             }
+            // Campo do vínculo: vazio cai no padrão, chave desconhecida é recusada.
+            $campo = trim((string) ($linha['campo'] ?? ''));
+            if ($campo === '') {
+                $campo = 'geral';
+            }
+            if (!isset(self::CAMPOS[$campo])) {
+                throw new \moodle_exception('erro_curriculo_campo_invalido', 'local_gestaoacademica');
+            }
             $moduloid = (int) ($linha['modulotipoid'] ?? 0);
             if ($moduloid <= 0) {
                 throw new \moodle_exception('erro_curriculo_modulo_obrigatorio', 'local_gestaoacademica');
@@ -304,6 +325,7 @@ class curriculos {
                 'id' => (int) ($linha['id'] ?? 0),
                 'unidadecurricularid' => $unidadeid,
                 'cargahoraria' => (int) $cargahoraria,
+                'campo' => $campo,
                 'modulotipoid' => $moduloid,
                 'periodotipoid' => $periodoid,
                 'courseids' => comum::ids_array($linha['courseids'] ?? []),
@@ -354,6 +376,7 @@ class curriculos {
                             'curriculoid' => $curriculoid,
                             'unidadecurricularid' => $linha['unidadecurricularid'],
                             'cargahoraria' => $linha['cargahoraria'],
+                            'campo' => $linha['campo'],
                             'modulotipoid' => $linha['modulotipoid'],
                             'periodotipoid' => $linha['periodotipoid'],
                             'courseids' => json_encode($linha['courseids']),
@@ -370,6 +393,7 @@ class curriculos {
                         'curriculoid' => $curriculoid,
                         'unidadecurricularid' => $linha['unidadecurricularid'],
                         'cargahoraria' => $linha['cargahoraria'],
+                        'campo' => $linha['campo'],
                         'modulotipoid' => $linha['modulotipoid'],
                         'periodotipoid' => $linha['periodotipoid'],
                         'courseids' => json_encode($linha['courseids']),
@@ -703,6 +727,8 @@ class curriculos {
             'unidadecurricularid' => (int) $registro->unidadecurricularid,
             'unidadecurricularnome' => (string) ($mapas['unidades'][(int) $registro->unidadecurricularid] ?? ''),
             'cargahoraria' => (int) $registro->cargahoraria,
+            'campo' => (string) ($registro->campo ?? 'geral'),
+            'camponome' => (string) (self::CAMPOS[(string) ($registro->campo ?? 'geral')] ?? ''),
             'modulotipoid' => (int) $registro->modulotipoid,
             'modulonome' => (string) ($mapas['modulos'][(int) $registro->modulotipoid] ?? ''),
             'periodotipoid' => (int) $registro->periodotipoid,

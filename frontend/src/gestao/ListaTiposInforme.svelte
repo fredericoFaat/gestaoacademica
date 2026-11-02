@@ -95,7 +95,7 @@
                             <td>{rotulosModalidades(t.modalidades) || SEM_DATA}</td>
                             <td>{fila(t)}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(t.id)}>
                                     Editar<span class="sr-only"> {t.name}</span>
                                 </button>

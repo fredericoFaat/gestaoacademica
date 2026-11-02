@@ -7,10 +7,14 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import ToastStack from '../gestao/ToastStack.svelte';
+    // Rótulo da visibilidade do aviso no Avisos (mesma regra da Gestão).
+    import { rotuloPerfis } from '../gestao/publicacao';
     // Exportação do boletim: mesmo botão (e mesmo formato CSV) das listas de cadastro.
     import BotaoExportar from '../gestao/BotaoExportar.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { rotuloSituacao, type Situacao } from '../lib/fluxo';
     import DetalheCards from '../lib/detalhe/DetalheCards.svelte';
     import DetalheUsuarios from '../lib/detalhe/DetalheUsuarios.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
@@ -19,6 +23,7 @@
     import type { EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
     import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme, RegistroLegenda } from '../gestao/types';
+    import ReenvioInforme from '../gestao/ReenvioInforme.svelte';
     import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
     // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
     // correspondente sem sair da página (§1).
@@ -29,7 +34,6 @@
     let { config }: { config: ConfigApp } = $props();
 
     type Caixa = 'entrada' | 'saida';
-    type Situacao = 'aguardando' | 'aberta' | 'encerrada';
     type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
     type Item = {
         id: number;
@@ -71,6 +75,15 @@
         acompanhamento?: boolean;
         /** Informe: modalidade escolhida no encaminhamento, mostrado no lugar do código. */
         informemodalidadetextonome?: string;
+        /** Informe: o usuário pode acrescentar uma informação e reenviar o registro (§11). */
+        podeReenviarInforme?: boolean;
+        /** Informe: informações acrescentadas durante a análise (quantas e quantas do outro lado). */
+        informacoes?: number;
+        informacoesnovas?: number;
+        /** Informe: autor, título e data da última informação acrescentada. */
+        informacaoautor?: string;
+        informacaotitulo?: string;
+        informacaodata?: number;
     };
     type Pendente = { enqueteid: number; name: string; title: string; datainicio: number; datafim: number };
     type Pergunta = { ordem: number; tipo: string; enunciado: string; alternativas: string[]; pagina?: number };
@@ -94,8 +107,8 @@
     type FiltroStatus = 'todos' | 'aberta' | 'aguardando' | 'encerrada' | 'analise' | 'arquivo'
         | 'respondida' | 'concluida' | 'analisada' | 'arquivada' | 'acompanhamento';
 
-    // Boletim (abaixo do cabeçalho da página): posts entregues na caixa do usuário.
-    type PublicacaoBoletim = {
+    // Avisos (abaixo do cabeçalho da página): posts entregues na caixa do usuário.
+    type PublicacaoAvisos = {
         id: number;
         publicacaoid: number;
         title: string;
@@ -104,27 +117,33 @@
         tiponome: string;
         texto: string;
         valores: Record<string, unknown>;
+        /** Perfis que veem o aviso; vazio = todos os perfis. */
+        perfis?: string[];
         arquivadaem: number;
     };
-    let boletim = $state<PublicacaoBoletim[]>([]);
-    let carregandoBoletim = $state(true);
-    // O card mantém o boletim inteiro e o filtro restringe por modalidade de publicação.
-    let filtroBoletim = $state('todos');
-    // Paginação do card: 5 publicações por página, com a página atual no estado.
+    let boletim = $state<PublicacaoAvisos[]>([]);
+    let carregandoAvisos = $state(true);
+    // O card mantém o boletim inteiro e o filtro restringe por modalidade de aviso.
+    let filtroAvisos = $state('todos');
+    // Paginação do card: 5 avisos por página, com a página atual no estado.
     const POR_PAGINA_BOLETIM = 5;
-    let paginaBoletim = $state(1);
-    let modalidadesDoBoletim = $derived(
+    let paginaAvisos = $state(1);
+    let modalidadesDoAvisos = $derived(
         [...new Set(boletim.map((item) => item.modalidadenome).filter(Boolean))].sort(),
     );
-    let boletimVisivel = $derived(
-        filtroBoletim === 'todos' ? boletim : boletim.filter((item) => item.modalidadenome === filtroBoletim),
+    /** Avisos ainda não vistos, pela marca de aviso novo do backend. */
+    let novosAvisos = $derived(
+        boletim.filter((item) => (item as { novo?: boolean }).novo === true).length,
     );
-    let paginasBoletim = $derived(Math.max(1, Math.ceil(boletimVisivel.length / POR_PAGINA_BOLETIM)));
+    let boletimVisivel = $derived(
+        filtroAvisos === 'todos' ? boletim : boletim.filter((item) => item.modalidadenome === filtroAvisos),
+    );
+    let paginasAvisos = $derived(Math.max(1, Math.ceil(boletimVisivel.length / POR_PAGINA_BOLETIM)));
     // A página guardada pode passar do total depois de filtrar ou recarregar: a
     // exibida é sempre válida, sem precisar zerar o estado em cada recarga.
-    let paginaBoletimAtual = $derived(Math.min(paginaBoletim, paginasBoletim));
+    let paginaAvisosAtual = $derived(Math.min(paginaAvisos, paginasAvisos));
     let boletimPagina = $derived(boletimVisivel.slice(
-        (paginaBoletimAtual - 1) * POR_PAGINA_BOLETIM, paginaBoletimAtual * POR_PAGINA_BOLETIM,
+        (paginaAvisosAtual - 1) * POR_PAGINA_BOLETIM, paginaAvisosAtual * POR_PAGINA_BOLETIM,
     ));
 
     // Entrada e saída ficam lado a lado, cada uma com a sua lista.
@@ -216,6 +235,8 @@
     // definido, o app da seção é montado embutido e abre direto no registro.
     // O diário de instrução usa a modalidade da lista, mas tem a análise e o
     // arquivo próprios: a marca `diario` acompanha o alvo para o app filtrar.
+    /** Informe cujo diálogo de nova informação está aberto. */
+    let reenvioAlvo = $state<Item | null>(null);
     let analiseAlvo = $state<{
         modo: Modalidade;
         enqueteid: number;
@@ -287,16 +308,21 @@
     }
 
     /**
-     * Carrega o boletim: publicações que passaram por todas as etapas e foram
+     * Carrega o boletim: avisos que passaram por todas as etapas e foram
      * arquivadas. É leitura para qualquer usuário logado, como a Caixa.
      */
-    async function carregarBoletim(): Promise<void> {
-        carregandoBoletim = true;
-        const r = await operationApi<{ publicacoes: PublicacaoBoletim[] }>(
+    async function carregarAvisos(): Promise<void> {
+        carregandoAvisos = true;
+        const r = await operationApi<{ publicacoes: PublicacaoAvisos[] }>(
             config.apiUrl, config.sesskey, 'boletim_listar', { limite: 30 });
-        carregandoBoletim = false;
+        carregandoAvisos = false;
         if (r.ok) {
             boletim = r.publicacoes;
+            // A lista já foi exibida: os avisos contam como vistos a partir de
+            // agora e o selo some na próxima carga do card.
+            if (r.publicacoes.some((item) => (item as { novo?: boolean }).novo === true)) {
+                void operationApi(config.apiUrl, config.sesskey, 'boletim_marcar_vistos', {});
+            }
         } else {
             toasts?.mostrar('error', r.error);
         }
@@ -334,10 +360,6 @@
 
 
     const rotulosCaixa: Record<string, string> = { entrada: 'Caixa de entrada', saida: 'Caixa de saída', analise: 'Análise', arquivamento: 'Arquivo' };
-    /** Situação do registro na tela de quem abriu o detalhe (§12). */
-    const ROTULOS_SITUACAO_DETALHE: Record<string, string> = {
-        aguardando: 'Aguarda abertura', aberta: 'Aberta', encerrada: 'Encerrada',
-    };
     /** Entidade da trilha de auditoria (§10) por modalidade do registro. */
     const ENTIDADE_AUDITORIA: Record<string, string> = {
         enquete: 'enquete', informe: 'informe', publicacao: 'publicacao',
@@ -423,7 +445,7 @@
      */
     function atualizarAposFluxo(): void {
         void carregar(true);
-        void carregarBoletim();
+        void carregarAvisos();
     }
 
     /** Busca a enquete e as perguntas da modalidade e abre o painel de resposta. */
@@ -671,22 +693,15 @@
             return item.title || item.name;
         }
         if (item.modalidade === 'publicacao') {
-            // Título da publicação (o código Publicação_), e não o nome da modalidade;
+            // Título do aviso (o código Aviso_), e não o nome da modalidade;
             // sem o código (registro antigo), o nome gravado continua valendo.
             return item.title || item.name;
         }
         return item.name;
     }
 
-    /** Rótulo da janela de resposta para o badge da lista. */
-    function rotuloSituacao(situacao: Situacao): string {
-        if (situacao === 'aguardando') return 'Aguarda abertura';
-        if (situacao === 'encerrada') return 'Encerrada';
-        return 'Aberta';
-    }
-
     onMount(async () => {
-        await Promise.all([carregar(), carregarBoletim()]);
+        await Promise.all([carregar(), carregarAvisos()]);
     });
 </script>
 
@@ -716,43 +731,54 @@
 <svelte:window onkeydown={aoTeclar} />
 
 <div class="gs-caixas">
-    <!-- Boletim logo abaixo do cabeçalho da página: publicações arquivadas. -->
+    <!-- Avisos logo abaixo do cabeçalho da página: avisos arquivados. -->
     <section class="sys-cartao gs-boletim" aria-labelledby="gs-boletim-titulo">
         <div class="sys-cartao-corpo">
-            <h2 id="gs-boletim-titulo" class="sys-cartao-titulo">Boletim</h2>
+            <h2 id="gs-boletim-titulo" class="sys-cartao-titulo">
+                Avisos
+                {#if novosAvisos > 0}
+                    <Selo tom="info" tamanho="sm">
+                        {novosAvisos} novo{novosAvisos > 1 ? 's' : ''}
+                    </Selo>
+                {/if}
+            </h2>
             <p class="sys-cartao-texto">
-                Publicações que concluíram o fluxo de análise e arquivamento.
+                Avisos que concluíram o fluxo de análise e arquivamento.
             </p>
             <BotaoExportar {config} acao="boletim_exportar" arquivo="boletim.csv"
                 aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
             {#if boletim.length > 0}
                 <div class="gs-boletim-controles">
                     <label class="sys-label" for="gs-boletim-modalidade">Modalidade</label>
-                    <select id="gs-boletim-modalidade" class="sys-selecao sys-selecao-sm" value={filtroBoletim}
+                    <select id="gs-boletim-modalidade" class="sys-selecao sys-selecao-sm" value={filtroAvisos}
                         onchange={(evento) => {
-                            filtroBoletim = (evento.currentTarget as HTMLSelectElement).value;
+                            filtroAvisos = (evento.currentTarget as HTMLSelectElement).value;
                             // Filtrar volta à primeira página: a página guardada podia não existir.
-                            paginaBoletim = 1;
+                            paginaAvisos = 1;
                         }}>
                         <option value="todos">Todas as modalidades</option>
-                        {#each modalidadesDoBoletim as modalidade (modalidade)}
+                        {#each modalidadesDoAvisos as modalidade (modalidade)}
                             <option value={modalidade}>{modalidade}</option>
                         {/each}
                     </select>
                 </div>
             {/if}
-            {#if carregandoBoletim}
+            {#if carregandoAvisos}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando o boletim…</p>
             {:else if boletim.length === 0}
-                <p class="sys-vazio">Nenhuma publicação arquivada ainda.</p>
+                <p class="sys-vazio">Nenhumo aviso arquivado ainda.</p>
             {:else if boletimVisivel.length === 0}
-                <p class="sys-vazio">Nenhuma publicação para esta modalidade.</p>
+                <p class="sys-vazio">Nenhumo aviso para esta modalidade.</p>
             {:else}
-                <ul class="gs-boletim-lista" aria-label="Publicações">
+                <ul class="gs-boletim-lista" aria-label="Avisos">
                     {#each boletimPagina as item (item.id)}
                         <li class="gs-boletim-item">
                             <div class="gs-boletim-topo">
                                 <strong>{item.title || item.name}</strong>
+                                {#if (item as { novo?: boolean }).novo}
+                                    <Selo tom="info" tamanho="sm">Novo</Selo>
+                                {/if}
+                                <Selo tom="neutro" tamanho="sm">{rotuloPerfis(item.perfis)}</Selo>
                             </div>
                             <p class="gs-boletim-texto">{item.texto}</p>
                             <p class="gs-boletim-data">Publicado em {dataHora(item.arquivadaem)}</p>
@@ -760,21 +786,8 @@
                     {/each}
                 </ul>
 
-                {#if paginasBoletim > 1}
-                    <nav class="gs-boletim-paginacao" aria-label="Paginação do boletim">
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                            disabled={paginaBoletimAtual === 1}
-                            onclick={() => (paginaBoletim = paginaBoletimAtual - 1)}>
-                            Anterior<span class="sr-only"> página do boletim</span>
-                        </button>
-                        <span class="sys-muted" role="status">Página {paginaBoletimAtual} de {paginasBoletim}</span>
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                            disabled={paginaBoletimAtual === paginasBoletim}
-                            onclick={() => (paginaBoletim = paginaBoletimAtual + 1)}>
-                            Próxima<span class="sr-only"> página do boletim</span>
-                        </button>
-                    </nav>
-                {/if}
+                <Paginacao pagina={paginaAvisosAtual} paginas={paginasAvisos} rotulo="avisos"
+                    aoMudar={(nova) => (paginaAvisos = nova)} />
             {/if}
         </div>
     </section>
@@ -793,10 +806,10 @@
                     <select class="sys-selecao sys-selecao-sm" bind:value={filtroPorCaixa[cx]}
                         onchange={() => irParaPagina(cx, 1)}
                         aria-label={`Filtrar ${rotulosCaixa[cx]} por tipo`}>
-                        <option value="todas">Enquetes, informes, publicações e listas</option>
+                        <option value="todas">Enquetes, informes, avisos e listas</option>
                         <option value="enquete">Enquetes</option>
                         <option value="informe">Informes</option>
-                        <option value="publicacao">Publicações</option>
+                        <option value="publicacao">Avisos</option>
                         <option value="lista_presenca">Listas de presença</option>
                         <option value="diario">Diários de instrução</option>
                     </select>
@@ -826,7 +839,7 @@
                     <div class="gs-item-texto">
                         <strong>{tituloRegistro(item)}</strong>
                         <!-- O Título identifica a linha em todas as modalidades. O selo
-                             diz a modalidade; a lista de presença e a publicação mostram a
+                             diz a modalidade; a lista de presença e o aviso mostram a
                              descrição quando houver. O período de resposta fica no modal de
                              resposta e no histórico. -->
                         {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
@@ -836,9 +849,20 @@
                         {:else if item.modalidade === 'informe'}
                             <Selo tom="info" classe="gs-selo">{@render iconeSelo('informe')}Informe</Selo>
                         {:else if item.modalidade === 'publicacao'}
-                            <Selo tom="info" classe="gs-selo">{@render iconeSelo('publicacao')}Publicação</Selo>
+                            <Selo tom="info" classe="gs-selo">{@render iconeSelo('publicacao')}Aviso</Selo>
                         {:else}
                             <Selo tom="info" classe="gs-selo">{@render iconeSelo('enquete')}Enquete</Selo>
+                        {/if}
+                        <!-- Informe: sinaliza a informação nova enquanto ela não foi lida.
+                             Abrir o diálogo ou os detalhes marca a leitura e o selo some (§11). -->
+                        {#if (item.informacoesnovas ?? 0) > 0}
+                            {@const novasInformacoes = item.informacoesnovas ?? 0}
+                            <Selo tom="aviso" classe="gs-selo"
+                                titulo={`Informação nova por ${item.informacaoautor || SEM_DATA} em ${item.informacaodata ? dataHora(item.informacaodata) : SEM_DATA}: ${item.informacaotitulo || SEM_DATA}`}>
+                                {@render iconeSelo('informe')}{novasInformacoes === 1
+                                    ? 'Nova informação'
+                                    : `${novasInformacoes} novas informações`}
+                            </Selo>
                         {/if}
                     </div>
                     {#if item.acompanhamento}
@@ -860,7 +884,7 @@
                             </Selo>
                         </span>
                     {:else if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             onclick={() => abrir(item)}>
                             Informar motivos<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
@@ -873,7 +897,7 @@
                                 {rotuloSituacao(item.situacao)}
                             </Selo>
                         {/if}
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             disabled={!item.disponivel}
                             title={item.disponivel ? undefined : rotuloSituacao(item.situacao)}
                             onclick={() => abrir(item)}>
@@ -899,7 +923,7 @@
                                     {rotuloSituacao(item.situacao)}
                                 </Selo>
                             {/if}
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                 disabled
                                 title={rotuloSituacao(item.situacao)}
                                 onclick={() => abrir(item)}>
@@ -944,6 +968,14 @@
                             {/if}
                         </span>
                     {/if}
+                    {#if item.podeReenviarInforme}
+                        <!-- Informe em análise: o analista e quem encaminhou trocam
+                             informações e reenviam o registro um ao outro. -->
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                            onclick={() => (reenvioAlvo = item)}>
+                            Acrescentar informação<span class="sr-only"> {tituloRegistro(item)}</span>
+                        </button>
+                    {/if}
                     {#if podeDetalhar || item.acompanhamento}
                         <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
                             onclick={(evento) => verDetalhes(item, evento)}>
@@ -954,23 +986,8 @@
             {/each}
         </ul>
 
-        {#if paginasDaCaixa(visiveis) > 1}
-            <nav class="gs-boletim-paginacao" aria-label={`Paginação de ${rotulosCaixa[cx]}`}>
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                    disabled={paginaAtualDaCaixa(cx, visiveis) === 1}
-                    onclick={() => irParaPagina(cx, paginaAtualDaCaixa(cx, visiveis) - 1)}>
-                    Anterior<span class="sr-only"> página de {rotulosCaixa[cx]}</span>
-                </button>
-                <span class="sys-muted" role="status">
-                    Página {paginaAtualDaCaixa(cx, visiveis)} de {paginasDaCaixa(visiveis)}
-                </span>
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                    disabled={paginaAtualDaCaixa(cx, visiveis) === paginasDaCaixa(visiveis)}
-                    onclick={() => irParaPagina(cx, paginaAtualDaCaixa(cx, visiveis) + 1)}>
-                    Próxima<span class="sr-only"> página de {rotulosCaixa[cx]}</span>
-                </button>
-            </nav>
-        {/if}
+        <Paginacao pagina={paginaAtualDaCaixa(cx, visiveis)} paginas={paginasDaCaixa(visiveis)}
+            rotulo={rotulosCaixa[cx]} aoMudar={(nova) => irParaPagina(cx, nova)} />
     {/if}
     </section>
     {/each}
@@ -981,9 +998,7 @@
         auditoria={auditoriaDetalhe ?? []} carregando={carregandoHistorico}
         nomesvisiveis={historico?.nomesvisiveis ?? true} mostrarPareceres={false}
         tituloCustom={historico ? tituloRegistro(historico.enquete) : 'Detalhes'}
-        situacao={historico
-            ? (ROTULOS_SITUACAO_DETALHE[historico.enquete.situacao] ?? SEM_DATA)
-            : SEM_DATA}
+        situacao={historico ? rotuloSituacao(historico.enquete.situacao) : SEM_DATA}
         aoFechar={fecharDetalhes}
         aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
 {/if}
@@ -1068,7 +1083,8 @@
                                             </select>
                                         </label>
                                     {:else}
-                                        <span class="sys-muted">{aluno.motivo || 'Motivo não informado'}</span>
+                                        <!-- Só a sigla da legenda do motivo de ausência. -->
+                                        <span class="sys-muted">{aluno.motivosigla || aluno.motivo || 'Motivo não informado'}</span>
                                     {/if}
                                 {/if}
                             </li>
@@ -1206,6 +1222,17 @@
         diario={arquivoDiario}
         aoFechar={fecharArquivo}
         aoAtualizar={atualizarAposFluxo} />
+{/if}
+
+<!-- Informe: nova informação acrescentada e reenviada ao remetente, sem sair da Caixa. -->
+{#if reenvioAlvo}
+    <ReenvioInforme {config} informeid={reenvioAlvo.enqueteid} nome={tituloRegistro(reenvioAlvo)}
+        aoFechar={() => (reenvioAlvo = null)}
+        aoReenviar={async () => {
+            toasts?.mostrar('success', 'Informação acrescentada: informe reenviado.');
+            await carregar(true);
+        }}
+        aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
 {/if}
 
 <ToastStack bind:this={toasts} />
@@ -1380,7 +1407,7 @@
         gap: 0.5rem;
     }
 
-    /* Boletim: card fixo logo abaixo do cabeçalho, antes das caixas. */
+    /* Avisos: card fixo logo abaixo do cabeçalho, antes das caixas. */
     .gs-boletim-lista {
         display: grid;
         gap: 0.75rem;
@@ -1412,13 +1439,6 @@
     .gs-boletim-controles .sys-selecao {
         width: auto;
         min-width: 12rem;
-    }
-    .gs-boletim-paginacao {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.6rem;
-        margin-top: 0.6rem;
     }
     .gs-boletim-texto {
         margin: 0;

@@ -176,6 +176,12 @@
             return;
         }
         usuarios = resposta.usuarios ?? [];
+        // Com um único discente na lista (o usuário comum só vê o próprio
+        // histórico) já abre o relatório dele, sem exigir a escolha no seletor.
+        if (usuarios.length === 1) {
+            usuarioId = usuarios[0].id;
+            void carregar();
+        }
     }
 
     async function carregar(): Promise<void> {

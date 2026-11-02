@@ -48,7 +48,7 @@
                 <dd>{registro.projetonome || SEM_DATA}</dd>
                 <dt>Currículo</dt>
                 <dd>{registro.curriculonome || SEM_DATA}</dd>
-                <dt>Perfil de egresso</dt>
+                <dt>Perfil por competências</dt>
                 <dd>{registro.perfilnome || SEM_DATA}</dd>
                 <dt>Turmas</dt>
                 <dd>{registro.turmas.length > 0 ? registro.turmas.join(', ') : SEM_DATA}</dd>

@@ -43,12 +43,12 @@ class caixas {
     public const SAIDA = 'saida';
     /** Caixa de trabalho concluído: enquete que o usuário já analisou ou arquivou. */
     public const ARQUIVAMENTO = 'arquivamento';
-    /** Boletim: posts de publicação entregues a todos os usuários depois do arquivamento. */
+    /** Avisos: posts de aviso entregues a todos os usuários depois do arquivamento. */
     public const BOLETIM = 'boletim';
 
     /** Origem dos itens do fluxo de enquete/informe. */
     public const ORIGEM_ENQUETE = 'enquete';
-    /** Origem dos posts de publicação entregues no boletim. */
+    /** Origem dos posts de aviso entregues nos Avisos. */
     public const ORIGEM_PUBLICACAO = 'publicacao';
 
     /**
@@ -192,6 +192,48 @@ class caixas {
     }
 
     /**
+     * Retira a enquete da caixa de entrada de quem saiu da lista de destinatários.
+     *
+     * Mesma regra da saída da subturma (§11): saem só as linhas de **entrada**, e
+     * ficam as de quem ainda participa do fluxo — continua destinatário na lista
+     * final da enquete ou é o responsável pela **etapa atual** (a entrada da análise
+     * é trabalho, não convite). Quem já respondeu não tem entrada (a linha virou
+     * saída), então não é tocado.
+     *
+     * Não grava movimentação: o que mudou foi a lista da enquete, e a gravação dela
+     * já entra na trilha de auditoria (§10).
+     *
+     * @param int $enqueteid
+     * @param int[] $userids destinatários que saíram da lista
+     * @param int[] $mantidos destinatários que continuam na enquete
+     * @return int total de linhas removidas
+     */
+    public static function retirar_destinatarios(int $enqueteid, array $userids, array $mantidos): int {
+        global $DB;
+        $userids = comum::ids_array($userids);
+        if ($enqueteid <= 0 || !$userids) {
+            return 0;
+        }
+        $mantidos = comum::ids_array($mantidos);
+        $etapa = tarefas::etapa_atual($enqueteid);
+        $responsavel = $etapa ? (int) $etapa->userid : 0;
+        [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'ret');
+        $params['enqueteid'] = $enqueteid;
+        $params['caixa'] = self::ENTRADA;
+        $removidas = 0;
+        $linhas = $DB->get_records_select(self::TABELA_CAIXA,
+            "enqueteid = :enqueteid AND caixa = :caixa AND userid $insql", $params, '', 'id, userid');
+        foreach ($linhas as $linha) {
+            if (in_array((int) $linha->userid, $mantidos, true) || (int) $linha->userid === $responsavel) {
+                continue;
+            }
+            $DB->delete_records(self::TABELA_CAIXA, ['id' => (int) $linha->id]);
+            $removidas++;
+        }
+        return $removidas;
+    }
+
+    /**
      * Entrega o registro (enquete ou informe) à primeira etapa do fluxo.
      *
      * @param int $enqueteid
@@ -287,9 +329,9 @@ class caixas {
         }
         $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
         $informe = (string) $enquete->modalidade === informes::MODALIDADE;
-        // Publicação não é respondida: o conteúdo vai para a análise do fluxo, não
+        // Aviso não é respondida: o conteúdo vai para a análise do fluxo, não
         // para uma resposta da Caixa. Recusar aqui evita procurar modalidade de enquete
-        // no id da modalidade de publicação.
+        // no id da modalidade de aviso.
         if (in_array((string) $enquete->modalidade, [publicacoes::MODALIDADE, listas_presenca::MODALIDADE], true)) {
             throw new \moodle_exception('erro_enquete_nao_disponivel', 'local_gestaoacademica');
         }
@@ -381,10 +423,15 @@ class caixas {
             }
         }
         $informe = (string) $enquete->modalidade === informes::MODALIDADE;
+        // Abrir o detalhe conta como leitura das informações acrescentadas: o selo
+        // de novidade da Caixa some depois disso (§11).
+        if ($informe && $participa) {
+            informes::marcar_reenvios_vistos($enqueteid, $userid);
+        }
         // Diário de instrução: a mesma modalidade da lista, com o rótulo próprio no
         // drawer Detalhes (a coluna `diario` vive na linha da lista).
         $diario = (string) $enquete->modalidade === diarios::MODALIDADE;
-        // A check-list é do informe e da publicação (a coluna e a modalidade são os
+        // A check-list é do informe e do aviso (a coluna e a modalidade são os
         // mesmos); enquetes e listas de presença não têm itens.
         $temchecklist = $informe || (string) $enquete->modalidade === publicacoes::MODALIDADE;
         return [
@@ -412,7 +459,10 @@ class caixas {
                 'diario' => $diario,
             ],
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
-            // Check-list do informe e da publicação no drawer Detalhes, somente
+            // Informações acrescentadas ao informe durante a análise (§11): o
+            // detalhe da Caixa mostra a contagem junto das áreas do registro.
+            'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
+            // Check-list do informe e do aviso no drawer Detalhes, somente
             // leitura: quem marca é o responsável pela etapa atual, e isso
             // acontece na Análise (§12).
             'checklist' => $temchecklist ? tarefas::checklist($enqueteid) : [],
@@ -478,7 +528,7 @@ class caixas {
      * Exceção de registro indisponível, com o nome da modalidade do registro.
      *
      * A mensagem não pode dizer “enquete” quando o registro é um diário de
-     * instrução, um informe, uma publicação ou uma lista de presença: o texto
+     * instrução, um informe, umo aviso ou uma lista de presença: o texto
      * chega ao usuário na tela, e o erro apontava a modalidade errada.
      *
      * @param int $enqueteid
@@ -654,12 +704,13 @@ class caixas {
             ],
             'arquivadapor' => $arquivadapor,
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
-            'informecampos' => $informe ? informes::decodificar_campos($enquete->campos ?? '') : [],
-            // Check-list do informe e da publicação: só a análise marca os itens;
+            'informecampos' => $informe ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
+            'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
+            // Check-list do informe e do aviso: só a análise marca os itens;
             // no arquivamento ela já está fechada e aparece somente leitura (§15).
             'checklist' => $temchecklist ? tarefas::checklist($enqueteid) : [],
             'podechecklist' => $temchecklist && tarefas::pode_marcar_checklist($enqueteid, $userid),
-            // Publicação: o post guarda o texto renderizado e os valores dos slots.
+            // Aviso: o post guarda o texto renderizado e os valores dos slots.
             'texto' => $publicacao ? publicacoes::texto($enqueteid) : '',
             'campos' => $publicacao ? publicacoes::campos($enqueteid) : [],
             'lista' => self::resultado_modalidade((string) ($enquete->modalidade ?? ''), $enqueteid),
@@ -696,7 +747,7 @@ class caixas {
         // O `diario` diz se a linha de lista é o diário de instrução: o diário não tem
         // tarefa de motivos, ele segue só as análises e o arquivamento do tipo.
         $sql = "SELECT c.id, c.enqueteid, c.caixa, e.title, e.modalidadeid, e.datainicio, e.datafim,
-                       e.userids, e.arquivadaem, e.modalidade, e.informemodalidadetextoid
+                       e.userids, e.arquivadaem, e.modalidade, e.informemodalidadetextoid, e.usermodified
                   FROM {" . self::TABELA_CAIXA . "} c
                   JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = c.enqueteid
                  WHERE c.userid = :userid AND $filtro
@@ -806,6 +857,11 @@ class caixas {
             array_map(static fn($registro): int => (int) ($registro->informemodalidadetextoid ?? 0), $acompanhamentos)
         ));
 
+        // Informações acrescentadas ao informe durante a análise: a linha da Caixa
+        // acusa sempre que uma informação nova entrou no registro (§11), em uma
+        // consulta só para toda a lista.
+        $resumosReenvio = informes::resumo_reenvios($enqueteids, $userid);
+
         // Uma linha por enquete: quem respondeu e depois analisou tem duas linhas.
         $grupos = [];
         foreach ($registros as $registro) {
@@ -882,6 +938,21 @@ class caixas {
                 // escondia o Responder e a enquete ficava sem resposta.
                 'disponivel' => $caixa === self::ENTRADA && $situacao === 'aberta'
                     && $destinatario && !$analise,
+                // Informe: durante a análise o responsável atual e quem encaminhou
+                // trocam informações e reenviam o registro um ao outro (§11).
+                // A análise concluída fecha a troca de informações: o informe já
+                // está analisado e segue para o arquivamento (§11).
+                'podeReenviarInforme' => !$arquivada && !$analisada
+                    && (string) ($registro->modalidade ?? '') === informes::MODALIDADE
+                    && ((int) ($registro->usermodified ?? 0) === $userid
+                        || ($donoEtapa && $etapa && $etapa->tipo === tarefas::ANALISE)),
+                // Informações acrescentadas ao informe: a linha sinaliza sempre que
+                // uma informação nova foi registrada, com a última e o seu autor.
+                'informacoes' => (int) ($resumosReenvio[$enqueteid]['total'] ?? 0),
+                'informacoesnovas' => (int) ($resumosReenvio[$enqueteid]['novas'] ?? 0),
+                'informacaoautor' => (string) ($resumosReenvio[$enqueteid]['autor'] ?? ''),
+                'informacaotitulo' => (string) ($resumosReenvio[$enqueteid]['title'] ?? ''),
+                'informacaodata' => (int) ($resumosReenvio[$enqueteid]['timecreated'] ?? 0),
             ];
             $saida[] = $item;
             $vistos[$enqueteid] = true;
@@ -927,6 +998,15 @@ class caixas {
                 'status' => $arquivada ? 'arquivado' : 'pendente',
                 'acompanhamento' => true,
                 'disponivel' => false,
+                // Quem encaminhou acrescenta uma informação ao informe em análise.
+                'podeReenviarInforme' => !$arquivada && !$analisada
+                    && $situacaoEnquete === informes::MODALIDADE
+                    && (int) ($registro->usermodified ?? 0) === $userid,
+                'informacoes' => (int) ($resumosReenvio[$enqueteid]['total'] ?? 0),
+                'informacoesnovas' => (int) ($resumosReenvio[$enqueteid]['novas'] ?? 0),
+                'informacaoautor' => (string) ($resumosReenvio[$enqueteid]['autor'] ?? ''),
+                'informacaotitulo' => (string) ($resumosReenvio[$enqueteid]['title'] ?? ''),
+                'informacaodata' => (int) ($resumosReenvio[$enqueteid]['timecreated'] ?? 0),
             ];
             $vistos[$enqueteid] = true;
         }
@@ -959,6 +1039,13 @@ class caixas {
                     'detalheAnalise' => !empty($etapasDoUsuario[$enqueteid][tarefas::ANALISE]),
                     'detalheArquivo' => !empty($etapasDoUsuario[$enqueteid][tarefas::ARQUIVAMENTO]),
                     'status' => 'pendente',
+                    // O pendente de arquivamento não é etapa de análise: sem troca de informações.
+                    'podeReenviarInforme' => false,
+                    'informacoes' => (int) ($resumosReenvio[$enqueteid]['total'] ?? 0),
+                    'informacoesnovas' => (int) ($resumosReenvio[$enqueteid]['novas'] ?? 0),
+                    'informacaoautor' => (string) ($resumosReenvio[$enqueteid]['autor'] ?? ''),
+                    'informacaotitulo' => (string) ($resumosReenvio[$enqueteid]['title'] ?? ''),
+                    'informacaodata' => (int) ($resumosReenvio[$enqueteid]['timecreated'] ?? 0),
                 ];
             }
         }
@@ -1055,21 +1142,16 @@ class caixas {
             throw new \moodle_exception('erro_etapa_nao_permitida', 'local_gestaoacademica');
         }
         $texto = trim((string) $parecer);
-        // Na lista de presença a análise é a conferência dos motivos: o parecer
-        // é opcional, ao contrário da enquete/informe.
-        $exigeparecer = $etapa->tipo === tarefas::ANALISE
-            && (string) ($enquete->modalidade ?? 'enquete') !== listas_presenca::MODALIDADE;
-        if ($exigeparecer && $texto === '') {
-            // A tela salva o parecer antes (parecer_salvar) e conclui sem reenviá-lo:
-            // vale o texto já gravado para esta etapa.
+        // O parecer é opcional para concluir a análise: a etapa pode ser concluída
+        // sem nenhum parecer gravado. Quando já existe parecer desta etapa, ele é
+        // lido do registro (a tela grava o parecer antes e conclui sem reenviá-lo) e
+        // entra no histórico; sem parecer, a conclusão segue normalmente.
+        if ($etapa->tipo === tarefas::ANALISE && $texto === '') {
             $texto = trim((string) $DB->get_field('local_gestaoacademica_parecer', 'parecer', [
                 'enqueteid' => $enqueteid,
                 'userid' => $userid,
                 'etapaid' => (int) $etapa->id,
             ]));
-        }
-        if ($exigeparecer && $texto === '') {
-            throw new \moodle_exception('erro_parecer_obrigatorio', 'local_gestaoacademica');
         }
 
         $transacao = $DB->start_delegated_transaction();
@@ -1118,7 +1200,7 @@ class caixas {
                 'timemodified' => $agora,
                 'usermodified' => $userid,
             ]);
-            // Publicação aprovada: o post entra no boletim de todos os usuários pela
+            // Aviso aprovado: o post entra nos Avisos de todos os usuários pela
             // própria caixa (origem = publicacao, origemid = post).
             if ((string) ($enquete->modalidade ?? 'enquete') === publicacoes::MODALIDADE) {
                 publicacoes::entregar_boletim($enqueteid, $userid);
@@ -1290,13 +1372,18 @@ class caixas {
         $enquete = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $enqueteid], '*', MUST_EXIST);
         $modalidade = (string) ($enquete->modalidade ?? 'enquete');
         $informe = $modalidade === informes::MODALIDADE;
+        // Abrir a Análise conta como leitura das informações acrescentadas ao
+        // informe: o selo de novidade da Caixa some também por este caminho (§11).
+        if ($informe) {
+            informes::marcar_reenvios_vistos($enqueteid, $userid);
+        }
         $publicacao = $modalidade === publicacoes::MODALIDADE;
         $listapresenca = $modalidade === listas_presenca::MODALIDADE;
         // O diário tem modalidade própria e não é respondido: entra na mesma regra
         // da lista de presença, senão a análise dele caía no teste de respostas.
         $diario = $modalidade === diarios::MODALIDADE;
         $temchecklist = $informe || $publicacao;
-        // Informe, publicação, lista de presença e diário não têm respostas: o
+        // Informe, aviso, lista de presença e diário não têm respostas: o
         // conteúdo é o anexo/descrição, os campos da modalidade, as presenças e os
         // motivos, ou os eventos e os fatos observados.
         $semrespostas = $informe || $publicacao || $listapresenca || $diario;
@@ -1349,15 +1436,21 @@ class caixas {
             'anonima' => (bool) $enquete->anonima,
             'respostas' => $respostas,
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
-            // Check-list do informe e da publicação: o responsável pela etapa atual
+            // Check-list do informe e do aviso: o responsável pela etapa atual
             // marca os itens na própria tela de análise (§12 e §15).
             'checklist' => $temchecklist ? tarefas::checklist($enqueteid) : [],
             'podechecklist' => $temchecklist && tarefas::pode_marcar_checklist($enqueteid, $userid),
-            // Publicação: o post guarda o texto renderizado e os valores dos slots.
+            // Aviso: o post guarda o texto renderizado e os valores dos slots.
             'texto' => $publicacao ? publicacoes::texto($enqueteid) : '',
             'campos' => $publicacao ? publicacoes::campos($enqueteid) : [],
-            // Informe: as áreas de texto da modalidade, com o valor preenchido.
-            'informecampos' => $informe ? informes::decodificar_campos($enquete->campos ?? '') : [],
+            // Informe: as áreas de texto da modalidade, com o valor preenchido, e as
+            // informações acrescentadas durante a análise (§11).
+            'informecampos' => $informe ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
+            'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
+            // Troca de informações do informe: o responsável pela análise e quem o
+            // encaminhou acrescentam uma informação e reenviam ao outro.
+            'reenvios' => $informe ? informes::reenvios($enqueteid) : [],
+            'podereenviar' => $informe && informes::pode_reenviar($enqueteid, $userid),
             'lista' => self::resultado_modalidade((string) ($enquete->modalidade ?? ''), $enqueteid),
             'pareceres' => relatorios::pareceres_da_enquete($enqueteid),
             'pareceratual' => $pareceratual,
@@ -1396,7 +1489,7 @@ class caixas {
         global $DB;
 
         $sql = "SELECT e.id, e.title, e.modalidadeid, e.datainicio, e.datafim, e.arquivadaem,
-                       e.modalidade, e.informemodalidadetextoid
+                       e.modalidade, e.informemodalidadetextoid, e.usermodified
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                  WHERE e.usermodified = :userid
                    AND e.arquivadaem " . ($arquivado ? '>' : '=') . " 0

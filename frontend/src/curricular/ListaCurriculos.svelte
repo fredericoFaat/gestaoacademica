@@ -159,7 +159,7 @@
                                 <td>{modulo.id}</td>
                                 <td>{modulo.title}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(modulo)}>
                                         Editar<span class="sr-only"> {modulo.name}</span>
                                     </button>
@@ -200,7 +200,7 @@
                                 <td>{periodo.id}</td>
                                 <td>{periodo.title}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(periodo)}>
                                         Editar<span class="sr-only"> {periodo.name}</span>
                                     </button>
@@ -242,7 +242,7 @@
                                 <td>{curriculo.title}</td>
                                 <td>{data(curriculo.datainicio)}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(curriculo)}>
                                         Editar<span class="sr-only"> {curriculo.title}</span>
                                     </button>
@@ -292,7 +292,7 @@
                                 <td>{vinculo.periodonome || SEM_DATA}</td>
                                 <td>{vinculo.cursos.length > 0 ? vinculo.cursos.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(vinculo, 'vinculo')}>
                                         Editar<span class="sr-only"> vínculo de {vinculo.unidadecurricularnome}</span>
                                     </button>
@@ -336,7 +336,7 @@
                                 <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
                                 <td>{vinculo.prerequisitos.length > 0 ? vinculo.prerequisitos.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(vinculo, 'prerequisito')}>
                                         Editar<span class="sr-only"> pré-requisitos de {vinculo.unidadecurricularnome}</span>
                                     </button>
@@ -378,7 +378,7 @@
                                 <td>{tipo.id}</td>
                                 <td>{tipo.title}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(tipo)}>
                                         Editar<span class="sr-only"> {tipo.name}</span>
                                     </button>
@@ -426,7 +426,7 @@
                                 <td>{avaliacao.tipos.length > 0 ? avaliacao.tipos.join(', ') : SEM_DATA}</td>
                                 <td>{avaliacao.quizzes.length > 0 ? avaliacao.quizzes.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(avaliacao)}>
                                         Editar<span class="sr-only"> {avaliacao.title}</span>
                                     </button>

@@ -94,7 +94,7 @@
                                     onclick={(evento) => aoDetalhar(registro, evento.currentTarget)}>
                                     Detalhes<span class="sr-only"> {registro.title}</span>
                                 </button>
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(registro)}>
                                     Editar<span class="sr-only"> {registro.title}</span>
                                 </button>

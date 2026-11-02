@@ -258,7 +258,7 @@ class especialidades {
                 // O quadro é citado pela especialidade.
                 self::remover_da_especialidade($id, $userid);
             } else if ($campo === 'certificacao') {
-                // A certificação é citada pelo perfil ocupacional.
+                // A certificação é citada pela ocupação.
                 estrutura::remover_certificacao($id, $userid);
             }
             $DB->delete_records($tabela, ['id' => $id]);

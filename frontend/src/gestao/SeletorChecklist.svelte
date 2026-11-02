@@ -2,7 +2,7 @@
     /**
      * Modalidade de check-list do registro (§11).
      *
-     * O informe e a publicação usam o mesmo cadastro (`_informe_modalidade`) e a
+     * O informe e o aviso usam o mesmo cadastro (`_informe_modalidade`) e a
      * mesma coluna de snapshot, então o campo e a prévia dos itens ficam em um
      * componente só: as duas telas importam este seletor em vez de repetir o
      * select. Os itens são copiados para o registro no encaminhamento; editar a

@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { paraInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import type { DadosDetalhe, DetalheEnquete, SubturmaOpcao, Usuario } from './types';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
@@ -203,14 +204,6 @@
     }
 
     /** Converte timestamp em aaaa-mm-dd no fuso do navegador (valor de input type=date). */
-    function paraInputData(ts?: number): string {
-        if (!ts) return '';
-        const d = new Date(ts * 1000);
-        const mes = String(d.getMonth() + 1).padStart(2, '0');
-        const dia = String(d.getDate()).padStart(2, '0');
-        return `${d.getFullYear()}-${mes}-${dia}`;
-    }
-
     /** Preenche a etapa atual com o registro vindo da lista (Editar). */
     function aplicarRegistro(r: DetalheEnquete): void {
         erro = '';

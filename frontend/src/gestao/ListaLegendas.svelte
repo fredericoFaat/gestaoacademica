@@ -102,7 +102,7 @@
                             <td>{registro.sigla || SEM_DATA}</td>
                             <td>{usos(registro)}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(registro)}>
                                     Editar<span class="sr-only"> {registro.title}</span>
                                 </button>

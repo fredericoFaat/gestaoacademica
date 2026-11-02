@@ -93,7 +93,7 @@
                             <td>{item.ocupacoes.length > 0 ? item.ocupacoes.join(', ') : SEM_DATA}</td>
                             <td>{item.competencias.length > 0 ? item.competencias.join(', ') : SEM_DATA}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(item)}>
                                     Editar<span class="sr-only"> {item.name}</span>
                                 </button>

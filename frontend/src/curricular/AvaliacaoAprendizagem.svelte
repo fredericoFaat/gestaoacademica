@@ -439,7 +439,7 @@
                 </table>
             </div>
             <div class="gs-rodape">
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                     onclick={() => (confirmarUnidade = true)} disabled={!discentes.length}>
                     Criar campo de nota da unidade
                 </button>
@@ -455,7 +455,7 @@
                 textoVazio="Nenhuma avaliação cadastrada para esta unidade didática." />
         </div>
         <div class="gs-rodape">
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                 onclick={() => (confirmarAvaliacao = true)}
                 disabled={avaliacaoId <= 0 || !discentes.length}>
                 Criar campo de nota da avaliação

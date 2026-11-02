@@ -28,6 +28,8 @@ export interface NoCurriculoMapa extends NoMapaBase {
     unidadecurricularid?: number;
     /** Vínculo: carga horária, somente números. */
     cargahoraria?: string;
+    /** Vínculo: campo (profissional, militar ou geral), logo após a carga horária. */
+    campo?: string;
     /** Vínculo: cursos do Moodle escolhidos. */
     courseids?: number[];
     /** Currículo: data de início no valor de `<input type="date">`. */

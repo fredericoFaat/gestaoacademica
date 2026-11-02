@@ -34,15 +34,13 @@ class page {
         global $PAGE;
         require_login();
         // A Caixa é de qualquer usuário logado: cada um vê só a própria caixa.
-        // O Relatório também abre para quem é responsável por uma análise ou
-        // arquivamento, sem exigir view: as duas telas ficam nele.
-        if ($section === menu::SECTION_RELATORIOS) {
-            if (!capabilities::can_view() && !capabilities::can_analyse() && !capabilities::can_archive()) {
-                capabilities::require_view();
-            }
-        } else if ($section !== menu::SECTION_CAIXAS && $section !== menu::SECTION_GESTAO) {
-            // A Gestão também abre para qualquer usuário logado: sem view, a tela
-            // mostra só a seção Acesso dos cinco fluxos de envio.
+        // A Gestão abre para qualquer usuário logado (sem view, só a seção
+        // Acesso dos fluxos de envio) e o Relatório também: sem gestão e sem
+        // docência, a página mostra só o Histórico acadêmico discente e o
+        // Explorador de formação (§15). As demais seções exigem view.
+        if ($section !== menu::SECTION_CAIXAS
+                && $section !== menu::SECTION_GESTAO
+                && $section !== menu::SECTION_RELATORIOS) {
             capabilities::require_view();
         }
         $PAGE->set_context(\context_system::instance());

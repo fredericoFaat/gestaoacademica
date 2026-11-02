@@ -128,7 +128,7 @@
                                 <td>{tipo.id}</td>
                                 <td>{tipo.title}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(tipo)}>
                                         Editar<span class="sr-only"> {tipo.name}</span>
                                     </button>
@@ -173,7 +173,7 @@
                                 <td>{curso.sigla || SEM_DATA}</td>
                                 <td>{curso.tiponome || SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(curso)}>
                                         Editar<span class="sr-only"> {curso.name}</span>
                                     </button>
@@ -207,7 +207,7 @@
                             <th scope="col">Curso acadêmico</th>
                             <th scope="col">Projeto pedagógico</th>
                             <th scope="col">Currículo</th>
-                            <th scope="col">Perfil de egresso</th>
+                            <th scope="col">Perfil por competências</th>
                             <th scope="col">Turmas</th>
                             <th scope="col">Especialidades</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -225,7 +225,7 @@
                                 <td>{vinculo.turmas.length > 0 ? vinculo.turmas.join(', ') : SEM_DATA}</td>
                                 <td>{vinculo.especialidades.length > 0 ? vinculo.especialidades.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(vinculo)}>
                                         Editar<span class="sr-only"> {nomeDe(vinculo)}</span>
                                     </button>

@@ -1,29 +1,17 @@
 <script lang="ts">
     import Selo from '../../lib/ui/Selo.svelte';
     /**
-     * Fluxos pendentes: informes, publicações e listas ainda no fluxo, do mais
+     * Fluxos pendentes: informes, avisos e listas ainda no fluxo, do mais
      * parado ao mais recente. "Ver todos" abre a grade de relatórios, já que a
      * tabela mistura as três modalidades.
      */
     import { SEM_DATA } from '../../lib/datas';
-    import type { Modalidade, FluxoPendente } from './types';
+    import { rotuloEtapa } from '../../lib/fluxo';
+    import { rotuloModalidade } from '../../gestao/modalidades';
+    import type { FluxoPendente } from './types';
 
     let { fluxos, relatoriosUrl }: { fluxos: FluxoPendente[]; relatoriosUrl: string } = $props();
 
-    const MODALIDADE_ROTULO: Record<Modalidade, string> = {
-        enquete: 'Enquete',
-        informe: 'Informe',
-        publicacao: 'Publicação',
-        lista_presenca: 'Lista de presença',
-        diario: 'Diário de instrução',
-    };
-
-    function rotuloEtapa(fluxo: FluxoPendente): string {
-        if (!fluxo.etapaordem) {
-            return 'Sem etapa';
-        }
-        return `Etapa ${fluxo.etapaordem} · ${fluxo.etapatipo === 'analise' ? 'Análise' : 'Arquivamento'}`;
-    }
 
     function rotuloTempo(dias: number): string {
         if (dias <= 0) {
@@ -58,8 +46,8 @@
                                     <strong>{fluxo.nome}</strong>
                                     <div class="sys-muted dash-meta">{fluxo.codigo}</div>
                                 </td>
-                                <td><Selo tom="neutro">{MODALIDADE_ROTULO[fluxo.modalidade]}</Selo></td>
-                                <td>{rotuloEtapa(fluxo)}</td>
+                                <td><Selo tom="neutro">{rotuloModalidade(fluxo.modalidade)}</Selo></td>
+                                <td>{rotuloEtapa(fluxo.etapaordem, fluxo.etapatipo)}</td>
                                 <td>{fluxo.responsavel || SEM_DATA}</td>
                                 <td class="dash-tempo">{rotuloTempo(fluxo.tempo)}</td>
                             </tr>

@@ -6,7 +6,8 @@
      * Só a lista: filtros, KPIs, gráficos e o detalhe continuam no
      * `RelatoriosPainel`. O diário não tem nome — o código é o título e a linha
      * não repete o mesmo valor. Os estudantes e os fatos observados aparecem no
-     * detalhe, que é a mesma camada do registro (lista de presença/publicação).
+     * detalhe, que é a mesma camada do registro (lista de presença/aviso). A
+     * seleção de linhas existe para exportar o CSV do que foi marcado.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias } from '../comum';
@@ -16,15 +17,38 @@
         diarios,
         abertaId,
         textoVazio,
+        selecionadas,
+        todasMarcadas,
+        contagemExportacao,
+        aoAlternarTodas,
+        aoAlternar,
+        aoExportar,
         aoDetalhar,
     }: {
         diarios: ResumoDiario[];
         abertaId: number | null;
         textoVazio: string;
+        selecionadas: number[];
+        todasMarcadas: boolean;
+        /** Quantas linhas o CSV vai levar (seleção ou lista filtrada). */
+        contagemExportacao: number;
+        aoAlternarTodas: () => void;
+        aoAlternar: (id: number) => void;
+        aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
     } = $props();
 </script>
 
+{#if diarios.length}
+    <div class="gs-acoes gs-acoes-impressao">
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
+            {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${diarios.length})`}
+        </button>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
+            Exportar CSV ({contagemExportacao})
+        </button>
+    </div>
+{/if}
 {#if !diarios.length}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
@@ -32,6 +56,7 @@
         <table class="sys-tabela">
             <thead>
                 <tr>
+                    <th scope="col"><span class="gs-oculto">Selecionar</span></th>
                     <th scope="col">Diário de instrução</th>
                     <th scope="col">Criado em</th>
                     <th scope="col" class="gs-numero">Eventos</th>
@@ -44,7 +69,14 @@
             </thead>
             <tbody>
                 {#each diarios as diario (diario.id)}
-                    <tr class:gs-linha-ativa={abertaId === diario.id}>
+                    <tr class:gs-linha-ativa={abertaId === diario.id}
+                        class:gs-linha-minha={(diario.minhaetapa ?? '') !== ''}>
+                        <td>
+                            <input type="checkbox" class="sys-caixa-selecao"
+                                aria-label={`Selecionar ${diario.name}`}
+                                checked={selecionadas.includes(diario.id)}
+                                onchange={() => aoAlternar(diario.id)} />
+                        </td>
                         <td>
                             <strong>{diario.name}</strong>
                             <div class="gs-relatorio-meta">
@@ -54,6 +86,11 @@
                                 {/if}
                                 <span>{diario.tipo}</span>
                             </div>
+                            {#if diario.minhaetapa === 'analise'}
+                                <Selo tom="aviso">Sua análise</Selo>
+                            {:else if diario.minhaetapa === 'arquivamento'}
+                                <Selo tom="aviso">Seu arquivo</Selo>
+                            {/if}
                         </td>
                         <td>{data(diario.timecreated)}</td>
                         <td class="gs-numero">{diario.eventos}</td>
@@ -101,3 +138,11 @@
         </table>
     </div>
 {/if}
+
+<style>
+    /* Linha com tarefa pendente do usuário: realce do acento do kit. */
+    tr.gs-linha-minha > td {
+        background: var(--sys-fundo-subtil, var(--sys-superficie));
+        border-left: 3px solid var(--sys-acento);
+    }
+</style>

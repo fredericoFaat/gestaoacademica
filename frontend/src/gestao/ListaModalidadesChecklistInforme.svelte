@@ -88,7 +88,7 @@
                             <td>{modalidade.title}</td>
                             <td>{modalidade.itens.map((item) => item.texto).join(' · ')}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(modalidade)}>
                                     Editar<span class="sr-only"> {modalidade.name}</span>
                                 </button>

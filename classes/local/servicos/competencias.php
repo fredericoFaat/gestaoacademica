@@ -107,7 +107,7 @@ class competencias {
     }
 
     /**
-     * Perfis de egresso cadastrados, com os nomes das competências escolhidas.
+     * Perfis por competências cadastrados, com os nomes das competências escolhidas.
      *
      * @return array
      */
@@ -246,10 +246,12 @@ class competencias {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         if ($campo === self::PERFIL) {
-            // O vínculo do curso acadêmico aponta para o perfil de egresso.
+            // O vínculo do curso acadêmico aponta para o perfil por competências.
             $transacao = $DB->start_delegated_transaction();
             try {
                 cursos::remover_perfil($id, $userid);
+                // A ocupação também escolhe perfis por competências (etapa Ocupação).
+                estrutura::remover_perfil($id, $userid);
                 $DB->delete_records($tabela, ['id' => $id]);
                 $transacao->allow_commit();
             } catch (\Throwable $e) {

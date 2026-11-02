@@ -26,9 +26,9 @@ namespace local_gestaoacademica\local\servicos;
  *
  * Cadeia de formação:
  * curso acadêmico → currículo → unidade didática → ementa → conteúdo de
- * aprendizagem → competência; a competência se liga aos perfis de egresso, aos
- * contextos de emprego e aos perfis ocupacionais que a exigem, e esses voltam
- * para as competências e as ocupações.
+ * aprendizagem → competência; a competência se liga aos perfis por competências e aos
+ * contextos de emprego que a exigem, e esses voltam para as competências e as
+ * ocupações.
  *
  * Nada é gravado aqui: o explorador só lê. As permissões são as da página de
  * Relatório (`view`), reforçadas no mapa de operações da API (§14).
@@ -47,10 +47,9 @@ class explorador {
         'ementa' => 'Ementa',
         'conteudo' => 'Conteúdo curricular',
         'competencia' => 'Competência',
-        'perfil' => 'Perfil de egresso',
+        'perfil' => 'Perfil por competências',
         'contexto' => 'Contexto ocupacional',
         'ocupacao' => 'Ocupação',
-        'perfil_ocupacional' => 'Perfil ocupacional',
         'certificacao' => 'Certificação',
     ];
 
@@ -75,7 +74,7 @@ class explorador {
     /**
      * Vizinhos de um nó, na direção da formação.
      *
-     * @param string $tipo curso|curriculo|unidade|ementa|conteudo|competencia|perfil|contexto|ocupacao|perfil_ocupacional|certificacao
+     * @param string $tipo curso|curriculo|unidade|ementa|conteudo|competencia|perfil|contexto|ocupacao|certificacao
      * @param int $id
      * @return array ['nos' => array, 'arestas' => array]
      * @throws \moodle_exception tipo desconhecido ou registro inexistente
@@ -111,8 +110,8 @@ class explorador {
                             && ($perfil = $DB->get_record(competencias::TABELA_PERFIL,
                                 ['id' => $perfilid], 'id, title', IGNORE_MISSING))) {
                         $vistos['perfil'][$perfilid] = true;
-                        $nos[] = self::no('perfil', $perfil, 'Perfil de egresso', [], true);
-                        $arestas[] = self::aresta($origem, 'perfil:' . $perfilid, 'perfil de egresso');
+                        $nos[] = self::no('perfil', $perfil, 'Perfil por competências', [], true);
+                        $arestas[] = self::aresta($origem, 'perfil:' . $perfilid, 'perfil por competências');
                     }
                 }
                 break;
@@ -185,14 +184,13 @@ class explorador {
                 break;
 
             case 'competencia':
-                // A competência fecha a cadeia: mostra onde ela é formada (perfil),
-                // aplicada (contexto) e exigida (perfil ocupacional), além dos
-                // conteúdos que a desenvolvem.
+                // A competência fecha a cadeia: mostra onde ela é formada (perfil) e
+                // aplicada (contexto), além dos conteúdos que a desenvolvem.
                 foreach ($DB->get_records(competencias::TABELA_PERFIL, null, 'title ASC, id ASC') as $perfil) {
                     if (!in_array($id, comum::ids_array($perfil->competenciaids), true)) {
                         continue;
                     }
-                    $nos[] = self::no('perfil', $perfil, 'Perfil de egresso', [], true);
+                    $nos[] = self::no('perfil', $perfil, 'Perfil por competências', [], true);
                     $arestas[] = self::aresta($origem, 'perfil:' . (int) $perfil->id, 'compõe o perfil');
                 }
                 foreach ($DB->get_records(estrutura::TABELA_CONTEXTO, null, 'title ASC, id ASC') as $contexto) {
@@ -201,14 +199,6 @@ class explorador {
                     }
                     $nos[] = self::no('contexto', $contexto, 'Contexto ocupacional', [], true);
                     $arestas[] = self::aresta($origem, 'contexto:' . (int) $contexto->id, 'aplicada no contexto');
-                }
-                foreach ($DB->get_records(estrutura::TABELA_PERFIL_OCUPACIONAL, null, 'title ASC, id ASC') as $perfil) {
-                    if (!in_array($id, comum::ids_array($perfil->competenciaids), true)) {
-                        continue;
-                    }
-                    $nos[] = self::no('perfil_ocupacional', $perfil, 'Perfil ocupacional', [], true);
-                    $arestas[] = self::aresta($origem,
-                        'perfil_ocupacional:' . (int) $perfil->id, 'exigida no perfil ocupacional');
                 }
                 foreach ($DB->get_records(unidades::TABELA_ELEMENTO, null, 'title ASC, id ASC') as $elemento) {
                     if (!in_array($id, comum::ids_array($elemento->competenciaids), true)) {
@@ -266,48 +256,12 @@ class explorador {
                 break;
 
             case 'ocupacao':
-                foreach ($DB->get_records(estrutura::TABELA_PERFIL_OCUPACIONAL,
-                        ['ocupacaoid' => $id], 'title ASC, id ASC') as $perfil) {
-                    $nos[] = self::no('perfil_ocupacional', $perfil, 'Perfil ocupacional', [], true);
-                    $arestas[] = self::aresta($origem, 'perfil_ocupacional:' . (int) $perfil->id, 'perfil ocupacional');
-                }
                 foreach ($DB->get_records(estrutura::TABELA_CONTEXTO, null, 'title ASC, id ASC') as $contexto) {
                     if (!in_array($id, comum::ids_array($contexto->ocupacaoids), true)) {
                         continue;
                     }
                     $nos[] = self::no('contexto', $contexto, 'Contexto ocupacional', [], true);
                     $arestas[] = self::aresta($origem, 'contexto:' . (int) $contexto->id, 'contexto ocupacional');
-                }
-                break;
-
-            case 'perfil_ocupacional':
-                $perfil = $DB->get_record(estrutura::TABELA_PERFIL_OCUPACIONAL, ['id' => $id],
-                    'id, ocupacaoid, competenciaids, certificacaoids', MUST_EXIST);
-                if ((int) $perfil->ocupacaoid > 0) {
-                    $ocupacao = $DB->get_record(estrutura::TABELA_OCUPACAO,
-                        ['id' => (int) $perfil->ocupacaoid], 'id, title', IGNORE_MISSING);
-                    if ($ocupacao) {
-                        $nos[] = self::no('ocupacao', $ocupacao, 'Ocupação', [], true);
-                        $arestas[] = self::aresta($origem, 'ocupacao:' . (int) $ocupacao->id, 'ocupação');
-                    }
-                }
-                foreach (comum::ids_array($perfil->competenciaids) as $competenciaid) {
-                    $competencia = $DB->get_record(competencias::TABELA_COMPETENCIA,
-                        ['id' => $competenciaid], 'id, title', IGNORE_MISSING);
-                    if (!$competencia) {
-                        continue;
-                    }
-                    $nos[] = self::no('competencia', $competencia, 'Competência', [], true);
-                    $arestas[] = self::aresta($origem, 'competencia:' . $competenciaid, 'competência');
-                }
-                foreach (comum::ids_array($perfil->certificacaoids) as $certificacaoid) {
-                    $certificacao = $DB->get_record(especialidades::TABELA_CERTIFICACAO,
-                        ['id' => $certificacaoid], 'id, title', IGNORE_MISSING);
-                    if (!$certificacao) {
-                        continue;
-                    }
-                    $nos[] = self::no('certificacao', $certificacao, 'Certificação', [], false);
-                    $arestas[] = self::aresta($origem, 'certificacao:' . $certificacaoid, 'certificação');
                 }
                 break;
 

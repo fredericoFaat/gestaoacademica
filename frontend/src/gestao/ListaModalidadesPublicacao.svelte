@@ -27,7 +27,7 @@
     let carregando = $state(true);
     let paraExcluir = $state<ModalidadePublicacao | null>(null);
 
-    /** Carrega as modalidades de publicação com os campos de cada um. */
+    /** Carrega as modalidades de aviso com os campos de cada um. */
     async function carregar(): Promise<void> {
         carregando = true;
         const r = await operationApi<{ modalidades: ModalidadePublicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_listar');
@@ -59,7 +59,7 @@
         }
         // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
         // pelo $effect: chamar carregar() aqui repetiria a requisição.
-        aoSucesso('Modalidade de publicação excluída.');
+        aoSucesso('Modalidade de aviso excluído.');
     }
 
     /** Slots do template, com o tipo de cada token. */
@@ -83,10 +83,10 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if modalidades.length === 0}
-        <p class="sys-vazio">Nenhuma modalidade de publicação cadastrada.</p>
+        <p class="sys-vazio">Nenhuma modalidade de aviso cadastrado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de publicação">
+            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de aviso">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -106,7 +106,7 @@
                             <td class="gs-template-celula" title={m.template}>{m.template || SEM_DATA}</td>
                             <td>{slots(m)}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(m.id)}>
                                     Editar<span class="sr-only"> {m.name}</span>
                                 </button>
@@ -131,7 +131,7 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir modalidade de publicação"
+    titulo="Excluir modalidade de aviso"
     mensagem={`Excluir a modalidade "${paraExcluir?.name ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

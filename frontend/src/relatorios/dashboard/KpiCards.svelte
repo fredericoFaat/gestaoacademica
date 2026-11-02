@@ -3,7 +3,7 @@
      * KPIs globais do painel (AGENTS.md §6: `.sys-cartao` + `.sys-cartao-corpo`).
      *
      * O estado atual aparece ao lado do volume do período: enquetes, informes e
-     * fluxos pendentes são "agora"; publicações, listas, programações e
+     * fluxos pendentes são "agora"; avisos, listas, programações e
      * pareceres contam o que entrou no período escolhido.
      */
     import type { Kpis, Periodo } from './types';
@@ -31,7 +31,7 @@
     </article>
     <article class="sys-cartao">
         <div class="sys-cartao-corpo">
-            <p class="dash-kpi-rotulo">Publicações</p>
+            <p class="dash-kpi-rotulo">Avisos</p>
             <p class="dash-kpi-valor">{kpis.publicacoes}</p>
             <p class="sys-muted dash-kpi-nota">{escopo}</p>
         </div>
@@ -61,7 +61,7 @@
         <div class="sys-cartao-corpo">
             <p class="dash-kpi-rotulo">Fluxos pendentes</p>
             <p class="dash-kpi-valor dash-valor-atencao">{kpis.fluxosPendentes}</p>
-            <p class="sys-muted dash-kpi-nota">Informes, publicações e listas</p>
+            <p class="sys-muted dash-kpi-nota">Informes, avisos e listas</p>
         </div>
     </article>
     <article class="sys-cartao">

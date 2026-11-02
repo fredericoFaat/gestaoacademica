@@ -18,7 +18,6 @@ export type TipoNoExplorador =
     | 'perfil'
     | 'contexto'
     | 'ocupacao'
-    | 'perfil_ocupacional'
     | 'certificacao';
 
 /** Nó como o backend descreve (sem posição). */

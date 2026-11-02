@@ -81,7 +81,7 @@ class dashboard {
 
         $presenca = self::presenca($inicio);
 
-        // Fluxos abertos (informe, publicação, lista e diário) numa lista única, já
+        // Fluxos abertos (informe, aviso, lista e diário) numa lista única, já
         // ordenada pelo tempo parado na etapa atual.
         $pendentes = self::fluxos_pendentes($informes, $publicacoes, $listas, $fim, $diarios);
 
@@ -115,7 +115,7 @@ class dashboard {
     /**
      * Números do topo do painel.
      *
-     * Enquetes, informes e fluxos pendentes são o estado atual; publicações,
+     * Enquetes, informes e fluxos pendentes são o estado atual; avisos,
      * listas, programações e pareceres são o que entrou no período escolhido.
      *
      * @param array $enquetes
@@ -220,7 +220,7 @@ class dashboard {
     }
 
     /**
-     * Informes, publicações e listas ainda no fluxo, do mais parado ao mais novo.
+     * Informes, avisos e listas ainda no fluxo, do mais parado ao mais novo.
      *
      * @param array $informes
      * @param array $publicacoes

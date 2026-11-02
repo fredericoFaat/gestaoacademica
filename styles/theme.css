@@ -579,7 +579,7 @@
 }
 
 /* Caixa com borda que agrupa controles do assistente: a prévia do fluxo do tipo
-   (enquete, informe, publicação e modalidade) e os blocos de tela única, como a
+   (enquete, informe, aviso e modalidade) e os blocos de tela única, como a
    avaliação da aprendizagem. Era copiada em três formulários. */
 .gs-fluxo {
     display: grid;

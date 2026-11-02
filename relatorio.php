@@ -32,6 +32,12 @@ use local_gestaoacademica\local\shell;
 $section = menu::SECTION_RELATORIOS;
 page::set_up($section);
 
+// Três perfis de acesso no Relatório (§15): gestor (administrador ou gerente)
+// vê tudo, docente com docência em vigor vê os relatórios por estudante e o
+// usuário comum vê só o Histórico acadêmico discente e o Explorador de formação.
+$gestor = capabilities::is_gestor();
+$temdocencia = capabilities::has_docencia();
+
 // O Dashboard aponta para o relatório de cada modalidade com ?modo=...: a
 // lista abaixo é a única fonte aceita, para o parâmetro não abrir outra tela.
 $modos = ['enquete', 'informe', 'lista_presenca', 'diario', 'publicacao', 'programacao', 'curso'];
@@ -49,16 +55,28 @@ $config = [
     // A página abre também para quem só tem tarefa de análise/arquivamento: os
     // relatórios de leitura (e o Dashboard) exigem view, e o grupo da tarefa
     // aparece sozinho para quem não a tem (§15).
-    'podeVer' => capabilities::can_view(),
+    // Todo usuário logado vê ao menos dois relatórios (Histórico acadêmico
+    // discente e Explorador de formação), então o painel sempre aparece (§15).
+    'podeVer' => true,
     // Parecer do relatório de neuroaprendizagem: a escrita é a capability de
     // gestão do plugin, sem papel nem capability própria (§15).
     'podeGerir' => capabilities::can_manage(),
     'podeAnalisar' => capabilities::can_view() || capabilities::can_analyse(),
     'podeArquivar' => capabilities::can_view() || capabilities::can_archive(),
+    // Docente com unidade didática em vigor: o Relatório abre só nos relatórios
+    // por estudante (Histórico acadêmico discente, Diagnóstico discente,
+    // Explorador de formação, Relatório de questionários e Relatório de
+    // neuroaprendizagem), sem Dashboard, modalidades, TRI, Análise e Arquivo.
+    // O manager (administrador ou gerente do Moodle) tem acesso a todo o plugin.
+    'somenteDocente' => !$gestor && $temdocencia,
+    // Usuário comum (sem gestão e sem docência em vigor): só o Histórico
+    // acadêmico discente e o Explorador de formação.
+    'somenteComum' => !$gestor && !$temdocencia,
 ];
 // Sem o parâmetro a página abre no Dashboard; com ele, o app já entra no
-// Relatório detalhado, na modalidade pedida.
-if (in_array($modoconfigurado, $modos, true)) {
+// Relatório detalhado, na modalidade pedida. O docente ignora o parâmetro: a
+// visão dele é sempre a dos relatórios por estudante.
+if (!$config['somenteDocente'] && !$config['somenteComum'] && in_array($modoconfigurado, $modos, true)) {
     $config['modoInicial'] = $modoconfigurado;
 }
 if (shell::is_built('relatorios')) {

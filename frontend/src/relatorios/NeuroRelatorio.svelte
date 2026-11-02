@@ -57,6 +57,8 @@
     interface Tentativa {
         id: number;
         quiz: string;
+        /** Área da atividade especializada em que o questionário foi escolhido. */
+        area: string;
         curso: string;
         inicio: number;
         fim: number;
@@ -67,6 +69,7 @@
     interface PontoSerie {
         tentativa: number;
         quiz: string;
+        area: string;
         time: number;
         funcoes: { id: number; codigo: string; percentual: number; questoes: number }[];
     }
@@ -410,13 +413,14 @@
                         <div class="overflow-x-auto">
                             <table class="sys-tabela">
                                 <thead>
-                                    <tr><th>Data</th><th>Questionário</th><th>Funções</th></tr>
+                                    <tr><th>Data</th><th>Questionário</th><th>Área</th><th>Funções</th></tr>
                                 </thead>
                                 <tbody>
                                     {#each relatorio.serie as ponto (ponto.tentativa)}
                                         <tr>
                                             <td class="gs-neuro-agora">{dataCurta(ponto.time)}</td>
                                             <td>{ponto.quiz}</td>
+                                            <td>{ponto.area || SEM_DATA}</td>
                                             <td>
                                                 <ul class="gs-neuro-serie">
                                                     {#each ponto.funcoes as funcao (funcao.id)}
@@ -445,6 +449,7 @@
                                     <span>{tentativa.quiz}</span>
                                     <span class="sys-muted gs-neuro-resumo">
                                         {tentativa.curso} · {dataCurta(tentativa.fim)}
+                                        {#if tentativa.area} · {tentativa.area}{/if}
                                         {#if tentativa.nota !== null} · nota {tentativa.nota.toFixed(2)}{/if}
                                     </span>
                                 </summary>

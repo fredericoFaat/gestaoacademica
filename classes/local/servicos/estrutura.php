@@ -18,12 +18,13 @@ namespace local_gestaoacademica\local\servicos;
 
 /**
  * Porta de escrita da estrutura organizacional: setor, ocupação, ação, vínculo,
- * perfil ocupacional e contexto ocupacional (AGENTS.md §16).
+ * contexto ocupacional (AGENTS.md §16).
  *
- * A ocupação é a origem do filtro das publicações por ocupação e a
- * base do perfil ocupacional, que reúne competências e certificações. O contexto de
- * emprego escolhe ocupações e competências opcionais, e mora aqui desde que a função
- * operacional saiu do plugin: o fluxo é o atalho "Novos setores, ocupações, perfil e contextos ocupacionais" da Gestão de serviços.
+ * A ocupação é a origem do filtro dos avisos por ocupação e reúne as certificações e
+ * os perfis por competências dela. O contexto de emprego escolhe ocupações e
+ * competências opcionais, e mora aqui desde que a função operacional saiu do plugin:
+ * o fluxo é o atalho "Novos setores, ocupações e contextos ocupacionais" da Gestão
+ * de serviços.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -39,8 +40,6 @@ class estrutura {
     public const TABELA_ACAO = 'local_gestaoacademica_acao';
     /** Tabela de vínculos usuário-ocupação-setor. */
     public const TABELA_VINCULO = 'local_gestaoacademica_vinculo';
-    /** Tabela de perfis ocupacionais. */
-    public const TABELA_PERFIL_OCUPACIONAL = 'local_gestaoacademica_perfil_ocupacional';
     /** Tabela de contextos de emprego. */
     public const TABELA_CONTEXTO = 'local_gestaoacademica_contexto_emprego';
 
@@ -50,8 +49,6 @@ class estrutura {
     public const PREFIXO_OCUPACAO = 'Ocupação_';
     /** Prefixo do código automático da ação. */
     public const PREFIXO_ACAO = 'Ação_';
-    /** Prefixo do código automático do perfil ocupacional. */
-    public const PREFIXO_PERFIL_OCUPACIONAL = 'Perfil_ocupacional_';
     /** Prefixo do código automático do contexto ocupacional. */
     public const PREFIXO_CONTEXTO = 'Contexto_ocupacional_';
 
@@ -63,8 +60,6 @@ class estrutura {
     public const ACAO = 'acao';
     /** Etapa do vínculo. */
     public const VINCULO = 'vinculo';
-    /** Etapa do perfil ocupacional. */
-    public const PERFIL_OCUPACIONAL = 'perfil_ocupacional';
     /** Etapa do contexto ocupacional. */
     public const CONTEXTO = 'contexto';
 
@@ -73,14 +68,13 @@ class estrutura {
         self::SETOR => [self::TABELA_SETOR, self::PREFIXO_SETOR],
         self::OCUPACAO => [self::TABELA_OCUPACAO, self::PREFIXO_OCUPACAO],
         self::ACAO => [self::TABELA_ACAO, self::PREFIXO_ACAO],
-        self::PERFIL_OCUPACIONAL => [self::TABELA_PERFIL_OCUPACIONAL, self::PREFIXO_PERFIL_OCUPACIONAL],
         self::CONTEXTO => [self::TABELA_CONTEXTO, self::PREFIXO_CONTEXTO],
     ];
 
     /**
      * Próximo código automático: prefixo + 4 dígitos crescentes.
      *
-     * @param string $entidade setor, ocupacao, acao, perfil_ocupacional ou contexto
+     * @param string $entidade setor, ocupacao, acao ou contexto
      * @return string
      */
     public static function proximo_codigo(string $entidade): string {
@@ -109,7 +103,31 @@ class estrutura {
             // Setor, ocupação e ação não pedem nome na tela: o código é o rótulo
             // (o nome já gravado é preservado na edição).
             'nome_do_codigo' => true,
+            // A ocupação escolhe certificações e perfis por competências; setor e
+            // ação não têm relações.
+            'extras' => $tabela === self::TABELA_OCUPACAO ? self::extras_ocupacao($dados) : [],
         ]);
+    }
+
+    /**
+     * Relações da ocupação: certificações e perfis por competências.
+     *
+     * As duas listas são opcionais, mas id inexistente é recusado como em qualquer
+     * multiselect da estrutura. São snapshots em JSON, no padrão das
+     * demais listas JSON da estrutura (§16).
+     *
+     * @param array $dados certificacaoids, perfilids
+     * @return array campos JSON prontos para a gravação
+     */
+    private static function extras_ocupacao(array $dados): array {
+        $certificacaoids = comum::ids_array($dados['certificacaoids'] ?? []);
+        comum::validar_ids($certificacaoids, especialidades::TABELA_CERTIFICACAO, 'erro_ocupacao_certificacao_invalida');
+        $perfilids = comum::ids_array($dados['perfilids'] ?? []);
+        comum::validar_ids($perfilids, competencias::TABELA_PERFIL, 'erro_ocupacao_perfil_invalido');
+        return [
+            'certificacaoids' => json_encode($certificacaoids),
+            'perfilids' => json_encode($perfilids),
+        ];
     }
 
     /**
@@ -160,47 +178,6 @@ class estrutura {
     }
 
     /**
-     * Valida e grava um perfil ocupacional: a ocupação (uma só) com as competências
-     * e as certificações esperadas.
-     *
-     * @param array $dados name, title, ocupacaoid, competenciaids, certificacaoids, id
-     * @param int $userid
-     * @return int
-     */
-    public static function salvar_perfil_ocupacional(array $dados, int $userid): int {
-        global $DB;
-        $ocupacaoid = (int) ($dados['ocupacaoid'] ?? 0);
-        if ($ocupacaoid <= 0) {
-            throw new \moodle_exception('erro_perfil_ocupacional_ocupacao_obrigatoria', 'local_gestaoacademica');
-        }
-        comum::validar_ids([$ocupacaoid], self::TABELA_OCUPACAO, 'erro_perfil_ocupacional_ocupacao_invalida');
-
-        $competenciaids = comum::ids_array($dados['competenciaids'] ?? []);
-        if (!$competenciaids) {
-            throw new \moodle_exception('erro_perfil_ocupacional_competencia_obrigatoria', 'local_gestaoacademica');
-        }
-        comum::validar_ids($competenciaids, competencias::TABELA_COMPETENCIA, 'erro_perfil_ocupacional_competencia_invalida');
-
-        // Certificações são opcionais no perfil ocupacional; id inexistente continua
-        // sendo recusado (`erro_perfil_ocupacional_certificacao_invalida`).
-        $certificacaoids = comum::ids_array($dados['certificacaoids'] ?? []);
-        comum::validar_ids($certificacaoids, especialidades::TABELA_CERTIFICACAO, 'erro_perfil_ocupacional_certificacao_invalida');
-
-        return comum::salvar_cadastro(self::TABELA_PERFIL_OCUPACIONAL, $dados, $userid,
-            self::PREFIXO_PERFIL_OCUPACIONAL, [
-                'sigla' => true,
-                // O perfil não pede nome na tela: o código é o rótulo (o nome já
-                // gravado é preservado na edição).
-                'nome_do_codigo' => true,
-                'extras' => [
-                    'ocupacaoid' => $ocupacaoid,
-                    'competenciaids' => json_encode($competenciaids),
-                    'certificacaoids' => json_encode($certificacaoids),
-                ],
-            ]);
-    }
-
-    /**
      * Valida e grava um contexto ocupacional, com as ocupações e as competências em JSON.
      *
      * @param array $dados name, title, ocupacaoids, competenciaids, id
@@ -243,6 +220,36 @@ class estrutura {
     }
 
     /**
+     * Ocupações cadastradas, com os nomes das certificações e dos perfis por
+     * competências escolhidos.
+     *
+     * @return array
+     */
+    public static function listar_ocupacoes(): array {
+        global $DB;
+        $certificacoes = $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, title');
+        $perfis = $DB->get_records_menu(competencias::TABELA_PERFIL, null, '', 'id, title');
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_OCUPACAO, null, 'title ASC, id ASC') as $registro) {
+            $certificacaoids = comum::ids_array($registro->certificacaoids ?? '[]');
+            $perfilids = comum::ids_array($registro->perfilids ?? '[]');
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
+                'sigla' => (string) ($registro->sigla ?? ''),
+                'certificacaoids' => $certificacaoids,
+                'certificacoes' => self::nomes($certificacaoids, $certificacoes),
+                'perfilids' => $perfilids,
+                'perfis' => self::nomes($perfilids, $perfis),
+                'timecreated' => (int) $registro->timecreated,
+                'timemodified' => (int) $registro->timemodified,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
      * Vínculos cadastrados com o nome do usuário, das ocupações e dos setores.
      *
      * @return array
@@ -271,28 +278,6 @@ class estrutura {
     }
 
     /**
-     * Perfis ocupacionais cadastrados, com a ocupação, as competências e as
-     * certificações.
-     *
-     * @return array
-     */
-    public static function listar_perfis_ocupacionais(): array {
-        global $DB;
-        $ocupacoes = $DB->get_records_menu(self::TABELA_OCUPACAO, null, '', 'id, title');
-        $competencias = $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title');
-        $certificacoes = $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, title');
-        $saida = [];
-        foreach ($DB->get_records(self::TABELA_PERFIL_OCUPACIONAL, null, 'title ASC, id ASC') as $registro) {
-            $item = self::formatar($registro, self::PERFIL_OCUPACIONAL);
-            $item['ocupacaonome'] = (string) ($ocupacoes[(int) $item['ocupacaoid']] ?? '');
-            $item['competencias'] = self::nomes($item['competenciaids'], $competencias);
-            $item['certificacoes'] = self::nomes($item['certificacaoids'], $certificacoes);
-            $saida[] = $item;
-        }
-        return $saida;
-    }
-
-    /**
      * Contextos de emprego cadastrados, com os nomes das ocupações e das competências.
      *
      * @return array
@@ -314,7 +299,7 @@ class estrutura {
     /**
      * Detalhe somente leitura de um cadastro da estrutura (AGENTS.md §12).
      *
-     * @param string $entidade setor, ocupacao, acao, vinculo, perfil_ocupacional ou contexto
+     * @param string $entidade setor, ocupacao, acao, vinculo ou contexto
      * @param int $id
      * @return array
      */
@@ -323,7 +308,29 @@ class estrutura {
         if ($id <= 0) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        if (in_array($entidade, [self::SETOR, self::OCUPACAO, self::ACAO], true)) {
+        if ($entidade === self::OCUPACAO) {
+            // A ocupação tem relações próprias: certificações e perfis por
+            // competências, lidos do JSON gravado.
+            $registro = $DB->get_record(self::TABELA_OCUPACAO, ['id' => $id], '*', MUST_EXIST);
+            $certificacaoids = comum::ids_array($registro->certificacaoids ?? '[]');
+            $perfilids = comum::ids_array($registro->perfilids ?? '[]');
+            return [
+                'id' => (int) $registro->id,
+                'entidade' => self::OCUPACAO,
+                'name' => $registro->title,
+                'title' => $registro->title,
+                'sigla' => (string) ($registro->sigla ?? ''),
+                'certificacaoids' => $certificacaoids,
+                'certificacoes' => self::nomes($certificacaoids,
+                    $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, title')),
+                'perfilids' => $perfilids,
+                'perfis' => self::nomes($perfilids,
+                    $DB->get_records_menu(competencias::TABELA_PERFIL, null, '', 'id, title')),
+                'timecreated' => (int) $registro->timecreated,
+                'timemodified' => (int) $registro->timemodified,
+            ];
+        }
+        if (in_array($entidade, [self::SETOR, self::ACAO], true)) {
             $registro = $DB->get_record(self::tabela($entidade), ['id' => $id], '*', MUST_EXIST);
             return [
                 'id' => (int) $registro->id,
@@ -356,17 +363,6 @@ class estrutura {
                 'timemodified' => (int) $v->timemodified,
             ];
         }
-        if ($entidade === self::PERFIL_OCUPACIONAL) {
-            $registro = $DB->get_record(self::TABELA_PERFIL_OCUPACIONAL, ['id' => $id], '*', MUST_EXIST);
-            $saida = self::formatar($registro, self::PERFIL_OCUPACIONAL);
-            $saida['ocupacaonome'] = (string) $DB->get_field(self::TABELA_OCUPACAO, 'title',
-                ['id' => (int) $saida['ocupacaoid']]);
-            $saida['competencias'] = self::nomes($saida['competenciaids'],
-                $DB->get_records_menu(competencias::TABELA_COMPETENCIA, null, '', 'id, title'));
-            $saida['certificacoes'] = self::nomes($saida['certificacaoids'],
-                $DB->get_records_menu(especialidades::TABELA_CERTIFICACAO, null, '', 'id, title'));
-            return $saida;
-        }
         if ($entidade === self::CONTEXTO) {
             $registro = $DB->get_record(self::TABELA_CONTEXTO, ['id' => $id], '*', MUST_EXIST);
             $saida = self::formatar($registro, self::CONTEXTO);
@@ -382,11 +378,9 @@ class estrutura {
     /**
      * Exclui um cadastro da estrutura, limpando quem o cita.
      *
-     * Setor e ocupação saem dos vínculos; a ocupação sai também dos contextos e o
-     * perfil ocupacional a cita como campo único, então ocupação em uso por perfil é
-     * recusada (`erro_ocupacao_em_uso`) em vez de deixar o perfil sem ocupação.
+     * Setor e ocupação saem dos vínculos; a ocupação sai também dos contextos.
      *
-     * @param string $entidade setor, ocupacao, acao, vinculo, perfil_ocupacional ou contexto
+     * @param string $entidade setor, ocupacao, acao, vinculo ou contexto
      * @param int $id
      * @param int $userid quem excluiu
      */
@@ -395,7 +389,7 @@ class estrutura {
         if ($id <= 0) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
-        if (in_array($entidade, [self::VINCULO, self::PERFIL_OCUPACIONAL, self::CONTEXTO], true)) {
+        if (in_array($entidade, [self::VINCULO, self::CONTEXTO], true)) {
             $DB->delete_records(self::tabela($entidade), ['id' => $id]);
             return;
         }
@@ -410,9 +404,6 @@ class estrutura {
         $tabela = self::tabela($entidade);
         if (!$DB->record_exists($tabela, ['id' => $id])) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
-        }
-        if ($entidade === self::OCUPACAO && $DB->record_exists(self::TABELA_PERFIL_OCUPACIONAL, ['ocupacaoid' => $id])) {
-            throw new \moodle_exception('erro_ocupacao_em_uso', 'local_gestaoacademica');
         }
         $campo = $entidade === self::OCUPACAO ? 'ocupacaoids' : 'setorids';
         // Moodle não tem $DB->transaction(): abre a transação delegada e fecha no fim.
@@ -432,7 +423,7 @@ class estrutura {
     }
 
     /**
-     * Remove uma competência das listas JSON dos contextos e dos perfis ocupacionais.
+     * Remove uma competência da lista JSON dos contextos de emprego.
      *
      * Chamado por `competencias::excluir()` para não deixar referência órfã.
      *
@@ -441,26 +432,37 @@ class estrutura {
      */
     public static function remover_competencia(int $competenciaid, int $userid): void {
         comum::remover_id_json(self::TABELA_CONTEXTO, 'competenciaids', $competenciaid, $userid);
-        comum::remover_id_json(self::TABELA_PERFIL_OCUPACIONAL, 'competenciaids', $competenciaid, $userid);
     }
 
     /**
-     * Remove uma certificação da lista JSON dos perfis ocupacionais que a usavam.
+     * Remove uma certificação da lista JSON das ocupações que a usavam.
      *
-     * Chamado por `especialidades::excluir()`: o perfil é o único cadastro que cita
+     * Chamado por `especialidades::excluir()`: a ocupação é o único cadastro que cita
      * a certificação.
      *
      * @param int $certificacaoid
      * @param int $userid
      */
     public static function remover_certificacao(int $certificacaoid, int $userid): void {
-        comum::remover_id_json(self::TABELA_PERFIL_OCUPACIONAL, 'certificacaoids', $certificacaoid, $userid);
+        comum::remover_id_json(self::TABELA_OCUPACAO, 'certificacaoids', $certificacaoid, $userid);
+    }
+
+    /**
+     * Remove um perfil por competências das ocupações que o citavam.
+     *
+     * Chamado por `competencias::excluir()`: a ocupação guarda os perfis em JSON.
+     *
+     * @param int $perfilid
+     * @param int $userid
+     */
+    public static function remover_perfil(int $perfilid, int $userid): void {
+        comum::remover_id_json(self::TABELA_OCUPACAO, 'perfilids', $perfilid, $userid);
     }
 
     /**
      * Retorna a tabela da etapa.
      *
-     * @param string $entidade setor, ocupacao, acao, perfil_ocupacional ou contexto
+     * @param string $entidade setor, ocupacao, acao ou contexto
      * @return string
      */
     private static function tabela(string $entidade): string {
@@ -489,7 +491,7 @@ class estrutura {
     /**
      * Prefixo do código automático da etapa.
      *
-     * @param string $entidade setor, ocupacao, acao, perfil_ocupacional ou contexto
+     * @param string $entidade setor, ocupacao, acao ou contexto
      * @return string
      */
     private static function prefixo(string $entidade): string {
@@ -497,10 +499,10 @@ class estrutura {
     }
 
     /**
-     * Formato público de um perfil ocupacional ou de um contexto.
+     * Formato público de um contexto ocupacional.
      *
      * @param \stdClass $registro
-     * @param string $entidade perfil_ocupacional ou contexto
+     * @param string $entidade contexto
      * @return array
      */
     private static function formatar(\stdClass $registro, string $entidade): array {
@@ -513,14 +515,6 @@ class estrutura {
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
-        if ($entidade === self::PERFIL_OCUPACIONAL) {
-            $saida['ocupacaoid'] = (int) ($registro->ocupacaoid ?? 0);
-            $saida['ocupacaonome'] = '';
-            $saida['competenciaids'] = comum::ids_array($registro->competenciaids ?? '[]');
-            $saida['competencias'] = [];
-            $saida['certificacaoids'] = comum::ids_array($registro->certificacaoids ?? '[]');
-            $saida['certificacoes'] = [];
-        }
         if ($entidade === self::CONTEXTO) {
             $saida['ocupacaoids'] = comum::ids_array($registro->ocupacaoids ?? '[]');
             $saida['ocupacoes'] = [];

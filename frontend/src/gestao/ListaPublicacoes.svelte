@@ -7,6 +7,7 @@
     import BotaoExportar from './BotaoExportar.svelte';
     import { SEM_DATA, dataCurta as data } from '../lib/datas';
     import type { DadosDetalhe, Publicacao } from './types';
+    import { rotuloPerfis } from './publicacao';
 
     let {
         config,
@@ -21,7 +22,7 @@
         aoErro: (mensagem: string) => void;
         aoSucesso: (mensagem: string) => void;
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
-        /** Abre a etapa Publicação com o registro carregado (Editar). */
+        /** Abre a etapa Aviso com o registro carregado (Editar). */
         aoEditar?: (publicacao: Publicacao) => void;
     } = $props();
 
@@ -29,7 +30,7 @@
     let carregando = $state(true);
     let paraExcluir = $state<Publicacao | null>(null);
 
-    /** Carrega as publicações encaminhadas, com modalidade, tipo e etapa atual. */
+    /** Carrega os avisos encaminhados, com modalidade, tipo e etapa atual. */
     async function carregar(): Promise<void> {
         carregando = true;
         const r = await operationApi<{ publicacoes: Publicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_listar');
@@ -46,7 +47,7 @@
         untrack(carregar);
     });
 
-    /** Exclui a publicação com os valores e o rastro do fluxo. */
+    /** Exclui o aviso com os valores e o rastro do fluxo. */
     async function excluir(): Promise<void> {
         if (!paraExcluir) return;
         const alvo = paraExcluir;
@@ -61,10 +62,10 @@
         }
         // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
         // pelo $effect: chamar carregar() aqui repetiria a requisição.
-        aoSucesso('Publicação excluída.');
+        aoSucesso('Aviso excluído.');
     }
 
-    /** Etapa atual da publicação, na forma “Análise com Fulano”. */
+    /** Etapa atual do aviso, na forma “Análise com Fulano”. */
     function etapa(item: Publicacao): string {
         if (!item.etapaatual) return 'Fluxo concluído';
         return `${item.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'} com ${item.etapaatual.usuario}`;
@@ -76,10 +77,10 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if publicacoes.length === 0}
-        <p class="sys-vazio">Nenhuma publicação encaminhada.</p>
+        <p class="sys-vazio">Nenhumo aviso encaminhado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Publicação">
+            <table class="sys-tabela" aria-label="Cadastrados: Aviso">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -89,6 +90,7 @@
                         <th scope="col">Modalidade de fluxo</th>
                         <th scope="col">Modalidade de check-list</th>
                         <th scope="col">Check-list</th>
+                        <th scope="col">Visível para</th>
                         <th scope="col">Enviada em</th>
                         <th scope="col">Etapa atual</th>
                         <th scope="col">Situação</th>
@@ -118,6 +120,7 @@
                                     <span class="sys-muted">{SEM_DATA}</span>
                                 {/if}
                             </td>
+                            <td>{rotuloPerfis(item.perfis)}</td>
                             <td>{data(item.timecreated)}</td>
                             <td>{etapa(item)}</td>
                             <td>
@@ -153,8 +156,8 @@
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir publicação"
-    mensagem={`Excluir a publicação "${paraExcluir?.title ?? ''}"? As etapas, as caixas e os pareceres do fluxo são removidos junto. A ação será registrada no histórico de auditoria.`}
+    titulo="Excluir aviso"
+    mensagem={`Excluir o aviso "${paraExcluir?.title ?? ''}"? As etapas, as caixas e os pareceres do fluxo são removidos junto. A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}

@@ -7,7 +7,7 @@
      * `RelatoriosPainel`, que passa as linhas já filtradas.
      */
     import { SEM_DATA, dataCurta } from '../../lib/datas';
-    import { classeVinculo, rotuloVinculo } from '../comum';
+    import { rotuloVinculo, tomVinculo } from '../comum';
     import type { ResumoCurso } from '../tipos';
 
     let {
@@ -96,9 +96,9 @@
                             </div>
                         </td>
                         <td>
-                            <span class={classeVinculo(curso.situacaovinculo)}>
+                            <Selo tom={tomVinculo(curso.situacaovinculo)}>
                                 {rotuloVinculo(curso.situacaovinculo)}
-                            </span>
+                            </Selo>
                         </td>
                         <td>
                             <!-- O detalhe do curso é da gestão, como na seção. -->

@@ -1,5 +1,5 @@
 <script lang="ts">
-    // Atividades para a neuroaprendizagem cadastradas: a lista da seção
+    // Atividades especializadas cadastradas: a lista da seção
     // "Cadastradas" da sidebar, com edição e exclusão confirmada (§8 e §12).
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -26,6 +26,17 @@
     let carregando = $state(true);
     let paraExcluir = $state<RegistroNeuroAtividade | null>(null);
     let geracao = 0;
+
+    /** Filtro por área: vazio mostra as atividades de todas as áreas. */
+    let areaFiltro = $state('');
+    const AREAS = [
+        { chave: 'neuroaprendizagem', nome: 'Neuroaprendizagem' },
+        { chave: 'psicopedagogia', nome: 'Psicopedagogia' },
+        { chave: 'coordenacao', nome: 'Coordenação pedagógica' },
+    ];
+    let atividadesVisiveis = $derived(
+        areaFiltro ? atividades.filter((atividade) => atividade.area === areaFiltro) : atividades,
+    );
 
     /** Carrega as atividades cadastradas, com os nomes resolvidos pelo backend. */
     async function carregar(): Promise<void> {
@@ -54,7 +65,7 @@
         }
         // `aoSucesso` sobe ao App, que incrementa 'versao' e dispara a recarga
         // pelo $effect: chamar carregar() aqui repetiria a requisição.
-        aoSucesso('Atividades de neuroaprendizagem excluídas.');
+        aoSucesso('Atividades especializadas excluídas.');
     }
 
     /** Nomes das atividades escolhidas, separados por vírgula. */
@@ -72,13 +83,26 @@
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if atividades.length === 0}
-        <p class="sys-vazio">Nenhuma atividade de neuroaprendizagem cadastrada.</p>
+        <p class="sys-vazio">Nenhuma atividade especializada cadastrada.</p>
     {:else}
+        <div class="gs-neuro-filtro">
+            <label class="sys-label" for="gs-neuro-area-filtro">Área</label>
+            <select id="gs-neuro-area-filtro" class="sys-selecao" bind:value={areaFiltro}>
+                <option value="">Todas as áreas</option>
+                {#each AREAS as area (area.chave)}
+                    <option value={area.chave}>{area.nome}</option>
+                {/each}
+            </select>
+        </div>
+        {#if atividadesVisiveis.length === 0}
+            <p class="sys-vazio">Nenhuma atividade especializada cadastrada para esta área.</p>
+        {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Atividades de neuroaprendizagem cadastradas">
+            <table class="sys-tabela" aria-label="Atividades especializadas cadastradas">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
+                        <th scope="col">Área</th>
                         <th scope="col">Unidade didática</th>
                         <th scope="col">Curso do Moodle</th>
                         <th scope="col">Quizzes</th>
@@ -87,15 +111,16 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each atividades as atividade (atividade.id)}
+                    {#each atividadesVisiveis as atividade (atividade.id)}
                         <tr>
                             <td><code title="Use Nome#id no CSV para desambiguar">{atividade.id}</code></td>
+                            <td>{atividade.areanome || SEM_DATA}</td>
                             <td>{atividade.unidadenome || SEM_DATA}</td>
                             <td>{atividade.cursonome || SEM_DATA}</td>
                             <td>{nomes(atividade.quizzes)}</td>
                             <td>{nomes(atividade.lessons)}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(atividade)}>
                                     Editar<span class="sr-only"> {atividade.unidadenome}</span>
                                 </button>
@@ -109,12 +134,22 @@
                 </tbody>
             </table>
         </div>
+        {/if}
     {/if}
 </div>
 
+<style>
+    .gs-neuro-filtro {
+        display: grid;
+        gap: 0.35rem;
+        max-width: 18rem;
+        margin-bottom: 0.85rem;
+    }
+</style>
+
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir atividades de neuroaprendizagem"
+    titulo="Excluir atividades especializadas"
     mensagem={paraExcluir
         ? `Excluir as atividades de "${paraExcluir.unidadenome}" em "${paraExcluir.cursonome}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`
         : ''}

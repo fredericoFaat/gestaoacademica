@@ -4,7 +4,7 @@
     /**
      * Editor da fila de tarefas de um tipo (análises em ordem e o arquivamento).
      *
-     * Informe, publicação e lista de presença tinham o mesmo bloco copiado: a
+     * Informe, aviso e lista de presença tinham o mesmo bloco copiado: a
      * lista com o responsável de cada etapa e o seletor de nova tarefa. As
      * regras de ordem (uma ou mais análises e exatamente um arquivamento por
      * último) valem para os três; o backend reforça as mesmas regras em

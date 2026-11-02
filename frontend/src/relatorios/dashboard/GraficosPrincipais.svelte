@@ -10,6 +10,9 @@
     import type { EChartsOption } from 'echarts';
     import { DIAS_SEMANA } from '../../lib/calendario';
     import { SEM_DATA } from '../../lib/datas';
+    import { rotuloEtapa } from '../../lib/fluxo';
+    import { rotuloModalidade } from '../../gestao/modalidades';
+    import { MESES_CURTOS } from '../comum';
     import PieChart from '../../lib/graficos/PieChart.svelte';
     import BarChart from '../../lib/graficos/BarChart.svelte';
     import RadarChart from '../../lib/graficos/RadarChart.svelte';
@@ -21,26 +24,11 @@
 
     let { resumo }: { resumo: ResumoDashboard } = $props();
 
-    const MODALIDADE_ROTULO: Record<Modalidade, string> = {
-        enquete: 'Enquete',
-        informe: 'Informe',
-        publicacao: 'Publicação',
-        lista_presenca: 'Lista de presença',
-        diario: 'Diário de instrução',
-    };
-
     /** Paleta do kit em valores de canvas (o ECharts não resolve `var()`). */
     let coresGrafico = $derived(tema().paleta);
 
-    const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-
     function rotuloMes(timestamp: number): string {
         return MESES_CURTOS[new Date(timestamp * 1000).getMonth()];
-    }
-
-    function rotuloEtapa(ordem: number, tipo: string): string {
-        if (!ordem) return 'Sem etapa';
-        return `Etapa ${ordem} · ${tipo === 'analise' ? 'Análise' : 'Arquivamento'}`;
     }
 
     // --- Volume por modalidade (colunas empilhadas simplificadas como barras totais clicáveis) ---
@@ -97,7 +85,7 @@
             },
             series: resumo.volumeModalidade.modalidades.map((modalidade, indice) => ({
                 type: 'bar',
-                name: MODALIDADE_ROTULO[modalidade],
+                name: rotuloModalidade(modalidade),
                 stack: 'volume',
                 barMaxWidth: 26,
                 itemStyle: {
@@ -304,7 +292,7 @@
             Total: mes.total,
             ...Object.fromEntries(
                 resumo.volumeModalidade.modalidades.map((modalidade) => [
-                    MODALIDADE_ROTULO[modalidade],
+                    rotuloModalidade(modalidade),
                     mes.totais[modalidade] ?? 0,
                 ]),
             ),

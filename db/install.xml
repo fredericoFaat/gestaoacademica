@@ -55,7 +55,7 @@
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_fluxo_tipo" COMMENT="Tipos de fluxo (enquete, informe, publicação e lista de presença); o fluxo de tarefas fica em _enquete_tarefa">
+    <TABLE NAME="local_gestaoacademica_fluxo_tipo" COMMENT="Tipos de fluxo (enquete, informe, aviso e lista de presença); o fluxo de tarefas fica em _enquete_tarefa">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
@@ -88,7 +88,7 @@
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_publicacao_modalidade" COMMENT="Modalidades de publicação com template e slots tipados em JSON">
+    <TABLE NAME="local_gestaoacademica_publicacao_modalidade" COMMENT="Modalidades de aviso com template e slots tipados em JSON">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Modalidade de fluxo (fluxo_tipo) que define a fila"/>
@@ -107,13 +107,14 @@
         <INDEX NAME="tipoid" UNIQUE="false" FIELDS="tipoid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_publicacao_post" COMMENT="Post de publicação: texto renderizado e JSON dos valores dos slots">
+    <TABLE NAME="local_gestaoacademica_publicacao_post" COMMENT="Post de aviso: texto renderizado e JSON dos valores dos slots">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="publicacaoid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Id da publicação em local_gestaoacademica_enquete"/>
+        <FIELD NAME="publicacaoid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Id do aviso em local_gestaoacademica_enquete"/>
         <FIELD NAME="modalidadeid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="texto" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Texto já renderizado, com os nomes resolvidos"/>
         <FIELD NAME="valores" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: valores normalizados por token"/>
+        <FIELD NAME="perfis" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: perfis que veem o aviso no Avisos (comum, gestor, docente); vazio = todos"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -189,6 +190,58 @@
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
+    <TABLE NAME="local_gestaoacademica_informe_reenvio" COMMENT="Informações acrescentadas ao informe durante a análise, trocadas entre o analista e quem encaminhou">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="informeid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quem acrescentou a informação"/>
+        <FIELD NAME="destinatarioid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quem recebeu o informe reenviado"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false" COMMENT="Rótulo da nova informação"/>
+        <FIELD NAME="texto" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="informeid" UNIQUE="false" FIELDS="informeid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_informe_reenvio_visto" COMMENT="Até qual informação acrescentada ao informe cada usuário já leu">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="informeid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quem leu"/>
+        <FIELD NAME="ultimoreenvioid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Última informação lida"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="informe_usuario" UNIQUE="true" FIELDS="informeid, userid"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_aviso_visto" COMMENT="Quais avisos do Avisos cada usuário já viu">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="postid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Post da publicação (aviso)"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quem viu"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="post_usuario" UNIQUE="true" FIELDS="postid, userid"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
+      </INDEXES>
+    </TABLE>
     <TABLE NAME="local_gestaoacademica_legenda" COMMENT="Legenda (LEGD): fato observado e/ou motivo de ausência">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
@@ -228,6 +281,8 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da ocupação, com até 8 caracteres"/>
+        <FIELD NAME="certificacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de certificações da ocupação (snapshot)"/>
+        <FIELD NAME="perfilids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: ids de perfis por competências da ocupação (snapshot)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -279,7 +334,7 @@
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="caixa" TYPE="char" LENGTH="16" NOTNULL="true" SEQUENCE="false" COMMENT="entrada, saida, arquivamento ou boletim"/>
         <FIELD NAME="origem" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="enquete" SEQUENCE="false" COMMENT="enquete ou publicacao"/>
-        <FIELD NAME="origemid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id da origem: post de publicação; 0 = enquete"/>
+        <FIELD NAME="origemid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id da origem: post de aviso; 0 = enquete"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
       </FIELDS>
@@ -502,26 +557,6 @@
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_perfil_ocupacional" COMMENT="Perfis ocupacionais: a ocupação com as competências e as certificações esperadas">
-      <FIELDS>
-        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla do perfil ocupacional, com até 8 caracteres"/>
-        <FIELD NAME="ocupacaoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Ocupação do perfil"/>
-        <FIELD NAME="competenciaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das competências escolhidas, em JSON"/>
-        <FIELD NAME="certificacaoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das certificações escolhidas, em JSON"/>
-        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-      </FIELDS>
-      <KEYS>
-        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
-      </KEYS>
-      <INDEXES>
-        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
-        <INDEX NAME="ocupacaoid" UNIQUE="false" FIELDS="ocupacaoid"/>
-      </INDEXES>
-    </TABLE>
     <TABLE NAME="local_gestaoacademica_contexto_emprego" COMMENT="Contextos de emprego da estrutura organizacional, com as ocupações e as competências escolhidas">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
@@ -641,6 +676,7 @@
         <FIELD NAME="curriculoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="unidadecurricularid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="cargahoraria" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="campo" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="geral" SEQUENCE="false" COMMENT="Campo do vínculo: profissional, militar ou geral"/>
         <FIELD NAME="modulotipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="periodotipoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="courseids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos cursos do Moodle escolhidos, em JSON"/>
@@ -775,14 +811,14 @@
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_curso_vinculo" COMMENT="Vínculos do curso com projeto pedagógico, currículo, perfil de egresso, turmas e especialidades">
+    <TABLE NAME="local_gestaoacademica_curso_vinculo" COMMENT="Vínculos do curso com projeto pedagógico, currículo, perfil por competências, turmas e especialidades">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="false" SEQUENCE="false" COMMENT="Título do vínculo (Vínculo_de_curso_ + 4 números)"/>
         <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso acadêmico do vínculo"/>
         <FIELD NAME="projetoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Projeto pedagógico do vínculo"/>
         <FIELD NAME="curriculoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Currículo do vínculo"/>
-        <FIELD NAME="perfilid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Perfil de egresso do vínculo"/>
+        <FIELD NAME="perfilid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Perfil por competências do vínculo"/>
         <FIELD NAME="turmaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das turmas escolhidas, em JSON"/>
         <FIELD NAME="especialidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das especialidades escolhidas, em JSON"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1137,6 +1173,7 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="unidadecurricularid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Unidade didática das atividades"/>
         <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle vinculado à unidade"/>
+        <FIELD NAME="area" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="neuroaprendizagem" SEQUENCE="false" COMMENT="Área das atividades: neuroaprendizagem, psicopedagogia ou coordenação pedagógica"/>
         <FIELD NAME="quizids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Quizzes escolhidos, em JSON"/>
         <FIELD NAME="lessonids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Lessons escolhidas, em JSON"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quem gravou a seleção"/>
@@ -1167,6 +1204,27 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
+        <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_docencia" COMMENT="Docência: usuário docente, unidades didáticas e período de vigência">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Usuário docente"/>
+        <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das unidades didáticas, em JSON"/>
+        <FIELD NAME="datainicio" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Início da vigência"/>
+        <FIELD NAME="datafim" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Término da vigência (fim do dia)"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
         <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
       </INDEXES>
     </TABLE>

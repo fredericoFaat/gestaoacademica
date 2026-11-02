@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { baixarArquivo, TIPO_CSV } from '../lib/arquivo';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
@@ -157,12 +158,7 @@
             erro = r.error;
             return;
         }
-        const url = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'relacoes-itens-avaliativos.csv';
-        link.click();
-        URL.revokeObjectURL(url);
+        baixarArquivo('relacoes-itens-avaliativos.csv', r.csv, TIPO_CSV);
     }
 
     /** Importa as relações: a confirmação (§8) vem antes da gravação. */

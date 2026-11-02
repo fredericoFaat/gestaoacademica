@@ -17,13 +17,13 @@
 namespace local_gestaoacademica\local\servicos;
 
 /**
- * Publicações: template com tokens, post renderizado e boletim.
+ * Avisos: template com tokens, post renderizado e boletim.
  *
  * A modalidade guarda uma frase com tokens `{{...}}` e o tipo de cada slot. O autor
  * preenche os slots; os slots de lista (usuários, ocupações, ações e unidades
  * curriculares) formam **linhas**: cada linha tem um valor de cada slot de lista
  * e a frase é renderizada uma vez por linha. O sistema grava o texto e o JSON dos
- * valores no post e entrega o post no boletim de todos os usuários pela caixa
+ * valores no post e entrega o post nos Avisos de todos os usuários pela caixa
  * (`origem = publicacao`).
  *
  * O pareamento é por **posição explícita**: a tela monta as linhas (pessoa + ocupação
@@ -44,19 +44,39 @@ class publicacoes {
     /** Modalidade gravada em `_fluxo_tipo` e `_enquete`. */
     public const MODALIDADE = 'publicacao';
 
-    /** Prefixo do código da modalidade de publicação. */
-    // A modalidade de publicação é identificado pelo próprio código (não há campo
+    /** Prefixo do código da modalidade de aviso. */
+    // A modalidade de aviso é identificado pelo próprio código (não há campo
     // Nome): o prefixo segue o padrão dos demais modalidades — Nome_ + 4 números.
-    public const PREFIXO_MODALIDADE = 'Modalidade_de_publicação_';
+    public const PREFIXO_MODALIDADE = 'Modalidade_de_aviso_';
 
-    /** Prefixo do código da publicação (a tabela exige código único). */
-    public const PREFIXO_PUBLICACAO = 'Publicação_';
+    /** Prefixo do código do aviso (a tabela exige código único). */
+    public const PREFIXO_PUBLICACAO = 'Aviso_';
 
-    /** Tabela das modalidades de publicação (template e slots em JSON). */
+    /** Perfil do Avisos: usuário comum (sem gestão e sem docência em vigor). */
+    public const PERFIL_COMUM = 'comum';
+
+    /** Perfil do Avisos: gestor (administrador ou com a capability de escrita). */
+    public const PERFIL_GESTOR = 'gestor';
+
+    /** Perfil do Avisos: quem tem docência em vigor em alguma unidade didática. */
+    public const PERFIL_DOCENTE = 'docente';
+
+    /**
+     * Perfis aceitos na visibilidade do post no Avisos da Caixa.
+     *
+     * A seleção é uma lista (mais de um perfil pode ver o aviso); lista vazia
+     * significa todos os perfis.
+     */
+    public const PERFIS = [self::PERFIL_COMUM, self::PERFIL_GESTOR, self::PERFIL_DOCENTE];
+
+    /** Tabela das modalidades de aviso (template e slots em JSON). */
     public const TABELA_MODALIDADE = 'local_gestaoacademica_publicacao_modalidade';
 
     /** Tabela dos posts: texto renderizado e JSON dos valores. */
     public const TABELA_POST = 'local_gestaoacademica_publicacao_post';
+
+    /** Marca de aviso novo: um post visto pelo usuário, no Avisos da Caixa. */
+    public const TABELA_AVISO_VISTO = 'local_gestaoacademica_aviso_visto';
 
     /** Slot com a lista de ações fixas do plugin. */
     public const ACOES = 'acoes';
@@ -65,7 +85,7 @@ class publicacoes {
      * Ações do slot `acoes`: catálogo fixo no código, não um cadastro da estrutura.
      *
      * O template da modalidade (por exemplo `{{ações}}`) escolhe uma destas ações
-     * por linha da publicação; a gravação recusa qualquer outro texto.
+     * por linha do aviso; a gravação recusa qualquer outro texto.
      */
     public const ACOES_FIXAS = ['designado', 'atuar', 'exercer', 'compor', 'presidir', 'receber', 'concluiu', 'obteve'];
 
@@ -88,16 +108,16 @@ class publicacoes {
     public const PADRAO_TOKEN = '/\{\{\s*([\p{L}\p{N}_-]+)\s*\}\}/u';
 
     /**
-     * Próximo código da modalidade de publicação (Modalidade_de_publicação_ + 4 números).
+     * Próximo código da modalidade de aviso (Modalidade_de_aviso_ + 4 números).
      *
-     * A publicação não tem tipo próprio: ela usa uma **modalidade de fluxo** (criada no
+     * O aviso não tem tipo próprio: ela usa uma **modalidade de fluxo** (criada no
      * atalho "Modalidade de fluxo, check-list, legenda e ações") e a modalidade é quem o
      * escolhe — não há código de tipo na tela.
      *
      * @return string
      */
     public static function proximo_codigo(string $campo = 'modalidade'): string {
-        // A modalidade tem código desde o cadastro; a publicação recebe o Publicação_ no
+        // A modalidade tem código desde o cadastro; o aviso recebe o Aviso_ no
         // envio, e o formulário o sugere no modal de confirmação (§6).
         if ($campo === 'publicacao') {
             return comum::proximo_codigo(enquetes::TABELA_ENQUETE, self::PREFIXO_PUBLICACAO);
@@ -106,7 +126,7 @@ class publicacoes {
     }
 
     /**
-     * Modalidades de fluxo que podem ser escolhidos por uma modalidade de publicação.
+     * Modalidades de fluxo que podem ser escolhidos por uma modalidade de aviso.
      *
      * @return array
      */
@@ -115,7 +135,7 @@ class publicacoes {
     }
 
     /**
-     * Modalidades de publicação, com tipo, template e slots.
+     * Modalidades de aviso, com tipo, template e slots.
      *
      * @return array
      */
@@ -188,7 +208,7 @@ class publicacoes {
     }
 
     /**
-     * Salva uma modalidade de publicação (template e slots validados).
+     * Salva uma modalidade de aviso (template e slots validados).
      *
      * @param array $dados id, name, title, tipoid, template, slots
      * @param int $userid
@@ -198,7 +218,7 @@ class publicacoes {
         global $DB;
         $id = (int) ($dados['id'] ?? 0);
         // A modalidade escolhe uma **modalidade de fluxo** (a mesma dos informes): é ela que
-        // define a fila de análise e arquivamento da publicação (§11).
+        // define a fila de análise e arquivamento do aviso (§11).
         $tipoid = (int) ($dados['tipoid'] ?? 0);
         if ($tipoid <= 0) {
             throw new \moodle_exception('erro_modalidade_publicacao_tipo_obrigatorio', 'local_gestaoacademica');
@@ -236,7 +256,7 @@ class publicacoes {
     }
 
     /**
-     * Exclui uma modalidade que ainda não gerou publicação.
+     * Exclui uma modalidade que ainda não gerou aviso.
      *
      * @param int $id
      */
@@ -318,7 +338,7 @@ class publicacoes {
     }
 
     /**
-     * Detalhe de modalidade de publicação ou de publicação no drawer (§12).
+     * Detalhe de modalidade de aviso ou de aviso no drawer (§12).
      *
      * @param string $entidade modalidade ou publicacao
      * @param int $id
@@ -336,7 +356,7 @@ class publicacoes {
     }
 
     /**
-     * Post de uma publicação (texto e valores já gravados).
+     * Post de umo aviso (texto e valores já gravados).
      *
      * @param int $publicacaoid
      * @return \stdClass|null
@@ -348,7 +368,7 @@ class publicacoes {
     }
 
     /**
-     * Valores normalizados de uma publicação, por token.
+     * Valores normalizados de umo aviso, por token.
      *
      * @param int $publicacaoid
      * @return array
@@ -363,7 +383,7 @@ class publicacoes {
     }
 
     /**
-     * Texto renderizado de uma publicação.
+     * Texto renderizado de umo aviso.
      *
      * @param int $publicacaoid
      * @return string
@@ -371,111 +391,6 @@ class publicacoes {
     public static function texto(int $publicacaoid): string {
         $post = self::post($publicacaoid);
         return $post ? (string) $post->texto : '';
-    }
-
-    /**
-     * Unidades didáticas em que o usuário é docente por publicação em vigor.
-     *
-     * Uma publicação conta quando está arquivada, tem slot de unidades e um
-     * slot de data (usado como término da vigência), cita o usuário numa linha
-     * e, quando há slot de ocupações, a ocupação da **mesma linha** é de docente
-     * (nome ou sigla com “docente”/“professor”). A linha é a posição escolhida
-     * na tela, gravada em todas as listas do post na mesma ordem.
-     *
-     * @param int $userid
-     * @return int[] ids das unidades didáticas
-     */
-    public static function unidades_em_vigor(int $userid): array {
-        global $DB;
-        $sql = "SELECT p.publicacaoid, p.valores, m.slots
-                  FROM {" . self::TABELA_POST . "} p
-                  JOIN {" . enquetes::TABELA_ENQUETE . "} e ON e.id = p.publicacaoid
-                  JOIN {" . self::TABELA_MODALIDADE . "} m ON m.id = p.modalidadeid
-                 WHERE e.modalidade = :modalidade
-                   AND e.arquivadaem > 0";
-        $unidades = [];
-        $agora = time();
-        foreach ($DB->get_records_sql($sql, ['modalidade' => self::MODALIDADE]) as $registro) {
-            $slots = json_decode((string) $registro->slots, true);
-            $valores = json_decode((string) $registro->valores, true);
-            if (!is_array($slots) || !is_array($valores)) {
-                continue;
-            }
-            $porTipo = [];
-            foreach ($slots as $slot) {
-                $tipo = (string) ($slot['tipo'] ?? '');
-                $token = (string) ($slot['token'] ?? '');
-                if ($token !== '') {
-                    $porTipo[$tipo][] = $token;
-                }
-            }
-            if (empty($porTipo[self::USUARIOS]) || empty($porTipo[self::UNIDADES])
-                    || empty($porTipo[self::DATA])) {
-                continue;
-            }
-            $fim = 0;
-            foreach ($porTipo[self::DATA] as $token) {
-                $ts = self::timestamp_data((string) ($valores[$token] ?? ''));
-                if ($ts !== null) {
-                    $fim = max($fim, $ts);
-                }
-            }
-            // A data de término vale até o fim do dia informado.
-            if ($fim <= 0 || $fim + DAYSECS < $agora) {
-                continue;
-            }
-            foreach ($porTipo[self::USUARIOS] as $tokenUsuario) {
-                $usuarios = comum::ids_lista($valores[$tokenUsuario] ?? []);
-                if (!in_array($userid, $usuarios, true)) {
-                    continue;
-                }
-                foreach ($usuarios as $indice => $id) {
-                    if ($id !== $userid) {
-                        continue;
-                    }
-                    if (!self::ocupacao_de_docente($porTipo[self::OCUPACOES] ?? [], $valores, $indice)) {
-                        continue;
-                    }
-                    foreach ($porTipo[self::UNIDADES] as $tokenUnidade) {
-                        $ids = comum::ids_lista($valores[$tokenUnidade] ?? []);
-                        if (!empty($ids[$indice])) {
-                            $unidades[] = (int) $ids[$indice];
-                        }
-                    }
-                }
-            }
-        }
-        return array_values(array_unique($unidades));
-    }
-
-    /**
-     * Confere se a ocupação pareada com o usuário é de docente.
-     *
-     * Sem slot de ocupações, a publicação é aceita: o vínculo de docente vem do
-     * própria modalidade. Com ocupações, exige nome ou sigla de docente/professor.
-     *
-     * @param string[] $tokens tokens do slot de ocupações
-     * @param array $valores valores da publicação
-     * @param int $indice linha pareada
-     * @return bool
-     */
-    private static function ocupacao_de_docente(array $tokens, array $valores, int $indice): bool {
-        global $DB;
-        if (!$tokens) {
-            return true;
-        }
-        foreach ($tokens as $token) {
-            $ids = comum::ids_lista($valores[$token] ?? []);
-            $ocupacaoid = (int) ($ids[$indice] ?? 0);
-            if ($ocupacaoid <= 0) {
-                continue;
-            }
-            $ocupacao = $DB->get_record(estrutura::TABELA_OCUPACAO, ['id' => $ocupacaoid], 'title');
-            if ($ocupacao && preg_match('/docente|professor/i', $ocupacao->title . ' ' . $ocupacao->title)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
@@ -543,7 +458,7 @@ class publicacoes {
             }
         }
         // Um item por id, na ordem das linhas: o pareamento depende da posição, e
-        // um id removido depois da publicação não pode deslocar as linhas.
+        // um id removido depois do aviso não pode deslocar as linhas.
         $saida = [];
         foreach ($ids as $id) {
             $saida[] = self::$nomes[$tipo][$id] ?? '';
@@ -820,7 +735,7 @@ class publicacoes {
      *
      * @param array $dados modalidadeid, valores (por token), informemodalidadeid (0 = sem check-list)
      * @param int $userid
-     * @return int id da publicação
+     * @return int id do aviso
      */
     public static function salvar(array $dados, int $userid): int {
         global $DB;
@@ -834,7 +749,7 @@ class publicacoes {
         $modalidade = self::detalhar_modalidade($modalidadeid);
         $valores = self::normalizar_valores($modalidade, $dados['valores'] ?? []);
         $texto = self::renderizar($modalidade, $valores);
-        // Modalidade de check-list (opcional): a publicação usa o mesmo cadastro do
+        // Modalidade de check-list (opcional): o aviso usa o mesmo cadastro do
         // informe (§11) e copia os itens agora — o snapshot não muda depois.
         $informemodalidadeid = (int) ($dados['informemodalidadeid'] ?? 0);
         if ($informemodalidadeid > 0 && !$DB->record_exists(informes::TABELA_MODALIDADE, ['id' => $informemodalidadeid])) {
@@ -845,6 +760,11 @@ class publicacoes {
             : [];
 
         $agora = time();
+        // Visibilidade no Avisos da Caixa: os perfis escolhidos na tela ficam no
+        // post e são conferidos na leitura (`boletim()`), não na entrega — mudar a
+        // seleção na edição passa a valer sem reentregar as caixas. Lista vazia =
+        // todos os perfis.
+        $perfis = self::normalizar_perfis($dados['perfis'] ?? null);
         $id = (int) ($dados['id'] ?? 0);
         if ($id > 0) {
             // Edição: os mesmos campos do formulário Novo (Título, modalidade, valores e
@@ -876,6 +796,7 @@ class publicacoes {
                     $post->modalidadeid = $modalidadeid;
                     $post->texto = $texto;
                     $post->valores = json_encode($valores, JSON_UNESCAPED_UNICODE);
+                    $post->perfis = json_encode($perfis, JSON_UNESCAPED_UNICODE);
                     $post->timemodified = $agora;
                     $post->usermodified = $userid;
                     $DB->update_record(self::TABELA_POST, $post);
@@ -926,6 +847,7 @@ class publicacoes {
             $post->modalidadeid = $modalidadeid;
             $post->texto = $texto;
             $post->valores = json_encode($valores, JSON_UNESCAPED_UNICODE);
+            $post->perfis = json_encode($perfis, JSON_UNESCAPED_UNICODE);
             $post->timecreated = $agora;
             $post->timemodified = $agora;
             $post->usermodified = $userid;
@@ -941,7 +863,7 @@ class publicacoes {
     }
 
     /**
-     * Publicações do fluxo, com modalidade, tipo, texto e situação.
+     * Avisos do fluxo, com modalidade, tipo, texto e situação.
      *
      * @return array
      */
@@ -954,10 +876,13 @@ class publicacoes {
         }
         $modalidades = $DB->get_records_menu(self::TABELA_MODALIDADE, null, '', 'id, title');
         $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
-        $posts = $DB->get_records_list(self::TABELA_POST, 'publicacaoid', array_keys($registros), '', 'id, publicacaoid, texto');
+        $posts = $DB->get_records_list(self::TABELA_POST, 'publicacaoid', array_keys($registros), '',
+            'id, publicacaoid, texto, perfis');
         $textos = [];
+        $perfis = [];
         foreach ($posts as $post) {
             $textos[(int) $post->publicacaoid] = (string) $post->texto;
+            $perfis[(int) $post->publicacaoid] = self::decode_perfis($post->perfis ?? null);
         }
         $fluxos = tarefas::fluxo_por_enquetes(array_map(static fn($item): int => (int) $item->id, $registros));
         $saida = [];
@@ -968,6 +893,8 @@ class publicacoes {
                 'title' => (string) $registro->title,
                 'name' => (string) $registro->title,
                 'texto' => $textos[$id] ?? '',
+                // Visibilidade escolhida no envio, para a lista de Cadastrados.
+                'perfis' => $perfis[$id] ?? [],
                 'modalidadeid' => (int) $registro->modalidadeid,
                 'modalidadenome' => (string) ($modalidades[(int) $registro->modalidadeid] ?? ''),
                 'tipoid' => (int) $registro->tipoid,
@@ -986,7 +913,7 @@ class publicacoes {
     }
 
     /**
-     * Publicação completa, com modalidade, post, campos e valores.
+     * Aviso completo, com modalidade, post, campos e valores.
      *
      * @param int $id
      * @return array
@@ -1010,6 +937,7 @@ class publicacoes {
             'texto' => self::texto($id),
             'valores' => self::valores($id),
             'campos' => self::campos($id),
+            'perfis' => self::perfis_do_post($id),
             // Check-list do snapshot (modalidade do informe) e o nome da modalidade, para
             // o detalhe somente leitura e as telas do fluxo (§11).
             'informemodalidadeid' => (int) $registro->informemodalidadeid,
@@ -1019,7 +947,7 @@ class publicacoes {
     }
 
     /**
-     * Boletim do usuário: posts entregues na caixa dele depois do arquivamento.
+     * Avisos do usuário: posts entregues na caixa dele depois do arquivamento.
      *
      * A entrega é feita por linhas em `_caixa` (`caixa = boletim`,
      * `origem = publicacao`, `origemid = post`), a mesma caixa do fluxo.
@@ -1030,7 +958,12 @@ class publicacoes {
      */
     public static function boletim(int $userid, int $limite = 20): array {
         global $DB;
-        $sql = "SELECT p.id, p.publicacaoid, p.texto, p.valores, p.modalidadeid,
+        // Visibilidade: o post escolhido para um ou mais perfis (comum, gestor ou
+        // docente) só aparece no Avisos de quem tem um deles; lista vazia é todos.
+        // A lista é JSON, então o filtro é em PHP (o projeto não usa funções de JSON
+        // no SQL); o limite é aplicado depois, para a página nunca ficar incompleta.
+        $perfil = self::perfil_do_usuario($userid);
+        $sql = "SELECT p.id, p.publicacaoid, p.texto, p.valores, p.modalidadeid, p.perfis,
                        m.title AS modalidadenome, t.title AS tiponome, e.arquivadaem
                   FROM {" . caixas::TABELA_CAIXA . "} c
                   JOIN {" . self::TABELA_POST . "} p ON p.id = c.origemid
@@ -1041,17 +974,34 @@ class publicacoes {
                    AND c.caixa = :caixa
                    AND c.origem = :origem
               ORDER BY e.arquivadaem DESC, p.id DESC";
-        $registros = $DB->get_records_sql($sql, [
+        $registros = [];
+        foreach ($DB->get_records_sql($sql, [
             'userid' => $userid,
             'caixa' => caixas::BOLETIM,
             'origem' => caixas::ORIGEM_PUBLICACAO,
-        ], 0, max(0, $limite));
+        ]) as $registro) {
+            $perfis = self::decode_perfis($registro->perfis ?? null);
+            if ($perfis && !in_array($perfil, $perfis, true)) {
+                continue;
+            }
+            $registros[] = $registro;
+        }
+        if ($limite > 0) {
+            $registros = array_slice($registros, 0, $limite);
+        }
+
+        // Aviso novo é o post do Avisos que ainda não tem marca de visto do usuário.
+        $postids = array_map(static fn(\stdClass $registro): int => (int) $registro->id, $registros);
+        $vistos = $postids
+            ? $DB->get_records_list(self::TABELA_AVISO_VISTO, 'postid', $postids, '', 'postid')
+            : [];
 
         $saida = [];
         foreach ($registros as $registro) {
             $valores = json_decode((string) $registro->valores, true);
             $saida[] = [
                 'id' => (int) $registro->id,
+                'novo' => !isset($vistos[(int) $registro->id]),
                 'publicacaoid' => (int) $registro->publicacaoid,
                 'title' => (string) $registro->title,
                 'name' => (string) $registro->modalidadenome,
@@ -1059,6 +1009,7 @@ class publicacoes {
                 'tiponome' => (string) $registro->tiponome,
                 'texto' => (string) $registro->texto,
                 'valores' => is_array($valores) ? $valores : [],
+                'perfis' => self::decode_perfis($registro->perfis ?? null),
                 'arquivadaem' => (int) $registro->arquivadaem,
             ];
         }
@@ -1066,9 +1017,140 @@ class publicacoes {
     }
 
     /**
-     * CSV do Boletim do usuário: todas as publicações arquivadas que ele recebeu.
+     * Perfil válido a partir do valor; vazio quando não é conhecido.
      *
-     * O Boletim não é etapa de cadastro (não está em `csv::ENTIDADES`), mas a
+     * O CSV aceita o valor (`comum`, `gestor`, `docente`), separado por `|`.
+     *
+     * @param string $valor
+     * @return string
+     */
+    public static function perfil_valido(string $valor): string {
+        $valor = mb_strtolower(trim($valor));
+        return in_array($valor, self::PERFIS, true) ? $valor : '';
+    }
+
+    /**
+     * Normaliza a seleção de perfis do aviso.
+     *
+     * Aceita a lista da tela e a célula do CSV separada por `|`; descarta valor
+     * desconhecido e repetição. Lista vazia significa todos os perfis.
+     *
+     * @param mixed $valor
+     * @return string[]
+     */
+    public static function normalizar_perfis($valor): array {
+        if (is_string($valor)) {
+            $valor = explode('|', $valor);
+        }
+        if (!is_array($valor)) {
+            return [];
+        }
+        $saida = [];
+        foreach ($valor as $item) {
+            $perfil = self::perfil_valido((string) $item);
+            if ($perfil !== '' && !in_array($perfil, $saida, true)) {
+                $saida[] = $perfil;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Lista de perfis gravada no post (JSON em coluna de texto).
+     *
+     * @param mixed $valor
+     * @return string[]
+     */
+    private static function decode_perfis($valor): array {
+        if (is_array($valor)) {
+            return self::normalizar_perfis($valor);
+        }
+        $lista = json_decode((string) $valor, true);
+        return self::normalizar_perfis(is_array($lista) ? $lista : []);
+    }
+
+    /**
+     * Perfil do usuário no plugin, na mesma regra das telas (§15).
+     *
+     * Gestor = administrador ou capability de escrita; docente = docência em
+     * vigor; comum = os demais. É o critério do filtro do Avisos da Caixa.
+     *
+     * @param int $userid
+     * @return string
+     */
+    public static function perfil_do_usuario(int $userid): string {
+        if (is_siteadmin($userid) || \local_gestaoacademica\local\capabilities::can_manage()) {
+            return self::PERFIL_GESTOR;
+        }
+        if (\local_gestaoacademica\local\capabilities::has_docencia($userid)) {
+            return self::PERFIL_DOCENTE;
+        }
+        return self::PERFIL_COMUM;
+    }
+
+    /**
+     * Perfis de visibilidade gravados no post.
+     *
+     * @param int $publicacaoid
+     * @return string[]
+     */
+    private static function perfis_do_post(int $publicacaoid): array {
+        $post = self::post($publicacaoid);
+        return self::decode_perfis($post->perfis ?? null);
+    }
+
+    /**
+     * Marca como vistos todos os avisos que o usuário tem hoje no Avisos.
+     *
+     * É chamado pela tela logo depois de exibir a lista: o selo "Novo" aparece
+     * nesta exibição e some na próxima carga. Só grava o que ainda não tem marca,
+     * então repetir a chamada não duplica linhas.
+     *
+     * @param int $userid usuário da sessão
+     * @return int quantidade de avisos marcados agora
+     */
+    public static function marcar_avisos_vistos(int $userid): int {
+        global $DB;
+        if ($userid <= 0) {
+            return 0;
+        }
+        $sql = "SELECT p.id
+                  FROM {" . caixas::TABELA_CAIXA . "} c
+                  JOIN {" . self::TABELA_POST . "} p ON p.id = c.origemid
+                 WHERE c.userid = :userid
+                   AND c.caixa = :caixa
+                   AND c.origem = :origem";
+        $postids = $DB->get_fieldset_sql($sql, [
+            'userid' => $userid,
+            'caixa' => caixas::BOLETIM,
+            'origem' => caixas::ORIGEM_PUBLICACAO,
+        ]);
+        if (!$postids) {
+            return 0;
+        }
+        $vistos = $DB->get_records_list(self::TABELA_AVISO_VISTO, 'postid', $postids, '', 'postid');
+        $agora = time();
+        $novos = [];
+        foreach ($postids as $postid) {
+            if (isset($vistos[(int) $postid])) {
+                continue;
+            }
+            $novos[] = (object) [
+                'postid' => (int) $postid,
+                'userid' => $userid,
+                'timecreated' => $agora,
+            ];
+        }
+        if ($novos) {
+            $DB->insert_records(self::TABELA_AVISO_VISTO, $novos);
+        }
+        return count($novos);
+    }
+
+    /**
+     * CSV do Avisos do usuário: todas os avisos arquivados que ele recebeu.
+     *
+     * O Avisos não é etapa de cadastro (não está em `csv::ENTIDADES`), mas a
      * exportação sai no mesmo formato das demais: cabeçalho, ponto e vírgula e
      * BOM, pela serialização única de `csv::montar()` (§16).
      *
@@ -1090,7 +1172,7 @@ class publicacoes {
     }
 
     /**
-     * Entrega o post arquivado no boletim de todos os usuários, pela caixa.
+     * Entrega o post arquivado nos Avisos de todos os usuários, pela caixa.
      *
      * @param int $publicacaoid
      * @param int $feitopor
@@ -1237,10 +1319,10 @@ class publicacoes {
     }
 
     /**
-     * Remove as linhas com o usuário de todas as publicações (§16).
+     * Remove as linhas com o usuário de todas os avisos (§16).
      *
      * @param int $userid usuário excluído
-     * @return int publicações alteradas
+     * @return int avisos alterados
      */
     public static function remover_usuario(int $userid): int {
         $alteradas = 0;
@@ -1255,7 +1337,7 @@ class publicacoes {
     /**
      * Remove todas as linhas com usuário — exclusão em massa de dados pessoais.
      *
-     * @return int publicações alteradas
+     * @return int avisos alterados
      */
     public static function remover_usuarios(): int {
         $alteradas = 0;
@@ -1268,7 +1350,7 @@ class publicacoes {
     }
 
     /**
-     * O usuário é citado em alguma publicação?
+     * O usuário é citado em algumo aviso?
      *
      * @param int $userid usuário
      * @return bool
@@ -1278,7 +1360,7 @@ class publicacoes {
     }
 
     /**
-     * Ids de usuários citados nas publicações, para o provider de privacidade.
+     * Ids de usuários citados nos avisos, para o provider de privacidade.
      *
      * @return int[]
      */
@@ -1295,9 +1377,9 @@ class publicacoes {
     }
 
     /**
-     * Publicações que citam o usuário, para a exportação de privacidade.
+     * Avisos que citam o usuário, para a exportação de privacidade.
      *
-     * Só a identificação da publicação e o texto publicado: os ids de terceiros
+     * Só a identificação do aviso e o texto publicado: os ids de terceiros
      * citados nas mesmas linhas não são exportados.
      *
      * @param int $userid usuário
@@ -1330,7 +1412,7 @@ class publicacoes {
     }
 
     /**
-     * Exclui uma publicação com o post e o rastro do fluxo.
+     * Exclui umo aviso com o post e o rastro do fluxo.
      *
      * @param int $id
      */

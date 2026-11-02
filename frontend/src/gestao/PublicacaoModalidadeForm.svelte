@@ -125,7 +125,7 @@
         evento.preventDefault();
         erro = '';
         if (!tipoid) {
-            erro = 'Selecione a modalidade de fluxo: é a fila de tarefas que recebe as publicações da modalidade.';
+            erro = 'Selecione a modalidade de fluxo: é a fila de tarefas que recebe os avisos da modalidade.';
             return;
         }
         if (!template.trim()) {
@@ -161,7 +161,7 @@
             erro = r.error;
             return;
         }
-        sucessoLista('Modalidade de publicação salva.');
+        sucessoLista('Modalidade de aviso salva.');
         // Na criação o componente continua montado: limpa o formulário e busca o
         // próximo código para não tentar gravar o mesmo título de novo.
         if (!registro) {
@@ -178,7 +178,7 @@
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de publicação' : 'Modalidade de publicação'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de aviso' : 'Modalidade de aviso'}</h3>
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -196,7 +196,7 @@
                 {/each}
             </select>
             <p class="sys-muted">
-                A modalidade de fluxo define a fila de tarefas da publicação e é cadastrado em
+                A modalidade de fluxo define a fila de tarefas do aviso e é cadastrado em
                 <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
             </p>
             {#if tipos.length === 0}
@@ -212,7 +212,7 @@
             {#if tipoSelecionado}
                 <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
                     rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`}
-                    nota="A publicação entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas. Depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
+                    nota="O aviso entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas. Depois do arquivamento, o post aparece nos Avisos de Caixas para todos os usuários." />
             {/if}
             <label class="sys-label" for="gs-pm-template">Template</label>
             <textarea id="gs-pm-template" class="sys-area-texto gs-template" rows="4"
@@ -225,7 +225,7 @@
                 <code>{'{{data}}'}</code>. O token de ações usa a lista fixa
                 designado, atuar, exercer, compor, presidir, receber, concluiu e obteve.
                 As listas são pareadas pelo índice.
-                Publicações com <code>{'{{unidades}}'}</code> e <code>{'{{data}}'}</code>
+                Avisos com <code>{'{{unidades}}'}</code> e <code>{'{{data}}'}</code>
                 alimentam a lista de presença: a data é o término da vigência.
             </p>
 
@@ -270,7 +270,7 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar modalidade de publicação"
+    titulo="Salvar modalidade de aviso"
     mensagem={`Salvar a modalidade ${codigo} com ${slots.length} slot(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
@@ -278,15 +278,15 @@
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-pm-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Modalidade_de_publicação_ + 4 números." />
+            ajuda="Gerado automaticamente como Modalidade_de_aviso_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
 
 <!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da etapa,
      com Exportar CSV, Detalhes, Editar e Excluir. -->
-<section class="gs-cadastrados-embutidos" aria-label="Modalidades de publicação cadastrados">
+<section class="gs-cadastrados-embutidos" aria-label="Modalidades de aviso cadastrados">
     <hr class="gs-divisor" />
-    <h4 class="gs-passo-subtitulo">Modalidades de publicação cadastrados</h4>
+    <h4 class="gs-passo-subtitulo">Modalidades de aviso cadastrados</h4>
     <ListaModalidadesPublicacao {config} versao={versaoListas}
         {aoEditar} {aoErro} aoSucesso={sucessoLista} {aoDetalhar} />
 </section>

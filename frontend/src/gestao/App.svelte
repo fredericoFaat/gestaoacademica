@@ -34,7 +34,6 @@
         OrderedListOutline,
         PenNibOutline,
         PlusOutline,
-        ProfileCardOutline,
         RectangleListOutline,
         SchoolOutline,
         TagOutline,
@@ -56,6 +55,8 @@
     import LegendaForm from './LegendaForm.svelte';
     // Metodologia didática: cadastro com o passo a passo em HTML.
     import MetodologiaForm from './MetodologiaForm.svelte';
+    // Docência: usuário docente, unidades didáticas e período de vigência.
+    import DocenciaForm from './DocenciaForm.svelte';
     import InformeForm from './InformeForm.svelte';
     import InformeModalidadeForm from './InformeModalidadeForm.svelte';
 
@@ -66,7 +67,6 @@
 
     import EspecialidadesForm from './EspecialidadesForm.svelte';
     import CompetenciasForm from './CompetenciasForm.svelte';
-    import PerfilOcupacionalForm from './PerfilOcupacionalForm.svelte';
     import ContextoForm from './ContextoForm.svelte';
     import ProgramacaoForm from './ProgramacaoForm.svelte';
     import PublicacaoModalidadeForm from './PublicacaoModalidadeForm.svelte';
@@ -119,13 +119,13 @@
     import { dica } from '../lib/dica';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroPerfilOcupacional, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
+    import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from './types';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
     type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
         | EntidadeCompetencia | EntidadeProgramacao | EntidadePublicacao
         | EntidadeListaPresenca | EntidadeDiario | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico
-        | EntidadeUnidade | PassoLegenda | 'metodologia';
+        | EntidadeUnidade | PassoLegenda | 'metodologia' | 'docencia';
     /**
      * Etapa da legenda no atalho da modalidade de fluxo, separada da modalidade de fluxo
      * (`tipo`) e da modalidade de check-list.
@@ -138,16 +138,17 @@
     /** Fluxo aberto no drawer: um por atalho da tela. */
     type Fluxo = 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'informefluxo' | 'especialidade'
         | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'metodologia' | 'itens'
+        | 'docencia'
         | FluxoCurricular;
     // Grupos, turmas e subturmas têm um atalho próprio cada um: o drawer abre já
     // no tipo escolhido, com uma etapa só (a de cadastro).
     type Modo = Exclude<Fluxo, 'itens'> | 'itens' | 'classificador' | 'grupo' | 'turma' | 'subturma'
-        | 'setor' | 'ocupacao' | 'perfil_ocupacional' | 'contexto' | 'quadro' | 'certificacao'
+        | 'setor' | 'ocupacao' | 'contexto' | 'quadro' | 'certificacao'
         | 'perfil' | 'funcao_cognitiva' | 'tipo' | 'checklist' | 'legenda' | 'acao'
         // Cursos e projetos pedagógicos: um atalho por cadastro, cada um abrindo o
         // mesmo fluxo na etapa única dele.
         | 'curso_tipo' | 'curso' | 'projeto' | 'curso_vinculo'
-        // Modalidade de enquete, de informe e de publicação: atalho próprio, sem o
+        // Modalidade de enquete, de informe e de aviso: atalho próprio, sem o
         // envio do registro.
         | 'enquetemodalidade' | 'informemodalidade' | 'publicacaomodalidade'
         // Agenda e modalidade de horário: os cadastros de apoio da programação,
@@ -188,16 +189,38 @@
     // Contador de mudanças nos cadastros: cada salvar, editar ou excluir incrementa,
     // e a lista de Cadastrados recarrega ao vê-lo mudar.
     let versaoCadastros = $state(0);
+    // Gestão restrita (§15): sem manage a home mostra só os serviços do Acesso —
+    // os três de quem tem docência em vigor (informe, lista de presença e diário)
+    // ou só o informe. Lista vazia = gestão completa.
+    let acessosGestao = $derived<string[]>(
+        Array.isArray(config.acessosGestao) ? (config.acessosGestao as string[]) : [],
+    );
+    let gestaoRestrita = $derived(acessosGestao.length > 0);
+
+    /** Serviço liberado na home: na gestão completa, todos. */
+    function permiteAcesso(modo: string): boolean {
+        return !gestaoRestrita || acessosGestao.includes(modo);
+    }
+
+    // Resumo do perfil de acesso exibido no topo da home da Gestão.
+    let perfilAcesso = $derived(String(config.perfilAcesso ?? 'comum'));
+    let rotuloPerfil = $derived(perfilAcesso === 'gestor'
+        ? 'Gestor'
+        : perfilAcesso === 'docente' ? 'Docente' : 'Usuário comum');
+    let resumoPerfil = $derived(perfilAcesso === 'gestor'
+        ? 'Acesso a todo o plugin: Gestão completa e todos os relatórios.'
+        : perfilAcesso === 'docente'
+            ? 'Docência em vigor: na Gestão, Acesso ao informe, à lista de presença e ao diário de instrução; no Relatório, os relatórios por estudante.'
+            : 'Sem docência em vigor: na Gestão, apenas o Acesso ao informe.');
     // Detalhe somente leitura elevado ao App: continua aberto quando o drawer esquerdo fecha,
     // porque não é mais descendente do bloco {#if drawerAberto} (§12).
     let alvoDetalhe = $state<(DadosDetalhe & { gatilho: HTMLElement | null }) | null>(null);
-    // Fluxo da estrutura organizacional: setor, ocupação, ação, perfil ocupacional e
-    // contexto ocupacional, em painel próprio no drawer.
+    // Fluxo da estrutura organizacional: setor, ocupação, ação e contexto
+    // ocupacional, em painel próprio no drawer.
     let estruturaAberta = $state(false);
     // Registro da estrutura em edição; o formulário recebe a entidade e os campos completos.
     let estruturaEditando = $state<RegistroEstrutura | null>(null);
-    // Perfil ocupacional e contexto ocupacional em edição: cada um tem formulário próprio.
-    let perfilOcupacionalEditando = $state<RegistroPerfilOcupacional | null>(null);
+    // Contexto ocupacional em edição: tem formulário próprio no mesmo drawer.
     let contextoEditando = $state<RegistroContexto | null>(null);
     // Fluxo de enquetes: modalidade e enquete, no mesmo drawer.
     let enqueteAberta = $state(false);
@@ -205,8 +228,8 @@
     let etapaEnquete = $state<EntidadeEnquete>('modalidade');
     // Registro de enquete em edição (modalidade ou enquete): o formulário abre já preenchido.
     let enqueteEditando = $state<DetalheEnquete | null>(null);
-    // Passo da estrutura (Setor, Ocupação, Ação, Perfil ocupacional ou Contexto): define
-    // qual tela e qual lista aparecem em Cadastrados.
+    // Passo da estrutura (Setor, Ocupação, Ação ou Contexto): define qual tela e
+    // qual lista aparecem em Cadastrados.
     let passoEstrutura = $state<Passo>('setor');
     // Fluxo de informes: tipo, modalidade de check-list e informe, no mesmo drawer.
     let informeAberto = $state(false);
@@ -245,10 +268,10 @@
     // Registro da programação em edição: a agenda ou a modalidade vem da lista e a
     // programação vem completa do detalhe, com dias e eventos.
     let programacaoEditando = $state<RegistroProgramacao | DetalheProgramacao | null>(null);
-    // Fluxo de publicações: tipo, modalidade e publicação, no mesmo drawer.
+    // Fluxo de avisos: tipo, modalidade e aviso, no mesmo drawer.
     let publicacaoAberta = $state(false);
     let etapaPublicacao = $state<EntidadePublicacao>('modalidade');
-    // Tipo ou modalidade de publicação em edição: o formulário abre já preenchido.
+    // Tipo ou modalidade de aviso em edição: o formulário abre já preenchido.
     let publicacaoEditando = $state<DetalhePublicacao | null>(null);
     // Fluxo de listas de presença: etapa única. O tipo é uma modalidade de fluxo,
     // escolhida no próprio formulário da lista.
@@ -261,18 +284,21 @@
     // Fluxo da nova metodologia didática: cadastro simples, com a lista no fim
     // do próprio formulário.
     let metodologiaAberta = $state(false);
+    // Fluxo do cadastro de docência: usuário, unidades didáticas e vigência.
+    let docenciaAberta = $state(false);
+    let docenciaEditando = $state<Docencia | null>(null);
     // Metodologia em edição, vinda da lista embutida.
     let metodologiaEditando = $state<Metodologia | null>(null);
     // Metodologia no detalhe somente leitura, elevada ao App como o diário.
     let detalheMetodologia = $state<{ registro: Metodologia; gatilho: HTMLElement | null } | null>(null);
     // Fluxo de itens avaliativos e neuroaprendizagem: a sidebar tem duas seções —
-    // o classificador de itens (como estava) e as atividades de neuroaprendizagem.
+    // o classificador de itens (como estava) e as atividades especializadas.
     // Os itens avaliativos têm atalho e drawer próprios: o classificador não se
-    // mistura com as atividades para neuroaprendizagem (§12).
+    // mistura com as atividades especializadas (§12).
     let classificadorAberto = $state(false);
     let itensAberto = $state(false);
     let itensSecao = $state<'classificador' | 'upload' | 'novo' | 'cadastrados'>('classificador');
-    // Atividade de neuroaprendizagem em edição, vinda da lista.
+    // Atividade especializada em edição, vinda da lista.
     let neuroEditando = $state<RegistroNeuroAtividade | null>(null);
     // Fluxo curricular: um dos quatro atalhos; null quando o drawer abriu outro fluxo.
     let fluxoCurricular = $state<FluxoCurricular | null>(null);
@@ -298,7 +324,7 @@
         // unidade didática (Arquivo) existem só no fluxo de unidades.
         { valor: 'design', rotulo: 'Design' },
         { valor: 'arquivo', rotulo: 'Arquivo' },
-        // Seção exclusiva dos fluxos de enquete, informe, publicação, programação,
+        // Seção exclusiva dos fluxos de enquete, informe, aviso, programação,
         // lista de presença e diário de instrução: formulário alternativo de envio.
         { valor: 'acesso', rotulo: 'Acesso' },
     ];
@@ -341,14 +367,14 @@
             rotulo: ROTULOS_PROGRAMACAO[etapaProgramacao] ?? 'Programação',
         },
     ]);
-    // A publicação não tem etapa de tipo: a modalidade escolhe uma modalidade de fluxo,
+    // O aviso não tem etapa de tipo: a modalidade escolhe uma modalidade de fluxo,
     // que define a fila de tarefas. A modalidade e o envio têm atalho próprio.
     const ROTULOS_PUBLICACAO: Record<EntidadePublicacao, string> = {
-        modalidade: 'Modalidade de publicação',
-        publicacao: 'Publicação',
+        modalidade: 'Modalidade de aviso',
+        publicacao: 'Aviso',
     };
     let passosPublicacao: ItemPasso[] = $derived([
-        { valor: etapaPublicacao, rotulo: ROTULOS_PUBLICACAO[etapaPublicacao] ?? 'Publicação' },
+        { valor: etapaPublicacao, rotulo: ROTULOS_PUBLICACAO[etapaPublicacao] ?? 'Aviso' },
     ]);
     const passosUnidades: ItemPasso[] = [
         { valor: 'unidade', rotulo: 'Unidade didática' },
@@ -417,8 +443,9 @@
     let fluxo: Fluxo = $derived(
         itensAberto ? 'itens'
             : fluxoCurricular ?? (
-                metodologiaAberta ? 'metodologia'
-                    : diarioAberto ? 'diario'
+            docenciaAberta ? 'docencia'
+                : metodologiaAberta ? 'metodologia'
+                : diarioAberto ? 'diario'
                     : listaPresencaAberta ? 'listapresenca'
                     : publicacaoAberta ? 'publicacao'
                     : programacaoAberta ? 'programacao'
@@ -446,7 +473,8 @@
                             : fluxo === 'publicacao' ? passosPublicacao : [],
     );
     let passoAtual: PassoFluxo = $derived(
-        fluxo === 'metodologia' ? 'metodologia'
+        fluxo === 'docencia' ? 'docencia'
+            : fluxo === 'metodologia' ? 'metodologia'
             : fluxo === 'diario' ? 'diario'
             : fluxoCurricular ? etapaCurricular
             : fluxo === 'listapresenca' ? etapaListaPresenca
@@ -467,7 +495,7 @@
             : fluxoCurricular === 'curriculos' ? 'Etapas do currículo'
                 : fluxoCurricular === 'cursos' ? 'Etapas de cursos e projetos pedagógicos'
                     : fluxo === 'listapresenca' ? 'Etapas da lista de presença'
-                        : fluxo === 'publicacao' ? 'Etapas da publicação'
+                        : fluxo === 'publicacao' ? 'Etapas do aviso'
                             : fluxo === 'programacao' ? 'Etapas da programação'
                                 : fluxo === 'informefluxo' ? 'Etapa do cadastro de apoio ao fluxo'
                                     : fluxo === 'informe' ? 'Etapas do informe'
@@ -483,7 +511,10 @@
             return 'Itens avaliativos';
         }
         if (itensAberto) {
-            return 'Atividades para neuroaprendizagem';
+            return 'Atividades especializadas';
+        }
+        if (docenciaAberta) {
+            return secaoAtiva === 'upload' ? 'Upload em massa: Docência' : 'Docência';
         }
         if (fluxoCurricular !== null) {
             if (fluxoCurricular === 'avaliacao') {
@@ -529,10 +560,10 @@
                 : 'Diário de instrução')
             : listaPresencaAberta ? 'Lista de presença'
             : publicacaoAberta ? (etapaPublicacao === 'modalidade'
-                // A primeira etapa cadastra a modalidade, não a publicação: o título
+                // A primeira etapa cadastra a modalidade, não o aviso: o título
                 // acompanha o formulário.
-                ? (publicacaoEditando ? 'Editar: Modalidade de publicação' : 'Modalidade de publicação')
-                : 'Publicação')
+                ? (publicacaoEditando ? 'Editar: Modalidade de aviso' : 'Modalidade de aviso')
+                : 'Aviso')
                 : programacaoAberta ? (secaoAtiva === 'acesso' ? 'Abrir programação'
                     : etapaProgramacao === 'agenda' ? 'Agenda'
                         : etapaProgramacao === 'modalidade' ? 'Modalidade de horário'
@@ -550,11 +581,10 @@
                             ? (enqueteEditando ? 'Editar: Modalidade de enquete' : 'Modalidade de enquete')
                             : (enqueteEditando ? 'Editar enquete' : 'Enquete'))
                             : estruturaAberta ? (passoEstrutura === 'ocupacao' ? 'Ocupação'
-                                : passoEstrutura === 'perfil_ocupacional' ? 'Perfil ocupacional'
-                                    : passoEstrutura === 'contexto' ? 'Contexto ocupacional' : 'Setor')
+                                : passoEstrutura === 'contexto' ? 'Contexto ocupacional' : 'Setor')
                                 : especialidadeAberta ? (passoEspecialidade === 'especialidade' ? 'Especialidade'
                                     : passoEspecialidade === 'certificacao' ? 'Certificação' : 'Quadro')
-                                    : competenciaAberta ? (etapaCompetencia === 'perfil' ? 'Perfil de egresso'
+                                    : competenciaAberta ? (etapaCompetencia === 'perfil' ? 'Perfil por competências'
                                         : etapaCompetencia === 'funcao_cognitiva' ? 'Função cognitiva' : 'Competência')
                                         : tipoAtivo === 'turma' ? 'Turma'
                                             : tipoAtivo === 'subturma' ? 'Subturma' : 'Grupo';
@@ -563,7 +593,9 @@
     // difere do nome da entidade CSV são mapeadas aqui. Currículo e cursos usam o
     // mapa compartilhado com as listas, para o arquivo e o botão não divergirem.
     let passoUpload: EntidadeCsv = $derived(
-        fluxoCurricular === 'curriculos' ? CSV_CURRICULO[etapaCurricular as EntidadeCurriculo]
+        // Docência: o fluxo tem uma etapa só, com o arquivo do próprio cadastro.
+        docenciaAberta ? 'docencia'
+            : fluxoCurricular === 'curriculos' ? CSV_CURRICULO[etapaCurricular as EntidadeCurriculo]
             : fluxoCurricular === 'cursos' ? CSV_CURSOS[etapaCurricular as EntidadeCursoAcademico]
             : fluxo === 'listapresenca'
             ? 'lista_presenca'
@@ -611,14 +643,13 @@
         classificadorAberto = modo === 'classificador';
         itensAberto = modo === 'itens' || classificadorAberto;
         itensSecao = classificadorAberto ? 'classificador' : 'novo';
-        // A estrutura organizacional tem quatro atalhos: cada um abre o drawer na
-        // sua etapa única (Setor, Ocupação, Perfil ocupacional ou Contexto).
+        // A estrutura organizacional tem três atalhos: cada um abre o drawer na sua
+        // etapa única (Setor, Ocupação ou Contexto).
         estruturaAberta = modo === 'estrutura' || modo === 'setor' || modo === 'ocupacao'
-            || modo === 'perfil_ocupacional' || modo === 'contexto';
+            || modo === 'contexto';
         if (estruturaAberta) {
             passoEstrutura = modo === 'ocupacao' ? 'ocupacao'
-                : modo === 'perfil_ocupacional' ? 'perfil_ocupacional'
-                    : modo === 'contexto' ? 'contexto' : 'setor';
+                : modo === 'contexto' ? 'contexto' : 'setor';
         }
         enqueteAberta = modo === 'enquete' || modo === 'enquetemodalidade';
         informeAberto = modo === 'informe' || modo === 'informemodalidade';
@@ -640,7 +671,7 @@
             passoEspecialidade = modo === 'quadro' ? 'quadro'
                 : modo === 'certificacao' ? 'certificacao' : 'especialidade';
         }
-        // Competências, perfis de egresso e funções cognitivas também têm um atalho
+        // Competências, perfis por competências e funções cognitivas também têm um atalho
         // por cadastro, cada um com a sua etapa única.
         competenciaAberta = modo === 'competencia' || modo === 'perfil' || modo === 'funcao_cognitiva';
         if (competenciaAberta) {
@@ -655,6 +686,8 @@
         listaPresencaAberta = modo === 'listapresenca';
         diarioAberto = modo === 'diario';
         metodologiaAberta = modo === 'metodologia';
+        // Docência: designação do docente por unidade didática, com vigência.
+        docenciaAberta = modo === 'docencia';
         // O atalho da ementa abre o fluxo de unidades escondido atrás de uma
         // etapa só: sem Design nem Arquivo, que são da unidade didática.
         ementaSomente = modo === 'ementa';
@@ -667,7 +700,6 @@
         // seletor de etapas: a sidebar e o formulário seguem o tipo escolhido.
         tipoAtivo = modo === 'turma' || modo === 'subturma' ? modo : 'grupo';
         estruturaEditando = null;
-        perfilOcupacionalEditando = null;
         contextoEditando = null;
         enqueteEditando = null;
         informeTipoEditando = null;
@@ -681,6 +713,7 @@
         publicacaoEditando = null;
         neuroEditando = null;
         metodologiaEditando = null;
+        docenciaEditando = null;
         curricularEditando = null;
         if (fluxoCurricular !== null) {
             // Cada atalho abre o fluxo na sua etapa: unidades, currículo e, em cursos e
@@ -698,24 +731,26 @@
                         : modo === 'projeto' ? 'projeto'
                             : modo === 'curso_vinculo' ? 'curso_vinculo' : 'curso_tipo';
         } else {
-            // A seção Acesso só existe nos fluxos de enquete, informe, publicação,
+            // A seção Acesso só existe nos fluxos de enquete, informe, aviso,
             // programação e lista de presença: não pode ficar ativa ao trocar de fluxo.
-            if (modo !== 'informe' && modo !== 'enquete' && modo !== 'publicacao' && modo !== 'programacao'
-                && modo !== 'listapresenca' && modo !== 'diario' && secaoAtiva === 'acesso') {
+            if (!gestaoRestrita && modo !== 'informe' && modo !== 'enquete' && modo !== 'publicacao'
+                && modo !== 'programacao' && modo !== 'listapresenca' && modo !== 'diario'
+                && secaoAtiva === 'acesso') {
                 secaoAtiva = 'novo';
             }
             // As seções Design e Arquivo são só da gestão curricular.
             if (secaoAtiva === 'design' || secaoAtiva === 'arquivo') {
                 secaoAtiva = 'novo';
             }
-            // Usuário logado sem view só tem o envio pelo Acesso: o drawer já abre nele.
-            if (!podeVer) {
+            // Usuário logado sem view (ou sem gestão e sem docência) só tem o
+            // envio pelo Acesso: o drawer já abre nele.
+            if (!podeVer || gestaoRestrita) {
                 secaoAtiva = 'acesso';
             }
             // A seção do fluxo anterior pode não existir neste: nas etapas que embutem
             // as listas no fim do Novo não há Cadastrados, então abre em Novo.
             if (!secaoVisivel(secaoAtiva)) {
-                secaoAtiva = podeVer ? 'novo' : 'acesso';
+                secaoAtiva = podeVer && !gestaoRestrita ? 'novo' : 'acesso';
             }
         }
         drawerAberto = true;
@@ -739,12 +774,12 @@
         listaPresencaAberta = false;
         diarioAberto = false;
         metodologiaAberta = false;
+        docenciaAberta = false;
         ementaSomente = false;
         conteudoSomente = false;
         curriculoSomente = false;
         fluxoCurricular = null;
         estruturaEditando = null;
-        perfilOcupacionalEditando = null;
         contextoEditando = null;
         enqueteEditando = null;
         informeTipoEditando = null;
@@ -758,6 +793,7 @@
         publicacaoEditando = null;
         neuroEditando = null;
         metodologiaEditando = null;
+        docenciaEditando = null;
         curricularEditando = null;
         await tick();
         gatilho?.focus();
@@ -913,21 +949,11 @@
         secaoAtiva = 'novo';
     }
 
-    /** Abre o perfil ocupacional ou o contexto ocupacional na etapa dele. */
-    function editarPerfilOcupacional(registro: RegistroPerfilOcupacional): void {
-        passoEstrutura = 'perfil_ocupacional';
-        perfilOcupacionalEditando = { ...registro };
-        secaoAtiva = 'novo';
-    }
-
+    /** Abre o contexto ocupacional na etapa dele. */
     function editarContexto(registro: RegistroContexto): void {
         passoEstrutura = 'contexto';
         contextoEditando = { ...registro };
         secaoAtiva = 'novo';
-    }
-
-    function cancelarEdicaoPerfilOcupacional(): void {
-        perfilOcupacionalEditando = null;
     }
 
     function cancelarEdicaoContexto(): void {
@@ -1071,13 +1097,7 @@
         toasts?.mostrar('success', mensagem);
     }
 
-    /** Salvar o perfil ocupacional ou o contexto limpa a edição e recarrega as listas. */
-    function salvoPerfilOcupacional(mensagem: string): void {
-        perfilOcupacionalEditando = null;
-        versaoCadastros++;
-        toasts?.mostrar('success', mensagem);
-    }
-
+    /** Salvar o contexto limpa a edição e recarrega as listas. */
     function salvoContexto(mensagem: string): void {
         contextoEditando = null;
         versaoCadastros++;
@@ -1126,7 +1146,7 @@
         toasts?.mostrar('success', mensagem);
     }
 
-    /** Abre a modalidade de publicação na etapa dele, com os campos do backend. */
+    /** Abre a modalidade de aviso na etapa dele, com os campos do backend. */
     async function editarPublicacao(entidade: EntidadePublicacao, id: number): Promise<void> {
         const r = await operationApi<{ registro: DetalhePublicacao }>(
             config.apiUrl, config.sesskey, 'publicacao_detalhar', { entidade, id },
@@ -1144,7 +1164,7 @@
         publicacaoEditando = null;
     }
 
-    /** Salvar a modalidade ou a publicação limpa a edição e recarrega as listas. */
+    /** Salvar a modalidade ou o aviso limpa a edição e recarrega as listas. */
     function salvoPublicacao(mensagem: string): void {
         publicacaoEditando = null;
         versaoCadastros++;
@@ -1170,7 +1190,7 @@
         toasts?.mostrar('success', mensagem);
     }
 
-    /** Abre a atividade de neuroaprendizagem na aba Novo, com os vínculos da lista. */
+    /** Abre a atividade especializada na aba Novo, com os vínculos da lista. */
     function editarNeuro(registro: RegistroNeuroAtividade): void {
         itensSecao = 'novo';
         neuroEditando = registro;
@@ -1180,7 +1200,7 @@
         neuroEditando = null;
     }
 
-    /** Salvar a atividade de neuroaprendizagem limpa a edição e recarrega a lista. */
+    /** Salvar a atividade especializada limpa a edição e recarrega a lista. */
     function salvoNeuro(mensagem: string): void {
         neuroEditando = null;
         versaoCadastros++;
@@ -1267,7 +1287,6 @@
         } else if (fluxo === 'estrutura') {
             if (valor !== passoEstrutura) {
                 estruturaEditando = null;
-                perfilOcupacionalEditando = null;
                 contextoEditando = null;
             }
             passoEstrutura = valor as Passo;
@@ -1323,10 +1342,33 @@
         toasts?.mostrar('success', mensagem);
     }
 
+    /** Salvar a docência avisa pelo toast: a lista embutida recarrega sozinha. */
+    function salvoDocencia(mensagem: string): void {
+        toasts?.mostrar('success', mensagem);
+    }
+
+    /** Abre a docência em edição na etapa única do formulário. */
+    function editarDocencia(registro: Docencia): void {
+        docenciaEditando = { ...registro };
+        secaoAtiva = 'novo';
+    }
+
+    function cancelarEdicaoDocencia(): void {
+        docenciaEditando = null;
+    }
+
     /** Seção da sidebar visível no fluxo aberto (§12). */
     function secaoVisivel(valor: Secao): boolean {
         if (!podeVer) {
             return valor === 'acesso';
+        }
+        if (gestaoRestrita) {
+            return valor === 'acesso';
+        }
+        if (docenciaAberta) {
+            // A docência tem a lista no fim do formulário: sem Cadastrados, Design
+            // ou Arquivo; o CSV do cadastro fica no Upload em massa (§13/§16).
+            return valor === 'novo' || valor === 'upload';
         }
         if (fluxoCurricular !== null) {
             // Design existe em unidades e currículo: as telas de cursos e de
@@ -1394,8 +1436,16 @@
 <svelte:window onkeydown={aoTeclar} />
 
 <div class="gs-app">
+    <!-- Perfil de acesso da home: o que este usuário pode fazer na Gestão e no
+         Relatório (§15). -->
+    <section class="sys-cartao gs-perfil" aria-labelledby="gs-perfil-titulo">
+        <div class="sys-cartao-corpo">
+            <h2 class="sys-cartao-titulo" id="gs-perfil-titulo">Perfil de acesso: {rotuloPerfil}</h2>
+            <p class="sys-cartao-texto">{resumoPerfil}</p>
+        </div>
+    </section>
     <div class="sys-cartao-atalho gs-atalhos gs-atalhos-duplo">
-        {#if podeVer}
+        {#if podeVer && !gestaoRestrita}
         <!-- Metade esquerda: cadastros e currículo, empilhados. -->
         <div class="gs-atalhos-coluna">
         <!-- Segundo grupo: os cadastros de base (pessoas, estrutura, catálogos). -->
@@ -1403,9 +1453,11 @@
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-cadastros">Cadastros</h3>
         <!-- Colunas de até 6 atalhos, preenchidas de cima para baixo, para os
              quadrados e os rótulos ficarem alinhados na vertical. -->
-        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6 gs-atalhos-icones">
-        <!-- Grupos, turmas e subturmas têm atalhos próprios: cada um abre o
-             drawer do seu cadastro, com a etapa única e a lista dele. -->
+        <!-- Cadastros em oito grupos de atalhos, cada um em uma coluna e
+             separado do seguinte por um divisor vertical. -->
+        <div class="gs-atalhos-cadastros">
+        <!-- 1. Grupos, turmas e subturmas. -->
+        <div class="gs-atalhos-grupo-cadastro">
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Grupo', aoAbrir: (elemento) => abrir(elemento, 'grupo') }} aria-label="Grupo">
             <UsersOutline />
         </button>
@@ -1415,99 +1467,102 @@
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Subturma', aoAbrir: (elemento) => abrir(elemento, 'subturma') }} aria-label="Subturma">
             <UserAddOutline />
         </button>
-        <!-- Setor, ocupação, perfil ocupacional e contexto ocupacional têm atalhos
-             próprios: cada um abre o drawer na sua etapa única. -->
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 2. Setor, ocupação e contexto ocupacional. -->
+        <div class="gs-atalhos-grupo-cadastro">
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Setor', aoAbrir: (elemento) => abrir(elemento, 'setor') }} aria-label="Setor">
             <BuildingOutline />
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Ocupação', aoAbrir: (elemento) => abrir(elemento, 'ocupacao') }} aria-label="Ocupação">
             <BriefcaseOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Perfil ocupacional', aoAbrir: (elemento) => abrir(elemento, 'perfil_ocupacional') }} aria-label="Perfil ocupacional">
-            <ProfileCardOutline />
-        </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Contexto ocupacional', aoAbrir: (elemento) => abrir(elemento, 'contexto') }} aria-label="Contexto ocupacional">
             <MapPinAltOutline />
         </button>
-        <!-- Quadro, especialidade e certificação têm um atalho próprio cada um. -->
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 3. Quadro e especialidade. -->
+        <div class="gs-atalhos-grupo-cadastro">
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Quadro', aoAbrir: (elemento) => abrir(elemento, 'quadro') }} aria-label="Quadro">
             <LayersOutline />
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Especialidade', aoAbrir: (elemento) => abrir(elemento, 'especialidade') }} aria-label="Especialidade">
             <FileCirclePlusOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Certificação', aoAbrir: (elemento) => abrir(elemento, 'certificacao') }} aria-label="Certificação">
-            <AwardOutline />
-        </button>
-        <!-- Competência, perfil de egresso e função cognitiva têm um atalho próprio
-             cada um, com a etapa única do seu cadastro. -->
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 4. Competência e perfil por competências. -->
+        <div class="gs-atalhos-grupo-cadastro">
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Competência', aoAbrir: (elemento) => abrir(elemento, 'competencia') }} aria-label="Competência">
             <BadgeCheckOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Perfil de egresso', aoAbrir: (elemento) => abrir(elemento, 'perfil') }} aria-label="Perfil de egresso">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Perfil por competências', aoAbrir: (elemento) => abrir(elemento, 'perfil') }} aria-label="Perfil por competências">
             <UserGraduateOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Função cognitiva', aoAbrir: (elemento) => abrir(elemento, 'funcao_cognitiva') }} aria-label="Função cognitiva">
-            <BrainOutline />
-        </button>
-        <!-- Modalidade de fluxo, modalidade de check-list e legenda são a
-             configuração do fluxo: cadastro, não serviço de envio. Ícone
-             `CodeMergeOutline` (as análises convergindo no arquivamento). -->
-        <!-- Modalidade de fluxo, check-list e legenda têm um atalho próprio cada
-             um, com a etapa única do seu cadastro. A ação não é mais cadastro da
-             Gestão: o slot das publicações usa a lista fixa do código. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de fluxo', aoAbrir: (elemento) => abrir(elemento, 'tipo') }} aria-label="Modalidade de fluxo">
-            <CodeMergeOutline />
-        </button>
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 5. Check-list, legenda e agenda. -->
+        <div class="gs-atalhos-grupo-cadastro">
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Check-list', aoAbrir: (elemento) => abrir(elemento, 'checklist') }} aria-label="Check-list">
             <CheckCircleOutline />
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Legenda', aoAbrir: (elemento) => abrir(elemento, 'legenda') }} aria-label="Legenda">
             <TagOutline />
         </button>
-        <!-- Metodologia didática: cadastro de apoio ao planejamento. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Metodologia didática', aoAbrir: (elemento) => abrir(elemento, 'metodologia') }} aria-label="Metodologia didática">
-            <LightbulbOutline />
-        </button>
-        <!-- Atividades para neuroaprendizagem: catálogo de quizzes e lessons por
-             unidade didática, ao lado das demais atividades pedagógicas. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Atividades para neuroaprendizagem', aoAbrir: (elemento) => abrir(elemento, 'itens') }} aria-label="Atividades para neuroaprendizagem">
-            <BrainOutline />
-        </button>
-        <!-- Modalidades de informe, publicação e enquete e os cadastros de apoio da
-             programação (agenda e modalidade de horário) são cadastros, não
-             serviços de envio: ficam neste grupo. -->
-        {#if podeVer}
-        <!-- Modalidade de informe: o cadastro dos campos do formulário (MINF).
-             Ícone Lucide `file-pen-line`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de informe', aoAbrir: (elemento) => abrir(elemento, 'informemodalidade') }} aria-label="Modalidade de informe">
-            <FilePenOutline />
-        </button>
-        {/if}
-        {#if podeVer}
-        <!-- Modalidade de publicação: template e slots. Ícone Lucide
-             `layout-template`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de publicação', aoAbrir: (elemento) => abrir(elemento, 'publicacaomodalidade') }} aria-label="Modalidade de publicação">
-            <RectangleListOutline />
-        </button>
-        {/if}
-        {#if podeVer}
-        <!-- Modalidade de enquete: as perguntas do formulário. Ícone Lucide
-             `list-ordered`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de enquete', aoAbrir: (elemento) => abrir(elemento, 'enquetemodalidade') }} aria-label="Modalidade de enquete">
-            <OrderedListOutline />
-        </button>
-        {/if}
-        <!-- Agenda e modalidade de horário: os cadastros de apoio da
-             programação. Ícones Lucide `calendar-plus` e `clock`. -->
         {#if podeVer}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Agenda', aoAbrir: (elemento) => abrir(elemento, 'agenda') }} aria-label="Agenda">
             <CalendarPlusOutline />
+        </button>
+        {/if}
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 6. Docência, certificação e metodologia didática. A Docência é a
+             designação do docente por unidade didática, com o período de
+             vigência que habilita os eventos da lista de presença e do diário. -->
+        <div class="gs-atalhos-grupo-cadastro">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Docência', aoAbrir: (elemento) => abrir(elemento, 'docencia') }} aria-label="Docência">
+            <UserGraduateOutline />
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Certificação', aoAbrir: (elemento) => abrir(elemento, 'certificacao') }} aria-label="Certificação">
+            <AwardOutline />
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Metodologia didática', aoAbrir: (elemento) => abrir(elemento, 'metodologia') }} aria-label="Metodologia didática">
+            <LightbulbOutline />
+        </button>
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 7. Função cognitiva e atividades especializadas. -->
+        <div class="gs-atalhos-grupo-cadastro">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Função cognitiva', aoAbrir: (elemento) => abrir(elemento, 'funcao_cognitiva') }} aria-label="Função cognitiva">
+            <BrainOutline />
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Atividades especializadas', aoAbrir: (elemento) => abrir(elemento, 'itens') }} aria-label="Atividades especializadas">
+            <BrainOutline />
+        </button>
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 8. Modalidades: a configuração do fluxo, do formulário de cada
+             serviço e da programação. -->
+        <div class="gs-atalhos-grupo-cadastro">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de fluxo', aoAbrir: (elemento) => abrir(elemento, 'tipo') }} aria-label="Modalidade de fluxo">
+            <CodeMergeOutline />
+        </button>
+        {#if podeVer}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de informe', aoAbrir: (elemento) => abrir(elemento, 'informemodalidade') }} aria-label="Modalidade de informe">
+            <FilePenOutline />
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de aviso', aoAbrir: (elemento) => abrir(elemento, 'publicacaomodalidade') }} aria-label="Modalidade de aviso">
+            <RectangleListOutline />
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de enquete', aoAbrir: (elemento) => abrir(elemento, 'enquetemodalidade') }} aria-label="Modalidade de enquete">
+            <OrderedListOutline />
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de horário', aoAbrir: (elemento) => abrir(elemento, 'horariomodalidade') }} aria-label="Modalidade de horário">
             <ClockOutline />
         </button>
         {/if}
+        </div>
         </div>
         </section>
 
@@ -1517,22 +1572,23 @@
              aprendizagem e itens avaliativos). -->
         <section class="gs-atalhos-secao" aria-labelledby="gs-atalhos-curriculo">
         <h3 class="gs-atalhos-rotulo" id="gs-atalhos-curriculo">Currículo</h3>
-        <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6 gs-atalhos-icones">
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Unidade didática', aoAbrir: (elemento) => abrir(elemento, 'unidades') }} aria-label="Unidade didática">
-            <BookOpenOutline />
-        </button>
-        <!-- Ementa com atalho próprio: abre o fluxo de unidades na etapa da ementa,
-             sem o mapa e o arquivo da unidade. Ícone Lucide `scroll-text`. -->
-        <!-- Conteúdo curricular com atalho próprio: abre o fluxo de unidades na
-             etapa do conteúdo, sem o mapa e o arquivo da unidade. Ícone Lucide
-             `file-plus-2`. -->
-        <!-- Currículo: um atalho por cadastro, cada um abrindo o fluxo do currículo
-             na etapa única dele (sem Design nem seletor de etapas). -->
+        <!-- Currículo em cinco grupos de atalhos, cada um em uma coluna e
+             separado do seguinte por um divisor vertical. -->
+        <div class="gs-atalhos-cadastros">
+        <!-- 1. Módulo e período. -->
+        <div class="gs-atalhos-grupo-cadastro">
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Módulo', aoAbrir: (elemento) => abrir(elemento, 'curr_modulo') }} aria-label="Módulo">
             <GridOutline />
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Período', aoAbrir: (elemento) => abrir(elemento, 'curr_periodo') }} aria-label="Período">
             <CalendarMonthOutline />
+        </button>
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 2. Unidade didática, currículo e pré-requisito. -->
+        <div class="gs-atalhos-grupo-cadastro">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Unidade didática', aoAbrir: (elemento) => abrir(elemento, 'unidades') }} aria-label="Unidade didática">
+            <BookOpenOutline />
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Currículo', aoAbrir: (elemento) => abrir(elemento, 'curr_curriculo') }} aria-label="Currículo">
             <BookmarkOutline />
@@ -1540,27 +1596,40 @@
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Pré-requisito', aoAbrir: (elemento) => abrir(elemento, 'curr_prerequisito') }} aria-label="Pré-requisito">
             <LinkOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao_tipo') }} aria-label="Modalidade de avaliação">
-            <FileCheckOutline />
-        </button>
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 3. Avaliação, itens avaliativos e avaliação da aprendizagem. -->
+        <div class="gs-atalhos-grupo-cadastro">
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao') }} aria-label="Avaliação">
-            <DrawSquareOutline />
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de curso', aoAbrir: (elemento) => abrir(elemento, 'curso_tipo') }} aria-label="Modalidade de curso">
-            <SchoolOutline />
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Curso', aoAbrir: (elemento) => abrir(elemento, 'curso') }} aria-label="Curso">
-            <GraduationCapOutline />
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Projeto pedagógico de curso', aoAbrir: (elemento) => abrir(elemento, 'projeto') }} aria-label="Projeto pedagógico de curso">
-            <FileDocOutline />
-        </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Avaliação da aprendizagem', aoAbrir: (elemento) => abrir(elemento, 'avaliacao') }} aria-label="Avaliação da aprendizagem">
             <DrawSquareOutline />
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Itens avaliativos', aoAbrir: (elemento) => abrir(elemento, 'classificador') }} aria-label="Itens avaliativos">
             <ClipboardListOutline />
         </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Avaliação da aprendizagem', aoAbrir: (elemento) => abrir(elemento, 'avaliacao') }} aria-label="Avaliação da aprendizagem">
+            <DrawSquareOutline />
+        </button>
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 4. Modalidade de curso e modalidade de avaliação. -->
+        <div class="gs-atalhos-grupo-cadastro">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de curso', aoAbrir: (elemento) => abrir(elemento, 'curso_tipo') }} aria-label="Modalidade de curso">
+            <SchoolOutline />
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao_tipo') }} aria-label="Modalidade de avaliação">
+            <FileCheckOutline />
+        </button>
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 5. Projeto pedagógico de curso e curso. -->
+        <div class="gs-atalhos-grupo-cadastro">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Projeto pedagógico de curso', aoAbrir: (elemento) => abrir(elemento, 'projeto') }} aria-label="Projeto pedagógico de curso">
+            <FileDocOutline />
+        </button>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Curso', aoAbrir: (elemento) => abrir(elemento, 'curso') }} aria-label="Curso">
+            <GraduationCapOutline />
+        </button>
+        </div>
         </div>
         </section>
         </div>
@@ -1576,10 +1645,12 @@
         <!-- Serviços: os atalhos têm o quadrado e o rótulo um pouco maiores (os
              nomes são mais longos que os dos cadastros). -->
         <div class="gs-atalhos-grupo gs-atalhos-colunas gs-atalhos-colunas-6 gs-atalhos-servicos gs-atalhos-icones">
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Informe' : 'Acesso ao informe', aoAbrir: (elemento) => abrir(elemento, 'informe') }} aria-label={podeVer ? 'Informe' : 'Acesso ao informe'}>
+        <!-- Informe: o primeiro serviço da home restrita. -->
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: gestaoRestrita || !podeVer ? 'Acesso ao informe' : 'Informe', aoAbrir: (elemento) => abrir(elemento, 'informe') }} aria-label={gestaoRestrita || !podeVer ? 'Acesso ao informe' : 'Informe'}>
             <IconeInforme />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Publicação' : 'Acesso à publicação', aoAbrir: (elemento) => abrir(elemento, 'publicacao') }} aria-label={podeVer ? 'Publicação' : 'Acesso à publicação'}>
+        {#if !gestaoRestrita}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Aviso' : 'Acesso ao aviso', aoAbrir: (elemento) => abrir(elemento, 'publicacao') }} aria-label={podeVer ? 'Aviso' : 'Acesso ao aviso'}>
             <IconePublicacao />
         </button>
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Enquete' : 'Acesso à enquete', aoAbrir: (elemento) => abrir(elemento, 'enquete') }} aria-label={podeVer ? 'Enquete' : 'Acesso à enquete'}>
@@ -1588,14 +1659,19 @@
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Programação' : 'Acesso à programação', aoAbrir: (elemento) => abrir(elemento, 'programacao') }} aria-label={podeVer ? 'Programação' : 'Acesso à programação'}>
             <CalendarWeekOutline />
         </button>
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Lista de presença' : 'Acesso à lista de presença', aoAbrir: (elemento) => abrir(elemento, 'listapresenca') }} aria-label={podeVer ? 'Lista de presença' : 'Acesso à lista de presença'}>
+        {/if}
+        {#if permiteAcesso('listapresenca')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: gestaoRestrita || !podeVer ? 'Acesso à lista de presença' : 'Lista de presença', aoAbrir: (elemento) => abrir(elemento, 'listapresenca') }} aria-label={gestaoRestrita || !podeVer ? 'Acesso à lista de presença' : 'Lista de presença'}>
             <ClipboardCheckOutline />
         </button>
+        {/if}
+        {#if permiteAcesso('diario')}
         <!-- Diário de instrução: a lista de presença com fatos observados por
              estudante. Ícone Lucide `notebook-pen`. -->
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: podeVer ? 'Diário de instrução' : 'Acesso ao diário de instrução', aoAbrir: (elemento) => abrir(elemento, 'diario') }} aria-label={podeVer ? 'Diário de instrução' : 'Acesso ao diário de instrução'}>
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: gestaoRestrita || !podeVer ? 'Acesso ao diário de instrução' : 'Diário de instrução', aoAbrir: (elemento) => abrir(elemento, 'diario') }} aria-label={gestaoRestrita || !podeVer ? 'Acesso ao diário de instrução' : 'Diário de instrução'}>
             <BookOutline />
         </button>
+        {/if}
         </div>
         </section>
     </div>
@@ -1619,11 +1695,11 @@
         </div>
         <div class="sys-painel-corpo gs-drawer-corpo" class:gs-drawer-unico={fluxoCurricular === 'avaliacao'}>
             {#if itensAberto}
-                <!-- Itens avaliativos e atividades para neuroaprendizagem: a sidebar tem duas seções —
-                     o classificador de itens e as atividades de neuroaprendizagem. -->
+                <!-- Itens avaliativos e atividades especializadas: a sidebar tem duas seções —
+                     o classificador de itens e as atividades especializadas. -->
                 <nav class="gs-menu" aria-label={classificadorAberto
                     ? 'Seções dos itens avaliativos'
-                    : 'Seções das atividades para neuroaprendizagem'}>
+                    : 'Seções das atividades especializadas'}>
                     {#if classificadorAberto}
                     <div class="gs-menu-grupo" role="group" aria-label="Itens avaliativos">
                         <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
@@ -1642,17 +1718,17 @@
                         </button>
                     </div>
                     {:else}
-                    <div class="gs-menu-grupo" role="group" aria-label="Atividades para neuroaprendizagem">
+                    <div class="gs-menu-grupo" role="group" aria-label="Atividades especializadas">
                         <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                             class:gs-menu-ativo={itensSecao === 'novo'}
-                            aria-label="Nova atividade de neuroaprendizagem" data-dica="Nova atividade"
+                            aria-label="Nova atividade especializada" data-dica="Nova atividade"
                             aria-current={itensSecao === 'novo' ? 'page' : undefined}
                             onclick={() => (itensSecao = 'novo')}>
                             <PlusOutline />
                         </button>
                         <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
                             class:gs-menu-ativo={itensSecao === 'cadastrados'}
-                            aria-label="Atividades de neuroaprendizagem cadastradas" data-dica="Cadastradas"
+                            aria-label="Atividades especializadas cadastradas" data-dica="Cadastradas"
                             aria-current={itensSecao === 'cadastrados' ? 'page' : undefined}
                             onclick={() => (itensSecao = 'cadastrados')}>
                             <ListOutline />
@@ -1682,7 +1758,7 @@
                                 <!-- Lucide `archive`: importação do documento da unidade didática. -->
                                 <ArchiveOutline />
                             {:else}
-                                <!-- Lucide `key-round`: acesso ao envio do informe, da enquete, da publicação,
+                                <!-- Lucide `key-round`: acesso ao envio do informe, da enquete, do aviso,
                                      da programação e da lista de presença. -->
                                 <ApiKeyOutline />
                             {/if}
@@ -1713,7 +1789,7 @@
                             <button type="button" class="sys-botao sys-botao-contorno" onclick={voltar}>Voltar</button>
                         {/if}
                         {#if indicePasso >= 0 && indicePasso < passos.length - 1}
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario" onclick={proximo}>Próximo</button>
+                            <button type="button" class="sys-botao sys-botao-contorno" onclick={proximo}>Próximo</button>
                         {/if}
                     </div>
                 </div>
@@ -1836,7 +1912,8 @@
                 {:else if diarioAberto && secaoAtiva === 'acesso'}
                     <DiarioForm {config} aoSalvo={salvoDiario} variante="acesso" />
                 {:else if diarioAberto && secaoAtiva === 'novo'}
-                    <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro} />
+                    <DiarioForm {config} aoSalvo={salvoDiario} aoErro={erro}
+                        versao={versaoCadastros} aoDetalhar={abrirDetalheDiario} />
                 {:else if listaPresencaAberta && secaoAtiva === 'novo'}
                     <ListaPresencaForm {config} aoSalvo={salvoListaPresenca} aoErro={erro} {aoDetalhar} />
                 {:else if publicacaoAberta && secaoAtiva === 'novo' && etapaPublicacao === 'modalidade'}
@@ -1896,13 +1973,6 @@
                     <EnquetesForm {config} aoSalvo={sucesso} bind:entidade={etapaEnquete}
                         registro={enqueteEditando} aoCancelar={cancelarEdicaoEnquete} aoErro={erro}
                         {aoDetalhar} aoEditar={editarEnquete} />
-                {:else if estruturaAberta && secaoAtiva === 'novo' && passoEstrutura === 'perfil_ocupacional'}
-                    {#key perfilOcupacionalEditando?.id ?? 0}
-                        <PerfilOcupacionalForm {config} registro={perfilOcupacionalEditando}
-                            aoSalvo={salvoPerfilOcupacional} aoCancelar={cancelarEdicaoPerfilOcupacional}
-                            aoErro={erro} aoEditar={editarPerfilOcupacional}
-                            aoDetalhar={(entidade, registro, gatilhoDetalhe) => aoDetalhar({ entidade, registro }, gatilhoDetalhe)} />
-                    {/key}
                 {:else if estruturaAberta && secaoAtiva === 'novo' && passoEstrutura === 'contexto'}
                     {#key contextoEditando?.id ?? 0}
                         <ContextoForm {config} registro={contextoEditando}
@@ -1936,6 +2006,12 @@
                             aoEditar={(registro) => editarProgramacao(registro.entidade, registro.id)}
                             aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
                                 { programacao: registro.entidade, registro }, gatilhoDetalhe)} />
+                    {/key}
+                {:else if docenciaAberta && secaoAtiva === 'novo'}
+                    {#key docenciaEditando?.id ?? 0}
+                        <DocenciaForm {config} aoSalvo={salvoDocencia} aoErro={erro}
+                            registro={docenciaEditando} aoCancelar={cancelarEdicaoDocencia}
+                            aoEditar={editarDocencia} />
                     {/key}
                 {:else if secaoAtiva === 'novo'}
                     <FormularioCadastro {config} aoSalvo={salvo} aoCancelar={cancelarEdicao} bind:tipoAtivo
@@ -1989,6 +2065,36 @@
 {/if}
 
 <style>
+    /* Resumo do perfil de acesso, acima dos atalhos da home. */
+    .gs-perfil {
+        margin-bottom: 1rem;
+    }
+    /* Cadastros: oito grupos em colunas de atalhos, cada um separado do
+       seguinte por um divisor vertical. */
+    .gs-atalhos-cadastros {
+        display: flex;
+        align-items: stretch;
+        justify-content: center;
+        gap: 0.75rem;
+        overflow-x: auto;
+        max-width: 100%;
+        padding-bottom: 0.35rem;
+    }
+    .gs-atalhos-grupo-cadastro {
+        display: grid;
+        grid-auto-rows: max-content;
+        align-content: start;
+        justify-items: center;
+        gap: 0.5rem;
+    }
+    @media (max-width: 900px) {
+        .gs-atalhos-cadastros {
+            flex-wrap: wrap;
+            justify-content: flex-start;
+            overflow-x: visible;
+            padding-bottom: 0;
+        }
+    }
     /* Atalhos em duas metades: Cadastros e Currículo à esquerda, Serviços à
        direita, com um divisor vertical no meio da página. */
     .gs-atalhos-duplo {

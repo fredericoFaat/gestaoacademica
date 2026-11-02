@@ -105,7 +105,7 @@
                             </td>
                             <td class="gs-acoes">
                                 {#if config.podeGerir === true}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={(e) => aoDetalhar(
                                         { listapresenca: 'lista', registro: lista }, e.currentTarget as HTMLElement)}>
                                     Detalhes<span class="sr-only"> {lista.name || lista.title}</span>

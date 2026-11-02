@@ -153,16 +153,16 @@ class relatorios {
      * três consultas, sem consulta por enquete — e o filtro opcional de ids mantém a
      * leitura restrita ao que a tela vai mostrar.
      *
-     * O filtro por modalidade é obrigatória: publicação guarda em `modalidadeid` o id do
-     * **modalidade de publicação**, que vive em outra tabela. Sem o filtro, quando esse id
-     * coincidisse com o de uma modalidade de enquete o `JOIN` passaria e a publicação
+     * O filtro por modalidade é obrigatória: aviso guarda em `modalidadeid` o id do
+     * **modalidade de aviso**, que vive em outra tabela. Sem o filtro, quando esse id
+     * coincidisse com o de uma modalidade de enquete o `JOIN` passaria e o aviso
      * apareceria no relatório de enquetes (e nos totais das telas de Análise).
      *
      * @param int[] $enqueteids restringe o resumo a estas enquetes (vazio = todas)
      * @return array
      */
     public static function resumo_enquetes(array $enqueteids = []): array {
-        global $DB;
+        global $DB, $USER;
 
         // O relatório mostra o site inteiro; a tela de Análise passa só as enquetes
         // do analista, para não ler todas as enquetes e todas as respostas do site
@@ -231,6 +231,12 @@ class relatorios {
                 'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $enquete->timecreated,
                 'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                // Tarefa pendente do usuário logado: a lista destaca as linhas cuja
+                // etapa atual é dele (análise ou arquivamento).
+                'minhaetapa' => ($fluxos[$id]['atual'] ?? null) !== null
+                    && (int) $fluxos[$id]['atual']['userid'] === (int) ($USER->id ?? 0)
+                        ? (string) $fluxos[$id]['atual']['tipo']
+                        : '',
                 'etapastotal' => count($etapas),
                 'etapasconcluidas' => count(array_filter(
                     $etapas,
@@ -241,6 +247,12 @@ class relatorios {
                 // Pode haver resposta de quem saiu do grupo depois: o pendente não fica negativo.
                 'pendentes' => max(0, $enviados - $totalrespostas),
                 'taxa' => $enviados ? (int) round($totalrespostas / $enviados * 100) : 0,
+                // Tarefa pendente do usuário logado nesta enquete: a lista do
+                // Relatório destaca as linhas da análise/arquivamento dele.
+                'minhaetapa' => ($fluxos[$id]['atual'] ?? null) !== null
+                    && (int) $fluxos[$id]['atual']['userid'] === (int) ($USER->id ?? 0)
+                        ? (string) $fluxos[$id]['atual']['tipo']
+                        : '',
             ];
         }
 
@@ -257,7 +269,7 @@ class relatorios {
      * @return array
      */
     public static function resumo_informes(): array {
-        global $DB;
+        global $DB, $USER;
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
                        t.title AS tiponame
@@ -272,6 +284,8 @@ class relatorios {
 
         $fluxos = tarefas::fluxo_por_enquetes(array_map(static fn($item): int => (int) $item->id, $informes));
         $pareceres = self::pareceres_por_enquete();
+        // Informações acrescentadas durante a análise, em uma consulta para a lista.
+        $informacoes = informes::contagens(array_map(static fn($item): int => (int) $item->id, $informes));
 
         $saida = [];
         foreach ($informes as $informe) {
@@ -297,6 +311,12 @@ class relatorios {
                 'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $informe->timecreated,
                 'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                // Tarefa pendente do usuário logado: a lista destaca as linhas cuja
+                // etapa atual é dele (análise ou arquivamento).
+                'minhaetapa' => ($fluxos[$id]['atual'] ?? null) !== null
+                    && (int) $fluxos[$id]['atual']['userid'] === (int) ($USER->id ?? 0)
+                        ? (string) $fluxos[$id]['atual']['tipo']
+                        : '',
                 'etapastotal' => count($etapas),
                 'etapasconcluidas' => count(array_filter(
                     $etapas,
@@ -305,6 +325,7 @@ class relatorios {
                 // Check-list do informe: o relatório mostra os itens com o estado
                 // de cada um, como no detalhe (§11).
                 'checklist' => tarefas::checklist($id),
+                'informacoes' => (int) ($informacoes[$id] ?? 0),
                 'pareceres' => $pareceres[$id] ?? [],
                 'arquivo' => informes::arquivo_info($id),
             ];
@@ -325,7 +346,7 @@ class relatorios {
      * @return array
      */
     public static function resumo_listas(): array {
-        global $DB;
+        global $DB, $USER;
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
                        t.title AS tiponame
@@ -378,6 +399,12 @@ class relatorios {
                 'eventos' => (int) ($eventos[$id] ?? 0),
                 'estudantes' => (int) ($alunos[$id] ?? 0),
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                // Tarefa pendente do usuário logado: a lista destaca as linhas cuja
+                // etapa atual é dele (análise ou arquivamento).
+                'minhaetapa' => ($fluxos[$id]['atual'] ?? null) !== null
+                    && (int) $fluxos[$id]['atual']['userid'] === (int) ($USER->id ?? 0)
+                        ? (string) $fluxos[$id]['atual']['tipo']
+                        : '',
                 'etapastotal' => count($etapas),
                 'etapasconcluidas' => count(array_filter(
                     $etapas,
@@ -399,7 +426,7 @@ class relatorios {
      * @return array
      */
     public static function resumo_diarios(): array {
-        global $DB;
+        global $DB, $USER;
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
                        t.title AS tiponame
@@ -452,6 +479,12 @@ class relatorios {
                 'eventos' => (int) ($eventos[$id] ?? 0),
                 'estudantes' => (int) ($alunos[$id] ?? 0),
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                // Tarefa pendente do usuário logado: a lista destaca as linhas cuja
+                // etapa atual é dele (análise ou arquivamento).
+                'minhaetapa' => ($fluxos[$id]['atual'] ?? null) !== null
+                    && (int) $fluxos[$id]['atual']['userid'] === (int) ($USER->id ?? 0)
+                        ? (string) $fluxos[$id]['atual']['tipo']
+                        : '',
                 'etapastotal' => count($etapas),
                 'etapasconcluidas' => count(array_filter(
                     $etapas,
@@ -465,7 +498,7 @@ class relatorios {
     }
 
     /**
-     * Resumo das publicações: tipo, modalidade, texto renderizado, situação e o
+     * Resumo dos avisos: tipo, modalidade, texto renderizado, situação e o
      * andamento do fluxo (etapas concluídas, etapa atual e tempos).
      *
      * Os tempos alimentam o progresso e o tempo na etapa das colunas da tabela:
@@ -515,12 +548,18 @@ class relatorios {
                 'etapaemt' => $ultimaconclusao > 0 ? $ultimaconclusao : (int) $publicacao->timecreated,
                 'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
+                // Tarefa pendente do usuário logado: a lista destaca as linhas cuja
+                // etapa atual é dele (análise ou arquivamento).
+                'minhaetapa' => ($fluxos[$id]['atual'] ?? null) !== null
+                    && (int) $fluxos[$id]['atual']['userid'] === (int) ($USER->id ?? 0)
+                        ? (string) $fluxos[$id]['atual']['tipo']
+                        : '',
                 'etapastotal' => count($etapas),
                 'etapasconcluidas' => count(array_filter(
                     $etapas,
                     static fn(array $etapa): bool => $etapa['situacao'] === tarefas::CONCLUIDA
                 )),
-                // Check-list da publicação (modalidade do informe): o relatório mostra o
+                // Check-list do aviso (modalidade do informe): o relatório mostra o
                 // andamento dos itens, como no informe (§11).
                 'checklist' => tarefas::checklist($id),
                 'pareceres' => $pareceres[$id] ?? [],
@@ -531,7 +570,7 @@ class relatorios {
     }
 
     /**
-     * Detalhe somente leitura de uma lista de presença ou publicação para o
+     * Detalhe somente leitura de uma lista de presença ou aviso para o
      * relatório: identificação, conteúdo, fluxo e pareceres.
      *
      * @param int $enqueteid
@@ -562,6 +601,17 @@ class relatorios {
             $nomeArquivador = $nomesArquivadores[(int) $registro->arquivadapor] ?? '';
         }
 
+        // A lista de presença imprime as unidades didáticas dos eventos, e o
+        // evento guarda só os ids (JSON): os nomes saem resolvidos daqui.
+        $lista = null;
+        $unidades = [];
+        if ($modalidade === listas_presenca::MODALIDADE) {
+            $lista = listas_presenca::resultado($enqueteid);
+            $unidades = self::unidades_dos_eventos($lista['eventos'] ?? []);
+        } else if ($modalidade === diarios::MODALIDADE) {
+            $lista = diarios::resultado($enqueteid);
+        }
+
         return [
             'enquete' => [
                 'id' => (int) $registro->id,
@@ -577,15 +627,47 @@ class relatorios {
             'tipo' => (string) $registro->tiponame,
             'texto' => $modalidade === publicacoes::MODALIDADE ? publicacoes::texto($enqueteid) : '',
             'campos' => $modalidade === publicacoes::MODALIDADE ? publicacoes::campos($enqueteid) : [],
-            'lista' => $modalidade === listas_presenca::MODALIDADE
-                ? listas_presenca::resultado($enqueteid)
-                : ($modalidade === diarios::MODALIDADE ? diarios::resultado($enqueteid) : null),
+            'lista' => $lista,
+            // Unidades didáticas dos eventos, pelo nome (impressão da lista).
+            'unidades' => $unidades,
             // Check-list do snapshot: somente leitura no relatório (§11).
             'checklist' => $modalidade === publicacoes::MODALIDADE ? tarefas::checklist($enqueteid) : [],
             'etapas' => tarefas::listar_etapas($enqueteid),
             'etapaatual' => tarefas::etapa_atual_detalhada($enqueteid),
             'pareceres' => self::pareceres_da_enquete($enqueteid),
         ];
+    }
+
+    /**
+     * Unidades didáticas dos eventos de uma lista, pelo nome.
+     *
+     * O evento guarda `unidadeids` em JSON e a impressão do relatório mostra a
+     * unidade de cada evento; a resolução fica no servidor para a tela receber
+     * só id e nome.
+     *
+     * @param array $eventos eventos de `listas_presenca::resultado()`
+     * @return array<int, array{id: int, nome: string}>
+     */
+    private static function unidades_dos_eventos(array $eventos): array {
+        global $DB;
+
+        $ids = [];
+        foreach ($eventos as $evento) {
+            foreach ((array) ($evento['unidadeids'] ?? []) as $unidadeid) {
+                $ids[(int) $unidadeid] = (int) $unidadeid;
+            }
+        }
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_values($ids), SQL_PARAMS_NAMED, 'uni');
+        $registros = $DB->get_records_select('local_gestaoacademica_unidade_curricular',
+            "id $insql", $params, 'title ASC', 'id, title');
+        $saida = [];
+        foreach ($registros as $registro) {
+            $saida[] = ['id' => (int) $registro->id, 'nome' => (string) $registro->title];
+        }
+        return $saida;
     }
 
     /**
@@ -757,6 +839,10 @@ class relatorios {
                 'taxa' => $enviados ? (int) round($respondidos / $enviados * 100) : 0,
             ],
             'perguntas' => $resultado,
+            // Respostas de cada respondente, no mesmo formato do detalhe de fluxo
+            // (§12): a tela mostra as respostas por pergunta e a lista por
+            // respondente. A anônima sai sem o usuário, como na exportação.
+            'respostas' => self::respostas(self::LIMITE_EXPORTACAO, [$enqueteid]),
             'etapas' => tarefas::listar_etapas($enqueteid),
             'etapaatual' => tarefas::etapa_atual_detalhada($enqueteid),
             'pareceres' => self::pareceres_da_enquete($enqueteid),
@@ -1131,7 +1217,7 @@ class relatorios {
     /**
      * Detalhe somente leitura do curso acadêmico: vínculo, projeto pedagógico,
      * currículo com as unidades (ementas, conteúdos e competências), avaliações,
-     * perfil de egresso, turmas e especialidades.
+     * perfil por competências, turmas e especialidades.
      *
      * Tudo sai em consultas por lote — nenhuma consulta por unidade didática.
      *

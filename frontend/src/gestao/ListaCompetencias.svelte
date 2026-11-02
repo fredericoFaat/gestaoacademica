@@ -98,10 +98,10 @@
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'perfil'}
         {#if perfis.length === 0}
-            <p class="sys-vazio">Nenhum perfil de egresso cadastrado.</p>
+            <p class="sys-vazio">Nenhum perfil por competências cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Perfil de egresso">
+                <table class="sys-tabela" aria-label="Cadastrados: Perfil por competências">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -117,7 +117,7 @@
                                 <td>{perfil.title}</td>
                                 <td>{perfil.competencias.length > 0 ? perfil.competencias.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(perfil)}>
                                         Editar<span class="sr-only"> {perfil.name}</span>
                                     </button>
@@ -159,7 +159,7 @@
                                 <td>{funcao.sigla || SEM_DATA}</td>
                                 <td>{funcao.title}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(funcao)}>
                                         Editar<span class="sr-only"> {funcao.name}</span>
                                     </button>
@@ -199,7 +199,7 @@
                                 <td>{competencia.id}</td>
                                 <td>{competencia.title}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(competencia)}>
                                         Editar<span class="sr-only"> {competencia.name}</span>
                                     </button>

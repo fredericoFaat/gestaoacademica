@@ -11,6 +11,7 @@
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
+    import Paginacao from '../lib/Paginacao.svelte';
     import BotaoExportar from './BotaoExportar.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import type { ModalidadeInforme } from './types';
@@ -34,7 +35,7 @@
     let carregando = $state(true);
     let paraExcluir = $state<ModalidadeInforme | null>(null);
 
-    /** Paginação da lista: 5 modalidades por página, como o Boletim da Caixa. */
+    /** Paginação da lista: 5 modalidades por página, como o Avisos da Caixa. */
     const POR_PAGINA = 5;
     let pagina = $state(1);
     let totalPaginas = $derived(Math.max(1, Math.ceil(modalidades.length / POR_PAGINA)));
@@ -108,7 +109,7 @@
                                 {/if}
                             </td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(modalidade)}>
                                     Editar<span class="sr-only"> {modalidade.name}</span>
                                 </button>
@@ -122,19 +123,8 @@
                 </tbody>
             </table>
         </div>
-        {#if totalPaginas > 1}
-            <nav class="gs-paginacao" aria-label="Paginação das modalidades de informe">
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                    disabled={paginaAtual <= 1} onclick={() => (pagina = paginaAtual - 1)}>
-                    Anterior
-                </button>
-                <span class="sys-muted" role="status">Página {paginaAtual} de {totalPaginas}</span>
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                    disabled={paginaAtual >= totalPaginas} onclick={() => (pagina = paginaAtual + 1)}>
-                    Próxima
-                </button>
-            </nav>
-        {/if}
+        <Paginacao pagina={paginaAtual} paginas={totalPaginas} rotulo="modalidades de informe"
+            aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 
@@ -146,15 +136,3 @@
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}
 />
-
-<style>
-    /* Paginação da lista: Anterior e Próxima ladeando a página atual. */
-    .gs-paginacao {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-top: 0.6rem;
-    }
-</style>

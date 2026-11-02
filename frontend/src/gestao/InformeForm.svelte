@@ -245,7 +245,7 @@
                 {/if}
 
                 <!-- Modalidade de check-list: componente único, compartilhado com a
-                     publicação (§11). -->
+                     aviso (§11). -->
                 <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="if"
                     aoErro={(mensagem) => (erro = mensagem)} />
 

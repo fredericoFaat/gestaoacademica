@@ -59,6 +59,10 @@ class informes {
     public const PREFIXO_MODALIDADE_TEXTO = 'Modalidade_de_informe_';
     /** Tabela da modalidade de informe (áreas de texto). */
     public const TABELA_MODALIDADE_TEXTO = 'local_gestaoacademica_informe_modalidade_texto';
+    /** Tabela das informações acrescentadas ao informe durante a análise. */
+    public const TABELA_REENVIO = 'local_gestaoacademica_informe_reenvio';
+    /** Tabela do que cada usuário já leu das informações acrescentadas. */
+    public const TABELA_REENVIO_VISTO = 'local_gestaoacademica_informe_reenvio_visto';
     /** Limite de caracteres do texto de um item da check-list. */
     public const MAX_ITEM = 500;
     /** Limite de caracteres da descrição da modalidade de informe. */
@@ -162,7 +166,7 @@ class informes {
     /**
      * Exclui uma modalidade de check-list que ainda não foi usada por nenhum registro.
      *
-     * O vínculo é por `informemodalidadeid`, que a publicação compartilha com o
+     * O vínculo é por `informemodalidadeid`, que o aviso compartilha com o
      * informe: apagar uma modalidade em uso deixaria o registro de qualquer das duas
      * modalidades apontando para um cadastro inexistente.
      *
@@ -248,7 +252,7 @@ class informes {
             throw new \moodle_exception('erro_modalidade_informe_tipo_obrigatorio', 'local_gestaoacademica');
         }
         // O tipo precisa ser uma modalidade de fluxo da modalidade informe: id de enquete,
-        // de publicação, de lista de presença ou de registro excluído não entra.
+        // de aviso, de lista de presença ou de registro excluído não entra.
         if (!enquetes::tipo_atende($tipoid, self::MODALIDADE)) {
             throw new \moodle_exception('erro_modalidade_informe_tipo_invalido', 'local_gestaoacademica');
         }
@@ -611,7 +615,7 @@ class informes {
                 'modalidadenome' => self::nome_modalidade((int) ($informe->informemodalidadeid ?? 0)),
                 'informemodalidadetextoid' => (int) ($informe->informemodalidadetextoid ?? 0),
                 'modalidadetextonome' => $modalidadestextos[(int) ($informe->informemodalidadetextoid ?? 0)] ?? '',
-                'campos' => self::decodificar_campos($informe->campos ?? ''),
+                'campos' => self::campos_com_reenvios($id, $informe->campos ?? ''),
                 'checklist' => tarefas::checklist($id),
                 'arquivado' => (int) $informe->arquivadaem > 0,
                 'timecreated' => (int) $informe->timecreated,
@@ -651,7 +655,10 @@ class informes {
             'modalidadenome' => self::nome_modalidade((int) ($informe->informemodalidadeid ?? 0)),
             'informemodalidadetextoid' => (int) ($informe->informemodalidadetextoid ?? 0),
             'modalidadetextonome' => self::nome_modalidade_texto((int) ($informe->informemodalidadetextoid ?? 0)),
-            'campos' => self::decodificar_campos($informe->campos ?? ''),
+            'campos' => self::campos_com_reenvios($id, $informe->campos ?? ''),
+            // Quantas informações foram acrescentadas durante a análise (§11): o
+            // detalhe mostra a contagem junto das áreas do informe.
+            'informacoes' => count(self::reenvios($id)),
             'checklist' => tarefas::checklist($id),
             'arquivado' => (int) $informe->arquivadaem > 0,
             'timecreated' => (int) $informe->timecreated,
@@ -680,6 +687,10 @@ class informes {
         if ($DB->get_field(enquetes::TABELA_ENQUETE, 'modalidade', ['id' => $id]) !== self::MODALIDADE) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
+        // As informações trocadas durante a análise morrem com o informe (§16),
+        // junto das marcas de leitura delas.
+        $DB->delete_records(self::TABELA_REENVIO, ['informeid' => $id]);
+        $DB->delete_records(self::TABELA_REENVIO_VISTO, ['informeid' => $id]);
         get_file_storage()->delete_area_files(\context_system::instance()->id, 'local_gestaoacademica',
             self::FILEAREA, $id);
         enquetes::excluir('enquete', $id);
@@ -738,7 +749,7 @@ class informes {
         }
         // A modalidade de check-list também é opcional; com modalidade, os itens são
         // copiados agora (snapshot): editar a modalidade depois não muda o informe.
-        // O formato do snapshot é o mesmo para o informe e a publicação (§11).
+        // O formato do snapshot é o mesmo para o informe e o aviso (§11).
         $informemodalidadeid = (int) ($dados['informemodalidadeid'] ?? 0);
         $checklist = $informemodalidadeid > 0
             ? tarefas::normalizar_checklist(self::itens_da_modalidade($informemodalidadeid))
@@ -913,6 +924,363 @@ class informes {
             return true;
         }
         return $DB->record_exists(tarefas::TABELA_ETAPA, ['enqueteid' => $informeid, 'userid' => $userid]);
+    }
+
+    /**
+     * Resumo das informações acrescentadas, por informe, para a lista da Caixa.
+     *
+     * A linha da Caixa acusa sempre que uma informação nova foi acrescentada
+     * durante a análise (§11). O resumo sai em uma consulta para toda a caixa,
+     * nunca uma por item da lista.
+     *
+     * @param int[] $informeids
+     * @param int $userid quem está vendo a lista
+     * @return array<int, array{total: int, novas: int, autor: string, title: string, timecreated: int}>
+     */
+    public static function resumo_reenvios(array $informeids, int $userid): array {
+        global $DB;
+        $ids = array_values(array_unique(array_filter(array_map('intval', $informeids))));
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ir');
+        // Cada informe tem poucas informações: uma consulta traz as da lista inteira
+        // e a contagem de novas sai da marca de leitura do usuário (§11).
+        $registros = $DB->get_records_select(self::TABELA_REENVIO, "informeid $insql", $params, 'id',
+            'id, informeid, userid, title, timecreated');
+        if (!$registros) {
+            return [];
+        }
+        [$insqlVisto, $paramsVisto] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'vi');
+        $vistos = $DB->get_records_select(self::TABELA_REENVIO_VISTO,
+            "informeid $insqlVisto AND userid = :userid", $paramsVisto + ['userid' => $userid], '',
+            'id, informeid, ultimoreenvioid');
+        $lidos = [];
+        foreach ($vistos as $visto) {
+            $lidos[(int) $visto->informeid] = (int) $visto->ultimoreenvioid;
+        }
+        $porInforme = [];
+        foreach ($registros as $registro) {
+            $porInforme[(int) $registro->informeid][] = $registro;
+        }
+        $nomes = usuarios::nomes_por_ids(array_map(static fn($registro): int => (int) $registro->userid,
+            array_values($registros)));
+        $saida = [];
+        foreach ($porInforme as $informeid => $lista) {
+            // A consulta vem ordenada por id: a última é a informação mais recente.
+            $ultima = $lista[count($lista) - 1];
+            $limite = $lidos[$informeid] ?? 0;
+            $saida[$informeid] = [
+                'total' => count($lista),
+                // Só as ainda não lidas acendem o selo da Caixa: abrir o diálogo ou
+                // os detalhes marca a leitura (§11).
+                'novas' => count(array_filter($lista,
+                    static fn($registro): bool => (int) $registro->id > $limite)),
+                'autor' => $nomes[(int) $ultima->userid] ?? '',
+                'title' => (string) $ultima->title,
+                'timecreated' => (int) $ultima->timecreated,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Marca as informações do informe como lidas para o usuário.
+     *
+     * Abrir o diálogo de nova informação ou os detalhes do informe conta como
+     * leitura: o selo "Nova informação" da Caixa some depois disso. A marca é o
+     * último id existente no momento da leitura.
+     *
+     * @param int $informeid
+     * @param int $userid
+     * @return void
+     */
+    public static function marcar_reenvios_vistos(int $informeid, int $userid): void {
+        global $DB;
+        if ($informeid <= 0 || $userid <= 0) {
+            return;
+        }
+        $ultimo = (int) $DB->get_field_sql(
+            "SELECT MAX(id) FROM {" . self::TABELA_REENVIO . "} WHERE informeid = :informeid",
+            ['informeid' => $informeid]);
+        if ($ultimo <= 0) {
+            return;
+        }
+        $existente = $DB->get_record(self::TABELA_REENVIO_VISTO,
+            ['informeid' => $informeid, 'userid' => $userid], 'id, ultimoreenvioid');
+        $agora = time();
+        if ($existente) {
+            if ((int) $existente->ultimoreenvioid >= $ultimo) {
+                return;
+            }
+            $DB->update_record(self::TABELA_REENVIO_VISTO, (object) [
+                'id' => (int) $existente->id,
+                'ultimoreenvioid' => $ultimo,
+                'timemodified' => $agora,
+                'usermodified' => $userid,
+            ]);
+            return;
+        }
+        $DB->insert_record(self::TABELA_REENVIO_VISTO, (object) [
+            'informeid' => $informeid,
+            'userid' => $userid,
+            'ultimoreenvioid' => $ultimo,
+            'timecreated' => $agora,
+            'timemodified' => $agora,
+            'usermodified' => $userid,
+        ]);
+    }
+
+    /**
+     * Informações acrescentadas ao informe durante a análise.
+     *
+     * O responsável pela análise e quem encaminhou o informe trocam informações
+     * enquanto a análise corre: cada um acrescenta uma informação (input) e
+     * reenvia o informe ao outro. O informe não sai da caixa de entrada do
+     * analista e, concluída a análise, o fluxo segue normalmente (§11).
+     *
+     * @param int $informeid
+     * @return array<int, array>
+     */
+    public static function reenvios(int $informeid): array {
+        global $DB;
+        if ($informeid <= 0) {
+            return [];
+        }
+        return self::montar_reenvios($DB->get_records(self::TABELA_REENVIO, ['informeid' => $informeid], 'id'));
+    }
+
+    /**
+     * Quantas informações cada informe recebeu durante a análise.
+     *
+     * Uma consulta para a lista inteira (Relatório de informes), nunca uma por linha.
+     *
+     * @param int[] $informeids
+     * @return array<int, int> informeid => quantidade
+     */
+    public static function contagens(array $informeids): array {
+        global $DB;
+        $ids = array_values(array_unique(array_filter(array_map('intval', $informeids))));
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'ct');
+        return $DB->get_records_sql_menu(
+            "SELECT informeid, COUNT(id) FROM {" . self::TABELA_REENVIO . "} WHERE informeid $insql GROUP BY informeid",
+            $params
+        );
+    }
+
+    /**
+     * Formata as linhas das informações acrescentadas, resolvendo os nomes em uma consulta.
+     *
+     * @param array $registros registros da tabela
+     * @return array<int, array>
+     */
+    private static function montar_reenvios(array $registros): array {
+        if (!$registros) {
+            return [];
+        }
+        $ids = [];
+        foreach ($registros as $registro) {
+            $ids[] = (int) $registro->userid;
+            $ids[] = (int) $registro->destinatarioid;
+        }
+        $nomes = usuarios::nomes_por_ids($ids);
+        $saida = [];
+        foreach ($registros as $registro) {
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'info' => (int) $registro->informeid,
+                'title' => (string) $registro->title,
+                'texto' => (string) $registro->texto,
+                'userid' => (int) $registro->userid,
+                'usuario' => $nomes[(int) $registro->userid] ?? '',
+                'destinatarioid' => (int) $registro->destinatarioid,
+                'destinatario' => $nomes[(int) $registro->destinatarioid] ?? '',
+                'timecreated' => (int) $registro->timecreated,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Registro do informe, com o que autoriza a troca de informações.
+     *
+     * @param int $informeid
+     * @return \stdClass|null
+     */
+    private static function registro_reenvio(int $informeid): ?\stdClass {
+        global $DB;
+        if ($informeid <= 0) {
+            return null;
+        }
+        $registro = $DB->get_record(enquetes::TABELA_ENQUETE,
+            ['id' => $informeid, 'modalidade' => self::MODALIDADE], 'id, usermodified, arquivadaem', IGNORE_MISSING);
+        return $registro ?: null;
+    }
+
+    /**
+     * Indica se o usuário pode acrescentar uma informação e reenviar o informe.
+     *
+     * Quem participa são as duas pontas do fluxo: quem encaminhou o informe e o
+     * responsável pela etapa de análise atual. Arquivado, o informe não recebe mais
+     * informações.
+     *
+     * @param int $informeid
+     * @param int $userid
+     * @return bool
+     */
+    public static function pode_reenviar(int $informeid, int $userid): bool {
+        $informe = self::registro_reenvio($informeid);
+        // Sem análise pendente o informe já está analisado: a troca de informações
+        // termina aí, antes do arquivamento.
+        if (!$informe || (int) $informe->arquivadaem > 0 || self::analise_concluida($informeid)) {
+            return false;
+        }
+        if ((int) $informe->usermodified === $userid) {
+            return true;
+        }
+        return tarefas::pode_concluir($informeid, $userid, tarefas::ANALISE);
+    }
+
+    /**
+     * Destinatário do reenvio: sempre a outra ponta do fluxo.
+     *
+     * O analista devolve o informe a quem o encaminhou; quem encaminhou reenvia ao
+     * responsável pela análise atual.
+     *
+     * @param int $informeid
+     * @param int $userid
+     * @return int id do destinatário; 0 quando não há para quem reenviar
+     */
+    /**
+     * Indica se a análise do informe já foi concluída.
+     *
+     * Sem nenhuma etapa de análise pendente, todas as análises foram concluídas:
+     * o informe está analisado e não recebe mais informações, mesmo antes do
+     * arquivamento (§11).
+     *
+     * @param int $informeid
+     * @return bool
+     */
+    public static function analise_concluida(int $informeid): bool {
+        global $DB;
+        if ($informeid <= 0) {
+            return false;
+        }
+        $analises = $DB->count_records(tarefas::TABELA_ETAPA, [
+            'enqueteid' => $informeid,
+            'tipo' => tarefas::ANALISE,
+        ]);
+        if ($analises === 0) {
+            return false;
+        }
+        return !$DB->record_exists(tarefas::TABELA_ETAPA, [
+            'enqueteid' => $informeid,
+            'tipo' => tarefas::ANALISE,
+            'situacao' => tarefas::PENDENTE,
+        ]);
+    }
+
+    public static function destinatario_reenvio(int $informeid, int $userid): int {
+        $informe = self::registro_reenvio($informeid);
+        if (!$informe) {
+            return 0;
+        }
+        $criador = (int) $informe->usermodified;
+        if ($userid !== $criador) {
+            return $criador;
+        }
+        $etapa = tarefas::etapa_atual($informeid);
+        $analista = $etapa && $etapa->tipo === tarefas::ANALISE ? (int) $etapa->userid : 0;
+        return $analista === $userid ? 0 : $analista;
+    }
+
+    /**
+     * Acrescenta uma informação ao informe e o reenvia para a outra ponta do fluxo.
+     *
+     * Nada muda nas caixas: o informe continua na entrada do analista (§11), só o
+     * conteúdo dele ganha a nova informação. A trilha de auditoria é da API.
+     *
+     * @param int $informeid
+     * @param int $userid quem acrescentou
+     * @param string $titulo rótulo da informação (vazio gera "Informação N")
+     * @param string $texto a informação
+     * @return array id, destinatarioid, reenvios
+     */
+    public static function reenviar(int $informeid, int $userid, string $titulo, string $texto): array {
+        global $DB;
+        $informe = self::registro_reenvio($informeid);
+        if (!$informe) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        if ((int) $informe->arquivadaem > 0) {
+            throw new \moodle_exception('erro_informe_reenvio_arquivado', 'local_gestaoacademica');
+        }
+        // Análise concluída: o informe já está analisado e segue para o
+        // arquivamento, sem novas informações (§11).
+        if (self::analise_concluida($informeid)) {
+            throw new \moodle_exception('erro_informe_reenvio_analisada', 'local_gestaoacademica');
+        }
+        if (!self::pode_reenviar($informeid, $userid)) {
+            throw new \moodle_exception('erro_informe_reenvio_permissao', 'local_gestaoacademica');
+        }
+        $texto = trim($texto);
+        if ($texto === '') {
+            throw new \moodle_exception('erro_informe_reenvio_texto', 'local_gestaoacademica');
+        }
+        $destinatario = self::destinatario_reenvio($informeid, $userid);
+        if ($destinatario <= 0) {
+            throw new \moodle_exception('erro_informe_reenvio_destinatario', 'local_gestaoacademica');
+        }
+        $titulo = trim($titulo);
+        if ($titulo === '') {
+            $titulo = 'Informação ' . (count(self::reenvios($informeid)) + 1);
+        }
+        $agora = time();
+        $id = (int) $DB->insert_record(self::TABELA_REENVIO, (object) [
+            'informeid' => $informeid,
+            'userid' => $userid,
+            'destinatarioid' => $destinatario,
+            'title' => \core_text::substr($titulo, 0, 80),
+            'texto' => $texto,
+            'timecreated' => $agora,
+            'timemodified' => $agora,
+            'usermodified' => $userid,
+        ]);
+        // Quem acrescentou já leu a própria informação: sem isso o selo da Caixa
+        // acenderia também para o autor.
+        self::marcar_reenvios_vistos($informeid, $userid);
+        return [
+            'id' => $id,
+            'destinatarioid' => $destinatario,
+            'reenvios' => self::reenvios($informeid),
+        ];
+    }
+
+    /**
+     * Campos do informe com as informações acrescentadas durante a análise.
+     *
+     * As informações trocadas fazem parte do conteúdo do informe: entram depois
+     * dos campos da modalidade, como linha única (`input`), em todas as telas que
+     * já desenham `informecampos` (§12).
+     *
+     * @param int $informeid
+     * @param mixed $campos JSON do snapshot da modalidade
+     * @return array<int, array{ordem: int, nome: string, tipo: string, valor: string}>
+     */
+    public static function campos_com_reenvios(int $informeid, $campos): array {
+        $saida = self::decodificar_campos($campos);
+        foreach (self::reenvios($informeid) as $reenvio) {
+            $saida[] = [
+                'ordem' => count($saida) + 1,
+                'nome' => (string) $reenvio['title'],
+                'tipo' => 'input',
+                'valor' => (string) $reenvio['texto'],
+            ];
+        }
+        return $saida;
     }
 
     /**

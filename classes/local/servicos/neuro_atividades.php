@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 defined('MOODLE_INTERNAL') || die();
 
 /**
- * Porta de leitura e escrita das atividades para a neuroaprendizagem.
+ * Porta de leitura e escrita das atividades especializadas.
  *
  * A tela (seção de neuroaprendizagem do fluxo "Itens avaliativos e
  * neuroaprendizagem") escolhe a unidade didática, o curso do Moodle vinculado
@@ -41,6 +41,21 @@ class neuro_atividades {
 
     /** Entidade da trilha de auditoria. */
     public const ENTIDADE = 'neuro_atividade';
+
+    /**
+     * Áreas que a seleção de atividades atende, na ordem da tela.
+     *
+     * A chave é o valor gravado em `area` e o valor é o rótulo exibido; a tela usa a
+     * mesma lista e o serviço recusa chave desconhecida (`erro_neuro_area`).
+     */
+    public const AREAS = [
+        'neuroaprendizagem' => 'Neuroaprendizagem',
+        'psicopedagogia' => 'Psicopedagogia',
+        'coordenacao' => 'Coordenação pedagógica',
+    ];
+
+    /** Área padrão: a da tela e das seleções gravadas antes da coluna. */
+    public const AREA_PADRAO = 'neuroaprendizagem';
 
     /**
      * Unidades didáticas cadastradas (primeiro dropdown).
@@ -148,6 +163,32 @@ class neuro_atividades {
     }
 
     /**
+     * Área das atividades especializadas de cada questionário.
+     *
+     * O relatório de neuroaprendizagem mostra a área da atividade especializada
+     * em que o questionário foi escolhido. O mesmo questionário pode estar em
+     * mais de uma seleção; vale a primeira gravada (ordem do id).
+     *
+     * @return array quizid => ['area' => chave, 'areanome' => rótulo]
+     */
+    public static function areas_por_quiz(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA, null, 'id ASC', 'id, area, quizids') as $registro) {
+            $area = (string) ($registro->area ?? self::AREA_PADRAO);
+            foreach (comum::ids_array($registro->quizids) as $quizid) {
+                if (!isset($saida[$quizid])) {
+                    $saida[$quizid] = [
+                        'area' => $area,
+                        'areanome' => self::AREAS[$area] ?? '',
+                    ];
+                }
+            }
+        }
+        return $saida;
+    }
+
+    /**
      * Grava a seleção da unidade e do curso; a linha do par é reaproveitada.
      *
      * @param array $dados id, unidadecurricularid, courseid, quizids, lessonids
@@ -159,6 +200,8 @@ class neuro_atividades {
         $unidadeid = (int) ($dados['unidadecurricularid'] ?? 0);
         $courseid = (int) ($dados['courseid'] ?? 0);
         self::validar_par($unidadeid, $courseid);
+        // Área da seleção: ausente/vazia cai na padrão, chave desconhecida é recusada.
+        $area = self::area((string) ($dados['area'] ?? ''));
 
         // Cada lista só aceita id que existe no curso escolhido: a seleção vem da
         // tela, mas a API reforça a propriedade (§14).
@@ -177,6 +220,7 @@ class neuro_atividades {
         $registro = (object) [
             'unidadecurricularid' => $unidadeid,
             'courseid' => $courseid,
+            'area' => $area,
             'quizids' => comum::ids_json($quizids),
             'lessonids' => comum::ids_json($lessonids),
             'usermodified' => $autor,
@@ -206,6 +250,23 @@ class neuro_atividades {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
         $DB->delete_records(self::TABELA, ['id' => $id]);
+    }
+
+    /**
+     * Normaliza a área escolhida contra `AREAS`.
+     *
+     * @param string $area neuroaprendizagem, psicopedagogia ou coordenacao
+     * @return string
+     */
+    private static function area(string $area): string {
+        $area = trim($area);
+        if ($area === '') {
+            return self::AREA_PADRAO;
+        }
+        if (!isset(self::AREAS[$area])) {
+            throw new \moodle_exception('erro_neuro_area', 'local_gestaoacademica');
+        }
+        return $area;
     }
 
     /**
@@ -270,6 +331,8 @@ class neuro_atividades {
             'unidadenome' => $unidade ? (string) $unidade->title : '',
             'unidadecodigo' => $unidade ? (string) $unidade->title : '',
             'courseid' => $courseid,
+            'area' => (string) ($registro->area ?? self::AREA_PADRAO),
+            'areanome' => self::AREAS[(string) ($registro->area ?? self::AREA_PADRAO)] ?? '',
             'cursonome' => $curso ? (string) $curso->fullname : '',
             'cursoshortname' => $curso ? (string) $curso->shortname : '',
             'quizids' => $quizids,

@@ -7,6 +7,7 @@
     import ListaAcoes from './ListaAcoes.svelte';
     import ListaOcupacoes from './ListaOcupacoes.svelte';
     import ListaSetores from './ListaSetores.svelte';
+    import MultiSelect from './MultiSelect.svelte';
     import type { DadosDetalhe, ItemEstrutura, RegistroEstrutura } from './types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
@@ -36,12 +37,11 @@
     let versaoListas = $state(0);
 
     // Setor, ocupação e ação têm a mesma forma: título e descrição; a sigla é
-    // opcional só no setor (ocupação e ação não pedem sigla).
-    // (AGENTS.md §16). O perfil ocupacional e o contexto ocupacional têm telas
-    // próprias, mas continuam sendo passos do mesmo fluxo.
+    // opcional só no setor (ocupação e ação não pedem sigla). O contexto
+    // ocupacional tem tela própria, mas continua sendo passo do mesmo fluxo.
     type Item = 'setor' | 'ocupacao' | 'acao';
     // Passo ativo da estrutura. As etapas e a navegação ficam no App.
-    export type Passo = Item | 'perfil_ocupacional' | 'contexto';
+    export type Passo = Item | 'contexto';
 
     // Este formulário só é montado nos passos com a forma simples.
     let item = $derived<Item>(passo as Item);
@@ -64,6 +64,13 @@
     let codigo = $state('');
     // Sigla opcional do setor, com até 8 caracteres.
     let sigla = $state('');
+    // Ocupação: certificações e perfis por competências (multiselect, opcionais).
+    let certificacaoids = $state<number[]>([]);
+    let perfilids = $state<number[]>([]);
+    let certificacoes = $state<{ id: number; title: string }[]>([]);
+    let perfis = $state<{ id: number; title: string }[]>([]);
+    let opcoesCertificacoes = $derived(certificacoes.map((c) => ({ id: c.id, nome: c.title })));
+    let opcoesPerfis = $derived(perfis.map((p) => ({ id: p.id, nome: p.title })));
     let erro = $state('');
     let salvando = $state(false);
     // Confirmação do Salvar (§8): o item só grava depois do aceite.
@@ -95,6 +102,8 @@
         nome = '';
         codigo = '';
         sigla = '';
+        certificacaoids = [];
+        perfilids = [];
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
@@ -102,7 +111,31 @@
 
     onMount(() => {
         void atualizarCodigo();
+        void carregarRelacoes();
     });
+
+    /**
+     * Opções das relações da ocupação (certificações e perfis por competências).
+     *
+     * As listas são carregadas uma vez: as outras etapas não as usam, mas a troca de
+     * etapa no drawer não precisa de nova consulta.
+     */
+    async function carregarRelacoes(): Promise<void> {
+        const [listaEspecialidades, listaCompetencias] = await Promise.all([
+            operationApi<{ certificacoes: { id: number; title: string }[] }>(
+                config.apiUrl, config.sesskey, 'especialidade_listar',
+            ),
+            operationApi<{ perfis: { id: number; title: string }[] }>(
+                config.apiUrl, config.sesskey, 'competencia_listar',
+            ),
+        ]);
+        if (listaEspecialidades.ok) {
+            certificacoes = listaEspecialidades.certificacoes;
+        }
+        if (listaCompetencias.ok) {
+            perfis = listaCompetencias.perfis;
+        }
+    }
 
     // O mesmo efeito trata entrada/saída de edição e troca de passo. Sem o
     // 'passoAnterior', limpar o registro depois de salvar apagaria o formulário
@@ -117,10 +150,14 @@
             geracaoCodigo++;
             codigo = r.item.title;
             sigla = r.item.sigla ?? '';
+            certificacaoids = [...(r.item.certificacaoids ?? [])];
+            perfilids = [...(r.item.perfilids ?? [])];
             erro = '';
         } else if (passoAnterior !== atual) {
             nome = '';
             sigla = '';
+            certificacaoids = [];
+            perfilids = [];
             erro = '';
             void atualizarCodigo();
         }
@@ -151,8 +188,11 @@
             name: nome,
             title: codigo,
             sigla,
-
         };
+        if (item === 'ocupacao') {
+            dados.certificacaoids = certificacaoids;
+            dados.perfilids = perfilids;
+        }
         if (registro?.entidade === item) {
             dados.id = registro.item.id;
         }
@@ -166,6 +206,8 @@
         versaoListas++;
         nome = '';
         sigla = '';
+        certificacaoids = [];
+        perfilids = [];
         void atualizarCodigo();
     }
 
@@ -188,6 +230,13 @@
             <label class="sys-label" for="est-sigla">Sigla</label>
             <input id="est-sigla" class="sys-campo" type="text" maxlength="8"
                 bind:value={sigla} placeholder="Até 8 caracteres" />
+        {/if}
+
+        {#if item === 'ocupacao'}
+            <MultiSelect rotulo="Certificações (opcional)" opcoes={opcoesCertificacoes}
+                bind:selecionados={certificacaoids} textoVazio="Nenhuma certificação cadastrada." />
+            <MultiSelect rotulo="Perfis por competências (opcional)" opcoes={opcoesPerfis}
+                bind:selecionados={perfilids} textoVazio="Nenhum perfil por competências cadastrado." />
         {/if}
 
         <div class="gs-rodape">

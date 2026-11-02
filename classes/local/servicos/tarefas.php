@@ -455,7 +455,7 @@ class tarefas {
      * Check-list gravada no registro (snapshot), na ordem dos itens.
      *
      * O snapshot vive na coluna `checklist` da enquete e serve às modalidades que
-     * usam check-list (informe e publicação): os itens são copiados da modalidade no
+     * usam check-list (informe e aviso): os itens são copiados da modalidade no
      * encaminhamento e o texto nunca é reescrito por quem marca (§11).
      *
      * @param int $enqueteid

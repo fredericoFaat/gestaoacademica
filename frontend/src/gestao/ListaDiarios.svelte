@@ -1,0 +1,134 @@
+<script lang="ts">
+    // Diários de instrução cadastrados: a seção Cadastrados da sidebar do
+    // assistente (§12 e §13), com o detalhe somente leitura e a exclusão
+    // confirmada (§8). O diário não tem edição: o registro novo entra pela etapa
+    // Novo ou pela seção Acesso.
+    import Selo from '../lib/ui/Selo.svelte';
+    import { untrack } from 'svelte';
+    import { operationApi } from '../lib/api';
+    import type { ConfigApp } from '../lib/mount';
+    import { SEM_DATA, dataHora } from '../lib/datas';
+    import BotaoExportar from './BotaoExportar.svelte';
+    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { DiarioResumo } from './types';
+
+    let {
+        config,
+        versao = 0,
+        aoErro,
+        aoSucesso,
+        aoDetalhar,
+    }: {
+        config: ConfigApp;
+        versao?: number;
+        aoErro: (mensagem: string) => void;
+        aoSucesso: (mensagem: string) => void;
+        aoDetalhar: (registro: DiarioResumo, gatilho: HTMLElement) => void;
+    } = $props();
+
+    let diarios = $state<DiarioResumo[]>([]);
+    let carregando = $state(true);
+    let paraExcluir = $state<DiarioResumo | null>(null);
+
+    /** Carrega os diários encaminhados, do mais recente para o mais antigo. */
+    async function carregar(): Promise<void> {
+        carregando = true;
+        const r = await operationApi<{ registros: DiarioResumo[] }>(
+            config.apiUrl, config.sesskey, 'diario_listar',
+        );
+        carregando = false;
+        if (r.ok) {
+            diarios = r.registros;
+        } else {
+            aoErro(r.error);
+        }
+    }
+
+    $effect(() => {
+        void versao;
+        untrack(carregar);
+    });
+
+    /** Exclusão depois do aceite: a API audita e a lista recarrega pelo `versao`. */
+    async function excluir(): Promise<void> {
+        const alvo = paraExcluir;
+        paraExcluir = null;
+        if (!alvo) return;
+        const r = await operationApi(config.apiUrl, config.sesskey, 'diario_excluir', { id: alvo.id });
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        aoSucesso('Diário de instrução excluído.');
+    }
+</script>
+
+<div aria-busy={carregando}>
+    <BotaoExportar {config} entidade="diario" {aoErro} />
+    {#if carregando}
+        <p class="sys-muted" role="status">Carregando…</p>
+    {:else if diarios.length === 0}
+        <p class="sys-vazio">Nenhum diário de instrução encaminhado.</p>
+    {:else}
+        <div class="overflow-x-auto">
+            <table class="sys-tabela" aria-label="Cadastrados: Diário de instrução">
+                <thead>
+                    <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">Título</th>
+                        <th scope="col">Curso</th>
+                        <th scope="col">Discentes</th>
+                        <th scope="col">Situação</th>
+                        <th scope="col">Etapa atual</th>
+                        <th scope="col">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each diarios as diario (diario.id)}
+                        <tr>
+                            <td>{diario.id}</td>
+                            <td>{diario.title || diario.name}</td>
+                            <td>{diario.cursonome || SEM_DATA}</td>
+                            <td>{diario.estudantes}</td>
+                            <td>
+                                <Selo tom={diario.arquivado ? 'sucesso' : 'aviso'}>
+                                    {diario.arquivado ? 'Arquivado' : 'Em andamento'}
+                                </Selo>
+                                <div class="sys-muted">Enviado em {dataHora(diario.timecreated)}</div>
+                            </td>
+                            <td>
+                                {#if diario.etapaatual}
+                                    {diario.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
+                                    com {diario.etapaatual.usuario}
+                                {:else}
+                                    Fluxo concluído
+                                {/if}
+                            </td>
+                            <td class="gs-acoes">
+                                {#if config.podeGerir === true}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    onclick={(e) => aoDetalhar(diario, e.currentTarget as HTMLElement)}>
+                                    Detalhes<span class="sr-only"> {diario.title || diario.name}</span>
+                                </button>
+                                {/if}
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                    onclick={() => (paraExcluir = diario)}>
+                                    Excluir<span class="sr-only"> {diario.title || diario.name}</span>
+                                </button>
+                            </td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+        </div>
+    {/if}
+</div>
+
+<DialogoConfirmacao
+    aberto={paraExcluir !== null}
+    titulo="Excluir diário de instrução"
+    mensagem={`Excluir o diário "${paraExcluir?.title ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
+    textoConfirmar="Excluir"
+    aoConfirmar={excluir}
+    aoCancelar={() => (paraExcluir = null)}
+/>

@@ -67,10 +67,45 @@ export interface DadosFluxo {
     nomesvisiveis?: boolean;
 }
 
+/**
+ * Situação do período de resposta de um registro (enquete, informe, aviso,
+ * lista de presença e diário), como o backend devolve em `situacao`.
+ */
+export type Situacao = 'aguardando' | 'aberta' | 'encerrada';
+
+/** Rótulo de tela da situação do período de resposta. */
+export function rotuloSituacao(situacao: Situacao): string {
+    if (situacao === 'aguardando') {
+        return 'Aguarda abertura';
+    }
+    if (situacao === 'encerrada') {
+        return 'Encerrada';
+    }
+    return 'Aberta';
+}
+
 const ROTULO_TIPO: Record<string, string> = {
     analise: 'Análise',
     arquivamento: 'Arquivamento',
 };
+
+/** Rótulo do tipo de uma etapa do fluxo (Análise ou Arquivamento). */
+export function rotuloTipoEtapa(tipo: string): string {
+    return ROTULO_TIPO[tipo] ?? tipo;
+}
+
+/**
+ * Rótulo da etapa de um registro pendente, na ordem do fluxo.
+ *
+ * A ordem 0 (registro sem etapa) é "Sem etapa"; as demais levam o número e o
+ * tipo, como nos gráficos e na tabela de fluxos pendentes do Dashboard.
+ */
+export function rotuloEtapa(ordem: number, tipo: string): string {
+    if (!ordem) {
+        return 'Sem etapa';
+    }
+    return `Etapa ${ordem} · ${rotuloTipoEtapa(tipo)}`;
+}
 
 /**
  * Monta os passos do Mapa do fluxo a partir das etapas da enquete.
@@ -115,7 +150,7 @@ export function passosDoFluxo(dados: DadosFluxo): PassoFluxo[] {
                   : 'bg-amber-100 text-amber-800',
             data: concluida ? dataHora(etapa.timeconcluida) : SEM_DATA,
             rotulo: `Etapa ${etapa.ordem}`,
-            titulo: ROTULO_TIPO[etapa.tipo] ?? etapa.tipo,
+            titulo: rotuloTipoEtapa(etapa.tipo),
             atual,
             responsaveis: [{
                 id: `responsavel-${etapa.id}`,

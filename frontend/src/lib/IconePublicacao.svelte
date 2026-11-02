@@ -1,5 +1,5 @@
 <script lang="ts">
-    // Ícone do pacote flowbite-svelte-icons: fonte única dos atalhos de publicação.
+    // Ícone do pacote flowbite-svelte-icons: fonte única dos atalhos de aviso.
     import { BullhornOutline } from 'flowbite-svelte-icons';
 </script>
 

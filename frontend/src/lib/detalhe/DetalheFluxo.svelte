@@ -14,7 +14,7 @@
     import type { Barra, Fatia } from '../graficos/types';
     import Selo from '../ui/Selo.svelte';
     import { SEM_DATA, dataCurta as data, dataHora } from '../datas';
-    import { passosDoFluxo, type EtapaFluxo } from '../fluxo';
+    import { passosDoFluxo, type EtapaFluxo, type Situacao } from '../fluxo';
     import type { ConfigApp } from '../mount';
     import { linhaSecundaria } from '../registros';
     import AuditoriaLista from '../AuditoriaLista.svelte';
@@ -26,7 +26,6 @@
     import ParticipantesFluxo from './ParticipantesFluxo.svelte';
 
     type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
-    type Situacao = 'aguardando' | 'aberta' | 'encerrada';
     type Parecer = { usuario: string; parecer: string; timemodified: number };
     /** Estatística de uma pergunta: distribuição, textos e média (Relatório de enquetes). */
     type Pergunta = {
@@ -70,6 +69,8 @@
         arquivo?: { nome: string; tamanho: number; url: string } | null;
         checklist?: ItemChecklistInforme[];
         informecampos?: { ordem: number; nome: string; valor: string }[];
+        /** Informe: quantas informações foram acrescentadas durante a análise. */
+        informacoes?: number;
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
         lista?: {
@@ -80,6 +81,13 @@
                 observacoes: string;
                 diario?: boolean;
                 fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
+                /** Lista de presença: quem informa os motivos de ausência. */
+                responsavelid?: number;
+                responsavelnome?: string;
+                /** Diário: ementas, conteúdos curriculares e metodologias escolhidos. */
+                ementas?: { id: number; nome: string; codigo?: string }[];
+                conteudos?: { id: number; nome: string; codigo?: string }[];
+                metodologias?: { id: number; nome: string; sigla?: string }[];
             } | null;
             eventos: { id: number; data: number; nome: string; starttime: string; endtime: string }[];
             alunos: {
@@ -87,6 +95,8 @@
                 nome: string;
                 presenca?: 'P' | 'A';
                 motivo?: string;
+                /** Sigla da legenda de motivo de ausência. */
+                motivosigla?: string;
                 observacao?: string;
                 fatos?: string[];
                 fatosiglas?: string[];
@@ -149,16 +159,23 @@
     let modalidade = $derived<Modalidade>((resultado?.enquete.modalidade ?? 'enquete') as Modalidade);
     let ehDiario = $derived(modalidade === 'diario' || resultado?.lista?.lista?.diario === true);
     let ehLista = $derived(modalidade === 'lista_presenca');
+    // O Relatório de enquetes (`relatorio_detalhar`) manda o **nome** da
+    // modalidade de enquete, não o slug do fluxo: o que não é informe, aviso,
+    // lista nem diário continua sendo enquete e mostra perguntas e respostas.
+    let ehEnquete = $derived(!ehDiario && !ehLista && modalidade !== 'informe'
+        && modalidade !== 'publicacao');
     let rotuloTipo = $derived(ehDiario ? 'Diário de instrução'
         : ehLista ? 'Lista de presença'
             : modalidade === 'informe' ? 'Informe'
-                : modalidade === 'publicacao' ? 'Publicação' : 'Enquete');
+                : modalidade === 'publicacao' ? 'Aviso' : 'Enquete');
     let titulo = $derived(tituloCustom || historico?.enquete.name || resultado?.enquete.name || 'Detalhes');
     let arquivadapor = $derived(resultado?.arquivadapor || resultado?.enquete.arquivadapor || '');
     let etapas = $derived(resultado?.etapas ?? []);
     let etapaatual = $derived(resultado?.etapaatual ?? null);
     let pareceres = $derived(resultado?.pareceres ?? []);
     let anonima = $derived(resultado?.anonima ?? resultado?.enquete.anonima ?? false);
+    // Filtro da lista de presença no detalhe (Arquivo, Relatório e Caixa): P, A ou ambos.
+    let filtroPresencaLista = $state<'todos' | 'P' | 'A'>('todos');
 
     /** Percentual inteiro de um item sobre o total da pergunta. */
     function percentual(total: number, base: number): number {
@@ -258,6 +275,9 @@
                 {:else}
                     <p class="sys-muted">Sem anexo.</p>
                 {/if}
+                {#if (resultado.informacoes ?? 0) > 0}
+                    <p class="sys-muted">Informações acrescentadas: {resultado.informacoes}</p>
+                {/if}
                 {#if (resultado.informecampos ?? []).length > 0}
                     <dl class="gs-relatorio-respostas">
                         {#each resultado.informecampos ?? [] as campo (campo.ordem)}
@@ -297,6 +317,12 @@
                         {/if}
                         <dt>Curso</dt>
                         <dd>{resultado.lista.lista.cursonome || SEM_DATA}</dd>
+                        {#if !ehDiario}
+                            <dt>Tempo limite</dt>
+                            <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
+                            <dt>Responsável pelos motivos de ausência</dt>
+                            <dd>{resultado.lista.lista.responsavelnome || SEM_DATA}</dd>
+                        {/if}
                         <dt>Observações do docente</dt>
                         <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
                     </dl>
@@ -312,6 +338,38 @@
                     </ul>
                 {/if}
                 {#if ehDiario}
+                    <!-- O diário registra ementas, conteúdos curriculares e
+                         metodologias didáticas, além dos fatos observados. -->
+                    <h5>Ementas</h5>
+                    {#if (resultado.lista?.lista?.ementas ?? []).length === 0}
+                        <p class="sys-muted">Nenhuma ementa registrada.</p>
+                    {:else}
+                        <ul class="gs-lista-simples">
+                            {#each resultado.lista?.lista?.ementas ?? [] as ementa (ementa.id)}
+                                <li>{ementa.nome}</li>
+                            {/each}
+                        </ul>
+                    {/if}
+                    <h5>Conteúdos curriculares</h5>
+                    {#if (resultado.lista?.lista?.conteudos ?? []).length === 0}
+                        <p class="sys-muted">Nenhum conteúdo curricular registrado.</p>
+                    {:else}
+                        <ul class="gs-lista-simples">
+                            {#each resultado.lista?.lista?.conteudos ?? [] as conteudo (conteudo.id)}
+                                <li>{conteudo.nome}</li>
+                            {/each}
+                        </ul>
+                    {/if}
+                    <h5>Metodologias didáticas</h5>
+                    {#if (resultado.lista?.lista?.metodologias ?? []).length === 0}
+                        <p class="sys-muted">Nenhuma metodologia registrada.</p>
+                    {:else}
+                        <ul class="gs-lista-simples">
+                            {#each resultado.lista?.lista?.metodologias ?? [] as metodologia (metodologia.id)}
+                                <li>{metodologia.nome}{metodologia.sigla ? ` (${metodologia.sigla})` : ''}</li>
+                            {/each}
+                        </ul>
+                    {/if}
                     <h5>Fatos observados</h5>
                     {#if (resultado.lista?.lista?.fatos ?? []).length === 0}
                         <p class="sys-muted">Nenhum fato observado registrado.</p>
@@ -345,15 +403,30 @@
                         </ul>
                     {/if}
                 {:else}
+                    {@const alunosVisiveis = (resultado.lista?.alunos ?? []).filter(
+                        (aluno) => filtroPresencaLista === 'todos' || aluno.presenca === filtroPresencaLista,
+                    )}
                     <h5>Presenças</h5>
+                    <label class="sys-label" for="gs-detalhe-filtro-presenca">Filtrar por presença</label>
+                    <select id="gs-detalhe-filtro-presenca" class="sys-selecao sys-selecao-sm"
+                        bind:value={filtroPresencaLista}>
+                        <option value="todos">Presentes e ausentes</option>
+                        <option value="P">Presentes (P)</option>
+                        <option value="A">Ausentes (A)</option>
+                    </select>
                     {#if (resultado.lista?.alunos ?? []).length === 0}
                         <p class="sys-muted">Nenhum discente.</p>
+                    {:else if alunosVisiveis.length === 0}
+                        <p class="sys-muted">Nenhum discente com a presença selecionada.</p>
                     {:else}
                         <ul class="gs-lista-simples">
-                            {#each resultado.lista?.alunos ?? [] as aluno (aluno.id)}
+                            {#each alunosVisiveis as aluno (aluno.id)}
                                 <li>
                                     {aluno.nome} — {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                    {aluno.motivo ? ` · ${aluno.motivo}` : ''}
+                                    <!-- Só a sigla da legenda do motivo de ausência. -->
+                                    {aluno.motivosigla || aluno.motivo
+                                        ? ` · ${aluno.motivosigla || aluno.motivo}`
+                                        : ''}
                                 </li>
                             {/each}
                         </ul>
@@ -403,7 +476,7 @@
             </section>
         {/if}
 
-        {#if modalidade === 'enquete' && (resultado.perguntas?.length ?? 0) > 0}
+        {#if ehEnquete && (resultado.perguntas?.length ?? 0) > 0}
             <section aria-labelledby="gs-detalhe-perguntas-titulo">
                 <h4 id="gs-detalhe-perguntas-titulo" class="sys-cartao-titulo">Respostas por pergunta</h4>
                 {#each resultado.perguntas ?? [] as pergunta (pergunta.ordem)}
@@ -454,7 +527,7 @@
             </section>
         {/if}
 
-        {#if modalidade === 'enquete' && resultado.respostas}
+        {#if ehEnquete && resultado.respostas}
             <section aria-labelledby="gs-detalhe-respostas-titulo">
                 <h4 id="gs-detalhe-respostas-titulo" class="sys-cartao-titulo">Respostas</h4>
                 {#if anonima}

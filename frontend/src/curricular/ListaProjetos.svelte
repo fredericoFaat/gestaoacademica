@@ -89,7 +89,7 @@
                             <td>{projeto.title}</td>
                             <td>{projeto.sigla || SEM_DATA}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(projeto)}>
                                     Editar<span class="sr-only"> {projeto.name}</span>
                                 </button>

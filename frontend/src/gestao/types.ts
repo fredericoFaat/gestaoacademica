@@ -13,7 +13,7 @@ export type EntidadeCsv =
     | 'fluxo_tipo' | 'informe_modalidade' | 'informe_modalidade_texto' | 'informe'
     | 'quadro' | 'especialidade' | 'certificacao'
     | 'competencia' | 'perfil' | 'funcao_cognitiva'
-    | 'perfil_ocupacional' | 'contexto'
+    | 'contexto'
     | 'agenda' | 'horario_modalidade' | 'programacao'
     | 'publicacao_modalidade' | 'publicacao'
     | 'curriculo_modulo_tipo' | 'curriculo_periodo_tipo' | 'curriculo' | 'curriculo_vinculo'
@@ -24,7 +24,9 @@ export type EntidadeCsv =
     // atalho da modalidade de fluxo, check-list, legenda e ações.
     | 'legenda' | 'diario'
     // Metodologia didática: cadastro único, com o passo a passo em HTML.
-    | 'metodologia';
+    | 'metodologia'
+    // Docência: a designação do docente por unidade didática, com a vigência.
+    | 'docencia';
 
 /**
  * Curso do Moodle vinculado à unidade didática (dropdown da neuroaprendizagem
@@ -43,7 +45,7 @@ export interface AtividadeNeuro {
 }
 
 /**
- * Atividades para a neuroaprendizagem: a unidade didática, o curso do Moodle
+ * Atividades especializadas: a unidade didática, o curso do Moodle
  * vinculado a ela e os quizzes/lessons escolhidos (§16).
  */
 export interface RegistroNeuroAtividade {
@@ -52,6 +54,9 @@ export interface RegistroNeuroAtividade {
     unidadenome: string;
     unidadecodigo: string;
     courseid: number;
+    /** Área da seleção: neuroaprendizagem, psicopedagogia ou coordenação pedagógica. */
+    area: string;
+    areanome: string;
     cursonome: string;
     cursoshortname: string;
     quizids: number[];
@@ -112,7 +117,7 @@ export interface DetalheCoorte {
 }
 
 export type EntidadeEstrutura =
-    | 'setor' | 'ocupacao' | 'acao' | 'perfil_ocupacional' | 'contexto';
+    | 'setor' | 'ocupacao' | 'acao' | 'contexto';
 
 /** Setor, ocupação ou ação da estrutura organizacional. */
 export interface ItemEstrutura {
@@ -121,6 +126,11 @@ export interface ItemEstrutura {
     title: string;
     /** Sigla do setor, ocupação ou ação, opcional e com até 8 caracteres. */
     sigla?: string;
+    /** Ocupação: certificações e perfis por competências escolhidos. */
+    certificacaoids?: number[];
+    certificacoes?: string[];
+    perfilids?: number[];
+    perfis?: string[];
     timecreated?: number;
     timemodified?: number;
 }
@@ -142,11 +152,12 @@ export interface DetalheEstrutura {
     setorids?: number[];
     ocupacoes?: string[];
     setores?: string[];
-    /** Perfil ocupacional: a ocupação do perfil. */
-    ocupacaoid?: number;
-    ocupacaonome?: string;
     competencias?: string[];
     certificacoes?: string[];
+    /** Ocupação: certificações e perfis por competências dela. */
+    certificacaoids?: number[];
+    perfilids?: number[];
+    perfis?: string[];
     timecreated?: number;
     timemodified?: number;
 }
@@ -320,26 +331,6 @@ export interface DetalheCompetencia {
     timemodified?: number;
 }
 
-/** Perfil ocupacional (Perfil_ocupacional_ + 4 dígitos): a ocupação com as competências e as
- * certificações esperadas. */
-export interface PerfilOcupacional {
-    id: number;
-    entidade: 'perfil_ocupacional';
-    name: string;
-    title: string;
-    /** Sigla do perfil ocupacional (até 8 caracteres), opcional. */
-    sigla: string;
-    ocupacaoid: number;
-    /** Nome da ocupação resolvido pelo backend. */
-    ocupacaonome: string;
-    competenciaids: number[];
-    competencias: string[];
-    certificacaoids: number[];
-    certificacoes: string[];
-    timecreated: number;
-    timemodified: number;
-}
-
 /** Contexto ocupacional (Contexto_ocupacional_ + 4 dígitos), com as ocupações e as competências escolhidas. */
 export interface ContextoEmprego {
     id: number;
@@ -357,7 +348,6 @@ export interface ContextoEmprego {
 }
 
 /** Registro em edição no fluxo de estrutura: o formulário recebe o que a lista traz. */
-export type RegistroPerfilOcupacional = PerfilOcupacional;
 export type RegistroContexto = ContextoEmprego;
 
 /** Entidades do fluxo de especialidades (etapas Quadro e Especialidade). */
@@ -427,7 +417,7 @@ export interface TarefaEnquete {
 }
 
 /**
- * Tarefa em edição no formulário do tipo (informe, publicação ou lista de presença).
+ * Tarefa em edição no formulário do tipo (informe, aviso ou lista de presença).
  * `userid` 0 significa responsável ainda não escolhido.
  */
 export type TarefaFila = Pick<TarefaEnquete, 'tipo' | 'userid'>;
@@ -481,6 +471,8 @@ export interface DetalheEnquete {
     informemodalidadetextoid?: number;
     modalidadetextonome?: string;
     campos?: CampoInforme[];
+    /** Informe: quantas informações foram acrescentadas durante a análise. */
+    informacoes?: number;
     /** Snapshot do fluxo da enquete, na ordem das etapas (mapa do fluxo). */
     etapas?: EtapaEnquete[];
     /** Etapa pendente de menor ordem: a que está com a vez. */
@@ -640,17 +632,17 @@ export interface DetalheProgramacao {
 }
 
 /**
- * Etapas do fluxo de publicações: Modalidade e Publicação.
+ * Etapas do fluxo de avisos: Modalidade e Aviso.
  *
- * A publicação não tem tipo próprio: a modalidade escolhe uma **modalidade de fluxo** (o
+ * O aviso não tem tipo próprio: a modalidade escolhe uma **modalidade de fluxo** (o
  * mesmo tipo dos informes) e é ele que define a fila de tarefas.
  */
 export type EntidadePublicacao = 'modalidade' | 'publicacao';
 
-/** Tipo de campo configurável na modalidade de publicação. */
+/** Tipo de campo configurável na modalidade de aviso. */
 export type TipoCampoPublicacao = 'acoes' | 'usuarios' | 'ocupacoes' | 'unidades' | 'data';
 
-/** Slot tipado do template de publicação (token {{...}} e tipo). */
+/** Slot tipado do template de aviso (token {{...}} e tipo). */
 export interface SlotPublicacao {
     token: string;
     tipo: TipoCampoPublicacao;
@@ -668,8 +660,8 @@ export interface CampoPublicacao {
 /**
  * Modalidade de fluxo ("Modalidade de fluxo " + 4 dígitos), com a fila de tarefas.
  *
- * É o tipo escolhido pela modalidade de publicação; a etapa dele não existe no
- * fluxo de publicações.
+ * É o tipo escolhido pela modalidade de aviso; a etapa dele não existe no
+ * fluxo de avisos.
  */
 export interface TipoPublicacao {
     id: number;
@@ -681,7 +673,7 @@ export interface TipoPublicacao {
     timemodified?: number;
 }
 
-/** Modalidade de publicação (Modalidade_de_publicação_ + 4 dígitos), sempre ligado a uma modalidade de fluxo. */
+/** Modalidade de aviso (Modalidade_de_aviso_ + 4 dígitos), sempre ligado a uma modalidade de fluxo. */
 export interface ModalidadePublicacao {
     id: number;
     entidade: 'modalidade';
@@ -695,7 +687,7 @@ export interface ModalidadePublicacao {
     timemodified?: number;
 }
 
-/** Publicação encaminhada ao fluxo, com modalidade, tipo e etapa atual. */
+/** Aviso encaminhado ao fluxo, com modalidade, tipo e etapa atual. */
 export interface Publicacao {
     id: number;
     entidade: 'publicacao';
@@ -715,13 +707,15 @@ export interface Publicacao {
     /** Valores normalizados por token. */
     valores?: Record<string, unknown>;
     campos?: CampoPublicacao[];
+    /** Perfis que veem o aviso no Avisos da Caixa (vazio = todos). */
+    perfis?: string[];
     /** Modalidade de check-list escolhida e o snapshot dos itens (§11). */
     informemodalidadeid?: number;
     checklistmodalidadenome?: string;
     checklist?: ItemChecklistInforme[];
 }
 
-/** Registro de qualquer uma das etapas do fluxo de publicações. */
+/** Registro de qualquer uma das etapas do fluxo de avisos. */
 export type RegistroPublicacao = ModalidadePublicacao | Publicacao;
 
 /** Resposta de publicacao_detalhar para o drawer somente leitura. */
@@ -742,8 +736,10 @@ export interface DetalhePublicacao {
     /** Texto renderizado e valores do post. */
     texto?: string;
     valores?: Record<string, unknown>;
-    /** Slots formatados da publicação. */
+    /** Slots formatados do aviso. */
     campos?: CampoPublicacao[];
+    /** Perfis que veem o aviso no Avisos da Caixa (vazio = todos). */
+    perfis?: string[];
     /** Modalidade de check-list escolhida e o snapshot dos itens (§11). */
     informemodalidadeid?: number;
     checklistmodalidadenome?: string;
@@ -766,7 +762,7 @@ export type EntidadeListaPresenca = 'motivo' | 'lista';
  * Modalidade de fluxo ("Modalidade de fluxo " + 4 dígitos), com a fila de tarefas.
  *
  * Usado pelos fluxos que não têm tipo próprio: a enquete (pela modalidade), a
- * publicação (pela modalidade) e a lista de presença (no próprio formulário).
+ * aviso (pela modalidade) e a lista de presença (no próprio formulário).
  */
 export interface TipoFluxo {
     id: number;
@@ -792,7 +788,7 @@ export interface ListaPresencaEventoMoodle {
     agendaid: number;
     agendanome: string;
     unidadeids: number[];
-    /** Unidades com publicação do usuário como docente em vigor (habilita a seleção). */
+    /** Unidades com aviso do usuário como docente em vigor (habilita a seleção). */
     unidadesdocente: number[];
     /** Nome das unidades didáticas do evento (o que a tela mostra). */
     unidades?: string[];
@@ -800,7 +796,7 @@ export interface ListaPresencaEventoMoodle {
     cursos?: string[];
     /** Projeto pedagógico herdado das unidades do evento (currículo → vínculo do curso). */
     projetos: { id: number; name: string; title: string }[];
-    /** O evento tem unidade com publicação docente em vigor: só então é selecionável. */
+    /** O evento tem unidade com docência em vigor: só então é selecionável. */
     selecionavel?: boolean;
 }
 
@@ -866,6 +862,29 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
     pode_motivos?: boolean;
     /** Legendas marcadas como motivo de ausência (motivo atual das presenças). */
     legendas?: RegistroLegenda[];
+    timemodified?: number;
+}
+
+/**
+ * Docência (Docência_ + 4 números): o usuário docente, as unidades didáticas e
+ * o período de vigência que habilita os eventos da lista de presença e do diário.
+ */
+export interface Docencia {
+    id: number;
+    title: string;
+    name: string;
+    userid: number;
+    usuario: string;
+    email: string;
+    unidadeids: number[];
+    unidades: string[];
+    /** Vigência em timestamp (a de término vale até o fim do dia). */
+    datainicio: number;
+    datafim: number;
+    /** As mesmas datas no formato do input type=date. */
+    datainicioiso: string;
+    datafimiso: string;
+    timecreated?: number;
     timemodified?: number;
 }
 
@@ -969,7 +988,7 @@ export type DadosDetalhe = {
     competencia?: EntidadeCompetencia;
     /** Agenda, modalidade de horário ou programação. */
     programacao?: EntidadeProgramacao;
-    /** Tipo, modalidade ou publicação do fluxo de publicações. */
+    /** Tipo, modalidade ou aviso do fluxo de avisos. */
     publicacao?: EntidadePublicacao;
     /** Tipo, motivo ou lista do fluxo de listas de presença. */
     listapresenca?: EntidadeListaPresenca;

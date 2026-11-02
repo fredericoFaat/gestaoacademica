@@ -69,6 +69,9 @@ class neuro {
         $questoes = tentativas::questoes(array_column($tentativas, 'uid'));
         $funcoes = self::funcoes_por_questao(array_column($questoes, 'questionid'));
         $conteudos = self::conteudos_por_questao(array_column($questoes, 'questionid'));
+        // Área da atividade especializada de cada questionário: o relatório mostra
+        // a área em que o questionário foi escolhido nas Atividades especializadas.
+        $areas = neuro_atividades::areas_por_quiz();
 
         $porfuncao = [];
         $detalhes = [];
@@ -159,6 +162,7 @@ class neuro {
             $detalhes[] = [
                 'id' => (int) $tentativa['id'],
                 'quiz' => (string) $tentativa['quiz'],
+                'area' => (string) ($areas[(int) $tentativa['quizid']]['areanome'] ?? ''),
                 'curso' => (string) $tentativa['curso'],
                 'inicio' => (int) $tentativa['inicio'],
                 'fim' => (int) $tentativa['timeconcluida'],
@@ -205,6 +209,7 @@ class neuro {
                 $serie[] = [
                     'tentativa' => (int) $tentativa['id'],
                     'quiz' => (string) $tentativa['quiz'],
+                    'area' => (string) ($areas[(int) $tentativa['quizid']]['areanome'] ?? ''),
                     'time' => (int) $tentativa['timeconcluida'],
                     'funcoes' => array_values(array_map(static function (array $dados): array {
                         return [

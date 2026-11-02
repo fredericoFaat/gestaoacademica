@@ -27,6 +27,24 @@ namespace local_gestaoacademica\local\servicos;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class enquetes {
+    /**
+     * Destinatários acrescentados e retirados na última edição de uma enquete.
+     *
+     * `salvar_enquete()` devolve o id (contrato das duas telas de envio), então os
+     * totais ficam aqui para a API registrar na trilha de auditoria (§10) sem
+     * duplicar a regra de comparação das listas.
+     */
+    private static array $ultimoajuste = ['adicionados' => 0, 'retirados' => 0];
+
+    /**
+     * Totais da última edição: quantos destinatários entraram e saíram.
+     *
+     * @return array{adicionados: int, retirados: int}
+     */
+    public static function ultimo_ajuste(): array {
+        return self::$ultimoajuste;
+    }
+
     /** Tabela de tipos. */
     public const TABELA_TIPO = 'local_gestaoacademica_fluxo_tipo';
     /** Tabela de modalidades. */
@@ -254,6 +272,10 @@ class enquetes {
             $saida['etapaatual'] = tarefas::etapa_atual_detalhada((int) $registro->id);
             $criador = usuarios::por_ids([(int) $registro->usermodified]);
             $saida['criadopor'] = $criador[0]['nome'] ?? '';
+            // Informe: quantas informações foram acrescentadas durante a análise (§11).
+            if ((string) ($registro->modalidade ?? '') === informes::MODALIDADE) {
+                $saida['informacoes'] = count(informes::reenvios((int) $registro->id));
+            }
         }
         return $saida;
     }
@@ -287,7 +309,7 @@ class enquetes {
             $DB->delete_records('local_gestaoacademica_resposta', ['enqueteid' => $id]);
             $DB->delete_records('local_gestaoacademica_parecer', ['enqueteid' => $id]);
             $DB->delete_records(tarefas::TABELA_ETAPA, ['enqueteid' => $id]);
-            // Publicação e lista de presença guardam o conteúdo em tabela própria, além
+            // Aviso e lista de presença guardam o conteúdo em tabela própria, além
             // do fluxo: a exclusão genérica precisa limpar a satélite da modalidade,
             // senão o post/lista fica órfão (§16).
             self::excluir_satelite(
@@ -305,7 +327,7 @@ class enquetes {
     /**
      * Exclui a tabela satélite da modalidade do registro.
      *
-     * Cada modalidade guarda o conteúdo em tabela própria: a publicação no post
+     * Cada modalidade guarda o conteúdo em tabela própria: o aviso no post
      * (`_publicacao_post`), a lista de presença na lista, nos eventos e nos alunos
      * e o diário nas tabelas dele (`_diario`, `_diario_evento`, `_diario_aluno`).
      * A rotina é idempotente, então as exclusões por modalidade
@@ -568,6 +590,10 @@ class enquetes {
                 $registro->modalidadeid = $modalidadeid;
                 $registro->tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $modalidadeid]);
             }
+            self::$ultimoajuste = ['adicionados' => 0, 'retirados' => 0];
+            $novos = [];
+            $retirados = [];
+            $entregar = false;
             // Destinatários: mesma regra do encaminhamento (subturmas + ajustes da tela).
             $subturmas = comum::ids_array($dados['subturmaids'] ?? []);
             if ($subturmas) {
@@ -587,8 +613,39 @@ class enquetes {
                 }
                 $registro->subturmaids = comum::ids_json($subturmas);
                 $registro->userids = json_encode($destinatarios);
+                // Quem foi acrescentado na edição recebe a enquete na caixa de entrada:
+                // a entrega do encaminhamento é um snapshot e só acontecia no cadastro
+                // (§11). Quem já tem qualquer linha na caixa da enquete (respondeu,
+                // concluiu etapa ou já foi entregue) não recebe outra; enquete
+                // arquivada ou encerrada não é entregue.
+                $anteriores = comum::ids_array($atual->userids);
+                $novos = array_values(array_diff($destinatarios, $anteriores));
+                $novos = array_values(array_filter($novos, static fn(int $uid): bool
+                    => !$DB->record_exists(caixas::TABELA_CAIXA, ['enqueteid' => $id, 'userid' => $uid])));
+                $entregar = (int) $atual->arquivadaem === 0 && $fim >= time();
+                // Quem saiu da lista perde o convite: só as linhas de entrada, e ficam
+                // as de quem continua destinatário ou é o responsável pela etapa atual.
+                $retirados = array_values(array_diff($anteriores, $destinatarios));
+                self::$ultimoajuste = [
+                    'adicionados' => count($novos),
+                    'retirados' => count($retirados),
+                ];
             }
-            $DB->update_record(self::TABELA_ENQUETE, $registro);
+            // A gravação e a entrega andam juntas: ou a lista nova é gravada com as
+            // caixas dos acrescentados, ou nada muda.
+            $transacao = $DB->start_delegated_transaction();
+            try {
+                $DB->update_record(self::TABELA_ENQUETE, $registro);
+                if ($entregar && $novos) {
+                    caixas::entregar_aos_usuarios($id, $novos, $userid);
+                }
+                if ($retirados) {
+                    caixas::retirar_destinatarios($id, $retirados, $destinatarios);
+                }
+                $transacao->allow_commit();
+            } catch (\Throwable $e) {
+                $transacao->rollback($e);
+            }
             return $id;
         }
 

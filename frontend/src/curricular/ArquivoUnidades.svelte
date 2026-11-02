@@ -132,7 +132,7 @@
         <input id="gs-arquivo-documento" class="sys-campo" type="file" accept=".odt,.fodt"
             bind:this={entrada} onchange={escolher} disabled={analisando} />
         <div class="gs-arquivo-acoes">
-            <button type="submit" class="sys-botao sys-botao-contorno sys-botao-primario" disabled={!arquivo || analisando}
+            <button type="submit" class="sys-botao sys-botao-contorno" disabled={!arquivo || analisando}
                 aria-busy={analisando}>
                 Analisar arquivo
             </button>

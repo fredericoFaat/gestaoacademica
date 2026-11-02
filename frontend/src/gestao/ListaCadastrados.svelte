@@ -92,7 +92,7 @@
                             <td><code title="Use Nome#id no CSV para desambiguar">{registro.id}</code></td>
                             <td>{registro.title}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(registro)}>
                                     Editar<span class="sr-only"> {registro.name}</span>
                                 </button>

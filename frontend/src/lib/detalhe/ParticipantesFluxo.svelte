@@ -7,6 +7,7 @@
      * respeitam `nomesvisiveis` — o backend já os remove de quem só respondeu.
      */
     import { SEM_DATA } from '../datas';
+    import { rotuloTipoEtapa } from '../fluxo';
 
     type Etapa = {
         id: number;
@@ -28,10 +29,6 @@
         nomesvisiveis?: boolean;
     } = $props();
 
-    function rotuloTipo(tipo: string): string {
-        return tipo === 'analise' ? 'Análise' : tipo === 'arquivamento' ? 'Arquivamento' : tipo;
-    }
-
     function nome(etapa: Etapa): string {
         if (!nomesvisiveis) return 'Responsável interno';
         return etapa.usuario || `Usuário #${etapa.userid ?? SEM_DATA}`;
@@ -46,7 +43,7 @@
         <ul class="gs-participantes">
             {#each etapas as etapa (etapa.id)}
                 <li>
-                    <span class="gs-participante-etapa">{etapa.ordem}. {rotuloTipo(etapa.tipo)}</span>
+                    <span class="gs-participante-etapa">{etapa.ordem}. {rotuloTipoEtapa(etapa.tipo)}</span>
                     <span class="gs-participante-nome">{nome(etapa)}</span>
                     <span class="gs-participante-situacao">
                         {etapa.situacao === 'concluida' ? 'Concluída' : 'Pendente'}

@@ -262,7 +262,7 @@
                 <div class="gs-explorador-busca-linha">
                     <input id="gs-explorador-busca" class="sys-campo" type="search" bind:value={busca}
                         placeholder="Curso, unidade, conteúdo, competência…" />
-                    <button type="submit" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
+                    <button type="submit" class="sys-botao sys-botao-contorno sys-botao-sm"
                         disabled={buscando} aria-busy={buscando}>Buscar</button>
                 </div>
             </form>
@@ -306,7 +306,7 @@
         {:else if nos.length === 0}
             <p class="sys-vazio">
                 Nenhum curso acadêmico cadastrado. Cadastre um curso e o vínculo dele com currículo
-                e perfil de egresso para navegar a formação, ou use a busca acima.
+                e perfil por competências para navegar a formação, ou use a busca acima.
             </p>
         {:else}
             <div class="gs-explorador-grade">
@@ -334,7 +334,7 @@
                                     </button>
                                     {#if item.no.expansivel && !item.no.expandido}
                                         <button type="button"
-                                            class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                            class="sys-botao sys-botao-contorno sys-botao-xs"
                                             onclick={() => void expandir(item.no)}
                                             disabled={expandindo === item.no.chave}>
                                             {expandindo === item.no.chave ? 'Abrindo…' : 'Expandir'}

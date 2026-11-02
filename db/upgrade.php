@@ -158,7 +158,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026102568) {
         // Gestão pedagógica: atalho "Novo projeto pedagógico" com o projeto
-        // (PPCS), os currículos e os perfis de egresso em JSON. Só cria a tabela
+        // (PPCS), os currículos e os perfis por competências em JSON. Só cria a tabela
         // nova; o install.xml continua sendo a fonte do schema.
         $tabelaProjeto = new \xmldb_table('local_gestaoacademica_projeto_pedagogico');
         if (!$dbman->table_exists($tabelaProjeto)) {
@@ -309,7 +309,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     if ($oldversion < 2026102603) {
         // Curso acadêmico: o vínculo deixa de ser lista JSON no curso e no projeto
         // e passa a ser um registro próprio — um curso, um projeto pedagógico, um
-        // currículo, um perfil de egresso, turmas e especialidades. A modalidade antigo
+        // currículo, um perfil por competências, turmas e especialidades. A modalidade antigo
         // aceitava vários projetos/turmas/especialidades por curso e vários
         // currículos/perfis por projeto, sem correspondência com o novo vínculo:
         // os projetos cadastrados na modalidade antigo e as listas JSON são removidos.
@@ -399,7 +399,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102609) {
-        // Publicações: modalidade própria. O fluxo em si reusa as tabelas de enquete;
+        // Avisos: modalidade própria. O fluxo em si reusa as tabelas de enquete;
         // a versão 2026102610 troca os campos da modalidade por template e slots.
         foreach ([
             'local_gestaoacademica_publicacao_modalidade',
@@ -414,7 +414,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102610) {
-        // Publicação por template: a modalidade deixa de ter campos e passa a ter a
+        // Aviso por template: a modalidade deixa de ter campos e passa a ter a
         // frase com tokens {{...}} e os slots tipados em JSON.
         $tabelaModalidade = new \xmldb_table('local_gestaoacademica_publicacao_modalidade');
         $campoCampos = new \xmldb_field('campos', XMLDB_TYPE_TEXT, null, null, null, null, null, 'description');
@@ -555,7 +555,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026102626) {
         // O antigo "feed" passou a se chamar "boletim": a caixa do usuário que
-        // recebe as publicações arquivadas usa o novo valor. As linhas antigas
+        // recebe os avisos arquivados usa o novo valor. As linhas antigas
         // são migradas aqui para o `listar()` e a leitura do boletim não
         // perderem as entregas já feitas.
         $DB->set_field('local_gestaoacademica_caixa', 'caixa', 'boletim', ['caixa' => 'feed']);
@@ -727,11 +727,11 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102668) {
-        // Modalidades de publicação: o slot de texto livre deu lugar ao slot de ações
+        // Modalidades de aviso: o slot de texto livre deu lugar ao slot de ações
         // (`acoes`), uma lista pareada por índice com as ações cadastradas em
         // "Novos setores, cargos e ações". Reescreve o token e o tipo das modalidades
         // já gravados: sem isso o template antigo ficaria com {{texto}} e o slot
-        // não existiria mais no formulário de publicação.
+        // não existiria mais no formulário de aviso.
         $modalidades = $DB->get_records('local_gestaoacademica_publicacao_modalidade', null, 'id ASC', 'id, template, slots');
         foreach ($modalidades as $modalidade) {
             $slots = json_decode((string) $modalidade->slots, true);
@@ -837,7 +837,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102685) {
-        // Atividades para a neuroaprendizagem (gestão curricular): a unidade
+        // Atividades especializadas (gestão curricular): a unidade
         // curricular, o curso do Moodle vinculado a ela e os quizzes/lessons
         // escolhidos. O par unidade + curso é único (índice) porque a seleção é
         // uma só por vínculo. Só cria o que falta; o install.xml continua sendo a
@@ -901,9 +901,9 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
             $dbman->drop_table($tabelaFuncao);
         }
 
-        // Slot de publicação: o token e o tipo `cargos` viram `ocupacoes`, como no
+        // Slot de aviso: o token e o tipo `cargos` viram `ocupacoes`, como no
         // passo do slot de ações. Sem reescrever a modalidade, o template antigo ficaria
-        // com {{cargos}} e o slot não existiria mais no formulário de publicação; o
+        // com {{cargos}} e o slot não existiria mais no formulário de aviso; o
         // texto já renderizado dos posts publicados fica como está.
         $modalidadesPublicacao = $DB->get_records('local_gestaoacademica_publicacao_modalidade', null, 'id ASC', 'id, template, slots');
         foreach ($modalidadesPublicacao as $modalidade) {
@@ -944,7 +944,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     if ($oldversion < 2026102789) {
         // Lista de presença deixou de ter campo Nome: o registro é identificado
         // pelo próprio código. `_enquete.name` é NOT NULL e compartilhada com a
-        // enquete, o informe e a publicação, então a coluna não sai do schema —
+        // enquete, o informe e o aviso, então a coluna não sai do schema —
         // as listas existentes passam a repetir o código nela.
         $DB->execute("UPDATE {local_gestaoacademica_enquete}
                          SET name = code
@@ -991,7 +991,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026102800) {
         // "Tipo de informe" passa a se chamar "tipo de fluxo" (§1): a tabela dos
-        // tipos (compartilhada por enquete, informe, publicação e lista de presença)
+        // tipos (compartilhada por enquete, informe, aviso e lista de presença)
         // é renomeada para `_fluxo_tipo`. A coluna `modalidade` continua separando
         // os tipos de cada modalidade.
         $tabelaTipoAntiga = new \xmldb_table('local_gestaoacademica_enquete_tipo');
@@ -1052,10 +1052,10 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102802) {
-        // A publicação passa a usar o **tipo de fluxo** (o mesmo tipo dos informes) e
-        // a etapa Tipo de publicação sai da UI: a modalidade de publicação escolhe o tipo
-        // de fluxo e define a fila da publicação (§11). Os tipos de publicação
-        // existentes viram tipos de fluxo, para as modalidades e publicações que apontam
+        // O aviso passa a usar o **tipo de fluxo** (o mesmo tipo dos informes) e
+        // a etapa Tipo de aviso sai da UI: a modalidade de aviso escolhe o tipo
+        // de fluxo e define a fila do aviso (§11). Os tipos de aviso
+        // existentes viram tipos de fluxo, para as modalidades e avisos que apontam
         // para eles continuarem com o mesmo fluxo (o código TPBL é preservado: ele
         // está no hash das linhas da auditoria e nos CSVs já exportados).
         $DB->set_field_select('local_gestaoacademica_fluxo_tipo', 'modalidade', 'informe',
@@ -1874,7 +1874,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026103042) {
         // Modalidade de fluxo: a leitura devolve `name` = Título, o que o dropdown
-        // das modalidades (enquete, informe, publicação, diário e lista) exibe.
+        // das modalidades (enquete, informe, aviso, diário e lista) exibe.
         upgrade_plugin_savepoint(true, 2026103042, 'local', 'gestaoacademica');
     }
 
@@ -2067,6 +2067,198 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
             $dbman->add_field($tabelaDiarioEmenta, $campoEmentas);
         }
         upgrade_plugin_savepoint(true, 2026103095, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110108) {
+        // Docência: cadastro próprio da designação docente (usuário, unidades
+        // didáticas e vigência). É este cadastro que habilita os eventos da lista
+        // de presença e do diário, no lugar do aviso de designação docente.
+        $tabelaDocencia = new \xmldb_table('local_gestaoacademica_docencia');
+        $tabelaDocencia->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $tabelaDocencia->add_field('title', XMLDB_TYPE_CHAR, '80', null, XMLDB_NOTNULL, null, null);
+        $tabelaDocencia->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaDocencia->add_field('unidadeids', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $tabelaDocencia->add_field('datainicio', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaDocencia->add_field('datafim', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaDocencia->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaDocencia->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaDocencia->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaDocencia->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $tabelaDocencia->add_index('title', XMLDB_INDEX_UNIQUE, ['title']);
+        $tabelaDocencia->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
+        $tabelaDocencia->add_index('usermodified', XMLDB_INDEX_NOTUNIQUE, ['usermodified']);
+        if (!$dbman->table_exists($tabelaDocencia)) {
+            $dbman->create_table($tabelaDocencia);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110108, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110109) {
+        // Informe: as informações acrescentadas durante a análise, trocadas entre o
+        // analista e quem encaminhou o informe (§11). O informe continua na caixa de
+        // entrada do analista; as informações entram no conteúdo dele.
+        $tabelaReenvio = new \xmldb_table('local_gestaoacademica_informe_reenvio');
+        $tabelaReenvio->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $tabelaReenvio->add_field('informeid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $tabelaReenvio->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvio->add_field('destinatarioid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvio->add_field('title', XMLDB_TYPE_CHAR, '80', null, XMLDB_NOTNULL, null, null);
+        $tabelaReenvio->add_field('texto', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $tabelaReenvio->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvio->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvio->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvio->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $tabelaReenvio->add_index('informeid', XMLDB_INDEX_NOTUNIQUE, ['informeid']);
+        if (!$dbman->table_exists($tabelaReenvio)) {
+            $dbman->create_table($tabelaReenvio);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110109, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110111) {
+        // Leitura das informações acrescentadas ao informe: abrir o diálogo ou os
+        // detalhes marca até qual informação o usuário já leu, e o selo de
+        // novidade da Caixa some depois disso (§11).
+        $tabelaReenvioVisto = new \xmldb_table('local_gestaoacademica_informe_reenvio_visto');
+        $tabelaReenvioVisto->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $tabelaReenvioVisto->add_field('informeid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $tabelaReenvioVisto->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvioVisto->add_field('ultimoreenvioid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvioVisto->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvioVisto->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvioVisto->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaReenvioVisto->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $tabelaReenvioVisto->add_index('informe_usuario', XMLDB_INDEX_UNIQUE, ['informeid', 'userid']);
+        $tabelaReenvioVisto->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
+        if (!$dbman->table_exists($tabelaReenvioVisto)) {
+            $dbman->create_table($tabelaReenvioVisto);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110111, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110119) {
+        // Ocupação: as certificações e os perfis por competências dela, em JSON
+        // (snapshot das escolhas do multiselect, como as competências do perfil
+        // ocupacional). Campos anuláveis: as ocupações existentes ficam sem lista.
+        $tabelaOcupacaoRelacoes = new \xmldb_table('local_gestaoacademica_ocupacao');
+        $camposOcupacao = [
+            'certificacaoids' => ['sigla', 'JSON: ids de certificações da ocupação (snapshot)'],
+            'perfilids' => ['certificacaoids', 'JSON: ids de perfis por competências da ocupação (snapshot)'],
+        ];
+        foreach ($camposOcupacao as $nomeCampo => [$anterior, $comentario]) {
+            $campo = new \xmldb_field($nomeCampo, XMLDB_TYPE_TEXT, null, null, null, null, null, $anterior);
+            $campo->setComment($comentario);
+            if (!$dbman->field_exists($tabelaOcupacaoRelacoes, $campo)) {
+                $dbman->add_field($tabelaOcupacaoRelacoes, $campo);
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026110119, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110120) {
+        // O perfil ocupacional saiu do plugin: a ocupação passou a reunir as
+        // certificações e os perfis por competências dela (§16), então a tabela não
+        // tem mais uso.
+        $tabelaPerfilOcupacionalRemovida = new \xmldb_table('local_gestaoacademica_perfil_ocupacional');
+        if ($dbman->table_exists($tabelaPerfilOcupacionalRemovida)) {
+            $dbman->drop_table($tabelaPerfilOcupacionalRemovida);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110120, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110121) {
+        // Atividades especializadas: a seleção passa a declarar a área a que
+        // atende (neuroaprendizagem, psicopedagogia ou coordenação pedagógica). As
+        // seleções existentes ficam na área padrão.
+        $tabelaNeuroArea = new \xmldb_table('local_gestaoacademica_neuro_atividade');
+        $campoArea = new \xmldb_field('area', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL,
+            null, 'neuroaprendizagem', 'courseid');
+        $campoArea->setComment('Área das atividades: neuroaprendizagem, psicopedagogia ou coordenação pedagógica');
+        if (!$dbman->field_exists($tabelaNeuroArea, $campoArea)) {
+            $dbman->add_field($tabelaNeuroArea, $campoArea);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110121, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110123) {
+        // Vínculo do currículo: o campo (profissional, militar ou geral) entra logo
+        // depois da carga horária; os vínculos existentes ficam no campo geral.
+        $tabelaCampoVinculo = new \xmldb_table('local_gestaoacademica_curriculo_vinculo');
+        $campoVinculo = new \xmldb_field('campo', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL,
+            null, 'geral', 'cargahoraria');
+        $campoVinculo->setComment('Campo do vínculo: profissional, militar ou geral');
+        if (!$dbman->field_exists($tabelaCampoVinculo, $campoVinculo)) {
+            $dbman->add_field($tabelaCampoVinculo, $campoVinculo);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110123, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110124) {
+        // Avisos: a marca de aviso novo por usuário. O post entregue no Avisos entra
+        // como novo até o usuário abrir o card na Caixa (mesma ideia do
+        // `informe_reenvio_visto`).
+        $tabelaAvisoVisto = new \xmldb_table('local_gestaoacademica_aviso_visto');
+        $tabelaAvisoVisto->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $tabelaAvisoVisto->add_field('postid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaAvisoVisto->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaAvisoVisto->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaAvisoVisto->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $tabelaAvisoVisto->add_index('post_usuario', XMLDB_INDEX_UNIQUE, ['postid', 'userid']);
+        $tabelaAvisoVisto->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
+        if (!$dbman->table_exists($tabelaAvisoVisto)) {
+            $dbman->create_table($tabelaAvisoVisto);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110124, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110136) {
+        // Aviso: a visibilidade no Avisos da Caixa passa a ser escolhida no envio
+        // (todos, comum, gestor ou docente). Os posts existentes ficam visíveis a
+        // todos, como eram antes do seletor.
+        $tabelaPostPerfil = new \xmldb_table('local_gestaoacademica_publicacao_post');
+        $campoPerfil = new \xmldb_field('perfil', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL,
+            null, 'todos', 'valores');
+        $campoPerfil->setComment('Perfil que vê o aviso no Avisos: todos, comum, gestor ou docente');
+        if (!$dbman->field_exists($tabelaPostPerfil, $campoPerfil)) {
+            $dbman->add_field($tabelaPostPerfil, $campoPerfil);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110136, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110137) {
+        // Aviso: a visibilidade passa a aceitar mais de um perfil, em JSON. Os
+        // posts com perfil único (`todos` ou um perfil) são convertidos; lista
+        // vazia continua significando todos os perfis.
+        $tabelaPerfisPost = new \xmldb_table('local_gestaoacademica_publicacao_post');
+        $campoPerfis = new \xmldb_field('perfis', XMLDB_TYPE_TEXT, null, null, null, null, null, 'valores');
+        $campoPerfis->setComment('JSON: perfis que veem o aviso no Avisos (comum, gestor, docente); vazio = todos');
+        if (!$dbman->field_exists($tabelaPerfisPost, $campoPerfis)) {
+            $dbman->add_field($tabelaPerfisPost, $campoPerfis);
+        }
+        $campoPerfil = new \xmldb_field('perfil', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'todos');
+        if ($dbman->field_exists($tabelaPerfisPost, $campoPerfil)) {
+            $postsPerfil = $DB->get_records('local_gestaoacademica_publicacao_post', null, '', 'id, perfil');
+            foreach ($postsPerfil as $postPerfil) {
+                $perfil = (string) $postPerfil->perfil;
+                $lista = in_array($perfil, ['comum', 'gestor', 'docente'], true) ? [$perfil] : [];
+                $DB->update_record('local_gestaoacademica_publicacao_post', (object) [
+                    'id' => (int) $postPerfil->id,
+                    'perfis' => json_encode($lista, JSON_UNESCAPED_UNICODE),
+                ]);
+            }
+            $dbman->drop_field($tabelaPerfisPost, $campoPerfil);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110137, 'local', 'gestaoacademica');
     }
 
     return true;

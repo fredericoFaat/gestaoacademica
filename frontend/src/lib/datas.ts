@@ -33,6 +33,23 @@ export function dataHora(ts?: number | null): string {
 }
 
 /**
+ * Data no formato do `<input type="date">` (aaaa-mm-dd), no fuso local.
+ *
+ * Os campos de data dos formulários (enquete, currículo, docência) recebem e
+ * devolvem esse formato; sem timestamp o campo nasce vazio (`''`, e não o
+ * `SEM_DATA`, que é texto de leitura).
+ */
+export function paraInputData(ts?: number | null): string {
+    if (!ts) {
+        return '';
+    }
+    const data = new Date(ts * 1000);
+    const mes = String(data.getMonth() + 1).padStart(2, '0');
+    const dia = String(data.getDate()).padStart(2, '0');
+    return `${data.getFullYear()}-${mes}-${dia}`;
+}
+
+/**
  * Mês e ano por extenso ("outubro de 2026"), para o cabeçalho dos calendários.
  *
  * Recebe o `Date` (e não timestamp) porque os calendários navegam por mês local

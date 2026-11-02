@@ -65,7 +65,7 @@ class comum {
      * Decodifica uma lista de ids **sem** remover repetições, na ordem recebida.
      *
      * `ids_array()` deduplica porque a maioria das colunas JSON é um conjunto de
-     * escolhas do multiselect. Na publicação, porém, a lista é pareada por índice
+     * escolhas do multiselect. No aviso, porém, a lista é pareada por índice
      * com as demais listas (uma linha da frase por posição): duas linhas podem
      * citar a mesma ocupação ou a mesma unidade, então a posição — não o valor — é a
      * chave. Usar `ids_array()` ali apagaria a segunda linha ou desalinharia o
@@ -114,7 +114,7 @@ class comum {
      *
      * É a conversão de `data_timestamp()` para quem trata a data inválida em vez
      * de recusar a gravação: o calendário da programação ignora o dia inválido e
-     * o slot de data da publicação aceita as duas formas (§16).
+     * o slot de data do aviso aceita as duas formas (§16).
      *
      * @param string $data
      * @param bool $fimdodia encerramento até 23:59:59, como na janela da enquete

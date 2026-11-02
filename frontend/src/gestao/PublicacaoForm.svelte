@@ -16,6 +16,7 @@
         linhaVazia,
         opcoesAcoes,
         opcoesDaLista,
+        PERFIS_PUBLICACAO,
         preenchimentoInicial,
         previaDoTexto,
         rotuloEstrutura,
@@ -41,17 +42,17 @@
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
-        /** Erro e detalhe da lista embutida de publicações cadastradas (§13). */
+        /** Erro e detalhe da lista embutida de avisos cadastrados (§13). */
         aoErro: (mensagem: string) => void;
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
-        /** Publicação em edição: a tela abre com os mesmos campos do Novo. */
+        /** Aviso em edição: a tela abre com os mesmos campos do Novo. */
         registro?: Publicacao | DetalhePublicacao | null;
         aoCancelar?: () => void;
-        /** Editar a publicação na lista embutida. */
+        /** Editar o aviso na lista embutida. */
         aoEditar?: (publicacao: Publicacao) => void;
     } = $props();
 
-    // Recarrega a lista embutida depois de encaminhar ou excluir uma publicação.
+    // Recarrega a lista embutida depois de encaminhar ou excluir umo aviso.
     let versaoListas = $state(0);
 
     /** Encaminhar/excluir recarrega a lista embutida e avisa pelo toast do app. */
@@ -70,6 +71,8 @@
     let modalidadeid = $state(0);
     // Modalidade de check-list opcional: 0 publica sem check-list (§11).
     let informemodalidadeid = $state(0);
+    // Perfis que veem o aviso no painel Avisos da Caixa (nenhum = todos).
+    let perfis = $state<string[]>([]);
     // A data guarda um valor por token. As listas (usuários, ocupações, ações e
     // unidades) formam linhas: cada linha tem um id de cada slot de lista e a
     // frase é renderizada uma vez por linha, do mesmo jeito no servidor.
@@ -80,7 +83,7 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
-    // Título da publicação (Publicação_ + 4 números), sugerido no envio e editável no
+    // Título do aviso (Aviso_ + 4 números), sugerido no envio e editável no
     // modal de confirmação (§6). Sem valor, o servidor gera na gravação.
     let codigo = $state('');
 
@@ -96,7 +99,7 @@
         return ehSlotLista(slot);
     }
 
-    /** Opções carregadas, na forma que os utilitários de publicação esperam. */
+    /** Opções carregadas, na forma que os utilitários de aviso esperam. */
     let opcoesDasListas = $derived({ usuarios, ocupacoes, acoes, unidades });
 
     /** Opções do select conforme o tipo do slot. */
@@ -121,7 +124,7 @@
     }
 
     /**
-     * Preenche a etapa com a publicação em edição: os mesmos campos do Novo.
+     * Preenche a etapa com o aviso em edição: os mesmos campos do Novo.
      *
      * As listas são pareadas por posição: cada linha recebe o id de cada slot de
      * lista na mesma ordem em que foi gravado (a repetição de ids é válida).
@@ -129,6 +132,7 @@
     function prepararRegistro(alvo: Publicacao | DetalhePublicacao): void {
         modalidadeid = Number(alvo.modalidadeid ?? 0);
         informemodalidadeid = Number(alvo.informemodalidadeid ?? 0);
+        perfis = [...(alvo.perfis ?? [])];
         codigo = alvo.title ?? '';
         const escolhido = modalidades.find((item) => item.id === modalidadeid) ?? null;
         const valores = (alvo.valores ?? {}) as Record<string, unknown>;
@@ -206,6 +210,13 @@
         linhas = linhas.filter((_, posicao) => posicao !== indice);
     }
 
+    /** Marca/desmarca um perfil; nenhum marcado significa todos os perfis. */
+    function alternarPerfil(valor: string): void {
+        perfis = perfis.includes(valor)
+            ? perfis.filter((item) => item !== valor)
+            : [...perfis, valor];
+    }
+
     /**
      * Prévia do texto, com a regra única de `publicacao.ts` (idêntica à do
      * servidor): uma frase por linha, com texto/data repetidos.
@@ -230,7 +241,7 @@
         confirmar = true;
     }
 
-    /** Sugere o próximo Título da publicação (Publicação_ + 4 números) no servidor. */
+    /** Sugere o próximo Título do aviso (Aviso_ + 4 números) no servidor. */
     async function atualizarCodigo(): Promise<void> {
         const r = await operationApi<{ codigo: string }>(
             config.apiUrl, config.sesskey, 'publicacao_proximo_codigo', { campo: 'publicacao' },
@@ -243,7 +254,7 @@
         return valoresDoPayloadEm(slots, textos, linhas);
     }
 
-    /** Encaminha a publicação à primeira tarefa; o post só entra no boletim após arquivar. */
+    /** Encaminha o aviso à primeira tarefa; o post só entra nos Avisos após arquivar. */
     async function salvar(): Promise<void> {
         confirmar = false;
         if (!modalidade) return;
@@ -254,6 +265,7 @@
             title: codigo.trim(),
             modalidadeid: modalidade.id,
             informemodalidadeid,
+            perfis,
             valores: valoresDoPayload(),
         };
         if (registro) {
@@ -268,19 +280,20 @@
         if (registro) {
             // O App limpa o registro em edição e a lista recarrega; os campos já gravados
             // continuam na tela até o remonte da etapa.
-            sucessoLista('Publicação atualizada.');
+            sucessoLista('Aviso atualizado.');
             return;
         }
-        sucessoLista('Publicação encaminhada para a primeira tarefa do fluxo.');
-        // O componente continua montado: limpa o preenchimento para a próxima publicação.
+        sucessoLista('Aviso encaminhado para a primeira tarefa do fluxo.');
+        // O componente continua montado: limpa o preenchimento para a próximo aviso.
         informemodalidadeid = 0;
+        perfis = [];
         prepararPreenchimento();
         await atualizarCodigo();
     }
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Publicação' : 'Publicação'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Aviso' : 'Aviso'}</h3>
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -290,7 +303,7 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if modalidades.length === 0}
         <p class="sys-vazio">
-            Nenhuma modalidade de publicação cadastrada. Cadastre a modalidade na etapa <strong>Modalidade</strong>
+            Nenhuma modalidade de aviso cadastrado. Cadastre a modalidade na etapa <strong>Modalidade</strong>
             para poder publicar.
         </p>
     {:else}
@@ -304,6 +317,22 @@
                     <option value={item.id}>{item.title}</option>
                 {/each}
             </select>
+
+            <p class="sys-label" id="gs-pub-perfis-rotulo">Visível para</p>
+            <div class="gs-campos" role="group" aria-labelledby="gs-pub-perfis-rotulo">
+                {#each PERFIS_PUBLICACAO as opcao (opcao.valor)}
+                    <label>
+                        <input type="checkbox" class="sys-caixa-selecao"
+                            checked={perfis.includes(opcao.valor)}
+                            onchange={() => alternarPerfil(opcao.valor)} />
+                        {opcao.rotulo}
+                    </label>
+                {/each}
+            </div>
+            <p class="sys-muted">
+                Perfis que veem o aviso no painel Avisos da Caixa depois do arquivamento.
+                Nenhum marcado: todos os perfis.
+            </p>
 
             {#if modalidade}
                 <p class="sys-muted">
@@ -335,7 +364,7 @@
 
                 {#if slotsLista.length > 0}
                     <div class="gs-pub-linhas">
-                        <p class="sys-label" id="gs-pub-linhas-rotulo">Linhas da publicação *</p>
+                        <p class="sys-label" id="gs-pub-linhas-rotulo">Linhas do aviso *</p>
                         <p class="sys-muted">
                             Cada linha vira uma frase com o nome, a ocupação, a ação e a unidade escolhidos
                             nela. A mesma pessoa, a mesma ocupação, a mesma ação ou a mesma unidade podem
@@ -408,7 +437,7 @@
                 {#if tipoDoModalidade}
                     <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
                         rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`}
-                        nota="A publicação entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece no boletim de Caixas para todos os usuários." />
+                        nota="O aviso entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece nos Avisos de Caixas para todos os usuários." />
                 {/if}
             {/if}
 
@@ -418,7 +447,7 @@
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario"
                     disabled={salvando || !modalidade} aria-busy={salvando}>
-                    {registro ? 'Salvar alterações' : 'Encaminhar publicação'}
+                    {registro ? 'Salvar alterações' : 'Encaminhar aviso'}
                 </button>
             </div>
         </form>
@@ -427,25 +456,25 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo={registro ? 'Salvar publicação' : 'Encaminhar publicação'}
+    titulo={registro ? 'Salvar aviso' : 'Encaminhar aviso'}
     mensagem={registro
-        ? `Salvar as alterações da publicação "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`
-        : `Registrar a publicação da modalidade "${modalidade?.title || modalidade?.name || ''}" e encaminhá-la à caixa de entrada do responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
+        ? `Salvar as alterações do aviso "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`
+        : `Registrar o aviso da modalidade "${modalidade?.title || modalidade?.name || ''}" e encaminhá-la à caixa de entrada do responsável pela primeira tarefa? A ação será registrada no histórico de auditoria.`}
     textoConfirmar={registro ? 'Salvar' : 'Encaminhar'}
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-pub-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Gerado automaticamente como Publicação_ + 4 números." />
+            ajuda="Gerado automaticamente como Aviso_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
 
-<!-- Publicações cadastradas: a tabela da antiga seção Cadastrados, no fim da
+<!-- Avisos cadastrados: a tabela da antiga seção Cadastrados, no fim da
      etapa, com Exportar CSV, Detalhes e Excluir. -->
-<section class="gs-cadastrados-embutidos" aria-label="Publicações cadastradas">
+<section class="gs-cadastrados-embutidos" aria-label="Avisos cadastrados">
     <hr class="gs-divisor" />
-    <h4 class="gs-passo-subtitulo">Publicações cadastradas</h4>
+    <h4 class="gs-passo-subtitulo">Avisos cadastrados</h4>
     <ListaPublicacoes {config} versao={versaoListas} {aoErro} aoSucesso={sucessoLista} {aoDetalhar}
         aoEditar={aoEditar} />
 </section>

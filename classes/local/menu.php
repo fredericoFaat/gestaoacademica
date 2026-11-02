@@ -94,14 +94,4 @@ class menu {
     public static function label(string $section): string {
         return get_string('sec_' . $section, 'local_gestaoacademica');
     }
-
-    /**
-     * Descrição de uma seção.
-     *
-     * @param string $section
-     * @return string
-     */
-    public static function description(string $section): string {
-        return get_string('sec_' . $section . '_desc', 'local_gestaoacademica');
-    }
 }

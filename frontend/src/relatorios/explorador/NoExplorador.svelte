@@ -32,7 +32,7 @@
     </button>
 
     {#if no.expansivel && !no.expandido}
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs gs-explorador-expandir"
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs gs-explorador-expandir"
             onclick={() => data.aoExpandir(no)} disabled={data.expandindo}
             aria-label={`Expandir ${no.nome}`}>
             {data.expandindo ? 'Abrindo…' : 'Expandir'}
@@ -72,8 +72,7 @@
     .gs-explorador-no-competencia {
         --gs-explorador-cor: var(--color-success);
     }
-    .gs-explorador-no-perfil,
-    .gs-explorador-no-perfil_ocupacional {
+    .gs-explorador-no-perfil {
         /* O tema não define `--color-secondary`: o token do kit mantém a cor do
            nó do perfil em vez de cair no neutro do fallback. */
         --gs-explorador-cor: var(--sys-brand-darker);

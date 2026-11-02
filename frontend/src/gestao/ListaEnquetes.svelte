@@ -86,7 +86,7 @@
                             <td>{data(e.datafim)}</td>
                             <td>{e.anonima ? 'Sim' : 'Não'}</td>
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(e.id)}>
                                     Editar<span class="sr-only"> {e.name}</span>
                                 </button>

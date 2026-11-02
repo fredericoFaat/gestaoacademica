@@ -17,7 +17,7 @@
 /**
  * Seção Gestão da gestão acadêmica.
  *
- * Um único drawer reúne os serviços (enquete, informe, programação, publicação
+ * Um único drawer reúne os serviços (enquete, informe, programação, aviso
  * e lista de presença), os cadastros, os itens avaliativos/neuroaprendizagem e
  * a gestão curricular (unidades, currículo e cursos) — AGENTS.md §1.
  *
@@ -31,10 +31,17 @@ require_once(__DIR__ . '/../../config.php');
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
+use local_gestaoacademica\local\servicos\docencias;
 use local_gestaoacademica\local\shell;
 
 $section = menu::SECTION_GESTAO;
 page::set_up($section);
+
+// Perfil de acesso da home: gestor (administrador ou gerente), docente (docência
+// em vigor em alguma unidade didática) ou usuário comum. O mesmo cálculo define
+// os atalhos liberados (§15).
+$gestor = capabilities::is_gestor();
+$temdocencia = (bool) docencias::unidades_em_vigor((int) $USER->id);
 
 $config = [
     'section' => $section,
@@ -46,8 +53,17 @@ $config = [
     // Itens avaliativos e neuroaprendizagem: sem manage a tela mostra a
     // classificação atual, sem editar as relações.
     'podeGerir' => capabilities::can_manage(),
-    // Sem view a tela mostra só a seção Acesso dos cinco fluxos de envio (§15).
+    // Sem view a tela mostra só a seção Acesso dos seis fluxos de envio (§15).
     'podeVer' => capabilities::can_view(),
+    // Gestão restrita (§15): sem manage a home mostra só os serviços do Acesso —
+    // os três de quem tem docência em vigor em alguma unidade didática (informe,
+    // lista de presença e diário de instrução) ou só o informe. Lista vazia =
+    // gestão completa, para o manager.
+    'acessosGestao' => $gestor ? [] : ($temdocencia
+        ? ['informe', 'listapresenca', 'diario']
+        : ['informe']),
+    // Resumo exibido no topo da home da Gestão (§6).
+    'perfilAcesso' => $gestor ? 'gestor' : ($temdocencia ? 'docente' : 'comum'),
 ];
 if (shell::is_built('gestao')) {
     shell::require_css('gestao');

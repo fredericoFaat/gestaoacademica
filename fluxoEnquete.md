@@ -24,7 +24,7 @@ encaminhamento até o arquivamento.
   pela ocupação do usuário. Cada tarefa aponta um usuário responsável.
 
 A enquete é a modalidade original do fluxo de tarefas do plugin. Informe,
-publicação e lista de presença reusam as mesmas tabelas com outra
+aviso e lista de presença reusam as mesmas tabelas com outra
 `modalidade`; aqui vale o registro com `modalidade = enquete`.
 
 ---
@@ -231,7 +231,7 @@ na Caixa para marcar as presenças.
   etapa e arquivamento), `relatorios.php` (resultados) e `csv.php` (importação e
   exportação).
 - **Tabelas:** `local_gestaoacademica_fluxo_tipo` (o tipo de enquete; a tabela é
-  compartilhada com os tipos de fluxo, publicação e lista de presença, separados
+  compartilhada com os tipos de fluxo, aviso e lista de presença, separados
   por `modalidade`),
   `_enquete_modalidade`, `_enquete`, `_enquete_tarefa`, `_enquete_etapa`,
   `_caixa`, `_movimento`, `_resposta` e `_parecer`. Perguntas, respostas e a

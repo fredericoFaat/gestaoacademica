@@ -101,6 +101,10 @@
                         {#if entidade === 'setor'}
                             <th scope="col">Sigla</th>
                         {/if}
+                        {#if entidade === 'ocupacao'}
+                            <th scope="col">Certificações</th>
+                            <th scope="col">Perfis por competências</th>
+                        {/if}
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
@@ -112,8 +116,14 @@
                             {#if entidade === 'setor'}
                                 <td>{item.sigla || SEM_DATA}</td>
                             {/if}
+                            {#if entidade === 'ocupacao'}
+                                <td>{(item.certificacoes ?? []).length > 0
+                                    ? (item.certificacoes ?? []).join(', ') : SEM_DATA}</td>
+                                <td>{(item.perfis ?? []).length > 0
+                                    ? (item.perfis ?? []).join(', ') : SEM_DATA}</td>
+                            {/if}
                             <td class="gs-acoes">
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(item)}>
                                     Editar<span class="sr-only"> {item.name}</span>
                                 </button>

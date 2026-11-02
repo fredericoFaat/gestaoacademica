@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { baixarArquivo, TIPO_ICAL } from '../lib/arquivo';
     import { mesAnterior as mesAnteriorDe, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
     import { dataCurta, mesAno } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
@@ -378,14 +379,7 @@
             erro = r.error;
             return;
         }
-        const url = URL.createObjectURL(new Blob([r.conteudo], { type: 'text/calendar;charset=utf-8' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = r.nome;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
+        baixarArquivo(r.nome, r.conteudo, TIPO_ICAL);
         aviso = `Arquivo ${r.nome} exportado com ${r.eventos} evento(s) da programação gravada.`;
     }
 
@@ -661,7 +655,7 @@
             </p>
 
             <div class="gs-replicar">
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario"
+                <button type="button" class="sys-botao sys-botao-contorno"
                     disabled={!modalidadeEscolhido || dias.length === 0} onclick={replicar}>
                     Replicar modalidade de horários nos dias selecionados
                 </button>
@@ -686,7 +680,7 @@
                                 <strong>{dataCurta(dia.data)}</strong>
                                 <span class="sys-muted">{dia.eventos.length} evento(s)</span>
                             </div>
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-sm"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                 onclick={() => abrirDia(dia.data)}>
                                 Detalhes<span class="sr-only"> de {dataCurta(dia.data)}</span>
                             </button>
@@ -732,7 +726,7 @@
                             </span>
                         </div>
                         <div class="gs-evento-dia-acoes">
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 onclick={() => abrirEvento(indice)}>
                                 Editar<span class="sr-only"> {evento.name}</span>
                             </button>
@@ -843,7 +837,7 @@
                 primeira ocorrência é importada — a programação grava dia, início e término de cada evento.
             </p>
             <div class="sys-dialogo-rodape">
-                <button type="submit" class="sys-botao sys-botao-contorno sys-botao-primario"
+                <button type="submit" class="sys-botao sys-botao-contorno"
                     disabled={!arquivoIcal || analisandoIcal} aria-busy={analisandoIcal}>
                     Analisar arquivo
                 </button>

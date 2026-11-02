@@ -1,7 +1,7 @@
 /**
- * Regras compartilhadas do preenchimento de publicação.
+ * Regras compartilhadas do preenchimento de aviso.
  *
- * O formulário de envio da publicação (`PublicacaoForm`) e a seção **Acesso**
+ * O formulário de envio do aviso (`PublicacaoForm`) e a seção **Acesso**
  * (`AcessoPublicacao`) montam o mesmo contrato de `publicacao_salvar`: um valor
  * por token da modalidade, com as listas (usuários, ocupações, ações e unidades) pareadas
  * por linha. A prévia precisa renderizar exatamente como o servidor
@@ -10,7 +10,7 @@
  */
 import type { ModalidadePublicacao, Opcao, SlotPublicacao } from './types';
 
-/** Uma linha da publicação: um id por slot de lista. */
+/** Uma linha do aviso: um id por slot de lista. */
 export type LinhaPublicacao = Record<string, number>;
 
 /**
@@ -22,6 +22,26 @@ export type LinhaPublicacao = Record<string, number>;
 export const ACOES_PUBLICACAO = [
     'designado', 'atuar', 'exercer', 'compor', 'presidir', 'receber', 'concluiu', 'obteve',
 ] as const;
+
+/**
+ * Perfis que podem ver o aviso no painel Avisos da Caixa.
+ *
+ * A mesma lista de `publicacoes::PERFIS`: a lista vai no envio e a leitura do
+ * boletim filtra pelo perfil do usuário. Nenhum perfil marcado = todos.
+ */
+export const PERFIS_PUBLICACAO = [
+    { valor: 'comum', rotulo: 'Comum' },
+    { valor: 'gestor', rotulo: 'Gestor' },
+    { valor: 'docente', rotulo: 'Docente' },
+] as const;
+
+/** Rótulo da seleção de perfis; nenhum marcado significa todos os perfis. */
+export function rotuloPerfis(perfis: string[] | undefined): string {
+    const rotulos = PERFIS_PUBLICACAO
+        .filter((perfil) => (perfis ?? []).includes(perfil.valor))
+        .map((perfil) => perfil.rotulo);
+    return rotulos.length > 0 ? rotulos.join(', ') : 'Todos os perfis';
+}
 
 /** Opções do slot de ações: o id é a posição na lista, enviada como rótulo. */
 export function opcoesAcoes(): Opcao[] {
@@ -44,7 +64,7 @@ export function idDoValor(slot: SlotPublicacao, valor: unknown): number {
 }
 
 /**
- * Rótulo de um cadastro da estrutura (ocupação, ação) usado nos slots da publicação.
+ * Rótulo de um cadastro da estrutura (ocupação, ação) usado nos slots do aviso.
  *
  * O Título (coluna `code`) é o rótulo desses cadastros, e o `name` é preservado na
  * edição (§6) — por isso usar `name` deixava o select com o título antigo depois de
@@ -124,7 +144,7 @@ export function validarPreenchimento(
     linhas: LinhaPublicacao[],
 ): string {
     if (!modalidade) {
-        return 'Selecione a modalidade da publicação.';
+        return 'Selecione a modalidade do aviso.';
     }
     const slots = modalidade.slots;
     const listas = slots.filter((slot) => ehSlotLista(slot));

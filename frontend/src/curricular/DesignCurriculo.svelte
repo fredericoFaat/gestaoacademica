@@ -7,6 +7,7 @@
     import { onMount, tick } from 'svelte';
     import type { NodeTypes } from '@xyflow/svelte';
     import { operationApi } from '../lib/api';
+    import { paraInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import CanvasGrafo from './mapa/CanvasGrafo.svelte';
@@ -160,6 +161,7 @@
             codigo: no.codigo,
 
             cargahoraria: no.cargahoraria ?? '',
+            campo: no.campo ?? 'geral',
             unidade: no.unidadecurricularid ?? 0,
             cursos: [...(no.courseids ?? [])].sort(),
             datainicio: no.datainicio ?? '',
@@ -197,14 +199,6 @@
     }
 
     /** Converte o timestamp da data de início para o valor de <input type="date">. */
-    function paraInputData(ts?: number): string {
-        if (!ts) return '';
-        const d = new Date(ts * 1000);
-        const mes = String(d.getMonth() + 1).padStart(2, '0');
-        const dia = String(d.getDate()).padStart(2, '0');
-        return `${d.getFullYear()}-${mes}-${dia}`;
-    }
-
     async function carregar(): Promise<void> {
         carregando = true;
         const lista = await operationApi<DadosMapa>(config.apiUrl, config.sesskey, 'curriculo_listar');
@@ -259,6 +253,7 @@
                 descricao: '', x: 0, y: 0,
                 unidadecurricularid: vinculo.unidadecurricularid,
                 cargahoraria: String(vinculo.cargahoraria),
+                campo: vinculo.campo || 'geral',
                 courseids: [...vinculo.courseids],
             });
         }
@@ -467,6 +462,7 @@
         if (entidade === 'vinculo') {
             novo.unidadecurricularid = 0;
             novo.cargahoraria = '';
+            novo.campo = 'geral';
             novo.courseids = [];
         }
         if (entidade === 'curriculo') novo.datainicio = '';
@@ -600,6 +596,7 @@
                 id: no.id,
                 unidadecurricularid: no.unidadecurricularid ?? 0,
                 cargahoraria: no.cargahoraria ?? '',
+                campo: no.campo ?? 'geral',
                 modulotipoid: Number(entradaDe(no.chave, 'modulo').split(':')[1] ?? 0),
                 periodotipoid: Number(entradaDe(no.chave, 'periodo').split(':')[1] ?? 0),
                 courseids: no.courseids ?? [],
@@ -709,6 +706,7 @@
                         id: no.id,
                         unidadecurricularid: no.unidadecurricularid ?? 0,
                         cargahoraria: no.cargahoraria ?? '',
+                        campo: no.campo ?? 'geral',
                         modulotipoid: ids.get(entradaDe(no.chave, 'modulo')) ?? 0,
                         periodotipoid: ids.get(entradaDe(no.chave, 'periodo')) ?? 0,
                         courseids: no.courseids ?? [],

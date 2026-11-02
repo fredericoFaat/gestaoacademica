@@ -1,5 +1,6 @@
 <script lang="ts">
     import { operationApi } from '../lib/api';
+    import { baixarArquivo, TIPO_CSV } from '../lib/arquivo';
     import type { ConfigApp } from '../lib/mount';
     import type { EntidadeCsv } from './types';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
@@ -36,13 +37,12 @@
         competencia: 'Competência',
         perfil: 'Perfil',
         funcao_cognitiva: 'Função cognitiva',
-        perfil_ocupacional: 'Perfil ocupacional',
         contexto: 'Contexto ocupacional',
         agenda: 'Agenda',
         horario_modalidade: 'Modalidade de horário',
         programacao: 'Programação',
-        publicacao_modalidade: 'Modalidade de publicação',
-        publicacao: 'Publicação',
+        publicacao_modalidade: 'Modalidade de aviso',
+        publicacao: 'Aviso',
         curriculo_modulo_tipo: 'Módulo',
         curriculo_periodo_tipo: 'Período',
         curriculo: 'Currículo',
@@ -58,6 +58,7 @@
         legenda: 'Legenda',
         diario: 'Diário de instrução',
         metodologia: 'Metodologia didática',
+        docencia: 'Docência',
     };
 
     type Erro = { linha: number; erro: string };
@@ -193,12 +194,7 @@
             erro = r.error;
             return;
         }
-        const url = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `modalidade-${entidade}.csv`;
-        link.click();
-        URL.revokeObjectURL(url);
+        baixarArquivo(`modalidade-${entidade}.csv`, r.csv, TIPO_CSV);
     }
 
     /** Importa só as linhas válidas da etapa ativa. */

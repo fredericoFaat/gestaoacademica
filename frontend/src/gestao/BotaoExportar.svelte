@@ -1,5 +1,6 @@
 <script lang="ts">
     import { operationApi } from '../lib/api';
+    import { baixarArquivo, TIPO_CSV } from '../lib/arquivo';
     import type { ConfigApp } from '../lib/mount';
     import Botao from '../lib/ui/Botao.svelte';
     import type { EntidadeCsv } from './types';
@@ -8,7 +9,7 @@
         config: ConfigApp;
         /**
          * Entidade do CSV (`csv::ENTIDADES`). Fica `null` na exportação que não é
-         * de cadastro — como o Boletim —, que só informa a `acao`.
+         * de cadastro — como o Avisos —, que só informa a `acao`.
          */
         entidade?: EntidadeCsv | null;
         /** Ação da API que devolve `{csv}`; a padrão recebe a entidade no payload. */
@@ -38,12 +39,7 @@
             aoErro(resposta.error);
             return;
         }
-        const url = URL.createObjectURL(new Blob([resposta.csv], { type: 'text/csv;charset=utf-8' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = arquivo ?? (entidade ? `${entidade}s.csv` : 'exportacao.csv');
-        link.click();
-        URL.revokeObjectURL(url);
+        baixarArquivo(arquivo ?? (entidade ? `${entidade}s.csv` : 'exportacao.csv'), resposta.csv, TIPO_CSV);
     }
 </script>
 

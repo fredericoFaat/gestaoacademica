@@ -34,6 +34,18 @@ class capabilities {
     public const MANAGE = 'local/gestaoacademica:manage';
 
     /**
+     * Chave da API para as leituras dos relatórios por estudante, liberadas
+     * também para quem tem docência em vigor, sem a capability de leitura.
+     */
+    public const RELATORIOS_DISCENTE = 'local/gestaoacademica:relatoriosdiscente';
+
+    /**
+     * Chave da API para o Histórico acadêmico discente e o Explorador de
+     * formação, que o usuário comum vê no Relatório.
+     */
+    public const RELATORIOS_COMUM = 'local/gestaoacademica:relatorioscomum';
+
+    /**
      * Checa uma capability do plugin no contexto de sistema.
      *
      * É o único ponto de checagem usado pela API (§14): nenhuma operação deve
@@ -62,6 +74,75 @@ class capabilities {
      */
     public static function can_manage(): bool {
         return self::can(self::MANAGE);
+    }
+
+    /**
+     * Indica se o usuário é gestor do plugin: administrador do site ou quem tem
+     * a capability de escrita.
+     *
+     * As restrições de docência (Gestão só com o Acesso, Relatório só com os
+     * relatórios por estudante) não valem para o gestor: o administrador tem
+     * acesso a todo o plugin, mesmo com docência cadastrada em vigor (§15).
+     *
+     * @return bool
+     */
+    public static function is_gestor(): bool {
+        return is_siteadmin() || self::can_manage();
+    }
+
+    /**
+     * Indica se o usuário tem docência em vigor em alguma unidade didática.
+     *
+     * É o critério das duas restrições de perfil: a Gestão só com os Acessos e
+     * o Relatório só com os relatórios por estudante (§15). A verificação vem
+     * do cadastro de docência, não da aviso de designação.
+     *
+     * @param int $userid id do usuário; 0 usa o usuário atual
+     * @return bool
+     */
+    public static function has_docencia(int $userid = 0): bool {
+        global $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return false;
+        }
+        return (bool) servicos\docencias::unidades_em_vigor($userid);
+    }
+
+    /**
+     * Guarda das leituras dos relatórios por estudante.
+     *
+     * Quem tem a capability de leitura vê tudo; quem só tem docência em vigor
+     * vê os relatórios por estudante do Relatório, sem abrir as demais leituras
+     * do plugin (§15).
+     *
+     * @return bool
+     */
+    public static function can_view_relatorios_discente(): bool {
+        return self::can_view() || self::has_docencia();
+    }
+
+    /**
+     * Indica se o usuário é comum: sem gestão e sem docência em vigor.
+     *
+     * É o perfil mais restrito do plugin: no Relatório vê só o Histórico
+     * acadêmico discente (apenas o próprio) e o Explorador de formação (§15).
+     *
+     * @param int $userid id do usuário; 0 usa o usuário atual
+     * @return bool
+     */
+    public static function is_usuario_comum(int $userid = 0): bool {
+        global $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return false;
+        }
+        if (is_siteadmin($userid) || self::can(self::MANAGE)) {
+            return false;
+        }
+        return !self::has_docencia($userid);
     }
 
     /**

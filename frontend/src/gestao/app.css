@@ -118,7 +118,7 @@
     justify-content: flex-end;
     gap: 0.6rem;
 }
-/* Preenchimento de publicação (Publicação e Acesso): o template, os campos
+/* Preenchimento de aviso (Aviso e Acesso): o template, os campos
    por token, a tabela de linhas pareadas e a prévia. As classes ficam aqui
    porque as duas telas desenham o mesmo bloco. */
 .gs-pub-template {

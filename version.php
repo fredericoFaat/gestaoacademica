@@ -116,7 +116,7 @@ $plugin->component = 'local_gestaoacademica';
 // período (Período_), currículo (Currículo_), vínculos por unidade didática, pré-requisitos,
 // tipo de avaliação (Tipo_de_avaliação_) e avaliação (Avaliação_).
 // Gestão curricular: atalho "Novo projeto pedagógico" (Projeto_) com currículos e
-// perfis de egresso em JSON.
+// perfis por competências em JSON.
 // Gestão curricular: atalho "Novo curso acadêmico" com tipo de curso (Tipo_de_curso_) e
 // curso (Curso_) vinculado a projeto pedagógico, turma e especialidade.
 // Gestão curricular: data de início obrigatória no currículo (Currículo_) e coluna
@@ -143,16 +143,16 @@ $plugin->component = 'local_gestaoacademica';
 // tipos de módulo/período, pré-requisitos, avaliação e tipo de avaliação).
 // Gestão de serviços: atalho "Nova programação" (tipo de agenda, agenda, modalidade
 // de horário e a programação com dias, eventos e unidades didáticas).
-// Gestão de serviços: atalho "Nova publicação" (tipo TPBL com fila de tarefas,
-// modalidade MPBL com campos configuráveis e publicação Publicação_) e o boletim de Caixas
-// com as publicações arquivadas.
-// Publicação por template: modalidade com frase {{tokens}} e slots tipados, post
-// com texto renderizado + JSON dos valores e entrega no Boletim pela caixa
+// Gestão de serviços: atalho "Novo aviso" (tipo TPBL com fila de tarefas,
+// modalidade MPBL com campos configuráveis e aviso Aviso_) e o boletim de Caixas
+// com os avisos arquivados.
+// Aviso por template: modalidade com frase {{tokens}} e slots tipados, post
+// com texto renderizado + JSON dos valores e entrega no Avisos pela caixa
 // (origem/origemid), somente depois do arquivamento.
 // Lista de presença: tipo (TLPR) com tempo limite, motivo (MTLP) e lista
 // (LTPR) vinculada aos eventos da programação, com presença e motivo por
 // estudante, primeiro responsável escolhido e parecer no fluxo de caixas.
-// Publicação: slot de unidades didáticas para a designação docente em vigor.
+// Aviso: slot de unidades didáticas para a designação docente em vigor.
 // Programação: calendário mostra também os eventos existentes no Moodle.
 // Programação: uma única programação por agenda, criada junto com a agenda;
 // a 4.ª etapa passa a editar a programação da agenda, carregando os eventos.
@@ -169,14 +169,14 @@ $plugin->component = 'local_gestaoacademica';
 // docência em vigor, não o nome do curso do Moodle.
 // Edição de programação: Salvar evento no diálogo do dia também abre a
 // confirmação de gravação da programação da agenda.
-// Publicação: as linhas da frase passam a ser explícitas (pessoa + cargo +
+// Aviso: as linhas da frase passam a ser explícitas (pessoa + cargo +
 // unidade na mesma linha), sem pareamento por posição entre multiselects.
 // Auditoria: a trilha grava a entidade única da tabela (fluxo_tipo,
 // agenda_tipo, publicacao_modalidade...), para o histórico não misturar cadastros
 // distintos que usavam 'tipo'/'modalidade'/'vinculo'.
-// Privacidade: os valores das publicações entram nos metadados, na exportação
+// Privacidade: os valores dos avisos entram nos metadados, na exportação
 // e na exclusão de dados do usuário (as linhas dele saem e o texto é refeito).
-// Relatório: resumo de enquetes filtra a modalidade (publicação usa `modalidadeid` de
+// Relatório: resumo de enquetes filtra a modalidade (aviso usa `modalidadeid` de
 // outra tabela e podia aparecer no relatório e nos totais de Análise).
 // Lista de presença: tipo e tempo limite gravados na mesma transação.
 // Enquete: exclusão limpa a tabela satélite da modalidade (post/lista).
@@ -198,12 +198,12 @@ $plugin->component = 'local_gestaoacademica';
 // Padronização do marcador de conteúdo ausente: as telas usam SEM_DATA de
 // lib/datas em vez de literal '—' próprio (124 literais em 27 arquivos).
 // Refatoração: grade do mês em lib/CalendarioMes (programação e lista de
-// presença) e editor da fila de tarefas em FilaTarefas (informe, publicação e
+// presença) e editor da fila de tarefas em FilaTarefas (informe, aviso e
 // lista de presença) — uma implementação por tela, sem markup copiado.
 // Informe: Editar (descrição e anexo, preservando código, tipo e fluxo) e
 // Excluir na lista de Cadastrados, com informe_excluir na API e limpeza do
 // anexo, das caixas, dos pareceres e das etapas.
-// Boletim: o antigo "feed" de publicações arquivadas passou a se chamar
+// Avisos: o antigo "feed" de avisos arquivados passou a se chamar
 // "boletim" (API, serviço, valores da coluna `caixa` e tela de Caixas), com o
 // passo de migração das linhas já gravadas no upgrade.
 // Contexto ocupacional: competências escolhidas em multiselect com consulta
@@ -220,13 +220,13 @@ $plugin->component = 'local_gestaoacademica';
 // mexer na resposta já dada nem na entrada de trabalho da análise.
 // Análise de informe: dois botões — Análise (modal com descrição, anexo e
 // usuários do fluxo) e Detalhes (drawer da direita com fluxo e histórico).
-// Análise: a mesma separação em publicação e lista de presença (a enquete continua
+// Análise: a mesma separação em aviso e lista de presença (a enquete continua
 // com um único Detalhes no modal central).
 // Análise da lista de presença: o parecer deixa de bloquear Concluir análise (o
 // backend já o trata como opcional nessa modalidade).
 // Análise da lista de presença: o modal usa a altura disponível e o corpo
 // (.sys-cartao-corpo) ocupa o tamanho inteiro, rolando por dentro.
-// O mesmo modal de altura cheia vale para as análises de informe e publicação,
+// O mesmo modal de altura cheia vale para as análises de informe e aviso,
 // e também na análise de enquete.
 // Análise: o modal usa o cabeçalho da faixa escura (com o Fechar no canto) e os
 // "Participantes do fluxo" saem do modal para o drawer Detalhes.
@@ -262,9 +262,9 @@ $plugin->component = 'local_gestaoacademica';
 // Gestão curricular: a seção Gestão pedagógica passa a se chamar Gestão
 // curricular e a página exposta na URL vira gestaocuricular.php (a chave
 // interna `gestaopedagogica`, o bundle e as strings continuam os mesmos).
-// Publicação: a seção Acesso abre o formulário alternativo de envio da
-// publicação (modalidade, tokens e linhas pareadas), com as regras de preenchimento
-// em publicacao.ts compartilhadas com Nova publicação.
+// Aviso: a seção Acesso abre o formulário alternativo de envio da
+// aviso (modalidade, tokens e linhas pareadas), com as regras de preenchimento
+// em publicacao.ts compartilhadas com Novo aviso.
 // Relatório de enquetes: KPIs (total, em andamento, arquivadas, taxa média e
 // respostas totais), gráficos de taxa por enquete, tipo, volume de respostas e
 // situação, filtros de período, anônima, taxa mínima e busca, progresso com faixa
@@ -278,14 +278,14 @@ $plugin->component = 'local_gestaoacademica';
 // programação (agenda, modalidade de horários, unidades didáticas por evento e dias
 // no calendário, com aviso de substituição quando a agenda já tem programação), no
 // padrão do Acesso do informe.
-// Relatório de publicações: KPIs (total, em andamento, arquivadas, pareceres
+// Relatório de avisos: KPIs (total, em andamento, arquivadas, pareceres
 // médios e tempo médio), gráficos por tipo/situação/volume mensal/tempo até o
 // arquivamento, filtros de período, texto, etapa atual e busca, progresso do
 // fluxo e tempo na etapa na tabela e métricas de tempo no detalhe (o resumo
 // ganhou arquivadaem, etapaemt, timeconcluido e as etapas do fluxo).
 // Relatório de enquetes: KPI de tempo médio no fluxo (da criação ao
 // arquivamento), fechando os indicadores no mesmo padrão dos informes e das
-// publicações, e botão Exportar CSV da lista de publicações já filtrada.
+// avisos, e botão Exportar CSV da lista de avisos já filtrada.
 // Relatório de listas de presença: KPIs (total, em andamento, arquivadas,
 // estudantes e eventos somados), gráficos por tipo/situação/volume mensal e
 // progresso médio, filtros de período, etapa atual, mínimos de estudantes e
@@ -315,7 +315,7 @@ $plugin->component = 'local_gestaoacademica';
 // filtros de tipo/vínculo/projeto/currículo/busca, tabela e detalhe em seções
 // (resumo, PPC, currículo, unidades com ementas/conteúdos/competências,
 // avaliações, perfil/turmas/especialidades e mapa de pré-requisitos).
-// Publicação: o slot de texto livre dá lugar ao slot de ações (`acoes`), uma
+// Aviso: o slot de texto livre dá lugar ao slot de ações (`acoes`), uma
 // lista pareada por índice vinda de "Novos setores, cargos e ações", com o
 // upgrade convertendo template e slots das modalidades existentes.
 // Grupos e turmas: a seleção de grupos da turma (e de turmas da subturma) é
@@ -364,7 +364,7 @@ $plugin->component = 'local_gestaoacademica';
 // gestaopedagogica saem do plugin. A home da Gestão fica com três grupos:
 // serviços, cadastros e curricular.
 // Itens avaliativos e neuroaprendizagem: o classificador de itens avaliativos
-// passa a dividir a sidebar com as atividades de neuroaprendizagem (unidade
+// passa a dividir a sidebar com as atividades especializadas (unidade
 // curricular → curso do Moodle vinculado → quizzes e lessons, na tabela
 // _neuro_atividade, passo 2026102685).
 // Gestão e auditoria: com manage, as listas de Análise e de Arquivo e os seus
@@ -383,8 +383,8 @@ $plugin->component = 'local_gestaoacademica';
 // passa a escolher ocupações, no atalho "Novos setores, ocupações, ações, perfil e
 // contextos ocupacionais". A função operacional sai com o atalho "Novas funções
 // e contextos": a tabela é apagada e o contexto passa a morar no serviço da
-// estrutura. O slot de publicação `cargos` vira `ocupacoes` nas modalidades gravados.
-// Relatório: os relatórios de modalidade (enquete, informe, publicação, lista de
+// estrutura. O slot de aviso `cargos` vira `ocupacoes` nas modalidades gravados.
+// Relatório: os relatórios de modalidade (enquete, informe, aviso, lista de
 // presença, programação e cursos) abrem em modal central, com o detalhe da
 // direita dentro do diálogo.
 // Detalhes somente para a gestão (manage): as listas, a Caixa, a Análise, o
@@ -394,17 +394,17 @@ $plugin->component = 'local_gestaoacademica';
 // Caixas: código fora da lista (a enquete é identificada pelo título e período e
 // o informe pela descrição) e os usuários do grupo aparecem ao selecioná-lo na
 // nova enquete.
-// Publicação: modalidade de check-list do informe, escolhido na etapa e no Acesso e
+// Aviso: modalidade de check-list do informe, escolhido na etapa e no Acesso e
 // copiado no snapshot (_enquete.informemodalidadeid/checklist); o responsável pela
 // análise marca e o Arquivo, a Caixa, o detalhe e o Relatório só leem. As funções
 // da check-list saem de informes para `tarefas` e a ação da API passa a ser
 // `checklist_atualizar`, comum às duas modalidades.
 // Programação: o calendário não exibe mais os eventos do Moodle (a leitura
 // programacao_eventos_moodle sai da API) e o dia atual fica marcado na grade.
-// Boletim: paginação de 5 publicações por página, com Anterior/Próxima.
+// Avisos: paginação de 5 avisos por página, com Anterior/Próxima.
 // Lista de presença: o campo Nome sai do formulário e do CSV. O código (LTPR) é
 // o rótulo e também o `_enquete.name` — coluna compartilhada com enquete, informe
-// e publicação, que não sai do schema; o passo 2026102789 reescreve o nome das
+// e aviso, que não sai do schema; o passo 2026102789 reescreve o nome das
 // listas existentes para o código.
 // Avaliação da aprendizagem no padrão do kit: os seletores de curso, unidade,
 // curso do Moodle, avaliação e atividade deixam de ser desabilitados por lista
@@ -415,7 +415,7 @@ $plugin->component = 'local_gestaoacademica';
 // (padrão) e o Relatório detalhado, com a sidebar das seções (relatórios de
 // modalidade, relatórios por estudante, Análise e Arquivo) que monta os apps
 // embutidos e os painéis no lugar, sem drawer nem recarregar a página.
-// Boletim: exportação CSV (boletim_exportar) de todas as publicações do boletim
+// Avisos: exportação CSV (boletim_exportar) de todas os avisos do boletim
 // do usuário, sem seguir o filtro de modalidade nem a paginação do card.
 // Caixa: responder vem antes do trabalho — quem é destinatário do grupo e ainda
 // não respondeu mantém o botão Responder mesmo quando a etapa atual de
@@ -425,7 +425,7 @@ $plugin->component = 'local_gestaoacademica';
 // arquivadas, como o selo cumulativo da linha (os demais filtros já seguiam os
 // selos); quem acumula análise e arquivamento mantém a mesma linha na saída.
 // Relatório detalhado: o botão Detalhes passa a aparecer para todas as enquetes
-// (e as respostas), informes, publicações e listas de presença — é leitura e as
+// (e as respostas), informes, avisos e listas de presença — é leitura e as
 // APIs do detalhe pedem só `view`; Programação e Cursos seguem só com `manage`.
 // A sidebar de Análise fica sem o atalho "Análise de informe".
 // Relatório: o Dashboard perde os cartões de Análise e de Arquivo das quatro
@@ -447,16 +447,16 @@ $plugin->component = 'local_gestaoacademica';
 // tipos é renomeada para `local_gestaoacademica_fluxo_tipo`. A modalidade de fluxo
 // passa a ser da **modalidade de informe** (MINF, coluna `tipoid`): a etapa Modalidade de
 // informe pede o tipo e as etapas Informe e Acesso deixam de pedi-lo, herdando-o
-// da modalidade escolhida. Na **publicação** a mudança é a mesma e a etapa **Tipo de
-// publicação sai**: a modalidade de publicação escolhe a modalidade de fluxo e os tipos
+// da modalidade escolhida. Na **aviso** a mudança é a mesma e a etapa **Tipo de
+// aviso sai**: a modalidade de aviso escolhe a modalidade de fluxo e os tipos
 // TPBL existentes são reclassificados como modalidades de fluxo pelo upgrade; o CSV da
-// etapa Tipo de publicação deixa de existir.
+// etapa Tipo de aviso deixa de existir.
 // Informe: nova etapa Modalidade de informe (MINF: nome, sigla até 5 e áreas de
 // texto nomeadas). O informe escolhe a modalidade, perde a descrição, mantém o tipo
 // e o anexo e grava o snapshot das áreas em `_enquete.campos`
 // (`informemodalidadetextoid`); as áreas aparecem na Análise, no Relatório e no
 // detalhe.
-// Enquete e lista de presença seguem a publicação: a **modalidade de enquete**
+// Enquete e lista de presença seguem o aviso: a **modalidade de enquete**
 // escolhe a modalidade de fluxo (coluna `tipoid` em `_enquete_modalidade`) e a etapa Tipo
 // de enquete sai; a **lista de presença** escolhe a modalidade de fluxo no próprio
 // formulário e a etapa Tipo de lista de presença sai. O motivo de ausência passa
@@ -475,7 +475,7 @@ $plugin->component = 'local_gestaoacademica';
 // página no JSON `perguntas`) e o novo tipo de pergunta **Rótulo**, um texto de
 // apoio que não pede resposta e não tem alternativas.
 // Modalidade de fluxo: o cadastro passa a marcar as **modalidades** que o tipo atende
-// (Enquete, Informe, Publicação, Lista de presença e Diário de instrução) em
+// (Enquete, Informe, Aviso, Lista de presença e Diário de instrução) em
 // `modalidades` (JSON), no lugar da coluna única `modalidade`; os dropdowns de
 // cada fluxo só oferecem os tipos da sua modalidade. O **tipo de legenda** (TLEQ)
 // perde a sigla — a etapa ficou com nome, código e descrição.
@@ -485,8 +485,8 @@ $plugin->component = 'local_gestaoacademica';
 // modalidade vira entidade de CSV (exportação e upload em massa).
 // As etapas **Motivo de ausência**, **Lista de presença**, **Modalidade de informe**,
 // **Informe**, **Modalidade de enquete**, **Enquete**, **Tipo de agenda**, **Agenda**,
-// **Modalidade de horário**, **Edição de programação**, **Modalidade de publicação** e
-// **Publicação** levam a lista de cadastrados no fim do próprio formulário Novo:
+// **Modalidade de horário**, **Edição de programação**, **Modalidade de aviso** e
+// **Aviso** levam a lista de cadastrados no fim do próprio formulário Novo:
 // a seção **Cadastrados** deixa de existir nesses fluxos (exportação, detalhe,
 // edição e exclusão ficam sob o formulário).
 //
@@ -539,7 +539,7 @@ $plugin->component = 'local_gestaoacademica';
 // "Nova modalidade de horário" + 4 números, no servidor, no CSV e no texto de ajuda.
 // Modalidade de horário: o formulário deixa de pedir Descrição (o registro é
 // identificado pelo código); a descrição já gravada continua indo na edição.
-// Modalidade de publicação: o formulário deixa de pedir Nome e Descrição (o código
+// Modalidade de aviso: o formulário deixa de pedir Nome e Descrição (o código
 // é o rótulo). O serviço preenche o nome com o código no cadastro novo e preserva
 // nome/descrição já gravados na edição.
 // Grupo: o formulário deixa de pedir Nome e Descrição (o código é o rótulo); o
@@ -643,7 +643,7 @@ $plugin->component = 'local_gestaoacademica';
 // Diário de instrução: a tela usa as legendas marcadas como fato observado e a etapa de cadastro dos fatos observados saiu.
 // Diário de instrução: o upgrade apaga as linhas de catálogo (`listaid = 0`) da
 // antiga etapa Fato observado; a legenda marcada como fato observado é a fonte.
-// Publicação: os slots de ocupação e ação mostram o Título (code) no select, na
+// Aviso: os slots de ocupação e ação mostram o Título (code) no select, na
 // prévia e no texto renderizado — o `name` preservado na edição ficava com o
 // título antigo depois de corrigir o Título do cadastro.
 // Diário de instrução: o estado vazio do multiselect fala das legendas marcadas
@@ -693,7 +693,11 @@ $plugin->component = 'local_gestaoacademica';
 // modalidade de fluxo escolhida — a Caixa não abre "Informar motivos" para o
 // diário (podeMotivos exige lista de presença de verdade) e obter/salvar motivos
 // recusam o diário no serviço.
-// Edição dos fluxos de enquete, informe e publicação: o Editar abre os mesmos
+// Aviso: o envio escolhe quem vê o post no painel Avisos da Caixa (mais de um
+// perfil: comum, gestor ou docente; nenhum = todos), a leitura do boletim filtra
+// pelo perfil do usuário, o detalhe e o card mostram a seleção e o CSV do aviso
+// leva a coluna `perfis` (§16).
+// Edição dos fluxos de enquete, informe e aviso: o Editar abre os mesmos
 // campos do Novo (com os dropdowns pelo Título) e o serviço regrava os campos,
 // mantendo o fluxo já copiado. Caixa: o selo do diário de instrução é próprio e
 // a análise do diário mostra a sigla dos fatos observados.
@@ -709,7 +713,7 @@ $plugin->component = 'local_gestaoacademica';
 // Avaliação da aprendizagem: os dropdowns de curso e de unidade didática mostram
 // os itens com fundo e texto explícitos (o SeletorUnico herdava a cor da
 // superfície e o item ficava invisível).
-// Gestão: grupos, turmas, subturmas, competência, perfil de egresso, função
+// Gestão: grupos, turmas, subturmas, competência, perfil por competências, função
 // cognitiva, setor, ocupação, perfil e contexto ocupacional, quadro, especialidade,
 // certificação, modalidade de fluxo, check-list, legenda e ação têm um atalho próprio
 // cada um, abrindo o drawer na etapa única do seu cadastro.
@@ -726,8 +730,8 @@ $plugin->component = 'local_gestaoacademica';
 // projeto pedagógico de curso e Novo vínculo de curso).
 // Arquivo do diário de instrução: abrir pelo botão Arquivar da Caixa mostra os
 // rótulos do diário ("Arquivo de diário de instrução"), não os da lista de presença.
-// Modalidade de enquete, de informe e de publicação com atalho próprio: o Novo
-// informe, a Nova publicação e a Nova enquete abrem a etapa de envio e o atalho da
+// Modalidade de enquete, de informe e de aviso com atalho próprio: o Novo
+// informe, a Novo aviso e a Nova enquete abrem a etapa de envio e o atalho da
 // modalidade abre só o cadastro dela, sem seletor de etapas.
 // Nova agenda e Nova modalidade de horário com atalho próprio: a Nova programação
 // abre direto na edição da programação da agenda e os dois cadastros de apoio têm
@@ -741,10 +745,10 @@ $plugin->component = 'local_gestaoacademica';
 // Analisadas mesmo com outra análise pendente.
 // Análise e Arquivo: o app só envia o filtro `diario` quando é o diário de
 // instrução — com `false` o backend filtrava lista de presença e descartava
-// enquete, informe e publicação (o modal do informe não abria na Caixa).
+// enquete, informe e aviso (o modal do informe não abria na Caixa).
 // Home da Gestão: os atalhos usam um quadrado do tamanho do ícone com o rótulo
 // à direita, no lugar do tile de 7,5rem com o rótulo abaixo.
-// Home da Gestão: as modalidades de informe, de publicação e de enquete e a agenda
+// Home da Gestão: as modalidades de informe, de aviso e de enquete e a agenda
 // e a modalidade de horário passam do grupo Serviços para o grupo Cadastros, e os
 // três grupos organizam os atalhos em colunas de até 4 itens alinhados na vertical.
 // Nova ementa com atalho próprio: abre o fluxo de unidades na etapa da ementa, sem
@@ -800,7 +804,7 @@ $plugin->component = 'local_gestaoacademica';
 // Gestão: cadastros e currículo à esquerda, serviços à direita, com divisor vertical.
 // Gestão: as colunas de Cadastros passam a mostrar 6 atalhos.
 // Análise e Arquivo: saem os atalhos soltos por modalidade (ficam só na sidebar).
-// Publicação: o slot de ações passa a usar a lista fixa do código ({{ações}}).
+// Aviso: o slot de ações passa a usar a lista fixa do código ({{ações}}).
 // Design do currículo: vista Matriz curricular (períodos em colunas, cores por módulo).
 // Gestão: o item Design volta a aparecer nos atalhos de etapa única do currículo.
 // Design do currículo: matriz acadêmica em tabela (módulo × período) e 6 atalhos por coluna em Currículo e Serviços.
@@ -823,7 +827,86 @@ $plugin->component = 'local_gestaoacademica';
 // Diagnóstico discente: nova seção do Relatório detalhado (serviço
 // `diagnostico`, ações `diagnostico_usuarios`/`diagnostico_relatorio`), com
 // CSV, gráficos e o detalhe de presença/diário por evento.
-$plugin->version = 2026110107;
+// Docência: novo cadastro na Gestão (usuário docente, unidades didáticas e período
+// de vigência). A lista de presença e o diário de instrução deixam de ler a
+// aviso de designação docente e habilitam os eventos pela docência em vigor
+// do usuário logado na unidade didática do evento (tabela
+// local_gestaoacademica_docencia, ações docencia_*).
+// Informe: informações acrescentadas durante a análise e reenviadas entre o
+// analista e quem encaminhou (tabela local_gestaoacademica_informe_reenvio).
+// 2026110110: a linha da Caixa sinaliza sempre que uma informação nova foi
+// acrescentada ao informe (resumo por lista em informes::resumo_reenvios) e o
+// diálogo de acrescentar informação não pede mais o título (o servidor numera).
+// Relatório: análise e arquivo de enquete saem da sidebar e passam a abrir pelo
+// Relatório de enquetes.
+// 2026110111: leitura das informações acrescentadas ao informe
+// (local_gestaoacademica_informe_reenvio_visto): abrir o diálogo ou os detalhes
+// marca a leitura e o selo "Nova informação" da Caixa some.
+// 2026110112: abrir a Análise marca como lidas as informações do informe; a
+// contagem delas aparece no Detalhes e o Relatório de enquetes destaca as linhas
+// com análise/arquivamento pendentes do usuário.
+// 2026110113: informe analisado não aceita novas informações (análise concluída
+// fecha a troca entre analista e criador, antes do arquivamento).
+// 2026110114: análise e arquivo de informe também moram no Relatório de informes;
+// o Relatório de enquetes abre a análise direto da linha destacada, filtra por
+// tarefa do usuário e a lista de informes mostra as informações acrescentadas.
+// 2026110115: análise e arquivo de aviso também moram no Relatório de avisos.
+// 2026110116: análise e arquivo da lista de presença e do diário de instrução
+// moram nos relatórios de listas de presença e de diários de instrução.
+// 2026110117: o Relatório de enquetes abre o Arquivo no registro da linha e os
+// relatórios de informes, listas de presença e diários destacam as linhas com
+// tarefa pendente do usuário.
+// 2026110118: "perfil de egresso" passa a se chamar "perfil por competências" em
+// todas as telas, strings, CSV e relatórios.
+// 2026110119: a ocupação escolhe certificações e perfis por competências
+// (colunas `certificacaoids`/`perfilids` em JSON, tela, detalhe e CSV).
+// 2026110120: o perfil ocupacional saiu do plugin (tabela removida); a ocupação
+// reúne as certificações e os perfis por competências.
+// 2026110121: as atividades especializadas declaram a área
+// (neuroaprendizagem, psicopedagogia ou coordenação pedagógica).
+// 2026110122: as "atividades para neuroaprendizagem" passam a se chamar
+// "atividades especializadas" nas telas, mensagens e na documentação; o Relatório
+// de neuroaprendizagem mostra a área da atividade e a lista filtra por área.
+// 2026110123: o vínculo do currículo declara o campo (profissional, militar ou
+// geral) após a carga horária; os atalhos de Cadastros e Currículo ficam em
+// grupos separados por divisores verticais.
+// 2026110124: os Avisos sinalizam os avisos novos por usuário
+// (`local_gestaoacademica_aviso_visto`): o card mostra a contagem e o selo
+// "Novo" e o aviso conta como visto depois da exibição.
+// 2026110125: o Relatório de quem tem docência em vigor em alguma unidade
+// didática mostra só Histórico acadêmico discente, Diagnóstico discente,
+// Explorador de formação, Relatório de questionários e Relatório de
+// neuroaprendizagem.
+// 2026110126: a Gestão de quem não é manager fica restrita ao Acesso: só o
+// informe, sem docência em vigor, e informe, lista de presença e diário de
+// instrução com docência. O manager continua com o plugin inteiro.
+// 2026110127: a home da Gestão mostra o perfil de acesso do usuário (gestor,
+// docente ou usuário comum) acima dos atalhos.
+// 2026110128: sem gestão e sem docência em vigor o Relatório não mostra nada
+// (sem menu de seções e sem o painel do app).
+// 2026110129: o docente com docência em vigor abre os relatórios por estudante
+// (Histórico, Diagnóstico, Explorador, Questionários e Neuroaprendizagem) sem a
+// capability de leitura; as demais leituras do plugin continuam exigindo view.
+// 2026110130: o usuário comum (sem gestão e sem docência) vê no Relatório só o
+// Histórico acadêmico discente e o Explorador de formação, com as leituras
+// próprias liberadas e as demais seguindo a capability de leitura.
+// 2026110131: legenda_listar e enquete_proximo_codigo passam a dispensar
+// capability, como as demais leituras dos formulários de Acesso — o docente sem
+// view conseguia abrir o Acesso ao diário de instrução sem ver as legendas de
+// fato observado (e recebia "Nenhuma legenda marcada como fato observado").
+// 2026110132: a página do Relatório deixa de exigir view — o usuário comum
+// (sem gestão e sem docência) entra e vê só o Histórico acadêmico discente e o
+// Explorador de formação, sem a mensagem de permissão negada.
+// 2026110133: no Histórico acadêmico discente o usuário comum (sem gestão e sem
+// docência) vê só o próprio histórico — a lista traz apenas ele e a API recusa
+// o id de outra pessoa.
+// 2026110134: a Análise do diário de instrução (modal central) e o detalhe
+// compartilhado passam a mostrar ementas, conteúdos curriculares e metodologias
+// didáticas, além dos eventos, fatos observados e observação por estudante.
+// 2026110135: a Análise da lista de presença mostra o tempo limite, o estudante
+// responsável pelos motivos de ausência e a sigla da legenda de cada motivo
+// (modal central e detalhe compartilhado).
+$plugin->version = 2026110137;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

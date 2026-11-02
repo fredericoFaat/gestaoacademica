@@ -46,6 +46,10 @@ export interface ResumoInforme {
     arquivo?: { nome: string; tamanho: number; url: string } | null;
     /** Check-list do informe: itens do snapshot, com o cumprido de cada um. */
     checklist?: ItemChecklistInforme[];
+    /** Informações acrescentadas ao informe durante a análise (§11). */
+    informacoes?: number;
+    /** Etapa atual que é do usuário logado (`analise`/`arquivamento`). */
+    minhaetapa?: string;
 }
 
 /** Linha do relatório de enquetes: janela, respostas e etapa atual do fluxo. */
@@ -74,6 +78,11 @@ export interface ResumoEnquete {
     respondidos: number;
     pendentes: number;
     taxa: number;
+    /**
+     * Etapa atual que é do usuário logado (`analise`/`arquivamento`): a lista do
+     * Relatório de enquetes destaca essas linhas. Vazio quando não há tarefa dele.
+     */
+    minhaetapa?: string;
     pareceres?: Parecer[];
     podeparecer: boolean;
 }
@@ -95,6 +104,8 @@ export interface ResumoLista {
     etapaatual: EtapaInforme | null;
     etapastotal: number;
     etapasconcluidas: number;
+    /** Etapa atual que é do usuário logado (`analise`/`arquivamento`). */
+    minhaetapa?: string;
     pareceres?: Parecer[];
 }
 
@@ -105,7 +116,7 @@ export interface ResumoLista {
  */
 export type ResumoDiario = ResumoLista;
 
-/** Linha do relatório de publicações: texto renderizado, fluxo e situação. */
+/** Linha do relatório de avisos: texto renderizado, fluxo e situação. */
 export interface ResumoPublicacao {
     id: number;
     name: string;
@@ -122,7 +133,7 @@ export interface ResumoPublicacao {
     etapastotal: number;
     etapasconcluidas: number;
     pareceres?: Parecer[];
-    /** Check-list do snapshot: a publicação reusa a modalidade do informe (§11). */
+    /** Check-list do snapshot: o aviso reusa a modalidade do informe (§11). */
     checklist?: ItemChecklistInforme[];
 }
 

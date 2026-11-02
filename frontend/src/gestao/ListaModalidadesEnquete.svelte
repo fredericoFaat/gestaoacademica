@@ -85,7 +85,7 @@
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td>{(m.perguntas ?? []).length}</td>
                             <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(m.id)}>
                                         Editar<span class="sr-only"> {m.name}</span>
                                     </button>

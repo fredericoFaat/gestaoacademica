@@ -8,6 +8,7 @@
     import type { ConfigApp } from '../lib/mount';
     import ToastStack from '../gestao/ToastStack.svelte';
     import { linhaSecundaria } from '../lib/registros';
+    import { rotuloSituacao, type Situacao } from '../lib/fluxo';
     import type { Auditoria, ItemChecklistInforme } from '../gestao/types';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
@@ -21,7 +22,7 @@
      * de devolver o foco a um botão daqui (não existe).
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, diario = false,
-        aoFechar = null, aoAtualizar = null }: {
+        registroInicial = 0, aoFechar = null, aoAtualizar = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /**
@@ -32,6 +33,8 @@
          */
         naPagina?: boolean;
         modoInicial?: 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | null;
+        /** Registro aberto direto da linha do relatório (0 = só a lista). */
+        registroInicial?: number;
         /** Diário de instrução: usa a modalidade da lista, com a tela de arquivo própria. */
         diario?: boolean;
         aoFechar?: (() => void) | null;
@@ -93,7 +96,7 @@
         /** Informe: check-list do snapshot e a marcação do responsável pela etapa. */
         checklist?: ItemChecklistInforme[];
         podechecklist?: boolean;
-        /** Publicação: texto renderizado e slots preenchidos (não há respostas). */
+        /** Aviso: texto renderizado e slots preenchidos (não há respostas). */
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
         /** Lista de presença: eventos e presenças (não há respostas). */
@@ -122,7 +125,6 @@
         pareceres: Parecer[];
     };
 
-    type Situacao = 'aguardando' | 'aberta' | 'encerrada';
     type Movimento = { id: number; origem: string | null; destino: string; timecreated: number };
     type Historico = {
         enquete: { id: number; name: string; title: string; datainicio: number; datafim: number; anonima: boolean; situacao: Situacao; respondida: boolean };
@@ -148,13 +150,15 @@
         lista_presenca: 'lista_presenca', diario: 'diario',
     };
     let detalheGatilho: HTMLElement | null = null;
+    /** O registro pedido pelo anfitrião já foi aberto (só uma vez por montagem). */
+    let abriuRegistroInicial = false;
     let painelDetalhe: HTMLElement | null = $state(null);
     // Avisos e erros de ação vão para o ToastStack único (AGENTS.md §7).
     let toasts: ReturnType<typeof ToastStack> | undefined = $state();
 
     /** Seção escolhida no menu lateral do drawer. */
     let secaoAtiva = $state<'pendentes' | 'arquivadas'>('pendentes');
-    /** Atalho que abriu o drawer: enquetes, informes, publicações e listas de presença têm listas separadas. */
+    /** Atalho que abriu o drawer: enquetes, informes, avisos e listas de presença têm listas separadas. */
     let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('enquete');
     /** Itens da modalidade do atalho aberto. */
     // O diário tem modalidade própria (`diario`): a tela dele filtra pela
@@ -173,7 +177,7 @@
     // são os do diário — nunca "lista de presença" (§1).
     let ehDiario = $derived(diario === true);
     /** Rótulo no plural da modalidade do atalho, usado nos títulos e no vazio. */
-    let nomePlural = $derived(ehInforme ? 'informes' : ehPublicacao ? 'publicações'
+    let nomePlural = $derived(ehInforme ? 'informes' : ehPublicacao ? 'avisos'
         : ehDiario ? 'diários de instrução'
             : ehListaPresenca ? 'listas de presença' : 'enquetes');
     /** Concordância dos rótulos com o plural da modalidade (informe e diário são masculinos). */
@@ -187,7 +191,7 @@
             return secaoAtiva === 'pendentes' ? 'Nenhum informe aguardando arquivamento.' : 'Nenhum informe arquivado ainda.';
         }
         if (ehPublicacao) {
-            return secaoAtiva === 'pendentes' ? 'Nenhuma publicação aguardando arquivamento.' : 'Nenhuma publicação arquivada ainda.';
+            return secaoAtiva === 'pendentes' ? 'Nenhumo aviso aguardando arquivamento.' : 'Nenhumo aviso arquivado ainda.';
         }
         if (ehDiario) {
             return secaoAtiva === 'pendentes'
@@ -217,6 +221,17 @@
         carregando = false;
         if (r.ok) {
             arquivadas = r.enquetes;
+            // Aberto pela linha do relatório: cai direto no registro pedido, com o
+            // detalhe do fluxo na tela (o botão Arquivar fica nele).
+            if (registroInicial > 0 && !abriuRegistroInicial) {
+                abriuRegistroInicial = true;
+                const item = arquivadas.find((registro) => registro.enqueteid === registroInicial);
+                if (item) {
+                    secaoAtiva = item.status === 'arquivado' ? 'arquivadas' : 'pendentes';
+                    await tick();
+                    void verDetalhes(null, item);
+                }
+            }
         } else {
             toasts?.mostrar('error', r.error);
         }
@@ -274,8 +289,8 @@
     }
 
     /** Abre o detalhe com as movimentações do usuário para a enquete. */
-    async function verDetalhes(evento: MouseEvent, item: Arquivada): Promise<void> {
-        detalheGatilho = evento.currentTarget as HTMLElement;
+    async function verDetalhes(evento: MouseEvent | null, item: Arquivada): Promise<void> {
+        detalheGatilho = evento ? evento.currentTarget as HTMLElement : null;
         carregandoHistorico = true;
         historico = null;
         resultado = null;
@@ -312,12 +327,6 @@
         resultado = null;
         await tick();
         alvo?.focus();
-    }
-
-    function rotuloSituacao(situacao: Situacao): string {
-        if (situacao === 'aguardando') return 'Aguarda abertura';
-        if (situacao === 'encerrada') return 'Encerrada';
-        return 'Aberta';
     }
 
     /** Abre a confirmação antes de arquivar definitivamente. */
@@ -417,14 +426,14 @@
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-arquivo-titulo">{ehInforme ? 'Arquivo de informe'
-                    : ehPublicacao ? 'Arquivo de publicação'
+                    : ehPublicacao ? 'Arquivo de aviso'
                     : ehDiario ? 'Arquivo de diário de instrução'
                     : ehListaPresenca ? 'Arquivo de lista de presença' : 'Arquivo de enquete'}</h2>
                 <p class="sys-muted">
                     {ehInforme
                         ? 'Informes pendentes de arquivamento e já arquivados.'
                         : ehPublicacao
-                            ? 'Publicações pendentes de arquivamento e já arquivadas.'
+                            ? 'Avisos pendentes de arquivamento e já arquivadas.'
                             : ehDiario
                                 ? 'Diários de instrução pendentes de arquivamento e já arquivados.'
                             : ehListaPresenca
@@ -499,7 +508,7 @@
                                                 <Selo tom="info">Informe</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else if item.modalidade === 'publicacao'}
-                                                <Selo tom="info">Publicação</Selo>
+                                                <Selo tom="info">Aviso</Selo>
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title)}</div>
                                             {:else}
                                                 <div class="sys-muted">{linhaSecundaria(item.name, item.title,

@@ -108,13 +108,13 @@
                             </td>
                             <td class="gs-acoes">
                                 {#if informe.arquivo}
-                                    <a class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs" href={informe.arquivo.url}>
+                                    <a class="sys-botao sys-botao-contorno sys-botao-xs" href={informe.arquivo.url}>
                                         Abrir anexo<span class="sr-only"> {informe.arquivo.nome}</span>
                                     </a>
                                 {:else}
                                     <span class="sys-muted">Sem anexo</span>
                                 {/if}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(informe)}>
                                     Editar<span class="sr-only"> {informe.title}</span>
                                 </button>

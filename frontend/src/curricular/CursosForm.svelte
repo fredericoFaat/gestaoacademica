@@ -110,7 +110,7 @@
         cursos.length === 0 ? 'um curso acadêmico' : '',
         projetos.length === 0 ? 'um projeto pedagógico' : '',
         curriculos.length === 0 ? 'um currículo' : '',
-        perfis.length === 0 ? 'um perfil de egresso' : '',
+        perfis.length === 0 ? 'um perfil por competências' : '',
         turmas.length === 0 ? 'uma turma' : '',
         especialidades.length === 0 ? 'uma especialidade' : '',
     ].filter((item) => item !== ''));
@@ -191,7 +191,7 @@
         if (ehCurso && vinculoPreenchido) {
             const faltaNoVinculo = !projetoid ? 'Selecione o projeto pedagógico do vínculo.'
                 : !curriculoid ? 'Selecione o currículo do vínculo.'
-                    : !perfilid ? 'Selecione o perfil de egresso do vínculo.'
+                    : !perfilid ? 'Selecione o perfil por competências do vínculo.'
                         : turmaids.length === 0 ? 'Selecione ao menos uma turma do vínculo.'
                             : especialidadeids.length === 0 ? 'Selecione ao menos uma especialidade do vínculo.' : '';
             if (faltaNoVinculo) {
@@ -213,7 +213,7 @@
                 return;
             }
             if (!perfilid) {
-                erro = 'Selecione o perfil de egresso.';
+                erro = 'Selecione o perfil por competências.';
                 return;
             }
             if (turmaids.length === 0) {
@@ -386,9 +386,9 @@
                     {/each}
                 </select>
 
-                <label class="sys-label" for="crs-perfil">Perfil de egresso</label>
+                <label class="sys-label" for="crs-perfil">Perfil por competências</label>
                 <select id="crs-perfil" class="sys-selecao" required bind:value={perfilid}>
-                    <option value={0}>Selecione o perfil de egresso…</option>
+                    <option value={0}>Selecione o perfil por competências…</option>
                     {#each perfis as perfil (perfil.id)}
                         <option value={perfil.id}>{perfil.title}</option>
                     {/each}
@@ -442,9 +442,9 @@
                     {/each}
                 </select>
 
-                <label class="sys-label" for="crs-perfil">Perfil de egresso</label>
+                <label class="sys-label" for="crs-perfil">Perfil por competências</label>
                 <select id="crs-perfil" class="sys-selecao" bind:value={perfilid}>
-                    <option value={0}>Selecione o perfil de egresso…</option>
+                    <option value={0}>Selecione o perfil por competências…</option>
                     {#each perfis as perfil (perfil.id)}
                         <option value={perfil.id}>{perfil.title}</option>
                     {/each}

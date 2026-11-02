@@ -5,7 +5,8 @@
      *
      * Só a lista: filtros, KPIs, gráficos e o detalhe continuam no
      * `RelatoriosPainel`. A lista de presença não tem nome — o código é o
-     * título e a linha não repete o mesmo valor.
+     * título e a linha não repete o mesmo valor. A seleção de linhas existe para
+     * exportar o CSV do que foi marcado e é controlada pelo pai.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias } from '../comum';
@@ -15,15 +16,38 @@
         listas,
         abertaId,
         textoVazio,
+        selecionadas,
+        todasMarcadas,
+        contagemExportacao,
+        aoAlternarTodas,
+        aoAlternar,
+        aoExportar,
         aoDetalhar,
     }: {
         listas: ResumoLista[];
         abertaId: number | null;
         textoVazio: string;
+        selecionadas: number[];
+        todasMarcadas: boolean;
+        /** Quantas linhas o CSV vai levar (seleção ou lista filtrada). */
+        contagemExportacao: number;
+        aoAlternarTodas: () => void;
+        aoAlternar: (id: number) => void;
+        aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
     } = $props();
 </script>
 
+{#if listas.length}
+    <div class="gs-acoes gs-acoes-impressao">
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
+            {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${listas.length})`}
+        </button>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
+            Exportar CSV ({contagemExportacao})
+        </button>
+    </div>
+{/if}
 {#if !listas.length}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
@@ -31,6 +55,7 @@
         <table class="sys-tabela">
             <thead>
                 <tr>
+                    <th scope="col"><span class="gs-oculto">Selecionar</span></th>
                     <th scope="col">Lista de presença</th>
                     <th scope="col">Criada em</th>
                     <th scope="col" class="gs-numero">Eventos</th>
@@ -43,7 +68,14 @@
             </thead>
             <tbody>
                 {#each listas as lista (lista.id)}
-                    <tr class:gs-linha-ativa={abertaId === lista.id}>
+                    <tr class:gs-linha-ativa={abertaId === lista.id}
+                        class:gs-linha-minha={(lista.minhaetapa ?? '') !== ''}>
+                        <td>
+                            <input type="checkbox" class="sys-caixa-selecao"
+                                aria-label={`Selecionar ${lista.name}`}
+                                checked={selecionadas.includes(lista.id)}
+                                onchange={() => aoAlternar(lista.id)} />
+                        </td>
                         <td>
                             <strong>{lista.name}</strong>
                             <div class="gs-relatorio-meta">
@@ -53,6 +85,11 @@
                                 {/if}
                                 <span>{lista.tipo}</span>
                             </div>
+                            {#if lista.minhaetapa === 'analise'}
+                                <Selo tom="aviso">Sua análise</Selo>
+                            {:else if lista.minhaetapa === 'arquivamento'}
+                                <Selo tom="aviso">Seu arquivo</Selo>
+                            {/if}
                         </td>
                         <td>{data(lista.timecreated)}</td>
                         <td class="gs-numero">{lista.eventos}</td>
@@ -100,3 +137,11 @@
         </table>
     </div>
 {/if}
+
+<style>
+    /* Linha com tarefa pendente do usuário: realce do acento do kit. */
+    tr.gs-linha-minha > td {
+        background: var(--sys-fundo-subtil, var(--sys-superficie));
+        border-left: 3px solid var(--sys-acento);
+    }
+</style>

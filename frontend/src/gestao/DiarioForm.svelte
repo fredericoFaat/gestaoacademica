@@ -28,10 +28,12 @@
     import CodigoConfirmacao from './CodigoConfirmacao.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import ListaDiarios from './ListaDiarios.svelte';
     import MultiSelect from './MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
+        DiarioResumo,
         ListaPresencaEventoMoodle,
         Opcao,
         RegistroLegenda,
@@ -50,6 +52,8 @@
         aoSalvo,
         variante = 'novo',
         aoErro = () => {},
+        versao = 0,
+        aoDetalhar,
     }: {
         config: ConfigApp;
         aoSalvo: (mensagem: string) => void;
@@ -60,6 +64,10 @@
         variante?: 'novo' | 'acesso';
         /** Erro da exportação CSV da etapa (§16). */
         aoErro?: (mensagem: string) => void;
+        /** Versão das listas do App: a lista embutida recarrega quando ela muda. */
+        versao?: number;
+        /** Detalhe somente leitura da lista embutida (gestão). */
+        aoDetalhar?: (registro: DiarioResumo, gatilho: HTMLElement) => void;
     } = $props();
 
     // Mesmo formulário, duas apresentações: a etapa do assistente e o Acesso.
@@ -196,9 +204,9 @@
             return;
         }
         // O calendário mostra a agenda inteira; só entra no diário o evento com
-        // unidade didática onde o usuário tem publicação como docente em vigor.
+        // unidade didática onde o usuário tem docência em vigor.
         if (evento.unidadesdocente.length === 0) {
-            erro = 'Este evento não tem unidade didática com publicação sua como docente em vigor.';
+            erro = 'Este evento não tem unidade didática com docência sua em vigor.';
             return;
         }
         selecionados = [...selecionados, evento].sort((a, b) =>
@@ -292,7 +300,7 @@
             return;
         }
         if (selecionados.some((evento) => evento.unidadesdocente.length === 0)) {
-            erro = 'Remova os eventos sem unidade didática com publicação sua como docente em vigor.';
+            erro = 'Remova os eventos sem unidade didática com docência sua em vigor.';
             return;
         }
         if (!cursoDerivado) {
@@ -506,7 +514,7 @@
 
                 <p class="sys-muted">
                     O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
-                    unidade didática com publicação sua como docente em vigor.
+                    unidade didática com docência sua em vigor.
                 </p>
 
                 {#if selecionados.length > 0}
@@ -650,6 +658,16 @@
         </form>
     {/if}
 
+    <!-- Diários encaminhados: a lista da seção Cadastrados fica no fim do próprio
+         formulário Novo, como nas demais etapas sem seção própria (§13). O Acesso
+         é envio avulso e não lista os cadastrados. -->
+    {#if !ehAcesso && aoDetalhar}
+        <section class="gs-cadastrados-embutidos" aria-label="Diários de instrução cadastrados">
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">Diários de instrução cadastrados</h4>
+            <ListaDiarios {config} {versao} aoErro={aoErro} aoSucesso={aoSalvo} {aoDetalhar} />
+        </section>
+    {/if}
 </div>
 
 <!-- Dia do calendário: eventos do curso naquela data, com Selecionar/Remover. -->
@@ -680,9 +698,9 @@
                             </span>
                         </div>
                         {#if !marcado && evento.unidadesdocente.length === 0}
-                            <Selo tom="aviso">Sem publicação docente</Selo>
+                            <Selo tom="aviso">Sem docência</Selo>
                         {/if}
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                             disabled={!marcado && evento.unidadesdocente.length === 0}
                             onclick={() => alternarEvento(evento)}>
                             {marcado ? 'Remover' : 'Selecionar'}

@@ -1,11 +1,12 @@
 <script lang="ts">
     import Selo from '../../lib/ui/Selo.svelte';
     /**
-     * Relatório de publicações (AGENTS.md §1).
+     * Relatório de avisos (AGENTS.md §1).
      *
      * Só a lista: filtros, KPIs e o detalhe continuam no `RelatoriosPainel`. O
-     * título da linha é o tipo da publicação, com o nome da modalidade logo abaixo,
-     * como na lista de registros.
+     * título da linha é o tipo do aviso, com o nome da modalidade logo abaixo,
+     * como na lista de registros. A seleção de linhas existe para exportar o CSV
+     * do que foi marcado e é controlada pelo pai.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias, textoSemTags } from '../comum';
@@ -15,12 +16,23 @@
         publicacoes,
         abertaId,
         textoVazio,
+        selecionadas,
+        todasMarcadas,
+        contagemExportacao,
+        aoAlternarTodas,
+        aoAlternar,
         aoExportar,
         aoDetalhar,
     }: {
         publicacoes: ResumoPublicacao[];
         abertaId: number | null;
         textoVazio: string;
+        selecionadas: number[];
+        todasMarcadas: boolean;
+        /** Quantas linhas o CSV vai levar (seleção ou lista filtrada). */
+        contagemExportacao: number;
+        aoAlternarTodas: () => void;
+        aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
     } = $props();
@@ -28,8 +40,11 @@
 
 {#if publicacoes.length}
     <div class="gs-acoes gs-acoes-impressao">
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
+            {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${publicacoes.length})`}
+        </button>
         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
-            Exportar CSV ({publicacoes.length})
+            Exportar CSV ({contagemExportacao})
         </button>
     </div>
 {/if}
@@ -40,7 +55,8 @@
         <table class="sys-tabela">
             <thead>
                 <tr>
-                    <th scope="col">Publicação</th>
+                    <th scope="col"><span class="gs-oculto">Selecionar</span></th>
+                    <th scope="col">Aviso</th>
                     <th scope="col">Criada em</th>
                     <th scope="col">Progresso do fluxo</th>
                     <th scope="col" class="gs-numero">Check-list</th>
@@ -53,6 +69,12 @@
             <tbody>
                 {#each publicacoes as publicacao (publicacao.id)}
                     <tr class:gs-linha-ativa={abertaId === publicacao.id}>
+                        <td>
+                            <input type="checkbox" class="sys-caixa-selecao"
+                                aria-label={`Selecionar ${publicacao.name}`}
+                                checked={selecionadas.includes(publicacao.id)}
+                                onchange={() => aoAlternar(publicacao.id)} />
+                        </td>
                         <td>
                             <strong>{publicacao.tipo || publicacao.name}</strong>
                             <div class="gs-relatorio-meta">

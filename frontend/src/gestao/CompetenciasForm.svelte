@@ -39,7 +39,7 @@
     // Títulos da lista embutida, um por etapa.
     const TITULO_LISTA: Record<EntidadeCompetencia, string> = {
         competencia: 'Competências cadastradas',
-        perfil: 'Perfis de egresso cadastrados',
+        perfil: 'Perfis por competências cadastrados',
         funcao_cognitiva: 'Funções cognitivas cadastradas',
     };
 
@@ -53,7 +53,7 @@
     };
     const ROTULO: Record<EntidadeCompetencia, string> = {
         competencia: 'Competência',
-        perfil: 'Perfil de egresso',
+        perfil: 'Perfil por competências',
         funcao_cognitiva: 'Função cognitiva',
     };
 

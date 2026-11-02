@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Check-list do registro (§11): informe e publicação.
+     * Check-list do registro (§11): informe e aviso.
      *
      * As duas modalidades usam o mesmo cadastro de modalidade de check-list e a mesma
      * coluna de snapshot, então o componente é um só. Os itens vêm do snapshot
@@ -21,7 +21,7 @@
         aoAtualizar,
     }: {
         config: ConfigApp;
-        /** Id do registro no fluxo (informe Informe_ ou publicação Publicação_). */
+        /** Id do registro no fluxo (informe Informe_ ou aviso Aviso_). */
         enqueteid: number;
         itens?: ItemChecklistInforme[];
         /** Só o responsável pela etapa atual marca; os demais veem o estado. */

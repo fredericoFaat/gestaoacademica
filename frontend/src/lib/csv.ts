@@ -4,6 +4,8 @@
  * em `ListaCadastrados`).
  */
 
+import { baixarArquivo, TIPO_CSV } from './arquivo';
+
 /** Escapa uma célula: fórmula vira texto e separadores/quebras ganham aspas. */
 function celula(valor: string): string {
     let texto = valor ?? '';
@@ -19,13 +21,6 @@ function celula(valor: string): string {
 /** Baixa as linhas como CSV, uma linha por lista de células. */
 export function baixarCsv(nome: string, linhas: string[][]): void {
     const conteudo = linhas.map((linha) => linha.map(celula).join(';')).join('\r\n');
-    const blob = new Blob(['\ufeff' + conteudo], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = nome;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    // O BOM faz o Excel pt-BR abrir os acentos corretamente.
+    baixarArquivo(nome, '\ufeff' + conteudo, TIPO_CSV);
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
     import Selo from '../lib/ui/Selo.svelte';
+    import { normalizarBusca } from '../lib/texto';
     import type { Opcao } from './types';
 
     let {
@@ -27,12 +28,10 @@
     let filtro = $state('');
 
     // Opções visíveis: o filtro compara sem diferenciar maiúsculas e acentos.
-    const normalizar = (texto: string): string =>
-        texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     let opcoesFiltradas = $derived(
         filtro.trim() === ''
             ? opcoes
-            : opcoes.filter((o) => normalizar(o.nome).includes(normalizar(filtro.trim()))),
+            : opcoes.filter((o) => normalizarBusca(o.nome).includes(normalizarBusca(filtro.trim()))),
     );
 
     function alternar(id: number): void {

@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { paraInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
@@ -87,6 +88,8 @@
         id?: number;
         unidadecurricularid: number;
         cargahoraria: string;
+        /** Campo do vínculo: profissional, militar ou geral. */
+        campo: string;
         modulotipoid: number;
         periodotipoid: number;
         courseids: number[];
@@ -163,14 +166,6 @@
     );
 
     /** Converte o timestamp do registro para o valor de <input type="date">. */
-    function paraInputData(ts?: number): string {
-        if (!ts) return '';
-        const d = new Date(ts * 1000);
-        const mes = String(d.getMonth() + 1).padStart(2, '0');
-        const dia = String(d.getDate()).padStart(2, '0');
-        return `${d.getFullYear()}-${mes}-${dia}`;
-    }
-
     /** Carrega tudo o que o fluxo do currículo usa de uma vez. */
     onMount(async () => {
         const lista = await operationApi<{
@@ -283,6 +278,7 @@
                 id: vinculo.id,
                 unidadecurricularid: vinculo.unidadecurricularid,
                 cargahoraria: String(vinculo.cargahoraria),
+                campo: vinculo.campo || 'geral',
                 modulotipoid: vinculo.modulotipoid,
                 periodotipoid: vinculo.periodotipoid,
                 courseids: [...vinculo.courseids],
@@ -294,6 +290,7 @@
             chave: proximaChave++,
             unidadecurricularid: 0,
             cargahoraria: '',
+            campo: 'geral',
             modulotipoid: 0,
             periodotipoid: 0,
             courseids: [],
@@ -422,6 +419,7 @@
                     id: linha.id ?? 0,
                     unidadecurricularid: linha.unidadecurricularid,
                     cargahoraria: linha.cargahoraria,
+                    campo: linha.campo,
                     modulotipoid: linha.modulotipoid,
                     periodotipoid: linha.periodotipoid,
                     courseids: linha.courseids,
@@ -491,6 +489,7 @@
                         id: linha.id ?? 0,
                         unidadecurricularid: linha.unidadecurricularid,
                         cargahoraria: linha.cargahoraria,
+                        campo: linha.campo,
                         modulotipoid: linha.modulotipoid,
                         periodotipoid: linha.periodotipoid,
                         courseids: linha.courseids,
@@ -649,6 +648,14 @@
                         <input id={`ccr-vinculo-carga-${linha.chave}`} class="sys-campo" type="text"
                             inputmode="numeric" required maxlength="6" value={linha.cargahoraria}
                             oninput={(evento) => (linha.cargahoraria = somenteNumeros(evento.currentTarget.value))} />
+
+                        <label class="sys-label" for={`ccr-vinculo-campo-${linha.chave}`}>Campo</label>
+                        <select id={`ccr-vinculo-campo-${linha.chave}`} class="sys-selecao" required
+                            bind:value={linha.campo}>
+                            <option value="profissional">Campo profissional</option>
+                            <option value="militar">Campo militar</option>
+                            <option value="geral">Campo geral</option>
+                        </select>
 
                         <label class="sys-label" for={`ccr-vinculo-modulo-${linha.chave}`}>Módulo</label>
                         <select id={`ccr-vinculo-modulo-${linha.chave}`} class="sys-selecao" required

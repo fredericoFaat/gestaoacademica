@@ -112,7 +112,7 @@
                                 <td>{agenda.title}</td>
                                 <td>{agenda.cursonome || SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(agenda)}>
                                         Editar<span class="sr-only"> {agenda.title || agenda.name}</span>
                                     </button>
@@ -156,7 +156,7 @@
                                     ? modalidade.eventos.map((evento) => `${evento.name} (${evento.starttime}–${evento.endtime})`).join(', ')
                                     : SEM_DATA}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(modalidade)}>
                                         Editar<span class="sr-only"> {modalidade.title || modalidade.name}</span>
                                     </button>
@@ -200,7 +200,7 @@
                                 <td>{programacao.modalidadecode || programacao.modalidadenome || SEM_DATA}</td>
                                 <td>{programacao.totaldias}</td>
                                 <td class="gs-acoes">
-                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(programacao)}>
                                         Editar<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>

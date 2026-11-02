@@ -2,7 +2,7 @@
  * Modalidades de uma modalidade de fluxo (AGENTS.md §11).
  *
  * O cadastro do tipo marca em quais fluxos ele pode ser escolhido; o dropdown de
- * cada fluxo (enquete, informe, publicação, lista de presença e diário) recebe só
+ * cada fluxo (enquete, informe, aviso, lista de presença e diário) recebe só
  * os tipos da sua modalidade. A lista é a mesma do backend (`enquetes::MODALIDADES`).
  */
 export interface ModalidadeFluxo {
@@ -15,10 +15,20 @@ export interface ModalidadeFluxo {
 export const MODALIDADES: ModalidadeFluxo[] = [
     { valor: 'enquete', rotulo: 'Enquete' },
     { valor: 'informe', rotulo: 'Informe' },
-    { valor: 'publicacao', rotulo: 'Publicação' },
+    { valor: 'publicacao', rotulo: 'Aviso' },
     { valor: 'lista_presenca', rotulo: 'Lista de presença' },
     { valor: 'diario', rotulo: 'Diário de instrução' },
 ];
+
+/**
+ * Rótulo de uma modalidade do plugin.
+ *
+ * É a mesma lista dos checkboxes do tipo e das listas de relatório: valor
+ * desconhecido volta como veio, para não inventar nome de modalidade.
+ */
+export function rotuloModalidade(valor: string): string {
+    return MODALIDADES.find((modalidade) => modalidade.valor === valor)?.rotulo ?? valor;
+}
 
 /** Texto das modalidades gravadas no tipo, na ordem da tela. */
 export function rotulosModalidades(valores: string[] | undefined): string {

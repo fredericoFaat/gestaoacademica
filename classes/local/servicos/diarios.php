@@ -108,7 +108,7 @@ class diarios {
      * (`unidadecurricularids`). A cadeia é resolvida em PHP, como no histórico
      * discente — não existe consulta por unidade no schema.
      *
-     * Com `$userid`, só entram as unidades com publicação do usuário como
+     * Com `$userid`, só entram as unidades com aviso do usuário como
      * docente em vigor (o que o formulário oferece); sem ele, entram todas — é o
      * caso do CSV, cuja autorização é a gravação.
      *
@@ -180,7 +180,7 @@ class diarios {
             }
         }
         if ($userid > 0) {
-            $docencia = array_flip(publicacoes::unidades_em_vigor($userid));
+            $docencia = array_flip(docencias::unidades_em_vigor($userid));
             $unidadeids = array_intersect_key($unidadeids, $docencia);
         }
         return $unidadeids;
@@ -343,7 +343,7 @@ class diarios {
         }
         $eventos = self::eventos_validos($eventoids, $cursoid);
         // Docência em vigor: o calendário é filtro de tela, não autorização.
-        $unidadesdocente = publicacoes::unidades_em_vigor($userid);
+        $unidadesdocente = docencias::unidades_em_vigor($userid);
         foreach ($eventos as $evento) {
             if (!array_intersect($evento['unidadeids'], $unidadesdocente)) {
                 throw new \moodle_exception('erro_diario_sem_docencia', 'local_gestaoacademica');

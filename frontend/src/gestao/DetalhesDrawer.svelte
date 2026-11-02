@@ -30,6 +30,7 @@
         TipoFluxo,
     } from './types';
     import { SEM_DATA, dataCurta, dataHora as data } from '../lib/datas';
+    import { rotuloPerfis } from './publicacao';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     // Somente leitura (§12): recebe o resumo, busca o detalhe e não repassa ações de edição/exclusão.
@@ -61,7 +62,7 @@
         competencia?: EntidadeCompetencia;
         /** Agenda, modalidade de horário ou programação. */
         programacao?: EntidadeProgramacao;
-        /** Tipo, modalidade ou publicação do fluxo de publicações. */
+        /** Tipo, modalidade ou aviso do fluxo de avisos. */
         publicacao?: EntidadePublicacao;
         /** Tipo, motivo ou lista do fluxo de listas de presença. */
         listapresenca?: EntidadeListaPresenca;
@@ -186,7 +187,7 @@
             return lp === 'lista' ? 'lista_presenca' : 'fluxo_tipo';
         }
         if (pub) {
-            // O tipo de publicação saiu do fluxo: a modalidade escolhe uma modalidade de fluxo,
+            // O tipo de aviso saiu do fluxo: a modalidade escolhe uma modalidade de fluxo,
             // cuja trilha é 'fluxo_tipo' (§10).
             return pub === 'publicacao' ? 'publicacao' : 'publicacao_modalidade';
         }
@@ -239,20 +240,17 @@
             <dl>
                 <dt>Título</dt>
                 <dd>{estrutura.title || SEM_DATA}</dd>
-                {#if estrutura.entidade === 'setor' || estrutura.entidade === 'perfil_ocupacional'
-                    || estrutura.entidade === 'contexto'}
+                {#if estrutura.entidade === 'setor' || estrutura.entidade === 'contexto'}
                     <dt>Sigla</dt>
                     <dd>{estrutura.sigla || SEM_DATA}</dd>
                 {/if}
-                {#if estrutura.entidade === 'perfil_ocupacional'}
-                    <dt>Ocupação</dt>
-                    <dd>{estrutura.ocupacaonome || SEM_DATA}</dd>
-                    <dt>Competências</dt>
-                    <dd>{(estrutura.competencias ?? []).length > 0
-                        ? (estrutura.competencias ?? []).join(', ') : SEM_DATA}</dd>
+                {#if estrutura.entidade === 'ocupacao'}
                     <dt>Certificações</dt>
                     <dd>{(estrutura.certificacoes ?? []).length > 0
                         ? (estrutura.certificacoes ?? []).join(', ') : SEM_DATA}</dd>
+                    <dt>Perfis por competências</dt>
+                    <dd>{(estrutura.perfis ?? []).length > 0
+                        ? (estrutura.perfis ?? []).join(', ') : SEM_DATA}</dd>
                 {/if}
                 {#if estrutura.entidade === 'contexto'}
                     <dt>Ocupações</dt>
@@ -346,6 +344,11 @@
                             <dd>{campo.valor || SEM_DATA}</dd>
                         {/each}
                     </dl>
+                {/if}
+                <!-- Informações acrescentadas durante a análise (§11): a contagem
+                     fica junto das áreas do informe, antes da check-list. -->
+                {#if (itemEnquete.informacoes ?? 0) > 0}
+                    <p class="gs-detalhe-meta">Informações acrescentadas: {itemEnquete.informacoes}</p>
                 {/if}
                 <!-- Informe: check-list do snapshot, somente leitura no detalhe (§12). -->
                 <h3 class="gs-detalhe-titulo">Check-list</h3>
@@ -447,6 +450,8 @@
                     <dt>Modalidade</dt>
                     <dd>{itemPublicacao.modalidadenome || SEM_DATA}
                         <span class="sys-muted">{itemPublicacao.modalidadecode ?? ''}</span></dd>
+                    <dt>Visível para</dt>
+                    <dd>{rotuloPerfis(itemPublicacao.perfis)}</dd>
                 {/if}
                 {#if itemPublicacao.entidade === 'modalidade'}
                     <dt>Modalidade de fluxo</dt>
@@ -504,7 +509,7 @@
                 {#if (itemPublicacao.campos ?? []).length === 0}
                     <p class="gs-detalhe-vazio">Nenhum valor.</p>
                 {:else}
-                    <ol class="gs-detalhe-perguntas" aria-label="Valores dos slots da publicação">
+                    <ol class="gs-detalhe-perguntas" aria-label="Valores dos slots do aviso">
                         {#each itemPublicacao.campos ?? [] as campo (campo.indice)}
                             <li>
                                 <p class="gs-detalhe-pergunta">{`{{${campo.rotulo}}}`}</p>
@@ -520,7 +525,7 @@
                     </ol>
                 {/if}
 
-                <!-- Check-list da publicação: mesma modalidade do informe, somente leitura aqui (§11). -->
+                <!-- Check-list do aviso: mesma modalidade do informe, somente leitura aqui (§11). -->
                 <h3 class="gs-detalhe-titulo">Check-list</h3>
                 <p class="gs-detalhe-meta">Modalidade: {itemPublicacao.checklistmodalidadenome || SEM_DATA}</p>
                 <ChecklistInforme {config} enqueteid={itemPublicacao.id}
@@ -572,8 +577,9 @@
                                 {aluno.nome}
                                 <span class="gs-detalhe-meta">
                                     {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                    {aluno.motivo
-                                        ? ` · ${aluno.motivosigla ? `${aluno.motivosigla} · ` : ''}${aluno.motivo}`
+                                    <!-- Só a sigla da legenda do motivo de ausência. -->
+                                    {aluno.motivosigla || aluno.motivo
+                                        ? ` · ${aluno.motivosigla || aluno.motivo}`
                                         : ''}
                                 </span>
                             </li>

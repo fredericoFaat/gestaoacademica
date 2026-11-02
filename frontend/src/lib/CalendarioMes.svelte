@@ -76,9 +76,13 @@
                                 class:gs-dia-selecionado={marcado}
                                 class:gs-dia-hoje={celula.data === hoje}
                                 aria-pressed={selecionado ? marcado : undefined}
+                                aria-current={celula.data === hoje ? 'date' : undefined}
                                 aria-label={`${rotuloDia(celula)}${celula.data === hoje ? ', hoje' : ''}`}
                                 onclick={() => aoDia(celula.data)}>
                                 {celula.dia}
+                                {#if celula.data === hoje}
+                                    <span class="gs-dia-hoje-rotulo">hoje</span>
+                                {/if}
                                 {#if contagem}
                                     {@const total = contagem(celula.data)}
                                     {#if total > 0}
@@ -170,10 +174,30 @@
         border-color: var(--color-primary-content);
         color: var(--color-primary);
     }
-    /* Dia atual: anel amarelo do kit, que continua visível quando o dia está marcado. */
+    /* Dia atual: anel e fundo do acento, mais o rótulo “hoje” abaixo do número.
+       O anel continua visível quando o dia está marcado, para o usuário não
+       perder a referência do mês atual. */
     .gs-dia-hoje {
         border-color: var(--sys-acento);
         box-shadow: inset 0 0 0 2px var(--sys-acento);
+        background: color-mix(in srgb, var(--sys-acento) 16%, var(--sys-superficie));
         font-weight: 700;
+    }
+    .gs-dia-hoje-rotulo {
+        flex-basis: 100%;
+        font-size: 0.6rem;
+        font-weight: 650;
+        line-height: 1;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        color: var(--sys-brand);
+    }
+    /* Hoje marcado: mantém o fundo do dia selecionado e o anel do acento. */
+    .gs-dia-selecionado.gs-dia-hoje {
+        background: var(--color-primary);
+        box-shadow: inset 0 0 0 2px var(--sys-acento);
+    }
+    .gs-dia-selecionado .gs-dia-hoje-rotulo {
+        color: var(--color-primary-content);
     }
 </style>

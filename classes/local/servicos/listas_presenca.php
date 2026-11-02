@@ -25,11 +25,11 @@ defined('MOODLE_INTERNAL') || die();
  * tempo limite) e a lista (`Lista_de_presença_`). O motivo de cada ausente é a legenda escolhida,
  * não um cadastro de motivo. A lista reusa as tabelas de
  * enquete, etapas, caixas e pareceres com `modalidade = lista_presenca`, como
- * informes e publicações: o fluxo não é duplicado.
+ * informes e avisos: o fluxo não é duplicado.
  *
  * Os eventos vêm da programação; a lista só aceita eventos de unidades em que
- * o usuário tem publicação docente em vigor (publicações com slot de unidades
- * e data de término). As presenças são gravadas no ato do cadastro e o estudante
+ * o usuário tem docência em vigor no cadastro de docência (usuário + unidades
+ * didáticas + período). As presenças são gravadas no ato do cadastro e o estudante
  * escolhido na lista ganha uma tarefa **nova**, a primeira do fluxo, para
  * registrar o motivo dos ausentes — a fila do tipo não é alterada.
  *
@@ -243,10 +243,26 @@ class listas_presenca {
                 'fatosiglas' => [],
             ];
         }
+        // Estudante responsável pelos motivos de ausência: é quem recebe a tarefa
+        // de ordem 1 aberta pela própria lista (`abrir_tarefa_motivos()`).
+        $responsavelid = 0;
+        $responsavelnome = '';
+        $primeiraetapa = $DB->get_record(tarefas::TABELA_ETAPA,
+            ['enqueteid' => $enqueteid, 'ordem' => 1], 'userid');
+        if ($primeiraetapa && (int) $primeiraetapa->userid > 0) {
+            $responsavelid = (int) $primeiraetapa->userid;
+            $responsavelusuario = $DB->get_record('user', ['id' => $responsavelid], 'id, firstname, lastname');
+            $responsavelnome = $responsavelusuario
+                ? fullname($responsavelusuario)
+                : get_string('usuario_removido', 'local_gestaoacademica');
+        }
+
         return [
             'id' => (int) $lista->id,
             'enqueteid' => (int) $enquete->id,
             'entidade' => self::LISTA,
+            'responsavelid' => $responsavelid,
+            'responsavelnome' => $responsavelnome,
             'name' => (string) $enquete->title,
             'title' => (string) $enquete->title,
             'arquivado' => (int) $enquete->arquivadaem > 0,
@@ -325,8 +341,8 @@ class listas_presenca {
 
     /**
      * Eventos da programação no mês: todos os da agenda escolhida aparecem no
-     * calendário e `selecionavel` marca os que têm unidade didática com publicação
-     * do usuário como docente em vigor (a tela só deixa escolher esses).
+     * calendário e `selecionavel` marca os que têm unidade didática com docência
+     * do usuário em vigor (a tela só deixa escolher esses).
      *
      * Cada evento traz os **projetos pedagógicos** das suas unidades (currículo →
      * vínculo do curso): é deles que a lista herda o projeto, sem dropdown.
@@ -339,9 +355,9 @@ class listas_presenca {
      */
     public static function eventos_do_mes(int $agendaid, int $inicio, int $fim, int $userid): array {
         global $DB;
-        // Sem publicação em vigor o calendário continua mostrando a agenda; nenhum
+        // Sem docência em vigor o calendário continua mostrando a agenda; nenhum
         // evento fica selecionável.
-        $unidadesdocente = publicacoes::unidades_em_vigor($userid);
+        $unidadesdocente = docencias::unidades_em_vigor($userid);
         $params = ['inicio' => $inicio, 'fim' => $fim];
         $filtroagenda = '';
         if ($agendaid > 0) {
@@ -632,7 +648,7 @@ class listas_presenca {
      *
      * A lista de presença **não tem nome**: o Título (`Lista_de_presença_` + 4
      * números) é o rótulo do registro. Como `_enquete.name` é NOT NULL e compartilhada com a
-     * enquete, o informe e a publicação, a lista grava o próprio código nela.
+     * enquete, o informe e o aviso, a lista grava o próprio código nela.
      *
      * @param array $dados tipoid, projetoid, responsavelid,
      *                     observacoes, eventos (ids), alunos ({userid, presenca})
@@ -660,7 +676,7 @@ class listas_presenca {
         if (count($eventos) !== count($eventoids)) {
             throw new \moodle_exception('erro_lista_presenca_evento_invalido', 'local_gestaoacademica');
         }
-        $unidadesdocente = publicacoes::unidades_em_vigor($userid);
+        $unidadesdocente = docencias::unidades_em_vigor($userid);
         $unidades = [];
         $cursoscomuns = null;
         $primeiro = null;
@@ -975,6 +991,9 @@ class listas_presenca {
                 'projetocode' => $detalhe['projetocode'],
                 'cursonome' => $detalhe['cursonome'],
                 'observacoes' => $detalhe['observacoes'],
+                // Quem informa os motivos de ausência da lista (§16).
+                'responsavelid' => (int) ($detalhe['responsavelid'] ?? 0),
+                'responsavelnome' => (string) ($detalhe['responsavelnome'] ?? ''),
                 'diario' => false,
                 'fatos' => [],
             ],

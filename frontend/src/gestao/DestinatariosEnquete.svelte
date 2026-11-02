@@ -108,7 +108,7 @@
                         <option value={usuario.id}>{usuario.nome} — {usuario.email}</option>
                     {/each}
                 </select>
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario"
+                <button type="button" class="sys-botao sys-botao-contorno"
                     onclick={adicionar} disabled={desabilitado || !paraAdicionar}>
                     Adicionar
                 </button>

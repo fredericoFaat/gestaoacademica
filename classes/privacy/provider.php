@@ -34,12 +34,12 @@ use local_gestaoacademica\local\servicos\tarefas;
  *
  * O plugin guarda ids de usuários em colunas JSON (snapshots de vínculo), em
  * colunas userid/usermodified, nas respostas das enquetes e nas linhas das
- * publicações (o JSON `valores` do post pareia pessoa, ocupação e unidade). Este
+ * avisos (o JSON `valores` do post pareia pessoa, ocupação e unidade). Este
  * provider declara essas tabelas e atende aos pedidos de exportação e
  * eliminação de dados pessoais no contexto de sistema, que é o único contexto do
  * plugin.
  *
- * As linhas das publicações não são uma lista simples como `userids`: cada
+ * As linhas dos avisos não são uma lista simples como `userids`: cada
  * posição das listas é uma linha da frase, então a limpeza passa por
  * `publicacoes::remover_usuario()` (que também rerrenderiza o texto) e não por
  * `remover_usuario_do_json()`.
@@ -65,6 +65,7 @@ class provider implements
         'local_gestaoacademica_informe_modalidade_texto',
         'local_gestaoacademica_legenda',
         'local_gestaoacademica_metodologia_didatica',
+        'local_gestaoacademica_docencia',
         'local_gestaoacademica_publicacao_post',
         'local_gestaoacademica_enquete',
         'local_gestaoacademica_setor',
@@ -77,7 +78,6 @@ class provider implements
         'local_gestaoacademica_competencia',
         'local_gestaoacademica_perfil',
         'local_gestaoacademica_funcao_cognitiva',
-        'local_gestaoacademica_perfil_ocupacional',
         'local_gestaoacademica_contexto_emprego',
         'local_gestaoacademica_unidade_curricular_tipo',
         'local_gestaoacademica_conteudo_aprendizagem_tipo',
@@ -113,6 +113,7 @@ class provider implements
         'local_gestaoacademica_neuro_parecer',
         'local_gestaoacademica_tri_item',
         'local_gestaoacademica_historico_status',
+        'local_gestaoacademica_informe_reenvio',
     ];
 
     /**
@@ -135,6 +136,10 @@ class provider implements
         'local_gestaoacademica_avaliacao_nota',
         'local_gestaoacademica_tri_pessoa',
         'local_gestaoacademica_historico_status',
+        'local_gestaoacademica_docencia',
+        'local_gestaoacademica_informe_reenvio',
+        'local_gestaoacademica_informe_reenvio_visto',
+        'local_gestaoacademica_aviso_visto',
     ];
 
     /**
@@ -274,6 +279,17 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_metodologia_didatica'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_docencia',
+            [
+                'title' => 'privacy:metadata:local_gestaoacademica_docencia',
+                'unidadeids' => 'privacy:metadata:local_gestaoacademica_docencia:unidades',
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_docencia'
         );
 
         $collection->add_database_table(
@@ -461,17 +477,6 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_funcao_cognitiva'
-        );
-
-        $collection->add_database_table(
-            'local_gestaoacademica_perfil_ocupacional',
-            [
-                'ocupacaoid' => 'privacy:metadata:local_gestaoacademica:ocupacaoid',
-                'competenciaids' => 'privacy:metadata:local_gestaoacademica:competenciaids',
-                'certificacaoids' => 'privacy:metadata:local_gestaoacademica:certificacaoids',
-                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
-            ],
-            'privacy:metadata:local_gestaoacademica_perfil_ocupacional'
         );
 
         $collection->add_database_table(
@@ -806,6 +811,25 @@ class provider implements
             'privacy:metadata:local_gestaoacademica_diario_fato'
         );
 
+        $collection->add_database_table(
+            'local_gestaoacademica_aviso_visto',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'postid' => 'privacy:metadata:local_gestaoacademica_aviso_visto',
+            ],
+            'privacy:metadata:local_gestaoacademica_aviso_visto'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_informe_reenvio_visto',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'ultimoreenvioid' => 'privacy:metadata:local_gestaoacademica_informe_reenvio_visto',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_informe_reenvio_visto'
+        );
+
         return $collection;
     }
 
@@ -1074,7 +1098,7 @@ class provider implements
             );
         }
 
-        // Publicações que citam o usuário nas linhas do post.
+        // Avisos que citam o usuário nas linhas do post.
         $publicacoes = publicacoes::publicacoes_do_usuario($userid);
         if ($publicacoes) {
             $dados = [];
@@ -1201,7 +1225,7 @@ class provider implements
             }
         }
 
-        // As linhas das publicações guardam pessoa, ocupação e unidade pareados.
+        // As linhas dos avisos guardam pessoa, ocupação e unidade pareados.
         publicacoes::remover_usuarios();
 
         foreach (self::TABELAS_COM_USUARIO_MODIFICADOR as $tabela) {
@@ -1269,7 +1293,7 @@ class provider implements
             }
         }
 
-        // Publicações: tira as linhas do usuário e rerrenderiza o texto.
+        // Avisos: tira as linhas do usuário e rerrenderiza o texto.
         publicacoes::remover_usuario($userid);
     }
 

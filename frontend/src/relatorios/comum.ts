@@ -7,6 +7,7 @@
  * uma vez só.
  */
 
+import { rotuloEtapa } from '../lib/fluxo';
 import type { EtapaInforme, SituacaoVinculo } from './tipos';
 
 /** Um dia em segundos, usado nas contas de período. */
@@ -68,10 +69,7 @@ export function classeTaxa(taxa: number): string {
 
 /** Nome legível da etapa do fluxo ("Etapa 2 · Análise"). */
 export function nomeEtapa(etapa: EtapaInforme | null): string {
-    if (!etapa) {
-        return 'Fluxo concluído';
-    }
-    return `Etapa ${etapa.ordem} · ${etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}`;
+    return etapa ? rotuloEtapa(etapa.ordem, etapa.tipo) : 'Fluxo concluído';
 }
 
 /** Percentual de etapas concluídas no fluxo do registro. */
@@ -97,11 +95,12 @@ export function rotuloVinculo(situacao: SituacaoVinculo): string {
     return situacao === 'completo' ? 'Completo' : situacao === 'parcial' ? 'Parcial' : 'Sem vínculo';
 }
 
-/** Classe do selo da situação do vínculo, na mesma escala do rótulo. */
-export function classeVinculo(situacao: SituacaoVinculo): string {
-    return situacao === 'completo'
-        ? 'sys-etiqueta sys-etiqueta-sucesso'
-        : situacao === 'parcial'
-            ? 'sys-etiqueta sys-etiqueta-aviso'
-            : 'sys-etiqueta sys-etiqueta-neutra';
+/**
+ * Tom do selo da situação do vínculo, na mesma escala do rótulo.
+ *
+ * A tela usa o `Selo` do kit (§6) com este tom: quem desenha a pílula é o
+ * componente, não uma classe `sys-etiqueta*` escrita no markup.
+ */
+export function tomVinculo(situacao: SituacaoVinculo): 'sucesso' | 'aviso' | 'neutro' {
+    return situacao === 'completo' ? 'sucesso' : situacao === 'parcial' ? 'aviso' : 'neutro';
 }

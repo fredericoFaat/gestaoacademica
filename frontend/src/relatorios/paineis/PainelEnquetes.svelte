@@ -22,10 +22,11 @@
         modalidadeSelecao,
         contagemExportacao,
         aoAlternarTodas,
-        aoAlternar,
-        aoExportar,
+        aoAlternar,        aoExportar,
         aoDetalhar,
-    }: {
+        aoAnalisar,
+        aoArquivar,
+    }:{
         enquetes: ResumoEnquete[];
         abertaId: number | null;
         textoVazio: string;
@@ -41,6 +42,10 @@
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
+        /** Linha com a análise pendente do usuário: abre a Análise no registro. */
+        aoAnalisar: (id: number, evento: MouseEvent) => void;
+        /** Linha com o arquivamento pendente do usuário: abre o Arquivo. */
+        aoArquivar: (id: number, evento: MouseEvent) => void;
     } = $props();
 </script>
 
@@ -81,7 +86,9 @@
             </thead>
             <tbody>
                 {#each enquetes as enquete (enquete.id)}
-                    <tr class:gs-linha-ativa={abertaId === enquete.id}>
+                    <!-- Destaque: a etapa atual é uma tarefa do usuário logado. -->
+                    <tr class:gs-linha-ativa={abertaId === enquete.id}
+                        class:gs-linha-minha={(enquete.minhaetapa ?? '') !== ''}>
                         <td>
                             <input type="checkbox" class="sys-caixa-selecao"
                                 aria-label={`Selecionar ${enquete.name}`}
@@ -99,6 +106,11 @@
                                 <span>{enquete.modalidade}</span>
                                 {#if enquete.anonima}<span>Anônima</span>{/if}
                             </div>
+                            {#if enquete.minhaetapa === 'analise'}
+                                <Selo tom="aviso">Sua análise</Selo>
+                            {:else if enquete.minhaetapa === 'arquivamento'}
+                                <Selo tom="aviso">Seu arquivo</Selo>
+                            {/if}
                         </td>
                         <td>
                             {#if enquete.datainicio || enquete.datafim}
@@ -159,6 +171,18 @@
                             </Selo>
                         </td>
                         <td>
+                            <!-- Linha destacada: a tarefa pendente abre o app direto nela. -->
+                            {#if enquete.minhaetapa === 'analise'}
+                                <button type="button" class="sys-botao sys-botao-primario sys-botao-xs"
+                                    onclick={(evento) => aoAnalisar(enquete.id, evento)}>
+                                    Analisar<span class="gs-oculto"> {enquete.name}</span>
+                                </button>
+                            {:else if enquete.minhaetapa === 'arquivamento'}
+                                <button type="button" class="sys-botao sys-botao-primario sys-botao-xs"
+                                    onclick={(evento) => aoArquivar(enquete.id, evento)}>
+                                    Arquivar<span class="gs-oculto"> {enquete.name}</span>
+                                </button>
+                            {/if}
                             <!-- Detalhes é leitura: aparece para todo mundo que vê o relatório. -->
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
@@ -174,6 +198,11 @@
 {/if}
 
 <style>
+    /* Linha com tarefa pendente do usuário: realce do acento do kit. */
+    tr.gs-linha-minha > td {
+        background: var(--sys-fundo-subtil, var(--sys-superficie));
+        border-left: 3px solid var(--sys-acento);
+    }
     /* Nota da exportação: um pouco menor que o texto da página. */
     .gs-enquetes-nota {
         margin: 0 0 0.5rem;

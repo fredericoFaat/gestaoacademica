@@ -69,6 +69,9 @@
     let selecionados = $state<ListaPresencaEventoMoodle[]>([]);
     let discentes = $state<Estudante[]>([]);
     let alunos = $state<Record<number, 'P' | 'A'>>({});
+    // Filtro da lista de discentes: presentes, ausentes ou ambos. A marcação
+    // padrão já nasce 'P' (ver carregarEstudantes).
+    let filtroPresenca = $state<'todos' | 'P' | 'A'>('todos');
     // O responsável pelos motivos de ausência sai da mesma lista marcada em P/A.
     let responsavelid = $state(0);
     let carregando = $state(true);
@@ -90,6 +93,11 @@
     // agenda não deixar no calendário um evento da agenda anterior.
     let eventosDaAgenda = $derived(
         agendaid > 0 ? eventos.filter((evento) => evento.agendaid === agendaid) : eventos,
+    );
+    let discentesFiltrados = $derived(
+        filtroPresenca === 'todos'
+            ? discentes
+            : discentes.filter((discente) => (alunos[discente.id] ?? 'P') === filtroPresenca),
     );
     let eventosPorDia = $derived.by(() => {
         const mapa = new Map<number, ListaPresencaEventoMoodle[]>();
@@ -116,7 +124,7 @@
         return comuns[0] ?? 0;
     });
     // O projeto pedagógico é **herdado dos eventos**: a unidade didática com
-    // publicação docente em vigor chega ao currículo e o vínculo do curso traz o
+    // docência em vigor chega ao currículo e o vínculo do curso traz o
     // projeto. Só vale o projeto comum a todos os eventos escolhidos — a tela não
     // oferece dropdown para trocar (§16).
     let projetosComuns = $derived.by(() => {
@@ -233,7 +241,7 @@
         const usado = selecionados.find((item) => item.id === evento.id);
         if (usado) return true;
         // Só entra no fluxo o evento com unidade didática onde o usuário tem
-        // publicação como docente em vigor (§11); os demais só aparecem.
+        // docência em vigor (§11); os demais só aparecem.
         if (evento.unidadesdocente.length === 0) return false;
         if (!tipoSelecionado) return false;
         const lista = [...selecionados, evento];
@@ -259,7 +267,7 @@
         }
         if (!podeSelecionar(evento)) {
             erro = evento.unidadesdocente.length === 0
-                ? 'Este evento não tem unidade didática com publicação sua como docente em vigor.'
+                ? 'Este evento não tem unidade didática com docência sua em vigor.'
                 : 'Os eventos precisam ser do mesmo curso do Moodle e o tempo limite do primeiro evento já passou.';
             return;
         }
@@ -487,8 +495,8 @@
 
                 <p class="sys-muted">
                     O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
-                    unidade didática com publicação sua como docente em vigor — designado como docente na
-                    unidade, com início na data da publicação e término na data final dela.
+                    unidade didática com docência sua em vigor — cadastrada em Docência com o usuário,
+                    as unidades didáticas e o período de início e término.
                 </p>
 
                 {#if selecionados.length > 0}
@@ -537,13 +545,21 @@
                 {#if projetoid > 0}
                     <fieldset class="gs-discentes">
                         <legend>Discentes da turma do projeto</legend>
+                        <label class="sys-label" for="gs-lp-filtro-presenca">Filtrar por presença</label>
+                        <select id="gs-lp-filtro-presenca" class="sys-selecao" bind:value={filtroPresenca}>
+                            <option value="todos">Presentes e ausentes</option>
+                            <option value="P">Presentes (P)</option>
+                            <option value="A">Ausentes (A)</option>
+                        </select>
                         {#if carregandoEstudantes}
                             <p class="sys-muted" role="status" aria-busy="true">Carregando os discentes…</p>
                         {:else if discentes.length === 0}
                             <p class="sys-vazio">Nenhum discente inscrito no curso está na turma do projeto.</p>
+                        {:else if discentesFiltrados.length === 0}
+                            <p class="sys-vazio">Nenhum discente com a presença selecionada neste filtro.</p>
                         {:else}
                             <ul class="gs-discentes-lista">
-                                {#each discentes as discente (discente.id)}
+                                {#each discentesFiltrados as discente (discente.id)}
                                     <li class="gs-discente">
                                         <span class="gs-discente-nome">
                                             <strong>{discente.nome}</strong>
@@ -687,9 +703,9 @@
                             </span>
                         </div>
                         {#if !marcado && evento.unidadesdocente.length === 0}
-                            <Selo tom="aviso">Sem publicação docente</Selo>
+                            <Selo tom="aviso">Sem docência</Selo>
                         {/if}
-                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-primario sys-botao-xs"
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                             disabled={!marcado && !podeSelecionar(evento)}
                             onclick={() => void alternarEvento(evento)}>
                             {marcado ? 'Remover' : 'Selecionar'}

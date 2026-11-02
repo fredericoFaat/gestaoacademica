@@ -21,7 +21,7 @@ namespace local_gestaoacademica\local\servicos;
  *
  * A modalidade (Modalidade_de_curso_) e o curso (Curso_) são cadastros simples. O vínculo é um
  * registro próprio — um curso, um projeto pedagógico, um currículo, um perfil
- * de egresso, turmas e especialidades — porque o mesmo curso pode ter mais de
+ * por competências, turmas e especialidades — porque o mesmo curso pode ter mais de
  * um vínculo. Nome, código, descrição e referências são validados aqui e o
  * código automático nunca vem do cliente.
  *
@@ -283,7 +283,7 @@ class cursos {
     }
 
     /**
-     * Remove os vínculos de um perfil de egresso excluído.
+     * Remove os vínculos de um perfil por competências excluído.
      *
      * Chamado por `competencias::excluir()`.
      *

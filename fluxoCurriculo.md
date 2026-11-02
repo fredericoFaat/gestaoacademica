@@ -19,8 +19,8 @@ destacando **como o currículo é montado** e como ele chega aos cursos.
   unidades didáticas já cadastradas no fluxo de unidades.
 
 O currículo **não tem fluxo de tarefas**: não é analisado nem arquivado. Ele é
-usado pelo **vínculo do curso** (junto com projeto pedagógico e perfil de
-egresso), pela **programação** e pela **lista de presença**.
+usado pelo **vínculo do curso** (junto com projeto pedagógico e perfil por
+competências), pela **programação** e pela **lista de presença**.
 
 ---
 
@@ -171,7 +171,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
                    │
                    ▼
         Vínculo do curso (Gestão curricular › Cursos)
-        projeto pedagógico + currículo + perfil de egresso
+        projeto pedagógico + currículo + perfil por competências
                    │
                    ▼
         Programação (unidades dos eventos) ──► lista de presença
@@ -193,7 +193,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
    avaliações. **Salvar estrutura** grava na ordem do fluxo com as APIs
    existentes e remonta o grafo preservando as posições.
 6. **Uso.** O currículo aparece no **vínculo do curso** (junto com projeto
-   pedagógico e perfil de egresso), e as unidades vinculadas alimentam a
+   pedagógico e perfil por competências), e as unidades vinculadas alimentam a
    programação e a lista de presença.
 
 ### Exclusões em cascata
@@ -215,7 +215,7 @@ Tipo de módulo (TMOD)      Tipo de período (TPER)
 |---|---|
 | **Gestão curricular › Cadastrados** | Tipo de módulo, tipo de período, currículo, vínculos, pré-requisitos, modalidade de avaliação e avaliação, com edição, detalhe somente leitura e exclusão confirmada. |
 | **Gestão curricular › Design** | Mapa completo do currículo, com vínculos, tipos, pré-requisitos e avaliações. |
-| **Gestão curricular › Cursos › Vínculo do curso** | Currículo escolhido no vínculo do curso, com projeto pedagógico e perfil de egresso. |
+| **Gestão curricular › Cursos › Vínculo do curso** | Currículo escolhido no vínculo do curso, com projeto pedagógico e perfil por competências. |
 | **Detalhe do currículo** | Identificação, data de início, vínculos e histórico de auditoria. |
 
 ---

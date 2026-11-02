@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { normalizarBusca } from '../lib/texto';
     import type { Opcao } from './types';
 
     let {
@@ -22,12 +23,10 @@
     let filtro = $state('');
 
     // A consulta compara sem diferenciar maiúsculas e acentos, como no multiselect.
-    const normalizar = (texto: string): string =>
-        texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     let opcoesFiltradas = $derived(
         filtro.trim() === ''
             ? opcoes
-            : opcoes.filter((o) => normalizar(o.nome).includes(normalizar(filtro.trim()))),
+            : opcoes.filter((o) => normalizarBusca(o.nome).includes(normalizarBusca(filtro.trim()))),
     );
     let nomeSelecionado = $derived(opcoes.find((o) => o.id === selecionado)?.nome ?? '');
 

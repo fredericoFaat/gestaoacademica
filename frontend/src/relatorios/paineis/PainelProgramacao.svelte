@@ -4,7 +4,8 @@
      *
      * Só a lista: filtros, KPIs e detalhe continuam no `RelatoriosPainel`, que
      * passa as linhas já filtradas. Sem estado próprio além do que recebe, para
-     * a atualização automática do dashboard não depender deste componente.
+     * a atualização automática do dashboard não depender deste componente. A
+     * seleção de linhas existe para exportar o CSV do que foi marcado.
      */
     import { SEM_DATA, dataCurta, dataHora as data } from '../../lib/datas';
     import type { ResumoProgramacao } from '../tipos';
@@ -14,6 +15,11 @@
         abertaId,
         podeGerir,
         textoVazio,
+        selecionadas,
+        todasMarcadas,
+        contagemExportacao,
+        aoAlternarTodas,
+        aoAlternar,
         aoExportar,
         aoDetalhar,
     }: {
@@ -21,6 +27,12 @@
         abertaId: number | null;
         podeGerir: boolean;
         textoVazio: string;
+        selecionadas: number[];
+        todasMarcadas: boolean;
+        /** Quantas linhas o CSV vai levar (seleção ou lista filtrada). */
+        contagemExportacao: number;
+        aoAlternarTodas: () => void;
+        aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
     } = $props();
@@ -28,8 +40,11 @@
 
 {#if programacoes.length}
     <div class="gs-acoes gs-acoes-impressao">
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
+            {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${programacoes.length})`}
+        </button>
         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
-            Exportar CSV ({programacoes.length})
+            Exportar CSV ({contagemExportacao})
         </button>
     </div>
 {/if}
@@ -40,6 +55,7 @@
         <table class="sys-tabela">
             <thead>
                 <tr>
+                    <th scope="col"><span class="gs-oculto">Selecionar</span></th>
                     <th scope="col">Programação</th>
                     <th scope="col">Modalidade de horário</th>
                     <th scope="col" class="gs-numero">Dias</th>
@@ -53,6 +69,12 @@
             <tbody>
                 {#each programacoes as programacao (programacao.id)}
                     <tr class:gs-linha-ativa={abertaId === programacao.id}>
+                        <td>
+                            <input type="checkbox" class="sys-caixa-selecao"
+                                aria-label={`Selecionar ${programacao.agendanome}`}
+                                checked={selecionadas.includes(programacao.id)}
+                                onchange={() => aoAlternar(programacao.id)} />
+                        </td>
                         <td>
                             <strong>{programacao.agendanome}</strong>
                             <div class="gs-relatorio-meta">

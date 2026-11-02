@@ -20,7 +20,7 @@ namespace local_gestaoacademica\local\servicos;
  * Porta de escrita do projeto pedagógico de curso (AGENTS.md §16).
  *
  * O projeto (Projeto_ + 4 dígitos) é só o cadastro: os vínculos com curso,
- * currículo, perfil de egresso, turmas e especialidades vivem na tabela de
+ * currículo, perfil por competências, turmas e especialidades vivem na tabela de
  * vínculo do curso (`cursos::TABELA_VINCULO`), na etapa Vínculo do fluxo de
  * cursos e projetos pedagógicos.
  *

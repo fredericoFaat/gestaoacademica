@@ -309,12 +309,12 @@ Regras que valem em todas as etapas:
 
 | Item | Onde |
 |---|---|
-| Serviço de escrita | `classes/local/servicos/informes.php` (`salvar`, `salvar_tipo`, `salvar_modalidade`, `excluir_modalidade`, `itens_da_modalidade`, `nome_modalidade`, `excluir`, `arquivo_info`, `pode_ver`). A check-list em si (ler, normalizar, marcar) fica em `tarefas`, compartilhada com a publicação |
+| Serviço de escrita | `classes/local/servicos/informes.php` (`salvar`, `salvar_tipo`, `salvar_modalidade`, `excluir_modalidade`, `itens_da_modalidade`, `nome_modalidade`, `excluir`, `arquivo_info`, `pode_ver`). A check-list em si (ler, normalizar, marcar) fica em `tarefas`, compartilhada com o aviso |
 | Fila e etapas | `classes/local/servicos/tarefas.php` (`normalizar`, `copiar_para_enquete`, `etapa_atual`, `concluir_etapa`) |
 | Caixa, pareceres e arquivamento | `classes/local/servicos/caixas.php` (`entregar_etapa_inicial`, `concluir_etapa`, `analise_resultado`, `pendentes_arquivo`) |
 | Tabelas | `_fluxo_tipo` (modalidades de fluxo e de enquete), `_enquete` (`modalidade = informe`, com `informemodalidadetextoid`, `campos`, `informemodalidadeid` e `checklist`), `_informe_modalidade_texto` (MINF, com `tipoid` e `areas`), `_informe_modalidade`, `_legenda`, `_enquete_tarefa`, `_enquete_etapa`, `_caixa`, `_movimento`, `_parecer` |
 | Anexo | `ajax/upload.php` (rascunho), `lib.php` (pluginfile), área `local_gestaoacademica`/`informe`/`itemid` |
-| Ações da API | `fluxo_tipo_listar`, `fluxo_tipo_salvar`, `fluxo_tipo_excluir`, `informe_modalidade_listar`, `informe_modalidade_salvar`, `informe_modalidade_excluir`, `legenda_listar`, `legenda_proximo_codigo`, `legenda_salvar`, `legenda_excluir`, `informe_proximo_codigo` (`tipo`/`modalidade`/`informe`), `informe_listar`, `informe_detalhar`, `informe_salvar`, `informe_excluir`, `checklist_atualizar` (sem capability: etapa atual; a mesma ação serve ao informe e à publicação) |
+| Ações da API | `fluxo_tipo_listar`, `fluxo_tipo_salvar`, `fluxo_tipo_excluir`, `informe_modalidade_listar`, `informe_modalidade_salvar`, `informe_modalidade_excluir`, `legenda_listar`, `legenda_proximo_codigo`, `legenda_salvar`, `legenda_excluir`, `informe_proximo_codigo` (`tipo`/`modalidade`/`informe`), `informe_listar`, `informe_detalhar`, `informe_salvar`, `informe_excluir`, `checklist_atualizar` (sem capability: etapa atual; a mesma ação serve ao informe e ao aviso) |
 | Telas | `InformeTipoForm.svelte`, `ModalidadeChecklistInformeForm.svelte`, `LegendaForm.svelte`, `ListaLegendas.svelte`, `InformeModalidadeForm.svelte`, `InformeForm.svelte`, `AcessoInforme.svelte`, `ListaTiposInforme`, `ListaModalidadesChecklistInforme`, `ListaInformes`, `ChecklistInforme.svelte` |
 | CSV | entidades `fluxo_tipo`, `informe_modalidade`, `legenda` e `informe` em `csv::ENTIDADES` (o anexo não trafega no CSV) |
 | Auditoria | entidades `fluxo_tipo`, `informe_modalidade`, `informe` e `legenda` (§10) |

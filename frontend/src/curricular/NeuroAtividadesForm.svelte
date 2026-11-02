@@ -1,5 +1,5 @@
 <script lang="ts">
-    // Atividades para a neuroaprendizagem (seção de neuroaprendizagem do fluxo
+    // Atividades especializadas (seção de neuroaprendizagem do fluxo
     // "Itens avaliativos e neuroaprendizagem"): unidade didática → curso do
     // Moodle vinculado → quizzes e lessons do curso, em multiseleção. A gravação
     // é uma linha por par unidade + curso (AGENTS.md §6, §9 e §14).
@@ -37,6 +37,13 @@
     // demais formulários): nada de ler a prop no inicializador do estado.
     let unidadeId = $state(0);
     let courseId = $state(0);
+    // Área que a seleção atende: a mesma lista de `neuro_atividades::AREAS`.
+    const AREAS = [
+        { valor: 'neuroaprendizagem', rotulo: 'Neuroaprendizagem' },
+        { valor: 'psicopedagogia', rotulo: 'Psicopedagogia' },
+        { valor: 'coordenacao', rotulo: 'Coordenação pedagógica' },
+    ];
+    let area = $state('neuroaprendizagem');
     let quizids = $state<number[]>([]);
     let lessonids = $state<number[]>([]);
 
@@ -130,6 +137,7 @@
                 id: registro?.id ?? 0,
                 unidadecurricularid: unidadeId,
                 courseid: courseId,
+                area,
                 quizids,
                 lessonids,
             });
@@ -137,7 +145,7 @@
             aoErro(r.error);
             return;
         }
-        aoSalvo('Atividades de neuroaprendizagem salvas.');
+        aoSalvo('Atividades especializadas salvas.');
     }
 
     onMount(async () => {
@@ -150,6 +158,7 @@
         // seguinte trataria a seleção gravada como uma troca e a limparia.
         unidadeAnterior = inicial.unidadecurricularid;
         cursoAnterior = inicial.courseid;
+        area = inicial.area || 'neuroaprendizagem';
         unidadeId = inicial.unidadecurricularid;
         courseId = inicial.courseid;
         quizids = [...inicial.quizids];
@@ -163,7 +172,7 @@
 
 <div class="gs-form">
     <h3 class="gs-passo-titulo">
-        {registro ? 'Editar: atividades para neuroaprendizagem' : 'Atividades para neuroaprendizagem'}
+        {registro ? 'Editar: atividades especializadas' : 'Atividades especializadas'}
     </h3>
     <p class="sys-muted">
         Escolha a unidade didática e o curso do Moodle vinculado a ela; depois marque os
@@ -171,6 +180,15 @@
     </p>
 
     <form class="gs-campos na-campos" onsubmit={(evento) => { evento.preventDefault(); confirmar = true; }}>
+        <div class="na-campo">
+            <label class="sys-label" for="neuro-area">Área</label>
+            <select id="neuro-area" class="sys-selecao" bind:value={area}>
+                {#each AREAS as opcao (opcao.valor)}
+                    <option value={opcao.valor}>{opcao.rotulo}</option>
+                {/each}
+            </select>
+        </div>
+
         <SeletorUnico rotulo="Unidade didática" opcoes={unidades} bind:selecionado={unidadeId}
             placeholder="Selecione a unidade didática"
             textoVazio="Nenhuma unidade didática cadastrada." />
@@ -198,7 +216,7 @@
 </div>
 
 <DialogoConfirmacao aberto={confirmar}
-    titulo="Salvar atividades de neuroaprendizagem"
+    titulo="Salvar atividades especializadas"
     mensagem={`Gravar as atividades de "${unidadeSelecionada}" no curso "${cursoSelecionado}": ${quizids.length} quiz(zes) e ${lessonids.length} lesson(s)? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={() => {
@@ -210,6 +228,11 @@
 <style>
     .na-campos {
         grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    }
+    .na-campo {
+        display: grid;
+        gap: 0.35rem;
+        align-content: start;
     }
     .na-campos :global(.gs-rodape) {
         grid-column: 1 / -1;

@@ -127,6 +127,9 @@ export interface VinculoCurriculo {
     unidadecurricularid: number;
     unidadecurricularnome: string;
     cargahoraria: number;
+    /** Campo do vínculo: profissional, militar ou geral. */
+    campo: string;
+    camponome: string;
     modulotipoid: number;
     modulonome: string;
     periodotipoid: number;
@@ -235,7 +238,7 @@ export interface CursoAcademico {
 
 /**
  * Vínculo do curso: um curso, um projeto pedagógico, um currículo e
- * um perfil de egresso, com turmas e especialidades em multiseleção.
+ * um perfil por competências, com turmas e especialidades em multiseleção.
  */
 export interface VinculoCurso {
     id: number;

@@ -2,6 +2,7 @@
     // Paleta do mapa: busca sem acento, atalho para criar cada tipo de nó e a
     // lista dos registros já existentes (arrastar para o canvas posiciona,
     // soltar sobre um nó cria o vínculo).
+    import { normalizarBusca } from '../../lib/texto';
     import type { NoMapaBase } from './tipos';
 
     let {
@@ -28,17 +29,13 @@
 
     let filtro = $state('');
 
-    function normalizar(texto: string): string {
-        return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    }
-
     let grupos = $derived.by(() => {
-        const busca = normalizar(filtro.trim());
+        const busca = normalizarBusca(filtro.trim());
         return ordem.map((entidade) => ({
             entidade,
             itens: nos
                 .filter((no) => no.entidade === entidade
-                    && (busca === '' || normalizar(`${no.nome} ${no.codigo}`).includes(busca)))
+                    && (busca === '' || normalizarBusca(`${no.nome} ${no.codigo}`).includes(busca)))
                 .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
         }));
     });
