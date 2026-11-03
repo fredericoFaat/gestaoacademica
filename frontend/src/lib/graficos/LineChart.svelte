@@ -16,12 +16,34 @@
         ariaLabel = 'Gráfico de linhas',
         sufixo = '%',
         altura = '18rem',
+        min = 0,
+        max = 100,
+        aoClicarPonto,
     }: {
         series: SerieLinha[];
         ariaLabel?: string;
         sufixo?: string;
         altura?: string;
+        /** Piso do eixo Y; `null` deixa o ECharts escolher (resíduo Rasch é negativo). */
+        min?: number | null;
+        /** Teto do eixo Y; `null` deixa o ECharts escolher. */
+        max?: number | null;
+        /** Clique num ponto da série principal (a série tracejada não abre nada). */
+        aoClicarPonto?: (ponto: { serie: string; indice: number }) => void;
     } = $props();
+
+    /**
+     * Nota do ponto (ex.: “2 questão(ões)”, “±3,1 p.p.”). O ECharts só recebe
+     * `[data, valor]`, então a nota é recuperada pela série + índice no tooltip.
+     *
+     * @param titulo nome da série
+     * @param indice índice do ponto
+     * @returns texto da nota ou string vazia
+     */
+    function notaDoPonto(titulo: string, indice: number): string {
+        const serie = series.find((item) => item.rotulo === titulo);
+        return serie?.pontos[indice]?.nota ?? '';
+    }
 
     /** Tooltip do eixo: data por extenso curta + o valor de cada série. */
     function formatarTooltip(parametros: unknown): string {
@@ -29,6 +51,7 @@
             marker?: string;
             seriesName?: string;
             value?: unknown;
+            dataIndex?: unknown;
         }[];
         const primeiro = lista[0];
         const valor = Array.isArray(primeiro?.value) ? primeiro?.value : [];
@@ -39,7 +62,10 @@
         const linhas = lista
             .map((item) => {
                 const par = Array.isArray(item.value) ? item.value : [];
-                return `<li>${item.marker ?? ''}${item.seriesName ?? ''}: <strong>${par[1]}${sufixo}</strong></li>`;
+                const nota = notaDoPonto(item.seriesName ?? '', Number(item.dataIndex ?? -1));
+                return `<li>${item.marker ?? ''}${item.seriesName ?? ''}: <strong>${par[1]}${sufixo}</strong>`
+                    + (nota ? `<br><span class="gc-tooltip-nota">${nota}</span>` : '')
+                    + '</li>';
             })
             .join('');
         return `<div class="gc-tooltip"><strong>${dataCurta(Math.floor(dia / 1000))}</strong><ul>${linhas}</ul></div>`;
@@ -69,8 +95,8 @@
             },
             yAxis: {
                 type: 'value',
-                min: 0,
-                max: 100,
+                min: min ?? undefined,
+                max: max ?? undefined,
                 axisLabel: { color: t.muted, formatter: `{value}${sufixo}` },
                 splitLine: { lineStyle: { color: t.grade } },
             },
@@ -82,7 +108,7 @@
                     showSymbol: true,
                     symbolSize: 6,
                     connectNulls: false,
-                    lineStyle: { color: cor, width: 2 },
+                    lineStyle: { color: cor, width: 2, type: serie.tracejada ? 'dashed' : 'solid' },
                     itemStyle: { color: cor },
                     data: serie.pontos.map((ponto) => [ponto.data * 1000, ponto.valor]),
                 };
@@ -90,9 +116,21 @@
         };
     });
 
-    /** Clique num ponto não abre detalhe: o tooltip já traz data e valor. */
-    function aoClicar(_parametro: CliqueGrafico): void {
-        return;
+    /**
+     * Clique num ponto: a tela decide o que abrir (drill-down de evidências).
+     * A série tracejada (erro-padrão) é decorativa e não abre nada.
+     *
+     * @param parametro evento de clique do ECharts
+     */
+    function aoClicar(parametro: CliqueGrafico): void {
+        if (!aoClicarPonto) {
+            return;
+        }
+        const serie = series.find((item) => item.rotulo === parametro.seriesName);
+        if (!serie || serie.tracejada) {
+            return;
+        }
+        aoClicarPonto({ serie: serie.rotulo, indice: Number(parametro.dataIndex ?? -1) });
     }
 </script>
 

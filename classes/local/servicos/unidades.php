@@ -331,7 +331,24 @@ class unidades {
                 throw new \moodle_exception('erro_uc_tipo_invalido', 'local_gestaoacademica');
             }
         }
+        // A unidade não pede Nome na tela: o Título (código) é o rótulo (§6) e o
+        // CSV não tem coluna `nome`. Com o código já definido, o nome nasce dele —
+        // sem código no cadastro novo, `validar_cadastro()` gera o próximo e o
+        // nome é derivado em seguida por `comum::registro_cadastro()`.
+        $codigo = trim((string) ($dados['title'] ?? ''));
+        if ($codigo === '' && (int) ($dados['id'] ?? 0) <= 0) {
+            $codigo = self::proximo_codigo(self::UNIDADE);
+        }
+        if ($codigo !== '') {
+            $dados['title'] = $codigo;
+            if (trim((string) ($dados['name'] ?? '')) === '') {
+                $dados['name'] = $codigo;
+            }
+        }
+        // A sigla da unidade é opcional (até 8 caracteres), como nos demais
+        // cadastros: `comum::salvar_cadastro()` normaliza o valor do payload.
         return comum::salvar_cadastro(self::TABELA_UNIDADE, $dados, $userid, self::PREFIXO_UNIDADE, [
+            'sigla' => true,
             'extras' => ['tipoid' => $tipoid],
         ]);
     }
@@ -601,6 +618,8 @@ class unidades {
         if ($campo === self::UNIDADE) {
             $saida['tipoid'] = (int) $registro->tipoid;
             $saida['tiponome'] = '';
+            // Sigla opcional da unidade didática (registro anterior a ela sai vazio).
+            $saida['sigla'] = (string) ($registro->sigla ?? '');
         }
         if ($campo === self::EMENTA) {
             $saida['unidadecurricularids'] = comum::ids_array($registro->unidadecurricularids);

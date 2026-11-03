@@ -187,13 +187,13 @@ $string['erro_enquete_ja_respondida'] = 'Você já respondeu esta enquete; a cai
 $string['erro_respostas_incompletas'] = 'Responda todas as perguntas antes de enviar.';
 $string['erro_resposta_invalida'] = 'Resposta inválida em uma das perguntas.';
 
-// Menu horizontal da página principal (Caixas, Gestão, Relatórios).
+// Menu horizontal das seções (Caixas, Gestão, Relatórios).
 $string['home_menu'] = 'Seções da gestão acadêmica';
 $string['home_menu_relatorios'] = 'Relatórios';
 $string['sec_caixas'] = 'Caixas';
 $string['sec_gestao'] = 'Gestão';
 $string['sec_relatorios'] = 'Relatório';
-// Rótulos dos tiles da página principal: os mesmos nomes de ação das seções.
+// Estados vazios de cada seção.
 
 $string['empty_caixas'] = 'Nenhuma caixa cadastrada.';
 $string['empty_gestao'] = 'Nenhum registro nesta etapa.';
@@ -240,13 +240,23 @@ $string['privacy:metadata:local_gestaoacademica:parecer'] = 'Texto do parecer do
 $string['privacy:metadata:local_gestaoacademica_neuro_parecer'] = 'Pareceres do relatório de neuroaprendizagem, o discente avaliado e o autor.';
 $string['privacy:metadata:local_gestaoacademica:neuro_parecer'] = 'Texto do parecer de neuroaprendizagem.';
 $string['privacy:export:neuro_pareceres'] = 'Pareceres de neuroaprendizagem';
+$string['privacy:export:cognitivo_pareceres'] = 'Pareceres cognitivos orientados por evidência';
+$string['privacy:metadata:local_gestaoacademica_cognitivo_parecer'] = 'Parecer cognitivo do professor por estudante e função cognitiva, com o indício observado, o snapshot das evidências e os encaminhamentos.';
+$string['privacy:metadata:local_gestaoacademica_cognitivo_parecer_rev'] = 'Revisões de pareceres cognitivos: a interpretação que deixou de ser a atual.';
+$string['privacy:metadata:local_gestaoacademica:cognitivo_parecer'] = 'Interpretação escrita pelo professor e o encaminhamento escolhido.';
+$string['privacy:metadata:local_gestaoacademica:cognitivo_evidencias'] = 'Snapshot dos números do painel cognitivo no momento do parecer (indício, percentuais e resumo da função).';
+$string['erro_parecer_encaminhamento_outro'] = 'Descreva o outro encaminhamento antes de salvar o parecer.';
 $string['privacy:metadata:local_gestaoacademica_tri_pessoa'] = 'Habilidade (θ) estimada por TRI para o discente, por questionário ou conjunto de itens, com o erro-padrão e a data da calibração.';
 $string['privacy:metadata:local_gestaoacademica:tri_theta'] = 'Habilidade estimada pelo modelo de TRI e o erro-padrão da estimativa.';
 $string['privacy:metadata:local_gestaoacademica:tri_itens'] = 'Quantidade de itens ou respostas usados na estimativa.';
 $string['privacy:metadata:local_gestaoacademica_tri_item'] = 'Parâmetros de TRI calculados a partir das respostas (sem guardar as respostas dos discentes) e o usuário que calibrou.';
 $string['privacy:metadata:local_gestaoacademica:tri_questao'] = 'Questão do banco do Moodle a que o parâmetro se refere.';
 $string['privacy:metadata:local_gestaoacademica:tri_parametros'] = 'Parâmetros do item (dificuldade, discriminação e ajuste) calculados pelos respondentes.';
+$string['privacy:metadata:local_gestaoacademica_tri_medida'] = 'Habilidade (θ) estimada por tentativa concluída de questionário, com o erro-padrão, a data da ocasião e o usuário que calibrou.';
+$string['privacy:metadata:local_gestaoacademica:tri_tentativa'] = 'Tentativa de questionário do Moodle a que a estimativa se refere.';
+$string['privacy:metadata:local_gestaoacademica:tri_ocasiao'] = 'Data de conclusão da tentativa, que é a ocasião da medida.';
 $string['privacy:export:tri_thetas'] = 'Habilidades estimadas (TRI)';
+$string['privacy:export:tri_medidas'] = 'Habilidades estimadas por tentativa (TRI)';
 $string['erro_tri_amostra'] = 'A matriz não tem respostas suficientes para a calibração: são necessários ao menos dois itens com 10 respostas válidas cada e respondentes com acertos e erros.';
 $string['erro_tri_modelo'] = 'Modelo de TRI inválido: esta etapa calibra apenas o modelo Rasch.';
 $string['privacy:metadata:local_gestaoacademica_neuro_atividade'] = 'Atividades (quizzes e lessons) escolhidas para a neuroaprendizagem por unidade didática, o curso do Moodle vinculado e o usuário que as alterou.';
@@ -312,6 +322,8 @@ $string['erro_programacao_modalidade_invalido'] = 'A modalidade de horários sel
 $string['erro_programacao_dias_obrigatorios'] = 'Selecione ao menos um dia no calendário.';
 $string['erro_programacao_data_invalida'] = 'Um dos dias selecionados é inválido. Atualize o calendário e tente de novo.';
 $string['erro_programacao_unidade_invalida'] = 'Uma das unidades didáticas selecionadas não existe mais. Atualize a lista e tente de novo.';
+$string['erro_programacao_projeto_invalido'] = 'O projeto pedagógico selecionado não existe mais. Atualize a lista e tente de novo.';
+$string['erro_programacao_subturma_invalida'] = 'Uma das subturmas do evento não pertence às turmas do projeto pedagógico escolhido. Atualize a lista e selecione de novo.';
 $string['erro_evento_nome_obrigatorio'] = 'Informe o nome do evento.';
 $string['erro_evento_horario_obrigatorio'] = 'Informe o horário de início e o horário de término do evento.';
 $string['erro_evento_horario_ordem'] = 'O horário de término precisa ser depois do horário de início.';
@@ -362,6 +374,11 @@ $string['erro_lista_presenca_projeto_invalido'] = 'Selecione um projeto pedagóg
 $string['erro_lista_presenca_sem_estudantes'] = 'Não há discentes inscritos no curso que também estejam na turma do projeto selecionado.';
 $string['erro_lista_presenca_presenca_invalida'] = 'Marque P (presente) ou A (ausente) para cada discente.';
 $string['erro_lista_presenca_presenca_incompleta'] = 'Marque a presença de todos os discentes da lista.';
+$string['erro_lista_presenca_docente'] = 'Selecione um docente com designação de docente em vigor na unidade didática dos eventos.';
+$string['erro_lista_presenca_motivo_invalido'] = 'Um dos motivos de ausência escolhidos não é uma legenda marcada como motivo de ausência.';
+$string['privacy:metadata:local_gestaoacademica:docenteid'] = 'Docente designado que assina a lista de presença.';
+$string['privacy:metadata:local_gestaoacademica:encaminhadorid'] = 'Usuário que primeiro encaminhou a lista de presença.';
+$string['privacy:export:listas_presenca'] = 'Listas de presença que você assinou ou encaminhou primeiro';
 $string['erro_lista_presenca_responsavel'] = 'Selecione um discente inscrito no curso como responsável pelos motivos de ausência.';
 $string['erro_lista_presenca_invalida'] = 'A lista de presença não existe mais. Atualize a página e tente de novo.';
 $string['erro_lista_presenca_tipo_obrigatorio'] = 'Escolha a modalidade de fluxo da lista de presença.';

@@ -49,6 +49,8 @@ export interface SerieLinha {
     id?: string | number;
     rotulo: string;
     cor?: string;
+    /** Linha tracejada: usada pela faixa de erro-padrão ao lado da série principal. */
+    tracejada?: boolean;
     pontos: PontoLinha[];
 }
 

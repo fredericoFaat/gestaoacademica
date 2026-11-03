@@ -413,7 +413,7 @@
                         disabled={carregandoUsuarios}>
                         <option value={0}>Selecione o discente</option>
                         {#each usuarios as usuario (usuario.id)}
-                            <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
+                            <option value={usuario.id}>{usuario.nome}</option>
                         {/each}
                     </select>
                 </label>

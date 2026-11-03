@@ -2390,5 +2390,152 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026110160, 'local', 'gestaoacademica');
     }
 
+    if ($oldversion < 2026110163) {
+        // TRI: medida repetida. `_tri_pessoa` guarda a foto da calibração (uma
+        // linha por estudante/questionário); `_tri_medida` guarda o θ de **cada**
+        // tentativa concluída, estimado com b fixo, para a trajetória do painel
+        // cognitivo. O índice único é a regra de unicidade de verdade: uma
+        // medida por tentativa/modelo, sem depender da checagem em PHP.
+        $tabela = new xmldb_table('local_gestaoacademica_tri_medida');
+        if (!$dbman->table_exists($tabela)) {
+            $tabela->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+            $tabela->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('quizid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('attemptid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('modelo', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'rasch');
+            $tabela->add_field('theta', XMLDB_TYPE_NUMBER, '10,4', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('erropadrao', XMLDB_TYPE_NUMBER, '10,4', null, null, null, null);
+            $tabela->add_field('nitens', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('acertos', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timeconcluida', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('calibradoem', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $tabela->add_index('tentativa_modelo', XMLDB_INDEX_UNIQUE, ['attemptid', 'modelo']);
+            $tabela->add_index('usuario_ocasiao', XMLDB_INDEX_NOTUNIQUE, ['userid', 'timeconcluida']);
+            $tabela->add_index('quizid', XMLDB_INDEX_NOTUNIQUE, ['quizid']);
+            $tabela->add_index('usermodified', XMLDB_INDEX_NOTUNIQUE, ['usermodified']);
+            $dbman->create_table($tabela);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110163, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110168) {
+        // Programação: o evento passa a guardar o projeto pedagógico e as subturmas
+        // herdadas dele que valem naquele encontro. A **turma** não é gravada: ela
+        // vem do vínculo do curso pelo projeto, e guardar de novo criaria uma
+        // segunda fonte de verdade — o evento só decide quais subturmas da turma
+        // continuam valendo.
+        $tabela = new xmldb_table('local_gestaoacademica_programacao_evento');
+        $projeto = new xmldb_field('projetoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'unidadeids');
+        if (!$dbman->field_exists($tabela, $projeto)) {
+            $dbman->add_field($tabela, $projeto);
+        }
+        $subturmas = new xmldb_field('subturmaids', XMLDB_TYPE_TEXT, null, null, null, null, null, 'projetoid');
+        if (!$dbman->field_exists($tabela, $subturmas)) {
+            $dbman->add_field($tabela, $subturmas);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110168, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110169) {
+        // Lista de presença: a assinatura passa a ser do **docente designado** da
+        // unidade didática, com a possibilidade de declarar acesso irregular (fora
+        // da janela de 20 minutos) e de marcar o docente como ausente — nesse caso
+        // a lista vai direto para a primeira tarefa do fluxo. Fica registrado também
+        // o usuário que primeiro encaminhou a lista.
+        $tabela = new xmldb_table('local_gestaoacademica_lista_presenca');
+        $campos = [
+            new xmldb_field('acessoirregular', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'cursoid'),
+            new xmldb_field('docenteid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'acessoirregular'),
+            new xmldb_field('docenteausente', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'docenteid'),
+            new xmldb_field('encaminhadorid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'docenteausente'),
+        ];
+        foreach ($campos as $campo) {
+            if (!$dbman->field_exists($tabela, $campo)) {
+                $dbman->add_field($tabela, $campo);
+            }
+        }
+        $indice = new xmldb_index('docenteid', XMLDB_INDEX_NOTUNIQUE, ['docenteid']);
+        if (!$dbman->index_exists($tabela, $indice)) {
+            $dbman->add_index($tabela, $indice);
+        }
+        $indice = new xmldb_index('encaminhadorid', XMLDB_INDEX_NOTUNIQUE, ['encaminhadorid']);
+        if (!$dbman->index_exists($tabela, $indice)) {
+            $dbman->add_index($tabela, $indice);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110169, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110312) {
+        // Parecer cognitivo orientado por evidência: o sistema guarda o indício e o
+        // snapshot dos números que o professor viu; o texto é sempre dele. A tabela
+        // de revisões guarda a versão anterior quando um parecer publicado é
+        // editado (a revisão também leva `userid` para a exclusão por usuário).
+        $tabela = new xmldb_table('local_gestaoacademica_cognitivo_parecer');
+        if (!$dbman->table_exists($tabela)) {
+            $tabela->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+            $tabela->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('funcaoid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('tipoindicio', XMLDB_TYPE_CHAR, '16', null, XMLDB_NOTNULL, null, 'sem-indicio');
+            $tabela->add_field('marcador', XMLDB_TYPE_CHAR, '80', null, XMLDB_NOTNULL, null, '');
+            $tabela->add_field('interpretacao', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL, null, null);
+            $tabela->add_field('encaminhamentos', XMLDB_TYPE_TEXT, null, null, null, null, null);
+            $tabela->add_field('encaminhamentooutro', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, '');
+            $tabela->add_field('evidencias', XMLDB_TYPE_TEXT, null, null, null, null, null);
+            $tabela->add_field('janeladias', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '1');
+            $tabela->add_field('periodoinicio', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('periodofim', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('status', XMLDB_TYPE_CHAR, '16', null, XMLDB_NOTNULL, null, 'rascunho');
+            $tabela->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $tabela->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $tabela->add_index('userid_funcao', XMLDB_INDEX_NOTUNIQUE, ['userid', 'funcaoid']);
+            $tabela->add_index('usermodified', XMLDB_INDEX_NOTUNIQUE, ['usermodified']);
+            $tabela->add_index('status_time', XMLDB_INDEX_NOTUNIQUE, ['status', 'timemodified']);
+            $tabela->add_index('tipoindicio', XMLDB_INDEX_NOTUNIQUE, ['tipoindicio']);
+            $dbman->create_table($tabela);
+        }
+
+        $revisoes = new xmldb_table('local_gestaoacademica_cognitivo_parecer_rev');
+        if (!$dbman->table_exists($revisoes)) {
+            $revisoes->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+            $revisoes->add_field('parecerid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $revisoes->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $revisoes->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $revisoes->add_field('interpretacao', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL, null, null);
+            $revisoes->add_field('encaminhamentos', XMLDB_TYPE_TEXT, null, null, null, null, null);
+            $revisoes->add_field('encaminhamentooutro', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, '');
+            $revisoes->add_field('evidencias', XMLDB_TYPE_TEXT, null, null, null, null, null);
+            $revisoes->add_field('tipoindicio', XMLDB_TYPE_CHAR, '16', null, XMLDB_NOTNULL, null, 'sem-indicio');
+            $revisoes->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $revisoes->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $revisoes->add_index('parecerid', XMLDB_INDEX_NOTUNIQUE, ['parecerid']);
+            $revisoes->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
+            $dbman->create_table($revisoes);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110312, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110170) {
+        // Unidade didática: a etapa ganha a **sigla** (opcional, até 8 caracteres) e
+        // o fluxo fica com a etapa única Unidade — a Ementa e o Conteúdo curricular
+        // saíram da UI (continuam como entidades do Design e do CSV).
+        $tabela = new xmldb_table('local_gestaoacademica_unidade_curricular');
+        $campo = new xmldb_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null, 'tipoid');
+        if (!$dbman->field_exists($tabela, $campo)) {
+            $dbman->add_field($tabela, $campo);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110170, 'local', 'gestaoacademica');
+    }
+
     return true;
 }

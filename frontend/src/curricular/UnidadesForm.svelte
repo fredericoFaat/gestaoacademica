@@ -68,6 +68,8 @@
 
     let nome = $state('');
     let codigo = $state('');
+    // Sigla opcional da unidade didática (até 8 caracteres), como nos demais cadastros.
+    let sigla = $state('');
     // Sem campo Descrição na tela: o valor antigo é carregado e devolvido na edição.
     let tiponome = $state('');
     let unidadecurricularids = $state<number[]>([]);
@@ -154,6 +156,7 @@
             codigo = registro.title;
             if (registro.entidade === 'unidade') {
                 tiponome = registro.tiponome;
+                sigla = registro.sigla ?? '';
             }
             if (registro.entidade === 'ementa') {
                 unidadecurricularids = [...registro.unidadecurricularids];
@@ -232,6 +235,7 @@
         };
         if (ehUnidade) {
             dados.tiponome = tiponome;
+            dados.sigla = sigla;
         }
         if (ehEmenta) {
             dados.unidadecurricularids = unidadecurricularids;
@@ -257,6 +261,7 @@
         if (!eraEdicao) {
             nome = '';
             tiponome = '';
+            sigla = '';
             unidadecurricularids = [];
             ementaids = [];
             competenciaids = [];
@@ -272,6 +277,7 @@
         nome = '';
         codigo = '';
         tiponome = '';
+        sigla = '';
         unidadecurricularids = [];
         ementaids = [];
         competenciaids = [];
@@ -318,6 +324,11 @@
                         </label>
                     {/each}
                 </fieldset>
+                <div class="gs-campo">
+                    <label class="sys-label" for="ucr-sigla">Sigla (opcional)</label>
+                    <input id="ucr-sigla" class="sys-campo" type="text" maxlength="8"
+                        autocomplete="off" bind:value={sigla} />
+                </div>
             {/if}
 
             {#if ehEmenta}

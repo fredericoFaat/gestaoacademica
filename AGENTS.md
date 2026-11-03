@@ -9,10 +9,13 @@ Padrões obrigatórios para qualquer nova implementação ou alteração no plug
 
 O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoje:
 
-- **Página principal** (`index.php`): **menu horizontal** com uma entrada por
-  seção — **Caixas**, **Gestão** e **Relatórios** —, cada uma abrindo a página
-  respectiva e a **Caixa marcada como selecionada por padrão** (`gs-home-menu`).
-  O item raiz do menu principal aponta para ela.
+- **Navegação — sem página principal**: o `index.php` foi removido junto com
+  `menu::home_url()`. As **três páginas de seção** — **Caixas** (`caixas.php`),
+  **Gestão** (`gestao.php`) e **Relatórios** (`relatorio.php`) — imprimem o
+  **menu horizontal** do kit (`page::section_menu($secao)`, markup
+  `gs-home-menu`) entre o cabeçalho e o painel do app, com a seção atual em
+  `aria-current="page"`; o item **Gestão acadêmica** do menu principal do
+  Moodle é um **link direto para a Caixa** e não tem subitens (§4).
 - **Dashboard** (card do **Relatório**, sem seção própria): painel executivo em
   **card da página de Relatório**, logo abaixo do divisor que separa os atalhos
   (acima) do painel (abaixo), com KPIs globais, gráficos (volume por modalidade,
@@ -38,8 +41,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   ocupacional; Quadro, Especialidade e Certificação; Competência,
   Perfil por competências e Função cognitiva; **Modalidade de fluxo**,
   **Check-list** e **Legenda**; **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**,
-  **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e
-  **Atividades especializadas**)
+  **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação**,
+  **Atividades especializadas** e **Autorizações**)
   e **Curricular**
   (**Unidade didática** — o fluxo com as etapas Unidade, Ementa e Conteúdo
   curricular; os atalhos próprios de Ementa e de Conteúdo curricular saíram —,
@@ -58,7 +61,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   Legenda_ com as marcações de uso),
   competências, perfis e funções cognitivas (competência Competência_, perfil Perfil_de_egresso_ e
   função cognitiva Função_cognitiva__ — nenhuma das etapas tem tipo), programação (agenda
-  “Agenda” e “Modalidade de horário”, com a programação de dias e eventos) e avisos
+  “Agenda” e “Modalidade de horário”, com a programação de dias e eventos e a
+  **importação/exportação iCal (.ics)**) e avisos
   (modalidade Modalidade_de_aviso_ com modalidade de fluxo, template e slots tipados e aviso com código Aviso_), drawer,
   assistente em etapas, lista de cadastrados, upload/exportação CSV, detalhe
   somente leitura, APIs
@@ -81,6 +85,12 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   responsável — o tipo não guarda analistas nem arquivistas. A **aviso não
   tem tipo próprio**: a modalidade de aviso escolhe uma modalidade de fluxo e é ela
   que define a fila.
+- **Perfis de acesso e autorizações**: o perfil vem da **designação** em vigor
+  (ocupação **Docente** ou **Técnico acadêmico**), da gestão (`manage` ou
+  administrador) e da **turma** (perfil **comum**); os perfis **acumulam** e a
+  home mostra o card **Perfil de acesso**. O atalho **Autorizações** (grupo
+  **Cadastros**) é a matriz do que cada perfil vê: esconde botões e libera a
+  leitura dos relatórios, sem conceder escrita (§15).
 - **Gestão curricular** (fluxos do drawer da Gestão, sem seção própria): quatro
   atalhos — **Nova unidade
   curricular** (unidade `Unidade_didática_`, ementa
@@ -125,7 +135,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   sidebar das seções à esquerda, com o divisor do Dashboard entre os blocos, nesta
   ordem: **Enquetes**, **Informes**, **Avisos**, **Listas de presença**, **Diários
   de instrução** — divisor — **Programação**, **Cursos** — divisor — **Histórico
-  acadêmico discente**, **Diagnóstico discente** e **Explorador de formação** —
+  acadêmico discente**, **Histórico acadêmico docente**, **Diagnóstico discente**
+  e **Explorador de formação** —
   divisor — **Relatórios de neuroaprendizagem** e **de questionários** e
   **Análise de itens (TRI)**. A sidebar **não** traz mais os atalhos de **Análise** e **Arquivo**:
   cada modalidade abre os seus **logo abaixo do cabeçalho do próprio relatório**
@@ -160,7 +171,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   impressão e auditoria — nenhum deles usa o drawer da direita (§12). O
   **Imprimir/PDF** da lista de presença sai no bloco `.gs-relatorio-impressao`
   com identificação (quem criou e quando), projeto pedagógico, unidades
-  didáticas dos eventos, eventos, presenças com o motivo (sigla), observações e
+  didáticas dos eventos, eventos, presenças com o motivo (sigla), o **estudante
+  responsável pelos motivos de ausência**, observações e
   pareceres. Com linhas **marcadas**, o botão **Imprimir/PDF (N)** das ações da
   lista gera um **PDF único** com todas elas: um bloco
   `.gs-relatorio-impressao.gs-impressao-listas` com as listas incluídas, os
@@ -191,10 +203,21 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   componente `relatorios/paineis/PainelTri.svelte`): estima a dificuldade dos
   itens (b) e a habilidade dos estudantes (θ) pelo modelo **Rasch**, sobre as
   tentativas finalizadas de questionário do Moodle (uma por estudante e
-  questionário, a mais recente), e grava em `_tri_item`/`_tri_pessoa` (§16).
+  questionário, a mais recente), e grava em `_tri_item`/`_tri_pessoa`, mais o θ
+  de **cada** tentativa em `_tri_medida` (§16).
   Não tem página, bundle nem seção próprios: como os demais relatórios, abre no
   lugar, com a matriz de prévia, os parâmetros, as habilidades e CSV. Calibrar
   exige `manage`; ler exige `view`.
+- **Painel cognitivo** (seção própria da sidebar do **Relatório detalhado**,
+  componente `relatorios/paineis/PainelCognitivo.svelte`, serviço
+  `servicos/cognitivo.php`): cruza as três leituras que já existem — o acerto
+  por função do relatório de neuroaprendizagem, a dificuldade dos itens da TRI
+  e os fatos observados/metodologias do diário de instrução — em duas camadas:
+  **desenvolvimento** (o acerto que persiste entre tentativas, com as funções
+  do catálogo, inclusive as sem dados) e **mobilização momentânea** (o mesmo
+  acerto quando a aula registrou um marcador contextual). Somente leitura (o θ
+  por tentativa vem da `_tri_medida` gravada na calibração); entrega
+  **indícios** com N dos dois lados, não diagnóstico. Detalhes na §16.
 - **Análise** (grupo do cartão do Relatório, componentes
   `frontend/src/analises/`): quatro atalhos — **Análise de enquete**, **Análise
   de informe**, **Análise de aviso** e **Análise de lista de presença**.
@@ -294,6 +317,7 @@ gestaoacademica/
 ├── ajax/arquivo.php            # análise do ODT da unidade didática (multipart, só lê)
 ├── ajax/ical.php               # leitura do .ics da programação (multipart, só lê)
 ├── lib.php                     # pluginfile do anexo do informe
+├── cli/fixtures_cognitivo.php  # fixtures isoladas do painel cognitivo (--limpar)
 ├── db/
 │   ├── access.php              # capabilities
 │   ├── install.xml             # schema (serviços, enquetes, tarefas/etapas, caixas, pareceres, auditoria)
@@ -303,7 +327,7 @@ gestaoacademica/
 │   ├── local/
 │   │   ├── menu.php            # FONTE ÚNICA de seções, URLs e rótulos
 │   │   ├── navigation_callbacks.php  # item "Gestão acadêmica": link direto para a Caixa
-│   │   ├── capabilities.php    # can()/can_view()/can_manage(), guards
+│   │   ├── capabilities.php    # can()/can_for()/can_view()/can_manage(), perfis e guards
 │   │   ├── auditoria.php       # trilha encadeada SHA-256 (§10)
 │   │   ├── shell.php           # mount/require_css/open_panel
 │   │   ├── page.php            # set_up(), heading(), section_menu()
@@ -321,7 +345,15 @@ gestaoacademica/
 │   │                           # neuro_atividades.php (atividades especializadas),
 │   │                           # metodologias.php (metodologia didática Metodologia_)
 │   │                           # e explorador.php (grafo do Explorador de formação),
-│   │                           # tri.php (TRI: matriz, calibração Rasch, θ e parâmetros)
+│   │                           # tri.php (TRI: matriz, calibração Rasch, θ e parâmetros),
+│   │                           # autorizacoes.php (matriz de botões por perfil),
+│   │                           # docencias.php (designação do docente e vigência),
+│   │                           # diagnostico.php (diagnóstico discente),
+│   │                           # historico_docente.php (histórico acadêmico docente)
+│   │                           # ical.php (importação/exportação .ics da programação),
+│   │                           # listas_presenca.php, diarios.php, legendas.php,
+│   │                           # neuro.php e questionarios.php (relatórios por estudante),
+│   │                           # tentativas.php (leitura única das tentativas do Moodle)
 │   └── privacy/provider.php    # metadados, exportação e exclusão (§16)
 ├── lang/pt_br/  lang/en/       # strings espelhadas
 ├── styles/theme.css            # FONTE do padrão visual (não servir cru)
@@ -354,11 +386,11 @@ gestaoacademica/
   Nunca construir links ou menus fora dela (`menu::sections()`, `menu::url()`,
   `menu::page_slug()`, `menu::label()`, `menu::description()`).
 - **Menu horizontal de seções, sem abas**: `page::section_menu($secao)`
-  (`Caixas`, `Gestão` e `Relatórios`) aparece na página principal e nas três
+  (`Caixas`, `Gestão` e `Relatórios`) aparece nas **três páginas de seção**,
   páginas de seção, logo depois de `page::heading()` e antes de
   `shell::open_panel()`, com a seção atual em `aria-current="page"`
-  (`gs-home-menu`/`gs-home-menu-ativo`, CSS em `styles/page.css`). Na home,
-  `page::home_menu()` chama o mesmo construtor com a **Caixa** ativa. São
+  (`gs-home-menu`/`gs-home-menu-ativo`, CSS em `styles/page.css`). **Não existe
+  página principal**: `page::home_menu()` saiu junto com o `index.php`. São
   **links para as páginas** (trocam de URL), não abas que trocam o conteúdo no
   lugar: não recriar `nav-tabs`, o antigo `div .gestaoacademica-tabs` nem
   `menu::render()`.
@@ -1568,6 +1600,12 @@ didáticas, as ocupações e os setores são opcionais e, quando vêm, são
   estudante) e `_diario_fato` (snapshot das legendas marcadas como fato
   observado). Ele **não** usa `_lista_presenca*`: `listas_presenca::MODALIDADE` é
   só da lista, e a antiga coluna `_lista_presenca.diario` saiu do schema.
+- **Assinatura do diário**: o diário não tem etapa de docente designado (como a
+  lista): quem assina é o responsável pela **primeira etapa** do fluxo.
+  `diarios::resultado()` devolve `lista.assinatura` (nome, parecer e data da
+  conclusão da 1.ª etapa) e o relatório, o detalhe e a impressão mostram
+  “Assinatura (1ª etapa)”, parecer e data, ao lado da assinatura do docente na
+  lista.
 - **Nas telas de fluxo**: o diário chega à Análise, ao Arquivo, à Caixa e ao
   Relatório pela modalidade `diario`. `diarios::resultado()` devolve a mesma
   forma da lista (`lista`, `eventos`, `alunos`) com `diario = true`, cada
@@ -2146,6 +2184,10 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `.ics` da programação (os dois últimos **só leem** — a gravação é a
   ação `unidade_arquivo_importar`/`programacao_salvar`, em `ajax/api.php`).
 - **Operações sem capability** (`null` no mapa): Caixa, Análise, Arquivo, Avisos,
+  `estrutura_listar`, `legenda_listar`, `programacao_listar`/`programacao_salvar`,
+  `programacao_por_agenda`/`programacao_exportar_ics`, `publicacao_listar`,
+  `publicacao_proximo_codigo`, `lista_presenca_*`, `diario_*`, `unidade_listar`,
+  `enquete_proximo_codigo`,
   os motivos da lista de presença e o **Acesso** dos seis fluxos de envio (as
   leituras que os formulários usam e as seis gravações, que no `switch` só
   aceitam o registro novo — `id = 0` e a entidade de envio; o resto responde
@@ -2174,6 +2216,16 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `podeVer`; sem ele o App esconde a sidebar de cadastro, os steps e os demais
   atalhos). O parecer do relatório de neuroaprendizagem usa `manage` — não há
   papel `specialist` nem capability nova.
+- **Chaves de guarda dos relatórios por estudante**: `RELATORIOS_DISCENTE` e
+  `RELATORIOS_COMUM` são **chaves da API**, não capabilities (`db/access.php`
+  declara só `view` e `manage`). O guarda de `ajax/api.php` as trata em separado:
+  `RELATORIOS_DISCENTE` exige `can_view_relatorios_discente()` (`view` **ou**
+  designação em vigor) ou a matriz; `RELATORIOS_COMUM` exige apenas usuário
+  logado (Histórico acadêmico discente, Histórico docente e Explorador). O resto
+  do mapa usa `capabilities::can()` **ou** `autorizacoes::permite_operacao()`.
+  O helper traz ainda `can_for()`, `is_gestor()`, `has_docencia()`,
+  `is_usuario_comum()`, `can_view_relatorios_discente()`, `require_view()` e
+  `require_manage()`; nunca chamar `has_capability()` direto.
 - Arquétipos: `manager`, `editingteacher` e `teacher` recebem `view`; só
   `manager` recebe `manage`. Operações de análise/arquivo não declaram
   capability própria: a autorização fina é a etapa atual (responsável pela
@@ -2449,9 +2501,25 @@ continua no fluxo da estrutura organizacional.
   com **índice único por agenda**: a agenda tem uma única programação),
   `local_gestaoacademica_programacao_dia` (programacaoid, data, com índice
   único por programação e dia) e `local_gestaoacademica_programacao_evento`
-  (diaid, name, starttime, endtime, unidadeids, sortorder). `unidadeids` é
-  **JSON em coluna de texto**, snapshot das unidades didáticas do evento.
+  (diaid, name, starttime, endtime, unidadeids, **projetoid**, **subturmaids**,
+  sortorder). `unidadeids` e `subturmaids` são **JSON em coluna de texto**,
+  snapshots das unidades didáticas e das subturmas mantidas no evento.
   Horários são `char(5)` no formato `HH:MM`.
+- **Projeto, turma e subturmas do evento**: o evento escolhe o **projeto
+  pedagógico** (`projetoid`) e herda dele a **turma** e as **subturmas** —
+  projeto → `_curso_vinculo.turmaids` → `_subturma.turmaids`, a mesma cadeia do
+  Histórico acadêmico discente, resolvida em PHP porque as duas pontas são JSON
+  (`heranca_por_projeto()`, privado). A **turma não é gravada**: ela vem do
+  vínculo do curso e guardá-la criaria uma segunda fonte de verdade; o evento
+  grava só `subturmaids` — as subturmas herdadas que continuam valendo, das
+  quais a tela permite remover as que não participam do encontro.
+  `normalizar_eventos_programacao()` recusa subturma que não seja herdada do
+  projeto escolhido (`erro_programacao_subturma_invalida`) e subturma sem
+  projeto (`erro_programacao_projeto_invalido`). `projetos_unidades()` devolve
+  `turmas`, `subturmas`, `turmaids` e `subturmaids` para a tela montar o
+  seletor, e `dias_da_programacao()` devolve `projetoid`, `subturmaids`,
+  `subturmas` e `projetonome` para a lista do dia. O CSV da programação
+  continua igual: evento importado entra com projeto 0 e sem subturma.
 - `classes/local/servicos/programacao.php` é a porta de escrita: valida o
   código obrigatório, recusa código duplicado na tabela e grava
   `timecreated`/`timemodified`/`usermodified`. **Agenda e modalidade de horário não
@@ -2597,7 +2665,9 @@ continua no fluxo da estrutura organizacional.
   do usuário — gestor (`is_gestor()`), docente (`has_docencia()`) ou comum
   (`is_usuario_comum()`). A seleção aparece no detalhe e no card Avisos (selo com
   os perfis), e o CSV do aviso leva a coluna `perfis` (valores separados por `|`).
-  A edição regrava a seleção sem reentregar as caixas.
+  O selo **Novo** por usuário fica em `local_gestaoacademica_aviso_visto` e é
+  marcado por `boletim_marcar_vistos`. A edição regrava a seleção sem reentregar
+  as caixas.
 - **Avisos**: no arquivamento (`arquivadaem > 0`), `publicacoes::entregar_boletim()`
   grava uma linha `caixa = boletim` por usuário ativo (exceto o guest) com
   `origem = publicacao` e `origemid` = id do post; o card **Avisos** de Caixas lê
@@ -2641,19 +2711,19 @@ diário na etapa **Diário de instrução**.
   Descrição só onde a etapa pede; o Título é o rótulo nos demais) e o `id` é só
   referência na exportação, porque importar sempre **cria** (a importação
   descarta a coluna). A lista abaixo descreve os campos de cada etapa:
-  - grupo: `tipo,nome,codigo,descricao,usuarios,coortes`
-  - turma: `tipo,nome,codigo,descricao,usuarios,grupos`
-  - subturma: `tipo,nome,codigo,descricao,usuarios,turmas`
-  - modalidade: `tipo,nome,codigo,descricao,tipocodigo,perguntas` (JSON com `tipo`,
+  - grupo: `tipo,id,codigo,usuarios,coortes`
+  - turma: `tipo,id,codigo,usuarios,grupos`
+  - subturma: `tipo,id,codigo,usuarios,turmas`
+  - modalidade: `tipo,id,codigo,tipocodigo,perguntas` (JSON com `tipo`,
     `enunciado` e, em `alternativas5`, `alternativas`; o `tipocodigo` é a **modalidade de fluxo** da modalidade de enquete, de onde sai a fila de tarefas da enquete)
-  - enquete: `tipo,nome,codigo,modalidadecodigo,subturmas,usuarios,datainicio,datafim,anonima`
+  - enquete: `tipo,id,modalidadecodigo,subturmas,usuarios,datainicio,datafim,anonima`
     (o `codigo` é gerado pelo sistema e serve só de referência na exportação; a modalidade de fluxo vem da **modalidade**, por isso não há coluna de tipo aqui)
-  - ocupação: `tipo,codigo,certificacoes,perfis` (as duas listas por `|`)
-  - setor: `tipo,nome,codigo,descricao`
-  - vínculo: `tipo,usuario,ocupacoes,setores` (usuário por username ou id)
-  - tipo de unidade didática: `tipo,nome,codigo,descricao`
-  - unidade didática: `tipo,codigo,sigla,tipocodigo`
-  - ementa: `tipo,nome,codigo,descricao,unidades`
+  - ocupação: `tipo,id,codigo,certificacoes,perfis` (as duas listas por `|`)
+  - setor: `tipo,id,codigo`
+  - vínculo: `tipo,id,usuario,ocupacoes,setores` (usuário por username ou id)
+  - tipo de unidade didática: `tipo,id,codigo`
+  - unidade didática: `tipo,id,codigo,sigla,tipocodigo`
+  - ementa: `tipo,id,codigo,unidades`
   - conteúdo curricular:
     `tipo,codigo,ementas,tepr,competencias,tiposconteudo` — as mesmas colunas da
     lista, **sem Nome nem Descrição** (o Título é o rótulo): `tepr` traz `Te`,
@@ -2661,70 +2731,70 @@ diário na etapa **Diário de instrução**.
     `codigo` das três etapas do currículo é gerado pelo
     sistema: `Unidade_didática_`/`Ementa_`/`Conteúdo_curricular_` + 4 números, com a coluna só de
     referência)
-  - modalidade de fluxo: `tipo,nome,codigo,descricao,modalidades,tarefas` (mesma fila
+  - modalidade de fluxo: `tipo,id,codigo,modalidades,tarefas` (mesma fila
     do tipo de enquete e as modalidades separadas por `|`, por nome ou código;
     código `TIFM` automático, coluna só de referência)
-  - modalidade de check-list: `tipo,nome,codigo,descricao,itens` (JSON de lista com
+  - modalidade de check-list: `tipo,id,codigo,itens` (JSON de lista com
     `ordem` e `texto`; código `Modalidade_de_check-list_` automático, coluna só de referência)
-  - modalidade de informe: `tipo,nome,codigo,descricao,tipocodigo,campos` (o
+  - modalidade de informe: `tipo,id,codigo,tipocodigo,campos` (o
     `tipocodigo` é o código de uma **modalidade de fluxo** da modalidade informe e
     `campos` é o JSON de lista com `nome` e `tipo` — `texto` para textarea e
     `input` para a linha única; tipo ausente vira `texto` e tipo desconhecido
     recusa a linha; código `MINF` automático, coluna só de referência)
-  - informe: `tipo,codigo,tipocodigo,modalidadecodigo,descricao,checklist` (o informe
-    não tem nome: a descrição identifica; `codigo` é **obrigatório**, `Informe_` + 4
+  - informe: `tipo,id,codigo,tipocodigo,modalidadecodigo,checklist` (o informe
+    não tem nome nem descrição no arquivo; `codigo` é **obrigatório**, `Informe_` + 4
     números). `modalidadecodigo` é opcional (vazio = sem check-list) e `checklist` é o
     snapshot `[{texto, cumprido}]` — vazio copia os itens da modalidade, preenchido
     mantém o `cumprido` de cada item na reimportação. O `tipocodigo` continua na
     coluna porque a importação do informe não passa pela **modalidade de informe**
     (MINF): o informe importado não tem campos e o tipo vem da própria coluna
-  - quadro: `tipo,nome,codigo,descricao`, especialidade:
-    `tipo,nome,codigo,descricao,quadros` e certificação:
-    `tipo,nome,codigo,sigla,descricao` (códigos `Quadro_`/`Especialidade_`/`Certificação_`
+  - quadro: `tipo,id,codigo`, especialidade:
+    `tipo,id,codigo,quadros` e certificação:
+    `tipo,id,codigo,sigla` (códigos `Quadro_`/`Especialidade_`/`Certificação_`
     automáticos; a certificação leva a sigla na exportação, como a ação)
-  - competência: `tipo,nome,codigo,descricao`, perfil:
-    `tipo,nome,codigo,descricao,competencias` e função cognitiva:
-    `tipo,nome,codigo,descricao` (`Competência_`/`Perfil_de_egresso_`/`Função_cognitiva__`; nenhuma das etapas tem tipo)
-  - contexto de emprego: `tipo,nome,codigo,descricao,ocupacoes,competencias`
+  - competência: `tipo,id,codigo`, perfil:
+    `tipo,id,codigo,sigla,competencias` e função cognitiva:
+    `tipo,id,codigo,sigla` (`Competência_`/`Perfil_de_egresso_`/`Função_cognitiva__`; nenhuma das etapas tem tipo)
+  - contexto de emprego: `tipo,id,codigo,sigla,ocupacoes,competencias`
     (`Contexto_ocupacional_`; as competências do contexto são opcionais e podem
     ir vazias)
-  - agenda: `tipo,codigo,descricao` e modalidade de horário:
-    `tipo,codigo,descricao,eventos` (`Agenda`/`Modalidade de horário`; os dois são
+  - agenda: `tipo,id,codigo` e modalidade de horário:
+    `tipo,id,codigo,eventos` (`Agenda`/`Modalidade de horário`; os dois são
     identificados pelo código e **não têm coluna `nome`**); `eventos` é
     um JSON de lista com `name`, `starttime` e `endtime` (`HH:MM`)
-  - programação: `tipo,agendacodigo,modalidadecodigo,dias` (sem nome e sem código
+  - programação: `tipo,id,agendacodigo,modalidadecodigo,dias` (sem nome e sem código
     próprios: o rótulo exibido é o código da agenda; `dias` é um JSON de lista com
     `data` (`aaaa-mm-dd`) e `eventos` com `name`, `starttime`, `endtime` e
     `unidadeids`)
-  - modalidade de aviso: `tipo,nome,codigo,descricao,tipocodigo,template,slots`
+  - modalidade de aviso: `tipo,id,codigo,tipocodigo,template,slots`
     (código `Modalidade_de_aviso_` automático; `tipocodigo` é o código de uma **modalidade de fluxo**,
     `template` é a frase com tokens `{{token}}` e
     `slots` é um JSON de lista com `token` e `tipo`). Não existe entidade de tipo
     de aviso: a etapa saiu e o tipo do aviso é a modalidade de fluxo
-  - aviso: `tipo,modalidadecodigo,perfis,valores` (`perfis` lista os perfis que
+  - aviso: `tipo,id,modalidadecodigo,perfis,valores` (`perfis` lista os perfis que
     veem o post no Avisos — `comum|gestor|docente`, vazio = todos; `valores` é um JSON de objeto
     token → valor; as listas de usuários/ocupações/unidades vêm na ordem das
     linhas e podem repetir o mesmo id, e o código `Aviso_` é gerado na gravação)
-  - currículo: `tipo,nome,codigo,descricao,datainicio` e as etapas simples
+  - currículo: `tipo,id,codigo,datainicio` e as etapas simples
     `curriculo_modulo_tipo`/`curriculo_periodo_tipo`/`curriculo_avaliacao_tipo`:
-    `tipo,nome,codigo,descricao` (códigos `Módulo_`/`Período_`/`Currículo_`/`Modalidade_de_avaliação_`/`Avaliação_`
+    `tipo,id,codigo` (códigos `Módulo_`/`Período_`/`Currículo_`/`Modalidade_de_avaliação_`/`Avaliação_`
     automáticos, coluna só de referência)
-  - vínculo do currículo: `tipo,curriculocodigo,unidadecodigo,cargahoraria,modulocodigo,periodocodigo,cursos`
+  - vínculo do currículo: `tipo,id,curriculocodigo,unidadecodigo,cargahoraria,campo,modulocodigo,periodocodigo,cursos`
     (uma linha por unidade vinculada; os cursos do Moodle são opcionais e
     entram por nome completo, `Nome#id` ou id)
-  - ação: `tipo,nome,codigo,sigla,descricao` (a ação é o único cadastro de
+  - ação: `tipo,id,codigo,sigla` (a ação é o único cadastro de
     estrutura com a sigla **e** o código editável na tela, então o arquivo precisa
     trazer o código; ocupação e setor geram o código no servidor)
-  - pré-requisitos: `tipo,curriculocodigo,unidadecodigo,prerequisitos` (a
+  - pré-requisitos: `tipo,id,curriculocodigo,unidadecodigo,prerequisitos` (a
     unidade que **recebe** os pré-requisitos e as outras unidades do mesmo
     currículo, separadas por `|`) — o pré-requisito não tem tabela própria:
     vive no vínculo, e a linha identifica o vínculo pelo currículo e pela unidade
-  - currículo e avaliação: `tipo,nome,codigo,descricao,unidades,tiposavaliacao,quizzes`
+  - currículo e avaliação: `tipo,id,codigo,sigla,unidades,tiposavaliacao,quizzes`
     (`Avaliação_` automático; os quizzes são opcionais) e curso acadêmico:
-    `tipo,codigo,sigla,tipocodigo` (a modalidade é **opcional**: célula vazia
+    `tipo,id,codigo,sigla,tipocodigo` (a modalidade é **opcional**: célula vazia
     grava sem modalidade; o curso não tem Nome/Descrição e a sigla tem até 8 caracteres)
-  - projeto pedagógico: `tipo,nome,codigo,sigla,descricao` (`Projeto_` automático) e
-    vínculo do curso: `tipo,cursocodigo,projetocodigo,curriculocodigo,perfilcodigo,turmas,especialidades`
+  - projeto pedagógico: `tipo,id,codigo,sigla` (`Projeto_` automático) e
+    vínculo do curso: `tipo,id,cursocodigo,projetocodigo,curriculocodigo,perfilcodigo,turmas,especialidades`
     (o vínculo é único por curso + projeto + currículo + perfil; repetir a
     combinação é recusado)
   - motivo de ausência: **não tem entidade de CSV**. A etapa **Motivo de ausência**
@@ -2733,35 +2803,37 @@ diário na etapa **Diário de instrução**.
     o motivo de cada ausente é a legenda gravada em
     `_lista_presenca_aluno.motivolegendaid`. A etapa **Tipo** saiu do fluxo: o tipo
     da lista é uma **modalidade de fluxo** e não tem entidade.
-  - lista de presença: `tipo,codigo,tipocodigo,projetocodigo,responsavel,observacoes,eventos,presencas`
+  - lista de presença: `tipo,id,codigo,tipocodigo,projetocodigo,responsavel,acessoirregular,docenteausente,observacoes,eventos,presencas`
     (o `codigo` (`Lista_de_presença_` + 4 números) serve só de referência; a lista importada
     nasce **sem nome**, com o código como rótulo)
     (`eventos` é um JSON de lista com `data`, `name`, `starttime` e `endtime` —
     o evento é localizado na programação por esses quatro campos — e `presencas`
-    um JSON com `usuario` e `presenca` (`P`/`A`) por estudante; valem as regras
-    do formulário: designação em vigor, prazo do tempo limite e todos os
-    estudantes do projeto marcados)
-  - legenda: `tipo,codigo,sigla,motivoausencia,fatoobservado`
+    um JSON com `usuario`, `presenca` (`P`/`A`) e `motivo` (código da legenda do
+    ausente, vazio quando não houver) por estudante; `responsavel` é o `username`
+    do **docente designado** e `acessoirregular`/`docenteausente` aceitam
+    `Sim`/`Não`; valem as regras do formulário: designação em vigor, prazo do
+    tempo limite e todos os estudantes do projeto marcados)
+  - legenda: `tipo,id,codigo,sigla,motivoausencia,fatoobservado`
     (`Legenda_` automático; as duas marcações aceitam `Sim`/`Não` e definem onde a
     legenda aparece — motivo de ausência da lista de presença e/ou fato
     observado do diário). O arquivo tem as colunas da tela: o nome do registro é
     o próprio código e não há descrição)
-  - diário de instrução: `tipo,codigo,tipocodigo,curso,descricao,eventos,ementas,conteudos,metodologias,alunos`
+  - diário de instrução: `tipo,id,codigo,tipocodigo,curso,eventos,ementas,conteudos,metodologias,alunos`
     (o diário **não tem nome** — o `codigo` `Diário_de_instrução_` + 4 números é o rótulo e a
     coluna serve só de referência; `curso` é o nome completo do curso do Moodle
     e `alunos` um JSON com `usuario`, `observacao` e `fatos` — os códigos das
     legendas marcadas no estudante, que precisam estar cadastradas como fato
     observado; valem as regras do formulário: modalidade de fluxo da modalidade
     diário e todos os estudantes do curso no arquivo)
-  - designação: `tipo,codigo,docente,unidades,unidadesemvigor,datainicio,datafim` (o `docente` é o
+  - designação: `tipo,id,codigo,docente,unidades,unidadesemvigor,datainicio,datafim` (o `docente` é o
     **username** do Moodle e as `unidades` aceitam o Título ou `Título#id`, separadas
     por `|`; as datas em `dd/mm/aaaa` ou `aaaa-mm-dd` e o código `Designação_` é
     gerado na gravação, com a coluna só de referência)
-  - metodologia didática: `tipo,nome,codigo,sigla,descricao,passos` (o código
+  - metodologia didática: `tipo,id,codigo,sigla,passos` (o código
     `Metodologia_` + 4 números é **editável** na tela e vale no arquivo; célula vazia faz
     o serviço gerar o próximo; `passos` é o passo a passo em **HTML**, gravado
     já filtrado pela allow-list do serviço). A tela não pede Nome nem Descrição,
-    mas a importação continua gravando as duas colunas quando vêm preenchidas
+    e a importação grava só essas colunas (o arquivo não tem Nome nem Descrição)
 
   Listas separadas por `|`; saída com `;` e BOM (Excel pt-BR), leitura aceita
   `,` ou `;`. O cabeçalho é lido **por nome**, em qualquer ordem, e precisa ter
@@ -2783,6 +2855,12 @@ diário na etapa **Diário de instrução**.
   `csv.php`; não criar entidade de CSV para relatório.
 
 #### Exemplos de CSV por etapa
+
+> **Atenção**: o cabeçalho canônico é o de `csv::CABECALHOS` (sempre `tipo`,
+> `id` e os campos do formulário) e o arquivo de exemplo correto sai pelo botão
+> **Baixar arquivo de exemplo** da tela. Os blocos abaixo são ilustrativos e
+> **não** estão no formato atual — as colunas `nome`/`descricao` deixaram de
+> existir onde a tela usa o Título como rótulo.
 
 Cada bloco abaixo é um arquivo completo: a primeira linha é o cabeçalho e a
 segunda, um registro válido. **Toda etapa abre com `tipo;id`** e depois os campos
@@ -2888,8 +2966,8 @@ cria tipos novos. A entidade `tipo_uc` continua aceita pela API de CSV
 **Unidade didática** (etapa Unidade didática):
 
 ```csv
-tipo;nome;codigo;descricao;tipocodigo
-unidade;Cálculo I;;Limites e derivadas;Disciplina
+tipo;id;codigo;sigla;tipocodigo
+unidade;0;Unidade_didática_9001;CAL;Disciplina
 ```
 
 `tipocodigo` aceita a **categoria** da unidade — **Disciplina**, **Estágio
@@ -2897,7 +2975,8 @@ supervisionado**, **Atividade complementar** ou **Projeto didático** — e o
 cadastro do tipo é criado automaticamente na importação, como no formulário; o
 código de um tipo já cadastrado (`Tipo_de_unidade_0001`) também é aceito. A
 coluna `codigo` da unidade é gerada pelo sistema e serve só de referência: pode
-ir vazia.
+ir vazia. `sigla` é a sigla opcional da unidade (até 8 caracteres), a mesma da
+tela: célula vazia grava sem sigla.
 
 **Ementa** (etapa Ementa):
 
@@ -3201,13 +3280,60 @@ tipo de fluxo, check-list e legenda** (`fluxo_tipo`).
 **Lista de presença** (etapa Lista de presença):
 
 ```csv
-tipo;codigo;tipocodigo;projetocodigo;responsavel;observacoes;eventos;presencas
-lista_presenca;;TLPR0001;Projeto_0001;discente01;;"[{ ""data"": ""2027-03-01"", ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"" }]";"[{ ""usuario"": ""discente01"", ""presenca"": ""P"" }]"
+tipo;codigo;tipocodigo;projetocodigo;responsavel;acessoirregular;docenteausente;observacoes;eventos;presencas
+lista_presenca;;TLPR0001;Projeto_0001;docente01;Não;Não;;"[{ ""data"": ""2027-03-01"", ""name"": ""Aula 1"", ""starttime"": ""08:00"", ""endtime"": ""08:50"" }]";"[{ ""usuario"": ""discente01"", ""presenca"": ""A"", ""motivo"": ""Legenda_0001"" }]"
 ```
 
-`tipocodigo` precisa ser o código (ou o nome) de um **tipo de lista de
-presença** (`TLPR0001`; o tipo é conferido pela modalidade) e `responsavel` o
-`username` do estudante que informa os motivos. O `codigo` da lista é gerado na
+`tipocodigo` precisa ser o código (ou o nome) de uma **modalidade de fluxo** da
+modalidade lista de presença (`TLPR0001`; o tipo é conferido pela modalidade) e
+`responsavel` o `username` do **docente designado** que assina a lista.
+`acessoirregular` (`Sim`/`Não`) reproduz a janela ampliada dos 20 minutos e
+`docenteausente` (`Sim`/`Não`) a lista que vai direto para a primeira tarefa do
+fluxo — importada com `Sim`, nenhuma etapa de docente é criada. O `motivo` de
+cada presença é o **código da legenda** marcada como motivo de ausência (célula
+vazia = ausente sem motivo, como no formulário).
+
+    **Assinatura do docente**: quem assina a lista é o **docente designado** da
+    unidade didática (`docencias` vigente + ocupação `Docente`), escolhido no
+    formulário entre `listas_presenca::docentes_das_unidades()` (ação
+    `lista_presenca_docentes`, sem capability, como o Acesso). `_lista_presenca`
+    guarda `docenteid`, `docenteausente`, `acessoirregular` e `encaminhadorid`
+    (quem primeiro encaminhou). O docente recebe uma etapa **nova** de ordem 1:
+    ele **não altera** a marcação P/A nem os motivos — só registra o parecer
+    (opcional) e encaminha em `concluir_docente()`, que delega a
+    `caixas::concluir_etapa()` (a assinatura fica no parecer da etapa e na
+    auditoria). Com **docente ausente** a etapa não é criada e a lista vai direto
+    para a primeira tarefa da fila do tipo.
+
+    **Acesso irregular** abre a janela de 20 minutos na tela e no serviço
+    (`salvar_lista()` não confere o prazo) e fica gravado em
+    `_lista_presenca.acessoirregular`, para o relatório mostrar que a janela foi
+    ampliada. Os **motivos de ausência** são escolhidos na criação, um por ausente
+    (`_lista_presenca_aluno.motivolegendaid`); o serviço valida a legenda quando
+    vem preenchida, mas não a exige — a lista importada sem `motivo` também entra.
+
+    **Relatório e impressão**: o relatório de listas, o detalhe do registro, a
+    análise, a caixa e o **PDF** do `RelatoriosPainel` mostram a assinatura — o
+    docente designado (ou “Docente ausente”), o parecer da etapa e a data da
+    conclusão (`listas_presenca::assinatura()`, devolvida em `lista.assinatura`
+    por `resultado()`/`detalhar_lista()`) —, além do **acesso irregular** e de
+    quem primeiro encaminhou. O PDF troca a antiga coluna “Estudante responsável”
+    por “Docente designado”.
+
+    **Privacidade**: `docenteid` e `encaminhadorid` entram nos metadados da
+    tabela `_lista_presenca`, na exportação (com o `papel` — docente ou
+    encaminhador — e o `docente_ausente`) e na exclusão/anonimização do usuário
+    no provider (§16). Os **discentes** saem das subturmas herdadas pelos eventos
+    (`estudantes_das_subturmas()`) filtradas pelos inscritos no curso do Moodle da
+    unidade; evento sem subturma cai na turma do projeto.
+
+    **Quem monta a lista**: o evento só é selecionável quando o usuário logado tem
+    **designação como docente** para a unidade didática dele **ou** é **estudante
+    na subturma** do evento (`souestudante`). Fora dos dois casos o evento aparece
+    no calendário e não entra na lista — a tela desabilita e o serviço recusa em
+    `salvar_lista()` (discente usa a unidade didática do próprio evento). O
+    dropdown **Docente designado** lista os docentes das unidades dos eventos, que
+    é quem recebe a lista nos dois casos. O `codigo` da lista é gerado na
 gravação (`Lista_de_presença_` + 4 números) e a coluna serve só de referência, como nas
 demais etapas com código automático.
 
@@ -3224,12 +3350,12 @@ CSV, que não tem coluna de título — a lista importada recebe o próximo. As 
 código não repetem o valor (`lib/registros.ts`, `linhaSecundaria()`).
 `eventos` localiza os eventos na programação (pelo dia, horário e nome) e
 `presencas` marca **todos** os estudantes do projeto com `P` ou `A`. Importar a
-lista copia o fluxo do tipo, **abre a tarefa nova do estudante responsável** (a
-primeira do fluxo, de motivos de ausência) e grava as presenças, como o
-formulário — e recusa o que o formulário recusa (designação em vigor, prazo do
-tempo limite, estudante fora do projeto). O estudante escolhido **não substitui**
-o responsável da primeira tarefa do tipo: a tarefa de motivos é nova, a fila do
-tipo continua intacta e as etapas copiadas descem uma posição.
+lista copia o fluxo do tipo, **abre a etapa do docente designado** (ordem 1, como
+o formulário) e grava as presenças e os motivos, como o formulário — e recusa o
+que o formulário recusa (designação em vigor, prazo do tempo limite, estudante
+fora do projeto). A etapa do docente fica acima da fila do tipo: a fila copiada
+desce uma posição e continua intacta. Com `docenteausente = Sim`, nenhuma etapa
+de docente é criada e a lista entra na primeira tarefa do fluxo.
 
 **Legenda** (etapa Fato observado do diário de instrução):
 
@@ -3286,7 +3412,7 @@ viram erro de prévia.
 
 - Tabelas:
   `local_gestaoacademica_unidade_curricular_tipo` (name, code, description),
-  `local_gestaoacademica_unidade_curricular` (name, code, description, tipoid),
+  `local_gestaoacademica_unidade_curricular` (name, code, **sigla**, description, tipoid),
   `local_gestaoacademica_unidade_curricular_ementa` (name, code, description,
   unidadecurricularids), `local_gestaoacademica_conteudo_aprendizagem_tipo`
   (name, code, description) e
@@ -3297,7 +3423,10 @@ viram erro de prévia.
   quadros da especialidade.
 - `classes/local/servicos/unidades.php` é a porta de escrita: valida nome
   e código obrigatórios, recusa código duplicado na tabela e grava
-  `timecreated`/`timemodified`/`usermodified`.
+  `timecreated`/`timemodified`/`usermodified`. A unidade didática tem **sigla
+  opcional** (até 8 caracteres, `comum::sigla()`), como os demais cadastros — o
+  campo fica no corpo do formulário, ao lado do tipo, e a gravação usa
+  `comum::salvar_cadastro()` com `'sigla' => true`.
 - **Códigos**: `unidade_proximo_codigo` gera `Unidade_didática_`/`Ementa_`/`Conteúdo_curricular_`
   + 4 dígitos crescentes, pelo maior sufixo já gravado (regra geral na §6).
 - **Conteúdo curricular**: exige ementas e oferece o tipo entre **Conceitual**,
@@ -3313,15 +3442,19 @@ viram erro de prévia.
   `erro_elemento_competencia_invalida`). O tipo de conteúdo **não** é uma etapa
   do fluxo nem tem Cadastrados: a etapa do conteúdo oferece as três categorias
   fixas em rádio e o cadastro do tipo nasce junto com o conteúdo.
-- **Etapas do fluxo**: **Unidade didática** → **Ementa** → **Conteúdo de
-  aprendizagem**. O tipo da unidade (Disciplina, Estágio supervisionado,
-  Atividade complementar e Projeto didático) e a categoria do conteúdo
-  (Conceitual, Procedimental e Atitudinal) são campos dessas etapas, não etapas.
-  A seção **Cadastrados** saiu do fluxo de unidades: cada etapa Novo termina com
-  a sua lista embutida (`gs-cadastrados-embutidos`), com **ID**, **Título** e as
-  relações (Tipo na unidade; Unidades didáticas e Conteúdos curriculares na
-  ementa; Ementas, Te/Pr, Competências e Tipos de conteúdo no conteúdo de
-  aprendizagem), além de Exportar CSV, Editar, Detalhes e Excluir.
+- **Etapa única do fluxo**: **Unidade didática**. A **Ementa** e o **Conteúdo
+  curricular** saíram da UI do assistente (não são mais etapas nem têm step):
+  continuam como entidades do currículo, editadas no **Design** e importadas
+  pelo **Arquivo** (ODT) e pelo CSV, e as tabelas delas seguem no schema. O tipo
+  da unidade (Disciplina, Estágio supervisionado, Atividade complementar e
+  Projeto didático) é campo da etapa, não etapa. Com uma etapa só o seletor de
+  etapas não aparece (o shell o esconde quando há menos de duas), sem barra
+  Voltar/Próximo — o padrão dos fluxos de etapa única (§13).
+  A seção **Cadastrados** saiu do fluxo de unidades: a etapa Novo termina com
+  a lista embutida (`gs-cadastrados-embutidos`) das unidades, com **ID**,
+  **Título**, **Sigla** e o **Tipo**, além de Exportar CSV, Editar, Detalhes e
+  Excluir. As listas de ementa e de conteúdo curricular ficam nos atalhos/CSV
+  próprios (e no Design), não neste fluxo.
 - **Cascata**: excluir uma unidade didática a remove do JSON das ementas; e
   excluir uma ementa a remove do JSON dos conteúdos curriculares.O tipo de unidade em uso é recusado; as categorias de conteúdo não têm exclusão na tela.
   A lista da etapa **Conteúdo de aprendizagem** marca cada linha com uma caixa de seleção
@@ -3333,11 +3466,10 @@ viram erro de prévia.
 - Os fluxos são da seção **Gestão** (`gestao.php`), liberados por
   `local/gestaoacademica:view`/`:manage`. A página tem quatro
   atalhos, cada um com o seu fluxo no mesmo drawer (§12): **Nova unidade
-  curricular** (Unidade com o tipo escolhido entre as quatro categorias fixas
-  (Disciplina, Estágio supervisionado, Atividade complementar e Projeto didático), Ementa sem Nome/Descrição (Título `Ementa_`) com
-  unidades em multiselect, e Conteúdo curricular sem Nome/Descrição (Título
-  `Conteúdo_curricular_`) com ementas, competências opcionais e a categoria
-  entre Conceitual, Procedimental e Atitudinal),
+  curricular** (etapa única: Unidade com o tipo escolhido entre as quatro
+  categorias fixas (Disciplina, Estágio supervisionado, Atividade complementar e
+  Projeto didático) e **sigla opcional**; sem a Ementa e o Conteúdo curricular no
+  assistente),
   **Currículo** (Módulo, Período, Currículo e Modalidade de avaliação sem
   Nome/Descrição, Vínculos,
   Pré-requisitos, Modalidade de avaliação e Avaliação) e os quatro atalhos de
@@ -3630,6 +3762,79 @@ Moodle vinculado → estudantes → notas.
 
 ### Relatórios por estudante (neuroaprendizagem e questionários)
 
+- **Covariáveis contextuais na TRI (via resíduo)**: `neuro::relatorio()` devolve
+  `residuos` com o resíduo Rasch médio de cada função **com** e **sem** cada
+  marcador contextual (fato observado ou metodologia), o Δ (`sem − com`, em p.p.),
+  o EP, a banda de 95%, `valido` (mínimo `cognitivo::MIN_RESPOSTAS_LADO` por lado)
+  e `significativo` (Δ fora da banda). O modelo continua Rasch: o contexto entra
+  depois de controlar item (b) e habilidade da tentativa (θ), sem recalibrar. Só
+  ocasiões **com diário** entram na comparação — sem registro não é “sem
+  condição”. `funcoes[].residuos` traz o mesmo recorte por função e
+  `neuro::evidencias()` devolve `esperado` e `residual` por item (a coluna
+  **Resíduo** do drill-down). Na tela, a camada 4 do relatório é a tabela de
+  marcador × função com Ns, EP e banda.
+- **θ ajustado pelo contexto (covariável dentro do modelo)**:
+  `cognitivo::modelo_contextual()` estima `logito P = τ + γ·t + Σβ_m·z_tm − b_i`
+  por regressão logística (Newton–Raphson/IRLS) com `−b` como offset, `γ` na
+  posição normalizada da ocasião e ridge **escolhido por validação cruzada
+  agrupada por ocasião** (5 dobras, grade 0,05→8, critério log-loss das respostas
+  seguradas: `validacao.ridge`, `validacao.perdas`, `validacao.noborda`; com
+  menos de 10 ocasiões a validação é recusada e vale o padrão 0,5). A pena entra
+  no gradiente (`λβ`) e na informação, senão o laço converge para o MLE comum e
+  o ridge só desacelera. O EP sai da diagonal da inversa da informação
+  final — a banda de 95% separa efeito de ruído.
+- **Modelo de estado-traço por função (relatório de neuroaprendizagem)**:
+  `cognitivo::modelo_estado_traco()` ajusta o resíduo Rasch da função (p.p.) por
+  `τ + γ·t + Σβ·marcador`, com peso `1/EP²` por ocasião, τ = camada estável
+  (desenvolvimento), γ = crescimento por ocasião (só a partir de
+  `ESTADO_TRACO_MIN_CRESCIMENTO` = 8 ocasiões) e β = deslocamento momentâneo de
+  cada condição. Ridge dos marcadores por validação cruzada agrupada por ocasião
+  (5 dobras, erro quadrático ponderado; fator sobre o traço médio da diagonal,
+  com `noborda`), mínimo de `ESTADO_TRACO_MIN_OCASIOES` = 5 ocasiões com resíduo
+  **e** com diário — sem diário a ocasião não entra (não é “sem condição”). O
+  relatório mostra τ ± banda, γ ± banda, R², ocasiões, ridge e a tabela de β por
+  marcador (“fora da banda”/“dentro do ruído”); abaixo do mínimo a função sai
+  com `valido = false` e a tela mostra a pendência de amostra. Cálculo em
+  `neuro::relatorio()` (campo `funcoes[].traco` + `traco` no topo), sem gravar e
+  sem recalibrar a TRI.
+- **Parecer cognitivo orientado por evidência** (`classes/local/servicos/cognitivo_parecer.php`,
+  tabelas `_cognitivo_parecer` e `_cognitivo_parecer_rev`, versão `2026110312`):
+  o sistema **só** fornece o tipo de indício e o snapshot dos números que o
+  professor viu; `interpretacao` é obrigatória e nunca é preenchida pelo
+  serviço. `evidencias($userid, $funcaoid)` reusa `cognitivo::painel()` (indício,
+  comparações contextuais, série resumida, itens em destaque, `modelo.estado_traco`)
+  e, com `funcaoid = 0`, monta a visão geral. `salvar()` recusa texto vazio,
+  valida os códigos de `ENCAMINHAMENTOS` (exige o texto quando `outro`), deriva
+  `tipoindicio` das evidências e **congela o snapshot publicado** (rascunho
+  acompanha o painel; editar um publicado grava a versão anterior em `_rev`, que
+  também carrega `userid` para a exclusão por usuário). `publicar()` refaz o
+  snapshot; `arquivar()` tira das listagens; `excluir()` apaga parecer e
+  revisões. Nenhum rótulo de déficit/transtorno é emitido nem propagado para
+  boletim, parecer final ou alerta. API: `cognitivo_parecer_evidencias` e
+  `cognitivo_parecer_listar` (leitura de `RELATORIOS_DISCENTE`),
+  `cognitivo_parecer_salvar`/`_status`/`_excluir` (`manage`), todas auditadas na
+  entidade `cognitivo_parecer`; convive com `_neuro_parecer` (texto livre do
+  estudante inteiro), que não substitui. A tela do relatório de
+  neuroaprendizagem traz os textos fixos de nível 1 (selo) e nível 2 (insight)
+  com a ressalva “indício para investigação, não diagnóstico”, o formulário e a
+  lista de pareceres com Publicar/Arquivar/Excluir. Privacidade: as duas tabelas
+  entram em `TABELAS_COM_USERID` e `TABELAS_COM_USUARIO_MODIFICADOR`, com
+  metadados e a exportação `privacy:export:cognitivo_pareceres`. Um θ livre por tentativa
+  absorveria o deslocamento do marcador (β só é identificável com as ocasiões
+  ligadas pela mesma pessoa), por isso a ligação é `τ` + a tendência `γ`; o
+  "θ ajustado" da ocasião é `τ + γ·t` (camada estável, sem a condição da aula) e
+  o `efeito` é `Σβ` em logits. O modelo só é `identificavel` quando a composição de marcadores
+  varia entre as ocasiões; caso contrário a tela avisa em vez de mostrar número
+  instável. O painel mostra β e o efeito em p.p. (item na altura da habilidade
+  do aluno), o θ ajustado e o resíduo médio da função por tentativa, e os cards
+  de indício trazem o efeito residual da mesma condição (e, no persistente, o
+  resíduo geral da função) e, no gráfico da função, os pontos com efeito
+  contextual negativo (Σβ < 0) saem destacados em vermelho — sem parecer e sem
+  diagnóstico. O mesmo `modelo` (β, EP, banda, nível e tendência) sai em
+  `neuro::relatorio()['modelo']` e aparece no relatório de neuroaprendizagem.
+  A agregação do
+  resíduo por marcador vive em `cognitivo::residuos_por_marcador()`, usada pelo
+  painel e pelo relatório de neuroaprendizagem.
 - Fonte de dados: as tentativas finalizadas de questionário do Moodle
   (`{quiz_attempts}`, `{question_attempts}` com a nota do último passo) e as
   relações do **Classificador de itens avaliativos** — questão → função
@@ -3640,15 +3845,92 @@ Moodle vinculado → estudantes → notas.
 - **Neuroaprendizagem** (`servicos/neuro.php`): `usuarios()` lista só os
   estudantes que estão em **alguma turma** (`gestor::usuarios_em_turmas()`, a
   união dos snapshots `_turma.userids`) e têm tentativa finalizada — quem não
-  está em turma fica fora do seletor, mesmo tendo respondido. `relatorio()`
-  (desempenho por função, tentativas com as questões e série por tentativa) e o
-  parecer. O retorno também traz `evolucao` (`dias` + `series`), o acerto de
-  cada **conteúdo curricular** por **dia da data de término da tentativa**
-  (soma das tentativas do dia, peso da nota máxima) — a tela desenha o gráfico
-  de **linhas** com uma linha por conteúdo — e `evolucaoFuncoes`, a mesma
-  evolução agora por **função cognitiva** (série própria, gerada pela mesma
-  `series_por_dia()`), que a tela desenha no gráfico de linhas de funções e no
-  **radar** do acerto acumulado de `funcoes`. O parecer fica em `local_gestaoacademica_neuro_parecer` (`userid` =
+  está em turma fica fora do seletor, mesmo tendo respondido. O relatório é
+  lido em **três camadas**, na ordem da tela:
+  1. **Desenvolvimento cognitivo** (`funcoes`): o **catálogo inteiro** de
+     funções cognitivas (não só as medidas), com acerto ponderado pela nota
+     máxima, `questoes`, o marcador `medida` (falso = sem questão classificada)
+     e a `tendencia` de cada função a partir do histórico **por tentativa**
+     (`serie`): `delta`, `inclinacao` (p.p. por tentativa, mínimos quadrados),
+     `pontos` e `valido` (≥ 3 pontos), com o rótulo `alta`/`queda`/`estavel`/
+     `sem-tendencia` saindo de `TENDENCIA_LIMIAR`. É **indício, não diagnóstico**.
+     A conta da inclinação é a de `cognitivo::tendencia()`, pública justamente
+     para os dois relatórios não divergirem.
+     **Ajuste pela dificuldade (Rasch)**: cada ponto de `serie` leva, além de
+     `percentual` (bruto), o `ajustado` — resíduo em p.p. do acerto observado
+     menos o esperado `tri::prob(θ, b)` para a habilidade daquela tentativa, com
+     θ de `tri::estimar_theta()` e os **b calibrados** (`tri::parametros()`, o do
+     questionário com prioridade sobre o conjunto global). A dicotomização usa
+     `tri::CORTE`. Cada ponto ajustado leva também o `erropadrao` do resíduo
+     médio, em p.p.: variância dos próprios resíduos `P(1−P)` mais a incerteza de
+     θ (débil de θ = −(1/n)ΣP(1−P)), dividida por n² — é a faixa que separa
+     mudança real de oscilação dentro do ruído. A tela desenha esse EP como linha
+     **tracejada** ao lado da série (o `erro-padrão do resíduo` é o rótulo) e
+     mostra resíduo e EP no tooltip de cada ponto. A `tendencia` é calculada sobre os pontos `ajustado` quando há
+     ≥ 2 (campo `base = 'ajustado'`); sem θ — item sem calibração ou resultado
+     extremo — o ponto e a tendência caem no bruto (`base = 'bruto'`, `itensajustados`
+     em cada ponto). É isso que evita ler como evolução o que só foi uma
+     sequência de provas mais fáceis. O retorno traz `ajuste` (`modelo`,
+     `itenscalibrados`, `tentativasajustadas`, `corte`) e `resumo.tentativasajustadas`
+     para a tela avisar quando o ajuste não cobre todas as tentativas — a tela
+     mostra os dois (botões **Ajustado pela dificuldade** / **Acerto bruto** no
+     histórico) e a tabela diz em que base a tendência foi lida.
+     **Drill-down de evidências** (`neuro::evidencias($userid, $funcaoid)`, ação
+     `neuro_evidencias` com `view`): resposta a resposta dos itens que mobilizam a
+     função, com `tentativa`, `time`, `quiz`, `questionid`, `nome`, as `funcoes` do
+     item, `nafuncao` (falso nos itens das mesmas tentativas que não são da
+     função, para abrir a tentativa completa), `acerto`/`dicotomico`/`maxmark`,
+     `theta` da tentativa, `dificuldade` (b do item), `marcadores` da ocasião,
+     `temcontexto`, `semmarcador` (diário no dia/dia anterior **e** nenhum
+     marcador: o núcleo da persistência) e `diario`, o registro completo do dia
+     (título, fatos, metodologias, observação). O pareamento usa
+     `cognitivo::diarios_por_dia()`, que é também a fonte de
+     `cognitivo::contexto_por_dia()`; não criar uma segunda leitura do diário. O
+     retorno traz `funcao` (acerto acumulado e nº de respostas) e `resumo`
+     (tentativas, respostas, erros, acertos, ocasiões com diário, marcadores,
+     janela). Na tela, a seção abre pelo botão **Evidências** da linha da função
+     ou pelo clique num ponto do gráfico (`LineChart.aoClicarPonto`), já filtrada
+     por **só ocasiões sem fatores desfavoráveis**, com chips (todas, sem
+     marcador, só erros, só acertos, só itens da função, cada marcador, limpar
+     tentativa), contadores dinâmicos do filtro, colunas Data/Questionário/Item/
+     Funções/Acerto/θ/Dificuldade/Contexto/Diário e destaque nas linhas de erro
+     **sem** marcador. O nome do item na tabela é um botão que carrega **sob
+     demanda** (`neuro_item`, `classificador::questao()`) o enunciado e as
+     alternativas com o gabarito e o peso de cada uma. Nada é gravado — é leitura
+     e navegação. O **Painel cognitivo** tem duas entradas para o mesmo
+     drill-down: o botão **Investigar evidências** no card de indício e o botão
+     **Evidências** na linha de cada função da tabela de desenvolvimento (só com
+     `respostas > 0`). O `RelatoriosPainel` troca para a seção `neuro`
+     com `alvoEvidencia` (`userid` + `funcaoid`), o relatório monta nesse
+     estudante e abre o drill-down, e o alvo é consumido (`aoConsumirAlvo`) para
+     reabrir a seção pela sidebar não repetir a abertura. Como o Painel lista
+     estudantes de **subturma** (`historico_discente::usuarios()`) e a neuro
+     lista os de **turma** (`gestor::usuarios_em_turmas()`), `NeuroRelatorio`
+     acrescenta o estudante do relatório ao seletor quando ele não está na lista
+     — o alvo nunca abre com o seletor em branco.
+  2. **Desempenho nas avaliações** (`tentativas`, `serie`, `evolucao`,
+     `evolucaoFuncoes`): o que cada tentativa mostrou, com `evolucao` (`dias` +
+     `series`) sendo o acerto de cada **conteúdo curricular** por **dia da data
+     de término da tentativa** (soma das tentativas do dia, peso da nota máxima)
+     — a tela desenha o gráfico de **linhas** com uma linha por conteúdo — e
+     `evolucaoFuncoes` a mesma evolução por **função cognitiva**, que a tela usa
+     no gráfico de linhas de funções e no **radar**. Cada tentativa traz também
+     `naoclassificadas`, as questões respondidas **sem função cognitiva** no
+     Classificador: elas ficam **fora** dos percentuais por função e aparecem em
+     cartão próprio (e no detalhe da tentativa) com o acerto, para a gestão
+     classificar depois — o resumo conta em `questoesnaoclassificadas`.
+  3. **Condições contextuais** (`contexto`): os fatos observados e as
+     metodologias didáticas dos diários de instrução das ocasiões, pelo mesmo
+     pareamento de `cognitivo::contexto_por_dia()` (tentativa ↔ dia do
+     encerramento ou dia anterior, `cognitivo::JANELA_DIAS`). Devolve
+     `ocasioescomcontexto` e, por marcador, `tipo`, `rotulo`, `ocasioes` e
+     `dias`. A ausência de diário é dita como **sem registro**, não como “sem
+     condição”; a comparação estatística (EP e banda de 95%) continua no
+     **Painel cognitivo integrado**, dona dessa regra.
+  `relatorio($userid, $cursoid = 0, $quizid = 0)` recorta as tentativas antes de
+  qualquer agregação e devolve em `filtros` os cursos e questionários que o
+  estudante realmente tem (um id fora deles volta para 0, “todos”), além do
+  `quizid`/`cursoid` aplicados. O parecer fica em `local_gestaoacademica_neuro_parecer` (`userid` =
   estudante avaliado, `usermodified` = autor, `parecer`, `data` à meia-noite,
   `timecreated`/`timemodified`) — o autor é o usuário da sessão, como no parecer
   do fluxo, e a gravação entra na auditoria (`neuro_parecer_salvar`, entidade
@@ -3665,16 +3947,20 @@ Moodle vinculado → estudantes → notas.
   (`dias` + `series`), o acerto de cada conteúdo por **dia da data do
   resultado** (soma das tentativas do dia, mesmo peso), que a tela desenha no
   **gráfico de linhas** logo abaixo — uma linha por conteúdo, com legenda.
-- **API**: `neuro_usuarios`, `neuro_relatorio`, `questionarios_usuarios` e
-  `questionarios_relatorio` (leitura, `view`); `neuro_parecer_salvar`
-  (`manage`). Os dois relatórios são **seções da página do Relatório
-  detalhado** (`NeuroRelatorio`/`QuestionariosRelatorio` com `naPagina`),
-  abertas pelos itens da sidebar — sem drawer. O de
+- **API**: `neuro_usuarios`, `neuro_relatorio` (`userid` + `cursoid`/`quizid`
+  opcionais), `neuro_evidencias` (`userid` + `funcaoid`), `questionarios_usuarios`
+  e `questionarios_relatorio` (leitura, `view`); `neuro_parecer_salvar`
+  (`manage`). Os dois relatórios são **seções da
+  página do Relatório detalhado** (`NeuroRelatorio`/`QuestionariosRelatorio` com
+  `naPagina`), abertas pelos itens da sidebar — sem drawer. O de
   questionários traz o gráfico de acerto por conteúdo curricular e o gráfico de
   linhas da evolução do acerto por conteúdo ao longo do tempo; o de
-  neuroaprendizagem traz os gráficos de linhas da evolução do acerto por
-  conteúdo curricular e por **função cognitiva** (data de término da tentativa)
-  e o **radar** das funções cognitivas. Nenhum dos dois tem CSV.
+  neuroaprendizagem traz o cartão de **filtros** (curso/questionário), a tabela
+  de desenvolvimento com a tendência por função e o gráfico do histórico da
+  função escolhida, o acerto por função, os gráficos de linhas por conteúdo e
+  por **função cognitiva** (data de término da tentativa), o **radar**, o cartão
+  das **questões ainda não classificadas** e o cartão de **condições
+  contextuais**. Nenhum dos dois tem CSV.
 - **Privacidade**: a tabela do parecer entra em `TABELAS_COM_USERID` (o
   estudante) e em `TABELAS_COM_USUARIO_MODIFICADOR` (o autor), com metadados e
   exportação próprios (`privacy:export:neuro_pareceres`).
@@ -3838,15 +4124,26 @@ próprios. É camada de leitura sobre o que o plugin já tem: as tentativas
   global, `modelo`, `a`, `b`, `c`, `thresholds` em JSON, `respostas`,
   `erropadrao`, `infit`, `outfit`, `calibradoem`) e
   `local_gestaoacademica_tri_pessoa` (`userid`, `quizid`, `attemptid`,
-  `modelo`, `theta`, `erropadrao`, `nitens`, `calibradoem`). Índices únicos
-  `questao_quiz_modelo` (`questionid, quizid, modelo`) e `usuario_quiz_modelo`
-  (`userid, quizid, modelo`) são a regra de unicidade de verdade (§16).
+  `modelo`, `theta`, `erropadrao`, `nitens`, `calibradoem`) e
+  `local_gestaoacademica_tri_medida` (`userid`, `quizid`, `attemptid`,
+  `modelo`, `theta`, `erropadrao`, `nitens`, `acertos`, `timeconcluida`,
+  `calibradoem`, `usermodified`) — a medida repetida, uma linha por tentativa
+  (passo `2026110163`). Índices únicos `questao_quiz_modelo`
+  (`questionid, quizid, modelo`), `usuario_quiz_modelo`
+  (`userid, quizid, modelo`) e `tentativa_modelo` (`attemptid, modelo`) são a
+  regra de unicidade de verdade (§16). `_tri_pessoa` continua sendo a **foto**
+  da calibração (a tentativa mais recente por estudante e questionário);
+  `_tri_medida` é a **série**: cada tentativa concluída com o seu θ.
 - **Serviço** (`classes/local/servicos/tri.php`, porta única):
   `matriz()` monta pessoa × item por `tentativas::lote()`; `calibrar()` faz
   Rasch por estimação conjunta alternada (JMLE), com `b` centrado em zero a cada
   ciclo; `estimar_theta()` dá θ a quem respondeu depois, com `b` fixo;
-  `salvar()` grava item e pessoa na mesma transação; `parametros()`, `thetas()`,
-  `questionarios()` e `prob()` leem o que foi gravado.
+  `salvar()` grava item e pessoa na mesma transação; `persistir_medidas()`
+  estima θ de **cada** tentativa do âmbito com o `b` já calibrado e grava em
+  `_tri_medida` (idempotente por `attemptid` + `modelo`, questões lidas em
+  blocos de `LOTE_MEDIDAS`); `medidas()` lê a série em ordem cronológica e
+  `parametros()`, `thetas()`, `questionarios()` e `prob()` leem o que foi
+  gravado.
 - **Regras da matriz**: uma tentativa por estudante e questionário (a mais
   recente por `timeconcluida`, com `inicio` e id no desempate) — medida repetida
   do mesmo questionário não entra; dicotomia em 50% da fração
@@ -3858,10 +4155,12 @@ próprios. É camada de leitura sobre o que o plugin já tem: as tentativas
   válidos, senão `erro_tri_amostra`. Modelo diferente de `rasch` responde
   `erro_tri_modelo`. Sem PHP CLI para smoke, a convergência é conferida na tela
   (b ordenado pela dificuldade observada `p`).
-- **API** (§14): `tri_questionarios`, `tri_matriz` e `tri_parametros` com
-  `view`; `tri_calibrar` com `manage`, gravando **uma** linha de auditoria na
-  entidade `tri` (itemid = `quizid`, 0 no conjunto global) com modelo, itens e
-  pessoas gravados, ciclos e convergência. O corpo da matriz não trafega: a
+- **API** (§14): `tri_questionarios`, `tri_matriz`, `tri_parametros` e
+  `tri_medidas` (série por tentativa, filtros `userid`/`quizid`) com `view`;
+  `tri_calibrar` com `manage`, gravando **uma** linha de auditoria na entidade
+  `tri` (itemid = `quizid`, 0 no conjunto global) com modelo, itens e pessoas
+  gravados, ciclos, convergência, medidas e tentativas — a calibração também
+  chama `persistir_medidas()` para o âmbito escolhido. O corpo da matriz não trafega: a
   prévia devolve só contagens e as listas de itens e pessoas.
 - **Painel**: seletor de questionário (ou conjunto global) — a lista traz só os
   questionários vinculados a alguma **avaliação do currículo**
@@ -3874,11 +4173,78 @@ próprios. É camada de leitura sobre o que o plugin já tem: as tentativas
   habilidades (θ), com **Exportar
   CSV** de cada uma por `lib/csv.ts` — é relatório, **não** entidade de
   `csv::ENTIDADES` (§16).
-- **Privacidade**: `_tri_pessoa` entra em `TABELAS_COM_USERID` (θ do estudante)
-  e `_tri_item` em `TABELAS_COM_USUARIO_MODIFICADOR` (quem calibrar), com
-  metadados (`privacy:metadata:local_gestaoacademica_tri_pessoa`/`_tri_item`),
-  exportação própria (`privacy:export:tri_thetas`) e strings nos dois idiomas.
+- **Privacidade**: `_tri_pessoa` e `_tri_medida` entram em `TABELAS_COM_USERID`
+  (θ do estudante); `_tri_item` e `_tri_medida` em
+  `TABELAS_COM_USUARIO_MODIFICADOR` (quem calibrar), com metadados
+  (`privacy:metadata:local_gestaoacademica_tri_pessoa`/`_tri_item`/
+  `_tri_medida`), exportação própria (`privacy:export:tri_thetas` e
+  `privacy:export:tri_medidas`, esta com tentativa, θ, erro-padrão, itens,
+  acertos e datas) e strings nos dois idiomas. A exclusão do usuário sai pelas
+  duas listas; a medida é do estudante e a referência do operador cai junto.
   As respostas em si **não** são copiadas: ficam só nas tabelas do Moodle.
+
+### Painel cognitivo integrado
+
+Seção **Painel cognitivo** da sidebar do **Relatório detalhado** (componente
+`relatorios/paineis/PainelCognitivo.svelte`), somente leitura e **sem tabela
+própria**: é composição de `neuro`, `tri` e `diagnostico`, mais o θ por
+tentativa já gravado em `_tri_medida` (§​16, TRI).
+
+- **Serviço** (`classes/local/servicos/cognitivo.php`, porta única):
+  `usuarios()` delega a `historico_discente::usuarios()` e `painel($userid)`
+  devolve `usuario`, `resumo`, `funcoes` (o catálogo inteiro de
+  `classificador::funcoes()`, inclusive as sem item respondido), `itens`,
+  `contexto` e `indicios`.
+- **Desenvolvimento**: para cada função, o acerto ponderado pela nota máxima
+  (`ganhos/maximo`), a série por tentativa e a tendência (`delta` entre a
+  primeira e a última; inclinação por tentativa só com 3+ pontos). Cada
+  tentativa com item da função conta uma ocasião.
+- **Exigências dos itens**: as questões respondidas pelo estudante com as
+  funções de `classificador::funcoes_por_questao()` e o `b` de
+  `tri::parametros()` (do questionário da tentativa, com o conjunto global como
+  reserva). O painel **não calibra**: só lê.
+- **Contexto**: `diagnostico::relatorio()` é reaproveitado para achar os
+  eventos da unidade; os marcadores são os **fatos observados** e as
+  **metodologias** dos diários do dia. A tentativa pareia com o evento do mesmo
+  dia e do dia anterior (`cognitivo::JANELA_DIAS`), porque a tentativa não
+  guarda o evento.
+- **Regra do indício** (mínimos no serviço, não na tela):
+  `MIN_RESPOSTAS_FUNCAO` (5), `MIN_RESPOSTAS_LADO` (**24**), `MIN_OCASIOES` (2) e
+  `LIMIAR` (10 p.p.). `situacional` = diferença entre "sem" e "com" um marcador
+  específico, com amostra dos dois lados; `persistente` = a função vai pior que
+  o **conjunto** do estudante (percentual geral − `LIMIAR`) e **nenhum** marcador
+  explica a diferença. A referência do persistente é o geral, **não** as
+  ocasiões "sem nenhum marcador": toda aula tem metodologia no diário, então
+  esse recorte fica vazio e a regra nunca dispararia — foi o que as fixtures
+  mostraram. Sem os mínimos, `sem-dados`. A comparação só usa tentativas com
+  diário no dia: ausência de registro não é ausência da condição, e a tentativa
+  sem contexto fica fora das duas pontas. A tela traz, por comparação, os Ns dos
+  dois lados, o **erro-padrão da diferença** e a banda de 95% (±1,96 EP) —
+  `erropadrao`, `banda` e `significativo` no payload de `cognitivo_painel`.
+  A banda **entra no critério**: o indício contextual exige delta acima de
+  `LIMIAR` **e** fora da banda de 95% (`significativo`). O piso de cada lado é
+  `MIN_RESPOSTAS_LADO` = **24**: com 8 por lado a banda passava de 49 p.p. no
+  pior caso (p = 0,5) e qualquer diferença nominal virava "achado"; com 24 ela
+  fica em ~28 p.p. no mesmo caso e estreita conforme o acerto se afasta de 0,5.
+  O custo é explícito: função mobilizada por poucos itens por aula leva muitas
+  aulas para chegar a 24 respostas de cada lado, e até lá a comparação fica
+  inválida ("sem dados") — por isso o painel mostra o N de cada lado em vez de
+  esconder a comparação. A tabela mostra o EP e a banda de cada
+  comparação, inclusive das que não geram indício. No cartão do indício, o
+  **contextual** leva o EP da **diferença** e o **persistente** leva o EP da
+  **proporção** (um lado só), ambos no campo `erropadrao`.
+- **θ por tentativa**: lido de `tri::medidas($userid)` (`_tri_medida`, a série
+  gravada na calibração). A tentativa **posterior** à calibração, que ainda não
+  tem linha, cai em `tri::estimar_theta()` com `b` fixo na leitura — e só com
+  `MIN_ITENS_THETA` (5) itens. O painel não grava: a série nasce do
+  `tri_calibrar` (manage).
+- **Sem parecer e sem diagnóstico**: o parecer do acompanhamento continua em
+  `_neuro_parecer` (Relatório de neuroaprendizagem). O painel mostra contagens
+  e a ressalva de que um item mobiliza mais de uma função.
+- **API** (§14): `cognitivo_usuarios` e `cognitivo_painel` com
+  `capabilities::RELATORIOS_DISCENTE` (as mesmas do Diagnóstico discente); a
+  leitura não grava nem audita. **Sem entidade de CSV**: o Exportar CSV do
+  painel é de relatório (`lib/csv.ts`).
 
 ## 17. Acessibilidade
 
@@ -3972,13 +4338,22 @@ Verificação de código (agente), com os comandos de §19:
 - assets `amd/build/<secao>.min.{js,css}` em HTTP 200 (sem proxy) e o bundle sem
   referência a `process`;
 - hook de navegação e capability conferidos;
-- smoke por CLI quando a regra mudar (validação, persistência, cascata).
+- smoke por CLI quando a regra mudar (validação, persistência, cascata);
+  o painel cognitivo tem fixtures próprias, que criam estudantes, curso, quiz,
+  tentativas, agenda e diários com fatos e metodologia e imprimem o painel de
+  um estudante: `php local/gestaoacademica/cli/fixtures_cognitivo.php`
+  (`--alunos=N`, `--aulas=N`, `--limpar`). O script limpa o que criou antes de
+  recriar e marca tudo com `[FIXTURE]`/`gfixcog_`; **não** usar em site com
+  dados reais de estudantes — o fixture grava no banco do site.
 
 Verificação no navegador (usuário): navegação, drawers e modais, camadas e
 foco, telas responsivas, mensagens e o fluxo completo com as permissões reais.
 
 Testes smoke usam **fixtures isoladas** (CLI ou AJAX) e os bundles compilados;
-nunca dados pessoais reais. Fluxos com permissão por papel exigem validação
+nunca dados pessoais reais. `cli/fixtures_cognitivo.php` gera questões de
+múltipla escolha com **quatro alternativas** (gabarito em `questão % 4`), além
+das tentativas, diários e da calibração — é com elas que o detalhe do item do
+drill-down de evidências é conferido (`classificador::questao()`); Fluxos com permissão por papel exigem validação
 manual após a atualização — registrar como pendência visível, não como
 verificado.
 
@@ -4048,7 +4423,12 @@ verificado.
 - [ ] Itens avaliativos (drawer próprio: classificador e upload das relações) e
   Atividades especializadas (drawer próprio: nova e cadastradas), unidade →
   curso do Moodle do vínculo → quizzes/lessons, com salvar, lista, edição e exclusão confirmada
-- [ ] Páginas e hook de navegação verificados
+- [ ] Páginas e hook de navegação verificados (sem página principal: as três
+  seções com o menu horizontal e o item do menu do Moodle levando à Caixa)
+- [ ] Autorizações: matriz por perfil, padrão sem linha gravada e ponte de
+  leitura de `autorizacoes::OPERACOES` conferidos (§15)
+- [ ] Designação: vigência (término inclusivo) habilitando os eventos e
+  definindo o perfil de acesso, e importação/exportação iCal da programação (§16)
 - [ ] Drawers conferidos na tela: fechamento por backdrop/Fechar/Esc, camadas
   independentes (esquerda e direita), Tab preso por `aprisionarFoco` e **retorno
   de foco ao gatilho** (§12/§17) — inclusive o histórico da Caixa, que volta ao

@@ -187,13 +187,13 @@ $string['erro_enquete_ja_respondida'] = 'You have already answered this survey; 
 $string['erro_respostas_incompletas'] = 'Answer all questions before submitting.';
 $string['erro_resposta_invalida'] = 'Invalid answer in one of the questions.';
 
-// Menu horizontal da página principal (Caixas, Gestão, Relatórios).
+// Horizontal menu of the sections (Boxes, Management, Reports).
 $string['home_menu'] = 'Academic management sections';
 $string['home_menu_relatorios'] = 'Reports';
 $string['sec_caixas'] = 'Boxes';
 $string['sec_gestao'] = 'Management';
 $string['sec_relatorios'] = 'Report';
-// Rótulos dos tiles da página principal: os mesmos nomes de ação das seções.
+// Empty state of each section.
 
 $string['empty_caixas'] = 'No boxes registered.';
 $string['empty_gestao'] = 'No records in this step.';
@@ -240,13 +240,23 @@ $string['privacy:metadata:local_gestaoacademica:parecer'] = 'Text of the analyst
 $string['privacy:metadata:local_gestaoacademica_neuro_parecer'] = 'Neurolearning report opinions, the evaluated student and the author.';
 $string['privacy:metadata:local_gestaoacademica:neuro_parecer'] = 'Text of the neurolearning opinion.';
 $string['privacy:export:neuro_pareceres'] = 'Neurolearning opinions';
+$string['privacy:export:cognitivo_pareceres'] = 'Evidence-based cognitive opinions';
+$string['privacy:metadata:local_gestaoacademica_cognitivo_parecer'] = 'Teacher cognitive opinion per student and cognitive function, with the observed indication, evidence snapshot and referrals.';
+$string['privacy:metadata:local_gestaoacademica_cognitivo_parecer_rev'] = 'Revisions of cognitive opinions: the interpretation that is no longer current.';
+$string['privacy:metadata:local_gestaoacademica:cognitivo_parecer'] = 'Interpretation written by the teacher and the chosen referral.';
+$string['privacy:metadata:local_gestaoacademica:cognitivo_evidencias'] = 'Snapshot of the cognitive panel figures at the time of the opinion (indication, percentages and function summary).';
+$string['erro_parecer_encaminhamento_outro'] = 'Describe the other referral before saving the opinion.';
 $string['privacy:metadata:local_gestaoacademica_tri_pessoa'] = 'Ability (θ) estimated by IRT for the student, per quiz or item set, with the standard error and the calibration date.';
 $string['privacy:metadata:local_gestaoacademica:tri_theta'] = 'Ability estimated by the IRT model and the standard error of the estimate.';
 $string['privacy:metadata:local_gestaoacademica:tri_itens'] = 'Number of items or responses used in the estimate.';
 $string['privacy:metadata:local_gestaoacademica_tri_item'] = 'IRT parameters computed from the responses (the students answers are not stored) and the user who calibrated.';
 $string['privacy:metadata:local_gestaoacademica:tri_questao'] = 'Moodle question bank item the parameter refers to.';
 $string['privacy:metadata:local_gestaoacademica:tri_parametros'] = 'Item parameters (difficulty, discrimination and fit) computed from the respondents.';
+$string['privacy:metadata:local_gestaoacademica_tri_medida'] = 'Ability (θ) estimated per finished quiz attempt, with the standard error, the occasion date and the user who calibrated.';
+$string['privacy:metadata:local_gestaoacademica:tri_tentativa'] = 'Moodle quiz attempt the estimate refers to.';
+$string['privacy:metadata:local_gestaoacademica:tri_ocasiao'] = 'Attempt completion time, which is the occasion of the measurement.';
 $string['privacy:export:tri_thetas'] = 'Estimated abilities (IRT)';
+$string['privacy:export:tri_medidas'] = 'Estimated abilities per attempt (IRT)';
 $string['erro_tri_amostra'] = 'The matrix does not have enough responses for calibration: at least two items with 10 valid responses each and respondents with both hits and misses are required.';
 $string['erro_tri_modelo'] = 'Invalid IRT model: this stage calibrates the Rasch model only.';
 $string['privacy:metadata:local_gestaoacademica_neuro_atividade'] = 'Activities (quizzes and lessons) chosen for neurolearning per teaching unit, the linked Moodle course and the user who changed them.';
@@ -312,6 +322,8 @@ $string['erro_programacao_modalidade_invalido'] = 'The selected time template no
 $string['erro_programacao_dias_obrigatorios'] = 'Select at least one day in the calendar.';
 $string['erro_programacao_data_invalida'] = 'One of the selected days is invalid. Refresh the calendar and try again.';
 $string['erro_programacao_unidade_invalida'] = 'One of the selected didactic units no longer exists. Refresh the list and try again.';
+$string['erro_programacao_projeto_invalido'] = 'The selected pedagogical project no longer exists. Refresh the list and try again.';
+$string['erro_programacao_subturma_invalida'] = 'One of the event subturmas does not belong to the turmas of the selected pedagogical project. Refresh the list and select again.';
 $string['erro_evento_nome_obrigatorio'] = 'Enter the event name.';
 $string['erro_evento_horario_obrigatorio'] = 'Enter the event start and end times.';
 $string['erro_evento_horario_ordem'] = 'The end time must be after the start time.';
@@ -362,6 +374,11 @@ $string['erro_lista_presenca_projeto_invalido'] = 'Select a pedagogical project 
 $string['erro_lista_presenca_sem_estudantes'] = 'No students enrolled in the course are also in the selected project class.';
 $string['erro_lista_presenca_presenca_invalida'] = 'Mark P (present) or A (absent) for each student.';
 $string['erro_lista_presenca_presenca_incompleta'] = 'Mark the attendance of every student in the list.';
+$string['erro_lista_presenca_docente'] = 'Select a teacher with a current teacher designation in the events didactic unit.';
+$string['erro_lista_presenca_motivo_invalido'] = 'One of the selected absence reasons is not a label flagged as an absence reason.';
+$string['privacy:metadata:local_gestaoacademica:docenteid'] = 'Teacher designated to sign the attendance list.';
+$string['privacy:metadata:local_gestaoacademica:encaminhadorid'] = 'User who first forwarded the attendance list.';
+$string['privacy:export:listas_presenca'] = 'Attendance lists you signed or first forwarded';
 $string['erro_lista_presenca_responsavel'] = 'Select a student enrolled in the course as responsible for the absence reasons.';
 $string['erro_lista_presenca_invalida'] = 'The attendance list no longer exists. Refresh the page and try again.';
 $string['erro_lista_presenca_tipo_obrigatorio'] = 'Select the flow type of the attendance list.';

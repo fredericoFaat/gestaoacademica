@@ -596,6 +596,7 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="tipoid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Tipo de unidade didática escolhido"/>
+        <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false" COMMENT="Sigla opcional da unidade didática"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -918,7 +919,7 @@
         <INDEX NAME="programacao_data" UNIQUE="true" FIELDS="programacaoid, data"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_programacao_evento" COMMENT="Eventos de um dia da programação, com as unidades didáticas em JSON">
+    <TABLE NAME="local_gestaoacademica_programacao_evento" COMMENT="Eventos de um dia da programação, com as unidades didáticas e as subturmas herdadas em JSON">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="diaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Dia da programação do evento"/>
@@ -926,6 +927,8 @@
         <FIELD NAME="starttime" TYPE="char" LENGTH="5" NOTNULL="true" SEQUENCE="false" COMMENT="Horário de início no formato HH:MM"/>
         <FIELD NAME="endtime" TYPE="char" LENGTH="5" NOTNULL="true" SEQUENCE="false" COMMENT="Horário de término no formato HH:MM"/>
         <FIELD NAME="unidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das unidades didáticas escolhidas, em JSON"/>
+        <FIELD NAME="projetoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Projeto pedagógico do evento, de onde vêm a turma e as subturmas"/>
+        <FIELD NAME="subturmaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das subturmas herdadas mantidas no evento, em JSON"/>
         <FIELD NAME="sortorder" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -961,6 +964,10 @@
         <FIELD NAME="tempolimite" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Snapshot do tempo limite configurado na etapa Motivo de ausência"/>
         <FIELD NAME="projetoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="cursoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Curso do Moodle comum aos eventos"/>
+        <FIELD NAME="acessoirregular" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = lista montada fora da janela de 20 minutos (abertura declarada)"/>
+        <FIELD NAME="docenteid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Docente designado que assina a lista"/>
+        <FIELD NAME="docenteausente" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = sem etapa do docente; a lista vai direto para a primeira tarefa do fluxo"/>
+        <FIELD NAME="encaminhadorid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Usuário que primeiro encaminhou a lista"/>
         <FIELD NAME="diario" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = diário de instrução (sem eventos e sem presença)"/>
         <FIELD NAME="observacoes" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -975,6 +982,8 @@
         <INDEX NAME="tipoid" UNIQUE="false" FIELDS="tipoid"/>
         <INDEX NAME="projetoid" UNIQUE="false" FIELDS="projetoid"/>
         <INDEX NAME="cursoid" UNIQUE="false" FIELDS="cursoid"/>
+        <INDEX NAME="docenteid" UNIQUE="false" FIELDS="docenteid"/>
+        <INDEX NAME="encaminhadorid" UNIQUE="false" FIELDS="encaminhadorid"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_diario" COMMENT="Diário de instrução vinculado a uma enquete do fluxo (modalidade diario)">
@@ -1283,6 +1292,33 @@
         <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
       </INDEXES>
     </TABLE>
+    <TABLE NAME="local_gestaoacademica_tri_medida" COMMENT="Habilidade (θ) estimada por tentativa concluída, com b fixo: a medida repetida da TRI">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Respondente"/>
+        <FIELD NAME="quizid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Questionário da tentativa"/>
+        <FIELD NAME="attemptid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Tentativa do Moodle que gerou a medida"/>
+        <FIELD NAME="modelo" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="rasch" SEQUENCE="false" COMMENT="Modelo da estimativa"/>
+        <FIELD NAME="theta" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Habilidade estimada na ocasião"/>
+        <FIELD NAME="erropadrao" TYPE="number" LENGTH="10" DECIMALS="4" NOTNULL="false" SEQUENCE="false" COMMENT="Erro-padrão de θ"/>
+        <FIELD NAME="nitens" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Itens com b que entraram na estimativa"/>
+        <FIELD NAME="acertos" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Acertos dicotômicos na ocasião"/>
+        <FIELD NAME="timeconcluida" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Conclusão da tentativa (a data da ocasião)"/>
+        <FIELD NAME="calibradoem" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="tentativa_modelo" UNIQUE="true" FIELDS="attemptid, modelo"/>
+        <INDEX NAME="usuario_ocasiao" UNIQUE="false" FIELDS="userid, timeconcluida"/>
+        <INDEX NAME="quizid" UNIQUE="false" FIELDS="quizid"/>
+        <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
+      </INDEXES>
+    </TABLE>
     <TABLE NAME="local_gestaoacademica_historico_status" COMMENT="Situação acadêmica do estudante em curso acadêmico, unidade didática ou conteúdo curricular">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
@@ -1318,6 +1354,56 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="perfil" UNIQUE="true" FIELDS="perfil"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_cognitivo_parecer" COMMENT="Parecer cognitivo orientado por evidência, por estudante e função">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Estudante avaliado"/>
+        <FIELD NAME="funcaoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Função cognitiva (0 = visão geral do estudante)"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Professor autor do parecer"/>
+        <FIELD NAME="tipoindicio" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="sem-indicio" SEQUENCE="false" COMMENT="persistente, situacional, sem-indicio ou sem-dados"/>
+        <FIELD NAME="marcador" TYPE="char" LENGTH="80" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Chave do marcador quando o indício é situacional"/>
+        <FIELD NAME="interpretacao" TYPE="text" NOTNULL="true" SEQUENCE="false" COMMENT="Interpretação do professor — nunca preenchida pelo sistema"/>
+        <FIELD NAME="encaminhamentos" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: investigar, monitorar, revisar_condicoes, manter, outro"/>
+        <FIELD NAME="encaminhamentooutro" TYPE="char" LENGTH="255" NOTNULL="true" DEFAULT="" SEQUENCE="false"/>
+        <FIELD NAME="evidencias" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON canônico das evidências no momento da publicação"/>
+        <FIELD NAME="janeladias" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="periodoinicio" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="periodofim" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="status" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="rascunho" SEQUENCE="false" COMMENT="rascunho, publicado ou arquivado"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="userid_funcao" UNIQUE="false" FIELDS="userid, funcaoid"/>
+        <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
+        <INDEX NAME="status_time" UNIQUE="false" FIELDS="status, timemodified"/>
+        <INDEX NAME="tipoindicio" UNIQUE="false" FIELDS="tipoindicio"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_cognitivo_parecer_rev" COMMENT="Revisões de um parecer cognitivo (versão anterior à edição)">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="parecerid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Estudante, para a exclusão por usuário"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="interpretacao" TYPE="text" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="encaminhamentos" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="encaminhamentooutro" TYPE="char" LENGTH="255" NOTNULL="true" DEFAULT="" SEQUENCE="false"/>
+        <FIELD NAME="evidencias" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="tipoindicio" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="sem-indicio" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Momento em que esta versão deixou de ser a atual"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="parecerid" UNIQUE="false" FIELDS="parecerid"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
       </INDEXES>
     </TABLE>
   </TABLES>

@@ -175,7 +175,7 @@
     }
 }
 
-/* Grade de cartões da página principal. */
+/* Grade de cartões das seções (sem uso desde a remoção da página principal). */
 .sys-grade {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));

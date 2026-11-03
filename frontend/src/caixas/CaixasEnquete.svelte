@@ -22,7 +22,7 @@
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import type { EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
-    import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme, RegistroLegenda } from '../gestao/types';
+    import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme } from '../gestao/types';
     import ReenvioInforme from '../gestao/ReenvioInforme.svelte';
     import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
     // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
@@ -230,9 +230,9 @@
     let enquete = $state<Enquete | null>(null);
     // Lista de presença aberta no painel: detalhe próprio e motivos dos ausentes.
     let listaPresenca = $state<DetalheListaPresenca | null>(null);
-    // Motivos dos ausentes: as legendas marcadas como motivo de ausência.
-    let legendasMotivo = $state<RegistroLegenda[]>([]);
-    let motivosAusentes = $state<Record<number, number>>({});
+    // Parecer do docente designado: a etapa dele só assina — não altera presença
+    // nem motivo — e o parecer é opcional.
+    let parecerDocente = $state('');
     let somenteAusentes = $state(false);
     let perguntas = $state<Pergunta[]>([]);
     let respostas = $state<string[]>([]);
@@ -488,13 +488,7 @@
                 return;
             }
             listaPresenca = r.registro;
-            legendasMotivo = r.registro.legendas ?? [];
-            motivosAusentes = {};
-            for (const aluno of r.registro.alunos) {
-                if (aluno.presenca === 'A' && (aluno.motivolegendaid ?? 0) > 0) {
-                    motivosAusentes[aluno.userid] = Number(aluno.motivolegendaid);
-                }
-            }
+            parecerDocente = '';
             somenteAusentes = false;
             enquete = {
                 id: r.registro.enqueteid,
@@ -550,8 +544,7 @@
         perguntas = [];
         respostas = [];
         listaPresenca = null;
-        legendasMotivo = [];
-        motivosAusentes = {};
+        parecerDocente = '';
         somenteAusentes = false;
         erroEnquete = '';
         const anterior = gatilho;
@@ -591,13 +584,7 @@
         evento.preventDefault();
         if (!enquete || enviando) return;
         erroEnquete = '';
-        if (listaPresenca) {
-            const ausentes = listaPresenca.alunos.filter((aluno) => aluno.presenca === 'A');
-            if (ausentes.some((aluno) => !motivosAusentes[aluno.userid])) {
-                erroEnquete = 'Selecione o motivo de ausência de cada discente ausente.';
-                return;
-            }
-        } else if (respostas.some((valor, i) => perguntas[i]?.tipo !== 'rotulo' && valor.trim() === '')) {
+        if (!listaPresenca && respostas.some((valor, i) => perguntas[i]?.tipo !== 'rotulo' && valor.trim() === '')) {
             // Rótulo é texto de apoio: aparece na enquete e não pede resposta.
             erroEnquete = 'Responda todas as perguntas antes de enviar.';
             return;
@@ -616,7 +603,7 @@
         const r = listaPresenca
             ? await operationApi(config.apiUrl, config.sesskey, 'lista_presenca_motivos_salvar', {
                 enqueteid: enquete.id,
-                motivos: motivosAusentes,
+                parecer: parecerDocente,
             })
             : await operationApi(config.apiUrl, config.sesskey, 'caixa_responder', {
                 enqueteid: enquete.id,
@@ -628,7 +615,9 @@
             return;
         }
         fechar();
-        toasts?.mostrar('success', eraListaPresenca ? 'Motivos salvos e tarefa concluída.' : 'Resposta enviada.');
+        toasts?.mostrar('success', eraListaPresenca
+            ? 'Parecer registrado e lista encaminhada.'
+            : 'Resposta enviada.');
         await carregar();
     }
 
@@ -1075,6 +1064,15 @@
                         {listaPresenca.eventos.length} evento(s) · {listaPresenca.alunos.length} estudante(s)
                     </p>
 
+                    <p class="sys-muted">
+                        Docente designado: {listaPresenca.docentenome || SEM_DATA}
+                        {#if listaPresenca.docenteausente}· <strong>docente ausente</strong>{/if}
+                        {#if listaPresenca.encaminhadorid}
+                            · encaminhada por {listaPresenca.encaminhadornome || SEM_DATA}
+                        {/if}
+                        {#if listaPresenca.acessoirregular}· <strong>acesso irregular</strong>{/if}
+                    </p>
+
                     {#if listaPresenca.observacoes}
                         <Alerta tom="info" papel="status">
                             <strong>Observações do docente:</strong> {listaPresenca.observacoes}
@@ -1105,38 +1103,25 @@
                                     {aluno.presenca === 'P' ? 'Presente' : 'Ausente'}
                                 </Selo>
                                 {#if aluno.presenca === 'A'}
-                                    {#if listaPresenca.pode_motivos}
-                                        <label class="gs-motivo">
-                                            <span class="sr-only">Motivo da ausência de {aluno.nome}</span>
-                                            <select class="sys-selecao sys-selecao-sm"
-                                                bind:value={motivosAusentes[aluno.userid]}>
-                                                <option value={0}>Selecione o motivo…</option>
-                                                {#each legendasMotivo as legenda (legenda.id)}
-                                                    <option value={legenda.id}>
-                                                        {legenda.sigla ? `${legenda.sigla} · ${legenda.name}` : legenda.name}
-                                                    </option>
-                                                {/each}
-                                            </select>
-                                        </label>
-                                    {:else}
-                                        <!-- Só a sigla da legenda do motivo de ausência. -->
-                                        <span class="sys-muted">{aluno.motivosigla || aluno.motivo || 'Motivo não informado'}</span>
-                                    {/if}
+                                    <!-- Motivo escolhido na criação: o docente não altera (§16). -->
+                                    <span class="sys-muted">{aluno.motivosigla || aluno.motivo || 'Motivo não informado'}</span>
                                 {/if}
                             </li>
                         {/each}
                     </ul>
 
-                    {#if listaPresenca.pode_motivos && legendasMotivo.length === 0}
-                        <Alerta tom="aviso" papel="status">
-                            Nenhuma legenda marcada como motivo de ausência: cadastre em
-                            <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
-                        </Alerta>
-                    {/if}
-                    {#if listaPresenca.pode_motivos}
+                    {#if listaPresenca.pode_parecer}
+                        <label class="sys-label" for="gs-lista-parecer">Seu parecer (opcional)</label>
+                        <textarea id="gs-lista-parecer" class="sys-area-texto" rows="4"
+                            bind:value={parecerDocente}></textarea>
+                        <p class="sys-muted">
+                            A marcação de presença e os motivos foram definidos na criação da lista e não
+                            são alterados aqui. Ao encaminhar, a lista segue para o responsável pela
+                            primeira tarefa do fluxo e a sua assinatura fica registrada.
+                        </p>
                         <div class="sys-dialogo-rodape">
                             <button type="submit" class="sys-botao sys-botao-primario" disabled={enviando} aria-busy={enviando}>
-                                Salvar motivos e concluir tarefa
+                                Registrar parecer e encaminhar
                             </button>
                         </div>
                     {/if}
@@ -1219,11 +1204,11 @@
 
 <DialogoConfirmacao
     aberto={confirmacaoAberta}
-    titulo={listaPresenca ? 'Salvar motivos dos ausentes' : 'Enviar resposta'}
+    titulo={listaPresenca ? 'Encaminhar lista de presença' : 'Enviar resposta'}
     mensagem={listaPresenca
-        ? `Confirmar os motivos dos ausentes de "${enquete ? tituloRegistro(enquete) : ''}"? A tarefa será concluída e a lista seguirá para a próxima etapa. A ação será registrada no histórico de auditoria.`
+        ? `Confirmar o encaminhamento de "${enquete ? tituloRegistro(enquete) : ''}"? A sua assinatura ${parecerDocente.trim() === '' ? '(sem parecer) ' : '(com parecer) '}será registrada e a lista seguirá para o responsável pela primeira tarefa do fluxo. A ação entra no histórico de auditoria.`
         : `Confirmar o envio das respostas de "${enquete ? tituloRegistro(enquete) : ''}"? Depois de enviadas, elas não podem ser alteradas. A ação será registrada no histórico de auditoria.`}
-    textoConfirmar={listaPresenca ? 'Salvar' : 'Enviar'}
+    textoConfirmar={listaPresenca ? 'Encaminhar' : 'Enviar'}
     aoConfirmar={() => {
         confirmacaoAberta = false;
         void responder();
@@ -1300,10 +1285,7 @@
         display: grid;
         gap: 0.15rem;
         flex: 1 1 12rem;
-    }
-    .gs-motivo {
-        flex: 1 1 12rem;
-    }
+    }
     .gs-etapas {
         display: inline-flex;
         flex-wrap: wrap;

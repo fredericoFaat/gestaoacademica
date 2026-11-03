@@ -779,7 +779,14 @@ class diagnostico {
             if (!in_array($tipo, [classificador::FUNCAO, classificador::CONTEUDO], true)) {
                 continue;
             }
-            $saida[(int) $relacao->questionid][$tipo][] = (int) $relacao->relacaoid;
+            $questionid = (int) $relacao->questionid;
+            // As duas listas existem sempre. A questão pode ter só função ou só
+            // conteúdo (as competências do conteúdo e o próprio conteúdo são
+            // opcionais), e quem consome soma as duas sem checar a chave — sem
+            // esta inicialização, `$relacao['conteudo']` vinha null e
+            // `somar()` estourava com TypeError.
+            $saida[$questionid] ??= [classificador::FUNCAO => [], classificador::CONTEUDO => []];
+            $saida[$questionid][$tipo][] = (int) $relacao->relacaoid;
         }
         return $saida;
     }

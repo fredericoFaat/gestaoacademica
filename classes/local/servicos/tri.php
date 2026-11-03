@@ -54,6 +54,16 @@ class tri {
     /** Tabela da habilidade estimada, por respondente/questionário/modelo. */
     public const TABELA_PESSOA = 'local_gestaoacademica_tri_pessoa';
 
+    /**
+     * Tabela da habilidade estimada **por tentativa** (a medida repetida).
+     *
+     * `_tri_pessoa` é a foto da calibração: uma linha por estudante e
+     * questionário, sempre a tentativa mais recente. Esta tabela é o outro
+     * recorte — cada tentativa concluída com o seu θ, estimado com o `b` já
+     * calibrado. É dela que sai a trajetória do painel cognitivo.
+     */
+    public const TABELA_MEDIDA = 'local_gestaoacademica_tri_medida';
+
     /** Entidade da trilha de auditoria (AGENTS.md §10). */
     public const ENTIDADE = 'tri';
 
@@ -83,6 +93,14 @@ class tri {
 
     /** Respondentes válidos mínimos para a calibração identificar b e θ. */
     public const MIN_PESSOAS = 2;
+
+    /**
+     * Tentativas por bloco na gravação das medidas.
+     *
+     * As questões de cada bloco saem numa consulta só; carregar as tentativas
+     * de um site inteiro de uma vez estouraria a lista de parâmetros do IN.
+     */
+    public const LOTE_MEDIDAS = 200;
 
     /**
      * Matriz pessoa × item das tentativas finalizadas.
@@ -639,6 +657,165 @@ class tri {
                 'theta' => (float) $registro->theta,
                 'erropadrao' => $registro->erropadrao === null ? null : (float) $registro->erropadrao,
                 'nitens' => (int) $registro->nitens,
+                'calibradoem' => (int) $registro->calibradoem,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Estima θ de **cada** tentativa e grava em `_tri_medida`.
+     *
+     * A estimativa usa o `b` já calibrado (`parametros()`), na mesma
+     * `estimar_theta()` da leitura: não recalibra nada. O âmbito é o do parâmetro
+     * que existe — primeiro o do questionário da tentativa, depois o do conjunto
+     * global. Sem item calibrado, a tentativa não gera linha e entra em
+     * `semtheta`: melhor uma ausência declarada do que um θ sem base.
+     *
+     * A gravação é idempotente pelo índice único `tentativa_modelo`
+     * (`attemptid` + `modelo`): recalibrar atualiza a medida da mesma tentativa,
+     * nunca duplica a ocasião.
+     *
+     * @param int $quizid questionário; 0 = todas as tentativas
+     * @param int $userid estudante; 0 = todos
+     * @param int $operador usuário que disparou a calibração (usermodified)
+     * @return array{tentativas:int, medidas:int, semtheta:int}
+     */
+    public static function persistir_medidas(int $quizid = 0, int $userid = 0, int $operador = 0): array {
+        global $DB;
+
+        $tentativas = tentativas::lote($quizid > 0 ? [$quizid] : [], [], $userid > 0 ? [$userid] : [], 0);
+        $saida = ['tentativas' => count($tentativas), 'medidas' => 0, 'semtheta' => 0];
+        if (!$tentativas) {
+            return $saida;
+        }
+
+        $global = self::parametros(0);
+        $porquiz = [];
+        foreach (array_unique(array_column($tentativas, 'quizid')) as $quiz) {
+            $porquiz[(int) $quiz] = (int) $quiz === 0 ? [] : self::parametros((int) $quiz);
+        }
+
+        // Questões em blocos, uma consulta por bloco (ver LOTE_MEDIDAS).
+        $poruid = [];
+        foreach (array_chunk(array_values($tentativas), self::LOTE_MEDIDAS) as $bloco) {
+            foreach (tentativas::questoes(array_column($bloco, 'uid')) as $questao) {
+                $poruid[(int) $questao['uid']][] = $questao;
+            }
+        }
+
+        $agora = time();
+        $transacao = $DB->start_delegated_transaction();
+
+        foreach ($tentativas as $tentativa) {
+            $dicot = [];
+            foreach ($poruid[(int) $tentativa['uid']] ?? [] as $questao) {
+                $maxima = (float) $questao['maxmark'];
+                if ($maxima <= 0) {
+                    continue;
+                }
+                $dicot[(int) $questao['questionid']] =
+                    ((float) $questao['ganhos'] / $maxima) >= self::CORTE ? 1 : 0;
+            }
+
+            $parametros = $porquiz[(int) $tentativa['quizid']] ?? [];
+            if (!$parametros) {
+                $parametros = $global;
+            }
+            $estimado = self::estimar_theta($dicot, $parametros);
+            if ($estimado['theta'] === null) {
+                $saida['semtheta']++;
+                continue;
+            }
+
+            $registro = (object) [
+                'userid' => (int) $tentativa['userid'],
+                'quizid' => (int) $tentativa['quizid'],
+                'attemptid' => (int) $tentativa['id'],
+                'modelo' => self::MODELO,
+                'theta' => $estimado['theta'],
+                'erropadrao' => $estimado['erropadrao'],
+                'nitens' => (int) $estimado['itens'],
+                'acertos' => (int) round(((float) $estimado['p']) * (int) $estimado['itens']),
+                'timeconcluida' => (int) $tentativa['timeconcluida'],
+                'calibradoem' => $agora,
+                'usermodified' => $operador,
+                'timemodified' => $agora,
+            ];
+            $existente = $DB->get_record(self::TABELA_MEDIDA, [
+                'attemptid' => $registro->attemptid,
+                'modelo' => self::MODELO,
+            ], 'id');
+            if ($existente) {
+                $registro->id = $existente->id;
+                $DB->update_record(self::TABELA_MEDIDA, $registro);
+            } else {
+                $registro->timecreated = $agora;
+                $DB->insert_record(self::TABELA_MEDIDA, $registro);
+            }
+            $saida['medidas']++;
+        }
+
+        $transacao->allow_commit();
+
+        return $saida;
+    }
+
+    /**
+     * Medidas gravadas, na ordem da ocasião (a mais antiga primeiro).
+     *
+     * A série é cronológica de propósito: é ela que mostra trajetória. Quem
+     * quer o recorte de uma pessoa passa `$userid`; quem quer o de um
+     * questionário passa `$quizid`.
+     *
+     * @param int $userid estudante; 0 = todos
+     * @param int $quizid questionário; 0 = todos
+     * @return array lista de ['attemptid','userid','nome','quizid','quiz','curso','theta',
+     *   'erropadrao','nitens','acertos','timeconcluida','calibradoem']
+     */
+    public static function medidas(int $userid = 0, int $quizid = 0): array {
+        global $DB;
+
+        $condicoes = ['tm.modelo = :modelo'];
+        $params = ['modelo' => self::MODELO];
+        if ($userid > 0) {
+            $condicoes[] = 'tm.userid = :userid';
+            $params['userid'] = $userid;
+        }
+        if ($quizid > 0) {
+            $condicoes[] = 'tm.quizid = :quizid';
+            $params['quizid'] = $quizid;
+        }
+
+        $sql = "SELECT tm.id, tm.userid, tm.quizid, tm.attemptid, tm.theta, tm.erropadrao,
+                       tm.nitens, tm.acertos, tm.timeconcluida, tm.calibradoem,
+                       u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic,
+                       u.middlename, u.alternatename,
+                       q.name AS quiz, c.fullname AS curso
+                  FROM {" . self::TABELA_MEDIDA . "} tm
+             LEFT JOIN {user} u ON u.id = tm.userid
+             LEFT JOIN {quiz} q ON q.id = tm.quizid
+             LEFT JOIN {course} c ON c.id = q.course
+                 WHERE " . implode(' AND ', $condicoes) . "
+              ORDER BY tm.timeconcluida ASC, tm.id ASC";
+        $registros = $DB->get_records_sql($sql, $params);
+
+        $saida = [];
+        foreach ($registros as $registro) {
+            $saida[] = [
+                'attemptid' => (int) $registro->attemptid,
+                'userid' => (int) $registro->userid,
+                'nome' => $registro->firstname === null
+                    ? get_string('usuario_removido', 'local_gestaoacademica')
+                    : fullname($registro),
+                'quizid' => (int) $registro->quizid,
+                'quiz' => (string) ($registro->quiz ?? ''),
+                'curso' => (string) ($registro->curso ?? ''),
+                'theta' => (float) $registro->theta,
+                'erropadrao' => $registro->erropadrao === null ? null : (float) $registro->erropadrao,
+                'nitens' => (int) $registro->nitens,
+                'acertos' => (int) $registro->acertos,
+                'timeconcluida' => (int) $registro->timeconcluida,
                 'calibradoem' => (int) $registro->calibradoem,
             ];
         }

@@ -84,6 +84,17 @@
                 /** Lista de presença: quem informa os motivos de ausência. */
                 responsavelid?: number;
                 responsavelnome?: string;
+                /** Docente designado que assina a lista e quem a encaminhou primeiro. */
+                docentenome?: string;
+                docenteausente?: number;
+                acessoirregular?: number;
+                encaminhadornome?: string;
+                assinatura?: {
+                    docenteid: number;
+                    docentenome: string;
+                    parecer: string;
+                    data: number;
+                };
                 /** Diário: ementas, conteúdos curriculares e metodologias escolhidos. */
                 ementas?: { id: number; nome: string; codigo?: string }[];
                 conteudos?: { id: number; nome: string; codigo?: string }[];
@@ -320,11 +331,37 @@
                         {#if !ehDiario}
                             <dt>Tempo limite</dt>
                             <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
-                            <dt>Responsável pelos motivos de ausência</dt>
-                            <dd>{resultado.lista.lista.responsavelnome || SEM_DATA}</dd>
+                            <dt>Acesso irregular</dt>
+                            <dd>{resultado.lista.lista.acessoirregular ? 'Sim' : 'Não'}</dd>
+                            <dt>Docente designado (assinatura)</dt>
+                            <dd>{resultado.lista.lista.docenteausente
+                                ? 'Docente ausente'
+                                : (resultado.lista.lista.docentenome || SEM_DATA)}</dd>
+                            {#if resultado.lista.lista.assinatura?.parecer}
+                                <dt>Parecer da assinatura</dt>
+                                <dd>{resultado.lista.lista.assinatura.parecer}</dd>
+                            {/if}
+                            {#if resultado.lista.lista.assinatura?.data}
+                                <dt>Assinado em</dt>
+                                <dd>{data(resultado.lista.lista.assinatura.data)}</dd>
+                            {/if}
                         {/if}
                         <dt>Observações do docente</dt>
                         <dd>{resultado.lista.lista.observacoes || SEM_DATA}</dd>
+                        {#if ehDiario && resultado.lista.lista.assinatura}
+                            <!-- O diário não tem etapa de docente designado: quem assina é
+                                 o responsável pela 1.ª etapa do fluxo (§11). -->
+                            <dt>Assinatura (1.ª etapa)</dt>
+                            <dd>{resultado.lista.lista.assinatura.docentenome || SEM_DATA}</dd>
+                            {#if resultado.lista.lista.assinatura.parecer}
+                                <dt>Parecer da assinatura</dt>
+                                <dd>{resultado.lista.lista.assinatura.parecer}</dd>
+                            {/if}
+                            {#if resultado.lista.lista.assinatura.data}
+                                <dt>Assinado em</dt>
+                                <dd>{data(resultado.lista.lista.assinatura.data)}</dd>
+                            {/if}
+                        {/if}
                     </dl>
                 {/if}
                 <h5>Eventos</h5>

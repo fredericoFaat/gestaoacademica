@@ -543,6 +543,44 @@ class classificador {
     }
 
     /**
+     * Funções cognitivas ligadas a cada questão, com o rótulo do cadastro.
+     *
+     * É a leitura única das relações item → função para os relatórios por
+     * estudante: o painel cognitivo mostra a mesma lista do relatório de
+     * neuroaprendizagem, sem cada tela montar a sua consulta.
+     *
+     * @param int[] $questionids
+     * @return array questionid => lista de ['id','nome','sigla']
+     */
+    public static function funcoes_por_questao(array $questionids): array {
+        global $DB;
+
+        $ids = comum::ids_array($questionids);
+        if (!$ids) {
+            return [];
+        }
+
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'qfuncao');
+        $params['tiporelacao'] = self::FUNCAO;
+        $sql = "SELECT r.questionid, f.id, f.title, f.sigla
+                  FROM {" . self::TABELA . "} r
+                  JOIN {" . self::TABELA_FUNCAO . "} f ON f.id = r.relacaoid
+                 WHERE r.tiporelacao = :tiporelacao
+                   AND r.questionid $insql
+              ORDER BY f.title ASC, f.id ASC";
+
+        $saida = [];
+        foreach ($DB->get_records_sql($sql, $params) as $registro) {
+            $saida[(int) $registro->questionid][] = [
+                'id' => (int) $registro->id,
+                'nome' => (string) $registro->title,
+                'sigla' => (string) $registro->sigla,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
      * Unidades didáticas do catálogo, para o filtro dos conteúdos.
      *
      * @return array

@@ -934,7 +934,69 @@ $plugin->component = 'local_gestaoacademica';
 // primeiro evento escolhido; segue editável no modal de confirmação.
 // Diário de instrução: Título automático <sigla>_<unidade>_<data>_<evento>_ + 4 números.
 // Título automático da enquete (data de abertura_título da subturma_ + 4 números) e data dd/mm/aaaa nos títulos.
-$plugin->version   = 2026110160;
+// Relatório de lista de presença: o PDF mostra o estudante responsável pelos
+// motivos de ausência (bloco de cada lista e tabela do PDF consolidado) e o
+// Diagnóstico discente lista só o nome completo do discente no dropdown.
+// Relatório: painel cognitivo integrado na sidebar (neuro + TRI + contexto da
+// aula), v1 de leitura, sem tabela nova.
+// TRI: medida repetida por tentativa em `_tri_medida` (θ com b fixo), gravada na
+// calibração e lida pelo painel cognitivo, com exportação e exclusão na
+// privacidade; o painel usa a medida persistida e só estima na leitura a
+// tentativa posterior à calibração.
+// Painel cognitivo: quadro "Ns e erro-padrão por comparação", com o EP da
+// diferença e a banda de 95% por marcador (leitura de tela; o indício segue
+// saindo de LIMIAR).
+// Indício contextual do painel cognitivo: exige também diferença fora da banda
+// de 95% (EP das duas proporções), e não só acima de LIMIAR.
+// Lista de presença: assinatura do docente designado (com parecer opcional), acesso
+// irregular, docente ausente e registro de quem encaminhou primeiro.
+// 2026110170: o CSV da lista de presença passa a levar o acesso irregular, o docente
+// ausente e o motivo de ausência de cada estudante; a privacidade cobre docente e
+// encaminhador; o relatório/PDF mostra a assinatura (docente, parecer e data); e a
+// unidade didática ganha **sigla** e fica com a etapa única, sem Ementa nem
+// Conteúdo curricular na UI.
+// 2026110171: o evento da lista de presença é selecionável também para o estudante
+// da subturma dele (além da designação de docente); o CSV da unidade didática leva
+// a **sigla**; e o diário de instrução mostra a assinatura da 1.ª etapa no relatório
+// e na impressão.
+// Relatório de neuroaprendizagem em três camadas (desenvolvimento, desempenho e
+// contexto), com filtro por curso/questionário, tendência por função, lista das
+// questões ainda sem função cognitiva e as condições contextuais das ocasiões.
+// Série longitudinal do relatório de neuroaprendizagem ajustada pela dificuldade
+// dos itens (Rasch): resíduo acerto − esperado para a habilidade da tentativa,
+// com b da TRI, para uma sequência de provas fáceis não virar falsa evolução.
+// Série ajustada do relatório de neuroaprendizagem: erro-padrão do resíduo de
+// cada tentativa no gráfico (linha tracejada) e no tooltip, para separar mudança
+// real de oscilação dentro do ruído; o eixo passa a aceitar resíduo negativo.
+// Relatório de neuroaprendizagem: drill-down de evidências por função cognitiva
+// (ação `neuro_evidencias`), item a item, com θ da tentativa, dificuldade b,
+// contexto da aula e diário de instrução, para investigar o indício sem virar
+// diagnóstico.
+// Drill-down de evidências ligado ao card de indício do Painel cognitivo (o
+// botão abre o Relatório de neuroaprendizagem já na função) e detalhe do item
+// sob demanda (`neuro_item`: enunciado e alternativas com o gabarito).
+// Painel cognitivo: o botão **Evidências** também na linha de cada função
+// (além do card de indício); fixtures do painel geram questões de múltipla
+// escolha com quatro alternativas para validar o detalhe do item.
+// Relatório de neuroaprendizagem: covariáveis contextuais na TRI pela via do
+// resíduo (`neuro::relatorio()['residuos']`, por marcador e por função, com EP e
+// banda de 95%) e resíduo item a item no drill-down — sem recalibrar o Rasch.
+// Painel cognitivo: efeito residual no card de indício, resíduo médio por função
+// na ocasião e θ ajustado pelo contexto (Rasch com deslocamento por marcador e
+// covariável residual), no drill-down e no painel.
+// Painel cognitivo: pontos com efeito contextual negativo destacados no gráfico
+// da função; ridge calibrado por marcador e erro-padrão/banda de 95% nos β; os
+// mesmos β expostos no relatório de neuroaprendizagem.
+// Painel cognitivo: ridge do modelo contextual escolhido por validação cruzada
+// agrupada por ocasião (5 dobras, log-loss), com o valor e a perda expostos no
+// painel e no relatório de neuroaprendizagem.
+// Relatório de neuroaprendizagem: modelo formal de estado-traço/crescimento por
+// função (τ + γ·t + Σβ·marcador sobre o resíduo Rasch, com EP, banda e ridge por
+// validação cruzada), separando desenvolvimento estável de mobilização momentânea.
+// Parecer cognitivo orientado por evidência: tabelas próprias (parecer + revisões),
+// snapshot imutável das evidências, tipo de indício derivado do painel, status
+// rascunho/publicado/arquivado e auditoria — sem qualquer rótulo diagnóstico.
+$plugin->version   = 2026110312;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

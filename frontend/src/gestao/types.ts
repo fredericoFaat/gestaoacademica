@@ -566,7 +566,7 @@ export interface HorarioModalidade {
     timemodified: number;
 }
 
-/** Evento de um dia programado, com as unidades didáticas escolhidas. */
+/** Evento de um dia programado, com as unidades didáticas e as subturmas. */
 export interface ProgramacaoEvento {
     id: number;
     name: string;
@@ -574,6 +574,13 @@ export interface ProgramacaoEvento {
     endtime: string;
     unidadeids: number[];
     unidades: string[];
+    /** Projeto pedagógico do evento (0 = sem projeto). */
+    projetoid?: number;
+    /** Subturmas herdadas do projeto mantidas no evento. */
+    subturmaids?: number[];
+    /** Nomes das subturmas mantidas, resolvidos pelo servidor. */
+    subturmas?: string[];
+    projetonome?: string;
     sortorder?: number;
 }
 
@@ -790,12 +797,19 @@ export interface ListaPresencaEventoMoodle {
     unidadeids: number[];
     /** Unidades com aviso do usuário como docente em vigor (habilita a seleção). */
     unidadesdocente: number[];
+    /** O usuário é estudante da subturma do evento: também habilita a seleção. */
+    souestudante?: boolean;
     /** Nome das unidades didáticas do evento (o que a tela mostra). */
     unidades?: string[];
     courseids: number[];
     cursos?: string[];
     /** Projeto pedagógico herdado das unidades do evento (currículo → vínculo do curso). */
     projetos: { id: number; name: string; title: string }[];
+    /** Subturmas herdadas pelo evento na programação (a lista herda delas os discentes). */
+    subturmaids?: number[];
+    subturmas?: string[];
+    /** Janela de 20 minutos do evento: false quando já passou. */
+    dentro_do_prazo?: boolean;
     /** O evento tem unidade com designação em vigor: só então é selecionável. */
     selecionavel?: boolean;
 }
@@ -810,6 +824,8 @@ export interface ListaPresencaEvento {
     endtime: string;
     unidadeids: number[];
     courseids: number[];
+    /** Subturmas herdadas pelo evento (o que a tela lista como participação). */
+    subturmaids?: number[];
 }
 
 /** Presença de um estudante na lista. */
@@ -860,6 +876,18 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
     etapaatual?: EtapaEnquete | null;
     /** Só no retorno de lista_presenca_obter: o usuário pode informar os motivos. */
     pode_motivos?: boolean;
+    /** Só no retorno de lista_presenca_obter: docente pode registrar parecer. */
+    pode_parecer?: boolean;
+    /** Acesso irregular declarado na criação (fora da janela de 20 minutos). */
+    acessoirregular?: number;
+    /** Docente designado que assina a lista. */
+    docenteid?: number;
+    docentenome?: string;
+    /** 1 = docente ausente: a lista foi direto para a primeira tarefa do fluxo. */
+    docenteausente?: number;
+    /** Usuário que primeiro encaminhou a lista. */
+    encaminhadorid?: number;
+    encaminhadornome?: string;
     /** Legendas marcadas como motivo de ausência (motivo atual das presenças). */
     legendas?: RegistroLegenda[];
     timemodified?: number;

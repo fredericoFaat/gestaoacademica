@@ -112,7 +112,10 @@ class provider implements
         'local_gestaoacademica_diario_fato',
         'local_gestaoacademica_classificador_relacao',
         'local_gestaoacademica_neuro_parecer',
+        'local_gestaoacademica_cognitivo_parecer',
+        'local_gestaoacademica_cognitivo_parecer_rev',
         'local_gestaoacademica_tri_item',
+        'local_gestaoacademica_tri_medida',
         'local_gestaoacademica_historico_status',
         'local_gestaoacademica_informe_reenvio',
     ];
@@ -131,11 +134,14 @@ class provider implements
         'local_gestaoacademica_vinculo',
         'local_gestaoacademica_parecer',
         'local_gestaoacademica_neuro_parecer',
+        'local_gestaoacademica_cognitivo_parecer',
+        'local_gestaoacademica_cognitivo_parecer_rev',
         'local_gestaoacademica_auditoria',
         'local_gestaoacademica_lista_presenca_aluno',
         'local_gestaoacademica_diario_aluno',
         'local_gestaoacademica_avaliacao_nota',
         'local_gestaoacademica_tri_pessoa',
+        'local_gestaoacademica_tri_medida',
         'local_gestaoacademica_historico_status',
         'local_gestaoacademica_docencia',
         'local_gestaoacademica_informe_reenvio',
@@ -332,6 +338,28 @@ class provider implements
             'privacy:metadata:local_gestaoacademica_neuro_parecer'
         );
         $collection->add_database_table(
+            'local_gestaoacademica_cognitivo_parecer',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'interpretacao' => 'privacy:metadata:local_gestaoacademica:cognitivo_parecer',
+                'encaminhamentooutro' => 'privacy:metadata:local_gestaoacademica:cognitivo_parecer',
+                'evidencias' => 'privacy:metadata:local_gestaoacademica:cognitivo_evidencias',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_cognitivo_parecer'
+        );
+        $collection->add_database_table(
+            'local_gestaoacademica_cognitivo_parecer_rev',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'interpretacao' => 'privacy:metadata:local_gestaoacademica:cognitivo_parecer',
+                'encaminhamentooutro' => 'privacy:metadata:local_gestaoacademica:cognitivo_parecer',
+                'evidencias' => 'privacy:metadata:local_gestaoacademica:cognitivo_evidencias',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_cognitivo_parecer_rev'
+        );
+        $collection->add_database_table(
             'local_gestaoacademica_historico_status',
             [
                 'userid' => 'privacy:metadata:local_gestaoacademica_historico_status:userid',
@@ -363,6 +391,20 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_tri_item'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_tri_medida',
+            [
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'attemptid' => 'privacy:metadata:local_gestaoacademica:tri_tentativa',
+                'theta' => 'privacy:metadata:local_gestaoacademica:tri_theta',
+                'erropadrao' => 'privacy:metadata:local_gestaoacademica:tri_theta',
+                'nitens' => 'privacy:metadata:local_gestaoacademica:tri_itens',
+                'timeconcluida' => 'privacy:metadata:local_gestaoacademica:tri_ocasiao',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_tri_medida'
         );
 
         $collection->add_database_table(
@@ -743,6 +785,9 @@ class provider implements
             'local_gestaoacademica_lista_presenca',
             [
                 'observacoes' => 'privacy:metadata:local_gestaoacademica:observacoes',
+                // Docente designado que assina a lista e quem a encaminhou primeiro.
+                'docenteid' => 'privacy:metadata:local_gestaoacademica:docenteid',
+                'encaminhadorid' => 'privacy:metadata:local_gestaoacademica:encaminhadorid',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_lista_presenca'
@@ -961,6 +1006,29 @@ class provider implements
             );
         }
 
+        // Listas de presença em que o usuário assina como docente ou encaminhou primeiro.
+        $listasAssinadas = $DB->get_records_select('local_gestaoacademica_lista_presenca',
+            'docenteid = :docenteid OR encaminhadorid = :encaminhadorid',
+            ['docenteid' => $userid, 'encaminhadorid' => $userid], 'id');
+        if ($listasAssinadas) {
+            $dados = [];
+            foreach ($listasAssinadas as $listaAssinada) {
+                $enquete = $DB->get_record('local_gestaoacademica_enquete',
+                    ['id' => $listaAssinada->enqueteid], 'title');
+                $dados[] = (object) [
+                    'lista' => $enquete ? $enquete->title : '',
+                    'papel' => (int) $listaAssinada->docenteid === $userid ? 'docente' : 'encaminhador',
+                    'acesso_irregular' => !empty($listaAssinada->acessoirregular) ? 'Sim' : 'Não',
+                    'docente_ausente' => !empty($listaAssinada->docenteausente) ? 'Sim' : 'Não',
+                    'criado_em' => transform::datetime($listaAssinada->timecreated),
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:listas_presenca', 'local_gestaoacademica')],
+                (object) ['listas' => $dados]
+            );
+        }
+
         // Notas da avaliação da aprendizagem lançadas sobre o próprio usuário.
         $notasAvaliacao = $DB->get_records('local_gestaoacademica_avaliacao_nota', ['userid' => $userid], 'id');
         if ($notasAvaliacao) {
@@ -1011,6 +1079,37 @@ class provider implements
             );
         }
 
+        // Habilidades estimadas por tentativa (medidas repetidas da TRI).
+        $medidasTri = $DB->get_records('local_gestaoacademica_tri_medida', ['userid' => $userid],
+            'timeconcluida ASC, id ASC');
+        if ($medidasTri) {
+            $dados = [];
+            foreach ($medidasTri as $medidaTri) {
+                $questionario = (int) $medidaTri->quizid > 0
+                    ? $DB->get_field('quiz', 'name', ['id' => $medidaTri->quizid])
+                    : null;
+                $dados[] = (object) [
+                    'questionario' => $questionario ?: '',
+                    'tentativa' => (int) $medidaTri->attemptid,
+                    'modelo' => $medidaTri->modelo,
+                    'theta' => (string) $medidaTri->theta,
+                    'erro_padrao' => $medidaTri->erropadrao === null ? '' : (string) $medidaTri->erropadrao,
+                    'itens' => (int) $medidaTri->nitens,
+                    'acertos' => (int) $medidaTri->acertos,
+                    'concluida_em' => (int) $medidaTri->timeconcluida
+                        ? transform::datetime($medidaTri->timeconcluida)
+                        : null,
+                    'calibrado_em' => (int) $medidaTri->calibradoem
+                        ? transform::datetime($medidaTri->calibradoem)
+                        : null,
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:tri_medidas', 'local_gestaoacademica')],
+                (object) ['habilidades_por_tentativa' => $dados]
+            );
+        }
+
         // Pareceres de neuroaprendizagem registrados sobre o próprio usuário.
         $pareceresNeuro = $DB->get_records('local_gestaoacademica_neuro_parecer', ['userid' => $userid], 'id');
         if ($pareceresNeuro) {
@@ -1027,6 +1126,51 @@ class provider implements
                 (object) ['pareceres' => $dados]
             );
         }
+        // Pareceres cognitivos orientados por evidência, com as revisões.
+        $pareceresCognitivos = $DB->get_records('local_gestaoacademica_cognitivo_parecer',
+            ['userid' => $userid], 'id');
+        if ($pareceresCognitivos) {
+            $dados = [];
+            foreach ($pareceresCognitivos as $parecerCognitivo) {
+                $evidencias = json_decode((string) $parecerCognitivo->evidencias, true);
+                $resumo = null;
+                if (is_array($evidencias)) {
+                    $resumo = (object) [
+                        'funcao' => (string) ($evidencias['resumo_funcao']['nome'] ?? ''),
+                        'percentual' => $evidencias['resumo_funcao']['percentual'] ?? null,
+                        'respostas' => $evidencias['resumo_funcao']['respostas'] ?? null,
+                        'indicio' => $evidencias['indicio']['tipo'] ?? '',
+                    ];
+                }
+                $revisoes = $DB->get_records('local_gestaoacademica_cognitivo_parecer_rev',
+                    ['parecerid' => $parecerCognitivo->id], 'id');
+                $historico = [];
+                foreach ($revisoes as $revisao) {
+                    $historico[] = (object) [
+                        'interpretacao' => $revisao->interpretacao,
+                        'tipo_indicio' => $revisao->tipoindicio,
+                        'substituida_em' => transform::datetime($revisao->timecreated),
+                    ];
+                }
+                $dados[] = (object) [
+                    'funcao' => (string) ($parecerCognitivo->funcaoid > 0 ? $parecerCognitivo->funcaoid : ''),
+                    'tipo_indicio' => (string) $parecerCognitivo->tipoindicio,
+                    'interpretacao' => (string) $parecerCognitivo->interpretacao,
+                    'encaminhamentos' => (string) $parecerCognitivo->encaminhamentos,
+                    'encaminhamento_outro' => (string) $parecerCognitivo->encaminhamentooutro,
+                    'status' => (string) $parecerCognitivo->status,
+                    'evidencias' => $resumo,
+                    'criado_em' => transform::datetime($parecerCognitivo->timecreated),
+                    'alterado_em' => transform::datetime($parecerCognitivo->timemodified),
+                    'revisoes' => $historico,
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:cognitivo_pareceres', 'local_gestaoacademica')],
+                (object) ['pareceres_cognitivos' => $dados]
+            );
+        }
+
         // Situação acadêmica atribuída pela gestão ao próprio usuário.
         $situacoesHistorico = $DB->get_records('local_gestaoacademica_historico_status', ['userid' => $userid], 'id');
         if ($situacoesHistorico) {
@@ -1226,6 +1370,12 @@ class provider implements
             }
         }
 
+        // A lista de presença fica (é registro da unidade), a referência pessoal sai:
+        // docente designado e primeiro encaminhador são colunas de usuário.
+        foreach (['docenteid', 'encaminhadorid'] as $campoLista) {
+            $DB->set_field('local_gestaoacademica_lista_presenca', $campoLista, 0);
+        }
+
         // As linhas dos avisos guardam pessoa, ocupação e unidade pareados.
         publicacoes::remover_usuarios();
 
@@ -1292,6 +1442,13 @@ class provider implements
             foreach ($campos as $campo) {
                 self::remover_usuario_do_json($tabela, $campo, $userid);
             }
+        }
+
+        // Lista de presença: a lista permanece como registro da unidade; só a
+        // referência ao docente designado e a quem primeiro encaminhou é anulada.
+        foreach (['docenteid', 'encaminhadorid'] as $campoLista) {
+            $DB->set_field('local_gestaoacademica_lista_presenca', $campoLista, 0,
+                [$campoLista => $userid]);
         }
 
         // Avisos: tira as linhas do usuário e rerrenderiza o texto.

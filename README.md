@@ -21,8 +21,10 @@ GNU GPL v3 ou superior — http://www.gnu.org/copyleft/gpl.html
 
 ## Estrutura
 
-- `index.php`: página principal com a grade de cartões das seções.
-- `caixas.php`, `gestao.php`, `relatorio.php`: páginas das seções.
+- `caixas.php`, `gestao.php`, `relatorio.php`: as três páginas de seção, com o
+  menu horizontal de seções (`page::section_menu()`) entre o cabeçalho e o app.
+  Não existe página principal (`index.php` removido): o item **Gestão acadêmica**
+  do menu do Moodle leva direto para a Caixa.
 - `ajax/api.php`: ponto único das ações assíncronas.
 - `classes/`: serviços (regras de negócio), helpers de página/menu e privacidade.
 - `frontend/`: aplicação Svelte 5 + Tailwind/daisyUI, compilada em `amd/build/`.

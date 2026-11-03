@@ -59,6 +59,8 @@
     // o backend grava o snapshot na lista.
     const TEMPO_LIMITE = 20;
     let agendas = $state<Agenda[]>([]);
+    // Legendas marcadas como motivo de ausência: escolhidas já na criação da lista.
+    let legendas = $state<{ id: number; name: string; sigla?: string }[]>([]);
     // Título da lista: gerado como Lista_de_presença_ + 4 números e editável.
     let titulo = $state('');
     let tipoid = $state(0);
@@ -69,11 +71,21 @@
     let selecionados = $state<ListaPresencaEventoMoodle[]>([]);
     let discentes = $state<Estudante[]>([]);
     let alunos = $state<Record<number, 'P' | 'A'>>({});
+    // Motivo de ausência de cada ausente, escolhido já na criação da lista: o
+    // docente que a recebe não altera a marcação nem o motivo.
+    let motivos = $state<Record<number, number>>({});
+    // Docentes com designação de **docente** em vigor nas unidades dos eventos.
+    let docentes = $state<{ id: number; nome: string; username: string }[]>([]);
+    let docenteid = $state(0);
+    // Docente ausente: a lista vai direto para a primeira tarefa do fluxo.
+    let docenteausente = $state(false);
+    // Acesso irregular: declara que a lista está sendo montada depois da janela de
+    // 20 minutos. Libera a seleção do evento e fica gravado na lista.
+    let acessoirregular = $state(false);
     // Filtro da lista de discentes: presentes, ausentes ou ambos. A marcação
     // padrão já nasce 'P' (ver carregarEstudantes).
     let filtroPresenca = $state<'todos' | 'P' | 'A'>('todos');
-    // O responsável pelos motivos de ausência sai da mesma lista marcada em P/A.
-    let responsavelid = $state(0);
+
     let carregando = $state(true);
     let carregandoEventos = $state(false);
     let carregandoEstudantes = $state(false);
@@ -110,10 +122,27 @@
         }
         return mapa;
     });
+    // Subturmas herdadas pelos eventos selecionados: delas saem os discentes.
+    let subturmasSelecionadas = $derived.by(() => {
+        const ids = new Set<number>();
+        for (const evento of selecionados) {
+            for (const id of evento.subturmaids ?? []) ids.add(id);
+        }
+        return [...ids];
+    });
     let unidadesSelecionadas = $derived.by(() => {
         const ids = new Set<number>();
         for (const evento of selecionados) {
             for (const id of evento.unidadesdocente) ids.add(id);
+        }
+        return [...ids];
+    });
+    // Todas as unidades dos eventos escolhidos: os docentes designados saem delas,
+    // inclusive para quem monta a lista como estudante da subturma (§11).
+    let unidadesDosEventos = $derived.by(() => {
+        const ids = new Set<number>();
+        for (const evento of selecionados) {
+            for (const id of evento.unidadeids ?? []) ids.add(id);
         }
         return [...ids];
     });
@@ -164,7 +193,8 @@
         }, 0);
         return primeiro + tempoLimite * 60;
     });
-    let dentroDoPrazo = $derived(horarioLimite === 0 || Date.now() / 1000 < horarioLimite);
+    // Acesso irregular abre a janela: a marcação é o registro de que ela foi ampliada.
+    let dentroDoPrazo = $derived(acessoirregular || horarioLimite === 0 || Date.now() / 1000 < horarioLimite);
 
     function inicioDoEvento(evento: ListaPresencaEventoMoodle): number {
         const partes = evento.starttime.split(':');
@@ -218,6 +248,7 @@
                 cursoid: cursoComum,
                 projetoid,
                 unidadeids: unidadesSelecionadas,
+                subturmaids: subturmasSelecionadas,
             },
         );
         carregandoEstudantes = false;
@@ -232,9 +263,34 @@
             marcações[discente.id] = alunos[discente.id] ?? 'P';
         }
         alunos = marcações;
-        // Trocar o projeto muda a turma: o responsável escolhido pode não estar mais nela.
-        if (!discentes.some((discente) => discente.id === responsavelid)) {
-            responsavelid = 0;
+        // Trocar os eventos muda as subturmas: motivo de quem saiu da lista cai.
+        const motivosAtuais: Record<number, number> = {};
+        for (const discente of discentes) {
+            if (motivos[discente.id]) {
+                motivosAtuais[discente.id] = motivos[discente.id];
+            }
+        }
+        motivos = motivosAtuais;
+    }
+
+    /** Docentes com designação de docente em vigor nas unidades dos eventos. */
+    async function carregarDocentes(): Promise<void> {
+        if (unidadesDosEventos.length === 0) {
+            docentes = [];
+            docenteid = 0;
+            return;
+        }
+        const r = await operationApi<{ docentes: { id: number; nome: string; username: string }[] }>(
+            config.apiUrl, config.sesskey, 'lista_presenca_docentes', {
+                unidadeids: unidadesDosEventos,
+            },
+        );
+        if (!r.ok) {
+            return;
+        }
+        docentes = r.docentes;
+        if (!docentes.some((docente) => docente.id === docenteid)) {
+            docenteid = 0;
         }
     }
 
@@ -243,8 +299,9 @@
         const usado = selecionados.find((item) => item.id === evento.id);
         if (usado) return true;
         // Só entra no fluxo o evento com unidade didática onde o usuário tem
-        // designação em vigor (§11); os demais só aparecem.
-        if (evento.unidadesdocente.length === 0) return false;
+        // designação em vigor **ou** de cuja subturma ele é estudante (§11); os
+        // demais só aparecem.
+        if (evento.unidadesdocente.length === 0 && !evento.souestudante) return false;
         if (!tipoSelecionado) return false;
         const lista = [...selecionados, evento];
         let cursos = [...lista[0].courseids];
@@ -252,6 +309,9 @@
             cursos = cursos.filter((id) => item.courseids.includes(id));
         }
         if (cursos.length === 0) return false;
+        // Acesso irregular declarado pela gestão: a janela de 20 minutos não é
+        // conferida aqui nem no servidor, e a marcação vai gravada na lista.
+        if (acessoirregular) return true;
         const primeiro = lista.reduce((menor, item) => {
             const inicio = inicioDoEvento(item);
             return menor === 0 || inicio < menor ? inicio : menor;
@@ -268,8 +328,8 @@
             return;
         }
         if (!podeSelecionar(evento)) {
-            erro = evento.unidadesdocente.length === 0
-                ? 'Este evento não tem unidade didática com designação sua em vigor.'
+            erro = evento.unidadesdocente.length === 0 && !evento.souestudante
+                ? 'Este evento não tem unidade didática com designação sua em vigor e você não é estudante da subturma dele.'
                 : 'Os eventos precisam ser do mesmo curso do Moodle e o tempo limite do primeiro evento já passou.';
             return;
         }
@@ -316,15 +376,19 @@
             return;
         }
         if (discentes.length === 0) {
-            erro = 'Não há discentes para listar no projeto pedagógico dos eventos.';
+            erro = 'Não há discentes nas subturmas dos eventos inscritos no curso do Moodle.';
             return;
         }
         if (discentes.some((discente) => !alunos[discente.id])) {
             erro = 'Marque P (presente) ou A (ausente) para todos os discentes.';
             return;
         }
-        if (!responsavelid || !discentes.some((discente) => discente.id === responsavelid)) {
-            erro = 'Selecione o discente responsável pelos motivos de ausência entre os listados.';
+        if (discentes.some((discente) => alunos[discente.id] === 'A' && !motivos[discente.id])) {
+            erro = 'Selecione o motivo de ausência de cada discente marcado como ausente.';
+            return;
+        }
+        if (!docenteausente && !docenteid) {
+            erro = 'Selecione o docente designado que recebe a lista ou marque “Docente ausente”.';
             return;
         }
         // O Título mora no modal de confirmação (§6): não bloqueia aqui. Vazio, o
@@ -349,12 +413,15 @@
             name: titulo.trim(),
             tipoid,
             projetoid,
-            responsavelid,
+            docenteid,
+            docenteausente: docenteausente ? 1 : 0,
+            acessoirregular: acessoirregular ? 1 : 0,
             observacoes,
             eventos: selecionados.map((evento) => evento.id),
             alunos: discentes.map((discente) => ({
                 userid: discente.id,
                 presenca: alunos[discente.id],
+                motivolegendaid: motivos[discente.id] ?? 0,
             })),
         });
         salvando = false;
@@ -363,7 +430,9 @@
             return;
         }
         versaoListas++;
-        aoSalvo('Lista de presença encaminhada ao discente responsável pelos motivos de ausência.');
+        aoSalvo(docenteausente
+            ? 'Lista de presença encaminhada direto para a primeira tarefa do fluxo (docente ausente).'
+            : 'Lista de presença encaminhada ao docente designado.');
         reiniciar();
     }
 
@@ -379,7 +448,10 @@
         selecionados = [];
         discentes = [];
         alunos = {};
-        responsavelid = 0;
+        motivos = {};
+        docenteid = 0;
+        docenteausente = false;
+        acessoirregular = false;
         await carregarProximoTitulo();
         await carregarEventos();
     }
@@ -402,7 +474,8 @@
 
     onMount(async () => {
         const [lista, prog, tituloLista] = await Promise.all([
-            operationApi<{ tipos: TipoFluxo[] }>(config.apiUrl, config.sesskey, 'lista_presenca_listar'),
+            operationApi<{ tipos: TipoFluxo[]; legendas: { id: number; name: string; sigla?: string }[] }>(
+                config.apiUrl, config.sesskey, 'lista_presenca_listar'),
             operationApi<{ agendas: Agenda[] }>(config.apiUrl, config.sesskey, 'programacao_listar'),
             operationApi<{ titulo: string }>(config.apiUrl, config.sesskey,
                 'lista_presenca_proximo_codigo', { campo: 'lista' }),
@@ -412,6 +485,7 @@
             erro = lista.error;
         } else {
             tipos = lista.tipos;
+            legendas = lista.legendas ?? [];
         }
         if (prog.ok) {
             agendas = prog.agendas;
@@ -427,6 +501,12 @@
         referencia;
         agendaid;
         void carregarEventos();
+    });
+
+    $effect(() => {
+        // As unidades dos eventos definem os docentes designados disponíveis.
+        unidadesDosEventos.join(',');
+        void carregarDocentes();
     });
 
     $effect(() => {
@@ -451,7 +531,8 @@
             <div class="gs-acesso-chamada">
                 <h3 id="gs-acesso-titulo">Enviar lista de presença</h3>
                 <p class="sys-muted">
-                    Monte a lista dos seus eventos e escolha o discente que registra os motivos de ausência.
+                    Monte a lista dos seus eventos, marque presenças e motivos e escolha o docente
+                    designado que assina a lista.
                 </p>
             </div>
         </header>
@@ -538,10 +619,16 @@
                                 </li>
                             {/each}
                         </ul>
+                        <label class="gs-acesso-opcao">
+                            <input type="checkbox" bind:checked={acessoirregular} />
+                            Acesso irregular
+                        </label>
                         <p class="sys-muted">
                             Tempo limite: até {tempoLimite} minuto(s) depois do início do primeiro evento.
+                            Com <strong>Acesso irregular</strong> marcado a janela não é conferida e a marcação
+                            fica registrada na lista.
                             {#if !dentroDoPrazo}
-                                <strong>O prazo terminou; remova eventos ou comece uma nova lista no horário permitido.</strong>
+                                <strong>O prazo terminou; marque “Acesso irregular” ou remova eventos.</strong>
                             {/if}
                         </p>
                     </fieldset>
@@ -563,7 +650,7 @@
 
                 {#if projetoid > 0}
                     <fieldset class="gs-discentes">
-                        <legend>Discentes da turma do projeto</legend>
+                        <legend>Discentes das subturmas dos eventos</legend>
                         <label class="sys-label" for="gs-lp-filtro-presenca">Filtrar por presença</label>
                         <select id="gs-lp-filtro-presenca" class="sys-selecao" bind:value={filtroPresenca}>
                             <option value="todos">Presentes e ausentes</option>
@@ -573,7 +660,9 @@
                         {#if carregandoEstudantes}
                             <p class="sys-muted" role="status" aria-busy="true">Carregando os discentes…</p>
                         {:else if discentes.length === 0}
-                            <p class="sys-vazio">Nenhum discente inscrito no curso está na turma do projeto.</p>
+                            <p class="sys-vazio">
+                                Nenhum discente inscrito no curso está nas subturmas herdadas pelos eventos.
+                            </p>
                         {:else if discentesFiltrados.length === 0}
                             <p class="sys-vazio">Nenhum discente com a presença selecionada neste filtro.</p>
                         {:else}
@@ -601,6 +690,20 @@
                                                 A
                                             </button>
                                         </span>
+                                        {#if alunos[discente.id] === 'A'}
+                                            <label class="gs-motivo">
+                                                <span class="sr-only">Motivo da ausência de {discente.nome}</span>
+                                                <select class="sys-selecao sys-selecao-sm"
+                                                    bind:value={motivos[discente.id]}>
+                                                    <option value={0}>Selecione o motivo…</option>
+                                                    {#each legendas as legenda (legenda.id)}
+                                                        <option value={legenda.id}>
+                                                            {legenda.sigla ? `${legenda.sigla} · ${legenda.name}` : legenda.name}
+                                                        </option>
+                                                    {/each}
+                                                </select>
+                                            </label>
+                                        {/if}
                                     </li>
                                 {/each}
                             </ul>
@@ -608,18 +711,27 @@
                     </fieldset>
                 {/if}
 
-                <label class="sys-label" for="gs-lp-responsavel">Discente responsável pelos motivos de ausência</label>
-                <select id="gs-lp-responsavel" class="sys-selecao" bind:value={responsavelid}
-                    disabled={discentes.length === 0}>
-                    <option value={0}>Selecione o discente…</option>
-                    {#each discentes as discente (discente.id)}
-                        <option value={discente.id}>{discente.nome}</option>
+                <label class="sys-label" for="gs-lp-docente">Docente designado</label>
+                <select id="gs-lp-docente" class="sys-selecao" bind:value={docenteid}
+                    disabled={docenteausente || docentes.length === 0}>
+                    <option value={0}>
+                        {docentes.length === 0
+                            ? 'Nenhum docente com designação de docente em vigor nestas unidades'
+                            : 'Selecione o docente…'}
+                    </option>
+                    {#each docentes as docente (docente.id)}
+                        <option value={docente.id}>{docente.nome}</option>
                     {/each}
                 </select>
+                <label class="gs-acesso-opcao">
+                    <input type="checkbox" bind:checked={docenteausente} />
+                    Docente ausente
+                </label>
                 <p class="sys-muted">
-                    A lista é a mesma dos discentes marcados acima: o escolhido passa a ter uma tarefa
-                    nova, a primeira do fluxo, para informar o motivo de cada ausente. A fila do tipo
-                    não é alterada.
+                    O docente escolhido recebe a lista com as marcações e os motivos já registrados:
+                    ele não altera presença nem motivo, registra o parecer (ou não) e encaminha para o
+                    responsável pela primeira tarefa do fluxo. Com <strong>docente ausente</strong> a
+                    lista vai direto para essa primeira tarefa.
                 </p>
             {/snippet}
 
@@ -739,7 +851,7 @@
 <DialogoConfirmacao
     aberto={confirmar}
     titulo="Encaminhar lista de presença"
-    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${discentes.length} discente(s), encaminhando-a ao discente responsável pelos motivos de ausência? A ação será registrada no histórico de auditoria.`}
+    mensagem={`Registrar a lista do tipo "${tipoSelecionado?.title ?? SEM_DATA}" com ${selecionados.length} evento(s) e ${discentes.length} discente(s), encaminhando-a ${docenteausente ? 'direto para a primeira tarefa do fluxo (docente ausente)' : 'ao docente designado'}? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Encaminhar"
     aoConfirmar={salvar}
     aoCancelar={() => (confirmar = false)}

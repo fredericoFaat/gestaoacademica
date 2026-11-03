@@ -99,7 +99,7 @@
                                 {#if lista.projeto}<span>{lista.projeto}</span>{/if}
                                 {#if lista.curso}<span>{lista.curso}</span>{/if}
                                 {#if lista.responsavel}
-                                    <span>Motivos: {lista.responsavel}</span>
+                                    <span>Docente designado: {lista.responsavel}</span>
                                 {/if}
                                 {#if lista.tempo_limite}
                                     <span>Prazo: {lista.tempo_limite} min</span>

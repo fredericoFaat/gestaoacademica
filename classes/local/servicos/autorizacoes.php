@@ -397,6 +397,7 @@ class autorizacoes {
         'tri_questionarios' => ['rel_tri'],
         'tri_matriz' => ['rel_tri'],
         'tri_parametros' => ['rel_tri'],
+        'tri_medidas' => ['rel_tri'],
     ];
 
     /**

@@ -37,6 +37,7 @@ use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
 use local_gestaoacademica\local\servicos\caixas;
 use local_gestaoacademica\local\servicos\classificador;
+use local_gestaoacademica\local\servicos\cognitivo;
 use local_gestaoacademica\local\servicos\competencias;
 use local_gestaoacademica\local\servicos\csv;
 use local_gestaoacademica\local\servicos\cursos;
@@ -233,7 +234,17 @@ $operacoes = [
     // vigor, que é o perfil do docente no Relatório (§15).
     'neuro_usuarios' => capabilities::RELATORIOS_DISCENTE,
     'neuro_relatorio' => capabilities::RELATORIOS_DISCENTE,
+    'neuro_evidencias' => capabilities::RELATORIOS_DISCENTE,
+    'neuro_item' => capabilities::RELATORIOS_DISCENTE,
     'neuro_parecer_salvar' => capabilities::MANAGE,
+    // Parecer cognitivo orientado por evidência: leitura das evidências e da
+    // lista com a mesma leitura do relatório; a gravação é de escrita (`manage`)
+    // e o texto é sempre do professor (§9 e §10).
+    'cognitivo_parecer_evidencias' => capabilities::RELATORIOS_DISCENTE,
+    'cognitivo_parecer_listar' => capabilities::RELATORIOS_DISCENTE,
+    'cognitivo_parecer_salvar' => capabilities::MANAGE,
+    'cognitivo_parecer_status' => capabilities::MANAGE,
+    'cognitivo_parecer_excluir' => capabilities::MANAGE,
     'questionarios_usuarios' => capabilities::RELATORIOS_DISCENTE,
     'questionarios_relatorio' => capabilities::RELATORIOS_DISCENTE,
     // O detalhe traz respostas e pareceres: exige a mesma leitura da lista.
@@ -308,6 +319,9 @@ $operacoes = [
     'lista_presenca_excluir' => capabilities::MANAGE,
     'lista_presenca_eventos' => null,
     'lista_presenca_estudantes' => null,
+    // Docentes com designação de docente em vigor nas unidades dos eventos: o
+    // formulário da lista escolhe quem assina (sem manage: quem monta a lista).
+    'lista_presenca_docentes' => null,
     // A 3.ª etapa carrega a programação da agenda escolhida.
     'programacao_por_agenda' => null,
     // Exportação do .ics da programação gravada da agenda: só leitura.
@@ -378,6 +392,7 @@ $operacoes = [
     'tri_questionarios' => capabilities::VIEW,
     'tri_matriz' => capabilities::VIEW,
     'tri_parametros' => capabilities::VIEW,
+    'tri_medidas' => capabilities::VIEW,
     'tri_calibrar' => capabilities::MANAGE,
     // Histórico acadêmico discente: o relatório por estudante (membro de
     // subturma) é leitura; alterar a situação acadêmica é escrita da gestão.
@@ -392,6 +407,10 @@ $operacoes = [
     // projetos, unidades, eventos, presenças, diários e avaliações).
     'diagnostico_usuarios' => capabilities::RELATORIOS_DISCENTE,
     'diagnostico_relatorio' => capabilities::RELATORIOS_DISCENTE,
+    // Painel cognitivo: leitura do cruzamento entre neuro, TRI e contexto do
+    // estudante (sem gravação, sem tabela nova — AGENTS.md §16).
+    'cognitivo_usuarios' => capabilities::RELATORIOS_DISCENTE,
+    'cognitivo_painel' => capabilities::RELATORIOS_DISCENTE,
     // Caixa: qualquer usuário logado; o login já é exigido acima e cada operação usa só a própria caixa.
     'caixa_listar' => null,
     'caixa_obter' => null,
@@ -762,10 +781,26 @@ try {
             // Seletor do relatório de neuroaprendizagem: somente leitura.
             gestaoacademica_api_responder(['ok' => true, 'usuarios' => neuro::usuarios()]);
         case 'neuro_relatorio':
-            // Desempenho por função cognitiva e tentativas do estudante (somente leitura).
+            // Desenvolvimento, desempenho e contexto do estudante (somente leitura).
+            // Os filtros de curso e questionário recortam as tentativas do relatório.
             gestaoacademica_api_responder(['ok' => true, 'relatorio' => neuro::relatorio(
-                (int) ($payload['userid'] ?? 0)
+                (int) ($payload['userid'] ?? 0),
+                (int) ($payload['cursoid'] ?? 0),
+                (int) ($payload['quizid'] ?? 0)
             )]);
+        case 'neuro_evidencias':
+            // Drill-down item a item de uma função cognitiva (somente leitura).
+            gestaoacademica_api_responder(['ok' => true, 'evidencias' => neuro::evidencias(
+                (int) ($payload['userid'] ?? 0),
+                (int) ($payload['funcaoid'] ?? 0)
+            )]);
+        case 'neuro_item':
+            // Enunciado e alternativas do item, sob demanda no drill-down (leitura).
+            $questionidItem = (int) ($payload['questionid'] ?? 0);
+            if ($questionidItem <= 0) {
+                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+            }
+            gestaoacademica_api_responder(['ok' => true, 'questao' => classificador::questao($questionidItem)]);
         case 'neuro_parecer_salvar':
             $estudanteNeuro = (int) ($payload['userid'] ?? 0);
             $idParecerNeuro = neuro::salvar_parecer($payload, (int) $USER->id);
@@ -774,6 +809,69 @@ try {
                     'userid' => $estudanteNeuro,
                 ]);
             gestaoacademica_api_responder(['ok' => true, 'id' => $idParecerNeuro]);
+        case 'cognitivo_parecer_evidencias':
+            // Snapshot das evidências (nível 0/1) que sustenta o parecer do professor.
+            gestaoacademica_api_responder(['ok' => true, 'evidencias' =>
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::evidencias(
+                    (int) ($payload['userid'] ?? 0),
+                    (int) ($payload['funcaoid'] ?? 0)
+                )]);
+        case 'cognitivo_parecer_listar':
+            gestaoacademica_api_responder(['ok' => true, 'pareceres' =>
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::listar(
+                    (int) ($payload['userid'] ?? 0),
+                    !empty($payload['incluirarquivados'])
+                )]);
+        case 'cognitivo_parecer_salvar':
+            $parecerCognitivo = (int) ($payload['userid'] ?? 0);
+            $idCognitivo = \local_gestaoacademica\local\servicos\cognitivo_parecer::salvar(
+                $payload, (int) $USER->id);
+            gestaoacademica_api_auditar('cognitivo_parecer_salvar',
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::ENTIDADE, $idCognitivo,
+                'Parecer cognitivo gravado pelo professor.', [
+                    'userid' => $parecerCognitivo,
+                    'funcaoid' => (int) ($payload['funcaoid'] ?? 0),
+                    'status' => (string) ($payload['status'] ?? 'publicado'),
+                ]);
+            gestaoacademica_api_responder(['ok' => true, 'id' => $idCognitivo, 'pareceres' =>
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::listar($parecerCognitivo)]);
+        case 'cognitivo_parecer_status':
+            $idStatus = (int) ($payload['id'] ?? 0);
+            $acaoStatus = (string) ($payload['acao'] ?? 'publicar');
+            if ($idStatus <= 0 || !in_array($acaoStatus, ['publicar', 'arquivar'], true)) {
+                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+            }
+            $parecerStatus = $DB->get_record('local_gestaoacademica_cognitivo_parecer',
+                ['id' => $idStatus], '*', MUST_EXIST);
+            if ($acaoStatus === 'publicar') {
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::publicar($idStatus, (int) $USER->id);
+            } else {
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::arquivar($idStatus, (int) $USER->id);
+            }
+            gestaoacademica_api_auditar('cognitivo_parecer_' . $acaoStatus,
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::ENTIDADE, $idStatus,
+                $acaoStatus === 'publicar' ? 'Parecer cognitivo publicado.' : 'Parecer cognitivo arquivado.', [
+                    'userid' => (int) $parecerStatus->userid,
+                    'funcaoid' => (int) $parecerStatus->funcaoid,
+                ]);
+            gestaoacademica_api_responder(['ok' => true, 'pareceres' =>
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::listar((int) $parecerStatus->userid)]);
+        case 'cognitivo_parecer_excluir':
+            $idExcluir = (int) ($payload['id'] ?? 0);
+            if ($idExcluir <= 0) {
+                throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+            }
+            $parecerExcluir = $DB->get_record('local_gestaoacademica_cognitivo_parecer',
+                ['id' => $idExcluir], '*', MUST_EXIST);
+            \local_gestaoacademica\local\servicos\cognitivo_parecer::excluir($idExcluir);
+            gestaoacademica_api_auditar('cognitivo_parecer_excluir',
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::ENTIDADE, $idExcluir,
+                'Parecer cognitivo excluído.', [
+                    'userid' => (int) $parecerExcluir->userid,
+                    'funcaoid' => (int) $parecerExcluir->funcaoid,
+                ]);
+            gestaoacademica_api_responder(['ok' => true, 'pareceres' =>
+                \local_gestaoacademica\local\servicos\cognitivo_parecer::listar((int) $parecerExcluir->userid)]);
         case 'questionarios_usuarios':
             // Seletor do relatório de questionários: somente leitura.
             gestaoacademica_api_responder(['ok' => true, 'usuarios' => questionarios::usuarios()]);
@@ -806,6 +904,13 @@ try {
             gestaoacademica_api_responder(['ok' => true,
                 'itens' => array_values(tri::parametros($quizTri)),
                 'pessoas' => tri::thetas($quizTri)]);
+        case 'tri_medidas':
+            // Medidas por tentativa já gravadas (θ de cada ocasião), na ordem
+            // cronológica. Leitura do painel cognitivo: não estima nem grava.
+            gestaoacademica_api_responder(['ok' => true, 'medidas' => tri::medidas(
+                (int) ($payload['userid'] ?? 0),
+                (int) ($payload['quizid'] ?? 0)
+            )]);
         case 'tri_calibrar':
             // Calibra os itens e estima θ das tentativas mais recentes do
             // questionário escolhido (0 = conjunto global), grava e audita uma
@@ -814,16 +919,23 @@ try {
             $dadosTri = tri::matriz($quizTri > 0 ? [$quizTri] : [], [], [], 0);
             $resultadoTri = tri::calibrar($dadosTri);
             $gravadoTri = tri::salvar($resultadoTri, $quizTri, (int) $USER->id);
+            // Medida repetida: cada tentativa concluída do âmbito ganha o seu θ
+            // com o b recém-calibrado (AGENTS.md §16). É a série que o painel
+            // cognitivo lê; sem item calibrado a tentativa fica fora.
+            $medidasTri = tri::persistir_medidas($quizTri, 0, (int) $USER->id);
             gestaoacademica_api_auditar('tri_calibrar', tri::ENTIDADE, $quizTri,
                 'Calibração de TRI do ' . ($quizTri > 0 ? 'questionário #' . $quizTri : 'conjunto global') . '.', [
                     'quizid' => $quizTri,
                     'modelo' => tri::MODELO,
                     'itens' => $gravadoTri['itens'],
                     'pessoas' => $gravadoTri['pessoas'],
+                    'medidas' => $medidasTri['medidas'],
+                    'tentativas' => $medidasTri['tentativas'],
                     'iteracoes' => $resultadoTri['iteracoes'],
                     'convergiu' => $resultadoTri['convergiu'],
                 ]);
-            gestaoacademica_api_responder(['ok' => true, 'gravado' => $gravadoTri] + $resultadoTri);
+            gestaoacademica_api_responder(['ok' => true, 'gravado' => $gravadoTri,
+                'medidas' => $medidasTri] + $resultadoTri);
         case 'diagnostico_usuarios':
             // Seletor do diagnóstico discente: os mesmos estudantes das subturmas.
             gestaoacademica_api_responder(['ok' => true, 'usuarios' => diagnostico::usuarios()]);
@@ -834,6 +946,14 @@ try {
                 (int) ($payload['cursoid'] ?? 0),
                 (int) ($payload['projetoid'] ?? 0),
                 (int) ($payload['unidadeid'] ?? 0)
+            )]);
+        case 'cognitivo_usuarios':
+            // Seletor do painel cognitivo: os mesmos estudantes das subturmas.
+            gestaoacademica_api_responder(['ok' => true, 'usuarios' => cognitivo::usuarios()]);
+        case 'cognitivo_painel':
+            // Duas camadas (desenvolvimento e mobilização) em um payload de leitura.
+            gestaoacademica_api_responder(['ok' => true, 'painel' => cognitivo::painel(
+                (int) ($payload['userid'] ?? 0)
             )]);
         case 'historico_usuarios':
             // Seletor do histórico acadêmico discente: estudantes das subturmas.
@@ -1363,13 +1483,25 @@ try {
                 (int) ($payload['agendaid'] ?? 0), $inicioLista, $fimLista, (int) $USER->id
             )]);
         case 'lista_presenca_estudantes':
+            // Discentes das **subturmas herdadas pelos eventos** e inscritos no curso
+            // do Moodle da unidade didática; sem subturma, cai na turma do projeto.
             $cursoLista = (int) ($payload['cursoid'] ?? 0);
             $projetoLista = (int) ($payload['projetoid'] ?? 0);
-            $estudantesLista = $projetoLista > 0
-                ? listas_presenca::estudantes_do_projeto($cursoLista, $projetoLista,
-                    is_array($payload['unidadeids'] ?? null) ? $payload['unidadeids'] : [])
-                : listas_presenca::estudantes_do_curso($cursoLista);
+            $subturmasLista = is_array($payload['subturmaids'] ?? null) ? $payload['subturmaids'] : [];
+            if ($subturmasLista) {
+                $estudantesLista = listas_presenca::estudantes_das_subturmas($cursoLista, $subturmasLista);
+            } else {
+                $estudantesLista = $projetoLista > 0
+                    ? listas_presenca::estudantes_do_projeto($cursoLista, $projetoLista,
+                        is_array($payload['unidadeids'] ?? null) ? $payload['unidadeids'] : [])
+                    : listas_presenca::estudantes_do_curso($cursoLista);
+            }
             gestaoacademica_api_responder(['ok' => true, 'estudantes' => $estudantesLista]);
+        case 'lista_presenca_docentes':
+            // Só docentes com designação em vigor e ocupação Docente na unidade.
+            gestaoacademica_api_responder(['ok' => true, 'docentes' => listas_presenca::docentes_das_unidades(
+                is_array($payload['unidadeids'] ?? null) ? $payload['unidadeids'] : []
+            )]);
         case 'lista_presenca_obter':
             // Caixa: a autorização é a linha da caixa e a primeira etapa do usuário.
             gestaoacademica_api_responder(['ok' => true,
@@ -1377,12 +1509,17 @@ try {
                     (int) ($payload['enqueteid'] ?? 0), (int) $USER->id
                 )]);
         case 'lista_presenca_motivos_salvar':
+            // Etapa do **docente designado**: ele registra o parecer (opcional) e
+            // encaminha. A marcação P/A e os motivos já vieram da criação e não são
+            // alterados aqui. O nome do action é mantido para os bundles em cache.
             $enqueteListaMotivos = (int) ($payload['enqueteid'] ?? 0);
-            $motivosLista = is_array($payload['motivos'] ?? null) ? $payload['motivos'] : [];
-            $resultadoLista = listas_presenca::salvar_motivos($enqueteListaMotivos, (int) $USER->id, $motivosLista);
-            gestaoacademica_api_auditar('lista_presenca_motivos', 'lista_presenca', $enqueteListaMotivos,
-                'Motivos (legendas de ausência) dos ausentes informados na lista de presença #' . $enqueteListaMotivos
-                . ': ' . count($motivosLista) . ' estudante(s).');
+            $parecerLista = trim((string) ($payload['parecer'] ?? ''));
+            $resultadoLista = listas_presenca::concluir_docente(
+                $enqueteListaMotivos, (int) $USER->id, $parecerLista
+            );
+            gestaoacademica_api_auditar('lista_presenca_docente', 'lista_presenca', $enqueteListaMotivos,
+                'Docente encaminhou a lista de presença #' . $enqueteListaMotivos
+                . ($parecerLista === '' ? ' sem parecer.' : ' com parecer.'));
             gestaoacademica_api_responder(['ok' => true] + $resultadoLista);
         case 'diario_cursos':
             // O formulário recebe os cursos do Moodle, as modalidades de fluxo da fila

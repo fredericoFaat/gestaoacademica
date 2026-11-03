@@ -384,10 +384,11 @@ import DiarioForm from './DiarioForm.svelte';
     let passosPublicacao: ItemPasso[] = $derived([
         { valor: etapaPublicacao, rotulo: ROTULOS_PUBLICACAO[etapaPublicacao] ?? 'Aviso' },
     ]);
+    // A unidade didática é a etapa única do fluxo: a Ementa e o Conteúdo curricular
+    // saíram da UI e continuam como entidades do Design e do CSV. Com uma etapa só,
+    // o seletor de etapas não aparece (o shell esconde quando `passos.length <= 1`).
     const passosUnidades: ItemPasso[] = [
         { valor: 'unidade', rotulo: 'Unidade didática' },
-        { valor: 'ementa', rotulo: 'Ementa' },
-        { valor: 'elemento', rotulo: 'Conteúdo curricular' },
     ];
     const passosCurriculos: ItemPasso[] = [
         { valor: 'modulo', rotulo: 'Módulo' },
@@ -468,9 +469,7 @@ import DiarioForm from './DiarioForm.svelte';
     // (grupos, cadastros de base, serviços, cursos, avaliação e itens) devolvem vazio.
     let passos: ItemPasso[] = $derived(
         fluxoCurricular === 'unidades'
-            ? (ementaSomente || conteudoSomente
-                ? passosUnidades.filter((p) => p.valor === etapaCurricular)
-                : passosUnidades)
+            ? passosUnidades
             : fluxoCurricular === 'curriculos'
                 ? (curriculoSomente
                     ? passosCurriculos.filter((p) => p.valor === etapaCurricular)
@@ -700,13 +699,13 @@ import DiarioForm from './DiarioForm.svelte';
         // Designação: usuário docente, unidades didáticas e período de vigência.
         docenciaAberta = modo === 'docencia';
         autorizacoesAberta = modo === 'autorizacoes';
-        // O atalho da ementa abre o fluxo de unidades escondido atrás de uma
-        // etapa só: sem Design nem Arquivo, que são da unidade didática.
-        ementaSomente = modo === 'ementa';
+        // A ementa e o conteúdo curricular não são mais etapas da UI: os atalhos
+        // antigos abrem o fluxo de unidades na etapa única (Unidade didática).
+        ementaSomente = false;
         // O mesmo para o conteúdo curricular e para os atalhos do currículo: uma
         // etapa só. O Design continua disponível no currículo (o mapa é do
         // currículo inteiro), então `curriculoSomente` só filtra as etapas.
-        conteudoSomente = modo === 'conteudo';
+        conteudoSomente = false;
         curriculoSomente = modo.startsWith('curr_');
         // Cada atalho abre o drawer do seu tipo (grupo, turma ou subturma), sem
         // seletor de etapas: a sidebar e o formulário seguem o tipo escolhido.
@@ -732,7 +731,7 @@ import DiarioForm from './DiarioForm.svelte';
             // projetos pedagógicos, o cadastro do próprio atalho.
             secaoAtiva = 'novo';
             etapaCurricular = fluxoCurricular === 'unidades'
-                ? (modo === 'ementa' ? 'ementa' : modo === 'conteudo' ? 'elemento' : 'unidade')
+                ? 'unidade'
                 : fluxoCurricular === 'curriculos'
                     ? (modo === 'curr_periodo' ? 'periodo'
                         : modo === 'curr_curriculo' ? 'curriculo'
@@ -1411,7 +1410,7 @@ import DiarioForm from './DiarioForm.svelte';
                 if (fluxoCurricular === 'curriculos') {
                     return true;
                 }
-                return !ementaSomente && !conteudoSomente && fluxoCurricular === 'unidades';
+                return fluxoCurricular === 'unidades';
             }
             if (valor === 'novo') {
                 return true;
@@ -1435,7 +1434,7 @@ import DiarioForm from './DiarioForm.svelte';
                 return fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos'
                     || fluxoCurricular === 'cursos';
             }
-            return valor === 'arquivo' && fluxoCurricular === 'unidades' && !ementaSomente;
+            return valor === 'arquivo' && fluxoCurricular === 'unidades';
         }
         if (valor === 'design' || valor === 'arquivo') {
             return false;

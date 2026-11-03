@@ -236,6 +236,7 @@
                         <tr>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Sigla</th>
                             <th scope="col">Tipo</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -245,6 +246,7 @@
                             <tr>
                                 <td>{unidade.id}</td>
                                 <td>{unidade.title}</td>
+                                <td>{unidade.sigla || SEM_DATA}</td>
                                 <td>{unidade.tiponome || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

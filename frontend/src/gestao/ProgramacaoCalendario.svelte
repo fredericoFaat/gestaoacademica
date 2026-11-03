@@ -31,6 +31,10 @@
         starttime: string;
         endtime: string;
         unidadeids: number[];
+        /** Projeto pedagógico do evento: a turma e as subturmas vêm dele. */
+        projetoid: number;
+        /** Subturmas da turma herdada que continuam valendo no evento. */
+        subturmaids: number[];
     }
 
     interface DiaRascunho {
@@ -65,7 +69,15 @@
     let unidades = $state<Opcao[]>([]);
     // Projeto pedagógico do evento: a unidade didática é escolhida entre as
     // herdadas do currículo dele, então o projeto vem primeiro.
-    let projetos = $state<{ id: number; title: string; unidadeids: number[] }[]>([]);
+    let projetos = $state<{
+        id: number;
+        title: string;
+        unidadeids: number[];
+        /** Turmas herdadas do projeto pelo vínculo do curso (só leitura). */
+        turmas: string[];
+        /** Subturmas das turmas herdadas, que o evento pode manter ou remover. */
+        subturmas: { id: number; title: string }[];
+    }[]>([]);
     let projetoEvento = $state(0);
 
     /** Unidades herdadas do projeto escolhido (vazio enquanto não há projeto). */
@@ -78,6 +90,22 @@
         );
         return unidades.filter((unidade) => permitidas.has(unidade.id));
     });
+
+    /** Turmas herdadas do projeto escolhido: o evento não escolhe a turma. */
+    let turmasDoProjeto = $derived(
+        projetos.find((projeto) => projeto.id === projetoEvento)?.turmas ?? [],
+    );
+
+    /** Subturmas das turmas herdadas: o evento decide quais continuam valendo. */
+    let subturmasDoProjeto = $derived(
+        projetos.find((projeto) => projeto.id === projetoEvento)?.subturmas ?? [],
+    );
+
+    // Nomes para a lista dos eventos do dia: o rascunho guarda ids, e o nome vem
+    // do cadastro do projeto/subturma que a tela já carregou.
+    let nomesProjetos = $derived(new Map(projetos.map((projeto) => [projeto.id, projeto.title])));
+    let nomesSubturmas = $derived(new Map(projetos.flatMap((projeto) =>
+        projeto.subturmas.map((subturma) => [subturma.id, subturma.title] as [number, string]))));
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -109,7 +137,14 @@
     let diaAberto = $state<number | null>(null);
     let dialogoDia: HTMLDialogElement | undefined = $state();
     let eventoEmEdicao = $state<number | null | undefined>(undefined);
-    let formEvento = $state<EventoRascunho>({ name: '', starttime: '', endtime: '', unidadeids: [] });
+    let formEvento = $state<EventoRascunho>({
+        name: '',
+        starttime: '',
+        endtime: '',
+        unidadeids: [],
+        projetoid: 0,
+        subturmaids: [],
+    });
     let dialogoEvento: HTMLDialogElement | undefined = $state();
     let paraExcluir = $state<{ dia: number; indice: number; nome: string } | null>(null);
 
@@ -184,6 +219,8 @@
                 starttime: evento.starttime,
                 endtime: evento.endtime,
                 unidadeids: [...evento.unidadeids],
+                projetoid: Number(evento.projetoid ?? 0),
+                subturmaids: [...(evento.subturmaids ?? [])],
             })),
         }));
         if (dias.length > 0) {
@@ -222,6 +259,8 @@
             starttime: evento.starttime,
             endtime: evento.endtime,
             unidadeids: [...evento.unidadeids],
+            projetoid: evento.projetoid,
+            subturmaids: [...evento.subturmaids],
         }));
         dias = [...dias, { data, eventos: guardados }].sort((a, b) => a.data - b.data);
     }
@@ -249,6 +288,8 @@
                         starttime: evento.starttime,
                         endtime: evento.endtime,
                         unidadeids: [],
+                        projetoid: 0,
+                        subturmaids: [],
                     });
                 }
             }
@@ -335,7 +376,7 @@
                 if (repetido) {
                     continue;
                 }
-                atuais.push({ ...evento, unidadeids: [] });
+                atuais.push({ ...evento, unidadeids: [], projetoid: 0, subturmaids: [] });
                 importados++;
             }
             atuais.sort((a, b) => a.starttime.localeCompare(b.starttime));
@@ -402,7 +443,14 @@
         if (!diaDetalhe) return;
         erro = '';
         if (indice === null) {
-            formEvento = { name: '', starttime: '', endtime: '', unidadeids: [] };
+            formEvento = {
+                name: '',
+                starttime: '',
+                endtime: '',
+                unidadeids: [],
+                projetoid: 0,
+                subturmaids: [],
+            };
         } else {
             const evento = diaDetalhe.eventos[indice];
             formEvento = {
@@ -410,11 +458,15 @@
                 starttime: evento.starttime,
                 endtime: evento.endtime,
                 unidadeids: [...evento.unidadeids],
+                projetoid: Number(evento.projetoid ?? 0),
+                subturmaids: [...(evento.subturmaids ?? [])],
             };
         }
-        // A unidade gravada indica o projeto: o primeiro que oferece todas elas.
-        projetoEvento = 0;
-        if (formEvento.unidadeids.length > 0) {
+        // Evento anterior ao projeto no evento: a unidade gravada indica o projeto
+        // (o primeiro que oferece todas elas). As subturmas ficam como estavam —
+        // preencher sozinho gravaria uma seleção que ninguém fez.
+        projetoEvento = formEvento.projetoid;
+        if (projetoEvento <= 0 && formEvento.unidadeids.length > 0) {
             const escolhidas = formEvento.unidadeids;
             const dono = projetos.find((projeto) => escolhidas.every((id) => projeto.unidadeids.includes(id)));
             projetoEvento = dono?.id ?? 0;
@@ -426,11 +478,38 @@
         }
     }
 
-    /** Projeto pedagógico do evento: a unidade precisa ser herdada dele. */
+    /**
+     * Projeto pedagógico do evento.
+     *
+     * O projeto define as unidades didáticas, a turma e as subturmas: trocar de
+     * projeto refaz a seleção a partir das subturmas herdadas dele, porque manter
+     * a anterior misturaria turmas de projetos diferentes.
+     */
     function escolherProjetoEvento(projetoid: number): void {
         projetoEvento = projetoid;
-        const permitidas = new Set(projetos.find((projeto) => projeto.id === projetoid)?.unidadeids ?? []);
-        formEvento.unidadeids = formEvento.unidadeids.filter((id) => permitidas.has(id));
+        const projeto = projetos.find((item) => item.id === projetoid);
+        const permitidas = new Set(projeto?.unidadeids ?? []);
+        formEvento = {
+            ...formEvento,
+            projetoid,
+            unidadeids: formEvento.unidadeids.filter((id) => permitidas.has(id)),
+            subturmaids: (projeto?.subturmas ?? []).map((subturma) => subturma.id),
+        };
+    }
+
+    /** Mantém ou remove uma subturma herdada no evento. */
+    function alternarSubturmaEvento(subturmaid: number): void {
+        const atuais = new Set(formEvento.subturmaids);
+        if (atuais.has(subturmaid)) {
+            atuais.delete(subturmaid);
+        } else {
+            atuais.add(subturmaid);
+        }
+        // A ordem das herdadas é a da lista: o envio não depende dela, mas o
+        // rascunho fica estável entre abrir e salvar.
+        formEvento.subturmaids = subturmasDoProjeto
+            .map((subturma) => subturma.id)
+            .filter((id) => atuais.has(id));
     }
 
     /** Unidade didática do evento: uma só, escolhida depois do projeto. */
@@ -472,6 +551,8 @@
             starttime: formEvento.starttime,
             endtime: formEvento.endtime,
             unidadeids: [...formEvento.unidadeids],
+            projetoid: formEvento.projetoid,
+            subturmaids: [...formEvento.subturmaids],
         };
         dias = dias.map((dia) => {
             if (dia.data !== diaDetalhe.data) return dia;
@@ -546,6 +627,8 @@
                         starttime: evento.starttime,
                         endtime: evento.endtime,
                         unidadeids: evento.unidadeids,
+                        projetoid: evento.projetoid,
+                        subturmaids: evento.subturmaids,
                         sortorder: indice,
                     })),
                 })),
@@ -572,7 +655,13 @@
             operationApi<{ unidades: { id: number; name: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar',
             ),
-            operationApi<{ projetos: { id: number; title: string; unidadeids: number[] }[] }>(
+            operationApi<{ projetos: {
+                id: number;
+                title: string;
+                unidadeids: number[];
+                turmas: string[];
+                subturmas: { id: number; title: string }[];
+            }[] }>(
                 config.apiUrl, config.sesskey, 'programacao_projetos',
             ),
         ]);
@@ -724,6 +813,14 @@
                                     ? evento.unidadeids.map((id) => unidades.find((u) => u.id === id)?.nome ?? `#${id}`).join(', ')
                                     : 'Sem unidade didática'}
                             </span>
+                            {#if evento.projetoid > 0}
+                                <span class="gs-evento-unidades">
+                                    {nomesProjetos.get(evento.projetoid) ?? 'Projeto pedagógico'} ·
+                                    {evento.subturmaids.length > 0
+                                        ? `subturmas: ${evento.subturmaids.map((id) => nomesSubturmas.get(id) ?? `#${id}`).join(', ')}`
+                                        : 'sem subturma mantida'}
+                                </span>
+                            {/if}
                         </div>
                         <div class="gs-evento-dia-acoes">
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -786,6 +883,39 @@
                 <option value={projeto.id}>{projeto.title}</option>
             {/each}
         </select>
+
+        {#if projetoEvento > 0}
+            <div class="gs-evento-heranca">
+                <span class="sys-label" id="gs-evento-turma">Turma herdada</span>
+                <p class="gs-evento-turma" aria-labelledby="gs-evento-turma">
+                    {turmasDoProjeto.length > 0
+                        ? turmasDoProjeto.join(', ')
+                        : 'O projeto não tem turma no vínculo do curso.'}
+                </p>
+
+                <span class="sys-label" id="gs-evento-subturmas">Subturmas herdadas</span>
+                {#if subturmasDoProjeto.length > 0}
+                    <ul class="gs-subturmas" aria-labelledby="gs-evento-subturmas">
+                        {#each subturmasDoProjeto as subturma (subturma.id)}
+                            <li>
+                                <label class="gs-subturma">
+                                    <input type="checkbox"
+                                        checked={formEvento.subturmaids.includes(subturma.id)}
+                                        onchange={() => alternarSubturmaEvento(subturma.id)} />
+                                    {subturma.title}
+                                </label>
+                            </li>
+                        {/each}
+                    </ul>
+                    <p class="sys-muted">
+                        {formEvento.subturmaids.length} de {subturmasDoProjeto.length} subturma(s)
+                        mantida(s) no evento. Desmarque a subturma que não participa deste encontro.
+                    </p>
+                {:else}
+                    <p class="sys-muted">Nenhuma subturma cadastrada nas turmas deste projeto.</p>
+                {/if}
+            </div>
+        {/if}
 
         <label class="sys-label" for="gs-evento-unidade">Unidade didática</label>
         <select id="gs-evento-unidade" class="sys-selecao" disabled={projetoEvento <= 0}
@@ -960,6 +1090,31 @@
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
         gap: 0.5rem;
+    }
+    .gs-evento-heranca {
+        display: grid;
+        gap: 0.25rem;
+        padding: 0.6rem 0.7rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-fundo-subtil);
+    }
+    .gs-evento-turma {
+        margin: 0;
+        font-size: 0.9rem;
+    }
+    .gs-subturmas {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.2rem;
+    }
+    .gs-subturma {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.9rem;
     }
     .gs-ical {
         display: grid;

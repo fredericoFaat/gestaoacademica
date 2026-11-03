@@ -37,6 +37,8 @@ export interface UnidadeCurricular {
     title: string;
     tipoid: number;
     tiponome: string;
+    /** Sigla opcional da unidade didática (até 8 caracteres). */
+    sigla: string;
     timecreated: number;
     timemodified: number;
 }

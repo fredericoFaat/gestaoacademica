@@ -137,20 +137,125 @@ class programacao {
 
         $projetos = $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id',
             array_keys($curriculosPorProjeto), 'title ASC', 'id, title');
+
+        // Turmas e subturmas herdadas: o evento escolhe o projeto, mostra a turma
+        // (que vem do vínculo do curso) e decide quais subturmas dela continuam
+        // valendo naquele encontro.
+        $heranca = self::heranca_por_projeto();
+        $turmaids = [];
+        $subturmaids = [];
+        foreach (array_keys($curriculosPorProjeto) as $projetoid) {
+            foreach ($heranca[$projetoid]['turmaids'] ?? [] as $turmaid) {
+                $turmaids[$turmaid] = $turmaid;
+            }
+            foreach ($heranca[$projetoid]['subturmaids'] ?? [] as $subturmaid) {
+                $subturmaids[$subturmaid] = $subturmaid;
+            }
+        }
+        $turmas = $turmaids
+            ? $DB->get_records_list('local_gestaoacademica_turma', 'id', array_values($turmaids), 'title ASC', 'id, title')
+            : [];
+        $subturmas = $subturmaids
+            ? $DB->get_records_list('local_gestaoacademica_subturma', 'id', array_values($subturmaids), 'title ASC', 'id, title')
+            : [];
+
         $saida = [];
         foreach ($projetos as $projeto) {
-            $ids = $porProjeto[(int) $projeto->id] ?? [];
+            $projetoid = (int) $projeto->id;
+            $ids = $porProjeto[$projetoid] ?? [];
             if (!$ids) {
                 continue;
             }
+            $turmasDoProjeto = $heranca[$projetoid]['turmaids'] ?? [];
+            $subturmasDoProjeto = $heranca[$projetoid]['subturmaids'] ?? [];
             $saida[] = [
-                'id' => (int) $projeto->id,
+                'id' => $projetoid,
                 'name' => (string) $projeto->title,
                 'title' => (string) $projeto->title,
                 'unidadeids' => $ids,
+                'turmaids' => $turmasDoProjeto,
+                'turmas' => array_map(
+                    static fn(int $turmaid): string => (string) ($turmas[$turmaid]->title ?? ('#' . $turmaid)),
+                    $turmasDoProjeto
+                ),
+                'subturmaids' => $subturmasDoProjeto,
+                'subturmas' => array_map(
+                    static fn(int $subturmaid): array => [
+                        'id' => $subturmaid,
+                        'title' => (string) ($subturmas[$subturmaid]->title ?? ('#' . $subturmaid)),
+                    ],
+                    $subturmasDoProjeto
+                ),
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Turmas e subturmas herdadas de cada projeto pedagógico.
+     *
+     * A cadeia é projeto → vínculo do curso (`turmaids`) → turma → subturmas que
+     * citam a turma em `_subturma.turmaids`. As duas pontas são JSON em coluna de
+     * texto, então a interseção é feita em PHP, como no Histórico acadêmico
+     * discente — não existe FK de subturma para projeto.
+     *
+     * @return array projetoid => ['turmaids' => int[], 'subturmaids' => int[]]
+     */
+    private static function heranca_por_projeto(): array {
+        global $DB;
+
+        $turmasPorProjeto = [];
+        $vinculos = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id ASC',
+            'id, projetoid, turmaids');
+        foreach ($vinculos as $vinculo) {
+            $projetoid = (int) $vinculo->projetoid;
+            if ($projetoid <= 0) {
+                continue;
+            }
+            foreach (comum::ids_array($vinculo->turmaids) as $turmaid) {
+                $turmasPorProjeto[$projetoid][$turmaid] = $turmaid;
+            }
+        }
+        $vinculos->close();
+
+        if (!$turmasPorProjeto) {
+            return [];
+        }
+
+        $saida = [];
+        foreach ($turmasPorProjeto as $projetoid => $turmaids) {
+            $saida[$projetoid] = ['turmaids' => array_values($turmaids), 'subturmaids' => []];
+        }
+
+        $subturmas = $DB->get_recordset('local_gestaoacademica_subturma', null, 'title ASC', 'id, title, turmaids');
+        foreach ($subturmas as $subturma) {
+            $turmaids = comum::ids_array($subturma->turmaids);
+            foreach ($turmasPorProjeto as $projetoid => $turmas) {
+                foreach ($turmaids as $turmaid) {
+                    if (isset($turmas[$turmaid])) {
+                        $saida[$projetoid]['subturmaids'][] = (int) $subturma->id;
+                        break;
+                    }
+                }
+            }
+        }
+        $subturmas->close();
+
+        return $saida;
+    }
+
+    /**
+     * Subturmas herdadas de um projeto pedagógico.
+     *
+     * @param int $projetoid
+     * @return int[] ids das subturmas das turmas do projeto
+     */
+    private static function subturmas_do_projeto(int $projetoid): array {
+        if ($projetoid <= 0) {
+            return [];
+        }
+        $heranca = self::heranca_por_projeto();
+        return $heranca[$projetoid]['subturmaids'] ?? [];
     }
 
     public static function proximo_codigo(string $campo): string {
@@ -330,6 +435,8 @@ class programacao {
                         'starttime' => $evento->starttime,
                         'endtime' => $evento->endtime,
                         'unidadeids' => $evento->unidadeids,
+                        'projetoid' => $evento->projetoid,
+                        'subturmaids' => $evento->subturmaids,
                         'sortorder' => $ordem++,
                         'timecreated' => $agora,
                         'timemodified' => $agora,
@@ -638,6 +745,8 @@ class programacao {
      * @return array
      */
     private static function normalizar_eventos_programacao($eventos): array {
+        global $DB;
+
         if (!is_array($eventos)) {
             return [];
         }
@@ -660,11 +769,41 @@ class programacao {
                     'erro_programacao_unidade_invalida'
                 );
             }
+
+            // Projeto e subturmas: a subturma só vale se for herdada das turmas
+            // do projeto escolhido. Sem isso, o evento carregaria uma subturma de
+            // outra turma e a leitura de quem participa do encontro deixaria de
+            // corresponder ao vínculo do curso.
+            $projetoid = (int) ($evento['projetoid'] ?? 0);
+            if ($projetoid > 0
+                    && !$DB->record_exists('local_gestaoacademica_projeto_pedagogico', ['id' => $projetoid])) {
+                throw new \moodle_exception('erro_programacao_projeto_invalido', 'local_gestaoacademica');
+            }
+            $subturmaids = comum::ids_array($evento['subturmaids'] ?? []);
+            if ($subturmaids) {
+                if ($projetoid <= 0) {
+                    throw new \moodle_exception('erro_programacao_projeto_invalido', 'local_gestaoacademica');
+                }
+                comum::validar_ids(
+                    $subturmaids,
+                    'local_gestaoacademica_subturma',
+                    'erro_programacao_subturma_invalida'
+                );
+                $permitidas = self::subturmas_do_projeto($projetoid);
+                foreach ($subturmaids as $subturmaid) {
+                    if (!in_array($subturmaid, $permitidas, true)) {
+                        throw new \moodle_exception('erro_programacao_subturma_invalida', 'local_gestaoacademica');
+                    }
+                }
+            }
+
             $saida[] = (object) [
                 'name' => $nome,
                 'starttime' => $inicio,
                 'endtime' => $fim,
                 'unidadeids' => comum::ids_json($unidadeids),
+                'projetoid' => $projetoid,
+                'subturmaids' => comum::ids_json($subturmaids),
             ];
         }
         return $saida;
@@ -837,9 +976,12 @@ class programacao {
 
         $eventosPorDia = [];
         $unidadeids = [];
+        $subturmaids = [];
+        $projetoids = [];
         $eventos = $DB->get_records_list(self::TABELA_EVENTO, 'diaid', array_keys($dias), 'starttime ASC, sortorder ASC, id ASC');
         foreach ($eventos as $evento) {
             $ids = comum::ids_array($evento->unidadeids);
+            $subtids = comum::ids_array($evento->subturmaids ?? []);
             $eventosPorDia[(int) $evento->diaid][] = [
                 'id' => (int) $evento->id,
                 'name' => (string) $evento->name,
@@ -847,12 +989,28 @@ class programacao {
                 'endtime' => (string) $evento->endtime,
                 'unidadeids' => $ids,
                 'unidades' => [],
+                'projetoid' => (int) ($evento->projetoid ?? 0),
+                'subturmaids' => $subtids,
+                'subturmas' => [],
                 'sortorder' => (int) $evento->sortorder,
             ];
             foreach ($ids as $unidadeid) {
                 $unidadeids[$unidadeid] = $unidadeid;
             }
+            foreach ($subtids as $subturmaid) {
+                $subturmaids[$subturmaid] = $subturmaid;
+            }
+            if ((int) ($evento->projetoid ?? 0) > 0) {
+                $projetoids[(int) $evento->projetoid] = (int) $evento->projetoid;
+            }
         }
+
+        $nomesSubturmas = $subturmaids
+            ? $DB->get_records_list('local_gestaoacademica_subturma', 'id', array_values($subturmaids), '', 'id, title')
+            : [];
+        $nomesProjetos = $projetoids
+            ? $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id', array_values($projetoids), '', 'id, title')
+            : [];
 
         $nomes = [];
         if (count($unidadeids) > 0) {
@@ -882,6 +1040,12 @@ class programacao {
                 foreach ($evento['unidadeids'] as $unidadeid) {
                     $lista[$indice]['unidades'][] = (string) ($nomes[$unidadeid] ?? ('#' . $unidadeid));
                 }
+                foreach ($evento['subturmaids'] as $subturmaid) {
+                    $lista[$indice]['subturmas'][] = (string) ($nomesSubturmas[$subturmaid]->title ?? ('#' . $subturmaid));
+                }
+                $lista[$indice]['projetonome'] = $evento['projetoid'] > 0
+                    ? (string) ($nomesProjetos[$evento['projetoid']]->title ?? '')
+                    : '';
                 $lista[$indice]['listas'] = $listasPorEvento[(int) $evento['id']] ?? [];
             }
             $saida[] = [

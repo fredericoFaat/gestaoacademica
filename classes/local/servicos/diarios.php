@@ -589,6 +589,34 @@ class diarios {
      * @param int $enqueteid
      * @return array
      */
+    /**
+     * Assinatura do diário: a **primeira etapa** do fluxo (responsável, parecer e
+     * data de conclusão).
+     *
+     * O diário não tem etapa de docente designado como a lista de presença: quem
+     * assina é o responsável pela primeira tarefa da modalidade de fluxo.
+     *
+     * @param int $enqueteid
+     * @return array
+     */
+    private static function assinatura(int $enqueteid): array {
+        global $DB;
+        $etapas = $DB->get_records(tarefas::TABELA_ETAPA, ['enqueteid' => $enqueteid],
+            'ordem ASC, id ASC', 'id, userid, situacao, timeconcluida');
+        $etapa = $etapas ? reset($etapas) : null;
+        $parecer = $etapa ? $DB->get_record('local_gestaoacademica_parecer',
+            ['enqueteid' => $enqueteid, 'etapaid' => (int) $etapa->id], 'parecer, timemodified') : null;
+        $userid = (int) ($etapa->userid ?? 0);
+        $nomes = $userid > 0 ? usuarios::nomes_por_ids([$userid]) : [];
+        return [
+            'docenteid' => $userid,
+            'docentenome' => (string) ($nomes[$userid] ?? ''),
+            'parecer' => $parecer ? (string) $parecer->parecer : '',
+            'data' => $etapa && (string) $etapa->situacao === 'concluida'
+                ? (int) $etapa->timeconcluida : 0,
+        ];
+    }
+
     public static function resultado(int $enqueteid): array {
         global $DB;
         $diario = $DB->get_record(self::TABELA, ['enqueteid' => $enqueteid]);
@@ -631,6 +659,8 @@ class diarios {
                 'ementas' => $detalhe['ementas'],
                 'conteudos' => $detalhe['conteudos'],
                 'metodologias' => $detalhe['metodologias'],
+                // Quem assina o diário: o responsável pela primeira etapa do fluxo.
+                'assinatura' => self::assinatura($enqueteid),
             ],
             'eventos' => $detalhe['eventos'],
             'alunos' => $alunos,

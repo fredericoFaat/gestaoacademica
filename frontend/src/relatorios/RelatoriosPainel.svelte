@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ChartLineUpOutline, ChartPieOutline, ClipboardCheckOutline, ClipboardListOutline, FileCheckOutline, FileLinesOutline, GraduationCapOutline, GridOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ChartLineUpOutline, ChartPieOutline, ClipboardCheckOutline, ClipboardListOutline, FileCheckOutline, FileLinesOutline, GraduationCapOutline, GridOutline, LightbulbOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
@@ -52,6 +52,10 @@
     import PareceresFluxo from '../lib/detalhe/PareceresFluxo.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import PainelTri from './paineis/PainelTri.svelte';
+    // Painel cognitivo: seção própria do Relatório detalhado, cruzando o
+    // desempenho por função (neuro), a dificuldade dos itens (TRI) e o contexto
+    // registrado no diário de instrução — AGENTS.md §16.
+    import PainelCognitivo from './paineis/PainelCognitivo.svelte';
     // O Dashboard saiu da seção própria e virou card desta página, abaixo do
     // divisor que separa os atalhos (acima) do painel (abaixo) — AGENTS.md §1.
     import DashboardPainel from './dashboard/App.svelte';
@@ -79,7 +83,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let { config }: { config: ConfigApp } = $props();
 
     type Secao = 'relatorios' | 'neuro' | 'questionarios' | 'explorador' | 'historico'
-        | 'docente' | 'diagnostico' | 'tri';
+        | 'docente' | 'diagnostico' | 'cognitivo' | 'tri';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
     type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'diario' | 'publicacao' | 'programacao' | 'curso';
@@ -197,6 +201,22 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 observacoes: string;
                 /** Quem informa os motivos de ausência (a primeira tarefa do fluxo). */
                 responsavelnome?: string;
+                /** Docente designado que assina a lista e quem a encaminhou primeiro. */
+                docentenome?: string;
+                docenteausente?: number;
+                acessoirregular?: number;
+                encaminhadornome?: string;
+                /** Assinatura: parecer da etapa do docente e data da conclusão. */
+                assinatura?: {
+                    docenteid: number;
+                    docentenome: string;
+                    docenteausente: number;
+                    acessoirregular: number;
+                    encaminhadorid: number;
+                    encaminhadornome: string;
+                    parecer: string;
+                    data: number;
+                };
                 /** Diário de instrução: a mesma modalidade da lista, sem presença. */
                 diario?: boolean;
                 fatos?: { id: number; legendaid: number; name: string; sigla: string; title: string }[];
@@ -396,6 +416,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let secaoAtiva = $state<Secao>(
         untrack(() => (podeChaveReport('rel_dashboard') ? 'relatorios' : 'historico')),
     );
+    /**
+     * Estudante + função que o card de indício do Painel cognitivo mandou
+     * investigar: o Relatório de neuroaprendizagem monta já neles e abre o
+     * drill-down de evidências.
+     */
+    let evidenciaAlvo = $state<{ userid: number; funcaoid: number } | null>(null);
     // Página do Relatório: duas vistas no mesmo endereço — o Dashboard (padrão) e
     // o Relatório detalhado, com a sidebar das seções (§1). O `?modo=...` do
     // atalho abre direto no detalhado.
@@ -577,6 +603,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { secao: 'historico', rotulo: 'Histórico acadêmico discente', separador: true },
         { secao: 'docente', rotulo: 'Histórico acadêmico docente' },
         { secao: 'diagnostico', rotulo: 'Diagnóstico discente' },
+        { secao: 'cognitivo', rotulo: 'Painel cognitivo' },
         { secao: 'explorador', rotulo: 'Explorador de formação' },
         { secao: 'neuro', rotulo: 'Relatório de neuroaprendizagem', separador: true },
         { secao: 'questionarios', rotulo: 'Relatório de questionários' },
@@ -2427,6 +2454,20 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         vista = 'detalhado';
     }
 
+    /**
+     * Painel cognitivo na página: seção própria do Relatório detalhado, aberta
+     * pela sidebar — sem drawer (§16).
+     */
+    function abrirCognitivoPagina(evento?: MouseEvent): void {
+        gatilho = evento?.currentTarget as HTMLElement | undefined;
+        secaoAtiva = 'cognitivo';
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
+        vista = 'detalhado';
+    }
+
     /** Volta do Relatório detalhado para o Dashboard (§1). */
     function voltarAoDashboard(): void {
         analiseAlvo = null;
@@ -2520,6 +2561,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             case 'diagnostico':
                 abrirDiagnosticoPagina(evento);
                 break;
+            case 'cognitivo':
+                abrirCognitivoPagina(evento);
+                break;
             case 'tri':
                 abrirTri(evento);
                 break;
@@ -2582,12 +2626,31 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /**
+     * Painel cognitivo → evidências: o card de indício troca a seção e leva o
+     * estudante e a função para o drill-down do Relatório de neuroaprendizagem.
+     *
+     * @param funcaoid função cognitiva do indício
+     * @param userid estudante do painel
+     */
+    function investigarEvidencia(funcaoid: number, userid: number): void {
+        // Primeiro a seção (a abertura limpa o alvo anterior), depois o pedido:
+        // o componente de neuro monta já sabendo qual estudante e função abrir.
+        abrirNeuroPagina();
+        evidenciaAlvo = { userid, funcaoid };
+    }
+
+    /**
      * Relatório de neuroaprendizagem na página: seção própria do Relatório
      * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
      */
     function abrirNeuroPagina(evento?: MouseEvent): void {
         gatilho = evento?.currentTarget as HTMLElement | undefined;
         secaoAtiva = 'neuro';
+        // Abrir a seção pela sidebar limpa o alvo do painel: a neuro abre no
+        // Dashboard, como sempre, e o drill-down só vem quando foi pedido.
+        if (!evento) {
+            evidenciaAlvo = null;
+        }
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
@@ -3481,6 +3544,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         <UserGraduateOutline />
     {:else if nome === 'diagnostico'}
         <ChartPieOutline />
+    {:else if nome === 'cognitivo'}
+        <LightbulbOutline />
     {:else if nome === 'tri'}
         <ChartLineUpOutline />
     {:else}
@@ -3641,6 +3706,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 <NeuroRelatorio
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
                     podeGerir={config.podeGerir === true}
+                    alvoEvidencia={evidenciaAlvo}
+                    aoConsumirAlvo={() => (evidenciaAlvo = null)}
                     naPagina />
             {:else if secaoAtiva === 'questionarios'}
                 <QuestionariosRelatorio
@@ -3661,6 +3728,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             {:else if secaoAtiva === 'diagnostico'}
                 <DiagnosticoDiscente
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }} />
+            {:else if secaoAtiva === 'cognitivo'}
+                <PainelCognitivo config={config} aoInvestigar={investigarEvidencia} />
             {:else if secaoAtiva === 'tri'}
                 <PainelTri config={config} />
             {:else}
@@ -4881,6 +4950,25 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                 <dt>Observações</dt>
                                                 <dd>{cabecalho?.observacoes || SEM_DATA}</dd>
                                             </div>
+                                            {#if cabecalho?.assinatura}
+                                                <!-- Assinatura do diário: o responsável pela 1.ª etapa. -->
+                                                <div>
+                                                    <dt>Assinatura (1.ª etapa)</dt>
+                                                    <dd>{cabecalho.assinatura.docentenome || SEM_DATA}</dd>
+                                                </div>
+                                                {#if cabecalho.assinatura.parecer}
+                                                    <div>
+                                                        <dt>Parecer da assinatura</dt>
+                                                        <dd>{cabecalho.assinatura.parecer}</dd>
+                                                    </div>
+                                                {/if}
+                                                {#if cabecalho.assinatura.data}
+                                                    <div>
+                                                        <dt>Assinado em</dt>
+                                                        <dd>{data(cabecalho.assinatura.data)}</dd>
+                                                    </div>
+                                                {/if}
+                                            {/if}
                                         </dl>
 
                                         <h4>Eventos</h4>
@@ -5368,6 +5456,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             <th scope="col">Criada em</th>
                                             <th scope="col">Projeto pedagógico</th>
                                             <th scope="col">Curso</th>
+                                            <th scope="col">Docente designado</th>
                                             <th scope="col" class="gs-numero">Eventos</th>
                                             <th scope="col" class="gs-numero">Discentes</th>
                                             <th scope="col">Situação</th>
@@ -5380,6 +5469,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                 <td>{data(impressao.enquete.timecreated)}</td>
                                                 <td>{impressao.lista?.lista?.projetonome || SEM_DATA}</td>
                                                 <td>{impressao.lista?.lista?.cursonome || SEM_DATA}</td>
+                                                <td>{impressao.lista?.lista?.docentenome
+                                                    || (impressao.lista?.lista?.docenteausente
+                                                        ? 'Docente ausente' : SEM_DATA)}</td>
                                                 <td class="gs-numero">{impressao.lista?.eventos.length ?? 0}</td>
                                                 <td class="gs-numero">{impressao.lista?.alunos.length ?? 0}</td>
                                                 <td>{impressao.enquete.arquivada ? 'Arquivada' : 'Em andamento'}</td>
@@ -5699,8 +5791,28 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     <dd>{cabecalho?.tempo_limite ? `${cabecalho.tempo_limite} min` : SEM_DATA}</dd>
                 </div>
                 <div>
-                    <dt>Responsável pelos motivos</dt>
-                    <dd>{cabecalho?.responsavelnome || SEM_DATA}</dd>
+                    <dt>Docente designado (assinatura)</dt>
+                    <dd>
+                        {cabecalho?.docenteausente
+                            ? 'Docente ausente'
+                            : (cabecalho?.docentenome || SEM_DATA)}
+                    </dd>
+                </div>
+                <div>
+                    <dt>Acesso irregular</dt>
+                    <dd>{cabecalho?.acessoirregular ? 'Sim' : 'Não'}</dd>
+                </div>
+                <div>
+                    <dt>Primeiro encaminhamento</dt>
+                    <dd>{cabecalho?.encaminhadornome || SEM_DATA}</dd>
+                </div>
+                <div>
+                    <dt>Parecer da assinatura</dt>
+                    <dd>{cabecalho?.assinatura?.parecer || SEM_DATA}</dd>
+                </div>
+                <div>
+                    <dt>Assinado em</dt>
+                    <dd>{cabecalho?.assinatura?.data ? data(cabecalho.assinatura.data) : SEM_DATA}</dd>
                 </div>
             </dl>
 

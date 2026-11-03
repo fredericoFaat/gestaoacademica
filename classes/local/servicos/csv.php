@@ -84,7 +84,8 @@ class csv {
         // Currículo: o código das cinco etapas é automático e serve só de referência.
         // Tipos identificados pelo código: sem coluna `nome` no arquivo.
         'tipo_uc' => ['tipo', 'id', 'codigo'],
-        'unidade' => ['tipo', 'id', 'codigo', 'tipocodigo'],
+        // A unidade didática tem sigla opcional (§6), exportada e importada.
+        'unidade' => ['tipo', 'id', 'codigo', 'sigla', 'tipocodigo'],
         'ementa' => ['tipo', 'id', 'codigo', 'unidades'],
         // Conteúdo curricular: além das relações, leva a natureza da aula
         // (**Te** e/ou **Pr**), obrigatória como no formulário.
@@ -150,7 +151,7 @@ class csv {
         // A lista não traz título no arquivo: o serviço gera Lista_de_presença_ + 4
         // números e o código da coluna é só referência.
         'lista_presenca' => ['tipo', 'id', 'codigo', 'tipocodigo', 'projetocodigo', 'responsavel',
-            'observacoes', 'eventos', 'presencas'],
+            'acessoirregular', 'docenteausente', 'observacoes', 'eventos', 'presencas'],
         // Legenda: as duas marcações de uso definem onde ela aparece (motivo de
         // ausência na lista de presença e fato observado no diário).
         // A legenda não tem Nome nem Descrição na tela: o código Legenda_ é o rótulo e
@@ -555,12 +556,15 @@ class csv {
         }
 
         if ($entidade === 'unidade') {
-            $tipos = $DB->get_records_menu(unidades::TABELA_TIPO, null, '', 'id, code');
+            // A tabela de tipos guarda o código em `title` (a coluna `code` não existe):
+            // com `id, code` a exportação da etapa quebrava no banco.
+            $tipos = $DB->get_records_menu(unidades::TABELA_TIPO, null, '', 'id, title');
             foreach (unidades::listar_unidades() as $unidade) {
                 $linhas[] = [
                     $entidade,
                     $unidade['id'],
                     $unidade['title'],
+                    (string) ($unidade['sigla'] ?? ''),
                     (string) ($tipos[(int) $unidade['tipoid']] ?? ''),
                 ];
             }
@@ -1037,21 +1041,29 @@ class csv {
                 }
                 $presencas = [];
                 foreach ($detalhe['alunos'] as $aluno) {
+                    $motivolegendaid = (int) ($aluno['motivolegendaid'] ?? 0);
                     $presencas[] = [
                         'usuario' => (string) $DB->get_field('user', 'username', ['id' => (int) $aluno['userid']]),
                         'presenca' => (string) $aluno['presenca'],
+                        // Motivo de ausência: o código da legenda, o mesmo token que a
+                        // importação aceita. Ausente sem motivo sai com a célula vazia.
+                        'motivo' => $motivolegendaid > 0
+                            ? self::codigo_registro('local_gestaoacademica_legenda', $motivolegendaid) : '',
                     ];
                 }
-                // O responsável é o estudante da primeira tarefa do fluxo.
-                $primeira = $DB->get_record(tarefas::TABELA_ETAPA,
-                    ['enqueteid' => $enqueteid, 'ordem' => 1], 'userid', IGNORE_MISSING);
+                // A coluna `responsavel` é o **docente designado** que assina a lista;
+                // o acesso irregular e o docente ausente voltam no arquivo para a
+                // reimportação reproduzir a mesma lista.
+                $docenteid = (int) ($detalhe['docenteid'] ?? 0);
                 $linhas[] = [
                     $entidade,
                     $enqueteid,
                     $detalhe['title'],
                     self::codigo_registro(enquetes::TABELA_TIPO, (int) $detalhe['tipoid']),
                     (string) $detalhe['projetocode'],
-                    $primeira ? (string) $DB->get_field('user', 'username', ['id' => (int) $primeira->userid]) : '',
+                    $docenteid > 0 ? (string) $DB->get_field('user', 'username', ['id' => $docenteid]) : '',
+                    !empty($detalhe['acessoirregular']) ? 'Sim' : 'Não',
+                    !empty($detalhe['docenteausente']) ? 'Sim' : 'Não',
                     (string) $detalhe['observacoes'],
                     json_encode($eventos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     json_encode($presencas, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -1447,9 +1459,11 @@ class csv {
                 self::codigo_ou_exemplo_modalidade(enquetes::TABELA_TIPO, 'Modalidade de fluxo 9001', 'lista_presenca'),
                 self::codigo_ou_exemplo(projetos::TABELA, 'Projeto_9001'),
                 $eu,
+                'Não',
+                'Não',
                 '',
                 json_encode(self::eventos_exemplo_lista(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                json_encode([['usuario' => $eu, 'presenca' => 'P']], JSON_UNESCAPED_UNICODE),
+                json_encode([['usuario' => $eu, 'presenca' => 'P', 'motivo' => '']], JSON_UNESCAPED_UNICODE),
             ],
             'vinculo' => [$entidade, '0', $eu, '', ''],
             'tipo_uc' => [$entidade, '0', $codigo],
@@ -1457,6 +1471,8 @@ class csv {
                 $entidade,
                 '0',
                 $codigo,
+                // Sigla opcional, como no formulário.
+                'UD',
                 // Categoria fixa: o tipo é criado na importação, sem depender de cadastro prévio.
                 unidades::TIPOS_UNIDADE[0],
             ],
@@ -1710,6 +1726,9 @@ class csv {
                 'diario', 'agenda', 'horario_modalidade',
                 // Conteúdo curricular: o Título é o rótulo e o arquivo não tem `nome`.
                 'elemento',
+                // A unidade didática e a ementa também são identificadas pelo Título
+                // (`Unidade_didática_`/`Ementa_`): o arquivo não tem coluna `nome`.
+                'unidade', 'ementa',
                 'tipo_uc',
                 'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_avaliacao_tipo',
                 'curso_tipo',
@@ -2045,11 +2064,18 @@ class csv {
     private static function preparar_unidade(array $linha): array {
         $erros = [];
         $tipocodigo = trim((string) $linha['tipocodigo']);
+        // O arquivo não tem coluna `nome`: o Título (código) é o rótulo (§6).
+        $codigo = trim((string) ($linha['codigo'] ?? ''));
+        // Sigla opcional da unidade, validada pelo serviço (até 8 caracteres).
+        $sigla = trim((string) ($linha['sigla'] ?? ''));
         // As quatro categorias fixas criam o tipo na importação, como no formulário;
         // o código de um tipo já cadastrado continua aceito (é o que a exportação traz).
         if (in_array($tipocodigo, unidades::TIPOS_UNIDADE, true)) {
             return ['dados' => [
+                'title' => $codigo,
+                'name' => $codigo,
                 'tiponome' => $tipocodigo,
+                'sigla' => $sigla,
             ], 'erros' => []];
         }
         $tipoid = self::id_por_codigo(unidades::TABELA_TIPO, $tipocodigo);
@@ -2057,7 +2083,10 @@ class csv {
             $erros[] = 'Tipo de unidade didática não encontrado: ' . ($tipocodigo ?: '(vazio)');
         }
         return ['dados' => [
+            'title' => $codigo,
+            'name' => $codigo,
             'tipoid' => (int) $tipoid,
+            'sigla' => $sigla,
         ], 'erros' => $erros];
     }
 
@@ -2927,9 +2956,11 @@ class csv {
      *
      * `eventos` é um JSON de lista com `data`, `name`, `starttime` e `endtime`
      * (o evento é localizado na programação por esses quatro campos) e
-     * `presencas` um JSON com `usuario` e `presenca` (P ou A) por estudante. As
-     * regras do fluxo — designação em vigor, prazo do tempo limite e todos os
-     * estudantes do projeto marcados — continuam sendo as do serviço.
+     * `presencas` um JSON com `usuario`, `presenca` (P ou A) e `motivo` (código da
+     * legenda de ausência, opcional) por estudante. `responsavel` é o **docente
+     * designado** que assina a lista, `acessoirregular` e `docenteausente` aceitam
+     * Sim/Não. As regras do fluxo — designação em vigor, prazo do tempo limite e
+     * todos os estudantes do projeto marcados — continuam sendo as do serviço.
      *
      * @param array $linha
      * @return array
@@ -2945,9 +2976,13 @@ class csv {
         if (!$projetoid) {
             $erros[] = 'Projeto pedagógico não encontrado: ' . ($linha['projetocodigo'] ?: '(vazio)');
         }
-        $responsavelid = self::usuario_por_token((string) $linha['responsavel']);
-        if (!$responsavelid) {
-            $erros[] = 'Estudante responsável não encontrado: ' . ($linha['responsavel'] ?: '(vazio)');
+        // `responsavel` é o docente designado que assina a lista. Sem ele, a lista só
+        // entra com `docenteausente = Sim` (vai direto para a primeira tarefa do fluxo).
+        $docenteausente = self::sim_nao((string) ($linha['docenteausente'] ?? ''));
+        $acessoirregular = self::sim_nao((string) ($linha['acessoirregular'] ?? ''));
+        $docenteid = self::usuario_por_token((string) $linha['responsavel']);
+        if (!$docenteid && $docenteausente === 0) {
+            $erros[] = 'Docente designado não encontrado: ' . ($linha['responsavel'] ?: '(vazio)');
         }
 
         $eventos = json_decode((string) $linha['eventos'], true);
@@ -2992,7 +3027,19 @@ class csv {
                 $erros[] = 'Presença inválida para ' . $username . ': use P ou A.';
                 continue;
             }
-            $alunos[] = ['userid' => $userid, 'presenca' => $marcacao];
+            // Motivo de ausência: o código da legenda marcada como motivo. A célula
+            // vazia mantém o ausente sem motivo, como o CSV anterior à coluna.
+            $motivocodigo = trim((string) ($presenca['motivo'] ?? ''));
+            $motivolegendaid = 0;
+            if ($motivocodigo !== '') {
+                $motivolegendaid = self::id_por_token('local_gestaoacademica_legenda', $motivocodigo);
+                if (!$motivolegendaid) {
+                    $erros[] = 'Motivo de ausência não encontrado: ' . $motivocodigo;
+                    continue;
+                }
+            }
+            $alunos[] = ['userid' => $userid, 'presenca' => $marcacao,
+                'motivolegendaid' => $motivolegendaid];
         }
 
         if ($erros) {
@@ -3003,7 +3050,9 @@ class csv {
             'title' => $linha['codigo'],
             'tipoid' => $tipoid,
             'projetoid' => $projetoid,
-            'responsavelid' => $responsavelid,
+            'docenteid' => (int) $docenteid,
+            'docenteausente' => $docenteausente,
+            'acessoirregular' => $acessoirregular,
             'observacoes' => (string) ($linha['observacoes'] ?? ''),
             'eventos' => $eventoids,
             'alunos' => $alunos,
