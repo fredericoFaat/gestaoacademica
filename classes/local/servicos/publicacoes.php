@@ -52,13 +52,13 @@ class publicacoes {
     /** Prefixo do código do aviso (a tabela exige código único). */
     public const PREFIXO_PUBLICACAO = 'Aviso_';
 
-    /** Perfil do Avisos: usuário comum (sem gestão e sem docência em vigor). */
+    /** Perfil do Avisos: usuário comum (sem gestão e sem designação em vigor). */
     public const PERFIL_COMUM = 'comum';
 
     /** Perfil do Avisos: gestor (administrador ou com a capability de escrita). */
     public const PERFIL_GESTOR = 'gestor';
 
-    /** Perfil do Avisos: quem tem docência em vigor em alguma unidade didática. */
+    /** Perfil do Avisos: quem tem designação em vigor em alguma unidade didática. */
     public const PERFIL_DOCENTE = 'docente';
 
     /**
@@ -1072,7 +1072,7 @@ class publicacoes {
     /**
      * Perfil do usuário no plugin, na mesma regra das telas (§15).
      *
-     * Gestor = administrador ou capability de escrita; docente = docência em
+     * Gestor = administrador ou capability de escrita; docente = designação em
      * vigor; comum = os demais. É o critério do filtro do Avisos da Caixa.
      *
      * @param int $userid

@@ -35,7 +35,7 @@ export function dataHora(ts?: number | null): string {
 /**
  * Data no formato do `<input type="date">` (aaaa-mm-dd), no fuso local.
  *
- * Os campos de data dos formulários (enquete, currículo, docência) recebem e
+ * Os campos de data dos formulários (enquete, currículo, designação) recebem e
  * devolvem esse formato; sem timestamp o campo nasce vazio (`''`, e não o
  * `SEM_DATA`, que é texto de leitura).
  */

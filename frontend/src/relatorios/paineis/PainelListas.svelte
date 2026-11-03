@@ -6,7 +6,9 @@
      * Só a lista: filtros, KPIs, gráficos e o detalhe continuam no
      * `RelatoriosPainel`. A lista de presença não tem nome — o código é o
      * título e a linha não repete o mesmo valor. A seleção de linhas existe para
-     * exportar o CSV do que foi marcado e é controlada pelo pai.
+     * exportar o CSV e para o **PDF único** do que foi marcado — um documento
+     * com todas as listas e os discentes consolidados (§1) —, e é controlada
+     * pelo pai.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias } from '../comum';
@@ -22,6 +24,8 @@
         aoAlternarTodas,
         aoAlternar,
         aoExportar,
+        aoImprimir,
+        imprimindo,
         aoDetalhar,
     }: {
         listas: ResumoLista[];
@@ -34,6 +38,10 @@
         aoAlternarTodas: () => void;
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
+        /** Imprime/PDF as listas marcadas (ou a lista filtrada) num documento único. */
+        aoImprimir: () => void;
+        /** Buscando os detalhes das listas para a impressão. */
+        imprimindo: boolean;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
     } = $props();
 </script>
@@ -45,6 +53,10 @@
         </button>
         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
             Exportar CSV ({contagemExportacao})
+        </button>
+        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+            disabled={imprimindo} onclick={aoImprimir}>
+            {imprimindo ? 'Preparando…' : `Imprimir/PDF (${contagemExportacao})`}
         </button>
     </div>
 {/if}
@@ -84,6 +96,14 @@
                                     <span>{lista.title}</span>
                                 {/if}
                                 <span>{lista.tipo}</span>
+                                {#if lista.projeto}<span>{lista.projeto}</span>{/if}
+                                {#if lista.curso}<span>{lista.curso}</span>{/if}
+                                {#if lista.responsavel}
+                                    <span>Motivos: {lista.responsavel}</span>
+                                {/if}
+                                {#if lista.tempo_limite}
+                                    <span>Prazo: {lista.tempo_limite} min</span>
+                                {/if}
                             </div>
                             {#if lista.minhaetapa === 'analise'}
                                 <Selo tom="aviso">Sua análise</Selo>

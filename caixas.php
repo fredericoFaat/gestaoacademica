@@ -27,6 +27,7 @@ require_once(__DIR__ . '/../../config.php');
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
+use local_gestaoacademica\local\servicos\autorizacoes;
 use local_gestaoacademica\local\shell;
 
 $section = menu::SECTION_CAIXAS;
@@ -44,6 +45,14 @@ $config = [
     // Detalhes (histórico do fluxo) e o detalhe dos apps de Análise/Arquivo
     // montados aqui são da gestão (§12/§15): sem manage o botão não aparece.
     'podeGerir' => capabilities::can_manage(),
+    // Card do perfil de acesso (§15): mostra todos os perfis do usuário.
+    'perfisAcesso' => autorizacoes::perfis_do_usuario(),
+    // Autorizações (§15): botões da linha liberados para o perfil do usuário.
+    'autorizacoes' => [
+        'perfil' => autorizacoes::perfil_do_usuario(),
+        'perfis' => autorizacoes::perfis_do_usuario(),
+        'chaves' => autorizacoes::do_usuario(),
+    ],
 ];
 if (shell::is_built('caixas')) {
     shell::require_css('caixas');

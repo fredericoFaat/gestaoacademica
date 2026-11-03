@@ -37,7 +37,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     global $DB;
     $dbman = $DB->get_manager();
 
-    if ($oldversion < 2026102560) {
+        if ($oldversion < 2026102560) {
         // Informe: mesma fila de tarefas e mesmas caixas da enquete, com modalidade
         // própria e descrição. Os registros existentes continuam como enquete.
         $tabelaTipo = new \xmldb_table('local_gestaoacademica_enquete_tipo');
@@ -2070,7 +2070,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026110108) {
-        // Docência: cadastro próprio da designação docente (usuário, unidades
+        // Designação: cadastro próprio da designação docente (usuário, unidades
         // didáticas e vigência). É este cadastro que habilita os eventos da lista
         // de presença e do diário, no lugar do aviso de designação docente.
         $tabelaDocencia = new \xmldb_table('local_gestaoacademica_docencia');
@@ -2259,6 +2259,135 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         }
 
         upgrade_plugin_savepoint(true, 2026110137, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110138) {
+        // Designação: além das unidades didáticas, o cadastro passa a escolher
+        // as ocupações e os setores do docente, em JSON, como os demais
+        // multiselects. Os registros existentes ficam sem as duas listas até
+        // serem editados (as colunas são opcionais).
+        $tabelaDesignacao = new \xmldb_table('local_gestaoacademica_docencia');
+        foreach (['ocupacaoids', 'setorids'] as $campoDesignacao) {
+            $campo = new \xmldb_field($campoDesignacao, XMLDB_TYPE_TEXT, null, null, null, null, null, 'unidadeids');
+            if (!$dbman->field_exists($tabelaDesignacao, $campo)) {
+                $dbman->add_field($tabelaDesignacao, $campo);
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026110138, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110145) {
+        // Autorizações: matriz dos botões do plugin liberados por perfil
+        // (gestor, docente, técnico acadêmico e comum), uma linha por perfil com
+        // as chaves em JSON. Perfil sem linha continua vendo todos os botões.
+        $tabelaAutorizacao = new \xmldb_table('local_gestaoacademica_autorizacao');
+        $tabelaAutorizacao->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $tabelaAutorizacao->add_field('perfil', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, null);
+        $tabelaAutorizacao->add_field('botoes', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $tabelaAutorizacao->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaAutorizacao->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaAutorizacao->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $tabelaAutorizacao->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $tabelaAutorizacao->add_index('perfil', XMLDB_INDEX_UNIQUE, ['perfil']);
+        if (!$dbman->table_exists($tabelaAutorizacao)) {
+            $dbman->create_table($tabelaAutorizacao);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110145, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110146) {
+        // Autorizações passam a governar a sidebar do Relatório e os botões da
+        // Caixa: o catálogo ganhou os grupos `rel_*` e `cx_*`, sem mudança de
+        // schema. Sem linha gravada, todo perfil continua vendo tudo.
+        upgrade_plugin_savepoint(true, 2026110146, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110147) {
+        // Autorizações: o perfil gestor sai da matriz (administrador e gerente
+        // sempre veem todo o plugin). A linha gravada por ele, de uma
+        // configuração anterior, deixa de valer.
+        $DB->delete_records('local_gestaoacademica_autorizacao', ['perfil' => 'gestor']);
+
+        upgrade_plugin_savepoint(true, 2026110147, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110148) {
+        // Autorizações passam a valer também nos perfis restritos: a sidebar do
+        // Relatório é uma só, filtrada pela matriz, e o padrão de cada perfil
+        // reproduz o que o plugin mostrava antes (docente e comum). Sem mudança
+        // de schema e sem linha a migrar.
+        upgrade_plugin_savepoint(true, 2026110148, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110149) {
+        // Autorizações: a matriz passa a autorizar também a leitura da API dos
+        // relatórios (`autorizacoes::OPERACOES`), para o item liberado na sidebar
+        // carregar em perfis sem `view`. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110149, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110150) {
+        // Diário de instrução: Título automático no mesmo formato da lista de
+        // presença, com o projeto vindo do curso dos eventos. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110150, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110151) {
+        // Designação: unidades didáticas opcionais no cadastro e no CSV. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110151, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110152) {
+        // Designação: perfil de acesso pela vigência (com ou sem unidade) e
+        // contagem de unidades em vigor na lista e no CSV. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110152, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110153) {
+        // Autorizações: perfis acumulados por usuário (união das chaves) e home
+        // mostrando todos os perfis designados. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110153, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110154) {
+        // Card do perfil de acesso também na Caixa e no Relatório. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110154, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110155) {
+        // Perfis de acesso pela ocupação da designação vigente (Docente e Técnico
+        // acadêmico), com perfis acumulados. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110155, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110156) {
+        // Perfil comum para quem não tem designação vigente. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110156, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110157) {
+        // Correção: a ocupação é identificada pela coluna `title` (a tabela não
+        // tem `name`/`code`). Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110157, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110158) {
+        // Perfil comum para quem está cadastrado em alguma turma. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110158, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110159) {
+        // Home da Gestão seguindo a matriz de Autorizações também sem `view`
+        // (técnico acadêmico vê os atalhos liberados). Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110159, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110160) {
+        // Serviços da home (Informe, Aviso, Enquete, Programação, Lista e Diário)
+        // pela matriz também na gestão restrita. Sem schema novo.
+        upgrade_plugin_savepoint(true, 2026110160, 'local', 'gestaoacademica');
     }
 
     return true;

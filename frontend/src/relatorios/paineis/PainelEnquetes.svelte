@@ -104,6 +104,10 @@
                                 <span>{enquete.title}</span>
                                 <span>{enquete.tipo}</span>
                                 <span>{enquete.modalidade}</span>
+                                <span>{enquete.perguntas} pergunta(s)</span>
+                                {#if (enquete.subturmas ?? []).length > 0}
+                                    <span>{enquete.subturmas.length} subturma(s)</span>
+                                {/if}
                                 {#if enquete.anonima}<span>Anônima</span>{/if}
                             </div>
                             {#if enquete.minhaetapa === 'analise'}

@@ -58,7 +58,7 @@
         legenda: 'Legenda',
         diario: 'Diário de instrução',
         metodologia: 'Metodologia didática',
-        docencia: 'Docência',
+        docencia: 'Designação',
     };
 
     type Erro = { linha: number; erro: string };

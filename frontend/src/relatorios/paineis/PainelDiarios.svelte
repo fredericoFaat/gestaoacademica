@@ -85,6 +85,11 @@
                                     <span>{diario.title}</span>
                                 {/if}
                                 <span>{diario.tipo}</span>
+                                {#if diario.curso}<span>{diario.curso}</span>{/if}
+                                {#if diario.ementas}<span>{diario.ementas} ementa(s)</span>{/if}
+                                {#if diario.metodologias}
+                                    <span>{diario.metodologias} metodologia(s)</span>
+                                {/if}
                             </div>
                             {#if diario.minhaetapa === 'analise'}
                                 <Selo tom="aviso">Sua análise</Selo>

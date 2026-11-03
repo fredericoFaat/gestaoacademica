@@ -84,6 +84,15 @@
                             <div class="gs-relatorio-meta">
                                 <span>{informe.title}</span>
                                 <span>{informe.tipo}</span>
+                                {#if informe.modalidade}
+                                    <span>Modalidade de informe: {informe.modalidade}</span>
+                                {/if}
+                                {#if informe.checklistmodalidade}
+                                    <span>Check-list: {informe.checklistmodalidade}</span>
+                                {/if}
+                                {#if (informe.campos ?? []).length > 0}
+                                    <span>{(informe.campos ?? []).length} campo(s)</span>
+                                {/if}
                             </div>
                             {#if informe.minhaetapa === 'analise'}
                                 <Selo tom="aviso">Sua análise</Selo>

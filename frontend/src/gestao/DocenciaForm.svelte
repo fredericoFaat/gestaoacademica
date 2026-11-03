@@ -1,10 +1,10 @@
 <script lang="ts">
     /**
-     * Docência (AGENTS.md §16): designação de um usuário docente em uma ou mais
+     * Designação (AGENTS.md §16): vínculo de um usuário docente com uma ou mais
      * unidades didáticas, com data de início e data de término da vigência.
      *
      * É este cadastro que habilita os eventos da lista de presença e do diário de
-     * instrução: o usuário logado precisa ter docência em vigor na unidade
+     * instrução: o usuário logado precisa ter designação em vigor na unidade
      * didática do evento. O aviso de designação docente não é mais lido.
      *
      * A etapa é única e a lista de cadastrados fica no fim do próprio formulário
@@ -43,10 +43,15 @@
     let codigo = $state('');
     let usuarioId = $state(0);
     let unidadeids = $state<number[]>([]);
+    // Ocupações e setores do docente: multiseleção opcional, como as unidades.
+    let ocupacaoids = $state<number[]>([]);
+    let setorids = $state<number[]>([]);
     let datainicio = $state('');
     let datafim = $state('');
     let usuarios = $state<Opcao[]>([]);
     let unidades = $state<Opcao[]>([]);
+    let ocupacoes = $state<Opcao[]>([]);
+    let setores = $state<Opcao[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -57,13 +62,17 @@
     let carregandoLista = $state(true);
     let paraExcluir = $state<Docencia | null>(null);
 
-    /** Carrega as opções (usuários e unidades didáticas) e o próximo Título. */
+    /** Carrega as opções (usuários, unidades, ocupações e setores) e o Título. */
     onMount(async () => {
-        const [rUsuarios, rUnidades, rCodigo] = await Promise.all([
+        const [rUsuarios, rUnidades, rEstrutura, rCodigo] = await Promise.all([
             operationApi<{ usuarios: { id: number; nome: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios'),
             operationApi<{ unidades: { id: number; title?: string; name?: string }[] }>(
                 config.apiUrl, config.sesskey, 'unidade_listar'),
+            operationApi<{
+                ocupacoes: { id: number; title?: string; name?: string }[];
+                setores: { id: number; title?: string; name?: string }[];
+            }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
             registro
                 ? Promise.resolve({ ok: true as const })
                 : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'docencia_proximo_codigo'),
@@ -74,15 +83,23 @@
         unidades = rUnidades.ok
             ? rUnidades.unidades.map((u) => ({ id: u.id, nome: u.title ?? u.name ?? `#${u.id}` }))
             : [];
+        const opcoes = (lista: { id: number; title?: string; name?: string }[] | undefined) =>
+            (lista ?? []).map((item) => ({ id: item.id, nome: item.title ?? item.name ?? `#${item.id}` }));
+        ocupacoes = rEstrutura.ok ? opcoes(rEstrutura.ocupacoes) : [];
+        setores = rEstrutura.ok ? opcoes(rEstrutura.setores) : [];
         if (!rUsuarios.ok) {
             erro = rUsuarios.error;
         } else if (!rUnidades.ok) {
             erro = rUnidades.error;
+        } else if (!rEstrutura.ok) {
+            erro = rEstrutura.error;
         }
         if (registro) {
             codigo = registro.title;
             usuarioId = registro.userid;
             unidadeids = [...registro.unidadeids];
+            ocupacaoids = [...(registro.ocupacaoids ?? [])];
+            setorids = [...(registro.setorids ?? [])];
             datainicio = registro.datainicioiso;
             datafim = registro.datafimiso;
         } else if (rCodigo.ok && 'codigo' in rCodigo) {
@@ -93,7 +110,7 @@
         carregando = false;
     });
 
-    /** Lista das docências cadastradas. */
+    /** Lista das designações cadastradas. */
     async function carregar(): Promise<void> {
         carregandoLista = true;
         const r = await operationApi<{ registros: Docencia[] }>(config.apiUrl, config.sesskey,
@@ -116,19 +133,15 @@
         evento.preventDefault();
         erro = '';
         if (!codigo.trim()) {
-            erro = 'Preencha o título da docência.';
+            erro = 'Preencha o título da designação.';
             return;
         }
         if (usuarioId <= 0) {
             erro = 'Selecione o usuário docente.';
             return;
         }
-        if (unidadeids.length === 0) {
-            erro = 'Selecione ao menos uma unidade didática.';
-            return;
-        }
         if (!datainicio || !datafim) {
-            erro = 'Informe a data de início e a data de término da docência.';
+            erro = 'Informe a data de início e a data de término da designação.';
             return;
         }
         if (datafim < datainicio) {
@@ -138,7 +151,7 @@
         confirmar = true;
     }
 
-    /** Grava a docência; o Título pode ter sido editado na confirmação. */
+    /** Grava a designação; o Título pode ter sido editado na confirmação. */
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
@@ -148,6 +161,8 @@
             title: codigo.trim(),
             userid: usuarioId,
             unidadeids,
+            ocupacaoids,
+            setorids,
             datainicio,
             datafim,
         });
@@ -156,7 +171,7 @@
             erro = r.error;
             return;
         }
-        aoSalvo('Docência salva.');
+        aoSalvo('Designação salva.');
         versaoListas++;
         if (registro) {
             return;
@@ -165,6 +180,8 @@
         // próximo Título para não tentar gravar o mesmo de novo.
         usuarioId = 0;
         unidadeids = [];
+        ocupacaoids = [];
+        setorids = [];
         datainicio = '';
         datafim = '';
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
@@ -184,13 +201,13 @@
             aoErro(r.error);
             return;
         }
-        aoSalvo('Docência excluída.');
+        aoSalvo('Designação excluída.');
         versaoListas++;
     }
 </script>
 
 <div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Docência' : 'Docência'}</h3>
+    <h3 class="gs-passo-titulo">{registro ? 'Editar: Designação' : 'Designação'}</h3>
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -203,11 +220,19 @@
             <SeletorUnico rotulo="Usuário" opcoes={usuarios} bind:selecionado={usuarioId}
                 textoVazio="Nenhum usuário disponível." placeholder="Selecione o docente…" />
 
-            <MultiSelect rotulo="Unidades didáticas" opcoes={unidades} bind:selecionados={unidadeids}
+            <MultiSelect rotulo="Unidades didáticas (opcional)" opcoes={unidades} bind:selecionados={unidadeids}
                 textoVazio="Nenhuma unidade didática cadastrada." />
             <p class="sys-muted">
-                Só os eventos das unidades com docência em vigor ficam selecionáveis na lista de
-                presença e no diário de instrução.
+                As unidades didáticas são opcionais: elas habilitam os eventos da lista de presença e do
+                diário de instrução. O perfil de acesso do docente vale da data de início ao fim do dia do término.
+            </p>
+
+            <MultiSelect rotulo="Ocupações" opcoes={ocupacoes} bind:selecionados={ocupacaoids}
+                textoVazio="Nenhuma ocupação cadastrada." />
+            <MultiSelect rotulo="Setores" opcoes={setores} bind:selecionados={setorids}
+                textoVazio="Nenhum setor cadastrado." />
+            <p class="sys-muted">
+                Ocupações e setores do docente são opcionais e ficam gravados no cadastro.
             </p>
 
             <label class="sys-label" for="gs-doc-inicio">Data de início</label>
@@ -215,7 +240,7 @@
 
             <label class="sys-label" for="gs-doc-fim">Data de término</label>
             <input id="gs-doc-fim" class="sys-campo" type="date" required bind:value={datafim} />
-            <p class="sys-muted">A docência vale até o fim do dia da data de término.</p>
+            <p class="sys-muted">A designação vale até o fim do dia da data de término.</p>
 
             <div class="gs-rodape">
                 {#if registro && aoCancelar}
@@ -227,24 +252,27 @@
             </div>
         </form>
 
-        <section class="gs-cadastrados-embutidos" aria-label="Docências cadastradas">
+        <section class="gs-cadastrados-embutidos" aria-label="Designações cadastradas">
             <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Docências cadastradas</h4>
+            <h4 class="gs-passo-subtitulo">Designações cadastradas</h4>
             <BotaoExportar {config} entidade="docencia" {aoErro} />
             <div aria-busy={carregandoLista}>
                 {#if carregandoLista}
                     <p class="sys-muted" role="status">Carregando…</p>
                 {:else if registros.length === 0}
-                    <p class="sys-vazio">Nenhuma docência cadastrada.</p>
+                    <p class="sys-vazio">Nenhuma designação cadastrada.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela" aria-label="Cadastrados: Docência">
+                        <table class="sys-tabela" aria-label="Cadastrados: Designação">
                             <thead>
                                 <tr>
                                     <th scope="col">ID</th>
                                     <th scope="col">Título</th>
                                     <th scope="col">Usuário</th>
                                     <th scope="col">Unidades didáticas</th>
+                                    <th scope="col">Unidades em vigor</th>
+                                    <th scope="col">Ocupações</th>
+                                    <th scope="col">Setores</th>
                                     <th scope="col">Início</th>
                                     <th scope="col">Término</th>
                                     <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -257,6 +285,17 @@
                                         <td>{item.title}</td>
                                         <td>{item.usuario}</td>
                                         <td>{item.unidades.length > 0 ? item.unidades.join(', ') : SEM_DATA}</td>
+                                        <td>{item.unidadesemvigor ?? 0}</td>
+                                        <td>
+                                            {(item.ocupacoes ?? []).length > 0
+                                                ? (item.ocupacoes ?? []).join(', ')
+                                                : SEM_DATA}
+                                        </td>
+                                        <td>
+                                            {(item.setores ?? []).length > 0
+                                                ? (item.setores ?? []).join(', ')
+                                                : SEM_DATA}
+                                        </td>
                                         <td>{item.datainicio > 0 ? dataCurta(item.datainicio) : SEM_DATA}</td>
                                         <td>{item.datafim > 0 ? dataCurta(item.datafim) : SEM_DATA}</td>
                                         <td class="gs-acoes">
@@ -282,7 +321,7 @@
 
 <DialogoConfirmacao
     aberto={confirmar}
-    titulo="Salvar docência"
+    titulo="Salvar designação"
     mensagem={`Salvar "${codigo.trim()}"? A ação será registrada no histórico de auditoria.`}
     textoConfirmar="Salvar"
     aoConfirmar={salvar}
@@ -290,13 +329,13 @@
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-doc-codigo-confirmacao" bind:valor={codigo}
-            ajuda="Sugerido automaticamente como Docência_ + 4 números — o título pode ser editado." />
+            ajuda="Sugerido automaticamente como Designação_ + 4 números — o título pode ser editado." />
     {/snippet}
 </DialogoConfirmacao>
 
 <DialogoConfirmacao
     aberto={paraExcluir !== null}
-    titulo="Excluir docência"
+    titulo="Excluir designação"
     mensagem={`Excluir "${paraExcluir?.title ?? ''}"? A ação será registrada no histórico de auditoria e não pode ser desfeita.`}
     textoConfirmar="Excluir"
     aoConfirmar={excluir}

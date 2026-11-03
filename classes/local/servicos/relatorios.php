@@ -177,7 +177,8 @@ class relatorios {
         }
 
         $sql = "SELECT e.id, e.title, e.anonima, e.userids, e.datainicio, e.datafim, e.arquivadaem,
-                       e.timecreated, e.modalidadeid, t.title AS tiponame, m.title AS modalidadename
+                       e.subturmaids, e.timecreated, e.modalidadeid,
+                       t.title AS tiponame, m.title AS modalidadename, m.perguntas
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
                   JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
@@ -186,6 +187,22 @@ class relatorios {
         $enquetes = $DB->get_records_sql($sql, $params);
         if (!$enquetes) {
             return [];
+        }
+
+        // Subturmas de destino em uma consulta: a linha do relatório mostra para
+        // quais subturmas a enquete foi encaminhada, como a etapa Enquete.
+        $subturmaids = [];
+        foreach ($enquetes as $enquete) {
+            foreach (comum::ids_array($enquete->subturmaids ?? '') as $subturmaid) {
+                $subturmaids[$subturmaid] = $subturmaid;
+            }
+        }
+        $nomessubturmas = [];
+        if ($subturmaids) {
+            foreach ($DB->get_records_list('local_gestaoacademica_subturma', 'id',
+                    array_values($subturmaids), '', 'id, title') as $subturma) {
+                $nomessubturmas[(int) $subturma->id] = (string) $subturma->title;
+            }
         }
 
         $sqlrespostas = 'SELECT enqueteid, COUNT(id) AS total FROM {local_gestaoacademica_resposta}';
@@ -222,6 +239,16 @@ class relatorios {
                 'tipo' => $enquete->tiponame,
                 'modalidadeid' => (int) $enquete->modalidadeid,
                 'modalidade' => $enquete->modalidadename,
+                // Perguntas respondíveis da modalidade (rótulo não conta) e as
+                // subturmas de destino: o que a etapa Enquete pede, resumido.
+                'perguntas' => count(array_filter(
+                    json_decode((string) ($enquete->perguntas ?? ''), true) ?: [],
+                    static fn($pergunta): bool => (string) ($pergunta['tipo'] ?? '') !== 'rotulo'
+                )),
+                'subturmas' => array_map(
+                    static fn(int $subturmaid): string => $nomessubturmas[$subturmaid] ?? ('#' . $subturmaid),
+                    comum::ids_array($enquete->subturmaids ?? '')
+                ),
                 'datainicio' => (int) $enquete->datainicio,
                 'datafim' => (int) $enquete->datafim,
                 // Datas usadas pelos filtros de período e pelos gráficos por mês.
@@ -272,6 +299,7 @@ class relatorios {
         global $DB, $USER;
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
+                       e.informemodalidadetextoid, e.informemodalidadeid, e.campos,
                        t.title AS tiponame
                   FROM {local_gestaoacademica_enquete} e
                   JOIN {local_gestaoacademica_fluxo_tipo} t ON t.id = e.tipoid
@@ -286,6 +314,19 @@ class relatorios {
         $pareceres = self::pareceres_por_enquete();
         // Informações acrescentadas durante a análise, em uma consulta para a lista.
         $informacoes = informes::contagens(array_map(static fn($item): int => (int) $item->id, $informes));
+        // Modalidades escolhidas na etapa Informe: a de informe (campos) e a de
+        // check-list, resolvidas em lote como na lista da Gestão.
+        $modalidadestextos = informes::nomes_modalidades_texto(array_map(
+            static fn($item): int => (int) ($item->informemodalidadetextoid ?? 0),
+            $informes
+        ));
+        $modalidadeschecklist = [];
+        foreach ($informes as $informe) {
+            $modalidadeid = (int) ($informe->informemodalidadeid ?? 0);
+            if ($modalidadeid > 0 && !isset($modalidadeschecklist[$modalidadeid])) {
+                $modalidadeschecklist[$modalidadeid] = informes::nome_modalidade($modalidadeid);
+            }
+        }
 
         $saida = [];
         foreach ($informes as $informe) {
@@ -304,6 +345,10 @@ class relatorios {
                 'name' => (string) $informe->title,
                 'title' => (string) $informe->title,
                 'tipo' => (string) $informe->tiponame,
+                // Modalidades escolhidas na etapa Informe e os campos preenchidos.
+                'modalidade' => $modalidadestextos[(int) ($informe->informemodalidadetextoid ?? 0)] ?? '',
+                'checklistmodalidade' => $modalidadeschecklist[(int) ($informe->informemodalidadeid ?? 0)] ?? '',
+                'campos' => json_decode((string) ($informe->campos ?? ''), true) ?: [],
                 'timecreated' => (int) $informe->timecreated,
                 'arquivada' => $arquivadaem > 0,
                 'arquivadaem' => $arquivadaem,
@@ -349,9 +394,13 @@ class relatorios {
         global $DB, $USER;
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
-                       t.title AS tiponame
+                       t.title AS tiponame, pr.title AS projetonome,
+                       c.fullname AS cursodisplay, l.tempolimite, l.observacoes
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
+             LEFT JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.enqueteid = e.id
+             LEFT JOIN {local_gestaoacademica_projeto_pedagogico} pr ON pr.id = l.projetoid
+             LEFT JOIN {course} c ON c.id = l.cursoid
                  WHERE e.modalidade = :modalidade
               ORDER BY e.timecreated DESC, e.id DESC";
         $listas = $DB->get_records_sql($sql, ['modalidade' => listas_presenca::MODALIDADE]);
@@ -398,6 +447,20 @@ class relatorios {
                 'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'eventos' => (int) ($eventos[$id] ?? 0),
                 'estudantes' => (int) ($alunos[$id] ?? 0),
+                // Campos da etapa Lista de presença: projeto, curso, prazo de
+                // justificativa e quem informa os motivos (a primeira tarefa).
+                'projeto' => (string) ($lista->projetonome ?? ''),
+                'curso' => (string) ($lista->cursodisplay ?? ''),
+                'tempo_limite' => (int) ($lista->tempolimite ?? 0),
+                'observacoes' => (string) ($lista->observacoes ?? ''),
+                'responsavel' => (static function (array $etapas): string {
+                    foreach ($etapas as $etapa) {
+                        if ((int) ($etapa['ordem'] ?? 0) === 1) {
+                            return (string) ($etapa['usuario'] ?? '');
+                        }
+                    }
+                    return '';
+                })($etapas),
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
                 // Tarefa pendente do usuário logado: a lista destaca as linhas cuja
                 // etapa atual é dele (análise ou arquivamento).
@@ -429,9 +492,12 @@ class relatorios {
         global $DB, $USER;
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
-                       t.title AS tiponame
+                       t.title AS tiponame, d.ementaids, d.metodologiaids,
+                       c.fullname AS cursodisplay
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
+             LEFT JOIN {" . diarios::TABELA . "} d ON d.enqueteid = e.id
+             LEFT JOIN {course} c ON c.id = d.cursoid
                  WHERE e.modalidade = :modalidade
               ORDER BY e.timecreated DESC, e.id DESC";
         $diarios = $DB->get_records_sql($sql, ['modalidade' => diarios::MODALIDADE]);
@@ -478,6 +544,11 @@ class relatorios {
                 'timeconcluido' => $arquivadaem > 0 ? $arquivadaem : $ultimaconclusao,
                 'eventos' => (int) ($eventos[$id] ?? 0),
                 'estudantes' => (int) ($alunos[$id] ?? 0),
+                // Campos da etapa Diário de instrução: o curso do Moodle, as
+                // ementas e as metodologias didáticas escolhidas.
+                'curso' => (string) ($diario->cursodisplay ?? ''),
+                'ementas' => count(comum::ids_array($diario->ementaids ?? '')),
+                'metodologias' => count(comum::ids_array($diario->metodologiaids ?? '')),
                 'etapaatual' => $fluxos[$id]['atual'] ?? null,
                 // Tarefa pendente do usuário logado: a lista destaca as linhas cuja
                 // etapa atual é dele (análise ou arquivamento).
@@ -511,10 +582,11 @@ class relatorios {
         global $DB;
 
         $sql = "SELECT e.id, e.title, e.timecreated, e.arquivadaem,
-                       t.title AS tiponame, p.texto
+                       t.title AS tiponame, p.texto, p.perfis, m.title AS modalidadenome
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
              LEFT JOIN {" . publicacoes::TABELA_POST . "} p ON p.publicacaoid = e.id
+             LEFT JOIN {" . publicacoes::TABELA_MODALIDADE . "} m ON m.id = p.modalidadeid
                  WHERE e.modalidade = :modalidade
               ORDER BY e.timecreated DESC, e.id DESC";
         $publicacoes = $DB->get_records_sql($sql, ['modalidade' => publicacoes::MODALIDADE]);
@@ -542,6 +614,9 @@ class relatorios {
                 'title' => (string) $publicacao->title,
                 'tipo' => (string) $publicacao->tiponame,
                 'texto' => (string) ($publicacao->texto ?? ''),
+                // Modalidade de aviso e visibilidade no Avisos da Caixa.
+                'modalidade' => (string) ($publicacao->modalidadenome ?? ''),
+                'perfis' => self::perfis_do_aviso($publicacao->perfis ?? null),
                 'timecreated' => (int) $publicacao->timecreated,
                 'arquivada' => $arquivadaem > 0,
                 'arquivadaem' => $arquivadaem,
@@ -580,11 +655,16 @@ class relatorios {
         global $DB;
 
         $sql = "SELECT e.id, e.title, e.modalidade, e.timecreated,
-                       e.arquivadaem, e.arquivadapor, e.usermodified, t.title AS tiponame
+                       e.arquivadaem, e.arquivadapor, e.usermodified, t.title AS tiponame,
+                       m.title AS modalidadenome, p.perfis
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                   JOIN {" . enquetes::TABELA_TIPO . "} t ON t.id = e.tipoid
+             LEFT JOIN {" . publicacoes::TABELA_MODALIDADE . "} m
+                    ON m.id = e.modalidadeid AND e.modalidade = :modalidadeaviso
+             LEFT JOIN {" . publicacoes::TABELA_POST . "} p ON p.publicacaoid = e.id
                  WHERE e.id = :id";
-        $registro = $DB->get_record_sql($sql, ['id' => $enqueteid]);
+        $registro = $DB->get_record_sql($sql,
+            ['id' => $enqueteid, 'modalidadeaviso' => publicacoes::MODALIDADE]);
         if (!$registro) {
             throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
         }
@@ -625,6 +705,13 @@ class relatorios {
                 'criadopor' => $criador[0]['nome'] ?? '',
             ],
             'tipo' => (string) $registro->tiponame,
+            // Modalidade de aviso e visibilidade (perfis) do post.
+            'modalidadeaviso' => $modalidade === publicacoes::MODALIDADE
+                ? (string) ($registro->modalidadenome ?? '')
+                : '',
+            'perfis' => $modalidade === publicacoes::MODALIDADE
+                ? self::perfis_do_aviso($registro->perfis ?? null)
+                : [],
             'texto' => $modalidade === publicacoes::MODALIDADE ? publicacoes::texto($enqueteid) : '',
             'campos' => $modalidade === publicacoes::MODALIDADE ? publicacoes::campos($enqueteid) : [],
             'lista' => $lista,
@@ -636,6 +723,26 @@ class relatorios {
             'etapaatual' => tarefas::etapa_atual_detalhada($enqueteid),
             'pareceres' => self::pareceres_da_enquete($enqueteid),
         ];
+    }
+
+    /**
+     * Perfis que veem o aviso no Avisos, decodificados e validados.
+     *
+     * Lista vazia significa todos os perfis, como na gravação (§16).
+     *
+     * @param mixed $valor JSON da coluna `perfis` do post
+     * @return string[]
+     */
+    private static function perfis_do_aviso($valor): array {
+        $lista = is_array($valor) ? $valor : (json_decode((string) $valor, true) ?: []);
+        $saida = [];
+        foreach ($lista as $perfil) {
+            $perfil = (string) $perfil;
+            if (in_array($perfil, publicacoes::PERFIS, true)) {
+                $saida[] = $perfil;
+            }
+        }
+        return $saida;
     }
 
     /**
@@ -1190,6 +1297,8 @@ class relatorios {
                 'title' => (string) $registro->title,
                 'tipoid' => (int) ($registro->tipoid ?? 0),
                 'tiponome' => (string) ($tipos[(int) ($registro->tipoid ?? 0)] ?? ''),
+                // Sigla do curso: o campo que a etapa Curso pede (§16).
+                'sigla' => (string) ($registro->sigla ?? ''),
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
                 'vinculoid' => $vinculo['id'] ?? 0,

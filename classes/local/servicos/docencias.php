@@ -19,16 +19,16 @@ namespace local_gestaoacademica\local\servicos;
 defined('MOODLE_INTERNAL') || die();
 
 /**
- * Porta de leitura e escrita do cadastro de docência (AGENTS.md §16).
+ * Porta de leitura e escrita do cadastro de designação (AGENTS.md §16).
  *
- * A docência é a designação do docente na unidade didática: um usuário, uma ou
+ * A designação é a designação do docente na unidade didática: um usuário, uma ou
  * mais unidades didáticas e o período de vigência (data de início e data de
  * término). A lista de presença e o diário de instrução deixam de ler a
  * aviso de designação docente e passam a habilitar os eventos pela
- * docência cadastrada aqui — `unidades_em_vigor()` é a única fonte dessa
+ * designação cadastrada aqui — `unidades_em_vigor()` é a única fonte dessa
  * verificação, no lugar de `publicacoes::unidades_em_vigor()`.
  *
- * O registro tem Título próprio (`Docência_` + 4 números), como os demais
+ * O registro tem Título próprio (`Designação_` + 4 números), como os demais
  * cadastros, e a vigência vale do início até o fim do dia de término.
  *
  * @package    local_gestaoacademica
@@ -37,17 +37,23 @@ defined('MOODLE_INTERNAL') || die();
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class docencias {
-    /** Tabela do cadastro de docência. */
+    /** Tabela do cadastro de designação. */
     public const TABELA = 'local_gestaoacademica_docencia';
 
     /** Prefixo do código automático (Título). */
-    public const PREFIXO = 'Docência_';
+    public const PREFIXO = 'Designação_';
 
     /** Entidade da trilha de auditoria (§10). */
     public const ENTIDADE = 'docencia';
 
+    /** Ocupação da designação que atribui o perfil de acesso **Docente** (§15). */
+    public const OCUPACAO_DOCENTE = 'Docente';
+
+    /** Ocupação da designação que atribui o perfil **Técnico acadêmico** (§15). */
+    public const OCUPACAO_TECNICO = 'Técnico acadêmico';
+
     /**
-     * Próximo Título: Docência_ + 4 dígitos crescentes.
+     * Próximo Título: Designação_ + 4 dígitos crescentes.
      *
      * @return string
      */
@@ -56,7 +62,7 @@ class docencias {
     }
 
     /**
-     * Docências cadastradas, da vigência mais recente para a mais antiga.
+     * Designações cadastradas, da vigência mais recente para a mais antiga.
      *
      * @return array
      */
@@ -68,24 +74,35 @@ class docencias {
         }
         $userids = [];
         $unidadeids = [];
+        $ocupacaoids = [];
+        $setorids = [];
         foreach ($registros as $registro) {
             $userids[(int) $registro->userid] = (int) $registro->userid;
-            foreach (self::unidades_do_registro($registro) as $unidadeid) {
+            foreach (self::ids_do_registro($registro, 'unidadeids') as $unidadeid) {
                 $unidadeids[$unidadeid] = $unidadeid;
             }
+            foreach (self::ids_do_registro($registro, 'ocupacaoids') as $ocupacaoid) {
+                $ocupacaoids[$ocupacaoid] = $ocupacaoid;
+            }
+            foreach (self::ids_do_registro($registro, 'setorids') as $setorid) {
+                $setorids[$setorid] = $setorid;
+            }
         }
-        // Resolve nomes de usuários e unidades em uma consulta por tabela, não
-        // uma por registro.
+        // Resolve nomes de usuários, unidades, ocupações e setores em uma
+        // consulta por tabela, não uma por registro.
         $usuarios = self::nomes_usuarios(array_values($userids));
-        $unidades = self::nomes_unidades(array_values($unidadeids));
+        $unidades = self::nomes_cadastro('local_gestaoacademica_unidade_curricular', array_values($unidadeids));
+        $ocupacoes = self::nomes_cadastro(estrutura::TABELA_OCUPACAO, array_values($ocupacaoids));
+        $setores = self::nomes_cadastro(estrutura::TABELA_SETOR, array_values($setorids));
         return array_values(array_map(
-            static fn(\stdClass $registro): array => self::montar($registro, $usuarios, $unidades),
+            static fn(\stdClass $registro): array => self::com_vigencia($registro,
+                self::montar($registro, $usuarios, $unidades, $ocupacoes, $setores)),
             $registros
         ));
     }
 
     /**
-     * Registro completo de uma docência.
+     * Registro completo de uma designação.
      *
      * @param int $id
      * @return array|null
@@ -96,10 +113,12 @@ class docencias {
         if (!$registro) {
             return null;
         }
-        $unidadeids = self::unidades_do_registro($registro);
-        return self::montar($registro,
+        $unidadeids = self::ids_do_registro($registro, 'unidadeids');
+        return self::com_vigencia($registro, self::montar($registro,
             self::nomes_usuarios([(int) $registro->userid]),
-            self::nomes_unidades($unidadeids));
+            self::nomes_cadastro('local_gestaoacademica_unidade_curricular', $unidadeids),
+            self::nomes_cadastro(estrutura::TABELA_OCUPACAO, self::ids_do_registro($registro, 'ocupacaoids')),
+            self::nomes_cadastro(estrutura::TABELA_SETOR, self::ids_do_registro($registro, 'setorids'))));
     }
 
     /**
@@ -116,13 +135,27 @@ class docencias {
         if ($alvo <= 0 || !$DB->record_exists('user', ['id' => $alvo, 'deleted' => 0])) {
             throw new \moodle_exception('erro_docencia_usuario', 'local_gestaoacademica');
         }
+        // As unidades didáticas são opcionais: a designação pode registrar só o
+        // vínculo do docente (ocupações/setores) sem unidade em vigor.
         $unidadeids = comum::ids_array($dados['unidadeids'] ?? []);
-        if (!$unidadeids) {
-            throw new \moodle_exception('erro_docencia_unidade', 'local_gestaoacademica');
+        if ($unidadeids) {
+            $existentes = $DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id', $unidadeids, '', 'id');
+        } else {
+            $existentes = [];
         }
-        $existentes = $DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id', $unidadeids, '', 'id');
         if (count($existentes) !== count($unidadeids)) {
             throw new \moodle_exception('erro_docencia_unidade_invalida', 'local_gestaoacademica');
+        }
+        // Ocupações e setores são opcionais: a multiseleção pode ficar vazia e
+        // a importação do CSV não traz as duas listas.
+        $ocupacaoids = self::ids_do_payload($dados, 'ocupacaoids', $id);
+        if ($ocupacaoids) {
+            comum::validar_ids($ocupacaoids, estrutura::TABELA_OCUPACAO,
+                'erro_docencia_ocupacao_invalida');
+        }
+        $setorids = self::ids_do_payload($dados, 'setorids', $id);
+        if ($setorids) {
+            comum::validar_ids($setorids, estrutura::TABELA_SETOR, 'erro_docencia_setor_invalida');
         }
         $inicio = self::timestamp_data($dados['datainicio'] ?? '');
         $fim = self::timestamp_data($dados['datafim'] ?? '');
@@ -147,6 +180,8 @@ class docencias {
             'title' => $codigo,
             'userid' => $alvo,
             'unidadeids' => comum::ids_json($unidadeids),
+            'ocupacaoids' => comum::ids_json($ocupacaoids),
+            'setorids' => comum::ids_json($setorids),
             'datainicio' => $inicio,
             'datafim' => $fim,
             'timemodified' => $agora,
@@ -165,7 +200,7 @@ class docencias {
     }
 
     /**
-     * Exclui uma docência cadastrada.
+     * Exclui uma designação cadastrada.
      *
      * @param int $id
      */
@@ -178,7 +213,7 @@ class docencias {
     }
 
     /**
-     * Unidades didáticas em que o usuário tem docência em vigor.
+     * Unidades didáticas em que o usuário tem designação em vigor.
      *
      * A vigência começa na data de início e vale até o fim do dia da data de
      * término. É esta lista que habilita os eventos da lista de presença e do
@@ -198,16 +233,10 @@ class docencias {
         $unidades = [];
         $registros = $DB->get_records(self::TABELA, ['userid' => $userid], '', 'id, unidadeids, datainicio, datafim');
         foreach ($registros as $registro) {
-            $inicio = (int) $registro->datainicio;
-            // O término é inclusivo: o último dia inteiro conta.
-            $fim = (int) $registro->datafim + DAYSECS;
-            if ($inicio > 0 && $inicio > $agora) {
+            if (!self::dentro_da_vigencia($registro, $agora)) {
                 continue;
             }
-            if ($fim > 0 && $agora >= $fim) {
-                continue;
-            }
-            foreach (self::unidades_do_registro($registro) as $unidadeid) {
+            foreach (self::ids_do_registro($registro, 'unidadeids') as $unidadeid) {
                 $unidades[$unidadeid] = $unidadeid;
             }
         }
@@ -215,13 +244,180 @@ class docencias {
     }
 
     /**
-     * Ids das unidades didáticas gravadas no registro.
+     * Indica se o usuário tem designação em vigor agora.
+     *
+     * É o critério do **perfil de acesso**: o perfil docente vale da data de
+     * início até o fim do dia da data de término da designação, com ou sem
+     * unidade didática escolhida (a unidade habilita os eventos, não o perfil).
+     *
+     * @param int $userid id do usuário
+     * @param int|null $agora momento de referência; null usa now()
+     * @return bool
+     */
+    public static function vigente(int $userid, ?int $agora = null): bool {
+        global $DB;
+        if ($userid <= 0) {
+            return false;
+        }
+        $agora = $agora ?? time();
+        $registros = $DB->get_records(self::TABELA, ['userid' => $userid], '', 'id, datainicio, datafim');
+        foreach ($registros as $registro) {
+            if (self::dentro_da_vigencia($registro, $agora)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Intervalo de vigência de uma designação.
+     *
+     * O início é inclusivo e o término vale até o fim do dia; data de início
+     * zerada conta como vigente desde sempre (registros antigos).
      *
      * @param \stdClass $registro
+     * @param int $agora
+     * @return bool
+     */
+    /**
+     * Acrescenta quantas unidades didáticas estão em vigor hoje para o docente.
+     *
+     * O perfil de acesso vale pela **vigência** da designação; as unidades em
+     * vigor são as que habilitam os eventos. A tela e o CSV mostram a contagem
+     * por designação, com uma consulta por usuário na mesma requisição.
+     *
+     * @param \stdClass $registro
+     * @param array $linha
+     * @return array
+     */
+    private static function com_vigencia(\stdClass $registro, array $linha): array {
+        static $contagem = [];
+        $userid = (int) $registro->userid;
+        if (!array_key_exists($userid, $contagem)) {
+            $contagem[$userid] = count(self::unidades_em_vigor($userid));
+        }
+        $linha['unidadesemvigor'] = $contagem[$userid];
+        return $linha;
+    }
+
+    private static function dentro_da_vigencia(\stdClass $registro, int $agora): bool {
+        $inicio = (int) $registro->datainicio;
+        $fim = (int) $registro->datafim + DAYSECS;
+        if ($inicio > 0 && $inicio > $agora) {
+            return false;
+        }
+        if ($fim > 0 && $agora >= $fim) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Ocupações das designações em vigor do usuário.
+     *
+     * São elas que definem o perfil de acesso: **Docente** e **Técnico
+     * acadêmico** vêm da ocupação escolhida na designação vigente, não da
+     * capability de leitura (§15). As unidades didáticas em vigor continuam
+     * vindo de `unidades_em_vigor()`, que não depende da ocupação.
+     *
+     * @param int $userid id do usuário
+     * @param int|null $agora momento de referência; null usa now()
+     * @return int[] ids de ocupação, sem repetição
+     */
+    public static function ocupacoes_em_vigor(int $userid, ?int $agora = null): array {
+        global $DB;
+        if ($userid <= 0) {
+            return [];
+        }
+        $agora = $agora ?? time();
+        $ocupacoes = [];
+        $registros = $DB->get_records(self::TABELA, ['userid' => $userid], '', 'id, ocupacaoids, datainicio, datafim');
+        foreach ($registros as $registro) {
+            if (!self::dentro_da_vigencia($registro, $agora)) {
+                continue;
+            }
+            foreach (self::ids_do_registro($registro, 'ocupacaoids') as $ocupacaoid) {
+                $ocupacoes[$ocupacaoid] = $ocupacaoid;
+            }
+        }
+        return array_values($ocupacoes);
+    }
+
+    /**
+     * Indica se alguma designação vigente do usuário é para a ocupação pedida.
+     *
+     * A comparação é pelo **Título** da ocupação (`_ocupacao.title`), sem
+     * diferenciar maiúsculas nem acentos (a ocupação digitada como "Tecnico
+     * academico" também vale).
+     *
+     * @param int $userid id do usuário
+     * @param string $ocupacao Título da ocupação
+     * @param int|null $agora momento de referência; null usa now()
+     * @return bool
+     */
+    public static function tem_ocupacao(int $userid, string $ocupacao, ?int $agora = null): bool {
+        global $DB;
+
+        $ocupacoes = self::ocupacoes_em_vigor($userid, $agora);
+        if (!$ocupacoes) {
+            return false;
+        }
+        $alvo = self::normalizar_ocupacao($ocupacao);
+        if ($alvo === '') {
+            return false;
+        }
+        [$sql, $params] = $DB->get_in_or_equal($ocupacoes, SQL_PARAMS_NAMED);
+        $registros = $DB->get_records_select(estrutura::TABELA_OCUPACAO, "id {$sql}", $params, '', 'id, title');
+        foreach ($registros as $registro) {
+            if (self::normalizar_ocupacao((string) $registro->title) === $alvo) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Nome de ocupação em caixa baixa, sem acento e sem espaços nas pontas.
+     *
+     * @param string $valor
+     * @return string
+     */
+    private static function normalizar_ocupacao(string $valor): string {
+        $valor = trim($valor);
+        if ($valor === '') {
+            return '';
+        }
+        return \core_text::strtolower(\core_text::specialtoascii($valor));
+    }
+
+    /**
+     * Ids de uma coluna JSON do registro (lista vazia quando ainda não existe).
+     *
+     * @param \stdClass $registro
+     * @param string $campo unidadeids, ocupacaoids ou setorids
      * @return int[]
      */
-    private static function unidades_do_registro(\stdClass $registro): array {
-        return comum::ids_array(json_decode((string) $registro->unidadeids, true));
+    private static function ids_do_registro(\stdClass $registro, string $campo): array {
+        return comum::ids_array(json_decode((string) ($registro->{$campo} ?? ''), true));
+    }
+
+    /**
+     * Ids de uma lista do payload; sem a chave, preserva o que está gravado.
+     *
+     * @param array $dados
+     * @param string $campo
+     * @param int $id registro em edição (0 no cadastro novo)
+     * @return int[]
+     */
+    private static function ids_do_payload(array $dados, string $campo, int $id): array {
+        global $DB;
+        if (array_key_exists($campo, $dados)) {
+            return comum::ids_array($dados[$campo]);
+        }
+        if ($id <= 0) {
+            return [];
+        }
+        return comum::ids_array($DB->get_field(self::TABELA, $campo, ['id' => $id]));
     }
 
     /**
@@ -266,19 +462,23 @@ class docencias {
     }
 
     /**
-     * Título de cada unidade didática, em uma consulta.
+     * Título de cada registro de um cadastro, em uma consulta.
      *
+     * Serve para as unidades didáticas, as ocupações e os setores, que
+     * identificam o registro pelo Título (§6).
+     *
+     * @param string $tabela
      * @param int[] $ids
      * @return array<int, string>
      */
-    private static function nomes_unidades(array $ids): array {
+    private static function nomes_cadastro(string $tabela, array $ids): array {
         global $DB;
         if (!$ids) {
             return [];
         }
         $saida = [];
-        foreach ($DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id', $ids, '', 'id, title') as $unidade) {
-            $saida[(int) $unidade->id] = (string) $unidade->title;
+        foreach ($DB->get_records_list($tabela, 'id', $ids, '', 'id, title') as $registro) {
+            $saida[(int) $registro->id] = (string) $registro->title;
         }
         return $saida;
     }
@@ -291,9 +491,12 @@ class docencias {
      * @param array $unidades títulos já resolvidos
      * @return array
      */
-    private static function montar(\stdClass $registro, array $usuarios, array $unidades): array {
+    private static function montar(\stdClass $registro, array $usuarios, array $unidades,
+            array $ocupacoes = [], array $setores = []): array {
         $userid = (int) $registro->userid;
-        $unidadeids = self::unidades_do_registro($registro);
+        $unidadeids = self::ids_do_registro($registro, 'unidadeids');
+        $ocupacaoids = self::ids_do_registro($registro, 'ocupacaoids');
+        $setorids = self::ids_do_registro($registro, 'setorids');
         $inicio = (int) $registro->datainicio;
         $fim = (int) $registro->datafim;
         return [
@@ -307,6 +510,16 @@ class docencias {
             'unidades' => array_values(array_map(
                 static fn(int $id): string => (string) ($unidades[$id] ?? ('#' . $id)),
                 $unidadeids
+            )),
+            'ocupacaoids' => $ocupacaoids,
+            'ocupacoes' => array_values(array_map(
+                static fn(int $id): string => (string) ($ocupacoes[$id] ?? ('#' . $id)),
+                $ocupacaoids
+            )),
+            'setorids' => $setorids,
+            'setores' => array_values(array_map(
+                static fn(int $id): string => (string) ($setores[$id] ?? ('#' . $id)),
+                $setorids
             )),
             'datainicio' => $inicio,
             'datafim' => $fim,

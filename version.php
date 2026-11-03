@@ -906,7 +906,35 @@ $plugin->component = 'local_gestaoacademica';
 // 2026110135: a Análise da lista de presença mostra o tempo limite, o estudante
 // responsável pelos motivos de ausência e a sigla da legenda de cada motivo
 // (modal central e detalhe compartilhado).
-$plugin->version = 2026110137;
+// 2026110138: a Designação escolhe também as ocupações e os setores do docente
+// (`ocupacaoids`/`setorids` em JSON), com multiseleção no formulário.
+// 2026110139: o item "Respostas de enquetes" sai da sidebar do Relatório — as
+// respostas continuam no Relatório de enquetes, no detalhe e no CSV; divisor
+// horizontal entre o relatório de diários de instrução e o de programação.
+// 2026110140: a sidebar do Relatório detalhado passa a quatro blocos na ordem
+// pedida — modalidades, programação e cursos, relatórios por estudante e painéis
+// de análise (TRI por último) —, com o divisor do Dashboard entre eles e o grupo
+// de ícones ocupando a largura da coluna, para os divisores internos terem o
+// mesmo tamanho.
+// O Relatório de questionários e o de neuroaprendizagem listam só os
+// estudantes que estão em alguma turma (`_turma.userids`, filtro na consulta de
+// `tentativas::usuarios()`) e a Análise de itens (TRI) só os questionários
+// vinculados a alguma avaliação do currículo (`_curriculo_avaliacao.quizids`).
+// 2026110141: novo item "Histórico acadêmico docente" na sidebar do Relatório —
+// unidades didáticas da designação, eventos com essas unidades, participação nos
+// fluxos (encaminhados, respondidos, analisados, arquivados) e avisos em que o
+// docente é citado (`historico_docente::relatorio()`).
+// 2026110142: correção em `docencias::unidades_em_vigor()` — a leitura chamava
+// `unidades_do_registro()`, método que não existe (o real é `ids_do_registro()`),
+// e derrubava com erro interno quem tem designação docente: o boletim de avisos
+// da Caixa consulta a vigência para filtrar a visibilidade por perfil.
+// 2026110143: o Título automático da lista de presença passa a
+// `<sigla do projeto>_<unidade didática>_<data do evento>_<evento>_` + 4 números
+// crescentes a partir de 0000 (`listas_presenca::proximo_titulo()`), montado com o
+// primeiro evento escolhido; segue editável no modal de confirmação.
+// Diário de instrução: Título automático <sigla>_<unidade>_<data>_<evento>_ + 4 números.
+// Título automático da enquete (data de abertura_título da subturma_ + 4 números) e data dd/mm/aaaa nos títulos.
+$plugin->version   = 2026110160;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

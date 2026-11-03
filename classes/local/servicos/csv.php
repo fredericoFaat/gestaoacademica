@@ -61,7 +61,7 @@ class csv {
         // Metodologia didática: cadastro único (nome, sigla, código, descrição e o
         // passo a passo em HTML).
         'metodologia',
-        // Docência: a designação do docente por unidade didática, com a vigência.
+        // Designação: a designação do docente por unidade didática, com a vigência.
         'docencia',
     ];
 
@@ -165,9 +165,9 @@ class csv {
         // Metodologia didática: o código é editável no cadastro, então a coluna
         // carrega o código do registro; vazia, o serviço gera o próximo Metodologia_.
         'metodologia' => ['tipo', 'id', 'codigo', 'sigla', 'passos'],
-        // Docência: o docente entra pelo username, as unidades pelo Título e a
+        // Designação: o docente entra pelo username, as unidades pelo Título e a
         // vigência em dd/mm/aaaa; a coluna do código é só referência.
-        'docencia' => ['tipo', 'id', 'codigo', 'docente', 'unidades', 'datainicio', 'datafim'],
+        'docencia' => ['tipo', 'id', 'codigo', 'docente', 'unidades', 'unidadesemvigor', 'datainicio', 'datafim'],
     ];
 
     /** Prefixo do código de exemplo por entidade com código próprio. */
@@ -230,8 +230,8 @@ class csv {
         // Legenda (Legenda_) e diário (Diário_de_instrução_): o código é gerado pelo serviço e a
         // coluna do arquivo é só referência.
         'legenda', 'diario',
-        // Docência: o Título é editável na tela, mas o arquivo o traz como
-        // referência — vazio, o serviço gera o próximo Docência_.
+        // Designação: o Título é editável na tela, mas o arquivo o traz como
+        // referência — vazio, o serviço gera o próximo Designação_.
         'docencia',
     ];
 
@@ -1163,6 +1163,7 @@ class csv {
                     $docencia['title'],
                     (string) $DB->get_field('user', 'username', ['id' => (int) $docencia['userid']]),
                     implode('|', array_filter($unidades, 'strlen')),
+                    (string) (int) ($docencia['unidadesemvigor'] ?? 0),
                     date('d/m/Y', (int) $docencia['datainicio']),
                     date('d/m/Y', (int) $docencia['datafim']),
                 ];
@@ -1435,6 +1436,7 @@ class csv {
                 $eu,
                 (string) ($DB->get_field_select('local_gestaoacademica_unidade_curricular', 'title',
                     '1 = 1', [], IGNORE_MULTIPLE) ?: 'Unidade_didática_9001'),
+                '1',
                 date('d/m/Y'),
                 date('d/m/Y', time() + 365 * DAYSECS),
             ],
@@ -1714,7 +1716,7 @@ class csv {
                 // Setor e ocupação são identificados pelo Título (`codigo`): o arquivo
                 // não tem coluna `nome` desde que as etapas deixaram de pedir Nome.
                 'setor', 'ocupacao',
-                // A docência é identificada pelo Título (`codigo`): o docente, as
+                // A designação é identificada pelo Título (`codigo`): o docente, as
                 // unidades e a vigência é que formam o registro.
                 'docencia'], true)
                 && $linha['nome'] === '') {
@@ -2070,9 +2072,6 @@ class csv {
         $unidades = self::resolver_ids((string) $linha['unidades'], unidades::TABELA_UNIDADE, 'title');
         foreach ($unidades['nao_encontrados'] as $token) {
             $erros[] = 'Unidade didática não encontrada: ' . $token;
-        }
-        if (!$unidades['ids']) {
-            $erros[] = 'Informe ao menos uma unidade didática.';
         }
         return ['dados' => [
             'unidadecurricularids' => $unidades['ids'],
@@ -2929,7 +2928,7 @@ class csv {
      * `eventos` é um JSON de lista com `data`, `name`, `starttime` e `endtime`
      * (o evento é localizado na programação por esses quatro campos) e
      * `presencas` um JSON com `usuario` e `presenca` (P ou A) por estudante. As
-     * regras do fluxo — docência em vigor, prazo do tempo limite e todos os
+     * regras do fluxo — designação em vigor, prazo do tempo limite e todos os
      * estudantes do projeto marcados — continuam sendo as do serviço.
      *
      * @param array $linha
@@ -3264,7 +3263,7 @@ class csv {
     }
 
     /**
-     * Docência: docente pela username, unidades pelo Título e vigência em dd/mm/aaaa.
+     * Designação: docente pela username, unidades pelo Título e vigência em dd/mm/aaaa.
      *
      * As datas seguem como texto porque o serviço as converte com a mesma regra
      * do formulário (início à meia-noite, término no fim do dia).

@@ -28,7 +28,7 @@ defined('MOODLE_INTERNAL') || die();
  * informes e avisos: o fluxo não é duplicado.
  *
  * Os eventos vêm da programação; a lista só aceita eventos de unidades em que
- * o usuário tem docência em vigor no cadastro de docência (usuário + unidades
+ * o usuário tem designação em vigor no cadastro de designação (usuário + unidades
  * didáticas + período). As presenças são gravadas no ato do cadastro e o estudante
  * escolhido na lista ganha uma tarefa **nova**, a primeira do fluxo, para
  * registrar o motivo dos ausentes — a fila do tipo não é alterada.
@@ -83,16 +83,148 @@ class listas_presenca {
     }
 
     /**
-     * Próximo Título da lista (Lista_de_presença_ + 4 números).
+     * Próximo Título da lista: `<sigla do projeto>_<unidade didática>_<data do
+     * evento>_<evento>_` + 4 números crescentes, começando em 0000.
      *
      * O Título é o rótulo do registro (`_enquete.title`, NOT NULL) e o valor que
-     * a tela sugere no modal de confirmação da gravação. O código interno usa o
-     * mesmo prefixo, só como referência no CSV.
+     * a tela sugere no modal de confirmação da gravação (continua editável, §6).
+     * A data e o evento saem do **primeiro evento em ordem cronológica** e a
+     * unidade é a primeira unidade didática dele; sem projeto ou evento (tela
+     * recém-aberta), cai no prefixo interno `Lista_de_presença_`.
      *
+     * @param int $projetoid projeto pedagógico herdado dos eventos
+     * @param int[] $eventoids eventos escolhidos
      * @return string
      */
-    public static function proximo_titulo(): string {
-        return self::proximo_codigo();
+    public static function proximo_titulo(int $projetoid = 0, array $eventoids = []): string {
+        $base = self::base_titulo($projetoid, $eventoids);
+        if ($base === '') {
+            return self::proximo_codigo();
+        }
+        return $base . self::proximo_sufixo($base);
+    }
+
+    /**
+     * Título automático de uma modalidade a partir do projeto e dos eventos.
+     *
+     * Usado pela lista de presença e pelo diário de instrução: a base é a mesma
+     * (`<sigla do projeto>_<unidade>_<data>_<evento>_`) e o sufixo de 4 números
+     * conta apenas os Títulos da **modalidade** pedida, porque a `_enquete` é
+     * compartilhada por todos os fluxos.
+     *
+     * @param int $projetoid
+     * @param int[] $eventoids
+     * @param string $modalidade lista_presenca ou diario
+     * @return string base + 4 dígitos, ou vazio quando falta contexto
+     */
+    public static function titulo_automatico(int $projetoid, array $eventoids, string $modalidade): string {
+        $base = self::base_titulo($projetoid, $eventoids);
+        if ($base === '') {
+            return '';
+        }
+        return $base . self::proximo_sufixo($base, $modalidade);
+    }
+
+    /**
+     * Base do Título automático (sem o sufixo numérico).
+     *
+     * @param int $projetoid
+     * @param int[] $eventoids
+     * @return string base terminada em `_`, ou vazia quando falta contexto
+     */
+    private static function base_titulo(int $projetoid, array $eventoids): string {
+        global $DB;
+
+        if ($projetoid <= 0) {
+            return '';
+        }
+        $projeto = $DB->get_record('local_gestaoacademica_projeto_pedagogico', ['id' => $projetoid],
+            'id, title, sigla');
+        if (!$projeto) {
+            return '';
+        }
+
+        $eventoids = comum::ids_array($eventoids);
+        if (!$eventoids) {
+            return '';
+        }
+        [$insql, $params] = $DB->get_in_or_equal($eventoids, SQL_PARAMS_NAMED, 'evt');
+        $evento = $DB->get_record_sql("SELECT ev.id, ev.name, ev.unidadeids, d.data
+                                        FROM {" . programacao::TABELA_EVENTO . "} ev
+                                        JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
+                                       WHERE ev.id $insql
+                                    ORDER BY d.data ASC, ev.starttime ASC, ev.id ASC",
+            $params, IGNORE_MULTIPLE);
+        if (!$evento) {
+            return '';
+        }
+
+        // Unidade didática do evento: a primeira que ainda existe no cadastro.
+        $unidade = '';
+        foreach (comum::ids_array($evento->unidadeids) as $unidadeid) {
+            $titulo = $DB->get_field('local_gestaoacademica_unidade_curricular', 'title', ['id' => $unidadeid]);
+            if ($titulo !== false && trim((string) $titulo) !== '') {
+                $unidade = (string) $titulo;
+                break;
+            }
+        }
+
+        $sigla = trim((string) ($projeto->sigla ?? ''));
+        if ($sigla === '') {
+            // Projeto sem sigla: o Título do cadastro é o rótulo.
+            $sigla = (string) $projeto->title;
+        }
+
+        $partes = [
+            self::limpar_parte($sigla),
+            self::limpar_parte($unidade),
+            comum::data_titulo((int) $evento->data),
+            self::limpar_parte((string) $evento->name),
+        ];
+        $base = implode('_', array_filter($partes, static fn(string $parte): bool => $parte !== '')) . '_';
+        // `_enquete.title` é char(80): reserva os 4 dígitos do sufixo.
+        return \core_text::substr($base, 0, 76);
+    }
+
+    /**
+     * Próximo sufixo de 4 dígitos para a base do Título, começando em 0000.
+     *
+     * A contagem é feita em PHP sobre os Títulos da modalidade: o `_` da base é
+     * curinga de LIKE no SQL e escapá-lo em cada banco não vale para uma lista
+     * curta. Só entra o sufixo exatamente numérico com 4 dígitos.
+     *
+     * @param string $base
+     * @return string
+     */
+    private static function proximo_sufixo(string $base, string $modalidade = self::MODALIDADE): string {
+        global $DB;
+
+        $titulos = $DB->get_fieldset_select(enquetes::TABELA_ENQUETE, 'title',
+            'modalidade = :modalidade', ['modalidade' => $modalidade]);
+        $maior = -1;
+        foreach ($titulos as $titulo) {
+            $titulo = (string) $titulo;
+            if (!str_starts_with($titulo, $base)) {
+                continue;
+            }
+            $sufixo = substr($titulo, strlen($base));
+            if (preg_match('/^\d{4}$/', $sufixo)) {
+                $maior = max($maior, (int) $sufixo);
+            }
+        }
+        return str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Parte do Título automático sem quebras de linha e sem o separador `_`.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function limpar_parte(string $texto): string {
+        $limpo = trim((string) preg_replace('/\s+/u', ' ', $texto));
+        // O `_` é o separador do formato: dentro de um nome ele vira hífen.
+        return str_replace('_', '-', $limpo);
     }
 
     /**
@@ -341,7 +473,7 @@ class listas_presenca {
 
     /**
      * Eventos da programação no mês: todos os da agenda escolhida aparecem no
-     * calendário e `selecionavel` marca os que têm unidade didática com docência
+     * calendário e `selecionavel` marca os que têm unidade didática com designação
      * do usuário em vigor (a tela só deixa escolher esses).
      *
      * Cada evento traz os **projetos pedagógicos** das suas unidades (currículo →
@@ -355,7 +487,7 @@ class listas_presenca {
      */
     public static function eventos_do_mes(int $agendaid, int $inicio, int $fim, int $userid): array {
         global $DB;
-        // Sem docência em vigor o calendário continua mostrando a agenda; nenhum
+        // Sem designação em vigor o calendário continua mostrando a agenda; nenhum
         // evento fica selecionável.
         $unidadesdocente = docencias::unidades_em_vigor($userid);
         $params = ['inicio' => $inicio, 'fim' => $fim];
@@ -373,7 +505,7 @@ class listas_presenca {
                  WHERE d.data BETWEEN :inicio AND :fim$filtroagenda
               ORDER BY d.data ASC, ev.starttime ASC, ev.id ASC";
         $nomescursos = $DB->get_records_menu('course', null, '', 'id, fullname');
-        // A tela mostra a unidade didática da docência, não o curso do Moodle.
+        // A tela mostra a unidade didática da designação, não o curso do Moodle.
         $nomesunidades = $DB->get_records_menu('local_gestaoacademica_unidade_curricular', null, '', 'id, title');
         $registros = $DB->get_records_sql($sql, $params);
         // As unidades permitidas de cada evento decidem o curso e o projeto herdado:
@@ -744,12 +876,13 @@ class listas_presenca {
         $agora = time();
         $transacao = $DB->start_delegated_transaction();
         try {
-            // O Título é o rótulo da lista (gerado como Lista_de_presença_ + 4
-            // números e editável). O código interno usa o mesmo prefixo. `code`
-            // nunca se repete.
+            // O Título é o rótulo da lista e continua editável no modal de
+            // confirmação (§6). Vazio, o servidor monta o automático:
+            // `<sigla do projeto>_<unidade>_<data do evento>_<evento>_` + 4 números.
             $codigo = trim((string) ($dados['title'] ?? ''));
             if ($codigo === '') {
-                $codigo = self::proximo_codigo(self::LISTA);
+                $codigo = self::proximo_titulo($projetoid,
+                    array_map(static fn($evento): int => (int) $evento->id, $eventos));
             }
             comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
             $enquete = (object) [

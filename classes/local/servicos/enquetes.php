@@ -118,6 +118,113 @@ class enquetes {
     }
 
     /**
+     * Título automático da enquete nova (§6).
+     *
+     * Formato: `<data de abertura>_<título da subturma>_` + 4 números crescentes,
+     * começando em 0000. A data sai em `dd/mm/aaaa`, como na lista de presença.
+     * Com mais de uma subturma a base usa a primeira em ordem de Título: juntar
+     * todas estouraria os 80 caracteres de `_enquete.title`, e o rótulo da enquete
+     * é curto. Sem data ou sem subturma (tela recém-aberta, importação CSV), cai
+     * no `Enquete_` + número de sempre.
+     *
+     * @param string $datainicio data de abertura (`aaaa-mm-dd` ou `dd/mm/aaaa`)
+     * @param mixed $subturmaids subturmas escolhidas na tela
+     * @return string
+     */
+    public static function proximo_titulo(string $datainicio = '', $subturmaids = []): string {
+        $inicio = 0;
+        if (trim($datainicio) !== '') {
+            try {
+                $inicio = self::data_timestamp($datainicio, false);
+            } catch (\moodle_exception $e) {
+                // Data inválida é recusada na gravação; aqui a sugestão cai no fallback.
+                $inicio = 0;
+            }
+        }
+        $base = self::base_titulo($inicio, $subturmaids);
+        if ($base === '') {
+            return self::proximo_codigo(self::TABELA_ENQUETE, 'Enquete_');
+        }
+        return $base . self::proximo_sufixo($base);
+    }
+
+    /**
+     * Base do Título automático (sem o sufixo numérico).
+     *
+     * @param int $inicio timestamp da data de abertura
+     * @param mixed $subturmaids
+     * @return string base terminada em `_`, ou vazia quando falta contexto
+     */
+    private static function base_titulo(int $inicio, $subturmaids): string {
+        global $DB;
+
+        if ($inicio <= 0) {
+            return '';
+        }
+        $subturmas = comum::ids_array($subturmaids);
+        if (!$subturmas) {
+            return '';
+        }
+        [$insql, $params] = $DB->get_in_or_equal($subturmas, SQL_PARAMS_NAMED, 'sub');
+        $titulo = $DB->get_field_sql("SELECT title
+                                         FROM {local_gestaoacademica_subturma}
+                                        WHERE id $insql
+                                     ORDER BY title ASC, id ASC", $params, IGNORE_MULTIPLE);
+        if ($titulo === false || trim((string) $titulo) === '') {
+            return '';
+        }
+
+        $partes = [
+            comum::data_titulo($inicio),
+            self::limpar_parte((string) $titulo),
+        ];
+        $base = implode('_', array_filter($partes, static fn(string $parte): bool => $parte !== '')) . '_';
+        // `_enquete.title` é char(80): reserva os 4 dígitos do sufixo.
+        return \core_text::substr($base, 0, 76);
+    }
+
+    /**
+     * Próximo sufixo de 4 dígitos para a base do Título, começando em 0000.
+     *
+     * A contagem é feita em PHP sobre os Títulos das **enquetes**: o `_` da base é
+     * curinga de LIKE no SQL e a tabela é compartilhada com informes, avisos,
+     * listas e diários, que não entram na conta.
+     *
+     * @param string $base
+     * @return string
+     */
+    private static function proximo_sufixo(string $base): string {
+        global $DB;
+
+        $titulos = $DB->get_fieldset_select(self::TABELA_ENQUETE, 'title',
+            'modalidade = :modalidade', ['modalidade' => 'enquete']);
+        $maior = -1;
+        foreach ($titulos as $titulo) {
+            $titulo = (string) $titulo;
+            if (!str_starts_with($titulo, $base)) {
+                continue;
+            }
+            $sufixo = substr($titulo, strlen($base));
+            if (preg_match('/^\d{4}$/', $sufixo)) {
+                $maior = max($maior, (int) $sufixo);
+            }
+        }
+        return str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Parte do Título automático sem quebras de linha e sem o separador `_`.
+     *
+     * @param string $texto
+     * @return string
+     */
+    private static function limpar_parte(string $texto): string {
+        $limpo = trim((string) preg_replace('/\s+/u', ' ', $texto));
+        // O `_` é o separador do formato: dentro de um nome ele vira hífen.
+        return str_replace('_', '-', $limpo);
+    }
+
+    /**
      * Tipos da modalidade, para a lista e o dropdown.
      *
      * @param string $modalidade enquete ou informe
@@ -649,14 +756,11 @@ class enquetes {
             return $id;
         }
 
-        // A enquete é identificada pelo código Enquete_, gerado no servidor: a tela não
-        // pede Título (§6). O nome recebido só é usado na importação CSV; sem ele, o
-        // código é o rótulo do registro, como nos demais cadastros.
+        // O Título chega do campo editável do modal de confirmação (§6) e é
+        // validado depois das subturmas: vazio, ele nasce do formato automático
+        // `<data de abertura>_<título da subturma>_` + 4 números. O nome recebido
+        // continua valendo na importação CSV, que traz o código pronto.
         $codigo = trim((string) ($dados['title'] ?? ''));
-        if ($codigo === '') {
-            $codigo = self::proximo_codigo(self::TABELA_ENQUETE, 'Enquete_');
-        }
-        comum::garantir_codigo_unico(self::TABELA_ENQUETE, $codigo);
         // A modalidade de fluxo vem da **modalidade**, nunca do cliente: a etapa Tipo de
         // enquete saiu da UI e a modalidade é quem define a fila das tarefas (§11).
         $modalidadeid = (int) ($dados['modalidadeid'] ?? 0);
@@ -688,6 +792,13 @@ class enquetes {
         if (!$destinatarios) {
             throw new \moodle_exception('erro_destinatario_obrigatorio', 'local_gestaoacademica');
         }
+
+        // Título automático só depois das subturmas: a base usa a data de abertura e
+        // o Título da subturma escolhida.
+        if ($codigo === '') {
+            $codigo = self::proximo_titulo((string) ($dados['datainicio'] ?? ''), $subturmas);
+        }
+        comum::garantir_codigo_unico(self::TABELA_ENQUETE, $codigo);
 
         $registro = (object) [
             'title' => \core_text::substr($codigo, 0, 80),

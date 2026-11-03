@@ -479,14 +479,32 @@
         await atualizarCodigoEnquete();
     }
 
-    /** Código automático Enquete_ da enquete nova (somente leitura na tela). */
+    /** Última chave (data + subturmas) usada para sugerir o Título da enquete. */
+    let chaveSugestaoTitulo = '';
+
+    /**
+     * Título automático da enquete nova: `<data de abertura>_<título da subturma>_`
+     * + 4 números crescentes (§6). O formato é montado no servidor; a tela manda a
+     * data de abertura e as subturmas escolhidas.
+     */
     async function atualizarCodigoEnquete(): Promise<void> {
         const minha = ++geracaoCodigoEnquete;
         const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'enquete_proximo_codigo', { entidade: 'enquete' });
+            'enquete_proximo_codigo', { entidade: 'enquete', datainicio: dataInicio, subturmaids });
         if (minha !== geracaoCodigoEnquete) return;
         if (r.ok) codigoEnquete = r.codigo;
     }
+
+    // A sugestão depende da data de abertura e da subturma: refaz quando elas mudam
+    // (o contador de geração descarta a resposta atrasada). Em edição o Título
+    // gravado prevalece e a sugestão não roda.
+    $effect(() => {
+        if (registro?.entidade === 'enquete') return;
+        const chave = `${dataInicio}|${subturmaids.join(',')}`;
+        if (chave === chaveSugestaoTitulo) return;
+        chaveSugestaoTitulo = chave;
+        void atualizarCodigoEnquete();
+    });
 
     /** Código automático da modalidade de enquete, somente leitura na tela. */
     async function atualizarCodigoModalidade(): Promise<void> {
@@ -738,7 +756,7 @@
 >
     {#snippet detalhe()}
         <CodigoConfirmacao id="enq-codigo-confirmacao" bind:valor={codigoEnquete}
-            ajuda="Gerado automaticamente como Enquete_ + 4 números" />
+            ajuda="Gerado automaticamente como data de abertura_título da subturma_ + 4 números" />
     {/snippet}
 </DialogoConfirmacao>
 

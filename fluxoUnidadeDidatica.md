@@ -22,7 +22,7 @@ currículo.
 
 A unidade didática **não tem fluxo de tarefas**: não é analisada nem
 arquivada. Ela é a base usada pelo **currículo**, pela **programação** (unidades
-dos eventos), pela **lista de presença** (docência em vigor) e pelos
+dos eventos), pela **lista de presença** (designação em vigor) e pelos
 **currículos dos cursos**.
 
 ---
@@ -208,7 +208,7 @@ Programação (unidades dos eventos) ──► lista de presença
    que falta e reaproveitando o que já existe.
 6. **Reaproveitamento.** A unidade aparece nos vínculos do **currículo** (com
    carga horária, módulo, período e cursos), nos eventos da **programação** e na
-   **lista de presença** (docência em vigor); excluir uma unidade a remove dos
+   **lista de presença** (designação em vigor); excluir uma unidade a remove dos
    JSON de pré-requisitos, avaliações e demais vínculos.
 
 ---

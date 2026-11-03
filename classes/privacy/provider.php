@@ -55,6 +55,7 @@ class provider implements
     \core_privacy\local\request\plugin\provider {
     /** Tabelas com a coluna usermodified (quem criou ou alterou o registro). */
     private const TABELAS_COM_USUARIO_MODIFICADOR = [
+    'local_gestaoacademica_autorizacao',
         'local_gestaoacademica_grupo',
         'local_gestaoacademica_turma',
         'local_gestaoacademica_subturma',

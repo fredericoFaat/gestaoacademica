@@ -35,7 +35,7 @@ class capabilities {
 
     /**
      * Chave da API para as leituras dos relatórios por estudante, liberadas
-     * também para quem tem docência em vigor, sem a capability de leitura.
+     * também para quem tem designação em vigor, sem a capability de leitura.
      */
     public const RELATORIOS_DISCENTE = 'local/gestaoacademica:relatoriosdiscente';
 
@@ -56,6 +56,23 @@ class capabilities {
      */
     public static function can(string $capability): bool {
         return has_capability($capability, \context_system::instance());
+    }
+
+    /**
+     * Checa uma capability do plugin para outro usuário.
+     *
+     * A matriz de autorizações precisa do perfil de qualquer usuário; o helper
+     * mantém a regra de nunca chamar has_capability() direto (§15).
+     *
+     * @param string $capability capability declarada em db/access.php
+     * @param int $userid
+     * @return bool
+     */
+    public static function can_for(string $capability, int $userid): bool {
+        if ($userid <= 0) {
+            return false;
+        }
+        return has_capability($capability, \context_system::instance(), $userid);
     }
 
     /**
@@ -80,9 +97,9 @@ class capabilities {
      * Indica se o usuário é gestor do plugin: administrador do site ou quem tem
      * a capability de escrita.
      *
-     * As restrições de docência (Gestão só com o Acesso, Relatório só com os
+     * As restrições de designação (Gestão só com o Acesso, Relatório só com os
      * relatórios por estudante) não valem para o gestor: o administrador tem
-     * acesso a todo o plugin, mesmo com docência cadastrada em vigor (§15).
+     * acesso a todo o plugin, mesmo com designação cadastrada em vigor (§15).
      *
      * @return bool
      */
@@ -91,11 +108,10 @@ class capabilities {
     }
 
     /**
-     * Indica se o usuário tem docência em vigor em alguma unidade didática.
+     * Indica se o usuário tem designação vigente para a ocupação **Docente**.
      *
-     * É o critério das duas restrições de perfil: a Gestão só com os Acessos e
-     * o Relatório só com os relatórios por estudante (§15). A verificação vem
-     * do cadastro de docência, não da aviso de designação.
+     * É o critério do perfil de acesso: a ocupação da designação define o
+     * perfil (§15), com ou sem unidade didática escolhida.
      *
      * @param int $userid id do usuário; 0 usa o usuário atual
      * @return bool
@@ -107,13 +123,13 @@ class capabilities {
         if ($userid <= 0) {
             return false;
         }
-        return (bool) servicos\docencias::unidades_em_vigor($userid);
+        return servicos\docencias::tem_ocupacao($userid, servicos\docencias::OCUPACAO_DOCENTE);
     }
 
     /**
      * Guarda das leituras dos relatórios por estudante.
      *
-     * Quem tem a capability de leitura vê tudo; quem só tem docência em vigor
+     * Quem tem a capability de leitura vê tudo; quem só tem designação em vigor
      * vê os relatórios por estudante do Relatório, sem abrir as demais leituras
      * do plugin (§15).
      *
@@ -124,7 +140,7 @@ class capabilities {
     }
 
     /**
-     * Indica se o usuário é comum: sem gestão e sem docência em vigor.
+     * Indica se o usuário é comum: sem gestão e sem designação em vigor.
      *
      * É o perfil mais restrito do plugin: no Relatório vê só o Histórico
      * acadêmico discente (apenas o próprio) e o Explorador de formação (§15).

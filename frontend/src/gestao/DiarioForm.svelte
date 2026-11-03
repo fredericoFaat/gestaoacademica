@@ -204,9 +204,9 @@
             return;
         }
         // O calendário mostra a agenda inteira; só entra no diário o evento com
-        // unidade didática onde o usuário tem docência em vigor.
+        // unidade didática onde o usuário tem designação em vigor.
         if (evento.unidadesdocente.length === 0) {
-            erro = 'Este evento não tem unidade didática com docência sua em vigor.';
+            erro = 'Este evento não tem unidade didática com designação sua em vigor.';
             return;
         }
         selecionados = [...selecionados, evento].sort((a, b) =>
@@ -240,7 +240,7 @@
         fatosPorEstudante = fatos;
     }
 
-    /** Ementas das unidades didáticas dos eventos escolhidos (com docência). */
+    /** Ementas das unidades didáticas dos eventos escolhidos (com designação). */
     async function carregarEmentas(eventoids: number[]): Promise<void> {
         if (eventoids.length === 0) {
             ementasDisponiveis = [];
@@ -300,7 +300,7 @@
             return;
         }
         if (selecionados.some((evento) => evento.unidadesdocente.length === 0)) {
-            erro = 'Remova os eventos sem unidade didática com docência sua em vigor.';
+            erro = 'Remova os eventos sem unidade didática com designação sua em vigor.';
             return;
         }
         if (!cursoDerivado) {
@@ -357,9 +357,7 @@
         conteudoids = [];
         metodologiaids = [];
         selecionados = [];
-        const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'diario_proximo_codigo');
-        codigo = c.ok ? c.codigo : '';
+        await atualizarCodigo();
         await carregarEstudantes();
     }
 
@@ -390,6 +388,37 @@
         if (metR.ok) {
             metodologiasDisponiveis = metR.metodologias;
         }
+    });
+
+    // Contador de geração do Título sugerido: descarta a resposta atrasada quando
+    // o curso ou os eventos mudam antes de ela chegar.
+    let geracaoCodigo = 0;
+
+    /**
+     * Título automático do diário: `<sigla do projeto>_<unidade didática>_<data do
+     * evento>_<evento>_` + 4 números (§6). A base é montada no servidor a partir do
+     * curso dos eventos e dos eventos escolhidos.
+     */
+    async function atualizarCodigo(): Promise<void> {
+        const minha = ++geracaoCodigo;
+        const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
+            'diario_proximo_codigo', {
+                cursoid: cursoDerivado,
+                eventos: selecionados.map((evento) => evento.id),
+            });
+        if (minha !== geracaoCodigo) {
+            return;
+        }
+        if (r.ok) {
+            codigo = r.codigo;
+        }
+    }
+
+    // O Título depende do curso e dos eventos: refaz a sugestão quando eles mudam.
+    $effect(() => {
+        cursoDerivado;
+        selecionados.map((evento) => evento.id).join(',');
+        void atualizarCodigo();
     });
 
     $effect(() => {
@@ -514,7 +543,7 @@
 
                 <p class="sys-muted">
                     O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
-                    unidade didática com docência sua em vigor.
+                    unidade didática com designação sua em vigor.
                 </p>
 
                 {#if selecionados.length > 0}
@@ -698,7 +727,7 @@
                             </span>
                         </div>
                         {#if !marcado && evento.unidadesdocente.length === 0}
-                            <Selo tom="aviso">Sem docência</Selo>
+                            <Selo tom="aviso">Sem designação</Selo>
                         {/if}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                             disabled={!marcado && evento.unidadesdocente.length === 0}

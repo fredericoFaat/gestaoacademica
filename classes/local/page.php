@@ -36,7 +36,7 @@ class page {
         // A Caixa é de qualquer usuário logado: cada um vê só a própria caixa.
         // A Gestão abre para qualquer usuário logado (sem view, só a seção
         // Acesso dos fluxos de envio) e o Relatório também: sem gestão e sem
-        // docência, a página mostra só o Histórico acadêmico discente e o
+        // designação, a página mostra só o Histórico acadêmico discente e o
         // Explorador de formação (§15). As demais seções exigem view.
         if ($section !== menu::SECTION_CAIXAS
                 && $section !== menu::SECTION_GESTAO

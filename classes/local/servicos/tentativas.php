@@ -39,19 +39,31 @@ class tentativas {
      * Estudantes com pelo menos uma tentativa finalizada de questionário.
      *
      * @param int $limite máximo de linhas
+     * @param int[] $userids recorte de estudantes; vazio = todos
      * @return array
      */
-    public static function usuarios(int $limite = self::LIMITE_USUARIOS): array {
+    public static function usuarios(int $limite = self::LIMITE_USUARIOS, array $userids = []): array {
         global $DB;
+
+        // O recorte é aplicado na consulta (e não depois, na lista pronta): o teto
+        // de linhas vale para os estudantes já filtrados, senão a tela perderia
+        // gente que está em turma só porque o teto foi consumido por quem não está.
+        $condicoes = ['qa.state = :estado', 'u.deleted = 0'];
+        $params = ['estado' => 'finished'];
+        $userids = comum::ids_array($userids);
+        if ($userids) {
+            [$insql, $inparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'usuario');
+            $condicoes[] = "u.id $insql";
+            $params += $inparams;
+        }
 
         $sql = "SELECT DISTINCT u.id, u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic,
                        u.middlename, u.alternatename, u.username
                   FROM {quiz_attempts} qa
                   JOIN {user} u ON u.id = qa.userid
-                 WHERE qa.state = :estado
-                   AND u.deleted = 0
+                 WHERE " . implode(' AND ', $condicoes) . "
               ORDER BY u.firstname ASC, u.lastname ASC";
-        $registros = $DB->get_records_sql($sql, ['estado' => 'finished'], 0, max(1, $limite));
+        $registros = $DB->get_records_sql($sql, $params, 0, max(1, $limite));
 
         $saida = [];
         foreach ($registros as $registro) {

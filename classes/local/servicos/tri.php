@@ -646,24 +646,34 @@ class tri {
     }
 
     /**
-     * Questionários com pelo menos uma tentativa finalizada.
+     * Questionários vinculados a alguma avaliação do currículo e com tentativa finalizada.
      *
-     * É a lista do seletor da tela: calibrar exige um recorte — questão de um
-     * questionário só é medida contra quem respondeu aquele questionário.
+     * É a lista do seletor da tela. O recorte vem da avaliação do currículo
+     * (`_curriculo_avaliacao.quizids`): a TRI mede os itens que já estão numa
+     * avaliação da aprendizagem, não qualquer questionário do Moodle com resposta.
+     * Questionário sem vínculo não aparece, mesmo tendo tentativas.
      *
      * @return array lista de ['id','name','curso','tentativas']
      */
     public static function questionarios(): array {
         global $DB;
 
+        $quizids = self::quizzes_avaliados();
+        if (!$quizids) {
+            return [];
+        }
+
+        [$insql, $params] = $DB->get_in_or_equal($quizids, SQL_PARAMS_NAMED, 'quiz');
+        $params['estado'] = 'finished';
         $sql = "SELECT q.id, q.name, c.fullname AS curso, COUNT(qa.id) AS tentativas
                   FROM {quiz_attempts} qa
                   JOIN {quiz} q ON q.id = qa.quiz
                   JOIN {course} c ON c.id = q.course
                  WHERE qa.state = :estado
+                   AND q.id $insql
               GROUP BY q.id, q.name, c.fullname
               ORDER BY q.name ASC";
-        $registros = $DB->get_records_sql($sql, ['estado' => 'finished']);
+        $registros = $DB->get_records_sql($sql, $params);
 
         $saida = [];
         foreach ($registros as $registro) {
@@ -675,6 +685,27 @@ class tri {
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Questionários citados pelas avaliações do currículo, em uma consulta.
+     *
+     * A lista `quizids` de cada avaliação é JSON em coluna de texto (§16), então
+     * a união sai em PHP — não há tabela de vínculo por questão para juntar.
+     *
+     * @return int[]
+     */
+    private static function quizzes_avaliados(): array {
+        global $DB;
+
+        $quizids = [];
+        $avaliacoes = $DB->get_records(curriculos::TABELA_AVALIACAO, null, '', 'id, quizids');
+        foreach ($avaliacoes as $avaliacao) {
+            foreach (comum::ids_array($avaliacao->quizids) as $quizid) {
+                $quizids[$quizid] = $quizid;
+            }
+        }
+        return array_values($quizids);
     }
 
     /**

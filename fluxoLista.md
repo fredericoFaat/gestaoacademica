@@ -1,7 +1,7 @@
 # Lista de presença — funcionamento e fluxo
 
 Documento de referência da **lista de presença**, da **Gestão**
-(`gestao.php`). Descreve as etapas de cadastro, as regras de docência e
+(`gestao.php`). Descreve as etapas de cadastro, as regras de designação e
 de prazo e, principalmente, **como a lista caminha pelo fluxo de tarefas** desde
 o envio até o arquivamento.
 
@@ -19,7 +19,7 @@ o envio até o arquivamento.
   arquivamento não usam essas capabilities: valem a **linha da caixa** e a
   **etapa atual** do próprio usuário (§14/§15 do AGENTS.md).
 - **Quem monta:** o docente, a partir dos eventos da **programação** em que tem
-  docência em vigor.
+  designação em vigor.
 - **Quem conclui a primeira tarefa:** o **estudante responsável** escolhido na
   própria lista, que confirma as presenças e informa o motivo de cada ausente.
 - **Quem analisa e quem arquiva:** definido na **fila de tarefas da modalidade de
@@ -57,7 +57,7 @@ aceita arrastar e soltar e valida tudo na prévia antes de gravar. A etapa ativa
 
 Na lista, `eventos` localiza os eventos da programação pelo dia, horário e nome,
 e `presencas` marca todos os estudantes do projeto com `P` ou `A`; valem as
-regras do formulário (docência em vigor, prazo do tempo limite e responsável
+regras do formulário (designação em vigor, prazo do tempo limite e responsável
 inscrito no curso).
 
 ---
@@ -122,8 +122,8 @@ ausente — a lista aponta direto para a legenda, sem cadastro intermediário.
   etapa Lista do assistente continua mostrando, somente leitura.
 - **Eventos:** o calendário (`lib/CalendarioMes.svelte`) mostra os eventos da
   programação do mês. Só entram eventos cujas unidades didáticas estejam
-  entre as unidades em que o docente tem **docência em vigor**
-  (`docencias::unidades_em_vigor()`); evento sem docência é recusado
+  entre as unidades em que o docente tem **designação em vigor**
+  (`docencias::unidades_em_vigor()`); evento sem designação é recusado
   (`erro_lista_presenca_sem_docencia`).
 - **Mesmo curso:** todos os eventos precisam pertencer a cursos do Moodle
   ligados às unidades; sem curso comum a lista é recusada
@@ -178,7 +178,7 @@ gravada pela API depois da transação.
 Modalidade de fluxo (fila de tarefas)   +   tempo limite (etapa Motivo)
         │
         ▼
-Docente monta a lista  ── eventos da programação (docência em vigor)
+Docente monta a lista  ── eventos da programação (designação em vigor)
         │                 P/A de todos os estudantes
         │                 estudante responsável pela 1.ª tarefa
         ▼

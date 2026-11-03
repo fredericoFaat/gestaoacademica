@@ -137,6 +137,29 @@ class gestor {
     }
 
     /**
+     * Indica se o usuário está cadastrado em alguma turma.
+     *
+     * É a regra do perfil de acesso **comum** (§15): a turma é o vínculo
+     * acadêmico base do usuário e não depende da designação.
+     *
+     * @param int $userid id do usuário
+     * @return bool
+     */
+    public static function em_turma(int $userid): bool {
+        global $DB;
+        if ($userid <= 0) {
+            return false;
+        }
+        $turmas = $DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids');
+        foreach ($turmas as $turma) {
+            if (in_array($userid, comum::ids_array($turma->userids), true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Usuários (união) dos grupos informados, lidos do snapshot gravado em cada grupo.
      *
      * @param mixed $ids
@@ -167,6 +190,26 @@ class gestor {
     public static function usuarios_de_subturmas($ids): array {
         global $DB;
         return self::uniao_campo('local_gestaoacademica_subturma', 'userids', $ids, $DB);
+    }
+
+    /**
+     * Usuários (união) de todas as turmas, sem precisar dos ids.
+     *
+     * Serve para as telas que só mostram quem está matriculado em alguma turma
+     * (o Relatório de questionários), sem carregar a lista de turmas antes.
+     *
+     * @return int[]
+     */
+    public static function usuarios_em_turmas(): array {
+        global $DB;
+
+        $uniao = [];
+        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids') as $registro) {
+            foreach (comum::ids_array($registro->userids) as $userid) {
+                $uniao[$userid] = $userid;
+            }
+        }
+        return array_values($uniao);
     }
 
     /**

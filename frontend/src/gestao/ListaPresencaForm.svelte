@@ -84,6 +84,8 @@
     let diaAberto = $state<number | null>(null);
     let dialogoDia: HTMLDialogElement | undefined = $state();
     let requisicaoEventos = 0;
+    /** Evita que uma resposta atrasada do Título sobrescreva a seleção atual. */
+    let requisicaoTitulo = 0;
 
     let tipoSelecionado = $derived(tipos.find((tipo) => tipo.id === tipoid) ?? null);
     const tempoLimite = TEMPO_LIMITE;
@@ -124,7 +126,7 @@
         return comuns[0] ?? 0;
     });
     // O projeto pedagógico é **herdado dos eventos**: a unidade didática com
-    // docência em vigor chega ao currículo e o vínculo do curso traz o
+    // designação em vigor chega ao currículo e o vínculo do curso traz o
     // projeto. Só vale o projeto comum a todos os eventos escolhidos — a tela não
     // oferece dropdown para trocar (§16).
     let projetosComuns = $derived.by(() => {
@@ -241,7 +243,7 @@
         const usado = selecionados.find((item) => item.id === evento.id);
         if (usado) return true;
         // Só entra no fluxo o evento com unidade didática onde o usuário tem
-        // docência em vigor (§11); os demais só aparecem.
+        // designação em vigor (§11); os demais só aparecem.
         if (evento.unidadesdocente.length === 0) return false;
         if (!tipoSelecionado) return false;
         const lista = [...selecionados, evento];
@@ -267,7 +269,7 @@
         }
         if (!podeSelecionar(evento)) {
             erro = evento.unidadesdocente.length === 0
-                ? 'Este evento não tem unidade didática com docência sua em vigor.'
+                ? 'Este evento não tem unidade didática com designação sua em vigor.'
                 : 'Os eventos precisam ser do mesmo curso do Moodle e o tempo limite do primeiro evento já passou.';
             return;
         }
@@ -330,6 +332,14 @@
         confirmar = true;
     }
 
+    $effect(() => {
+        // O Título automático depende do projeto e do primeiro evento: refaz a
+        // sugestão quando a seleção muda (o valor é editável na confirmação).
+        projetoid;
+        selecionados.map((evento) => evento.id).join(',');
+        void carregarProximoTitulo();
+    });
+
     async function salvar(): Promise<void> {
         confirmar = false;
         salvando = true;
@@ -374,10 +384,19 @@
         await carregarEventos();
     }
 
-    /** Título sugerido pelo servidor: Lista_de_presença_ + 4 números (editável). */
+    /**
+     * Título sugerido pelo servidor (editável no modal de confirmação):
+     * `<sigla do projeto>_<unidade>_<data do evento>_<evento>_` + 4 números.
+     */
     async function carregarProximoTitulo(): Promise<void> {
+        const requisicao = ++requisicaoTitulo;
         const r = await operationApi<{ titulo: string }>(config.apiUrl, config.sesskey,
-            'lista_presenca_proximo_codigo', { campo: 'lista' });
+            'lista_presenca_proximo_codigo', {
+                campo: 'lista',
+                projetoid,
+                eventos: selecionados.map((evento) => evento.id),
+            });
+        if (requisicao !== requisicaoTitulo) return;
         titulo = r.ok ? (r.titulo ?? '') : '';
     }
 
@@ -495,7 +514,7 @@
 
                 <p class="sys-muted">
                     O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
-                    unidade didática com docência sua em vigor — cadastrada em Docência com o usuário,
+                    unidade didática com designação sua em vigor — cadastrada em Designação com o usuário,
                     as unidades didáticas e o período de início e término.
                 </p>
 
@@ -703,7 +722,7 @@
                             </span>
                         </div>
                         {#if !marcado && evento.unidadesdocente.length === 0}
-                            <Selo tom="aviso">Sem docência</Selo>
+                            <Selo tom="aviso">Sem designação</Selo>
                         {/if}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                             disabled={!marcado && !podeSelecionar(evento)}

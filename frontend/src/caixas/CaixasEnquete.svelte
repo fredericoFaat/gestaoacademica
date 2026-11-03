@@ -30,6 +30,7 @@
     import AnalisesEnquete from '../analises/AnalisesEnquete.svelte';
     import ArquivoEnquete from '../arquivo/ArquivoEnquete.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import PerfilAcesso from '../lib/PerfilAcesso.svelte';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -122,6 +123,12 @@
         arquivadaem: number;
     };
     let boletim = $state<PublicacaoAvisos[]>([]);
+    // Perfis de acesso do usuário (§15): o card do topo mostra todos eles.
+    let perfisAcesso = $derived(
+        Array.isArray((config as unknown as { perfisAcesso?: string[] }).perfisAcesso)
+            ? ((config as unknown as { perfisAcesso: string[] }).perfisAcesso)
+            : [],
+    );
     let carregandoAvisos = $state(true);
     // O card mantém o boletim inteiro e o filtro restringe por modalidade de aviso.
     let filtroAvisos = $state('todos');
@@ -202,6 +209,20 @@
     // Detalhes (histórico do fluxo) só para a gestão (§12): `view` sem `manage`
     // não abre o histórico da linha.
     let podeDetalhar = $derived(config.podeGerir === true);
+
+    /**
+     * Autorizações (§15): botão liberado para o perfil do usuário, definido no
+     * atalho Autorizações da Gestão. Sem a lista na configuração, tudo fica
+     * liberado (mesmo padrão do servidor).
+     */
+    function podeBotao(chave: string): boolean {
+        const liberados = (config as unknown as { autorizacoes?: { chaves?: string[] } })
+            .autorizacoes?.chaves;
+        if (!Array.isArray(liberados)) {
+            return true;
+        }
+        return liberados.map(String).includes(chave);
+    }
     // Avisos e erros de ação vão para o ToastStack único (AGENTS.md §7).
     let toasts: ReturnType<typeof ToastStack> | undefined = $state();
 
@@ -731,6 +752,7 @@
 <svelte:window onkeydown={aoTeclar} />
 
 <div class="gs-caixas">
+    <PerfilAcesso perfis={perfisAcesso} />
     <!-- Avisos logo abaixo do cabeçalho da página: avisos arquivados. -->
     <section class="sys-cartao gs-boletim" aria-labelledby="gs-boletim-titulo">
         <div class="sys-cartao-corpo">
@@ -745,8 +767,10 @@
             <p class="sys-cartao-texto">
                 Avisos que concluíram o fluxo de análise e arquivamento.
             </p>
-            <BotaoExportar {config} acao="boletim_exportar" arquivo="boletim.csv"
-                aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
+            {#if podeBotao('cx_aviso_csv')}
+                <BotaoExportar {config} acao="boletim_exportar" arquivo="boletim.csv"
+                    aoErro={(mensagem) => toasts?.mostrar('error', mensagem)} />
+            {/if}
             {#if boletim.length > 0}
                 <div class="gs-boletim-controles">
                     <label class="sys-label" for="gs-boletim-modalidade">Modalidade</label>
@@ -884,10 +908,12 @@
                             </Selo>
                         </span>
                     {:else if item.modalidade === 'lista_presenca' && item.podeMotivos && cx === 'entrada'}
+                        {#if podeBotao('cx_motivos')}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             onclick={() => abrir(item)}>
                             Informar motivos<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
+                        {/if}
                     {:else if cx === 'entrada' && deveResponder(item)}
                         <!-- Respondente que ainda não respondeu: a resposta vem antes
                              do trabalho, mesmo quando a etapa atual é dele também. -->
@@ -897,25 +923,31 @@
                                 {rotuloSituacao(item.situacao)}
                             </Selo>
                         {/if}
+                        {#if podeBotao('cx_responder')}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             disabled={!item.disponivel}
                             title={item.disponivel ? undefined : rotuloSituacao(item.situacao)}
                             onclick={() => abrir(item)}>
                             Responder<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
+                        {/if}
                     {:else if item.arquivamento && cx === 'entrada'}
                         <Selo tom="aviso" classe="gs-selo" titulo="Enquete analisada: esta entrada é para o arquivamento.">{@render iconeSelo('arquivo')}Para arquivo</Selo>
+                        {#if podeBotao('cx_arquivar')}
                         <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                             onclick={(evento) => abrirArquivo(evento, item)}>
                             Arquivar<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
+                        {/if}
                     {:else if cx === 'entrada'}
                         {#if item.paraAnalisar || item.analise}
                             <Selo tom="info" classe="gs-selo" titulo="Enquete respondida: esta entrada é para a sua análise.">{@render iconeSelo('relogio')}Aguardando análise</Selo>
+                            {#if podeBotao('cx_analisar')}
                             <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
                                 onclick={(evento) => abrirAnalise(evento, item)}>
                                 Analisar<span class="sr-only"> {tituloRegistro(item)}</span>
                             </button>
+                            {/if}
                         {:else}
                             {#if item.situacao !== 'aberta'}
                                 <Selo tom={item.situacao === 'aguardando' ? 'aviso' : 'neutro'} classe="gs-selo">
@@ -923,12 +955,14 @@
                                     {rotuloSituacao(item.situacao)}
                                 </Selo>
                             {/if}
+                            {#if podeBotao('cx_responder')}
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                 disabled
                                 title={rotuloSituacao(item.situacao)}
                                 onclick={() => abrir(item)}>
                                 Responder<span class="sr-only"> {tituloRegistro(item)}</span>
                             </button>
+                            {/if}
                         {/if}
                     {:else}
                         {@const arquivada = item.status === 'arquivado'}
@@ -977,10 +1011,12 @@
                         </button>
                     {/if}
                     {#if podeDetalhar || item.acompanhamento}
+                        {#if podeBotao('cx_detalhes')}
                         <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm"
                             onclick={(evento) => verDetalhes(item, evento)}>
                             Detalhes<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
+                        {/if}
                     {/if}
                 </li>
             {/each}

@@ -9,6 +9,7 @@
      * do que foi marcado e é controlada pelo pai.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
+    import { rotuloPerfis } from '../../gestao/publicacao';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias, textoSemTags } from '../comum';
     import type { ResumoPublicacao } from '../tipos';
 
@@ -80,6 +81,10 @@
                             <div class="gs-relatorio-meta">
                                 <span>{publicacao.title}</span>
                                 <span>{publicacao.name}</span>
+                                {#if publicacao.modalidade}
+                                    <span>{publicacao.modalidade}</span>
+                                {/if}
+                                <span>{rotuloPerfis(publicacao.perfis)}</span>
                             </div>
                             {#if textoSemTags(publicacao.texto)}
                                 <p class="gs-relatorio-meta gs-texto-corte">

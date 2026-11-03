@@ -101,6 +101,51 @@ class diarios {
     }
 
     /**
+     * Título automático do diário de instrução (§6).
+     *
+     * Formato: `<sigla do projeto pedagógico>_<título da unidade didática>_<data
+     * do evento>_<título do evento>_` + 4 números crescentes, começando em 0000.
+     * O diário não escolhe projeto: ele vem do curso do Moodle dos eventos, pelo
+     * vínculo do curso (`_curso_vinculo.courseids` → `projetoid`). Sem curso, sem
+     * vínculo ou sem evento (tela recém-aberta), cai no prefixo interno
+     * `Diário_de_instrução_` de sempre.
+     *
+     * @param int $cursoid curso do Moodle dos eventos escolhidos
+     * @param int[] $eventoids eventos escolhidos no calendário
+     * @return string
+     */
+    public static function proximo_titulo(int $cursoid = 0, array $eventoids = []): string {
+        global $DB;
+
+        $projetoid = 0;
+        if ($cursoid > 0) {
+            // O curso do Moodle aparece só no vínculo do **currículo**
+            // (`_curriculo_vinculo.courseids`); dele sai o currículo e, no vínculo do
+            // curso acadêmico (`_curso_vinculo`), o projeto pedagógico. As duas
+            // listas são JSON e a comparação é em PHP (§16).
+            $curriculoids = [];
+            foreach ($DB->get_records(curriculos::TABELA_VINCULO, null, 'id ASC',
+                    'id, curriculoid, courseids') as $vinculo) {
+                if (in_array($cursoid, comum::ids_array($vinculo->courseids), true)) {
+                    $curriculoids[(int) $vinculo->curriculoid] = true;
+                }
+            }
+            foreach ($DB->get_records(cursos::TABELA_VINCULO, null, 'id ASC',
+                    'id, projetoid, curriculoid') as $vinculo) {
+                if ((int) $vinculo->projetoid > 0
+                    && isset($curriculoids[(int) $vinculo->curriculoid])) {
+                    $projetoid = (int) $vinculo->projetoid;
+                    break;
+                }
+            }
+        }
+        $titulo = $projetoid > 0
+            ? listas_presenca::titulo_automatico($projetoid, $eventoids, self::MODALIDADE)
+            : '';
+        return $titulo !== '' ? $titulo : self::proximo_codigo();
+    }
+
+    /**
      * Conteúdos curriculares das unidades didáticas dos eventos escolhidos.
      *
      * A unidade não aponta para o conteúdo: o conteúdo aponta para as ementas
@@ -113,7 +158,7 @@ class diarios {
      * caso do CSV, cuja autorização é a gravação.
      *
      * @param int[] $eventoids eventos da programação escolhidos
-     * @param int $userid 0 = sem filtro de docência
+     * @param int $userid 0 = sem filtro de designação
      * @return array [{id, nome, codigo, unidadeid, unidadenome}]
      */
     public static function conteudos(array $eventoids, int $userid = 0, array $ementaids = []): array {
@@ -131,7 +176,7 @@ class diarios {
      * curriculares oferecidos são só os delas.
      *
      * @param int[] $eventoids eventos da programação escolhidos
-     * @param int $userid 0 = sem filtro de docência
+     * @param int $userid 0 = sem filtro de designação
      * @return array [{id, nome, codigo}]
      */
     public static function ementas(array $eventoids, int $userid = 0): array {
@@ -158,10 +203,10 @@ class diarios {
     }
 
     /**
-     * Unidades didáticas dos eventos escolhidos (com docência, quando pedida).
+     * Unidades didáticas dos eventos escolhidos (com designação, quando pedida).
      *
      * @param int[] $eventoids
-     * @param int $userid 0 = sem filtro de docência
+     * @param int $userid 0 = sem filtro de designação
      * @return array<int, int> id => id
      */
     private static function unidades_dos_eventos(array $eventoids, int $userid = 0): array {
@@ -342,7 +387,7 @@ class diarios {
             throw new \moodle_exception('erro_diario_eventos', 'local_gestaoacademica');
         }
         $eventos = self::eventos_validos($eventoids, $cursoid);
-        // Docência em vigor: o calendário é filtro de tela, não autorização.
+        // Designação em vigor: o calendário é filtro de tela, não autorização.
         $unidadesdocente = docencias::unidades_em_vigor($userid);
         foreach ($eventos as $evento) {
             if (!array_intersect($evento['unidadeids'], $unidadesdocente)) {
@@ -366,7 +411,7 @@ class diarios {
             }
         }
 
-        // Conteúdos curriculares: só os das ementas escolhidas, com docência em vigor.
+        // Conteúdos curriculares: só os das ementas escolhidas, com designação em vigor.
         $conteudoids = comum::ids_array($dados['conteudoids'] ?? []);
         if ($conteudoids) {
             $permitidos = [];
@@ -424,7 +469,9 @@ class diarios {
         try {
             $codigo = trim((string) ($dados['title'] ?? ''));
             if ($codigo === '') {
-                $codigo = self::proximo_codigo();
+                // Sugestão do formato `<sigla>_<unidade>_<data>_<evento>_0000`; o
+                // valor editado na confirmação continua prevalecendo.
+                $codigo = self::proximo_titulo($cursoid, $eventoids);
             }
             comum::garantir_codigo_unico(enquetes::TABELA_ENQUETE, $codigo);
             $enqueteid = (int) $DB->insert_record(enquetes::TABELA_ENQUETE, (object) [

@@ -31,17 +31,25 @@ require_once(__DIR__ . '/../../config.php');
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
-use local_gestaoacademica\local\servicos\docencias;
+use local_gestaoacademica\local\servicos\autorizacoes;
 use local_gestaoacademica\local\shell;
 
 $section = menu::SECTION_GESTAO;
 page::set_up($section);
 
-// Perfil de acesso da home: gestor (administrador ou gerente), docente (docência
-// em vigor em alguma unidade didática) ou usuário comum. O mesmo cálculo define
-// os atalhos liberados (§15).
+// Perfil de acesso da home: gestor (administrador ou gerente), docente (designação
+// vigente com a ocupação Docente), técnico acadêmico (ocupação Técnico acadêmico)
+// e comum (cadastrado em turma). O mesmo cálculo define os atalhos liberados (§15).
 $gestor = capabilities::is_gestor();
-$temdocencia = (bool) docencias::unidades_em_vigor((int) $USER->id);
+$podeVerCapability = capabilities::can_view();
+// A matriz de Autorizações é a decisão da gestão sobre o que cada perfil vê. Sem
+// view o usuário entra na Gestão restrita, mas com os serviços que a matriz
+// liberou — e, se ela liberar um cadastro/currículo, a home abre completa.
+$chavesAutorizadas = autorizacoes::do_usuario();
+$fluxosAcesso = ['enquete', 'informe', 'publicacao', 'programacao', 'listapresenca', 'diario'];
+$somenteAcesso = !array_filter($chavesAutorizadas, static fn(string $chave): bool =>
+    !in_array($chave, $fluxosAcesso, true)
+    && !str_starts_with($chave, 'rel_') && !str_starts_with($chave, 'cx_'));
 
 $config = [
     'section' => $section,
@@ -53,17 +61,29 @@ $config = [
     // Itens avaliativos e neuroaprendizagem: sem manage a tela mostra a
     // classificação atual, sem editar as relações.
     'podeGerir' => capabilities::can_manage(),
-    // Sem view a tela mostra só a seção Acesso dos seis fluxos de envio (§15).
-    'podeVer' => capabilities::can_view(),
+    // Sem view a tela mostra só a seção Acesso — nos fluxos que a matriz liberou.
+    // Com um cadastro/currículo liberado na matriz, a home abre completa e cada
+    // atalho continua filtrado por `podeFluxo()` (§15).
+    'podeVer' => $podeVerCapability || !$somenteAcesso,
     // Gestão restrita (§15): sem manage a home mostra só os serviços do Acesso —
-    // os três de quem tem docência em vigor em alguma unidade didática (informe,
+    // os três de quem tem designação em vigor em alguma unidade didática (informe,
     // lista de presença e diário de instrução) ou só o informe. Lista vazia =
     // gestão completa, para o manager.
-    'acessosGestao' => $gestor ? [] : ($temdocencia
-        ? ['informe', 'listapresenca', 'diario']
-        : ['informe']),
+    'acessosGestao' => ($gestor || $podeVerCapability || !$somenteAcesso)
+        ? []
+        : array_values(array_intersect($fluxosAcesso, $chavesAutorizadas)),
     // Resumo exibido no topo da home da Gestão (§6).
-    'perfilAcesso' => $gestor ? 'gestor' : ($temdocencia ? 'docente' : 'comum'),
+    // Perfis do usuário: um mesmo usuário pode acumular perfis (docente e
+    // técnico acadêmico, por exemplo) e a home mostra todos (§15).
+    'perfilAcesso' => autorizacoes::perfil_do_usuario(),
+    'perfisAcesso' => autorizacoes::perfis_do_usuario(),
+    // Autorizações: matriz de visibilidade dos botões por perfil. A home esconde o
+    // atalho que o perfil do usuário não tem liberado (o App lê `chaves`).
+    'autorizacoes' => [
+        'perfil' => autorizacoes::perfil_do_usuario(),
+        'perfis' => autorizacoes::perfis_do_usuario(),
+        'chaves' => autorizacoes::do_usuario(),
+    ],
 ];
 if (shell::is_built('gestao')) {
     shell::require_css('gestao');

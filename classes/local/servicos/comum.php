@@ -47,6 +47,23 @@ class comum {
     }
 
     /**
+     * Data curta `dd/mm/aaaa` dos Títulos automáticos (enquete e lista de presença).
+     *
+     * `userdate('%d/%m/%Y')` não preenche o zero à esquerda do dia no Moodle (sai
+     * `2/11/2026`), e o Título automático é um rótulo que precisa do formato
+     * `dd/mm/aaaa`. A data continua no fuso do site, porque o timestamp vem de
+     * `make_timestamp()`/`data_timestamp()`.
+     *
+     * @param int $timestamp
+     * @return string
+     */
+    public static function data_titulo(int $timestamp): string {
+        $dia = str_pad(trim(userdate($timestamp, '%d')), 2, '0', STR_PAD_LEFT);
+        $mes = str_pad(trim(userdate($timestamp, '%m')), 2, '0', STR_PAD_LEFT);
+        return $dia . '/' . $mes . '/' . userdate($timestamp, '%Y');
+    }
+
+    /**
      * Decodifica uma lista de ids vinda de JSON ou array.
      *
      * Remove valores inválidos (0, negativos, texto) e duplicatas, mantendo a

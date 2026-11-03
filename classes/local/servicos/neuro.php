@@ -40,13 +40,16 @@ class neuro {
     public const ENTIDADE = 'neuro_parecer';
 
     /**
-     * Estudantes com pelo menos uma tentativa finalizada de questionário.
+     * Estudantes que estão em alguma turma e têm tentativa finalizada de questionário.
+     *
+     * O relatório é por estudante do plugin: quem não está no snapshot de nenhuma
+     * turma (`_turma.userids`) fica fora da lista, mesmo tendo respondido.
      *
      * @param int $limite máximo de linhas
      * @return array
      */
     public static function usuarios(int $limite = tentativas::LIMITE_USUARIOS): array {
-        return tentativas::usuarios($limite);
+        return tentativas::usuarios($limite, gestor::usuarios_em_turmas());
     }
 
     /**

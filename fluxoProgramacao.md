@@ -127,7 +127,7 @@ Calendário da agenda  ──►  listas de presença (eventos_do_mes)
    daquela agenda; nenhuma outra agenda é afetada.
 5. **Uso pela lista de presença.** A lista consulta os eventos do mês
    (`eventos_do_mes`) e só aceita eventos cujas unidades estejam entre as
-   unidades em que o docente tem **docência em vigor**. As presenças são
+   unidades em que o docente tem **designação em vigor**. As presenças são
    montadas a partir desses eventos.
 
 ### Exclusões em cascata

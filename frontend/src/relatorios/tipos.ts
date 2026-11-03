@@ -46,6 +46,11 @@ export interface ResumoInforme {
     arquivo?: { nome: string; tamanho: number; url: string } | null;
     /** Check-list do informe: itens do snapshot, com o cumprido de cada um. */
     checklist?: ItemChecklistInforme[];
+    /** Modalidade de informe (campos) e modalidade de check-list escolhidas. */
+    modalidade?: string;
+    checklistmodalidade?: string;
+    /** Campos do informe preenchidos, como na etapa Informe. */
+    campos?: { ordem: number; nome: string; tipo?: string; valor: string }[];
     /** Informações acrescentadas ao informe durante a análise (§11). */
     informacoes?: number;
     /** Etapa atual que é do usuário logado (`analise`/`arquivamento`). */
@@ -78,6 +83,9 @@ export interface ResumoEnquete {
     respondidos: number;
     pendentes: number;
     taxa: number;
+    /** Perguntas respondíveis da modalidade e subturmas de destino. */
+    perguntas: number;
+    subturmas: string[];
     /**
      * Etapa atual que é do usuário logado (`analise`/`arquivamento`): a lista do
      * Relatório de enquetes destaca essas linhas. Vazio quando não há tarefa dele.
@@ -101,6 +109,15 @@ export interface ResumoLista {
     timeconcluido: number;
     eventos: number;
     estudantes: number;
+    /** Campos da etapa: projeto, curso, prazo e responsável pelos motivos. */
+    projeto?: string;
+    curso?: string;
+    tempo_limite?: number;
+    observacoes?: string;
+    responsavel?: string;
+    /** Diário: ementas e metodologias didáticas escolhidas (quantidade). */
+    ementas?: number;
+    metodologias?: number;
     etapaatual: EtapaInforme | null;
     etapastotal: number;
     etapasconcluidas: number;
@@ -135,6 +152,9 @@ export interface ResumoPublicacao {
     pareceres?: Parecer[];
     /** Check-list do snapshot: o aviso reusa a modalidade do informe (§11). */
     checklist?: ItemChecklistInforme[];
+    /** Modalidade de aviso e perfis que veem o post no Avisos (vazio = todos). */
+    modalidade?: string;
+    perfis?: string[];
 }
 
 /** Situação do vínculo do curso na lista: completo, parcial ou sem vínculo. */
@@ -172,6 +192,8 @@ export interface ResumoCurso {
     title: string;
     tipoid: number;
     tiponome: string;
+    /** Sigla do curso acadêmico (opcional na etapa Curso). */
+    sigla: string;
     timecreated: number;
     timemodified: number;
     vinculoid: number;

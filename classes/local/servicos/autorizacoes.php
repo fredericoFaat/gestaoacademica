@@ -1,0 +1,443 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace local_gestaoacademica\local\servicos;
+
+use local_gestaoacademica\local\capabilities;
+
+defined('MOODLE_INTERNAL') || die();
+
+/**
+ * Autorizações: quais botões do plugin cada perfil vê (AGENTS.md §15).
+ *
+ * A matriz é uma linha por perfil em `local_gestaoacademica_autorizacao`, com as
+ * chaves dos botões liberados em JSON. Perfil sem linha gravada vê **todos** os
+ * botões — é o padrão de quem nunca abriu o atalho, e mantém o plugin como está
+ * antes da primeira configuração. Desligar tudo exige gravar a linha com a lista
+ * vazia, o que é diferente de não ter linha.
+ *
+ * O catálogo de botões é a fonte única das chaves: as mesmas que o App da Gestão
+ * usa em `abrir(elemento, '<chave>')`. Botão novo no plugin entra aqui e no
+ * `podeFluxo()` da tela.
+ *
+ * @package    local_gestaoacademica
+ * @copyright  2026
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class autorizacoes {
+    /** Tabela da matriz por perfil. */
+    public const TABELA = 'local_gestaoacademica_autorizacao';
+
+    /** Perfil de quem administra o plugin. */
+    public const PERFIL_GESTOR = 'gestor';
+    /** Perfil de quem tem designação em vigor em alguma unidade didática. */
+    public const PERFIL_DOCENTE = 'docente';
+    /** Perfil de quem tem a leitura do plugin, sem gestão nem designação. */
+    public const PERFIL_TECNICO = 'tecnico';
+    /** Perfil de qualquer outro usuário logado. */
+    public const PERFIL_COMUM = 'comum';
+
+    /**
+     * Perfis da matriz, na ordem da tela.
+     *
+     * O **gestor** fica de fora: administrador do site e quem tem a escrita do
+     * plugin sempre veem todo o plugin, e esconder botão dele seria uma forma de
+     * se trancar fora do próprio cadastro. A matriz governa os outros três.
+     */
+    public const PERFIS = [self::PERFIL_DOCENTE, self::PERFIL_TECNICO, self::PERFIL_COMUM];
+
+    /**
+     * Botões que cada perfil vê **sem nenhuma configuração gravada**.
+     *
+     * O padrão reproduz o que o plugin mostrava antes da matriz: o docente com
+     * designação em vigor vê os envios do Acesso e os relatórios por estudante, o
+     * usuário comum vê o Histórico acadêmico discente e o Explorador de formação,
+     * e quem tem a leitura do plugin (técnico acadêmico) vê tudo — junto do
+     * gestor, que nunca entra na matriz.
+     *
+     * @var array<string, string[]>
+     */
+    public const PADRAO = [
+        self::PERFIL_DOCENTE => [
+            // Serviços do Acesso liberados pela designação em vigor.
+            'informe', 'listapresenca', 'diario',
+            // Caixa: os botões das linhas e o CSV dos avisos.
+            'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
+            // Relatórios por estudante, sem Dashboard, modalidades nem TRI.
+            'rel_historico', 'rel_docente', 'rel_diagnostico', 'rel_explorador',
+            'rel_neuro', 'rel_questionarios',
+        ],
+        self::PERFIL_COMUM => [
+            // Sem view: só o envio pelo Acesso do informe e a própria Caixa.
+            'informe',
+            'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
+            // Os dois relatórios que o usuário comum sempre viu.
+            'rel_historico', 'rel_explorador',
+        ],
+    ];
+
+    /** Rótulos dos perfis. */
+    public const ROTULOS = [
+        self::PERFIL_GESTOR => 'Gestor',
+        self::PERFIL_DOCENTE => 'Docente',
+        self::PERFIL_TECNICO => 'Técnico acadêmico',
+        self::PERFIL_COMUM => 'Comum',
+    ];
+
+    /**
+     * Catálogo dos botões do plugin: chave (a mesma do `abrir()` da Gestão),
+     * rótulo da tela e grupo onde ele aparece na home.
+     *
+     * @return array[] cada item tem chave, rotulo e grupo
+     */
+    public static function catalogo(): array {
+        return [
+            // Serviços: os envios que geram registros para análise e arquivamento.
+            ['chave' => 'informe', 'rotulo' => 'Informe', 'grupo' => 'Serviços'],
+            ['chave' => 'publicacao', 'rotulo' => 'Aviso', 'grupo' => 'Serviços'],
+            ['chave' => 'enquete', 'rotulo' => 'Enquete', 'grupo' => 'Serviços'],
+            ['chave' => 'programacao', 'rotulo' => 'Programação', 'grupo' => 'Serviços'],
+            ['chave' => 'listapresenca', 'rotulo' => 'Lista de presença', 'grupo' => 'Serviços'],
+            ['chave' => 'diario', 'rotulo' => 'Diário de instrução', 'grupo' => 'Serviços'],
+
+            // Cadastros: pessoas, estrutura, catálogos e as modalidades.
+            ['chave' => 'grupo', 'rotulo' => 'Grupo', 'grupo' => 'Cadastros'],
+            ['chave' => 'turma', 'rotulo' => 'Turma', 'grupo' => 'Cadastros'],
+            ['chave' => 'subturma', 'rotulo' => 'Subturma', 'grupo' => 'Cadastros'],
+            ['chave' => 'setor', 'rotulo' => 'Setor', 'grupo' => 'Cadastros'],
+            ['chave' => 'ocupacao', 'rotulo' => 'Ocupação', 'grupo' => 'Cadastros'],
+            ['chave' => 'contexto', 'rotulo' => 'Contexto ocupacional', 'grupo' => 'Cadastros'],
+            ['chave' => 'quadro', 'rotulo' => 'Quadro', 'grupo' => 'Cadastros'],
+            ['chave' => 'especialidade', 'rotulo' => 'Especialidade', 'grupo' => 'Cadastros'],
+            ['chave' => 'certificacao', 'rotulo' => 'Certificação', 'grupo' => 'Cadastros'],
+            ['chave' => 'competencia', 'rotulo' => 'Competência', 'grupo' => 'Cadastros'],
+            ['chave' => 'perfil', 'rotulo' => 'Perfil por competências', 'grupo' => 'Cadastros'],
+            ['chave' => 'funcao_cognitiva', 'rotulo' => 'Função cognitiva', 'grupo' => 'Cadastros'],
+            ['chave' => 'checklist', 'rotulo' => 'Check-list', 'grupo' => 'Cadastros'],
+            ['chave' => 'legenda', 'rotulo' => 'Legenda', 'grupo' => 'Cadastros'],
+            ['chave' => 'agenda', 'rotulo' => 'Agenda', 'grupo' => 'Cadastros'],
+            ['chave' => 'horariomodalidade', 'rotulo' => 'Modalidade de horário', 'grupo' => 'Cadastros'],
+            ['chave' => 'docencia', 'rotulo' => 'Designação', 'grupo' => 'Cadastros'],
+            ['chave' => 'metodologia', 'rotulo' => 'Metodologia didática', 'grupo' => 'Cadastros'],
+            ['chave' => 'itens', 'rotulo' => 'Atividades especializadas', 'grupo' => 'Cadastros'],
+            ['chave' => 'tipo', 'rotulo' => 'Modalidade de fluxo', 'grupo' => 'Cadastros'],
+            ['chave' => 'informemodalidade', 'rotulo' => 'Modalidade de informe', 'grupo' => 'Cadastros'],
+            ['chave' => 'publicacaomodalidade', 'rotulo' => 'Modalidade de aviso', 'grupo' => 'Cadastros'],
+            ['chave' => 'enquetemodalidade', 'rotulo' => 'Modalidade de enquete', 'grupo' => 'Cadastros'],
+            ['chave' => 'autorizacoes', 'rotulo' => 'Autorizações', 'grupo' => 'Cadastros'],
+
+            // Currículo: as unidades, o currículo, os cursos e os itens avaliativos.
+            ['chave' => 'curr_modulo', 'rotulo' => 'Módulo', 'grupo' => 'Currículo'],
+            ['chave' => 'curr_periodo', 'rotulo' => 'Período', 'grupo' => 'Currículo'],
+            ['chave' => 'unidades', 'rotulo' => 'Unidade didática', 'grupo' => 'Currículo'],
+            ['chave' => 'curr_curriculo', 'rotulo' => 'Currículo', 'grupo' => 'Currículo'],
+            ['chave' => 'curr_prerequisito', 'rotulo' => 'Pré-requisito', 'grupo' => 'Currículo'],
+            ['chave' => 'curr_avaliacao', 'rotulo' => 'Avaliação', 'grupo' => 'Currículo'],
+            ['chave' => 'curr_avaliacao_tipo', 'rotulo' => 'Modalidade de avaliação', 'grupo' => 'Currículo'],
+            ['chave' => 'classificador', 'rotulo' => 'Itens avaliativos', 'grupo' => 'Currículo'],
+            ['chave' => 'avaliacao', 'rotulo' => 'Avaliação da aprendizagem', 'grupo' => 'Currículo'],
+            ['chave' => 'curso_tipo', 'rotulo' => 'Modalidade de curso', 'grupo' => 'Currículo'],
+            ['chave' => 'curso', 'rotulo' => 'Curso', 'grupo' => 'Currículo'],
+            ['chave' => 'projeto', 'rotulo' => 'Projeto pedagógico de curso', 'grupo' => 'Currículo'],
+
+            // Relatórios: os itens da sidebar do Relatório, incluindo o Dashboard.
+            ['chave' => 'rel_dashboard', 'rotulo' => 'Dashboard', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_enquete', 'rotulo' => 'Relatório de enquetes', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_informe', 'rotulo' => 'Relatório de informes', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_publicacao', 'rotulo' => 'Relatório de avisos', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_lista_presenca', 'rotulo' => 'Relatório de listas de presença', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_diario', 'rotulo' => 'Relatório de diários de instrução', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_programacao', 'rotulo' => 'Relatório de programação', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_curso', 'rotulo' => 'Relatório de cursos', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_historico', 'rotulo' => 'Histórico acadêmico discente', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_docente', 'rotulo' => 'Histórico acadêmico docente', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_diagnostico', 'rotulo' => 'Diagnóstico discente', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de formação', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_neuro', 'rotulo' => 'Relatório de neuroaprendizagem', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_questionarios', 'rotulo' => 'Relatório de questionários', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_tri', 'rotulo' => 'Análise de itens (TRI)', 'grupo' => 'Relatórios'],
+
+            // Caixa: os botões da linha e o card Avisos.
+            ['chave' => 'cx_responder', 'rotulo' => 'Responder', 'grupo' => 'Caixa'],
+            ['chave' => 'cx_motivos', 'rotulo' => 'Informar motivos', 'grupo' => 'Caixa'],
+            ['chave' => 'cx_analisar', 'rotulo' => 'Analisar', 'grupo' => 'Caixa'],
+            ['chave' => 'cx_arquivar', 'rotulo' => 'Arquivar', 'grupo' => 'Caixa'],
+            ['chave' => 'cx_detalhes', 'rotulo' => 'Detalhes (histórico do fluxo)', 'grupo' => 'Caixa'],
+            ['chave' => 'cx_aviso_csv', 'rotulo' => 'Exportar CSV dos avisos', 'grupo' => 'Caixa'],
+        ];
+    }
+
+    /**
+     * Todas as chaves do catálogo.
+     *
+     * @return string[]
+     */
+    public static function chaves(): array {
+        return array_map(static fn(array $botao): string => (string) $botao['chave'], self::catalogo());
+    }
+
+    /**
+     * Seleção gravada por perfil.
+     *
+     * @return array<string, string[]> perfil => chaves liberadas
+     */
+    public static function selecao(): array {
+        global $DB;
+
+        $todas = self::chaves();
+        $selecao = [];
+        foreach (self::PERFIS as $perfil) {
+            // Sem linha gravada vale o padrão do perfil (o técnico acadêmico e o
+            // gestor veem tudo; docente e comum, o que o plugin já mostrava).
+            $selecao[$perfil] = array_values(array_intersect(
+                self::PADRAO[$perfil] ?? $todas, $todas));
+        }
+        $registros = $DB->get_records(self::TABELA, null, 'perfil ASC', 'id, perfil, botoes');
+        foreach ($registros as $registro) {
+            $perfil = (string) $registro->perfil;
+            if (!in_array($perfil, self::PERFIS, true)) {
+                continue;
+            }
+            $lista = json_decode((string) $registro->botoes, true);
+            $gravadas = is_array($lista) ? array_map('strval', $lista) : [];
+            // Só chave que ainda existe no catálogo: botão removido não volta.
+            $selecao[$perfil] = array_values(array_intersect($gravadas, $todas));
+        }
+        return $selecao;
+    }
+
+    /**
+     * Matriz completa para a tela: catálogo e seleção de cada perfil.
+     *
+     * @return array
+     */
+    public static function matriz(): array {
+        $selecao = self::selecao();
+        $perfis = [];
+        foreach (self::PERFIS as $perfil) {
+            $perfis[] = [
+                'valor' => $perfil,
+                'rotulo' => self::ROTULOS[$perfil] ?? $perfil,
+                'botoes' => $selecao[$perfil],
+            ];
+        }
+        return ['perfis' => $perfis, 'botoes' => self::catalogo()];
+    }
+
+    /**
+     * Grava a matriz dos quatro perfis.
+     *
+     * A tela envia a lista completa; o que não vier (ou vier desconhecido) fica
+     * desmarcado — é assim que se desliga um botão.
+     *
+     * @param array $selecao perfil => chaves liberadas
+     * @param int $userid
+     * @return void
+     */
+    public static function salvar(array $selecao, int $userid): void {
+        global $DB;
+
+        $todas = self::chaves();
+        $agora = time();
+        $transacao = $DB->start_delegated_transaction();
+        // Linha do gestor de uma configuração anterior sai: ele não participa da
+        // matriz e sempre vê tudo.
+        $DB->delete_records(self::TABELA, ['perfil' => self::PERFIL_GESTOR]);
+        foreach (self::PERFIS as $perfil) {
+            $recebidas = is_array($selecao[$perfil] ?? null) ? $selecao[$perfil] : [];
+            $liberadas = array_values(array_intersect(array_map('strval', $recebidas), $todas));
+            $registro = $DB->get_record(self::TABELA, ['perfil' => $perfil], 'id');
+            $dados = (object) [
+                'perfil' => $perfil,
+                'botoes' => json_encode($liberadas, JSON_UNESCAPED_UNICODE),
+                'timemodified' => $agora,
+                'usermodified' => $userid,
+            ];
+            if ($registro) {
+                $dados->id = (int) $registro->id;
+                $DB->update_record(self::TABELA, $dados);
+            } else {
+                $dados->timecreated = $agora;
+                $DB->insert_record(self::TABELA, $dados);
+            }
+        }
+        $transacao->allow_commit();
+    }
+
+    /**
+     * Perfis do usuário na matriz, em ordem de privilégio.
+     *
+     * Um usuário pode acumular perfis: gestor (administrador ou manage),
+     * docente (designação vigente para a ocupação **Docente**), técnico
+     * acadêmico (designação vigente para a ocupação **Técnico acadêmico**) e
+     * comum (usuário **cadastrado em alguma turma** — o vínculo acadêmico base —
+     * somado aos demais, e perfil de quem não tem nenhum). As autorizações dos perfis são
+     * somadas em `do_usuario()`.
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return string[]
+     */
+    public static function perfis_do_usuario(int $userid = 0): array {
+        global $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return [self::PERFIL_COMUM];
+        }
+        $perfis = [];
+        if (is_siteadmin($userid) || capabilities::can_for(capabilities::MANAGE, $userid)) {
+            $perfis[] = self::PERFIL_GESTOR;
+        }
+        if (capabilities::has_docencia($userid)) {
+            $perfis[] = self::PERFIL_DOCENTE;
+        }
+        if (docencias::tem_ocupacao($userid, docencias::OCUPACAO_TECNICO)) {
+            $perfis[] = self::PERFIL_TECNICO;
+        }
+        if (gestor::em_turma($userid)) {
+            $perfis[] = self::PERFIL_COMUM;
+        }
+        // Sem nenhum perfil (nem gestor, nem designação de Docente/Técnico
+        // acadêmico, nem turma) o usuário fica no comum: ele vê o Acesso ao
+        // informe e o que a matriz de Autorizações liberar para o comum.
+        return $perfis ?: [self::PERFIL_COMUM];
+    }
+
+    /**
+     * Perfil principal do usuário (o de maior privilégio).
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return string
+     */
+    public static function perfil_do_usuario(int $userid = 0): string {
+        return self::perfis_do_usuario($userid)[0];
+    }
+
+    /**
+     * Chaves liberadas para um perfil.
+     *
+     * @param string $perfil
+     * @return string[]
+     */
+    public static function permitidos(string $perfil): array {
+        if ($perfil === self::PERFIL_GESTOR) {
+            // Fora da matriz: gestor vê todo o catálogo, sempre.
+            return self::chaves();
+        }
+        $selecao = self::selecao();
+        return $selecao[$perfil] ?? self::chaves();
+    }
+
+    /**
+     * Chaves liberadas para o usuário, pelo perfil dele.
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return string[]
+     */
+    public static function do_usuario(int $userid = 0): array {
+        $liberadas = [];
+        foreach (self::perfis_do_usuario($userid) as $perfil) {
+            foreach (self::permitidos($perfil) as $chave) {
+                $liberadas[$chave] = $chave;
+            }
+        }
+        // A união sai na ordem do catálogo, não na ordem em que os perfis
+        // entraram, para a tela não depender da ordem de acumulação.
+        return array_values(array_intersect(self::chaves(), array_values($liberadas)));
+    }
+
+    /**
+     * Operações de **leitura** da API que a matriz libera, por chave do catálogo.
+     *
+     * A matriz é a decisão da gestão sobre o que cada perfil vê; sem esta ponte,
+     * liberar um relatório para o docente mostraria o item na sidebar e a leitura
+     * responderia 403, porque as operações continuam guardadas por capability. A
+     * ponte vale só para leitura: as gravações continuam exigindo `manage`.
+     *
+     * @var array<string, string[]>
+     */
+    public const OPERACOES = [
+        'dashboard_resumo' => ['rel_dashboard'],
+        'relatorio_listar' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
+            'rel_diario', 'rel_programacao', 'rel_curso'],
+        'relatorio_detalhar' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
+            'rel_diario', 'rel_programacao', 'rel_curso'],
+        'relatorio_registro' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
+            'rel_diario', 'rel_programacao', 'rel_curso'],
+        'relatorio_respostas' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
+            'rel_diario', 'rel_programacao', 'rel_curso'],
+        'relatorio_programacao' => ['rel_programacao'],
+        'relatorio_curso' => ['rel_curso'],
+        'neuro_usuarios' => ['rel_neuro'],
+        'neuro_relatorio' => ['rel_neuro'],
+        'questionarios_usuarios' => ['rel_questionarios'],
+        'questionarios_relatorio' => ['rel_questionarios'],
+        'historico_usuarios' => ['rel_historico'],
+        'historico_relatorio' => ['rel_historico'],
+        'historico_docente_usuarios' => ['rel_docente'],
+        'historico_docente_relatorio' => ['rel_docente'],
+        'diagnostico_usuarios' => ['rel_diagnostico'],
+        'diagnostico_relatorio' => ['rel_diagnostico'],
+        'explorador_iniciar' => ['rel_explorador'],
+        'explorador_expandir' => ['rel_explorador'],
+        'explorador_buscar' => ['rel_explorador'],
+        'tri_questionarios' => ['rel_tri'],
+        'tri_matriz' => ['rel_tri'],
+        'tri_parametros' => ['rel_tri'],
+    ];
+
+    /**
+     * Indica se a matriz libera a operação de leitura para o usuário.
+     *
+     * @param string $operacao ação da API
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function permite_operacao(string $operacao, int $userid = 0): bool {
+        $chaves = self::OPERACOES[$operacao] ?? [];
+        if (!$chaves) {
+            return false;
+        }
+        return (bool) array_intersect($chaves, self::do_usuario($userid));
+    }
+
+    /**
+     * Indica se o botão está liberado para o usuário.
+     *
+     * @param string $chave chave do catálogo
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    public static function pode(string $chave, int $userid = 0): bool {
+        return in_array($chave, self::do_usuario($userid), true);
+    }
+
+    /**
+     * Contagem de botões liberados por perfil, para a trilha de auditoria.
+     *
+     * @param array $selecao perfil => chaves
+     * @return array<string, int>
+     */
+    public static function contagem(array $selecao): array {
+        $todas = self::chaves();
+        $contagem = [];
+        foreach (self::PERFIS as $perfil) {
+            $recebidas = is_array($selecao[$perfil] ?? null) ? $selecao[$perfil] : [];
+            $contagem[$perfil] = count(array_intersect(array_map('strval', $recebidas), $todas));
+        }
+        return $contagem;
+    }
+}

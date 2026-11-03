@@ -25,7 +25,7 @@ export type EntidadeCsv =
     | 'legenda' | 'diario'
     // Metodologia didática: cadastro único, com o passo a passo em HTML.
     | 'metodologia'
-    // Docência: a designação do docente por unidade didática, com a vigência.
+    // Designação: a designação do docente por unidade didática, com a vigência.
     | 'docencia';
 
 /**
@@ -796,7 +796,7 @@ export interface ListaPresencaEventoMoodle {
     cursos?: string[];
     /** Projeto pedagógico herdado das unidades do evento (currículo → vínculo do curso). */
     projetos: { id: number; name: string; title: string }[];
-    /** O evento tem unidade com docência em vigor: só então é selecionável. */
+    /** O evento tem unidade com designação em vigor: só então é selecionável. */
     selecionavel?: boolean;
 }
 
@@ -866,7 +866,7 @@ export interface DetalheListaPresenca extends ListaPresencaResumo {
 }
 
 /**
- * Docência (Docência_ + 4 números): o usuário docente, as unidades didáticas e
+ * Designação (Designação_ + 4 números): o usuário docente, as unidades didáticas e
  * o período de vigência que habilita os eventos da lista de presença e do diário.
  */
 export interface Docencia {
@@ -878,6 +878,12 @@ export interface Docencia {
     email: string;
     unidadeids: number[];
     unidades: string[];
+    unidadesemvigor: number;
+    /** Ocupações e setores do docente, escolhidos no multiselect. */
+    ocupacaoids: number[];
+    ocupacoes: string[];
+    setorids: number[];
+    setores: string[];
     /** Vigência em timestamp (a de término vale até o fim do dia). */
     datainicio: number;
     datafim: number;
