@@ -10,11 +10,12 @@
  */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
-    import type { Metodologia } from './types';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { Metodologia } from '../lib/types';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaMetodologias from './ListaMetodologias.svelte';
     import { sanitizarHtml } from './htmlSeguro';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -39,9 +40,6 @@
         /** Detalhe somente leitura aberto pela lista (elevado ao App em §12). */
         aoDetalhar: (registro: Metodologia, gatilho: HTMLElement) => void;
     } = $props();
-
-    /** Sigla opcional, com o mesmo limite dos demais cadastros (§6). */
-    const MAX_SIGLA = 8;
 
     let sigla = $state('');
     let codigo = $state('');
@@ -84,8 +82,9 @@
             erro = 'Preencha o título da metodologia didática.';
             return;
         }
-        if (sigla.trim().length > MAX_SIGLA) {
-            erro = `A sigla deve ter no máximo ${MAX_SIGLA} caracteres.`;
+        const erroSigla = validarSigla(sigla);
+        if (erroSigla) {
+            erro = erroSigla;
             return;
         }
         confirmar = true;

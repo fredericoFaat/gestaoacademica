@@ -4,7 +4,7 @@
     import { baixarArquivo, TIPO_CSV } from '../lib/arquivo';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     /**

@@ -167,7 +167,9 @@
         font-size: 0.65rem;
         background: var(--sys-dark);
         border-color: var(--sys-dark);
-        color: #fff;
+        /* Branco vindo do token de conteúdo sobre a cor primária (§6): mesmo
+           tom da faixa escura, sem hex solto no componente. */
+        color: var(--color-primary-content);
     }
     .gs-dia-selecionado :global(.gs-dia-badge) {
         background: var(--color-primary-content);

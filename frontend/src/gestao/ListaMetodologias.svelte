@@ -11,8 +11,8 @@
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { Metodologia } from './types';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import type { Metodologia } from '../lib/types';
 
     let {
         config,

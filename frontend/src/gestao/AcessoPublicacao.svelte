@@ -2,9 +2,9 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { ModalidadePublicacao, Opcao, SlotPublicacao, TipoPublicacao } from './types';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { ModalidadePublicacao, Opcao, SlotPublicacao, TipoPublicacao } from '../lib/types';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
@@ -21,7 +21,7 @@
         rotuloEstrutura,
         validarPreenchimento,
         valoresDoPayload,
-    } from './publicacao';
+    } from '../lib/publicacao';
 
     let { config, aoSalvo }: {
         config: ConfigApp;

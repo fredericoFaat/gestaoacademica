@@ -17,12 +17,13 @@
      * existe papel "specialist" aqui.
      */
     import { onMount, tick } from 'svelte';
-    import { operationApi } from '../lib/api';
+    import { operationApi, TEMPO_LIMITE_LONGO_MS } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { aprisionarFoco } from '../lib/foco';
-    import { SEM_DATA, dataCurta, dataHora } from '../lib/datas';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import { SEM_DATA, dataCurta, dataHora, hojeInputData } from '../lib/datas';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import Selo from '../lib/ui/Selo.svelte';
     import LineChart from '../lib/graficos/LineChart.svelte';
     // Calibração dos itens (Rasch): era uma seção própria da sidebar do Relatório;
     // agora mora só aqui, porque o ajuste deste relatório usa os b calibrados.
@@ -505,6 +506,29 @@
         pareceres: Parecer[];
     }
 
+    /** Questionário com tentativa finalizada, para o seletor da calibração. */
+    interface QuestionarioTri {
+        id: number;
+        name: string;
+        curso: string;
+        tentativas: number;
+    }
+
+    /** Prévia da matriz da TRI: só as contagens, o corpo fica no servidor. */
+    interface PreviaTri {
+        n_pessoas: number;
+        n_itens: number;
+        n_respostas: number;
+    }
+
+    /** Resumo da calibração gravada (`_tri_item`, `_tri_pessoa` e `_tri_medida`). */
+    interface CalibracaoTri {
+        gravado: { itens: number; pessoas: number };
+        medidas: { medidas: number; tentativas: number; semtheta?: number };
+        iteracoes: number;
+        convergiu: boolean;
+    }
+
     let painel = $state<HTMLElement>();
     let usuarios = $state<Usuario[]>([]);
     let carregandoUsuarios = $state(true);
@@ -541,11 +565,34 @@
 
     /** Parecer: texto e dia, sempre do usuário da sessão (§9). */
     let textoParecer = $state('');
-    let diaParecer = $state(new Date().toISOString().slice(0, 10));
+    let diaParecer = $state(hojeInputData());
     let confirmandoParecer = $state(false);
     let salvandoParecer = $state(false);
     let avisoParecer = $state('');
     let erroParecer = $state('');
+
+    /**
+     * Calibração da TRI: era um painel próprio da sidebar e virou uma entrada
+     * deste relatório, porque é o ajuste da série que lê os b calibrados.
+     * Calibrar exige `manage`; a prévia da matriz é leitura.
+     */
+    let questionariosTri = $state<QuestionarioTri[]>([]);
+    let quizTri = $state(0);
+    let previaTri = $state<PreviaTri | null>(null);
+    let carregandoPreviaTri = $state(false);
+    let calibrandoTri = $state(false);
+    let confirmandoTri = $state(false);
+    let resultadoTri = $state<CalibracaoTri | null>(null);
+    let avisoTri = $state('');
+    let erroTri = $state('');
+
+    /** Nome do conjunto escolhido, para a pergunta da confirmação. */
+    const nomeConjuntoTri = $derived(
+        quizTri > 0
+            ? (questionariosTri.find((questionario) => questionario.id === quizTri)?.name
+                ?? `o questionário #${quizTri}`)
+            : 'o conjunto global',
+    );
 
     /** Nível 1: rótulo curto do indício — linguagem fixa, nunca diagnóstico. */
     const ROTULOS_INDICIO: Record<TipoIndicioCognitivo, string> = {
@@ -937,6 +984,67 @@
         usuarios = resposta.usuarios ?? [];
     }
 
+    /** Questionários que podem entrar na calibração (vínculo com avaliação). */
+    async function carregarQuestionariosTri(): Promise<void> {
+        const resposta = await operationApi<{ questionarios: QuestionarioTri[] }>(
+            config.apiUrl, config.sesskey, 'tri_questionarios');
+        if (!resposta.ok) {
+            erroTri = resposta.error;
+            return;
+        }
+        questionariosTri = resposta.questionarios ?? [];
+    }
+
+    /** Quantas pessoas, itens e respostas o conjunto tem antes de calibrar. */
+    async function previaMatrizTri(): Promise<void> {
+        erroTri = '';
+        avisoTri = '';
+        previaTri = null;
+        carregandoPreviaTri = true;
+        const resposta = await operationApi<{ matriz: PreviaTri }>(
+            config.apiUrl, config.sesskey, 'tri_matriz', {
+                quizids: quizTri > 0 ? [quizTri] : [],
+            });
+        carregandoPreviaTri = false;
+        if (!resposta.ok) {
+            erroTri = resposta.error;
+            return;
+        }
+        previaTri = resposta.matriz;
+    }
+
+    /** Confirmação antes de gravar (§9) — a calibração altera o ajuste da série. */
+    function pedirCalibracaoTri(): void {
+        erroTri = '';
+        avisoTri = '';
+        confirmandoTri = true;
+    }
+
+    async function calibrarTri(): Promise<void> {
+        confirmandoTri = false;
+        calibrandoTri = true;
+        erroTri = '';
+        avisoTri = '';
+        resultadoTri = null;
+        const resposta = await operationApi<CalibracaoTri>(
+            config.apiUrl, config.sesskey, 'tri_calibrar', { quizid: quizTri }, TEMPO_LIMITE_LONGO_MS);
+        calibrandoTri = false;
+        if (!resposta.ok) {
+            erroTri = resposta.error;
+            return;
+        }
+        resultadoTri = {
+            gravado: resposta.gravado ?? { itens: 0, pessoas: 0 },
+            medidas: resposta.medidas ?? { medidas: 0, tentativas: 0 },
+            iteracoes: Number(resposta.iteracoes ?? 0),
+            convergiu: Boolean(resposta.convergiu),
+        };
+        previaTri = null;
+        avisoTri = 'Calibração gravada: a série ajustada passou a usar estes b.';
+        // Recarrega o relatório para o ajuste, o EP e a série refletirem os novos b.
+        await carregar();
+    }
+
     async function carregar(): Promise<void> {
         erro = '';
         avisoParecer = '';
@@ -1083,14 +1191,15 @@
         }
     }
 
-    function classeTendencia(tendencia: Tendencia): string {
+    /** Tom do selo da tendência: a tela não monta classe de variante (§6). */
+    function tomTendencia(tendencia: Tendencia): 'sucesso' | 'aviso' | 'neutro' {
         switch (tendencia.rotulo) {
             case 'alta':
-                return 'sys-etiqueta sys-etiqueta-sucesso';
+                return 'sucesso';
             case 'queda':
-                return 'sys-etiqueta sys-etiqueta-aviso';
+                return 'aviso';
             default:
-                return 'sys-etiqueta sys-etiqueta-neutra';
+                return 'neutro';
         }
     }
 
@@ -1151,6 +1260,9 @@
 
     onMount(() => {
         void carregarUsuarios();
+        if (podeGerir) {
+            void carregarQuestionariosTri();
+        }
         // Alvo vindo do card de indício do Painel cognitivo: abre direto no
         // estudante e nas evidências da função, sem o professor refazer o caminho.
         const pedido = alvoEvidencia;
@@ -1234,6 +1346,84 @@
                 </div>
             </section>
 
+            {#if podeGerir}
+                <section class="sys-cartao" aria-labelledby="gs-neuro-calibracao">
+                    <div class="sys-cartao-corpo">
+                        <h3 class="sys-cartao-titulo" id="gs-neuro-calibracao">
+                            Calibração dos itens (TRI)
+                        </h3>
+                        <p class="sys-muted gs-neuro-nota">
+                            O ajuste pela dificuldade lê o <em>b</em> de cada item já gravado pela TRI —
+                            o do questionário da tentativa, com o conjunto global como reserva. Sem item
+                            calibrado, a série cai no acerto bruto. Calibrar regrava o <em>b</em> dos itens
+                            e o θ de cada tentativa concluída do conjunto: é essa medida repetida que a
+                            série ajustada e o Painel cognitivo leem.
+                        </p>
+                        <p class="sys-muted gs-neuro-nota" role="status">
+                            {relatorio.ajuste.itenscalibrados} item(ns) com <em>b</em> calibrado ·
+                            {relatorio.ajuste.tentativasajustadas} tentativa(s) ajustada(s) neste recorte ·
+                            modelo {relatorio.ajuste.modelo}
+                        </p>
+                        <div class="gs-neuro-filtros">
+                            <label class="gs-filtro">
+                                <span>Conjunto da calibração</span>
+                                <select class="sys-selecao sys-selecao-sm" value={quizTri}
+                                    aria-label="Conjunto da calibração"
+                                    disabled={calibrandoTri || carregandoPreviaTri}
+                                    onchange={(evento) => {
+                                        quizTri = Number(evento.currentTarget.value);
+                                        previaTri = null;
+                                        resultadoTri = null;
+                                        avisoTri = '';
+                                        erroTri = '';
+                                    }}>
+                                    <option value={0}>Conjunto global (todos os questionários)</option>
+                                    {#each questionariosTri as questionario (questionario.id)}
+                                        <option value={questionario.id}>
+                                            {questionario.name} — {questionario.curso}
+                                            ({questionario.tentativas} tentativa(s))
+                                        </option>
+                                    {/each}
+                                </select>
+                            </label>
+                        </div>
+                        <div class="gs-neuro-acoes">
+                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                disabled={carregandoPreviaTri || calibrandoTri}
+                                onclick={() => void previaMatrizTri()}>
+                                {carregandoPreviaTri ? 'Lendo a matriz…' : 'Prévia da matriz'}
+                            </button>
+                            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                                disabled={calibrandoTri} onclick={pedirCalibracaoTri}>
+                                {calibrandoTri ? 'Calibrando…' : 'Calibrar'}
+                            </button>
+                        </div>
+                        {#if previaTri}
+                            <p class="sys-muted gs-neuro-nota" role="status">
+                                Matriz do conjunto: {previaTri.n_pessoas} estudante(s) ·
+                                {previaTri.n_itens} item(ns) · {previaTri.n_respostas} resposta(s).
+                            </p>
+                        {/if}
+                        {#if resultadoTri}
+                            <p class="sys-muted gs-neuro-nota" role="status">
+                                Calibração gravada: {resultadoTri.gravado.itens} item(ns) e
+                                {resultadoTri.gravado.pessoas} habilidade(s) ·
+                                θ de {resultadoTri.medidas.medidas} de
+                                {resultadoTri.medidas.tentativas} tentativa(s) ·
+                                {resultadoTri.iteracoes} ciclo(s) ·
+                                {resultadoTri.convergiu ? 'convergiu' : 'não convergiu'}.
+                            </p>
+                        {/if}
+                        {#if avisoTri}
+                            <Alerta tom="sucesso" papel="status">{avisoTri}</Alerta>
+                        {/if}
+                        {#if erroTri}
+                            <Alerta tom="erro" papel="alert">{erroTri}</Alerta>
+                        {/if}
+                    </div>
+                </section>
+            {/if}
+
             <section class="sys-cartao" aria-labelledby="gs-neuro-desenvolvimento">
                 <div class="sys-cartao-corpo">
                     <h3 class="sys-cartao-titulo" id="gs-neuro-desenvolvimento">
@@ -1288,7 +1478,7 @@
                                             <td>
                                                 <span class="gs-neuro-rotulo" title={funcao.nome}>{funcao.codigo}</span>
                                                 {#if funcao.sigla}
-                                                    <span class="sys-etiqueta sys-etiqueta-neutra">{funcao.sigla}</span>
+                                                    <Selo tom="neutro">{funcao.sigla}</Selo>
                                                 {/if}
                                             </td>
                                             <td>{funcao.medida ? `${funcao.percentual}%` : SEM_DATA}</td>
@@ -1297,9 +1487,9 @@
                                                 {#if !funcao.medida}
                                                     <span class="sys-muted">Sem questão classificada</span>
                                                 {:else}
-                                                    <span class={classeTendencia(funcao.tendencia)}>
+                                                    <Selo tom={tomTendencia(funcao.tendencia)}>
                                                         {rotuloTendencia(funcao.tendencia)}
-                                                    </span>
+                                                    </Selo>
                                                     {#if funcao.tendencia.delta !== null}
                                                         <span class="sys-muted gs-neuro-tendencia-numero">
                                                             Δ {funcao.tendencia.delta > 0 ? '+' : ''}{funcao.tendencia.delta} p.p.
@@ -1496,16 +1686,16 @@
                                                             {linha.nome}
                                                         </button>
                                                         {#if !linha.nafuncao}
-                                                            <span class="sys-etiqueta sys-etiqueta-neutra">fora da função</span>
+                                                            <Selo tom="neutro">fora da função</Selo>
                                                         {/if}
                                                     </td>
                                                     <td>{linha.funcoes.map((funcao) => funcao.codigo).join(' · ') || SEM_DATA}</td>
                                                     <td>
                                                         {linha.acerto}%
                                                         {#if linha.dicotomico === 0}
-                                                            <span class="sys-etiqueta sys-etiqueta-erro">erro</span>
+                                                            <Selo tom="erro">erro</Selo>
                                                         {:else}
-                                                            <span class="sys-etiqueta sys-etiqueta-sucesso">acerto</span>
+                                                            <Selo tom="sucesso">acerto</Selo>
                                                         {/if}
                                                     </td>
                                                     <td>{linha.theta === null ? SEM_DATA : linha.theta.toFixed(2)}</td>
@@ -1602,7 +1792,7 @@
                                 </div>
                             {/if}
                             <div class="gs-rodape">
-                                <button type="button" class="sys-botao sys-botao-outline sys-botao-sm"
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                     onclick={() => (evidencias = null)}>Fechar evidências</button>
                             </div>
                         {/if}
@@ -1915,13 +2105,9 @@
                                                     <td class="gs-numero">{marcador.ocasioes}</td>
                                                     <td>
                                                         {#if marcador.significativo}
-                                                            <span class="sys-etiqueta sys-etiqueta-erro">
-                                                                fora da banda
-                                                            </span>
+                                                            <Selo tom="erro">fora da banda</Selo>
                                                         {:else}
-                                                            <span class="sys-etiqueta sys-etiqueta-neutra">
-                                                                dentro do ruído
-                                                            </span>
+                                                            <Selo tom="neutro">dentro do ruído</Selo>
                                                         {/if}
                                                     </td>
                                                 </tr>
@@ -1968,9 +2154,9 @@
                                     {#each relatorio.contexto.marcadores as marcador (marcador.chave)}
                                         <tr>
                                             <td>
-                                                <span class="sys-etiqueta sys-etiqueta-neutra">
+                                                <Selo tom="neutro">
                                                     {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato observado'}
-                                                </span>
+                                                </Selo>
                                             </td>
                                             <td>{marcador.rotulo}</td>
                                             <td>{marcador.ocasioes}</td>
@@ -2033,9 +2219,9 @@
                                     {#each linhasResiduo as linha (`${linha.marcador.chave}-${linha.funcao.id}`)}
                                         <tr>
                                             <td>
-                                                <span class="sys-etiqueta sys-etiqueta-neutra">
+                                                <Selo tom="neutro">
                                                     {linha.marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
-                                                </span>
+                                                </Selo>
                                                 {linha.marcador.rotulo}
                                             </td>
                                             <td>{linha.funcao.sigla || linha.funcao.nome}</td>
@@ -2058,9 +2244,9 @@
                                                 {#if !linha.funcao.valido}
                                                     <span class="sys-muted">Amostra insuficiente</span>
                                                 {:else if linha.funcao.significativo}
-                                                    <span class="sys-etiqueta sys-etiqueta-erro">fora da banda</span>
+                                                    <Selo tom="erro">fora da banda</Selo>
                                                 {:else}
-                                                    <span class="sys-etiqueta sys-etiqueta-neutra">dentro do ruído</span>
+                                                    <Selo tom="neutro">dentro do ruído</Selo>
                                                 {/if}
                                             </td>
                                         </tr>
@@ -2142,9 +2328,9 @@
                                             <tr>
                                                 <td>{marcador.rotulo}</td>
                                                 <td>
-                                                    <span class="sys-etiqueta sys-etiqueta-neutra">
+                                                    <Selo tom="neutro">
                                                         {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
-                                                    </span>
+                                                    </Selo>
                                                 </td>
                                                 <td class="gs-numero">{marcador.beta}</td>
                                                 <td class="gs-numero">{marcador.erropadrao ?? SEM_DATA}</td>
@@ -2157,9 +2343,9 @@
                                                     {#if marcador.erropadrao === null}
                                                         <span class="sys-muted">Sem EP</span>
                                                     {:else if marcador.significativo}
-                                                        <span class="sys-etiqueta sys-etiqueta-erro">fora da banda</span>
+                                                        <Selo tom="erro">fora da banda</Selo>
                                                     {:else}
-                                                        <span class="sys-etiqueta sys-etiqueta-neutra">dentro do ruído</span>
+                                                        <Selo tom="neutro">dentro do ruído</Selo>
                                                     {/if}
                                                 </td>
                                             </tr>
@@ -2184,7 +2370,7 @@
                     </p>
                     <label class="gs-campo">
                         <span class="sys-label">Função ou visão geral</span>
-                        <select class="sys-select" bind:value={funcaoParecer}
+                        <select class="sys-selecao" bind:value={funcaoParecer}
                             onchange={carregarEvidenciasCognitivas}>
                             <option value={0}>Visão geral do estudante</option>
                             {#each relatorio.funcoes as funcao (funcao.id)}
@@ -2201,15 +2387,13 @@
                         </p>
                     {:else}
                         <p class="gs-neuro-parecer-topo">
-                            <span
-                                class="sys-etiqueta {evidenciasCognitivas.indicio.tipo === 'persistente'
-                                    ? 'sys-etiqueta-erro'
-                                    : 'sys-etiqueta-neutra'}"
+                            <Selo
+                                tom={evidenciasCognitivas.indicio.tipo === 'persistente' ? 'erro' : 'neutro'}
                             >
                                 {evidenciasCognitivas.escopo === 'geral'
                                     ? 'Visão geral'
                                     : ROTULOS_INDICIO[evidenciasCognitivas.indicio.tipo]}
-                            </span>
+                            </Selo>
                             <span class="sys-muted">Evidências do painel cognitivo</span>
                         </p>
 
@@ -2358,7 +2542,7 @@
                                 </fieldset>
                                 <label class="gs-campo">
                                     <span class="sys-label">Registrar como</span>
-                                    <select class="sys-select" bind:value={statusParecer}>
+                                    <select class="sys-selecao" bind:value={statusParecer}>
                                         <option value="publicado">Publicado (entra no histórico do discente)</option>
                                         <option value="rascunho">Rascunho (só você vê)</option>
                                     </select>
@@ -2394,9 +2578,9 @@
                                 <li class="sys-cartao">
                                     <div class="sys-cartao-corpo">
                                         <p class="gs-neuro-parecer-topo">
-                                            <span class="sys-etiqueta sys-etiqueta-neutra">
+                                            <Selo tom="neutro">
                                                 {ROTULOS_INDICIO[parecer.tipoindicio] ?? parecer.tipoindicio}
-                                            </span>
+                                            </Selo>
                                             <strong>
                                                 {parecer.funcaoid === 0
                                                     ? 'Visão geral'
@@ -2528,6 +2712,15 @@
         </div>
     </div>
 {/if}
+
+<DialogoConfirmacao
+    aberto={confirmandoTri}
+    titulo="Calibrar os itens (TRI)"
+    mensagem={`Recalibrar ${nomeConjuntoTri} regrava o b dos itens e o θ das tentativas concluídas do conjunto, e o ajuste desta série passa a usá-los. A ação entra na trilha de auditoria.`}
+    textoConfirmar="Calibrar"
+    aoConfirmar={calibrarTri}
+    aoCancelar={() => (confirmandoTri = false)}
+/>
 
 <DialogoConfirmacao
     aberto={confirmandoParecer}

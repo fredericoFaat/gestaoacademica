@@ -4,9 +4,10 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA, dataHora } from '../lib/datas';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { InformeResumo } from './types';
+    import { rotuloTipoEtapa } from '../lib/fluxo';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import type { InformeResumo } from '../lib/types';
 
     let {
         config,
@@ -100,7 +101,7 @@
                             </td>
                             <td>
                                 {#if informe.etapaatual}
-                                    {informe.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
+                                    {rotuloTipoEtapa(informe.etapaatual.tipo)}
                                     com {informe.etapaatual.usuario}
                                 {:else}
                                     Fluxo concluído

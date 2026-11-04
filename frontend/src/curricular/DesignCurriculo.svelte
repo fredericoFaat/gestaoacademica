@@ -9,7 +9,7 @@
     import { operationApi } from '../lib/api';
     import { paraInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import CanvasGrafo from './mapa/CanvasGrafo.svelte';
     import PaletaMapa from './mapa/PaletaMapa.svelte';
     import { layoutHierarquico } from './mapa/layoutHierarquico';

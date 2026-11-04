@@ -12,9 +12,9 @@
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import Paginacao from '../lib/Paginacao.svelte';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { ModalidadeInforme } from './types';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import type { ModalidadeInforme } from '../lib/types';
 
     let {
         config,

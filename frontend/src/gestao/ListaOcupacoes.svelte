@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { ConfigApp } from '../lib/mount';
     import ListaItensEstrutura from './ListaItensEstrutura.svelte';
-    import type { DadosDetalhe, ItemEstrutura } from './types';
+    import type { DadosDetalhe, ItemEstrutura } from '../lib/types';
 
     let {
         config,

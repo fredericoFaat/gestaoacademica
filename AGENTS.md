@@ -137,11 +137,13 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   sidebar das seções à esquerda, com o divisor do Dashboard entre os blocos, nesta
   ordem: **Enquetes**, **Informes**, **Avisos**, **Listas de presença**, **Diários
   de instrução** — divisor — **Programação**, **Cursos** — divisor — **Histórico
-  acadêmico discente**, **Histórico acadêmico docente**, **Diagnóstico discente**
-  e **Explorador de formação** —
+  acadêmico discente**, **Histórico acadêmico docente**, **Diagnóstico discente**,
+  **Painel cognitivo** e **Explorador de formação** —
   divisor — **Relatório de neuroaprendizagem**. A **Análise de itens (TRI)**
   não tem item de sidebar nem painel próprio: é o motor Rasch do próprio
-  relatório de neuroaprendizagem (os `b` calibrados e o θ das tentativas). A
+  relatório de neuroaprendizagem (os `b` calibrados e o θ das tentativas), e a
+  **calibração** tem entrada no cartão **Calibração dos itens (TRI)** desse
+  relatório (com `manage`). A
   sidebar **não** traz mais os atalhos de **Análise** e **Arquivo**:
   cada modalidade abre os seus **logo abaixo do cabeçalho do próprio relatório**
   (enquete, informe, aviso, lista de presença e diário de instrução), na mesma
@@ -210,7 +212,12 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   `_tri_item`/`_tri_pessoa`, mais o θ de **cada** tentativa em `_tri_medida`
   (§16). **Não tem painel, componente, página nem item de sidebar**: o antigo
   `PainelTri` foi removido e o relatório de neuroaprendizagem consome os
-  parâmetros e as medidas direto do serviço `tri`. A leitura `tri_*` segue a
+  parâmetros e as medidas direto do serviço `tri`. A **calibração deixou de
+  depender da API**: `NeuroRelatorio.svelte` monta o cartão **Calibração dos
+  itens (TRI)** (só com `podeGerir`) com o conjunto global/questionário, a
+  **Prévia da matriz** (`tri_matriz`), o **Calibrar** com `DialogoConfirmacao`
+  (`tri_calibrar`, que também persiste a série `_tri_medida`) e o resumo do que
+  foi gravado; ao final recarrega o relatório. A leitura `tri_*` segue a
   chave `rel_neuro` na matriz de autorizações.
 - **Painel cognitivo** (seção própria da sidebar do **Relatório detalhado**,
   componente `relatorios/paineis/PainelCognitivo.svelte`, serviço
@@ -220,8 +227,9 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   **desenvolvimento** (o acerto que persiste entre tentativas, com as funções
   do catálogo, inclusive as sem dados) e **mobilização momentânea** (o mesmo
   acerto quando a aula registrou um marcador contextual). Somente leitura (o θ
-  por tentativa vem da `_tri_medida` gravada na calibração); entrega
-  **indícios** com N dos dois lados, não diagnóstico. Detalhes na §16.
+  por tentativa vem da `_tri_medida` gravada na calibração; sem linha, é
+  estimado na leitura com os `b` calibrados); entrega **indícios** com N dos
+  dois lados, não diagnóstico. Detalhes na §16 e em `painel-cognitivo.md`.
 - **Análise** (grupo do cartão do Relatório, componentes
   `frontend/src/analises/`): quatro atalhos — **Análise de enquete**, **Análise
   de informe**, **Análise de aviso** e **Análise de lista de presença**.
@@ -365,11 +373,15 @@ gestaoacademica/
 ├── frontend/
 │   ├── vite.config.ts          # uma entrada por --mode
 │   └── src/
-│       ├── lib/                # tipos, mount, foco (focus trap), calendário do mês
-│       │                       # (calendario.ts + CalendarioMes.svelte) e demais compartilhados
+│       ├── lib/                # o compartilhado entre seções: tipos do fluxo, mount, api,
+│       │                       # foco (focus trap), datas, CSV, calendário do mês e os
+│       │                       # componentes usados por mais de um app (DialogoConfirmacao,
+│       │                       # ToastStack, ChecklistInforme, CodigoConfirmacao,
+│       │                       # BotaoExportar, MultiSelect, publicacao, modalidades)
 │       │   └── ui/             # adaptadores do kit sobre o Flowbite Svelte: Botao, Selo e Alerta
 │       ├── caixas/             # main.ts + app.css + CaixasEnquete.svelte
-│       ├── gestao/             # app do drawer da Gestão: serviços, cadastros e itens avaliativos/neuroaprendizagem
+│       ├── gestao/             # app do drawer da Gestão: serviços, cadastros e itens
+│       │                       # avaliativos/neuroaprendizagem (só o que é da seção)
 │       ├── curricular/         # unidades, currículo, cursos, avaliação da aprendizagem e neuroaprendizagem (montados pela Gestão)
 │       │   └── mapa/           # design da unidade didática em Svelte Flow (§12)
 │       ├── relatorios/         # main.ts + app.css + RelatoriosPainel.svelte (relatórios, Análise e Arquivo)
@@ -894,7 +906,7 @@ Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
 
 ## 7. Toast (aviso efêmero obrigatório)
 
-- Componente único: `frontend/src/gestao/ToastStack.svelte` (não
+- Componente único: `frontend/src/lib/ToastStack.svelte` (não
   duplicar em outra seção). `div.sys-avisos` fixo no canto inferior direito —
   o posicionamento e o `z-index` ficam no tema, não na tela — e, por aviso, um
   `Alerta` do kit (`tom="sucesso"`/`"erro"`), que some sozinho e fecha no
@@ -924,7 +936,7 @@ Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
 ## 8. Caixa de alerta customizada (proibido `window.confirm`)
 
 - **Confirmação de ação** (destrutiva, saída com pendências, etc.): diálogo
-  compartilhado `frontend/src/gestao/DialogoConfirmacao.svelte` —
+  compartilhado `frontend/src/lib/DialogoConfirmacao.svelte` —
   `<dialog>` nativo com `showModal()`, Esc cancela, Enter confirma e clique no
   fundo cancela. Props: `aberto`, `titulo`, `mensagem`, `textoConfirmar`,
   `detalhe` (snippet opcional entre a mensagem e os botões, usado pela modalidade
@@ -1344,7 +1356,7 @@ fluxo de tarefas, as caixas, as etapas, os pareceres e o Arquivo são os mesmos
   snapshot, ordem desconhecida é ignorada), recusa etapa encerrada
   (`erro_checklist_nao_permitida`) ou registro sem itens (`erro_checklist_vazia`)
   e audita a contagem de itens cumpridos.
-  O componente único é `frontend/src/gestao/ChecklistInforme.svelte`,
+  O componente único é `frontend/src/lib/ChecklistInforme.svelte`,
   usado editável **só na Análise** e somente leitura no Arquivo, na Caixa, no
   detalhe e no Relatório, com o texto cumprido riscado e a contagem "N de M".
   A **modalidade de check-list** é escolhida no formulário do informe e no da
@@ -1810,7 +1822,7 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   formulário da etapa (`enquete_salvar`, `informe_salvar` e
   `publicacao_salvar`), com `DialogoConfirmacao`. As regras de preenchimento da
   aviso (tokens, linhas pareadas, prévia e payload) ficam em
-  `frontend/src/gestao/publicacao.ts`, compartilhadas com
+  `frontend/src/lib/publicacao.ts`, compartilhadas com
   `PublicacaoForm.svelte` — não recopiar em tela nova. Na **programação** o
   Acesso escolhe a agenda e entra na Edição de programação dela
   (`AcessoProgramacao.svelte`; não cria outra programação). Na **lista de
@@ -2184,9 +2196,13 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
      genérica com status 500.
 - Frontend: `fetch` com `method: 'POST'`, `credentials: 'same-origin'`, headers
   de JSON e o mesmo envelope `{sesskey, action, payload}`, sempre pelo helper
-  `operationApi` de `frontend/src/lib/api.ts` — não existe outro helper de
-  `fetch`. Nunca confiar apenas na checagem do frontend: a API reforça
-  permissão e propriedade de cada operação.
+  `operationApi` de `frontend/src/lib/api.ts` — os uploads multipart usam o
+  `enviarArquivo` do mesmo arquivo (que envia `sesskey` + `arquivo`) e as telas
+  não montam `fetch`/`FormData` na mão. Os dois helpers têm prazo (60s; as
+  operações pesadas, como a calibração da TRI e a importação em massa, passam
+  `TEMPO_LIMITE_LONGO_MS`) e devolvem `{ok: false, error}` em vez de deixar a
+  promise rejeitada. Nunca confiar apenas na checagem do frontend: a API
+  reforça permissão e propriedade de cada operação.
 - **Capability por operação**: a lista canônica é o mapa `$operacoes` de
   `ajax/api.php` — leitura com `local/gestaoacademica:view`, escrita com
   `local/gestaoacademica:manage` e `null` para as operações de Caixa, Análise e
@@ -4204,11 +4220,16 @@ tentativas (`tentativas`) e a classificação dos itens (`classificador`).
   gravados, ciclos, convergência, medidas e tentativas — a calibração também
   chama `persistir_medidas()` para o âmbito escolhido. O corpo da matriz não trafega: a
   prévia devolve só contagens e as listas de itens e pessoas.
-- **Sem painel**: a calibração e a leitura ficam no serviço
-  (`tri::calibrar()`, `persistir_medidas()`, `parametros()`, `medidas()`) e nas
-  ações `tri_*` da API; o **Relatório de neuroaprendizagem** é o único
-  consumidor (`neuro::relatorio()` usa b, θ, resíduos e as medidas por
-  tentativa). Não recriar o painel nem uma seção de TRI no Relatório.
+- **Sem painel, com calibração no relatório**: não há `PainelTri`, item de
+  sidebar nem seção de TRI. A calibração vive no cartão **Calibração dos itens
+  (TRI)** do **Relatório de neuroaprendizagem** (`NeuroRelatorio.svelte`), que
+  reusa `tri_questionarios`, `tri_matriz` e `tri_calibrar`; o serviço
+  (`tri::calibrar()`, `persistir_medidas()`, `parametros()`, `medidas()`) segue
+  como porta única. Os consumidores da leitura são `neuro::relatorio()` (b, θ,
+  resíduos e as medidas por tentativa) e o **Painel cognitivo**
+  (`cognitivo::painel()`); a **TRI não calibra sozinha** ao abrir uma tela —
+  sem `b` gravado, ambos caem no acerto bruto. Não recriar o painel nem uma
+  seção de TRI no Relatório.
 - **Privacidade**: `_tri_pessoa` e `_tri_medida` entram em `TABELAS_COM_USERID`
   (θ do estudante); `_tri_item` e `_tri_medida` em
   `TABELAS_COM_USUARIO_MODIFICADOR` (quem calibrar), com metadados

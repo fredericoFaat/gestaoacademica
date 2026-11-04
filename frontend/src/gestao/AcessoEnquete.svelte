@@ -4,10 +4,10 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { SubturmaOpcao, Usuario } from './types';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import type { SubturmaOpcao, Usuario } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     /** Tarefa da fila do tipo: análise (em ordem) ou arquivamento (sempre a última). */

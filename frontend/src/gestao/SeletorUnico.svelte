@@ -1,6 +1,6 @@
 <script lang="ts">
     import { normalizarBusca } from '../lib/texto';
-    import type { Opcao } from './types';
+    import type { Opcao } from '../lib/types';
 
     let {
         rotulo,

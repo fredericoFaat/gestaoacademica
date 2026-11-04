@@ -15,12 +15,12 @@
     import { SEM_DATA, dataCurta } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import Alerta from '../lib/ui/Alerta.svelte';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import MultiSelect from './MultiSelect.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import SeletorUnico from './SeletorUnico.svelte';
-    import type { Docencia, Opcao } from './types';
+    import type { Docencia, Opcao } from '../lib/types';
 
     let {
         config,

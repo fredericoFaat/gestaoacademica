@@ -2,12 +2,12 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { DadosDetalhe, TarefaEnquete, TarefaFila, TipoFluxo, Usuario } from './types';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { DadosDetalhe, TarefaEnquete, TarefaFila, TipoFluxo, Usuario } from '../lib/types';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FilaTarefas from './FilaTarefas.svelte';
     import ListaTiposInforme from './ListaTiposInforme.svelte';
-    import { MODALIDADES } from './modalidades';
+    import { MODALIDADES } from '../lib/modalidades';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let {

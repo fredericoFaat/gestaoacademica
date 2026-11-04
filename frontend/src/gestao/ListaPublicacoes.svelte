@@ -3,11 +3,12 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import BotaoExportar from './BotaoExportar.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
     import { SEM_DATA, dataCurta as data } from '../lib/datas';
-    import type { DadosDetalhe, Publicacao } from './types';
-    import { rotuloPerfis } from './publicacao';
+    import type { DadosDetalhe, Publicacao } from '../lib/types';
+    import { rotuloPerfis } from '../lib/publicacao';
+    import { rotuloTipoEtapa } from '../lib/fluxo';
 
     let {
         config,
@@ -68,7 +69,7 @@
     /** Etapa atual do aviso, na forma “Análise com Fulano”. */
     function etapa(item: Publicacao): string {
         if (!item.etapaatual) return 'Fluxo concluído';
-        return `${item.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'} com ${item.etapaatual.usuario}`;
+        return `${rotuloTipoEtapa(item.etapaatual.tipo)} com ${item.etapaatual.usuario}`;
     }
 </script>
 

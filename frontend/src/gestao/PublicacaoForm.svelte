@@ -9,7 +9,7 @@
         Publicacao,
         SlotPublicacao,
         TipoPublicacao,
-    } from './types';
+    } from '../lib/types';
     import {
         ehSlotLista,
         idDoValor,
@@ -22,13 +22,13 @@
         rotuloEstrutura,
         validarPreenchimento,
         valoresDoPayload as valoresDoPayloadEm,
-    } from './publicacao';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    } from '../lib/publicacao';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaPublicacoes from './ListaPublicacoes.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
-    import type { DadosDetalhe } from './types';
+    import type { DadosDetalhe } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let {

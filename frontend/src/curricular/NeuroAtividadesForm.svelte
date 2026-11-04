@@ -6,10 +6,10 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { Opcao, CursoMoodleNeuro, RegistroNeuroAtividade } from '../gestao/types';
+    import type { Opcao, CursoMoodleNeuro, RegistroNeuroAtividade } from '../lib/types';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
-    import MultiSelect from '../gestao/MultiSelect.svelte';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
 
     let {
         config,

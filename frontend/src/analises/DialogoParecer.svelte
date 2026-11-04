@@ -2,7 +2,7 @@
     import { tick } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     // Modal central (AGENTS.md §8): <dialog> nativo com showModal(). Grava o parecer

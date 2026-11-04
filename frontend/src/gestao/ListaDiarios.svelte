@@ -8,9 +8,10 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA, dataHora } from '../lib/datas';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { DiarioResumo } from './types';
+    import { rotuloTipoEtapa } from '../lib/fluxo';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import type { DiarioResumo } from '../lib/types';
 
     let {
         config,
@@ -98,7 +99,7 @@
                             </td>
                             <td>
                                 {#if diario.etapaatual}
-                                    {diario.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
+                                    {rotuloTipoEtapa(diario.etapaatual.tipo)}
                                     com {diario.etapaatual.usuario}
                                 {:else}
                                     Fluxo concluído

@@ -2,11 +2,11 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
-    import MultiSelect from '../gestao/MultiSelect.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import ListaCursos from './ListaCursos.svelte';
-    import type { Opcao } from '../gestao/types';
+    import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         CursoAcademico,

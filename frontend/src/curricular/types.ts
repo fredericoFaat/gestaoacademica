@@ -1,4 +1,4 @@
-import type { EntidadeCsv } from '../gestao/types';
+import type { EntidadeCsv } from '../lib/types';
 
 /** Etapas do fluxo de unidades didáticas. */
 export type EntidadeUnidade = 'unidade' | 'ementa' | 'elemento';

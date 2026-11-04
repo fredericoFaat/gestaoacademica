@@ -11,7 +11,8 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { dataCurta, dataHora, SEM_DATA } from '../lib/datas';
-    import type { DiarioResumo, DetalheDiario } from './types';
+    import { rotuloTipoEtapa } from '../lib/fluxo';
+    import type { DiarioResumo, DetalheDiario } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, registro, aoFechar }: {
@@ -175,7 +176,7 @@
                             {#each detalhe.etapas ?? [] as etapa (etapa.id)}
                                 <tr>
                                     <td>{etapa.ordem}</td>
-                                    <td>{etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</td>
+                                    <td>{rotuloTipoEtapa(etapa.tipo)}</td>
                                     <td>{etapa.usuario || SEM_DATA}</td>
                                     <td>{etapa.situacao === 'pendente' ? 'Aguardando' : 'Concluída'}</td>
                                     <td>{etapa.timeconcluida ? dataHora(etapa.timeconcluida) : SEM_DATA}</td>

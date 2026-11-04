@@ -2,8 +2,8 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from '../gestao/CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaProjetos from './ListaProjetos.svelte';
     import type { RegistroProjeto } from './types';
     import Alerta from '../lib/ui/Alerta.svelte';

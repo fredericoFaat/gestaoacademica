@@ -11,6 +11,7 @@
      */
     import type { ArestaMapa } from '../tipos';
     import type { NoCurriculoMapa } from './tipos';
+    import Selo from '../../../lib/ui/Selo.svelte';
 
     let {
         nos,
@@ -169,9 +170,9 @@
                                             <li class="gs-matriz-unidade">
                                                 <span class="gs-matriz-nome">{unidade.nome}</span>
                                                 {#if unidade.carga}
-                                                    <span class="sys-badge sys-badge-ghost gs-matriz-carga">
+                                                    <Selo tom="neutro" tamanho="sm" classe="gs-matriz-carga">
                                                         {unidade.carga} h
-                                                    </span>
+                                                    </Selo>
                                                 {/if}
                                                 {#if unidade.prerequisitos.length > 0}
                                                     <span class="gs-matriz-prerequisito">
@@ -276,7 +277,9 @@
         font-weight: 600;
         color: var(--sys-texto);
     }
-    .gs-matriz-carga {
+    /* O selo é do componente `Selo`: a classe extra chega por prop e o seletor
+       precisa ser global, senão a regra some do CSS compilado. */
+    :global(.gs-matriz-carga) {
         align-self: flex-start;
         font-size: 0.68rem;
     }

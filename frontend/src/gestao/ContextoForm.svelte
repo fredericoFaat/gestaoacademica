@@ -1,12 +1,13 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaContextos from './ListaContextos.svelte';
-    import MultiSelect from './MultiSelect.svelte';
-    import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from './types';
+    import MultiSelect from '../lib/MultiSelect.svelte';
+    import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let {
@@ -119,8 +120,9 @@
             erro = 'Selecione ao menos uma ocupação.';
             return;
         }
-        if (sigla.trim().length > 8) {
-            erro = 'A sigla deve ter no máximo 8 caracteres.';
+        const erroSigla = validarSigla(sigla);
+        if (erroSigla) {
+            erro = erroSigla;
             return;
         }
         confirmar = true;

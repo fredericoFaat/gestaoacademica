@@ -8,9 +8,9 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { ModalidadeChecklistInforme } from './types';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { ModalidadeChecklistInforme } from '../lib/types';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaModalidadesChecklistInforme from './ListaModalidadesChecklistInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 

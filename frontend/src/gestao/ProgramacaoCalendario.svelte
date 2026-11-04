@@ -1,13 +1,13 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
-    import { operationApi } from '../lib/api';
+    import { enviarArquivo, operationApi, urlArquivo } from '../lib/api';
     import { baixarArquivo, TIPO_ICAL } from '../lib/arquivo';
     import { mesAnterior as mesAnteriorDe, inicioDoMes, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
     import { dataCurta, mesAno } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import MultiSelect from './MultiSelect.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
@@ -15,7 +15,7 @@
         HorarioModalidade,
         Opcao,
         ProgramacaoEvento,
-    } from './types';
+    } from '../lib/types';
 
     let {
         config,
@@ -140,7 +140,7 @@
 
     // Importação de iCalendar (.ics): a leitura só alimenta o rascunho da agenda;
     // gravar continua sendo o Salvar do formulário, com confirmação e auditoria.
-    let icalUrl = $derived(config.apiUrl.replace(/api\.php$/, 'ical.php'));
+    let icalUrl = $derived(urlArquivo(config, 'ical.php'));
     let dialogoIcal: HTMLDialogElement | undefined = $state();
     let entradaIcal: HTMLInputElement | undefined = $state();
     let arquivoIcal = $state<File | null>(null);
@@ -398,23 +398,18 @@
         analisandoIcal = true;
         erroIcal = '';
         previaIcal = null;
-        const dados = new FormData();
-        dados.append('sesskey', config.sesskey);
-        dados.append('arquivo', arquivoIcal);
         try {
-            const resposta = await fetch(icalUrl, {
-                method: 'POST',
-                body: dados,
-                credentials: 'same-origin',
-            });
-            const corpo = await resposta.json() as { ok: boolean; error?: string } & PreviaIcal;
+            const corpo = await enviarArquivo<PreviaIcal>(
+                icalUrl,
+                config.sesskey,
+                arquivoIcal,
+                'Não foi possível ler o arquivo do calendário.',
+            );
             if (!corpo.ok) {
-                erroIcal = corpo.error ?? 'Não foi possível ler o arquivo do calendário.';
+                erroIcal = corpo.error;
                 return;
             }
             previaIcal = corpo;
-        } catch {
-            erroIcal = 'Não foi possível ler o arquivo do calendário.';
         } finally {
             analisandoIcal = false;
         }

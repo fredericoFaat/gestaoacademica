@@ -1,18 +1,19 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCompetencias from './ListaCompetencias.svelte';
-    import MultiSelect from './MultiSelect.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Competencia,
         EntidadeCompetencia,
         Opcao,
         RegistroCompetencia,
-    } from './types';
+    } from '../lib/types';
 
     let {
         config,
@@ -146,8 +147,9 @@
             erro = 'Selecione ao menos uma competência para o perfil.';
             return;
         }
-        if (sigla.trim().length > 8) {
-            erro = 'A sigla deve ter no máximo 8 caracteres.';
+        const erroSigla = validarSigla(sigla);
+        if (erroSigla) {
+            erro = erroSigla;
             return;
         }
         confirmar = true;
@@ -234,7 +236,7 @@
 
             {#if !ehCompetencia}
                 <label class="sys-label" for="ped-sigla">Sigla</label>
-                <input id="ped-sigla" class="sys-campo" type="text" maxlength="8"
+                <input id="ped-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} placeholder="Até 8 caracteres" />
             {/if}
 

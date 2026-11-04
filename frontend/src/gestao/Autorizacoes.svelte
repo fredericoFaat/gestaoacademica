@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import Alerta from '../lib/ui/Alerta.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
 
     /**
      * Autorizações: matriz de visibilidade dos botões do plugin por perfil.

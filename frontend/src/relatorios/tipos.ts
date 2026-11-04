@@ -5,7 +5,7 @@
  * componentes próprios: a lista e o detalhe precisam falar o mesmo formato.
  */
 
-import type { ItemChecklistInforme } from '../gestao/types';
+import type { ItemChecklistInforme } from '../lib/types';
 
 /** Parecer de análise exibido no detalhe do registro. */
 export interface Parecer {

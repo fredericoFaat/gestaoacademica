@@ -2,9 +2,9 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { DadosDetalhe } from './types';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import type { DadosDetalhe } from '../lib/types';
     import { dataCurta as data } from '../lib/datas';
 
     type Linha = { id: number; name: string; title: string; datainicio: number; datafim: number; anonima: number };

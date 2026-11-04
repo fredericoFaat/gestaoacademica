@@ -17,18 +17,18 @@
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
-    import { passosDoFluxo } from '../lib/fluxo';
-    import ToastStack from '../gestao/ToastStack.svelte';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import { passosDoFluxo, rotuloTipoEtapa } from '../lib/fluxo';
+    import ToastStack from '../lib/ToastStack.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     // Análise e Arquivo moram no Relatório: os atalhos abrem os mesmos apps das
     // seções antigas, embutidos nesta página (§1).
     import AnalisesEnquete from '../analises/AnalisesEnquete.svelte';
     import ArquivoEnquete from '../arquivo/ArquivoEnquete.svelte';
-    import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
+    import ChecklistInforme from '../lib/ChecklistInforme.svelte';
     import { linhaSecundaria } from '../lib/registros';
     // Rótulo dos perfis que veem o aviso no Avisos (mesma regra da Gestão).
-    import { rotuloPerfis } from '../gestao/publicacao';
-    import type { ItemChecklistInforme } from '../gestao/types';
+    import { rotuloPerfis } from '../lib/publicacao';
+    import type { ItemChecklistInforme } from '../lib/types';
     import { SEM_DATA, dataCurta, dataHora as data, mesAno } from '../lib/datas';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     // Cálculos de período e de tempo decorrido dos relatórios (compartilhados
@@ -48,6 +48,16 @@
     import PainelListas from './paineis/PainelListas.svelte';
     import PainelDiarios from './paineis/PainelDiarios.svelte';
     import CardDiarios from './paineis/CardDiarios.svelte';
+    // KPIs e gráficos de cada modalidade (extraídos do bloco inline da vista
+    // detalhada): o pai passa as contagens do filtro e recebe o clique do
+    // gráfico pelo `abrirDetalheGrafico`.
+    import KpisEnquetes from './paineis/KpisEnquetes.svelte';
+    import KpisInformes from './paineis/KpisInformes.svelte';
+    import KpisPublicacoes from './paineis/KpisPublicacoes.svelte';
+    import KpisListas from './paineis/KpisListas.svelte';
+    import KpisDiarios from './paineis/KpisDiarios.svelte';
+    import KpisProgramacao from './paineis/KpisProgramacao.svelte';
+    import KpisCursos from './paineis/KpisCursos.svelte';
     import ParticipantesFluxo from '../lib/detalhe/ParticipantesFluxo.svelte';
     import PareceresFluxo from '../lib/detalhe/PareceresFluxo.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
@@ -2981,7 +2991,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         for (const etapa of relatorioInforme.etapas) {
             linhas.push([
                 String(etapa.ordem),
-                etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento',
+                rotuloTipoEtapa(etapa.tipo),
                 etapa.usuario,
                 etapa.situacao === 'concluida' ? `Concluída em ${data(etapa.timeconcluida)}` : 'Pendente',
             ]);
@@ -3051,7 +3061,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         for (const etapa of registro.etapas) {
             linhas.push([
                 String(etapa.ordem),
-                etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento',
+                rotuloTipoEtapa(etapa.tipo),
                 etapa.usuario,
                 etapa.situacao === 'concluida' ? `Concluída em ${data(etapa.timeconcluida)}` : 'Pendente',
             ]);
@@ -4079,670 +4089,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <Alerta tom="erro" papel="alert">{erro}</Alerta>
                     {/if}
 
-                    {#if modo === 'enquete'}
-                        <section class="gs-kpis" aria-label="Indicadores das enquetes">
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Total de enquetes</p>
-                                    <p class="gs-kpi-valor">{kpisEnquete.total}</p>
-                                    <p class="sys-muted gs-kpi-nota">{kpisEnquete.andamento} em andamento</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Em andamento</p>
-                                    <p class="gs-kpi-valor">{kpisEnquete.andamento}</p>
-                                    <p class="sys-muted gs-kpi-nota">Fora do arquivamento</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Arquivadas</p>
-                                    <p class="gs-kpi-valor">{kpisEnquete.arquivadas}</p>
-                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Taxa média de resposta</p>
-                                    <p class="gs-kpi-valor {classeTaxa(kpisEnquete.taxaMedia)}">
-                                        {kpisEnquete.taxaMedia}%
-                                    </p>
-                                    <p class="sys-muted gs-kpi-nota">Consolidada: {kpisEnquete.taxaGeral}%</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Respostas totais</p>
-                                    <p class="gs-kpi-valor">{kpisEnquete.respondidos}</p>
-                                    <p class="sys-muted gs-kpi-nota">de {kpisEnquete.enviados} encaminhamentos</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
-                                    <p class="gs-kpi-valor">
-                                        {kpisEnquete.tempoMedio === null ? SEM_DATA : `${kpisEnquete.tempoMedio} d`}
-                                    </p>
-                                    <p class="sys-muted gs-kpi-nota">Da criação ao arquivamento</p>
-                                </div>
-                            </article>
-                        </section>
+                        <KpisEnquetes kpis={kpisEnquete} taxa={taxaPorEnquete} fatiasTipo={fatiasTipoEnquete} fatiasSituacao={fatiasSituacaoEnquete} volume={volumeRespostas} aoDetalhe={abrirDetalheGrafico} />
 
-                        <div class="gs-graficos">
-                            <section class="sys-cartao gs-grafico" aria-label="Taxa de resposta por enquete">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Taxa de resposta por enquete</h3>
-                                    <BarChart
-                                        barras={taxaPorEnquete}
-                                        ariaLabel="Taxa de resposta por enquete"
-                                        sufixo="%"
-                                        classeValor={classeTaxa}
-                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">
-                                        Até oito enquetes, da maior para a menor taxa. Clique para detalhe.
-                                    </p>
-                                </div>
-                            </section>
+                        <KpisInformes kpis={kpisInforme} fatiasTipo={fatiasPorTipo} fatiasSituacao={fatiasPorSituacao} volume={volumeMensal} progresso={progressoPorTipo} aoDetalhe={abrirDetalheGrafico} />
 
-                            <section class="sys-cartao gs-grafico" aria-label="Enquetes por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Enquetes por tipo</h3>
-                                    <PieChart
-                                        fatias={fatiasTipoEnquete}
-                                        centroTitulo={String(kpisEnquete.total)}
-                                        centroSubtitulo="enquetes"
-                                        ariaLabel="Enquetes por tipo"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
+                        <KpisPublicacoes kpis={kpisPublicacao} fatiasTipo={fatiasTipoPublicacao} fatiasSituacao={fatiasSituacaoPublicacao} volume={volumePublicacoes} tempo={tempoPorTipoPublicacao} aoDetalhe={abrirDetalheGrafico} />
 
-                            <section class="sys-cartao gs-grafico" aria-label="Volume de respostas nos últimos seis meses">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Volume de respostas</h3>
-                                    <BarChart
-                                        barras={volumeRespostas.map((mes) => ({
-                                            id: mes.rotulo,
-                                            rotulo: mes.rotulo,
-                                            valor: mes.total,
-                                            detalhe: { Mês: mes.rotulo, Respostas: mes.total },
-                                        }))}
-                                        ariaLabel="Volume de respostas"
-                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
-                                </div>
-                            </section>
+                        <KpisListas kpis={kpisLista} fatiasTipo={fatiasTipoLista} fatiasSituacao={fatiasSituacaoLista} volume={volumeListas} progresso={progressoPorTipoLista} aoDetalhe={abrirDetalheGrafico} />
 
-                            <section class="sys-cartao gs-grafico" aria-label="Distribuição das enquetes por situação">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Andamento × arquivadas</h3>
-                                    <PieChart
-                                        fatias={fatiasSituacaoEnquete}
-                                        centroTitulo={String(kpisEnquete.total)}
-                                        centroSubtitulo="enquetes"
-                                        ariaLabel="Andamento versus arquivadas"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-                        </div>
-                    {/if}
+                        <KpisDiarios kpis={kpisDiario} fatiasTipo={fatiasTipoDiario} fatiasSituacao={fatiasSituacaoDiario} volume={volumeDiarios} progresso={progressoPorTipoDiario} aoDetalhe={abrirDetalheGrafico} />
 
-                    {#if modo === 'informe'}
-                        <section class="gs-kpis" aria-label="Indicadores dos informes">
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Total de informes</p>
-                                    <p class="gs-kpi-valor">{kpisInforme.total}</p>
-                                    <p class="sys-muted gs-kpi-nota">{kpisInforme.progresso}% do fluxo concluído</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Em andamento</p>
-                                    <p class="gs-kpi-valor">{kpisInforme.andamento}</p>
-                                    <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Arquivados</p>
-                                    <p class="gs-kpi-valor">{kpisInforme.arquivados}</p>
-                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
-                                    <p class="gs-kpi-valor">
-                                        {kpisInforme.tempoMedio === null ? SEM_DATA : `${kpisInforme.tempoMedio} d`}
-                                    </p>
-                                    <p class="sys-muted gs-kpi-nota">Da criação à última conclusão</p>
-                                </div>
-                            </article>
-                        </section>
+                        <KpisProgramacao kpis={kpisProgramacao} volume={volumeProgramacao} diaSemana={eventosPorDiaSemana} unidades={unidadesMaisProgramadas} aoDetalhe={abrirDetalheGrafico} />
 
-                        <div class="gs-graficos">
-                            <section class="sys-cartao gs-grafico" aria-label="Informes por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Por tipo</h3>
-                                    <PieChart
-                                        fatias={fatiasPorTipo}
-                                        centroTitulo={String(kpisInforme.total)}
-                                        centroSubtitulo="informes"
-                                        ariaLabel="Informes por tipo"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Informes por situação">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Situação</h3>
-                                    <PieChart
-                                        fatias={fatiasPorSituacao}
-                                        centroTitulo={String(kpisInforme.andamento)}
-                                        centroSubtitulo="em andamento"
-                                        ariaLabel="Informes por situação"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Volume mensal de informes">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Volume mensal</h3>
-                                    <BarChart
-                                        barras={volumeMensal.map((mes) => ({
-                                            id: mes.rotulo,
-                                            rotulo: mes.rotulo,
-                                            valor: mes.total,
-                                            detalhe: { Mês: mes.rotulo, Informes: mes.total },
-                                        }))}
-                                        ariaLabel="Volume mensal de informes"
-                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Progresso médio do fluxo por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
-                                    <BarChart
-                                        barras={progressoPorTipo.map((item) => ({
-                                            id: item.rotulo,
-                                            rotulo: item.rotulo,
-                                            valor: item.valor,
-                                            max: 100,
-                                            detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
-                                        }))}
-                                        ariaLabel="Progresso médio do fluxo"
-                                        sufixo="%"
-                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
-                                </div>
-                            </section>
-                        </div>
-                    {/if}
-
-                    {#if modo === 'publicacao'}
-                        <section class="gs-kpis" aria-label="Indicadores dos avisos">
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Total de avisos</p>
-                                    <p class="gs-kpi-valor">{kpisPublicacao.total}</p>
-                                    <p class="sys-muted gs-kpi-nota">{kpisPublicacao.progresso}% do fluxo concluído</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Em andamento</p>
-                                    <p class="gs-kpi-valor">{kpisPublicacao.andamento}</p>
-                                    <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Arquivadas</p>
-                                    <p class="gs-kpi-valor">{kpisPublicacao.arquivadas}</p>
-                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Pareceres médios</p>
-                                    <p class="gs-kpi-valor">{kpisPublicacao.pareceresMedios}</p>
-                                    <p class="sys-muted gs-kpi-nota">Por aviso</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
-                                    <p class="gs-kpi-valor">
-                                        {kpisPublicacao.tempoMedio === null ? SEM_DATA : `${kpisPublicacao.tempoMedio} d`}
-                                    </p>
-                                    <p class="sys-muted gs-kpi-nota">Da criação à última conclusão</p>
-                                </div>
-                            </article>
-                        </section>
-
-                        <div class="gs-graficos">
-                            <section class="sys-cartao gs-grafico" aria-label="Avisos por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Por tipo</h3>
-                                    <PieChart
-                                        fatias={fatiasTipoPublicacao}
-                                        centroTitulo={String(fatiasTipoPublicacao.reduce((s, f) => s + f.total, 0))}
-                                        centroSubtitulo="avisos"
-                                        ariaLabel="Avisos por tipo"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Avisos por situação">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Situação</h3>
-                                    <PieChart
-                                        fatias={fatiasSituacaoPublicacao}
-                                        centroTitulo={String(fatiasSituacaoPublicacao.reduce((s, f) => s + f.total, 0))}
-                                        centroSubtitulo="avisos"
-                                        ariaLabel="Avisos por situação"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Volume mensal de avisos">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Volume mensal</h3>
-                                    <BarChart
-                                        barras={volumePublicacoes.map((mes) => ({
-                                            id: mes.rotulo,
-                                            rotulo: mes.rotulo,
-                                            valor: mes.total,
-                                            detalhe: { Mês: mes.rotulo, Avisos: mes.total },
-                                        }))}
-                                        ariaLabel="Volume mensal de avisos"
-                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Tempo médio até o arquivamento por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Tempo até o arquivamento</h3>
-                                    <BarChart
-                                        barras={tempoPorTipoPublicacao.map((item) => ({
-                                            id: item.rotulo,
-                                            rotulo: item.rotulo,
-                                            valor: item.valor,
-                                            detalhe: { Tipo: item.rotulo, 'Dias médios': item.valor },
-                                        }))}
-                                        ariaLabel="Tempo até o arquivamento"
-                                        sufixo=" d"
-                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Dias médios da criação ao arquivamento.</p>
-                                </div>
-                            </section>
-                        </div>
-                    {/if}
-
-                    {#if modo === 'lista_presenca'}
-                        <section class="gs-kpis" aria-label="Indicadores das listas de presença">
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Total de listas</p>
-                                    <p class="gs-kpi-valor">{kpisLista.total}</p>
-                                    <p class="sys-muted gs-kpi-nota">{kpisLista.progresso}% do fluxo concluído</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Em andamento</p>
-                                    <p class="gs-kpi-valor">{kpisLista.andamento}</p>
-                                    <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Arquivadas</p>
-                                    <p class="gs-kpi-valor">{kpisLista.arquivadas}</p>
-                                    <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Discentes</p>
-                                    <p class="gs-kpi-valor">{kpisLista.estudantes}</p>
-                                    <p class="sys-muted gs-kpi-nota">Somados nas listas do filtro</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Eventos</p>
-                                    <p class="gs-kpi-valor">{kpisLista.eventos}</p>
-                                    <p class="sys-muted gs-kpi-nota">Somados nas listas do filtro</p>
-                                </div>
-                            </article>
-                        </section>
-
-                        <div class="gs-graficos">
-                            <section class="sys-cartao gs-grafico" aria-label="Listas de presença por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Por tipo</h3>
-                                    <PieChart
-                                        fatias={fatiasTipoLista}
-                                        centroTitulo={String(fatiasTipoLista.reduce((s, f) => s + f.total, 0))}
-                                        centroSubtitulo="listas"
-                                        ariaLabel="Listas por tipo"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Listas de presença por situação">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Situação</h3>
-                                    <PieChart
-                                        fatias={fatiasSituacaoLista}
-                                        centroTitulo={String(fatiasSituacaoLista.reduce((s, f) => s + f.total, 0))}
-                                        centroSubtitulo="listas"
-                                        ariaLabel="Listas por situação"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Volume mensal de listas de presença">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Volume mensal</h3>
-                                    <BarChart
-                                        barras={volumeListas.map((mes) => ({
-                                            id: mes.rotulo,
-                                            rotulo: mes.rotulo,
-                                            valor: mes.total,
-                                            detalhe: { Mês: mes.rotulo, Listas: mes.total },
-                                        }))}
-                                        ariaLabel="Volume mensal de listas"
-                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Progresso médio do fluxo por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
-                                    <BarChart
-                                        barras={progressoPorTipoLista.map((item) => ({
-                                            id: item.rotulo,
-                                            rotulo: item.rotulo,
-                                            valor: item.valor,
-                                            max: 100,
-                                            detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
-                                        }))}
-                                        ariaLabel="Progresso médio do fluxo"
-                                        sufixo="%"
-                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
-                                </div>
-                            </section>
-                        </div>
-                    {/if}
-
-                    {#if modo === 'diario'}
-                        <!-- Cartão movido do Dashboard: resumo do filtro acima dos gráficos. -->
-                        <CardDiarios kpis={kpisDiario} />
-
-                        <div class="gs-graficos">
-                            <section class="sys-cartao gs-grafico" aria-label="Diários de instrução por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Por tipo</h3>
-                                    <PieChart
-                                        fatias={fatiasTipoDiario}
-                                        centroTitulo={String(fatiasTipoDiario.reduce((s, f) => s + f.total, 0))}
-                                        centroSubtitulo="diários"
-                                        ariaLabel="Diários por tipo"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Diários de instrução por situação">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Situação</h3>
-                                    <PieChart
-                                        fatias={fatiasSituacaoDiario}
-                                        centroTitulo={String(fatiasSituacaoDiario.reduce((s, f) => s + f.total, 0))}
-                                        centroSubtitulo="diários"
-                                        ariaLabel="Diários por situação"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Situação: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Volume mensal de diários de instrução">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Volume mensal</h3>
-                                    <BarChart
-                                        barras={volumeDiarios.map((mes) => ({
-                                            id: mes.rotulo,
-                                            rotulo: mes.rotulo,
-                                            valor: mes.total,
-                                            detalhe: { Mês: mes.rotulo, Diários: mes.total },
-                                        }))}
-                                        ariaLabel="Volume mensal de diários"
-                                        onselect={(b) => abrirDetalheGrafico(`Volume · ${b.rotulo}`, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Progresso médio do fluxo do diário por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
-                                    <BarChart
-                                        barras={progressoPorTipoDiario.map((item) => ({
-                                            id: item.rotulo,
-                                            rotulo: item.rotulo,
-                                            valor: item.valor,
-                                            max: 100,
-                                            detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
-                                        }))}
-                                        ariaLabel="Progresso médio do fluxo do diário"
-                                        sufixo="%"
-                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
-                                </div>
-                            </section>
-                        </div>
-                    {/if}
-
-                    {#if modo === 'programacao'}
-                        <section class="gs-kpis" aria-label="Indicadores das programações">
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Programações</p>
-                                    <p class="gs-kpi-valor">{kpisProgramacao.programacoes}</p>
-                                    <p class="sys-muted gs-kpi-nota">Na seleção filtrada</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Agendas</p>
-                                    <p class="gs-kpi-valor">{kpisProgramacao.agendas}</p>
-                                    <p class="sys-muted gs-kpi-nota">Distintas na seleção</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Modalidades de horário</p>
-                                    <p class="gs-kpi-valor">{kpisProgramacao.modalidades}</p>
-                                    <p class="sys-muted gs-kpi-nota">Base das programações</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Dias programados</p>
-                                    <p class="gs-kpi-valor">{kpisProgramacao.dias}</p>
-                                    <p class="sys-muted gs-kpi-nota">Somados nas programações</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Eventos</p>
-                                    <p class="gs-kpi-valor">{kpisProgramacao.eventos}</p>
-                                    <p class="sys-muted gs-kpi-nota">Soma em todos os dias</p>
-                                </div>
-                            </article>
-                        </section>
-
-                        <div class="gs-graficos">
-                            <section class="sys-cartao gs-grafico" aria-label="Dias programados por mês">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Dias programados por mês</h3>
-                                    <BarChart
-                                        barras={volumeProgramacao.map((mes) => ({
-                                            id: mes.rotulo,
-                                            rotulo: mes.rotulo,
-                                            valor: mes.total,
-                                            detalhe: { Mês: mes.rotulo, Dias: mes.total },
-                                        }))}
-                                        ariaLabel="Dias programados por mês"
-                                        onselect={(b) => abrirDetalheGrafico(`Dias · ${b.rotulo}`, b.detalhe)}
-                                    />
-                                    <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Eventos por dia da semana">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Eventos por dia da semana</h3>
-                                    <BarChart
-                                        barras={eventosPorDiaSemana.map((dia) => ({
-                                            id: dia.rotulo,
-                                            rotulo: dia.rotulo,
-                                            valor: dia.total,
-                                            detalhe: { Dia: dia.rotulo, Eventos: dia.total },
-                                        }))}
-                                        ariaLabel="Eventos por dia da semana"
-                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Unidades didáticas mais programadas">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Unidades mais programadas</h3>
-                                    <BarChart
-                                        barras={unidadesMaisProgramadas.map((u) => ({
-                                            id: u.rotulo,
-                                            rotulo: u.rotulo,
-                                            valor: u.total,
-                                            detalhe: { Unidade: u.rotulo, Programações: u.total },
-                                        }))}
-                                        ariaLabel="Unidades mais programadas"
-                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
-                                    />
-                                </div>
-                            </section>
-                        </div>
-                    {/if}
-
-                    {#if modo === 'curso'}
-                        <section class="gs-kpis" aria-label="Indicadores dos cursos acadêmicos">
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Cursos acadêmicos</p>
-                                    <p class="gs-kpi-valor">{kpisCurso.cursos}</p>
-                                    <p class="sys-muted gs-kpi-nota">Na seleção filtrada</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Com vínculo completo</p>
-                                    <p class="gs-kpi-valor">{kpisCurso.comVinculo}</p>
-                                    <p class="sys-muted gs-kpi-nota">PPC, currículo, perfil e vínculos</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Projetos pedagógicos</p>
-                                    <p class="gs-kpi-valor">{kpisCurso.projetos}</p>
-                                    <p class="sys-muted gs-kpi-nota">Distintos na seleção</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Currículos vinculados</p>
-                                    <p class="gs-kpi-valor">{kpisCurso.curriculos}</p>
-                                    <p class="sys-muted gs-kpi-nota">Um por vínculo do curso</p>
-                                </div>
-                            </article>
-                            <article class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <p class="gs-kpi-rotulo">Unidades no total</p>
-                                    <p class="gs-kpi-valor">{kpisCurso.unidades}</p>
-                                    <p class="sys-muted gs-kpi-nota">{kpisCurso.carga} h somadas</p>
-                                </div>
-                            </article>
-                        </section>
-
-                        <div class="gs-graficos">
-                            <section class="sys-cartao gs-grafico" aria-label="Cursos por tipo">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Cursos por tipo</h3>
-                                    <PieChart
-                                        fatias={fatiasTipoCurso}
-                                        centroTitulo={String(fatiasTipoCurso.reduce((s, f) => s + f.total, 0))}
-                                        centroSubtitulo="cursos"
-                                        ariaLabel="Cursos por tipo"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Cobertura do vínculo do curso">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Cobertura de vínculo</h3>
-                                    <PieChart
-                                        fatias={fatiasVinculoCurso}
-                                        centroTitulo={String(fatiasVinculoCurso.reduce((s, f) => s + f.total, 0))}
-                                        centroSubtitulo="cursos"
-                                        ariaLabel="Cobertura de vínculo"
-                                        onselect={(f) => abrirDetalheGrafico(f.rotulo, { Vínculo: f.rotulo, Total: f.total })}
-                                    />
-                                </div>
-                            </section>
-
-                            <section class="sys-cartao gs-grafico" aria-label="Carga horária total por curso">
-                                <div class="sys-cartao-corpo">
-                                    <h3 class="gs-grafico-titulo">Carga horária por curso</h3>
-                                    <BarChart
-                                        barras={cargaPorCurso.map((c) => ({
-                                            id: c.rotulo,
-                                            rotulo: c.rotulo,
-                                            valor: c.total,
-                                            detalhe: { Curso: c.rotulo, 'Carga (h)': c.total },
-                                        }))}
-                                        ariaLabel="Carga horária por curso"
-                                        sufixo=" h"
-                                        onselect={(b) => abrirDetalheGrafico(b.rotulo, b.detalhe)}
-                                    />
-                                </div>
-                            </section>
-                        </div>
-                    {/if}
+                        <KpisCursos kpis={kpisCurso} fatiasTipo={fatiasTipoCurso} fatiasVinculo={fatiasVinculoCurso} carga={cargaPorCurso} aoDetalhe={abrirDetalheGrafico} />
 
                     {#if registroAbertoId !== null}
                         <!-- Aviso, lista de presença e diário abrem o detalhe na própria página (§12). -->
@@ -5347,7 +4706,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                         {#each informe.etapas as etapa (etapa.id)}
                                                             <tr>
                                                                 <td>{etapa.ordem}</td>
-                                                                <td>{etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</td>
+                                                                <td>{rotuloTipoEtapa(etapa.tipo)}</td>
                                                                 <td>{etapa.usuario || SEM_DATA}</td>
                                                                 <td>{etapa.situacao === 'concluida' ? 'Concluída' : 'Pendente'}</td>
                                                                 <td>{etapa.timeconcluida
@@ -6764,25 +6123,28 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         width: 100%;
     }
 
-    .gs-kpis {
+    /* KPIs e gráficos dos painéis por modalidade: as classes agora estilizam
+       os componentes `paineis/Kpis*.svelte`, por isso ficam global (o
+       PainelCognitivo reutiliza `.gs-kpis` sem estilo local no bundle). */
+    :global(.gs-kpis) {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
         gap: 0.75rem;
     }
 
-    .gs-kpis .sys-cartao-corpo {
+    :global(.gs-kpis .sys-cartao-corpo) {
         display: flex;
         flex-direction: column;
         gap: 0.15rem;
     }
 
-    .gs-kpi-rotulo {
+    :global(.gs-kpi-rotulo) {
         margin: 0;
         font-size: 0.78rem;
         color: var(--sys-muted);
     }
 
-    .gs-kpi-valor {
+    :global(.gs-kpi-valor) {
         margin: 0;
         font-size: 1.6rem;
         font-weight: 700;
@@ -6791,25 +6153,25 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         line-height: 1.1;
     }
 
-    .gs-kpi-nota {
+    :global(.gs-kpi-nota) {
         margin: 0;
         font-size: 0.72rem;
     }
 
-    .gs-graficos {
+    :global(.gs-graficos) {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
         gap: 0.75rem;
     }
 
-    .gs-grafico-titulo {
+    :global(.gs-grafico-titulo) {
         margin: 0 0 0.6rem;
         font-size: 0.9rem;
         font-weight: 650;
         color: var(--sys-texto);
     }
 
-    .gs-grafico-nota {
+    :global(.gs-grafico-nota) {
         margin: 0.5rem 0 0;
         font-size: 0.72rem;
     }

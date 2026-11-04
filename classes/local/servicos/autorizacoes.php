@@ -77,8 +77,11 @@ class autorizacoes {
             // Caixa: os botões das linhas e o CSV dos avisos.
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
             // Relatórios por estudante, sem Dashboard, modalidades nem TRI.
+            // O Painel cognitivo entra junto do de neuroaprendizagem: é a mesma
+            // leitura por designação em vigor, e a tela manda o docente para as
+            // evidências do relatório.
             'rel_historico', 'rel_docente', 'rel_diagnostico', 'rel_explorador',
-            'rel_neuro',
+            'rel_neuro', 'rel_cognitivo',
         ],
         self::PERFIL_COMUM => [
             // Sem view: só o envio pelo Acesso do informe e a própria Caixa.
@@ -165,6 +168,7 @@ class autorizacoes {
             ['chave' => 'rel_historico', 'rotulo' => 'Histórico acadêmico discente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_docente', 'rotulo' => 'Histórico acadêmico docente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_diagnostico', 'rotulo' => 'Diagnóstico discente', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_cognitivo', 'rotulo' => 'Painel cognitivo', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de formação', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_neuro', 'rotulo' => 'Relatório de neuroaprendizagem', 'grupo' => 'Relatórios'],
 
@@ -391,6 +395,12 @@ class autorizacoes {
         'historico_docente_relatorio' => ['rel_docente'],
         'diagnostico_usuarios' => ['rel_diagnostico'],
         'diagnostico_relatorio' => ['rel_diagnostico'],
+        'cognitivo_usuarios' => ['rel_cognitivo'],
+        'cognitivo_painel' => ['rel_cognitivo'],
+        // O parecer cognitivo é lido dentro do painel; a gravação continua em
+        // `manage` e não passa pela ponte.
+        'cognitivo_parecer_evidencias' => ['rel_cognitivo'],
+        'cognitivo_parecer_listar' => ['rel_cognitivo'],
         'explorador_iniciar' => ['rel_explorador'],
         'explorador_expandir' => ['rel_explorador'],
         'explorador_buscar' => ['rel_explorador'],

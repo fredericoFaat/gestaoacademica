@@ -1,6 +1,6 @@
 <script lang="ts">
-    import MultiSelect from './MultiSelect.svelte';
-    import type { SubturmaOpcao, Usuario } from './types';
+    import MultiSelect from '../lib/MultiSelect.svelte';
+    import type { SubturmaOpcao, Usuario } from '../lib/types';
 
     // Destinatários da enquete: a subturma traz os usuários e a tela permite
     // retirar quem veio dela e acrescentar outras pessoas. O resultado é a lista

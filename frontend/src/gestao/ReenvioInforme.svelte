@@ -4,7 +4,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { dataHora } from '../lib/datas';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
 
     /**
      * Troca de informações do informe durante a análise (AGENTS.md §11).

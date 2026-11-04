@@ -13,9 +13,9 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { CampoInforme, InformeResumo, ModalidadeInforme, TarefaEnquete } from './types';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { CampoInforme, InformeResumo, ModalidadeInforme, TarefaEnquete } from '../lib/types';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaInformes from './ListaInformes.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';

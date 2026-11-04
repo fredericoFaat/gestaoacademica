@@ -1,9 +1,9 @@
 <script lang="ts">
     import Selo from '../lib/ui/Selo.svelte';
-    import { operationApi } from '../lib/api';
+    import { enviarArquivo, operationApi, TEMPO_LIMITE_LONGO_MS } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         AnaliseArquivo,
@@ -56,23 +56,18 @@
         erro = '';
         analise = null;
         resultado = null;
-        const dados = new FormData();
-        dados.append('sesskey', config.sesskey);
-        dados.append('arquivo', arquivo);
         try {
-            const resposta = await fetch(arquivoUrl, {
-                method: 'POST',
-                body: dados,
-                credentials: 'same-origin',
-            });
-            const corpo = await resposta.json() as { ok: boolean; error?: string } & AnaliseArquivo;
+            const corpo = await enviarArquivo<AnaliseArquivo>(
+                arquivoUrl,
+                config.sesskey,
+                arquivo,
+                'Não foi possível analisar o documento.',
+            );
             if (!corpo.ok) {
-                erro = corpo.error ?? 'Não foi possível analisar o documento.';
+                erro = corpo.error;
                 return;
             }
             analise = corpo;
-        } catch {
-            erro = 'Não foi possível analisar o documento.';
         } finally {
             analisando = false;
         }
@@ -92,6 +87,7 @@
         erro = '';
         const r = await operationApi<ResultadoArquivo>(
             config.apiUrl, config.sesskey, 'unidade_arquivo_importar', { draftitemid: analise.draftitemid },
+            TEMPO_LIMITE_LONGO_MS,
         );
         importando = false;
         if (!r.ok) {

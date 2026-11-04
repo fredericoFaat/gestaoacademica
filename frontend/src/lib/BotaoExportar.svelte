@@ -1,8 +1,8 @@
 <script lang="ts">
-    import { operationApi } from '../lib/api';
-    import { baixarArquivo, TIPO_CSV } from '../lib/arquivo';
-    import type { ConfigApp } from '../lib/mount';
-    import Botao from '../lib/ui/Botao.svelte';
+    import { operationApi } from './api';
+    import { baixarArquivo, TIPO_CSV } from './arquivo';
+    import type { ConfigApp } from './mount';
+    import Botao from './ui/Botao.svelte';
     import type { EntidadeCsv } from './types';
 
     let { config, entidade = null, acao = 'exportar', rotulo = 'Exportar CSV', arquivo, payload = {}, aoErro }: {

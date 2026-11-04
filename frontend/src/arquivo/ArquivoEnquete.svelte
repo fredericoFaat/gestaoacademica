@@ -6,11 +6,11 @@
     import { aprisionarFoco } from '../lib/foco';
     import { dica } from '../lib/dica';
     import type { ConfigApp } from '../lib/mount';
-    import ToastStack from '../gestao/ToastStack.svelte';
+    import ToastStack from '../lib/ToastStack.svelte';
     import { linhaSecundaria } from '../lib/registros';
-    import { rotuloSituacao, type Situacao } from '../lib/fluxo';
-    import type { Auditoria, ItemChecklistInforme } from '../gestao/types';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import { rotuloSituacao, rotuloTipoEtapa, type Situacao } from '../lib/fluxo';
+    import type { Auditoria, ItemChecklistInforme } from '../lib/types';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import { dataCurta as data, dataHora } from '../lib/datas';
 
@@ -520,7 +520,7 @@
                                                         Etapa {item.etapaatual.ordem} de {item.etapastotal}
                                                     </Selo>
                                                     <span class="sys-muted">
-                                                        {item.etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
+                                                        {rotuloTipoEtapa(item.etapaatual.tipo)}
                                                         com {item.etapaatual.usuario}
                                                     </span>
                                                 {:else}

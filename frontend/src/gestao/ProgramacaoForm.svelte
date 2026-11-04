@@ -2,8 +2,8 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaProgramacao from './ListaProgramacao.svelte';
     import ProgramacaoCalendario from './ProgramacaoCalendario.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -13,7 +13,7 @@
         HorarioModalidade,
         HorarioModalidadeEvento,
         RegistroProgramacao,
-    } from './types';
+    } from '../lib/types';
 
     let {
         config,

@@ -5,8 +5,8 @@
     // O vínculo reúne unidade didática, carga horária e cursos; módulo,
     // período e pré-requisitos são arestas, como a avaliação cobre vínculos e
     // modalidades de avaliação (AGENTS.md §16).
-    import MultiSelect from '../../../gestao/MultiSelect.svelte';
-    import type { Opcao } from '../../../gestao/types';
+    import MultiSelect from '../../../lib/MultiSelect.svelte';
+    import type { Opcao } from '../../../lib/types';
     import type { CursoMoodle, UnidadeCurricular } from '../../types';
     import type { ArestaMapa } from '../tipos';
     import {

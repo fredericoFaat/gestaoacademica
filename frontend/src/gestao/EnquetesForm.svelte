@@ -3,11 +3,11 @@
     import { operationApi } from '../lib/api';
     import { paraInputData } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import type { DadosDetalhe, DetalheEnquete, SubturmaOpcao, Usuario } from './types';
+    import type { DadosDetalhe, DetalheEnquete, SubturmaOpcao, Usuario } from '../lib/types';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaEnquetes from './ListaEnquetes.svelte';
     import ListaModalidadesEnquete from './ListaModalidadesEnquete.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';

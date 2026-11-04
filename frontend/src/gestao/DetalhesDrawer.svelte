@@ -4,10 +4,10 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
-    import ChecklistInforme from './ChecklistInforme.svelte';
-    import { rotulosModalidades } from './modalidades';
+    import ChecklistInforme from '../lib/ChecklistInforme.svelte';
+    import { rotulosModalidades } from '../lib/modalidades';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
-    import { passosDoFluxo } from '../lib/fluxo';
+    import { passosDoFluxo, rotuloTipoEtapa } from '../lib/fluxo';
     import type {
         Auditoria,
         DetalheCompetencia,
@@ -28,9 +28,9 @@
         EntidadePublicacao,
         TipoCadastro,
         TipoFluxo,
-    } from './types';
+    } from '../lib/types';
     import { SEM_DATA, dataCurta, dataHora as data } from '../lib/datas';
-    import { rotuloPerfis } from './publicacao';
+    import { rotuloPerfis } from '../lib/publicacao';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     // Somente leitura (§12): recebe o resumo, busca o detalhe e não repassa ações de edição/exclusão.
@@ -302,7 +302,7 @@
                         aria-label="Tarefas da modalidade de fluxo">
                         {#each itemTipoFluxo.tarefas ?? [] as tarefa (tarefa.id ?? tarefa.ordem)}
                             <li>
-                                {tarefa.ordem ? `${tarefa.ordem}. ` : ''}{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
+                                {tarefa.ordem ? `${tarefa.ordem}. ` : ''}{rotuloTipoEtapa(tarefa.tipo)}
                                 — {tarefa.usuario || `Usuário #${tarefa.userid}`}
                             </li>
                         {/each}

@@ -3,7 +3,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { Agenda, HorarioModalidade } from './types';
+    import type { Agenda, HorarioModalidade } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     // Acesso da programação: escolhe a agenda e entra na Edição de programação dela.

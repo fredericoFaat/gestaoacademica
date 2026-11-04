@@ -8,8 +8,8 @@
      * atual do fluxo (§15), então a tela passa `podeMarcar`. Na Análise e no
      * Arquivo ele marca; na Caixa, no detalhe e no relatório, só mostra.
      */
-    import { operationApi } from '../lib/api';
-    import type { ConfigApp } from '../lib/mount';
+    import { operationApi } from './api';
+    import type { ConfigApp } from './mount';
     import type { ItemChecklistInforme } from './types';
 
     let {

@@ -2,9 +2,9 @@
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import type { DadosDetalhe, PerguntaModalidade } from './types';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import type { DadosDetalhe, PerguntaModalidade } from '../lib/types';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import { SEM_DATA } from '../lib/datas';
 
     let {

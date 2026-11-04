@@ -3,9 +3,9 @@
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import type { DadosDetalhe, ItemEstrutura } from './types';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import type { DadosDetalhe, ItemEstrutura } from '../lib/types';
 
     let {
         config,

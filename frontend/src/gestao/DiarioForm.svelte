@@ -24,12 +24,12 @@
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import { dataCurta, mesAno } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaDiarios from './ListaDiarios.svelte';
-    import MultiSelect from './MultiSelect.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
@@ -38,7 +38,7 @@
         Opcao,
         RegistroLegenda,
         TipoFluxo,
-    } from './types';
+    } from '../lib/types';
 
     interface Estudante {
         id: number;

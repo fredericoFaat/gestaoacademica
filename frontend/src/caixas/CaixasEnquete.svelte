@@ -5,12 +5,12 @@
     import { operationApi } from '../lib/api';
     import { aprisionarFoco } from '../lib/foco';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
-    import ToastStack from '../gestao/ToastStack.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import ToastStack from '../lib/ToastStack.svelte';
     // Rótulo da visibilidade do aviso no Avisos (mesma regra da Gestão).
-    import { rotuloPerfis } from '../gestao/publicacao';
+    import { rotuloPerfis } from '../lib/publicacao';
     // Exportação do boletim: mesmo botão (e mesmo formato CSV) das listas de cadastro.
-    import BotaoExportar from '../gestao/BotaoExportar.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
@@ -22,9 +22,9 @@
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import type { EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
-    import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme } from '../gestao/types';
+    import type { Auditoria, DetalheListaPresenca, ItemChecklistInforme } from '../lib/types';
     import ReenvioInforme from '../gestao/ReenvioInforme.svelte';
-    import ChecklistInforme from '../gestao/ChecklistInforme.svelte';
+    import ChecklistInforme from '../lib/ChecklistInforme.svelte';
     // Análise e arquivamento embutidos: a Caixa abre o drawer da seção
     // correspondente sem sair da página (§1).
     import AnalisesEnquete from '../analises/AnalisesEnquete.svelte';

@@ -7,11 +7,11 @@
     import { dataCurta, mesAno, SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaPresencas from './ListaPresencas.svelte';
-    import MultiSelect from './MultiSelect.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
@@ -19,7 +19,7 @@
         ListaPresencaAluno,
         ListaPresencaEventoMoodle,
         TipoFluxo,
-    } from './types';
+    } from '../lib/types';
 
     interface Estudante {
         id: number;

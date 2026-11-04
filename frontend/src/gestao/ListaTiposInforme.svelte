@@ -3,10 +3,11 @@
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import { rotulosModalidades } from './modalidades';
-    import type { DadosDetalhe, TarefaEnquete } from './types';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import { rotulosModalidades } from '../lib/modalidades';
+    import { rotuloTipoEtapa } from '../lib/fluxo';
+    import type { DadosDetalhe, TarefaEnquete } from '../lib/types';
 
     type Tipo = { id: number; name: string; title: string; modalidades?: string[]; tarefas?: TarefaEnquete[] };
 
@@ -64,7 +65,7 @@
     function fila(tipo: Tipo): string {
         if (!tipo.tarefas?.length) return 'Sem tarefas';
         return tipo.tarefas
-            .map((tarefa) => `${tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}: ${tarefa.usuario ?? SEM_DATA}`)
+            .map((tarefa) => `${rotuloTipoEtapa(tarefa.tipo)}: ${tarefa.usuario ?? SEM_DATA}`)
             .join(' → ');
     }
 </script>

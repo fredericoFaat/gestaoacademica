@@ -2,9 +2,9 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import MultiSelect from './MultiSelect.svelte';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCadastrados from './ListaCadastrados.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -15,7 +15,7 @@
         Registro,
         TipoCadastro,
         Usuario,
-    } from './types';
+    } from '../lib/types';
 
     let {
         config,

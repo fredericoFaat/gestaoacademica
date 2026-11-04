@@ -1,5 +1,6 @@
 <script lang="ts">
-    import type { TarefaFila, Usuario } from './types';
+    import type { TarefaFila, Usuario } from '../lib/types';
+    import { rotuloTipoEtapa } from '../lib/fluxo';
 
     /**
      * Editor da fila de tarefas de um tipo (análises em ordem e o arquivamento).
@@ -56,7 +57,7 @@
             {#each tarefas as tarefa, indice (indice)}
                 <li class="gs-tarefa">
                     <span class="gs-tarefa-tipo">
-                        {indice + 1}. {tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}
+                        {indice + 1}. {rotuloTipoEtapa(tarefa.tipo)}
                     </span>
                     <label class="sr-only" for={`${prefixo}-responsavel-${indice}`}>
                         Responsável pela tarefa {indice + 1}

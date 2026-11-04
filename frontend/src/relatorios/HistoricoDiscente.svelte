@@ -21,7 +21,7 @@
     import type { ConfigApp } from '../lib/mount';
     import { aprisionarFoco } from '../lib/foco';
     import { dataCurta, SEM_DATA } from '../lib/datas';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, podeGerir, naPagina = false, aoFechar = () => {} }: {

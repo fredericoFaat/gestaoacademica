@@ -8,9 +8,9 @@
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import type { Opcao } from '../gestao/types';
+    import type { Opcao } from '../lib/types';
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, aoErro, aoSucesso }: {

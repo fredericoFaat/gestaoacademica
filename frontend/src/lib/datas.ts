@@ -15,6 +15,21 @@
  */
 export const SEM_DATA = '—';
 
+/**
+ * Hoje no formato do `<input type="date">` (aaaa-mm-dd), no fuso local.
+ *
+ * Valor inicial dos campos de data que nascem com o dia atual (ex.: parecer).
+ * É o mesmo recorte de `paraInputData` sem converter timestamp: usar
+ * `toISOString()` aqui devolveria a data UTC e, perto da meia-noite, o dia
+ * errado (§6 — nenhum componente monta data na mão).
+ */
+export function hojeInputData(): string {
+    const agora = new Date();
+    const mes = String(agora.getMonth() + 1).padStart(2, '0');
+    const dia = String(agora.getDate()).padStart(2, '0');
+    return `${agora.getFullYear()}-${mes}-${dia}`;
+}
+
 /** Data sem hora (dd/mm/aaaa). */
 export function dataCurta(ts?: number | null): string {
     return ts ? new Date(ts * 1000).toLocaleDateString('pt-BR') : SEM_DATA;

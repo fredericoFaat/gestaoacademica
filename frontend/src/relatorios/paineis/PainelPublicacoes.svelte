@@ -9,7 +9,7 @@
      * do que foi marcado e é controlada pelo pai.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
-    import { rotuloPerfis } from '../../gestao/publicacao';
+    import { rotuloPerfis } from '../../lib/publicacao';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias, textoSemTags } from '../comum';
     import type { ResumoPublicacao } from '../tipos';
 

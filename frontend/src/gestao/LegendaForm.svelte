@@ -9,11 +9,12 @@
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
-    import type { RegistroLegenda } from './types';
-    import BotaoExportar from './BotaoExportar.svelte';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { RegistroLegenda } from '../lib/types';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaLegendas from './ListaLegendas.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
@@ -37,9 +38,6 @@
 
     // Recarrega a lista embutida depois de salvar ou excluir um registro.
     let versaoListas = $state(0);
-
-    /** Sigla opcional da legenda, com o mesmo limite dos demais cadastros (§6). */
-    const MAX_SIGLA = 8;
 
     let sigla = $state('');
     let codigo = $state('');
@@ -78,8 +76,9 @@
             erro = 'O título da legenda ainda não foi gerado. Atualize a página e tente de novo.';
             return;
         }
-        if (sigla.trim().length > MAX_SIGLA) {
-            erro = `A sigla deve ter no máximo ${MAX_SIGLA} caracteres.`;
+        const erroSigla = validarSigla(sigla);
+        if (erroSigla) {
+            erro = erroSigla;
             return;
         }
         if (!motivoausencia && !fatoobservado) {

@@ -216,6 +216,15 @@
     margin: 0;
 }
 
+/* Subtítulo das listas embutidas no fim do formulário (`gs-cadastrados-embutidos`).
+   Nasceu no CSS do drawer da Gestão, mas as telas do Relatório também o usam —
+   no CSS de uma seção a regra sumia do bundle da outra. */
+.gs-passo-subtitulo {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 650;
+}
+
 .sys-cartao-atalho {
     display: flex;
     justify-content: center;
@@ -890,6 +899,13 @@
 }
 
 .sys-selecao-sm {
+    min-height: 2rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8125rem;
+}
+
+/* Campo compacto das barras de filtro do Relatório (data e busca). */
+.sys-campo-sm {
     min-height: 2rem;
     padding: 0.25rem 0.5rem;
     font-size: 0.8125rem;

@@ -3,8 +3,8 @@
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
-    import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
-    import BotaoExportar from '../gestao/BotaoExportar.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
     import type { ProjetoPedagogico, RegistroProjeto } from './types';
 
     let {

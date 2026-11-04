@@ -2,6 +2,8 @@
     import { UploadOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import type { ConfigApp } from '../lib/mount';
+    // Apelido: o componente já tem o handler `enviarArquivo` do input nativo.
+    import { enviarArquivo as enviarArquivoApi, urlArquivo } from '../lib/api';
 
     // Seletor de arquivo padrão do plugin (AGENTS.md §6): input nativo escondido,
     // área desenhada pelo label, envio para o rascunho e devolução do draftitemid.
@@ -44,7 +46,7 @@
     // Último arquivo já recebido: evita tratar o mesmo drop duas vezes (o input
     // nativo pode receber o arquivo do drop e disparar o change antes do drop).
     let processado: File | null = null;
-    const uploadUrl = $derived(config.apiUrl.replace(/api\.php$/, 'upload.php'));
+    const uploadUrl = $derived(urlArquivo(config, 'upload.php'));
     const uid = $props.id();
 
     /** Limpa a seleção e o rascunho ainda não gravado; o formulário chama ao salvar. */
@@ -136,34 +138,25 @@
             return;
         }
 
-        const corpo = new FormData();
-        corpo.append('sesskey', config.sesskey);
-        corpo.append('arquivo', escolhido);
         enviando = true;
         try {
-            const resposta = await fetch(uploadUrl, { method: 'POST', credentials: 'same-origin', body: corpo });
-            // Resposta fora do contrato (HTML de erro, redirecionamento) precisa
-            // aparecer com o status: o erro genérico escondia a causa.
-            let dados: { ok: boolean; draftitemid?: number; error?: string } | null = null;
-            try {
-                dados = await resposta.json();
-            } catch {
-                dados = null;
-            }
-            if (!dados) {
-                aoErro?.(`Não foi possível enviar o anexo (HTTP ${resposta.status}).`);
+            const dados = await enviarArquivoApi<{ draftitemid?: number }>(
+                uploadUrl,
+                config.sesskey,
+                escolhido,
+                'Não foi possível enviar o anexo.',
+            );
+            if (!dados.ok) {
+                aoErro?.(dados.error);
                 limpar();
                 return;
             }
-            if (!dados.ok || !dados.draftitemid) {
-                aoErro?.(dados.error ?? 'Não foi possível enviar o anexo.');
+            if (!dados.draftitemid) {
+                aoErro?.('Não foi possível enviar o anexo.');
                 limpar();
                 return;
             }
             draftitemid = dados.draftitemid;
-        } catch {
-            aoErro?.('Não foi possível enviar o anexo.');
-            limpar();
         } finally {
             enviando = false;
         }

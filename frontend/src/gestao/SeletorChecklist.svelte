@@ -11,7 +11,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { ModalidadeChecklistInforme } from './types';
+    import type { ModalidadeChecklistInforme } from '../lib/types';
 
     let {
         config,

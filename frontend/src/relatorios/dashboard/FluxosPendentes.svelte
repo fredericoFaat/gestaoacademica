@@ -7,7 +7,7 @@
      */
     import { SEM_DATA } from '../../lib/datas';
     import { rotuloEtapa } from '../../lib/fluxo';
-    import { rotuloModalidade } from '../../gestao/modalidades';
+    import { rotuloModalidade } from '../../lib/modalidades';
     import type { FluxoPendente } from './types';
 
     let { fluxos, relatoriosUrl }: { fluxos: FluxoPendente[]; relatoriosUrl: string } = $props();

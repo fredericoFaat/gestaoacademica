@@ -14,7 +14,7 @@
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import { dataHora, SEM_DATA } from '../lib/datas';
     import { sanitizarHtml } from './htmlSeguro';
-    import type { Auditoria, Metodologia } from './types';
+    import type { Auditoria, Metodologia } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, registro, aoFechar }: {

@@ -939,7 +939,7 @@ class informes {
      */
     public static function resumo_reenvios(array $informeids, int $userid): array {
         global $DB;
-        $ids = array_values(array_unique(array_filter(array_map('intval', $informeids))));
+        $ids = comum::ids_array($informeids);
         if (!$ids) {
             return [];
         }
@@ -1060,7 +1060,7 @@ class informes {
      */
     public static function contagens(array $informeids): array {
         global $DB;
-        $ids = array_values(array_unique(array_filter(array_map('intval', $informeids))));
+        $ids = comum::ids_array($informeids);
         if (!$ids) {
             return [];
         }

@@ -1,6 +1,6 @@
 <script lang="ts">
-    import Selo from '../lib/ui/Selo.svelte';
-    import { normalizarBusca } from '../lib/texto';
+    import Selo from './ui/Selo.svelte';
+    import { normalizarBusca } from './texto';
     import type { Opcao } from './types';
 
     let {

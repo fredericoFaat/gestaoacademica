@@ -1,5 +1,6 @@
 <script lang="ts">
     import Selo from '../lib/ui/Selo.svelte';
+    import { rotuloTipoEtapa } from '../lib/fluxo';
     /**
      * Prévia do fluxo de uma **modalidade de fluxo** (AGENTS.md §13).
      *
@@ -8,7 +9,7 @@
      * de uma frase “Fluxo: a → b” em cada formulário. A edição da fila continua
      * no `FilaTarefas`; aqui é só leitura.
      */
-    import type { TarefaEnquete } from './types';
+    import type { TarefaEnquete } from '../lib/types';
 
     let {
         tarefas,
@@ -41,7 +42,7 @@
         {#each tarefas as tarefa, indice (indice)}
             <li class="gs-tarefa">
                 <Selo tom="neutro">{indice + 1}</Selo>
-                <span class="gs-tarefa-tipo">{tarefa.tipo === 'analise' ? 'Análise' : 'Arquivamento'}</span>
+                <span class="gs-tarefa-tipo">{rotuloTipoEtapa(tarefa.tipo)}</span>
                 <span class="sys-muted">{responsavel(tarefa)}</span>
             </li>
         {/each}

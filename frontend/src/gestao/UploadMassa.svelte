@@ -1,9 +1,9 @@
 <script lang="ts">
-    import { operationApi } from '../lib/api';
+    import { operationApi, TEMPO_LIMITE_LONGO_MS } from '../lib/api';
     import { baixarArquivo, TIPO_CSV } from '../lib/arquivo';
     import type { ConfigApp } from '../lib/mount';
-    import type { EntidadeCsv } from './types';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { EntidadeCsv } from '../lib/types';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let { config, entidade, aoImportado }: {
@@ -203,7 +203,7 @@
         const r = await operationApi<{ importados: number; erros: Erro[] }>(config.apiUrl, config.sesskey, 'importar', {
             entidade,
             csv: conteudo,
-        });
+        }, TEMPO_LIMITE_LONGO_MS);
         ocupado = false;
         if (r.ok) {
             aoImportado(`${r.importados} registro(s) importado(s).`);

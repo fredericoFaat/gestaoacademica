@@ -3,8 +3,8 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA } from '../lib/datas';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
-    import BotaoExportar from './BotaoExportar.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
     import type {
         DadosDetalhe,
         EntidadeEspecialidade,
@@ -12,7 +12,7 @@
         ItemEspecialidade,
         ItemQuadro,
         RegistroEspecialidade,
-    } from './types';
+    } from '../lib/types';
 
     let {
         config,

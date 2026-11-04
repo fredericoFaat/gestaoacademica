@@ -2,13 +2,13 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaAcoes from './ListaAcoes.svelte';
     import ListaOcupacoes from './ListaOcupacoes.svelte';
     import ListaSetores from './ListaSetores.svelte';
-    import MultiSelect from './MultiSelect.svelte';
-    import type { DadosDetalhe, ItemEstrutura, RegistroEstrutura } from './types';
+    import MultiSelect from '../lib/MultiSelect.svelte';
+    import type { DadosDetalhe, ItemEstrutura, RegistroEstrutura } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     // O passo fica no App (bindable) e define a etapa do formulário e a lista.

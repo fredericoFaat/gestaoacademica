@@ -2,7 +2,7 @@
     // Duração padrão fixa, não alterar por tela (AGENTS.md §7).
     const DURACAO_TOAST_MS = 8000;
 
-    import Alerta from '../lib/ui/Alerta.svelte';
+    import Alerta from './ui/Alerta.svelte';
 
     type Aviso = { id: number; tipo: 'success' | 'error'; texto: string };
 

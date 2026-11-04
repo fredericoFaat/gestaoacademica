@@ -1,6 +1,5 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
-    import Botao from '../lib/ui/Botao.svelte';
 
     // Diálogo de confirmação compartilhado (AGENTS.md §8): só apresenta;
     // a decisão fica no pai via aoConfirmar/aoCancelar.
@@ -73,8 +72,8 @@
             </div>
         {/if}
         <div class="sys-dialogo-rodape">
-            <Botao variante="contorno" onclick={aoCancelar}>Cancelar</Botao>
-            <Botao variante="perigo" onclick={aoConfirmar}>{textoConfirmar}</Botao>
+            <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+            <button type="button" class="sys-botao sys-botao-perigo" onclick={aoConfirmar}>{textoConfirmar}</button>
         </div>
     </div>
 </dialog>

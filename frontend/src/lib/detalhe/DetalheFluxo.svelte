@@ -6,8 +6,9 @@
     // `embutido` monta só o conteúdo: o Relatório já tem o painel dele aberto e
     // coloca o detalhe dentro. Os demais abrem o drawer inteiro.
     import type { Snippet } from 'svelte';
-    import ChecklistInforme from '../../gestao/ChecklistInforme.svelte';
-    import type { ItemChecklistInforme } from '../../gestao/types';
+    import { rotuloTipoEtapa } from '../fluxo';
+    import ChecklistInforme from '../ChecklistInforme.svelte';
+    import type { ItemChecklistInforme } from '../types';
     import type { AuditoriaLinha } from '../auditoria';
     import BarChart from '../graficos/BarChart.svelte';
     import PieChart from '../graficos/PieChart.svelte';
@@ -265,7 +266,7 @@
             ...(etapaatual
                 ? [{
                     rotulo: 'Etapa atual',
-                    valor: `${etapaatual.tipo === 'analise' ? 'Análise' : 'Arquivamento'}`
+                    valor: `${rotuloTipoEtapa(etapaatual.tipo)}`
                         + ` com ${etapaatual.usuario || (nomesvisiveis ? `Usuário #${etapaatual.userid}` : 'Responsável interno')}`,
                 }]
                 : []),

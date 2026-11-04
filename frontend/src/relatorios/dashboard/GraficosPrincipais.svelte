@@ -10,8 +10,8 @@
     import type { EChartsOption } from 'echarts';
     import { DIAS_SEMANA } from '../../lib/calendario';
     import { SEM_DATA } from '../../lib/datas';
-    import { rotuloEtapa } from '../../lib/fluxo';
-    import { rotuloModalidade } from '../../gestao/modalidades';
+    import { rotuloEtapa, rotuloTipoEtapa } from '../../lib/fluxo';
+    import { rotuloModalidade } from '../../lib/modalidades';
     import { MESES_CURTOS } from '../comum';
     import PieChart from '../../lib/graficos/PieChart.svelte';
     import BarChart from '../../lib/graficos/BarChart.svelte';
@@ -147,7 +147,7 @@
             valor: etapa.total,
             detalhe: {
                 Ordem: etapa.ordem,
-                Tipo: etapa.tipo === 'analise' ? 'Análise' : 'Arquivamento',
+                Tipo: rotuloTipoEtapa(etapa.tipo),
                 Total: etapa.total,
             },
         })),

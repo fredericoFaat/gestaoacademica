@@ -2,12 +2,12 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import type { DetalhePublicacao, SlotPublicacao, TipoCampoPublicacao, TipoPublicacao } from './types';
-    import CodigoConfirmacao from './CodigoConfirmacao.svelte';
-    import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import type { DetalhePublicacao, SlotPublicacao, TipoCampoPublicacao, TipoPublicacao } from '../lib/types';
+    import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
+    import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaModalidadesPublicacao from './ListaModalidadesPublicacao.svelte';
-    import type { DadosDetalhe } from './types';
+    import type { DadosDetalhe } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [

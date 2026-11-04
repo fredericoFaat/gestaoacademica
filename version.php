@@ -26,6 +26,9 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_gestaoacademica';
+// Relatório detalhado: KPIs e gráficos por modalidade extraídos para
+// paineis/Kpis*.svelte (as classes gs-kpi*/gs-grafico* do estilo do pai
+// passam a :global, para atingir os componentes filhos).
 // Arquivamento: enquete pendente até o arquivista finalizar (campos arquivadaem e arquivadapor).
 // Tabelas de enquete (tipo, modalidade e enquete) e confirmação sem senha no fluxo de enquetes.
 // Estrutura organizacional: tabelas setor, cargo e vínculo.
@@ -1052,7 +1055,28 @@ $plugin->component = 'local_gestaoacademica';
 // Análise: a data de encaminhamento acompanha o remetente (informe, lista de
 // presença e diário) e o **aviso** também passa a mostrar **Encaminhado por**
 // com a data. Só tela; sem mudança de schema.
-$plugin->version   = 2026110328;
+// Autorizações: o **Painel cognitivo** ganha a chave `rel_cognitivo` no catálogo
+// (o item aparecia na sidebar e era escondido pelo filtro), o docente passa a
+// vê-lo no padrão e a ponte de leitura cobre `cognitivo_*`. Os componentes
+// compartilhados (DialogoConfirmacao, ToastStack, ChecklistInforme,
+// CodigoConfirmacao, BotaoExportar, MultiSelect, types, publicacao e
+// modalidades) saíram de `gestao/` para `lib/`, e as classes de UI sem regra
+// (sys-select, sys-botao-outline, sys-badge, sys-campo-sm) foram corrigidas.
+// Só tela; sem mudança de schema.
+// UI: a confirmação de gravação usa os botões do kit (sem o adaptador do
+// Flowbite), os três uploads multipart (anexo do informe, iCal da programação e
+// ODT da unidade) passam pelo `enviarArquivo` de `lib/api.ts` e as operações
+// assíncronas têm prazo. Padronização da auditoria: helper de sigla em
+// `lib/sigla.ts` (oito caracteres em um só lugar), rótulos de etapa do
+// `DetalheDiario` reusando `rotuloTipoEtapa` de `lib/fluxo.ts`, `urlArquivo()`
+// em `lib/api.ts` para os endpoints de arquivo e `comum::ids_array()` em
+// `informes.php`. Ainda só tela/serviço; sem mudança de schema.
+// de cor (sem hex) e a data inicial do parecer sai de `hojeInputData()` —
+// fuso local, não UTC. Só tela; sem mudança de schema.
+// Refatoração de tela: todo rótulo de etapa (Análise/Arquivamento) do fluxo
+// sai de uma única rotuloTipoEtapa() de lib/fluxo.ts, no lugar dos ternários
+// repetidos (12 componentes). Sem mudança de schema.
+$plugin->version   = 2026110405;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

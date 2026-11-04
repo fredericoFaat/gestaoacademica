@@ -191,11 +191,6 @@
     margin: 0;
     width: 100%;
 }
-.gs-passo-subtitulo {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 650;
-}
 
 /* Modalidades do tipo de fluxo: as caixas de seleção do cadastro do tipo. */
 .gs-modalidades {
