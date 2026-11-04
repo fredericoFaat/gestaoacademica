@@ -7,7 +7,7 @@
      * respeitam `nomesvisiveis` — o backend já os remove de quem só respondeu.
      */
     import { SEM_DATA } from '../datas';
-    import { rotuloTipoEtapa } from '../fluxo';
+    import { rotuloSituacaoEtapa, rotuloTipoEtapa } from '../fluxo';
 
     type Etapa = {
         id: number;
@@ -46,7 +46,7 @@
                     <span class="gs-participante-etapa">{etapa.ordem}. {rotuloTipoEtapa(etapa.tipo)}</span>
                     <span class="gs-participante-nome">{nome(etapa)}</span>
                     <span class="gs-participante-situacao">
-                        {etapa.situacao === 'concluida' ? 'Concluída' : 'Pendente'}
+                        {rotuloSituacaoEtapa(etapa.situacao)}
                     </span>
                 </li>
             {/each}

@@ -271,6 +271,8 @@
                 <dd>{itemEnquete.title || SEM_DATA}</dd>
                 
                 {#if itemEnquete.entidade === 'enquete'}
+                    <dt>Unidade didática</dt>
+                    <dd>{itemEnquete.unidadenome || SEM_DATA}</dd>
                     <dt>Abertura</dt>
                     <dd>{data(itemEnquete.datainicio)}</dd>
                     <dt>Encerramento</dt>

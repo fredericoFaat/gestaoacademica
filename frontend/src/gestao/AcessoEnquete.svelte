@@ -2,6 +2,7 @@
     import { ClipboardListOutline } from 'flowbite-svelte-icons';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { contarPerguntas } from '../lib/enquetes';
     import type { ConfigApp } from '../lib/mount';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
@@ -63,18 +64,38 @@
         return usuarios.find((usuario) => usuario.id === id)?.nome ?? `Usuário #${id}`;
     }
 
-    /** Próximo código Enquete_, o rótulo da enquete no lugar do antigo título. */
+    /** Descarta a resposta atrasada do próximo código (a sugestão depende de data e subturmas). */
+    let geracaoCodigo = 0;
+
+    /**
+     * Título automático da enquete: a **mesma** regra do formulário da etapa
+     * (`<data de abertura>_<Título da subturma>_` + 4 números, §6). O formato é
+     * montado no servidor, que recebe a data e as subturmas escolhidas.
+     */
     async function atualizarCodigo(): Promise<void> {
+        const minha = ++geracaoCodigo;
         const r = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'enquete_proximo_codigo', { entidade: 'enquete' });
+            'enquete_proximo_codigo', { entidade: 'enquete', datainicio: dataInicio, subturmaids });
+        if (minha !== geracaoCodigo) return;
         if (r.ok) {
             codigo = r.codigo;
         }
     }
 
+    /** Última chave (data + subturmas) usada para sugerir o Título. */
+    let chaveSugestao = '';
+
+    // O Título nasce da data de abertura e da subturma: refaz quando elas mudam,
+    // como no formulário da etapa Enquete.
+    $effect(() => {
+        const chave = `${dataInicio}|${subturmaids.join(',')}`;
+        if (chave === chaveSugestao) return;
+        chaveSugestao = chave;
+        void atualizarCodigo();
+    });
+
     /** Tipos, modalidades, subturmas e responsáveis para os dropdowns e a prévia do fluxo. */
     onMount(async () => {
-        await atualizarCodigo();
         const [en, sub, us] = await Promise.all([
             operationApi<{ tipos: TipoEnquete[]; modalidades: ModalidadeEnquete[] }>(
                 config.apiUrl,
@@ -171,7 +192,7 @@
         }
         aoSalvo('Enquete encaminhada aos destinatários escolhidos.');
         limpar();
-        await atualizarCodigo();
+        // A chave volta a vazio no `limpar()`: o efeito já pede o próximo Título.
     }
 
     /** Limpar: zera o preenchimento e volta a escolher tipo e modalidade. */
@@ -231,8 +252,8 @@
                 </select>
                 {#if modalidadeSelecionado}
                     <p class="sys-muted">
-                        {modalidadeSelecionado.perguntas.length}
-                        {modalidadeSelecionado.perguntas.length === 1 ? 'pergunta' : 'perguntas'} na modalidade escolhida.
+                        {contarPerguntas(modalidadeSelecionado.perguntas)}
+                        {contarPerguntas(modalidadeSelecionado.perguntas) === 1 ? 'pergunta' : 'perguntas'} na modalidade escolhida.
                     </p>
                     {#if tipoSelecionado && fluxo.length > 0}
                         <FluxoTipo tarefas={fluxo}

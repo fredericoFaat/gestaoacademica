@@ -23,6 +23,8 @@
     import { dataCurta, SEM_DATA } from '../lib/datas';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import Kpi from './paineis/Kpi.svelte';
+    import Cartao from './paineis/Cartao.svelte';
 
     let { config, podeGerir, naPagina = false, aoFechar = () => {} }: {
         config: ConfigApp;
@@ -455,374 +457,359 @@
                     <h3 class="sys-cartao-titulo" id="gs-historico-resumo">
                         {relatorio.usuario.nome} <span class="sys-muted">({relatorio.usuario.username})</span>
                     </h3>
-                    <ul class="gs-historico-kpis">
-                        <li><strong>{relatorio.resumo.cursos}</strong> curso(s) acadêmico(s)</li>
-                        <li><strong>{relatorio.resumo.unidades}</strong> unidade(s) didática(s)</li>
-                        <li><strong>{relatorio.resumo.ementas}</strong> ementa(s)</li>
-                        <li><strong>{relatorio.resumo.conteudos}</strong> conteúdo(s)</li>
-                        <li><strong>{relatorio.resumo.concluidos}</strong> concluído(s)</li>
-                        <li><strong>{relatorio.resumo.em_andamento}</strong> em andamento</li>
-                        <li><strong>{relatorio.resumo.avaliacoes}</strong> nota(s) lançada(s)</li>
-                        <li><strong>{relatorio.listas_presenca.length}</strong> lista(s) de presença</li>
-                        <li><strong>{relatorio.diarios.length}</strong> diário(s) de instrução</li>
-                    </ul>
+                    <div class="gs-kpis gs-historico-kpis">
+                        <Kpi rotulo="Cursos acadêmicos">{relatorio.resumo.cursos}</Kpi>
+                        <Kpi rotulo="Unidades didáticas">{relatorio.resumo.unidades}</Kpi>
+                        <Kpi rotulo="Ementas">{relatorio.resumo.ementas}</Kpi>
+                        <Kpi rotulo="Conteúdos curriculares">{relatorio.resumo.conteudos}</Kpi>
+                        <Kpi rotulo="Concluídos">{relatorio.resumo.concluidos}</Kpi>
+                        <Kpi rotulo="Em andamento">{relatorio.resumo.em_andamento}</Kpi>
+                        <Kpi rotulo="Notas lançadas">{relatorio.resumo.avaliacoes}</Kpi>
+                        <Kpi rotulo="Listas de presença">{relatorio.listas_presenca.length}</Kpi>
+                        <Kpi rotulo="Diários de instrução">{relatorio.diarios.length}</Kpi>
+                    </div>
                 </div>
             </section>
 
-            <section class="sys-cartao" aria-labelledby="gs-historico-moodle">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-historico-moodle">Situação Moodle</h3>
-                    <p class="sys-muted gs-historico-nota">
-                        Andamento nos cursos do Moodle, pela conclusão do próprio curso (somente leitura).
-                    </p>
-                    {#if relatorio.moodle.length === 0}
-                        <p class="sys-vazio">Nenhuma matrícula ativa no Moodle.</p>
+            <Cartao titulo="Situação Moodle" id="gs-historico-moodle">
+                <p class="sys-muted gs-historico-nota">
+                    Andamento nos cursos do Moodle, pela conclusão do próprio curso (somente leitura).
+                </p>
+                {#if relatorio.moodle.length === 0}
+                    <p class="sys-vazio">Nenhuma matrícula ativa no Moodle.</p>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <table class="sys-tabela">
+                            <thead>
+                                <tr><th>Curso</th><th>Situação Moodle</th><th>Conclusão</th></tr>
+                            </thead>
+                            <tbody>
+                                {#each relatorio.moodle as curso (curso.courseid)}
+                                    <tr>
+                                        <td>
+                                            {curso.nome}
+                                            <span class="sys-muted gs-historico-codigo">{curso.shortname}</span>
+                                        </td>
+                                        <td>
+                                            <Selo tom={curso.concluido ? 'sucesso' : 'neutro'}>
+                                                {situacaoMoodle(curso)}
+                                            </Selo>
+                                        </td>
+                                        <td>
+                                            {curso.percentual === null ? SEM_DATA : `${curso.percentual}%`}
+                                        </td>
+                                    </tr>
+                                {/each}
+                            </tbody>
+                        </table>
+                    </div>
+                {/if}
+            </Cartao>
+
+            <Cartao titulo="Situação acadêmica" id="gs-historico-academica">
+                <p class="sys-muted gs-historico-nota">
+                    Curso acadêmico, unidade didática e conteúdo curricular.
+                    {#if podeGerir}
+                        A alteração é registrada na trilha de auditoria.
                     {:else}
-                        <div class="overflow-x-auto">
-                            <table class="sys-tabela">
-                                <thead>
-                                    <tr><th>Curso</th><th>Situação Moodle</th><th>Conclusão</th></tr>
-                                </thead>
-                                <tbody>
-                                    {#each relatorio.moodle as curso (curso.courseid)}
-                                        <tr>
-                                            <td>
-                                                {curso.nome}
-                                                <span class="sys-muted gs-historico-codigo">{curso.shortname}</span>
-                                            </td>
-                                            <td>
-                                                <Selo tom={curso.concluido ? 'sucesso' : 'neutro'}>
-                                                    {situacaoMoodle(curso)}
-                                                </Selo>
-                                            </td>
-                                            <td>
-                                                {curso.percentual === null ? SEM_DATA : `${curso.percentual}%`}
-                                            </td>
-                                        </tr>
-                                    {/each}
-                                </tbody>
-                            </table>
-                        </div>
+                        Somente leitura.
                     {/if}
-                </div>
-            </section>
+                </p>
 
-            <section class="sys-cartao" aria-labelledby="gs-historico-academica">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-historico-academica">Situação acadêmica</h3>
-                    <p class="sys-muted gs-historico-nota">
-                        Curso acadêmico, unidade didática e conteúdo curricular.
-                        {#if podeGerir}
-                            A alteração é registrada na trilha de auditoria.
-                        {:else}
-                            Somente leitura.
-                        {/if}
+                {#if relatorio.cursos.length === 0}
+                    <p class="sys-vazio">
+                        Nenhum curso acadêmico vinculado às turmas das subturmas deste discente.
                     </p>
+                {:else}
+                    {#each relatorio.cursos as curso (curso.id)}
+                        <details class="gs-historico-curso" open>
+                            <summary>
+                                <span class="gs-historico-nome">
+                                    {curso.nome} <span class="sys-muted">({curso.codigo})</span>
+                                </span>
+                                <Selo tom={tomBadge(curso.situacao)}>{ROTULOS[curso.situacao]}</Selo>
+                            </summary>
 
-                    {#if relatorio.cursos.length === 0}
-                        <p class="sys-vazio">
-                            Nenhum curso acadêmico vinculado às turmas das subturmas deste discente.
-                        </p>
-                    {:else}
-                        {#each relatorio.cursos as curso (curso.id)}
-                            <details class="gs-historico-curso" open>
-                                <summary>
-                                    <span class="gs-historico-nome">
-                                        {curso.nome} <span class="sys-muted">({curso.codigo})</span>
-                                    </span>
-                                    <Selo tom={tomBadge(curso.situacao)}>{ROTULOS[curso.situacao]}</Selo>
-                                </summary>
+                            {#if podeGerir}
+                                <label class="gs-historico-seletor">
+                                    <span class="sys-label">Situação acadêmica do curso</span>
+                                    <select class="sys-selecao sys-selecao-sm" value={curso.situacao}
+                                        onchange={(evento) => pedirSituacao('curso', curso.id, evento, curso.nome)}
+                                        aria-label={`Situação acadêmica de ${curso.nome}`}>
+                                        {#each OPCOES as opcao (opcao)}
+                                            <option value={opcao}>{ROTULOS[opcao]}</option>
+                                        {/each}
+                                    </select>
+                                </label>
+                            {/if}
 
-                                {#if podeGerir}
-                                    <label class="gs-historico-seletor">
-                                        <span class="sys-label">Situação acadêmica do curso</span>
-                                        <select class="sys-selecao sys-selecao-sm" value={curso.situacao}
-                                            onchange={(evento) => pedirSituacao('curso', curso.id, evento, curso.nome)}
-                                            aria-label={`Situação acadêmica de ${curso.nome}`}>
-                                            {#each OPCOES as opcao (opcao)}
-                                                <option value={opcao}>{ROTULOS[opcao]}</option>
-                                            {/each}
-                                        </select>
-                                    </label>
-                                {/if}
-
-                                {#if curso.unidades.length === 0}
-                                    <p class="sys-vazio">Nenhuma unidade didática no currículo deste curso.</p>
-                                {:else}
-                                    {#each curso.unidades as unidade (unidade.id)}
-                                        <details class="gs-historico-unidade">
-                                            <summary>
-                                                <span class="gs-historico-nome">
-                                                    {unidade.nome}
-                                                    <span class="sys-muted gs-historico-codigo">{unidade.codigo}</span>
+                            {#if curso.unidades.length === 0}
+                                <p class="sys-vazio">Nenhuma unidade didática no currículo deste curso.</p>
+                            {:else}
+                                {#each curso.unidades as unidade (unidade.id)}
+                                    <details class="gs-historico-unidade">
+                                        <summary>
+                                            <span class="gs-historico-nome">
+                                                {unidade.nome}
+                                                <span class="sys-muted gs-historico-codigo">{unidade.codigo}</span>
+                                            </span>
+                                            <span class="gs-historico-marcas">
+                                                <Selo tom={tomBadge(unidade.situacao)}>
+                                                    {ROTULOS[unidade.situacao]}
+                                                </Selo>
+                                                <span class="sys-muted gs-historico-codigo">
+                                                    {unidade.cargahoraria > 0 ? `${unidade.cargahoraria} h` : SEM_DATA}
                                                 </span>
-                                                <span class="gs-historico-marcas">
-                                                    <Selo tom={tomBadge(unidade.situacao)}>
-                                                        {ROTULOS[unidade.situacao]}
-                                                    </Selo>
-                                                    <span class="sys-muted gs-historico-codigo">
-                                                        {unidade.cargahoraria > 0 ? `${unidade.cargahoraria} h` : SEM_DATA}
-                                                    </span>
-                                                    <span class="sys-muted gs-historico-codigo">
-                                                        Nota: {unidade.nota === null ? SEM_DATA : unidade.nota}
-                                                    </span>
+                                                <span class="sys-muted gs-historico-codigo">
+                                                    Nota: {unidade.nota === null ? SEM_DATA : unidade.nota}
                                                 </span>
-                                            </summary>
+                                            </span>
+                                        </summary>
 
+                                        {#if podeGerir}
+                                            <label class="gs-historico-seletor">
+                                                <span class="sys-label">Situação acadêmica da unidade</span>
+                                                <select class="sys-selecao sys-selecao-sm" value={unidade.situacao}
+                                                    onchange={(evento) => pedirSituacao('unidade', unidade.id, evento, unidade.nome)}
+                                                    aria-label={`Situação acadêmica de ${unidade.nome}`}>
+                                                    {#each OPCOES as opcao (opcao)}
+                                                        <option value={opcao}>{ROTULOS[opcao]}</option>
+                                                    {/each}
+                                                </select>
+                                            </label>
+                                        {/if}
+
+                                        {#if unidade.ementas.length === 0}
+                                            <p class="sys-vazio">Sem ementas com conteúdos curriculares nesta unidade.</p>
+                                        {:else}
                                             {#if podeGerir}
-                                                <label class="gs-historico-seletor">
-                                                    <span class="sys-label">Situação acadêmica da unidade</span>
-                                                    <select class="sys-selecao sys-selecao-sm" value={unidade.situacao}
-                                                        onchange={(evento) => pedirSituacao('unidade', unidade.id, evento, unidade.nome)}
-                                                        aria-label={`Situação acadêmica de ${unidade.nome}`}>
-                                                        {#each OPCOES as opcao (opcao)}
-                                                            <option value={opcao}>{ROTULOS[opcao]}</option>
-                                                        {/each}
-                                                    </select>
-                                                </label>
+                                                <div class="gs-historico-lote">
+                                                    <span class="sys-muted">
+                                                        {selecionadosNaUnidade(unidade).length} conteúdo(s) selecionado(s)
+                                                    </span>
+                                                    <label class="gs-historico-seletor">
+                                                        <span class="sys-label">Nova situação</span>
+                                                        <select class="sys-selecao sys-selecao-sm" bind:value={loteStatus}
+                                                            aria-label="Nova situação dos conteúdos selecionados">
+                                                            {#each OPCOES as opcao (opcao)}
+                                                                <option value={opcao}>{ROTULOS[opcao]}</option>
+                                                            {/each}
+                                                        </select>
+                                                    </label>
+                                                    <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                                                        disabled={salvando || selecionadosNaUnidade(unidade).length === 0}
+                                                        onclick={() => pedirLote(unidade)}>
+                                                        Aplicar aos selecionados ({selecionadosNaUnidade(unidade).length})
+                                                    </button>
+                                                </div>
                                             {/if}
 
-                                            {#if unidade.ementas.length === 0}
-                                                <p class="sys-vazio">Sem ementas com conteúdos curriculares nesta unidade.</p>
-                                            {:else}
-                                                {#if podeGerir}
-                                                    <div class="gs-historico-lote">
-                                                        <span class="sys-muted">
-                                                            {selecionadosNaUnidade(unidade).length} conteúdo(s) selecionado(s)
+                                            {#each unidade.ementas as ementa (ementa.id)}
+                                                <div class="gs-historico-ementa">
+                                                    <div class="gs-historico-ementa-topo">
+                                                        <span class="gs-historico-nome">
+                                                            {ementa.nome}
+                                                            <span class="sys-muted gs-historico-codigo">{ementa.codigo}</span>
                                                         </span>
-                                                        <label class="gs-historico-seletor">
-                                                            <span class="sys-label">Nova situação</span>
-                                                            <select class="sys-selecao sys-selecao-sm" bind:value={loteStatus}
-                                                                aria-label="Nova situação dos conteúdos selecionados">
-                                                                {#each OPCOES as opcao (opcao)}
-                                                                    <option value={opcao}>{ROTULOS[opcao]}</option>
-                                                                {/each}
-                                                            </select>
-                                                        </label>
-                                                        <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
-                                                            disabled={salvando || selecionadosNaUnidade(unidade).length === 0}
-                                                            onclick={() => pedirLote(unidade)}>
-                                                            Aplicar aos selecionados ({selecionadosNaUnidade(unidade).length})
-                                                        </button>
-                                                    </div>
-                                                {/if}
-
-                                                {#each unidade.ementas as ementa (ementa.id)}
-                                                    <div class="gs-historico-ementa">
-                                                        <div class="gs-historico-ementa-topo">
-                                                            <span class="gs-historico-nome">
-                                                                {ementa.nome}
-                                                                <span class="sys-muted gs-historico-codigo">{ementa.codigo}</span>
-                                                            </span>
-                                                            <Selo tom={tomBadge(ementa.situacao)}>{ROTULOS[ementa.situacao]}</Selo>
-                                                            {#if podeGerir}
-                                                                <label class="gs-historico-seletor">
-                                                                    <span class="sys-label">Situação acadêmica da ementa</span>
-                                                                    <select class="sys-selecao sys-selecao-sm" value={ementa.situacao}
-                                                                        onchange={(evento) => pedirSituacao('ementa', ementa.id, evento, ementa.nome)}
-                                                                        aria-label={`Situação acadêmica de ${ementa.nome}`}>
-                                                                        {#each OPCOES as opcao (opcao)}
-                                                                            <option value={opcao}>{ROTULOS[opcao]}</option>
-                                                                        {/each}
-                                                                    </select>
-                                                                </label>
-                                                            {/if}
-                                                        </div>
-
-                                                        {#if ementa.conteudos.length === 0}
-                                                            <p class="sys-vazio">Sem conteúdos curriculares nesta ementa.</p>
-                                                        {:else}
-                                                            {#if podeGerir}
-                                                                <label class="gs-historico-selecionar-todos">
-                                                                    <input type="checkbox" checked={todosDaEmenta(ementa)}
-                                                                        onchange={(evento) => selecionarEmenta(ementa, evento.currentTarget.checked)} />
-                                                                    Selecionar todos os conteúdos da ementa
-                                                                </label>
-                                                            {/if}
-                                                            <div class="overflow-x-auto">
-                                                                <table class="sys-tabela">
-                                                                    <thead>
-                                                                        <tr>
-                                                                            {#if podeGerir}
-                                                                                <th scope="col" class="gs-historico-selecao-col">
-                                                                                    <span class="sr-only">Selecionar</span>
-                                                                                </th>
-                                                                            {/if}
-                                                                            <th>Conteúdo curricular</th>
-                                                                            <th>Situação acadêmica</th>
-                                                                        </tr>
-                                                                    </thead>
-                                                                    <tbody>
-                                                                        {#each ementa.conteudos as conteudo (conteudo.id)}
-                                                                            <tr>
-                                                                                {#if podeGerir}
-                                                                                    <td class="gs-historico-selecao-col">
-                                                                                        <input type="checkbox"
-                                                                                            checked={estaSelecionado(conteudo.id)}
-                                                                                            onchange={(evento) => alternarSelecionado(conteudo.id, evento.currentTarget.checked)}
-                                                                                            aria-label={`Selecionar ${conteudo.nome}`} />
-                                                                                    </td>
-                                                                                {/if}
-                                                                                <td>
-                                                                                    {conteudo.nome}
-                                                                                    <span class="sys-muted gs-historico-codigo">{conteudo.codigo}</span>
-                                                                                </td>
-                                                                                <td class="gs-historico-celula">
-                                                                                    <Selo tom={tomBadge(conteudo.situacao)}>
-                                                                                        {ROTULOS[conteudo.situacao]}
-                                                                                    </Selo>
-                                                                                    {#if podeGerir}
-                                                                                        <select class="sys-selecao sys-selecao-sm" value={conteudo.situacao}
-                                                                                            onchange={(evento) => pedirSituacao('conteudo', conteudo.id, evento, conteudo.nome)}
-                                                                                            aria-label={`Situação acadêmica de ${conteudo.nome}`}>
-                                                                                            {#each OPCOES as opcao (opcao)}
-                                                                                                <option value={opcao}>{ROTULOS[opcao]}</option>
-                                                                                            {/each}
-                                                                                        </select>
-                                                                                    {/if}
-                                                                                </td>
-                                                                            </tr>
-                                                                        {/each}
-                                                                    </tbody>
-                                                                </table>
-                                                            </div>
+                                                        <Selo tom={tomBadge(ementa.situacao)}>{ROTULOS[ementa.situacao]}</Selo>
+                                                        {#if podeGerir}
+                                                            <label class="gs-historico-seletor">
+                                                                <span class="sys-label">Situação acadêmica da ementa</span>
+                                                                <select class="sys-selecao sys-selecao-sm" value={ementa.situacao}
+                                                                    onchange={(evento) => pedirSituacao('ementa', ementa.id, evento, ementa.nome)}
+                                                                    aria-label={`Situação acadêmica de ${ementa.nome}`}>
+                                                                    {#each OPCOES as opcao (opcao)}
+                                                                        <option value={opcao}>{ROTULOS[opcao]}</option>
+                                                                    {/each}
+                                                                </select>
+                                                            </label>
                                                         {/if}
                                                     </div>
-                                                {/each}
-                                            {/if}
-                                        </details>
-                                    {/each}
-                                {/if}
-                            </details>
-                        {/each}
-                    {/if}
-                </div>
-            </section>
 
-            <section class="sys-cartao" aria-labelledby="gs-historico-listas">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-historico-listas">Listas de presença</h3>
-                    <p class="sys-muted gs-historico-nota">
-                        Presença, motivo da ausência, eventos e observações das listas em que o discente aparece.
-                    </p>
-                    {#if relatorio.listas_presenca.length === 0}
-                        <p class="sys-vazio">Nenhuma lista de presença para este discente.</p>
-                    {:else}
-                        <div class="overflow-x-auto">
-                            <table class="sys-tabela">
-                                <thead>
+                                                    {#if ementa.conteudos.length === 0}
+                                                        <p class="sys-vazio">Sem conteúdos curriculares nesta ementa.</p>
+                                                    {:else}
+                                                        {#if podeGerir}
+                                                            <label class="gs-historico-selecionar-todos">
+                                                                <input type="checkbox" checked={todosDaEmenta(ementa)}
+                                                                    onchange={(evento) => selecionarEmenta(ementa, evento.currentTarget.checked)} />
+                                                                Selecionar todos os conteúdos da ementa
+                                                            </label>
+                                                        {/if}
+                                                        <div class="overflow-x-auto">
+                                                            <table class="sys-tabela">
+                                                                <thead>
+                                                                    <tr>
+                                                                        {#if podeGerir}
+                                                                            <th scope="col" class="gs-historico-selecao-col">
+                                                                                <span class="sr-only">Selecionar</span>
+                                                                            </th>
+                                                                        {/if}
+                                                                        <th>Conteúdo curricular</th>
+                                                                        <th>Situação acadêmica</th>
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody>
+                                                                    {#each ementa.conteudos as conteudo (conteudo.id)}
+                                                                        <tr>
+                                                                            {#if podeGerir}
+                                                                                <td class="gs-historico-selecao-col">
+                                                                                    <input type="checkbox"
+                                                                                        checked={estaSelecionado(conteudo.id)}
+                                                                                        onchange={(evento) => alternarSelecionado(conteudo.id, evento.currentTarget.checked)}
+                                                                                        aria-label={`Selecionar ${conteudo.nome}`} />
+                                                                                </td>
+                                                                            {/if}
+                                                                            <td>
+                                                                                {conteudo.nome}
+                                                                                <span class="sys-muted gs-historico-codigo">{conteudo.codigo}</span>
+                                                                            </td>
+                                                                            <td class="gs-historico-celula">
+                                                                                <Selo tom={tomBadge(conteudo.situacao)}>
+                                                                                    {ROTULOS[conteudo.situacao]}
+                                                                                </Selo>
+                                                                                {#if podeGerir}
+                                                                                    <select class="sys-selecao sys-selecao-sm" value={conteudo.situacao}
+                                                                                        onchange={(evento) => pedirSituacao('conteudo', conteudo.id, evento, conteudo.nome)}
+                                                                                        aria-label={`Situação acadêmica de ${conteudo.nome}`}>
+                                                                                        {#each OPCOES as opcao (opcao)}
+                                                                                            <option value={opcao}>{ROTULOS[opcao]}</option>
+                                                                                        {/each}
+                                                                                    </select>
+                                                                                {/if}
+                                                                            </td>
+                                                                        </tr>
+                                                                    {/each}
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
+                                                    {/if}
+                                                </div>
+                                            {/each}
+                                        {/if}
+                                    </details>
+                                {/each}
+                            {/if}
+                        </details>
+                    {/each}
+                {/if}
+            </Cartao>
+
+            <Cartao titulo="Listas de presença" id="gs-historico-listas">
+                <p class="sys-muted gs-historico-nota">
+                    Presença, motivo da ausência, eventos e observações das listas em que o discente aparece.
+                </p>
+                {#if relatorio.listas_presenca.length === 0}
+                    <p class="sys-vazio">Nenhuma lista de presença para este discente.</p>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <table class="sys-tabela">
+                            <thead>
+                                <tr>
+                                    <th>Título</th><th>Curso / Projeto</th><th>Data</th>
+                                    <th>Presença</th><th>Motivo</th><th>Eventos</th><th>Observações</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {#each relatorio.listas_presenca as lista (lista.id)}
                                     <tr>
-                                        <th>Título</th><th>Curso / Projeto</th><th>Data</th>
-                                        <th>Presença</th><th>Motivo</th><th>Eventos</th><th>Observações</th>
+                                        <td>
+                                            {lista.titulo}
+                                            {#if lista.arquivada}
+                                                <Selo tom="neutro">Arquivada</Selo>
+                                            {/if}
+                                        </td>
+                                        <td>
+                                            {lista.curso || SEM_DATA}
+                                            {#if lista.projeto}
+                                                <span class="sys-muted gs-historico-codigo">{lista.projeto}</span>
+                                            {/if}
+                                        </td>
+                                        <td>{dataCurta(lista.data)}</td>
+                                        <td>
+                                            <Selo tom={lista.presenca === 'P' ? 'sucesso' : 'erro'}>
+                                                {lista.presenca === 'P' ? 'Presente' : 'Ausente'}
+                                            </Selo>
+                                        </td>
+                                        <td>
+                                            {#if lista.motivo}
+                                                {lista.motivosigla ? `${lista.motivosigla} — ` : ''}{lista.motivo}
+                                            {:else}
+                                                {SEM_DATA}
+                                            {/if}
+                                        </td>
+                                        <td class="gs-historico-eventos">
+                                            {lista.eventos.length > 0 ? formatarEventos(lista.eventos) : SEM_DATA}
+                                        </td>
+                                        <td>{lista.observacoes || SEM_DATA}</td>
                                     </tr>
-                                </thead>
-                                <tbody>
-                                    {#each relatorio.listas_presenca as lista (lista.id)}
-                                        <tr>
-                                            <td>
-                                                {lista.titulo}
-                                                {#if lista.arquivada}
-                                                    <Selo tom="neutro">Arquivada</Selo>
-                                                {/if}
-                                            </td>
-                                            <td>
-                                                {lista.curso || SEM_DATA}
-                                                {#if lista.projeto}
-                                                    <span class="sys-muted gs-historico-codigo">{lista.projeto}</span>
-                                                {/if}
-                                            </td>
-                                            <td>{dataCurta(lista.data)}</td>
-                                            <td>
-                                                <Selo tom={lista.presenca === 'P' ? 'sucesso' : 'erro'}>
-                                                    {lista.presenca === 'P' ? 'Presente' : 'Ausente'}
-                                                </Selo>
-                                            </td>
-                                            <td>
-                                                {#if lista.motivo}
-                                                    {lista.motivosigla ? `${lista.motivosigla} — ` : ''}{lista.motivo}
-                                                {:else}
-                                                    {SEM_DATA}
-                                                {/if}
-                                            </td>
-                                            <td class="gs-historico-eventos">
-                                                {lista.eventos.length > 0 ? formatarEventos(lista.eventos) : SEM_DATA}
-                                            </td>
-                                            <td>{lista.observacoes || SEM_DATA}</td>
-                                        </tr>
-                                    {/each}
-                                </tbody>
-                            </table>
-                        </div>
-                    {/if}
-                </div>
-            </section>
+                                {/each}
+                            </tbody>
+                        </table>
+                    </div>
+                {/if}
+            </Cartao>
 
-            <section class="sys-cartao" aria-labelledby="gs-historico-diarios">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-historico-diarios">Diários de instrução</h3>
-                    <p class="sys-muted gs-historico-nota">
-                        Observação, fatos observados, eventos, ementas, conteúdos e metodologias dos diários do discente.
-                    </p>
-                    {#if relatorio.diarios.length === 0}
-                        <p class="sys-vazio">Nenhum diário de instrução para este discente.</p>
-                    {:else}
-                        {#each relatorio.diarios as diario (diario.id)}
-                            <details class="gs-historico-diario">
-                                <summary>
-                                    <span class="gs-historico-nome">{diario.titulo}</span>
-                                    <span class="sys-muted gs-historico-codigo">{dataCurta(diario.data)}</span>
-                                    {#if diario.curso}
-                                        <span class="sys-muted gs-historico-codigo">{diario.curso}</span>
-                                    {/if}
-                                    {#if diario.arquivado}
-                                        <Selo tom="neutro">Arquivado</Selo>
-                                    {/if}
-                                </summary>
-                                <dl class="gs-historico-diario-campos">
-                                    <dt>Observação</dt>
-                                    <dd>{diario.observacao || SEM_DATA}</dd>
-                                    <dt>Fatos observados</dt>
-                                    <dd>{diario.fatos.length > 0 ? formatarFatos(diario) : SEM_DATA}</dd>
-                                    <dt>Eventos</dt>
-                                    <dd>{diario.eventos.length > 0 ? formatarEventos(diario.eventos) : SEM_DATA}</dd>
-                                    <dt>Ementas</dt>
-                                    <dd>{diario.ementas.length > 0 ? diario.ementas.join(' · ') : SEM_DATA}</dd>
-                                    <dt>Conteúdos curriculares</dt>
-                                    <dd>{diario.conteudos.length > 0 ? diario.conteudos.join(' · ') : SEM_DATA}</dd>
-                                    <dt>Metodologias didáticas</dt>
-                                    <dd>{diario.metodologias.length > 0 ? diario.metodologias.join(' · ') : SEM_DATA}</dd>
-                                </dl>
-                            </details>
-                        {/each}
-                    {/if}
-                </div>
-            </section>
+            <Cartao titulo="Diários de instrução" id="gs-historico-diarios">
+                <p class="sys-muted gs-historico-nota">
+                    Observação, fatos observados, eventos, ementas, conteúdos e metodologias dos diários do discente.
+                </p>
+                {#if relatorio.diarios.length === 0}
+                    <p class="sys-vazio">Nenhum diário de instrução para este discente.</p>
+                {:else}
+                    {#each relatorio.diarios as diario (diario.id)}
+                        <details class="gs-historico-diario">
+                            <summary>
+                                <span class="gs-historico-nome">{diario.titulo}</span>
+                                <span class="sys-muted gs-historico-codigo">{dataCurta(diario.data)}</span>
+                                {#if diario.curso}
+                                    <span class="sys-muted gs-historico-codigo">{diario.curso}</span>
+                                {/if}
+                                {#if diario.arquivado}
+                                    <Selo tom="neutro">Arquivado</Selo>
+                                {/if}
+                            </summary>
+                            <dl class="gs-historico-diario-campos">
+                                <dt>Observação</dt>
+                                <dd>{diario.observacao || SEM_DATA}</dd>
+                                <dt>Fatos observados</dt>
+                                <dd>{diario.fatos.length > 0 ? formatarFatos(diario) : SEM_DATA}</dd>
+                                <dt>Eventos</dt>
+                                <dd>{diario.eventos.length > 0 ? formatarEventos(diario.eventos) : SEM_DATA}</dd>
+                                <dt>Ementas</dt>
+                                <dd>{diario.ementas.length > 0 ? diario.ementas.join(' · ') : SEM_DATA}</dd>
+                                <dt>Conteúdos curriculares</dt>
+                                <dd>{diario.conteudos.length > 0 ? diario.conteudos.join(' · ') : SEM_DATA}</dd>
+                                <dt>Metodologias didáticas</dt>
+                                <dd>{diario.metodologias.length > 0 ? diario.metodologias.join(' · ') : SEM_DATA}</dd>
+                            </dl>
+                        </details>
+                    {/each}
+                {/if}
+            </Cartao>
 
-            <section class="sys-cartao" aria-labelledby="gs-historico-avaliacoes">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-historico-avaliacoes">Resultados das avaliações</h3>
-                    {#if relatorio.avaliacoes.length === 0}
-                        <p class="sys-vazio">Nenhuma nota lançada para este discente.</p>
-                    {:else}
-                        <div class="overflow-x-auto">
-                            <table class="sys-tabela">
-                                <thead>
-                                    <tr><th>Unidade didática</th><th>Avaliação</th><th>Nota</th></tr>
-                                </thead>
-                                <tbody>
-                                    {#each relatorio.avaliacoes as avaliacao (avaliacao.id)}
-                                        <tr>
-                                            <td>{avaliacao.unidade}</td>
-                                            <td>{avaliacao.avaliacao}</td>
-                                            <td>{avaliacao.nota === null ? SEM_DATA : avaliacao.nota}</td>
-                                        </tr>
-                                    {/each}
-                                </tbody>
-                            </table>
-                        </div>
-                    {/if}
-                </div>
-            </section>
+            <Cartao titulo="Resultados das avaliações" id="gs-historico-avaliacoes">
+                {#if relatorio.avaliacoes.length === 0}
+                    <p class="sys-vazio">Nenhuma nota lançada para este discente.</p>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <table class="sys-tabela">
+                            <thead>
+                                <tr><th>Unidade didática</th><th>Avaliação</th><th>Nota</th></tr>
+                            </thead>
+                            <tbody>
+                                {#each relatorio.avaliacoes as avaliacao (avaliacao.id)}
+                                    <tr>
+                                        <td>{avaliacao.unidade}</td>
+                                        <td>{avaliacao.avaliacao}</td>
+                                        <td>{avaliacao.nota === null ? SEM_DATA : avaliacao.nota}</td>
+                                    </tr>
+                                {/each}
+                            </tbody>
+                        </table>
+                    </div>
+                {/if}
+            </Cartao>
         {/if}
 {/snippet}
 
@@ -879,19 +866,10 @@
         font-size: 0.82rem;
     }
 
+    /* A grade e o tile vêm do Relatório (`.gs-kpis` + `Kpi`); aqui só a folga
+       acima da tabela que segue o resumo. */
     .gs-historico-kpis {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem 1rem;
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        font-size: 0.82rem;
-        color: var(--sys-muted);
-    }
-
-    .gs-historico-kpis strong {
-        color: var(--sys-texto);
+        margin: 0.75rem 0;
     }
 
     .gs-historico-codigo {

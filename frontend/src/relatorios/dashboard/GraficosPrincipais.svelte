@@ -8,6 +8,7 @@
      * gráfico (§6 AGENTS).
      */
     import type { EChartsOption } from 'echarts';
+    import CartaoGrafico from '../paineis/CartaoGrafico.svelte';
     import { DIAS_SEMANA } from '../../lib/calendario';
     import { SEM_DATA } from '../../lib/datas';
     import { rotuloEtapa, rotuloTipoEtapa } from '../../lib/fluxo';
@@ -313,121 +314,100 @@
     }
 </script>
 
-<div class="dash-graficos">
+<div class="gs-graficos">
     <!-- Volume por modalidade (colunas empilhadas, com clique no mês) -->
-    <section class="sys-cartao dash-grafico" aria-label="Volume por modalidade nos últimos seis meses">
-        <div class="sys-cartao-corpo">
-            <h3 class="dash-grafico-titulo">Volume por modalidade</h3>
-            {#if volume.some((mes) => mes.total > 0)}
-                <EChart
-                    option={opcaoVolume}
-                    altura="12rem"
-                    ariaLabel="Volume de registros por modalidade nos últimos seis meses"
-                    onClicar={detalheVolume}
-                />
-            {:else}
-                <p class="sys-muted dash-vazio">Nenhum registro nos últimos seis meses.</p>
-            {/if}
-        </div>
-    </section>
+    <CartaoGrafico titulo="Volume por modalidade" rotulo="Volume por modalidade nos últimos seis meses">
+        {#if volume.some((mes) => mes.total > 0)}
+            <EChart
+                option={opcaoVolume}
+                altura="12rem"
+                ariaLabel="Volume de registros por modalidade nos últimos seis meses"
+                onClicar={detalheVolume}
+            />
+        {:else}
+            <p class="sys-muted dash-vazio">Nenhum registro nos últimos seis meses.</p>
+        {/if}
+    </CartaoGrafico>
 
     <!-- Taxa de resposta (área, clique nos pontos) -->
-    <section class="sys-cartao dash-grafico" aria-label="Taxa de resposta das enquetes nos últimos seis meses">
-        <div class="sys-cartao-corpo">
-            <h3 class="dash-grafico-titulo">Taxa de resposta das enquetes</h3>
-            {#if temSerieTaxa}
-                <EChart
-                    option={opcaoTaxa}
-                    altura="8.5rem"
-                    ariaLabel="Evolução da taxa de resposta das enquetes criadas em cada mês"
-                    onClicar={detalheTaxa}
-                />
-                <ul class="dash-area-rotulos">
-                    {#each serieTaxa as mes (mes.mes)}
-                        <li>
-                            <span class="dash-area-mes">{rotuloMes(mes.mes)}</span>
-                            <span class="dash-area-taxa">{mes.taxa === null ? SEM_DATA : `${mes.taxa}%`}</span>
-                            <span class="sys-muted dash-area-base">{mes.respondidos}/{mes.enviados}</span>
-                        </li>
-                    {/each}
-                </ul>
-                <p class="sys-muted dash-nota">Enquetes criadas em cada mês; o eixo mostra respondidos sobre encaminhados.</p>
-            {:else}
-                <p class="sys-muted dash-vazio">Sem encaminhamentos em meses suficientes para a série.</p>
-            {/if}
-        </div>
-    </section>
+    <CartaoGrafico titulo="Taxa de resposta das enquetes" rotulo="Taxa de resposta das enquetes nos últimos seis meses">
+        {#if temSerieTaxa}
+            <EChart
+                option={opcaoTaxa}
+                altura="8.5rem"
+                ariaLabel="Evolução da taxa de resposta das enquetes criadas em cada mês"
+                onClicar={detalheTaxa}
+            />
+            <ul class="dash-area-rotulos">
+                {#each serieTaxa as mes (mes.mes)}
+                    <li>
+                        <span class="dash-area-mes">{rotuloMes(mes.mes)}</span>
+                        <span class="dash-area-taxa">{mes.taxa === null ? SEM_DATA : `${mes.taxa}%`}</span>
+                        <span class="sys-muted dash-area-base">{mes.respondidos}/{mes.enviados}</span>
+                    </li>
+                {/each}
+            </ul>
+            <p class="sys-muted dash-nota">Enquetes criadas em cada mês; o eixo mostra respondidos sobre encaminhados.</p>
+        {:else}
+            <p class="sys-muted dash-vazio">Sem encaminhamentos em meses suficientes para a série.</p>
+        {/if}
+    </CartaoGrafico>
 
     <!-- Fluxos por etapa (barras padronizadas) -->
-    <section class="sys-cartao dash-grafico" aria-label="Fluxos em andamento por etapa">
-        <div class="sys-cartao-corpo">
-            <h3 class="dash-grafico-titulo">Fluxos em andamento por etapa</h3>
-            <BarChart
-                barras={barrasFluxo}
-                ariaLabel="Fluxos por etapa"
-                onselect={(b) => abrirDetalhe(b.rotulo, b.detalhe)}
-            />
-        </div>
-    </section>
+    <CartaoGrafico titulo="Fluxos em andamento por etapa">
+        <BarChart
+            barras={barrasFluxo}
+            ariaLabel="Fluxos por etapa"
+            onselect={(b) => abrirDetalhe(b.rotulo, b.detalhe)}
+        />
+    </CartaoGrafico>
 
     <!-- Carga horária -->
-    <section class="sys-cartao dash-grafico" aria-label="Carga horária por curso">
-        <div class="sys-cartao-corpo">
-            <h3 class="dash-grafico-titulo">Carga horária por curso</h3>
-            <BarChart
-                barras={barrasCarga}
-                ariaLabel="Carga por curso"
-                sufixo=" h"
-                onselect={(b) => abrirDetalhe(b.rotulo, b.detalhe)}
-            />
-            <p class="sys-muted dash-nota">Soma das cargas do currículo, até oito cursos.</p>
-        </div>
-    </section>
+    <CartaoGrafico titulo="Carga horária por curso">
+        <BarChart
+            barras={barrasCarga}
+            ariaLabel="Carga por curso"
+            sufixo=" h"
+            onselect={(b) => abrirDetalhe(b.rotulo, b.detalhe)}
+        />
+        <p class="sys-muted dash-nota">Soma das cargas do currículo, até oito cursos.</p>
+    </CartaoGrafico>
 
     <!-- Eventos por dia (barras) -->
-    <section class="sys-cartao dash-grafico" aria-label="Eventos de programação por dia da semana">
-        <div class="sys-cartao-corpo">
-            <h3 class="dash-grafico-titulo">Eventos por dia da semana</h3>
-            <BarChart
-                barras={barrasDia}
-                ariaLabel="Eventos por dia"
-                onselect={(b) => abrirDetalhe(b.rotulo, b.detalhe)}
-            />
-            <p class="sys-muted dash-nota">Eventos dos dias programados no período.</p>
-        </div>
-    </section>
+    <CartaoGrafico titulo="Eventos por dia da semana" rotulo="Eventos de programação por dia da semana">
+        <BarChart
+            barras={barrasDia}
+            ariaLabel="Eventos por dia"
+            onselect={(b) => abrirDetalhe(b.rotulo, b.detalhe)}
+        />
+        <p class="sys-muted dash-nota">Eventos dos dias programados no período.</p>
+    </CartaoGrafico>
 
     <!-- Presença (pizza) -->
-    <section class="sys-cartao dash-grafico" aria-label="Distribuição de presença">
-        <div class="sys-cartao-corpo">
-            <h3 class="dash-grafico-titulo">Distribuição de presença</h3>
-            <PieChart
-                fatias={fatiasPresenca}
-                centroTitulo={`${taxaPresenca}%`}
-                centroSubtitulo="presença"
-                ariaLabel="Distribuição de presença"
-                onselect={(f) => abrirDetalhe(f.rotulo, f.detalhe)}
-            />
-            <p class="sys-muted dash-nota">Discentes das listas do período.</p>
-        </div>
-    </section>
+    <CartaoGrafico titulo="Distribuição de presença">
+        <PieChart
+            fatias={fatiasPresenca}
+            centroTitulo={`${taxaPresenca}%`}
+            centroSubtitulo="presença"
+            ariaLabel="Distribuição de presença"
+            onselect={(f) => abrirDetalhe(f.rotulo, f.detalhe)}
+        />
+        <p class="sys-muted dash-nota">Discentes das listas do período.</p>
+    </CartaoGrafico>
 
     <!-- Teia de aranha (radar) -->
-    <section class="sys-cartao dash-grafico" aria-label="Visão radar dos indicadores">
-        <div class="sys-cartao-corpo">
-            <h3 class="dash-grafico-titulo">Visão em teia de aranha</h3>
-            <RadarChart
-                series={serieRadar}
-                ariaLabel="Indicadores normalizados do período"
-                onselect={({ serie, ponto }) =>
-                    abrirDetalhe(
-                        ponto ? `${serie.rotulo} · ${ponto.eixo}` : serie.rotulo,
-                        ponto?.detalhe ?? serie.detalhe,
-                    )}
-            />
-            <p class="sys-muted dash-nota">Indicadores normalizados (0–100) do período selecionado.</p>
-        </div>
-    </section>
+    <CartaoGrafico titulo="Visão em teia de aranha" rotulo="Visão radar dos indicadores">
+        <RadarChart
+            series={serieRadar}
+            ariaLabel="Indicadores normalizados do período"
+            onselect={({ serie, ponto }) =>
+                abrirDetalhe(
+                    ponto ? `${serie.rotulo} · ${ponto.eixo}` : serie.rotulo,
+                    ponto?.detalhe ?? serie.detalhe,
+                )}
+        />
+        <p class="sys-muted dash-nota">Indicadores normalizados (0–100) do período selecionado.</p>
+    </CartaoGrafico>
 </div>
 
 {#if detalhe}
@@ -435,19 +415,6 @@
 {/if}
 
 <style>
-    .dash-graficos {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-        gap: 0.75rem;
-    }
-
-    .dash-grafico-titulo {
-        margin: 0 0 0.75rem;
-        font-size: 0.95rem;
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
-
     .dash-nota {
         margin: 0.5rem 0 0;
         font-size: 0.75rem;

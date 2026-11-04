@@ -61,6 +61,15 @@ class dashboard {
     private const AUSENCIA_ALTA = 30;
 
     /**
+     * Margem da regra de frequência do projeto pedagógico, em pontos percentuais.
+     *
+     * O discente entra no alerta quando a presença na unidade didática fica até
+     * 5 pontos acima da referência: com referência 75, quem está em 80% aparece e
+     * sai do card ao chegar a 81%.
+     */
+    private const MARGEM_FREQUENCIA = 5;
+
+    /**
      * Resumo consolidado de todas as áreas do plugin.
      *
      * @param int $dias período em dias (0 = todo o histórico)
@@ -109,6 +118,7 @@ class dashboard {
             ],
             'alertas' => self::alertas($enquetes, $listas, $cursos, $programacoes, $presenca,
                 $pendentes, $inicio, $fim),
+            'alertasFrequencia' => self::alertas_frequencia(),
         ];
     }
 
@@ -541,5 +551,101 @@ class dashboard {
         }
 
         return $alertas;
+    }
+
+    /**
+     * Frequência dos discentes por unidade didática contra a regra do projeto.
+     *
+     * A presença sai das listas de presença: cada evento da lista carrega as
+     * unidades didáticas em `unidadeids`, e o projeto pedagógico da lista traz a
+     * referência (`frequencia`). O alerta é por discente e unidade e é recalculado
+     * a cada carga — por isso ele se mantém atualizado e só sai quando a presença
+     * passa de referência + `MARGEM_FREQUENCIA` (com 75, some em 81%).
+     *
+     * @return array lista de {userid, usuario, unidadeid, unidade, percentual,
+     *               presencas, total, referencia}
+     */
+    private static function alertas_frequencia(): array {
+        global $DB;
+
+        $sql = "SELECT a.userid, a.presenca, ev.unidadeids, p.frequencia
+                  FROM {" . listas_presenca::TABELA_ALUNO . "} a
+                  JOIN {" . listas_presenca::TABELA_LISTA . "} l ON l.id = a.listaid
+                  JOIN {" . listas_presenca::TABELA_EVENTO . "} ev ON ev.listaid = l.id
+                  JOIN {" . projetos::TABELA . "} p ON p.id = l.projetoid
+                 WHERE p.frequencia > 0
+                   AND ev.unidadeids IS NOT NULL
+                   AND ev.unidadeids <> ''";
+
+        $contagem = [];
+        $registros = $DB->get_recordset_sql($sql);
+        foreach ($registros as $registro) {
+            $ids = json_decode((string) $registro->unidadeids, true);
+            if (!is_array($ids)) {
+                continue;
+            }
+            $userid = (int) $registro->userid;
+            $referencia = (int) $registro->frequencia;
+            foreach (comum::ids_array($ids) as $unidadeid) {
+                $chave = $userid . ':' . $unidadeid;
+                // O mesmo discente pode estar em projetos diferentes na mesma
+                // unidade: vale a referência mais alta, a mais frouxa das duas.
+                if (!isset($contagem[$chave])) {
+                    $contagem[$chave] = [
+                        'userid' => $userid,
+                        'unidadeid' => $unidadeid,
+                        'presencas' => 0,
+                        'total' => 0,
+                        'referencia' => $referencia,
+                    ];
+                }
+                $contagem[$chave]['referencia'] = max($contagem[$chave]['referencia'], $referencia);
+                $contagem[$chave]['total']++;
+                if ((string) $registro->presenca === 'P') {
+                    $contagem[$chave]['presencas']++;
+                }
+            }
+        }
+        $registros->close();
+
+        $alertas = [];
+        foreach ($contagem as $chave => $linha) {
+            if ($linha['total'] <= 0) {
+                continue;
+            }
+            $percentual = (int) round(($linha['presencas'] / $linha['total']) * 100);
+            if ($percentual > $linha['referencia'] + self::MARGEM_FREQUENCIA) {
+                continue;
+            }
+            $alertas[$chave] = $linha + ['percentual' => $percentual];
+        }
+
+        if (!$alertas) {
+            return [];
+        }
+
+        $nomes = usuarios::nomes_por_ids(array_column($alertas, 'userid'));
+        $unidades = $DB->get_records_list(unidades::TABELA_UNIDADE, 'id',
+            array_values(array_unique(array_column($alertas, 'unidadeid'))), '', 'id, title');
+
+        $saida = [];
+        foreach ($alertas as $linha) {
+            $saida[] = [
+                'userid' => (int) $linha['userid'],
+                'usuario' => (string) ($nomes[$linha['userid']] ?? 'Usuário removido'),
+                'unidadeid' => (int) $linha['unidadeid'],
+                'unidade' => (string) ($unidades[$linha['unidadeid']]->title ?? 'Unidade didática'),
+                'percentual' => (int) $linha['percentual'],
+                'presencas' => (int) $linha['presencas'],
+                'total' => (int) $linha['total'],
+                'referencia' => (int) $linha['referencia'],
+            ];
+        }
+
+        usort($saida, static function (array $a, array $b): int {
+            return [$a['percentual'], $a['usuario']] <=> [$b['percentual'], $b['usuario']];
+        });
+
+        return $saida;
     }
 }

@@ -517,11 +517,12 @@
         {#if ehEnquete && (resultado.perguntas?.length ?? 0) > 0}
             <section aria-labelledby="gs-detalhe-perguntas-titulo">
                 <h4 id="gs-detalhe-perguntas-titulo" class="sys-cartao-titulo">Respostas por pergunta</h4>
-                {#each resultado.perguntas ?? [] as pergunta (pergunta.ordem)}
-                    <!-- Cada pergunta é um accordion: o gráfico abre só quando o analista quer. -->
+                {#each resultado.perguntas ?? [] as pergunta, indice (pergunta.ordem)}
+                    <!-- Cada pergunta é um accordion: o gráfico abre só quando o analista quer.
+                         Os rótulos ficam fora da lista, então a numeração é a posição. -->
                     <details class="gs-resposta">
                         <summary>
-                            <span>{pergunta.ordem}. {pergunta.enunciado}</span>
+                            <span>{indice + 1}. {pergunta.enunciado}</span>
                             <span class="gs-relatorio-meta">
                                 <Selo tom="neutro" tamanho="sm">{rotuloTipoPergunta(pergunta.tipo)}</Selo>
                                 {pergunta.total}
@@ -569,14 +570,19 @@
             <section aria-labelledby="gs-detalhe-respostas-titulo">
                 <h4 id="gs-detalhe-respostas-titulo" class="sys-cartao-titulo">Respostas</h4>
                 {#if anonima}
-                    <p class="sys-muted">Enquete anônima: as respostas não são exibidas.</p>
-                {:else if resultado.respostas.length === 0}
+                    <!-- Anônima: as respostas aparecem, sem identificar quem respondeu (§10). -->
+                    <p class="sys-muted">Enquete anônima: as respostas aparecem sem identificar o respondente.</p>
+                {/if}
+                {#if resultado.respostas.length === 0}
                     <p class="sys-muted">Nenhuma resposta registrada.</p>
                 {:else}
                     {#each resultado.respostas as resposta (resposta.id)}
                         <details class="gs-resposta">
                             <summary>
-                                <span class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</span>
+                                <span class="gs-relatorio-meta">
+                                    {anonima ? 'Respondente anônimo' : resposta.usuario}
+                                    · {dataHora(resposta.timecreated)}
+                                </span>
                             </summary>
                             <dl class="gs-relatorio-respostas">
                                 {#each resposta.itens as item (item.ordem)}

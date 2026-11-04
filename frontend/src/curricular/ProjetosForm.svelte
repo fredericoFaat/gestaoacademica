@@ -34,6 +34,8 @@
 
     let codigo = $state('');
     let sigla = $state('');
+    /** Regra de frequência em instruções: referência em % (0 = sem regra). */
+    let frequencia = $state('');
     let carregando = $state(true);
     let erro = $state('');
     let salvando = $state(false);
@@ -45,6 +47,7 @@
         if (registro) {
             codigo = registro.title;
             sigla = registro.sigla ?? '';
+            frequencia = registro.frequencia > 0 ? String(registro.frequencia) : '';
             carregando = false;
             return;
         }
@@ -70,6 +73,14 @@
         }
     }
 
+    /**
+     * O `<input type="number">` entrega número ao estado depois da digitação,
+     * então o valor é normalizado para texto antes de validar e montar o payload.
+     */
+    function frequenciaTexto(): string {
+        return String(frequencia ?? '').trim();
+    }
+
     /** Valida os campos e abre a confirmação de gravação/auditoria. */
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
@@ -77,6 +88,16 @@
         erro = '';
         if (!codigo.trim()) {
             erro = 'Preencha o título.';
+            return;
+        }
+        const textoFrequencia = frequenciaTexto();
+        // Só números: o campo é a referência percentual, sem sinal e sem vírgula.
+        if (textoFrequencia !== '' && !/^\d{1,3}$/.test(textoFrequencia)) {
+            erro = 'A regra de frequência deve ser um número inteiro entre 0 e 100.';
+            return;
+        }
+        if (Number(textoFrequencia || 0) > 100) {
+            erro = 'A regra de frequência deve ser um número inteiro entre 0 e 100.';
             return;
         }
         confirmar = true;
@@ -88,9 +109,11 @@
         salvando = true;
         erro = '';
         const eraEdicao = editando;
+        const textoFrequencia = frequenciaTexto();
         const dados: Record<string, unknown> = {
             title: codigo.trim(),
             sigla: sigla.trim(),
+            frequencia: textoFrequencia === '' ? 0 : Number(textoFrequencia),
         };
         if (registro) {
             dados.id = registro.id;
@@ -104,6 +127,7 @@
         aoSalvo(`${ROTULO} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             sigla = '';
+            frequencia = '';
             await atualizarCodigo();
         }
     }
@@ -112,6 +136,7 @@
     function cancelar(): void {
         codigo = '';
         sigla = '';
+        frequencia = '';
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
@@ -132,6 +157,15 @@
             <label class="sys-label" for="ppr-sigla">Sigla</label>
             <input id="ppr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
             <p class="sys-muted">Opcional, até 8 caracteres.</p>
+
+            <label class="sys-label" for="ppr-frequencia">Regra de frequência em instruções</label>
+            <input id="ppr-frequencia" class="sys-campo" type="number" min="0" max="100"
+                step="1" inputmode="numeric" bind:value={frequencia} />
+            <p class="sys-muted">
+                Percentual de presença de referência das unidades didáticas deste projeto.
+                O card Alertas da Caixa avisa os discentes que ficarem até 5 pontos acima
+                desse percentual. Vazio ou 0 desliga o alerta.
+            </p>
 
             <div class="gs-rodape">
                 {#if editando}

@@ -47,6 +47,9 @@ $config = [
     'podeGerir' => capabilities::can_manage(),
     // Card do perfil de acesso (§15): mostra todos os perfis do usuário.
     'perfisAcesso' => autorizacoes::perfis_do_usuario(),
+    // Card de Alertas (veio do Dashboard do Relatório): a leitura é a do
+    // `dashboard_resumo`, então só aparece para quem essa operação libera.
+    'podeAlertas' => capabilities::can_view() || autorizacoes::permite_operacao('dashboard_resumo'),
     // Autorizações (§15): botões da linha liberados para o perfil do usuário.
     'autorizacoes' => [
         'perfil' => autorizacoes::perfil_do_usuario(),

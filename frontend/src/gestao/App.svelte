@@ -165,6 +165,10 @@ import DiarioForm from './DiarioForm.svelte';
         | 'curr_modulo' | 'curr_periodo' | 'curr_curriculo'
         | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'curr_avaliacao';
 
+    // Cada atalho do fluxo de unidades abre o drawer na etapa única do seu
+    // cadastro (§12): a Unidade didática, a Ementa e o Conteúdo curricular têm
+    // atalho próprio, sem o seletor de etapas do fluxo inteiro.
+    let unidadeSomente = $state(false);
     /** A Ementa abre o fluxo de unidades só na etapa da ementa (§12). */
     let ementaSomente = $state(false);
     /** Os atalhos do currículo abrem o fluxo só na etapa do seu cadastro (§12). */
@@ -472,7 +476,7 @@ import DiarioForm from './DiarioForm.svelte';
     // (grupos, cadastros de base, serviços, cursos, avaliação e itens) devolvem vazio.
     let passos: ItemPasso[] = $derived(
         fluxoCurricular === 'unidades'
-            ? (ementaSomente || conteudoSomente
+            ? (unidadeSomente || ementaSomente || conteudoSomente
                 ? passosUnidades.filter((p) => p.valor === etapaCurricular)
                 : passosUnidades)
             : fluxoCurricular === 'curriculos'
@@ -704,8 +708,9 @@ import DiarioForm from './DiarioForm.svelte';
         // Designação: usuário docente, unidades didáticas e período de vigência.
         docenciaAberta = modo === 'docencia';
         autorizacoesAberta = modo === 'autorizacoes';
-        // A Ementa e o Conteúdo curricular abrem o fluxo de unidades na etapa única
-        // do seu cadastro (o seletor de etapas mostra só ela).
+        // Unidade didática, Ementa e Conteúdo curricular abrem o fluxo de unidades
+        // na etapa única do seu cadastro (o seletor de etapas mostra só ela).
+        unidadeSomente = modo === 'unidades';
         ementaSomente = modo === 'ementa';
         conteudoSomente = modo === 'conteudo';
         // Os atalhos do currículo também abrem uma etapa só. O Design continua
@@ -793,6 +798,7 @@ import DiarioForm from './DiarioForm.svelte';
         metodologiaAberta = false;
         docenciaAberta = false;
         autorizacoesAberta = false;
+        unidadeSomente = false;
         ementaSomente = false;
         conteudoSomente = false;
         curriculoSomente = false;

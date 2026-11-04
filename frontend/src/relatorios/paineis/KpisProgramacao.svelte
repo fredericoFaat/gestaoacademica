@@ -7,6 +7,8 @@
      * `gs-grafico*` vem do `RelatoriosPainel` via `:global`.
      */
     import BarChart from '../../lib/graficos/BarChart.svelte';
+    import CartaoGrafico from './CartaoGrafico.svelte';
+    import Kpi from './Kpi.svelte';
 
     let {
         kpis,
@@ -30,90 +32,51 @@
 </script>
 
 <section class="gs-kpis" aria-label="Indicadores das programações">
-    <article class="sys-cartao">
-        <div class="sys-cartao-corpo">
-            <p class="gs-kpi-rotulo">Programações</p>
-            <p class="gs-kpi-valor">{kpis.programacoes}</p>
-            <p class="sys-muted gs-kpi-nota">Na seleção filtrada</p>
-        </div>
-    </article>
-    <article class="sys-cartao">
-        <div class="sys-cartao-corpo">
-            <p class="gs-kpi-rotulo">Agendas</p>
-            <p class="gs-kpi-valor">{kpis.agendas}</p>
-            <p class="sys-muted gs-kpi-nota">Distintas na seleção</p>
-        </div>
-    </article>
-    <article class="sys-cartao">
-        <div class="sys-cartao-corpo">
-            <p class="gs-kpi-rotulo">Modalidades de horário</p>
-            <p class="gs-kpi-valor">{kpis.modalidades}</p>
-            <p class="sys-muted gs-kpi-nota">Base das programações</p>
-        </div>
-    </article>
-    <article class="sys-cartao">
-        <div class="sys-cartao-corpo">
-            <p class="gs-kpi-rotulo">Dias programados</p>
-            <p class="gs-kpi-valor">{kpis.dias}</p>
-            <p class="sys-muted gs-kpi-nota">Somados nas programações</p>
-        </div>
-    </article>
-    <article class="sys-cartao">
-        <div class="sys-cartao-corpo">
-            <p class="gs-kpi-rotulo">Eventos</p>
-            <p class="gs-kpi-valor">{kpis.eventos}</p>
-            <p class="sys-muted gs-kpi-nota">Soma em todos os dias</p>
-        </div>
-    </article>
+    <Kpi rotulo="Programações" nota="Na seleção filtrada">{kpis.programacoes}</Kpi>
+    <Kpi rotulo="Agendas" nota="Distintas na seleção">{kpis.agendas}</Kpi>
+    <Kpi rotulo="Modalidades de horário" nota="Base das programações">{kpis.modalidades}</Kpi>
+    <Kpi rotulo="Dias programados" nota="Somados nas programações">{kpis.dias}</Kpi>
+    <Kpi rotulo="Eventos" nota="Soma em todos os dias">{kpis.eventos}</Kpi>
 </section>
 
 <div class="gs-graficos">
-    <section class="sys-cartao gs-grafico" aria-label="Dias programados por mês">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Dias programados por mês</h3>
-            <BarChart
-                barras={volume.map((mes) => ({
-                    id: mes.rotulo,
-                    rotulo: mes.rotulo,
-                    valor: mes.total,
-                    detalhe: { Mês: mes.rotulo, Dias: mes.total },
-                }))}
-                ariaLabel="Dias programados por mês"
-                onselect={(b) => aoDetalhe(`Dias · ${b.rotulo}`, b.detalhe)}
-            />
-            <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
-        </div>
-    </section>
+    <CartaoGrafico titulo="Dias programados por mês">
+        <BarChart
+            barras={volume.map((mes) => ({
+                id: mes.rotulo,
+                rotulo: mes.rotulo,
+                valor: mes.total,
+                detalhe: { Mês: mes.rotulo, Dias: mes.total },
+            }))}
+            ariaLabel="Dias programados por mês"
+            onselect={(b) => aoDetalhe(`Dias · ${b.rotulo}`, b.detalhe)}
+        />
+        <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
+    </CartaoGrafico>
 
-    <section class="sys-cartao gs-grafico" aria-label="Eventos por dia da semana">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Eventos por dia da semana</h3>
-            <BarChart
-                barras={diaSemana.map((dia) => ({
-                    id: dia.rotulo,
-                    rotulo: dia.rotulo,
-                    valor: dia.total,
-                    detalhe: { Dia: dia.rotulo, Eventos: dia.total },
-                }))}
-                ariaLabel="Eventos por dia da semana"
-                onselect={(b) => aoDetalhe(b.rotulo, b.detalhe)}
-            />
-        </div>
-    </section>
+    <CartaoGrafico titulo="Eventos por dia da semana">
+        <BarChart
+            barras={diaSemana.map((dia) => ({
+                id: dia.rotulo,
+                rotulo: dia.rotulo,
+                valor: dia.total,
+                detalhe: { Dia: dia.rotulo, Eventos: dia.total },
+            }))}
+            ariaLabel="Eventos por dia da semana"
+            onselect={(b) => aoDetalhe(b.rotulo, b.detalhe)}
+        />
+    </CartaoGrafico>
 
-    <section class="sys-cartao gs-grafico" aria-label="Unidades didáticas mais programadas">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Unidades mais programadas</h3>
-            <BarChart
-                barras={unidades.map((u) => ({
-                    id: u.rotulo,
-                    rotulo: u.rotulo,
-                    valor: u.total,
-                    detalhe: { Unidade: u.rotulo, Programações: u.total },
-                }))}
-                ariaLabel="Unidades mais programadas"
-                onselect={(b) => aoDetalhe(b.rotulo, b.detalhe)}
-            />
-        </div>
-    </section>
+    <CartaoGrafico titulo="Unidades mais programadas" rotulo="Unidades didáticas mais programadas">
+        <BarChart
+            barras={unidades.map((u) => ({
+                id: u.rotulo,
+                rotulo: u.rotulo,
+                valor: u.total,
+                detalhe: { Unidade: u.rotulo, Programações: u.total },
+            }))}
+            ariaLabel="Unidades mais programadas"
+            onselect={(b) => aoDetalhe(b.rotulo, b.detalhe)}
+        />
+    </CartaoGrafico>
 </div>

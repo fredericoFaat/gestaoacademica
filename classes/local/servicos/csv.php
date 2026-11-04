@@ -72,8 +72,10 @@ class csv {
         'subturma' => ['tipo', 'id', 'codigo', 'usuarios', 'turmas'],
         // Enquete: a **modalidade** escolhe a modalidade de fluxo (`tipocodigo`) e a enquete
         // tem o tipo derivado dele — a etapa Tipo de enquete saiu e não há entidade.
+        // Modalidade de enquete: a modalidade de fluxo e as perguntas. A unidade
+        // didática não é da modalidade — ela é da enquete (`unidadecodigo`).
         'modalidade' => ['tipo', 'id', 'codigo', 'tipocodigo', 'perguntas'],
-        'enquete' => ['tipo', 'id', 'modalidadecodigo', 'subturmas', 'usuarios', 'datainicio', 'datafim', 'anonima'],
+        'enquete' => ['tipo', 'id', 'modalidadecodigo', 'subturmas', 'usuarios', 'unidadecodigo', 'datainicio', 'datafim', 'anonima'],
         // Ocupação: além do código, as certificações e os perfis por competências dela
         // (campos do cadastro, como os quadros da especialidade).
         'ocupacao' => ['tipo', 'id', 'codigo', 'certificacoes', 'perfis'],
@@ -142,8 +144,9 @@ class csv {
         'curso_tipo' => ['tipo', 'id', 'codigo'],
         // O curso não tem Nome nem Descrição: o Título (Curso_) é o rótulo.
         'curso' => ['tipo', 'id', 'codigo', 'sigla', 'tipocodigo'],
-        // O projeto pedagógico tem sigla opcional, como a certificação.
-        'projeto' => ['tipo', 'id', 'codigo', 'sigla'],
+        // O projeto pedagógico tem sigla opcional, como a certificação, e a regra
+        // de frequência em instruções (percentual de referência, 0 = sem regra).
+        'projeto' => ['tipo', 'id', 'codigo', 'sigla', 'frequencia'],
         'curso_vinculo' => ['tipo', 'id', 'cursocodigo', 'projetocodigo', 'curriculocodigo',
             'perfilcodigo', 'turmas', 'especialidades'],
         // Lista de presença: aponta os eventos da programação e a presença de cada
@@ -540,6 +543,10 @@ class csv {
                     $modalidades[(int) $enquete->modalidadeid] ?? '',
                     implode('|', array_filter($subturmas, 'strlen')),
                     implode('|', array_filter($usuarios, 'strlen')),
+                    // Unidade didática da enquete (opcional): vazia quando não escolhida.
+                    (int) ($enquete->unidadeid ?? 0) > 0
+                        ? self::token_registro(unidades::TABELA_UNIDADE, (int) $enquete->unidadeid)
+                        : '',
                     date('d/m/Y', (int) $enquete->datainicio),
                     date('d/m/Y', (int) $enquete->datafim),
                     !empty($enquete->anonima) ? 'Sim' : 'Não',
@@ -993,7 +1000,7 @@ class csv {
 
         if ($entidade === 'projeto') {
             foreach (projetos::listar()['projetos'] as $item) {
-                $linhas[] = [$entidade, $item['id'], $item['title'], $item['sigla']];
+                $linhas[] = [$entidade, $item['id'], $item['title'], $item['sigla'], $item['frequencia']];
             }
             return $linhas;
         }
@@ -1334,6 +1341,8 @@ class csv {
                 (string) ($DB->get_field_select(enquetes::TABELA_MODALIDADE, 'title', '1 = 1', [], IGNORE_MULTIPLE) ?: 'Modalidade_de_enquete_9001'),
                 $subturmaToken,
                 $eu,
+                // Unidade didática da enquete: opcional, então o exemplo mostra vazio.
+                '',
                 date('d/m/Y'),
                 date('d/m/Y', time() + 30 * DAYSECS),
                 'Não',
@@ -1401,7 +1410,7 @@ class csv {
                 'CURSO',
                 self::codigo_ou_exemplo(cursos::TABELA_TIPO, 'Modalidade_de_curso_9001'),
             ],
-            'projeto' => [$entidade, '0', $codigo, 'PPC'],
+            'projeto' => [$entidade, '0', $codigo, 'PPC', '75'],
             'curso_vinculo' => [
                 $entidade,
                 '0',
@@ -1713,32 +1722,13 @@ class csv {
         if ($linha['tipo'] !== $entidade) {
             return ['dados' => [], 'erros' => ['Tipo "' . $linha['tipo'] . '" não corresponde a "' . $entidade . '".']];
         }
-        // O informe não tem nome (a descrição identifica) e a programação não tem
-        // nome nem código: ambos são isentos dessas exigências. O vínculo do
-        // currículo, o do curso e o pré-requisito também não têm nome próprio: são
-        // a ligação entre dois registros. A lista de presença também não tem nome:
-        // o código é o rótulo do registro (§11) — sem esta isenção a coluna `nome`,
-        // que nem existe no cabeçalho dela, recusava todo arquivo da etapa. O tipo
-        // de agenda, a agenda e a modalidade de horário também são identificados pelo
-        // código e não têm coluna `nome` no arquivo.
-        if (!in_array($entidade, ['vinculo', 'informe', 'programacao', 'publicacao',
-                'curriculo_vinculo', 'curso_vinculo', 'curriculo_prerequisito', 'lista_presenca',
-                'diario', 'agenda', 'horario_modalidade',
-                // Conteúdo curricular: o Título é o rótulo e o arquivo não tem `nome`.
-                'elemento',
-                // A unidade didática e a ementa também são identificadas pelo Título
-                // (`Unidade_didática_`/`Ementa_`): o arquivo não tem coluna `nome`.
-                'unidade', 'ementa',
-                'tipo_uc',
-                'curriculo_modulo_tipo', 'curriculo_periodo_tipo', 'curriculo_avaliacao_tipo',
-                'curso_tipo',
-                // Setor e ocupação são identificados pelo Título (`codigo`): o arquivo
-                // não tem coluna `nome` desde que as etapas deixaram de pedir Nome.
-                'setor', 'ocupacao',
-                // A designação é identificada pelo Título (`codigo`): o docente, as
-                // unidades e a vigência é que formam o registro.
-                'docencia'], true)
-                && $linha['nome'] === '') {
+        // Só exige Nome/Dispersão de quem tem a coluna no cabeçalho da entidade: o
+        // Título (`codigo`) é o rótulo das etapas que deixaram de pedir Nome (§6). A
+        // lista fixa de isenções esquecia entidades (enquete, modalidade, cadastros
+        // de base) e recusava com “Informe o nome.” todo arquivo delas — inclusive o
+        // do botão **Baixar arquivo de exemplo**. A regra agora sai do próprio
+        // cabeçalho, que já é a fonte do arquivo.
+        if (in_array('nome', self::CABECALHOS[$entidade], true) && $linha['nome'] === '') {
             return ['dados' => [], 'erros' => ['Informe o nome.']];
         }
         // Enquete tem código automático: a coluna é informativa e não é exigida na importação.
@@ -2033,6 +2023,11 @@ class csv {
         foreach ($usuarios['nao_encontrados'] as $token) {
             $erros[] = 'Usuário não encontrado: ' . $token;
         }
+        // Unidade didática da enquete: opcional, por Título (ou `Título#id`).
+        $unidade = self::resolver_ids((string) ($linha['unidadecodigo'] ?? ''), unidades::TABELA_UNIDADE, 'title');
+        foreach ($unidade['nao_encontrados'] as $token) {
+            $erros[] = 'Unidade didática não encontrada: ' . $token;
+        }
         $inicio = self::timestamp_data($linha['datainicio']);
         $fim = self::timestamp_data($linha['datafim'], true);
         if ($inicio === null) {
@@ -2049,6 +2044,7 @@ class csv {
             'subturmaids' => $subturmas['ids'],
             'adicionados' => $usuarios['ids'],
             'removidos' => [],
+            'unidadeid' => (int) ($unidade['ids'][0] ?? 0),
             'datainicio' => $linha['datainicio'],
             'datafim' => $linha['datafim'],
             'anonima' => in_array(strtolower($linha['anonima']), ['sim', '1', 'true', 's'], true) ? 1 : 0,
@@ -2255,7 +2251,17 @@ class csv {
         if (array_key_exists('sigla', $linha)) {
             $dados['sigla'] = (string) $linha['sigla'];
         }
-        return ['dados' => $dados, 'erros' => []];
+        // Regra de frequência do projeto pedagógico (0 = sem regra): só números,
+        // de 0 a 100, como no formulário. O serviço revalida na gravação.
+        $erros = [];
+        if (array_key_exists('frequencia', $linha)) {
+            $texto = trim((string) $linha['frequencia']);
+            if ($texto !== '' && (!ctype_digit($texto) || (int) $texto > 100)) {
+                $erros[] = 'Regra de frequência inválida: informe um número inteiro entre 0 e 100.';
+            }
+            $dados['frequencia'] = $texto;
+        }
+        return ['dados' => $dados, 'erros' => $erros];
     }
 
     /**

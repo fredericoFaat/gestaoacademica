@@ -26,6 +26,15 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_gestaoacademica';
+// Análise e Detalhes da enquete anônima: as respostas aparecem (resposta a
+// resposta) sem identificar o respondente, no lugar de esconder a lista
+// inteira (analise_resultado passa a devolver as respostas da anônima).
+// Enquete: o rótulo (texto de apoio) não conta como pergunta — a quantidade
+// mostrada na modalidade (lista, etapa e Acesso) e a numeração das perguntas
+// (formulário, resposta da Caixa, relatório e detalhe) ignoram os rótulos.
+// Relatório: os indicadores por modalidade e os do Painel cognitivo passam a
+// usar o tile compartilhado paineis/Kpi.svelte, e os blocos inline de detalhe
+// do RelatoriosPainel também (os seletores órfãos daquele estilo saem junto).
 // Relatório detalhado: KPIs e gráficos por modalidade extraídos para
 // paineis/Kpis*.svelte (as classes gs-kpi*/gs-grafico* do estilo do pai
 // passam a :global, para atingir os componentes filhos).
@@ -1076,7 +1085,54 @@ $plugin->component = 'local_gestaoacademica';
 // Refatoração de tela: todo rótulo de etapa (Análise/Arquivamento) do fluxo
 // sai de uma única rotuloTipoEtapa() de lib/fluxo.ts, no lugar dos ternários
 // repetidos (12 componentes). Sem mudança de schema.
-$plugin->version   = 2026110405;
+// Gestão › Currículo: o atalho Unidade didática abre o fluxo de unidades na
+// etapa única do cadastro, como Ementa e Conteúdo curricular (sem o seletor das
+// três etapas). Só tela; sem mudança de schema.
+// Auditoria de rótulos: a situação da etapa (Concluída/Pendente) e o nome da
+// caixa de movimentação saem de rotuloSituacaoEtapa()/rotuloCaixa() de
+// lib/fluxo.ts, no lugar dos ternários e do mapa repetidos em quatro telas
+// (o detalhe do diário dizia "Aguardando" onde as demais diziam "Pendente").
+// Likert 5 na ordem da escala e com os pesos do pedido: Concordo totalmente (5),
+// Concordo parcialmente (4), Nem concordo nem discordo (3), Discordo totalmente
+// (2) e Discordo parcialmente (1) — no lugar da escala invertida que media a
+// discordância. Só tela e serviço; sem mudança de schema — as modalidades
+// antigas mantêm o snapshot de alternativas e pesos já gravado.
+// Relatório de enquetes: o CSV em matriz perde a coluna Título (a enquete já
+// abre a linha) e ganha a coluna "hora", com o horário de cada resposta.
+// Modalidade de enquete: dropdown de unidades didáticas na modalidade, gravado
+// em `unidadeids` (JSON) e levado no CSV da etapa.
+// Relatório: o seletor `.gs-impressao-lista h4` saiu do estilo do
+// RelatoriosPainel — os h4 da impressão são irmãos da lista, não filhos, e a
+// regra nunca se aplicou (só o bundle do relatório muda).
+// Relatório: o card do Dashboard (`dashboard/KpiCards`) e as duas grades do
+// Diagnóstico discente deixam de montar o tile de indicador à mão e passam a
+// usar `paineis/Kpi.svelte` na grade `.gs-kpis`, como os `Kpis*.svelte`
+// (saem `.dash-kpi-rotulo/valor/nota` e `.gs-diag-indicadores/.gs-diag-numero`).
+// Relatório: a casca do cartão de gráfico vai para `paineis/CartaoGrafico.svelte`
+// (33 cartões dos `Kpis*.svelte` e do `dashboard/GraficosPrincipais`), e as
+// listas `.gs-historico-kpis` dos históricos discente e docente viram tiles
+// `Kpi` na grade `.gs-kpis` (sai `.dash-grafico-titulo`).
+// Enquete: a unidade didática sai da modalidade (`_enquete_modalidade.unidadeids`)
+// e passa para a própria enquete, opcional e única (`_enquete.unidadeid`, com
+// backfill da primeira unidade já gravada). O Acesso usa o Título automático da
+// etapa Enquete, o relatório de cada modalidade mostra só os seus cartões e o
+// Painel cognitivo foi mesclado ao Diagnóstico discente. A casca do cartão vira
+// `paineis/Cartao.svelte` (26 dos 37 cartões; os demais têm título dinâmico, `h2`
+// de página ou atributos próprios e seguem com o markup local) e o CSV passa a
+// exigir Nome só de quem tem a coluna no cabeçalho — antes o exemplo de enquete,
+// modalidade e cadastros de base era recusado com “Informe o nome.”. Trocar de
+// relatório fecha os detalhes abertos (enquete, informe, registro, programação,
+// curso e o gráfico clicado), que ficavam na página da modalidade seguinte.
+// O card **Alertas** saiu do Dashboard do Relatório para a Caixa (`caixas/AlertasPainel`),
+// só para quem a leitura do `dashboard_resumo` libera, e o app de Análise/Arquivo
+// ganhou o botão **Relatório de …** que devolve a página à modalidade.
+// O projeto pedagógico ganhou **regra de frequência em instruções** (percentual de
+// referência) e o card Alertas da Caixa avisa os discentes com presença até 5
+// pontos acima dela em cada unidade didática, pela lista de presença.
+// O **Diagnóstico discente** (presença, metodologias, avaliações e o bloco
+// Questionários) foi mesclado ao **Relatório de neuroaprendizagem**: um item de
+// sidebar, o mesmo seletor de discente e a leitura pela chave `rel_neuro`.
+$plugin->version   = 2026110424;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

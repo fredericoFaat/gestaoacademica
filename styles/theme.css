@@ -552,6 +552,12 @@
     gap: 0.4rem;
 }
 
+/* Ação que sai do app e volta ao relatório da modalidade: fica na ponta
+   direita da fileira de abas, longe dos seletores de seção. */
+.gs-abas .gs-aba-relatorio {
+    margin-left: auto;
+}
+
 .gs-conteudo {
     min-width: 0;
 }

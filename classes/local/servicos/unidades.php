@@ -464,6 +464,8 @@ class unidades {
                 // O currículo da gestão curricular aponta para a mesma unidade:
                 // sem esta limpeza sobram vínculos e pré-requisitos órfãos (§16).
                 curriculos::remover_unidade($id, $userid);
+                // A modalidade de enquete escolhe unidades no próprio formulário.
+                comum::remover_id_json(enquetes::TABELA_MODALIDADE, 'unidadeids', $id, $userid);
             } else {
                 self::remover_da_elemento($id, $userid);
             }

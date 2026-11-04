@@ -25,7 +25,8 @@
      * `aoFechar` em vez de devolver o foco a um botão daqui (não existe).
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, registroInicial = 0,
-        diario = false, secaoInicial = null, aoFechar = null, aoAtualizar = null }: {
+        diario = false, secaoInicial = null, aoFechar = null, aoAtualizar = null,
+        aoAbrirRelatorio = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /**
@@ -53,6 +54,13 @@
          * ele recarregar entrada/saída sem esperar a página ser recarregada.
          */
         aoAtualizar?: (() => void) | null;
+        /**
+         * Montado na página do Relatório (§1): devolve a página ao relatório da
+         * modalidade. O app abre no lugar do relatório e só voltava pela sidebar;
+         * o botão fica ao lado das abas e só existe quando o anfitrião passa a
+         * ação (na Caixa ele não aparece).
+         */
+        aoAbrirRelatorio?: (() => void) | null;
     } = $props();
 
     type Analise = {
@@ -239,6 +247,12 @@
     let ehInforme = $derived(modo === 'informe');
     let ehPublicacao = $derived(modo === 'publicacao');
     let ehListaPresenca = $derived(modo === 'lista_presenca');
+    /** Rótulo do botão que volta ao relatório da modalidade (um por modalidade). */
+    let rotuloRelatorio = $derived(ehInforme ? 'Relatório de informes'
+        : ehPublicacao ? 'Relatório de avisos'
+        : ehListaPresenca
+            ? (diario ? 'Relatório de diários de instrução' : 'Relatório de listas de presença')
+            : 'Relatório de enquetes');
     /** Nome da modalidade, usado no subtítulo do modal e no cabeçalho do drawer. */
     let nomeModalidade = $derived(ehInforme ? 'Informe'
         : ehPublicacao ? 'Aviso'
@@ -275,6 +289,24 @@
             ? 'Nenhuma enquete aguardando análise.'
             : 'Nenhuma enquete analisada ainda.';
     });
+    /**
+     * Cabeçalho da faixa escura (§12): o drawer e a seção da página mostram o
+     * mesmo título e a mesma descrição, como os relatórios de modalidade (§1).
+     */
+    let tituloSecao = $derived(ehInforme ? 'Análise de informe'
+        : ehPublicacao ? 'Análise de aviso'
+            : ehListaPresenca
+                ? (diario ? 'Análise de diário de instrução' : 'Análise de lista de presença')
+                : 'Análise de enquete');
+    let descricaoSecao = $derived(ehInforme
+        ? 'Informes recebidos para análise e os já analisados.'
+        : ehPublicacao
+            ? 'Avisos recebidos para análise e os já analisados.'
+            : ehListaPresenca
+                ? (diario
+                    ? 'Diários de instrução recebidos para análise e os já analisados.'
+                    : 'Listas de presença recebidas para análise e as já analisadas.')
+                : 'Enquetes recebidas para análise e as já analisadas.');
 
     /** Carrega as enquetes recebidas para análise e as já analisadas pelo usuário. */
     async function carregar(): Promise<void> {
@@ -557,24 +589,17 @@
         {#if !naPagina}
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-analises-titulo">{ehInforme ? 'Análise de informe'
-                    : ehPublicacao ? 'Análise de aviso'
-                    : ehListaPresenca
-                        ? (diario ? 'Análise de diário de instrução' : 'Análise de lista de presença')
-                        : 'Análise de enquete'}</h2>
-                <p class="sys-muted">
-                    {ehInforme
-                        ? 'Informes recebidos para análise e os já analisados.'
-                        : ehPublicacao
-                            ? 'Avisos recebidos para análise e as já analisadas.'
-                            : ehListaPresenca
-                                ? (diario
-                                    ? 'Diários de instrução recebidos para análise e os já analisados.'
-                                    : 'Listas de presença recebidas para análise e as já analisadas.')
-                            : 'Enquetes recebidas para análise e as já analisadas.'}
-                </p>
+                <h2 id="gs-analises-titulo">{tituloSecao}</h2>
+                <p class="sys-muted">{descricaoSecao}</p>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+        </div>
+        {:else}
+        <!-- Seção do Relatório detalhado: a faixa escura abre o painel da página,
+             como no relatório de enquetes, em vez do cabeçalho do drawer (§1). -->
+        <div class="sys-faixa-escura">
+            <h2 id="gs-analises-titulo">{tituloSecao}</h2>
+            <p class="sys-muted">{descricaoSecao}</p>
         </div>
         {/if}
         <div class={naPagina ? 'gs-na-pagina' : 'sys-painel-corpo gs-drawer-corpo'}>
@@ -591,6 +616,13 @@
                         class:sys-botao-contorno={secaoAtiva !== 'analisadas'}
                         aria-pressed={secaoAtiva === 'analisadas'}
                         onclick={() => (secaoAtiva = 'analisadas')}>{ehInforme ? 'Analisados' : 'Analisadas'}</button>
+                    {#if aoAbrirRelatorio}
+                        <!-- O app abre no lugar do relatório; este botão volta à
+                             lista do relatório sem passar pela sidebar. -->
+                        <button type="button"
+                            class="sys-botao sys-botao-contorno sys-botao-sm gs-aba-relatorio"
+                            onclick={aoAbrirRelatorio}>{rotuloRelatorio}</button>
+                    {/if}
                 </div>
             {:else}
             <nav class="gs-menu" aria-label="Seções da análise">
@@ -1021,8 +1053,10 @@
                 <section aria-labelledby="gs-resultado-titulo">
                     <h4 id="gs-resultado-titulo">Resultados</h4>
                     {#if resultado.anonima}
-                        <p class="sys-muted">Enquete anônima: as respostas não são exibidas.</p>
-                    {:else if resultado.respostas.length === 0}
+                        <!-- Anônima: as respostas aparecem, sem identificar quem respondeu (§10). -->
+                        <p class="sys-muted">Enquete anônima: as respostas aparecem sem identificar o respondente.</p>
+                    {/if}
+                    {#if resultado.respostas.length === 0}
                         <p class="sys-muted">Nenhuma resposta registrada.</p>
                     {:else}
                         {#each resultado.respostas as resposta (resposta.id)}
@@ -1030,7 +1064,10 @@
                                  analista abre só a que precisa ler. -->
                             <details class="gs-resposta">
                                 <summary>
-                                    <span class="gs-relatorio-meta">{resposta.usuario} · {dataHora(resposta.timecreated)}</span>
+                                    <span class="gs-relatorio-meta">
+                                        {resultado.anonima ? 'Respondente anônimo' : resposta.usuario}
+                                        · {dataHora(resposta.timecreated)}
+                                    </span>
                                 </summary>
                                 <dl class="gs-relatorio-respostas">
                                     {#each resposta.itens as item (item.ordem)}

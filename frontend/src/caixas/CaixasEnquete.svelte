@@ -14,7 +14,8 @@
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
-    import { rotuloSituacao, type Situacao } from '../lib/fluxo';
+    import { rotuloCaixa, rotuloSituacao, type Situacao } from '../lib/fluxo';
+    import { numerosDasPerguntas } from '../lib/enquetes';
     import DetalheCards from '../lib/detalhe/DetalheCards.svelte';
     import DetalheUsuarios from '../lib/detalhe/DetalheUsuarios.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
@@ -31,6 +32,8 @@
     import ArquivoEnquete from '../arquivo/ArquivoEnquete.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import PerfilAcesso from '../lib/PerfilAcesso.svelte';
+    // Card de Alertas: veio do Dashboard do Relatório para a Caixa.
+    import AlertasPainel from './AlertasPainel.svelte';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -245,6 +248,8 @@
     const paginasResposta = $derived(
         perguntas.length ? Math.max(...perguntas.map((p) => Number(p.pagina ?? 1))) : 1,
     );
+    // O rótulo é texto de apoio: não entra na numeração das perguntas do modal.
+    const numerosPerguntas = $derived(numerosDasPerguntas(perguntas));
     const ultimaPaginaResposta = $derived(paginaResposta >= paginasResposta);
     let carregandoEnquete = $state(false);
     let enviando = $state(false);
@@ -384,7 +389,6 @@
     };
 
 
-    const rotulosCaixa: Record<string, string> = { entrada: 'Caixa de entrada', saida: 'Caixa de saída', analise: 'Análise', arquivamento: 'Arquivo' };
     /** Entidade da trilha de auditoria (§10) por modalidade do registro. */
     const ENTIDADE_AUDITORIA: Record<string, string> = {
         enquete: 'enquete', informe: 'informe', publicacao: 'publicacao',
@@ -714,8 +718,46 @@
         return item.name;
     }
 
+    // Alertas do Dashboard: a Caixa os mostra para quem tem acesso à leitura do
+    // `dashboard_resumo` (`config.podeAlertas`, calculado no PHP).
+    type AlertaPainel = {
+        chave: string;
+        nivel: 'alto' | 'medio' | 'baixo';
+        valor: number;
+        referencia?: string;
+        taxa?: number;
+        dias?: number;
+        percentual?: number;
+    };
+    /** Discente abaixo (ou até 5 pontos acima) da regra de frequência da unidade. */
+    type AlertaFrequencia = {
+        userid: number;
+        usuario: string;
+        unidadeid: number;
+        unidade: string;
+        percentual: number;
+        presencas: number;
+        total: number;
+        referencia: number;
+    };
+
+    /** `null` enquanto não carregou: sem isso o card pisca “Nenhum alerta”. */
+    let alertas = $state<AlertaPainel[] | null>(null);
+    let alertasFrequencia = $state<AlertaFrequencia[]>([]);
+
+    /** Carrega os alertas do painel; sem acesso ao Dashboard a chamada não é feita. */
+    async function carregarAlertas(): Promise<void> {
+        if (!config.podeAlertas) {
+            return;
+        }
+        const r = await operationApi<{ alertas: AlertaPainel[]; alertasFrequencia: AlertaFrequencia[] }>(
+            config.apiUrl, config.sesskey, 'dashboard_resumo', { dias: 30 });
+        alertas = r.ok ? r.alertas : [];
+        alertasFrequencia = r.ok ? (r.alertasFrequencia ?? []) : [];
+    }
+
     onMount(async () => {
-        await Promise.all([carregar(), carregarAvisos()]);
+        await Promise.all([carregar(), carregarAvisos(), carregarAlertas()]);
     });
 </script>
 
@@ -746,6 +788,10 @@
 
 <div class="gs-caixas">
     <PerfilAcesso perfis={perfisAcesso} />
+    <!-- Alertas vindos do Dashboard: ficam acima das caixas, depois do Avisos. -->
+    {#if config.podeAlertas && alertas}
+        <AlertasPainel {alertas} frequencias={alertasFrequencia} />
+    {/if}
     <!-- Avisos logo abaixo do cabeçalho da página: avisos arquivados. -->
     <section class="sys-cartao gs-boletim" aria-labelledby="gs-boletim-titulo">
         <!-- Acordeão: o título (com a contagem de novos) é o resumo e o conteúdo
@@ -826,7 +872,7 @@
              abertas porque são a área de trabalho da Caixa. -->
         <details class="gs-coluna-acordeao" open>
             <summary class="sys-cartao-corpo gs-coluna-topo gs-coluna-resumo">
-                <h3 id={`gs-cx-${cx}`}>{rotulosCaixa[cx]}</h3>
+                <h3 id={`gs-cx-${cx}`}>{rotuloCaixa(cx)}</h3>
                 <span class="gs-coluna-resumo-dica">
                     <span class="sys-muted gs-coluna-contagem">
                         {visiveis.length} {visiveis.length === 1 ? 'item' : 'itens'}
@@ -840,7 +886,7 @@
                     <span>Tipo</span>
                     <select class="sys-selecao sys-selecao-sm" bind:value={filtroPorCaixa[cx]}
                         onchange={() => irParaPagina(cx, 1)}
-                        aria-label={`Filtrar ${rotulosCaixa[cx]} por tipo`}>
+                        aria-label={`Filtrar ${rotuloCaixa(cx)} por tipo`}>
                         <option value="todas">Enquetes, informes, avisos e listas</option>
                         <option value="enquete">Enquetes</option>
                         <option value="informe">Informes</option>
@@ -853,7 +899,7 @@
                     <span>Status</span>
                     <select class="sys-selecao sys-selecao-sm" bind:value={statusPorCaixa[cx]}
                         onchange={() => irParaPagina(cx, 1)}
-                        aria-label={`Filtrar ${rotulosCaixa[cx]} por status`}>
+                        aria-label={`Filtrar ${rotuloCaixa(cx)} por status`}>
                         {#each opcoesStatus[cx] as opcao (opcao.valor)}
                             <option value={opcao.valor}>{opcao.rotulo}</option>
                         {/each}
@@ -865,7 +911,7 @@
     {:else if visiveis.length === 0}
         <p class="sys-vazio">{textoVazioCaixa(cx, itens.length)}</p>
     {:else}
-        <ul class="gs-lista-caixa" aria-label={rotulosCaixa[cx]}>
+        <ul class="gs-lista-caixa" aria-label={rotuloCaixa(cx)}>
             {#each itensDaPagina(cx, visiveis) as item (item.acompanhamento
                 ? `ac-${item.enqueteid}`
                 : item.arquivamento ? `arq-${item.enqueteid}` : item.id)}
@@ -1042,7 +1088,7 @@
         </ul>
 
         <Paginacao pagina={paginaAtualDaCaixa(cx, visiveis)} paginas={paginasDaCaixa(visiveis)}
-            rotulo={rotulosCaixa[cx]} aoMudar={(nova) => irParaPagina(cx, nova)} />
+            rotulo={rotuloCaixa(cx)} aoMudar={(nova) => irParaPagina(cx, nova)} />
     {/if}
             </div>
         </details>
@@ -1178,7 +1224,7 @@
                             <p class="gs-rotulo">{pergunta.enunciado}</p>
                         {:else}
                         <fieldset class="gs-pergunta">
-                            <legend>{pergunta.ordem}. {pergunta.enunciado}</legend>
+                            <legend>{numerosPerguntas[i]}. {pergunta.enunciado}</legend>
 
                             {#if pergunta.tipo === 'longa'}
                                 <label class="sys-label" for={`gs-r-${i}`}>Resposta</label>

@@ -78,14 +78,34 @@ class projetos {
         // A tela não pede Nome nem Descrição: o Título (editável) é o rótulo e vai
         // para `name` no cadastro novo, e a descrição já gravada é preservada na
         // edição quando o payload não a traz (§6).
-        $id = (int) ($dados['id'] ?? 0);
         // O código é sempre do servidor; a rotina comum preserva o gravado na
         // edição e gera o próximo Projeto_ no cadastro novo (§6).
         return comum::salvar_cadastro(self::TABELA, $dados, $userid, self::PREFIXO, [
             'validar_codigo' => false,
             'nome_do_codigo' => true,
             'sigla' => true,
+            'extras' => ['frequencia' => self::normalizar_frequencia($dados['frequencia'] ?? 0)],
         ]);
+    }
+
+    /**
+     * Regra de frequência em instruções: percentual de referência (0 = sem regra).
+     *
+     * O campo recebe somente números: inteiro entre 0 e 100, sem sinal e sem
+     * casas decimais. Vazio grava 0, que desliga o alerta de ausências.
+     *
+     * @param mixed $valor
+     * @return int
+     */
+    public static function normalizar_frequencia($valor): int {
+        $texto = trim((string) $valor);
+        if ($texto === '') {
+            return 0;
+        }
+        if (!ctype_digit($texto) || (int) $texto > 100) {
+            throw new \moodle_exception('erro_frequencia', 'local_gestaoacademica');
+        }
+        return (int) $texto;
     }
 
     /**
@@ -124,6 +144,7 @@ class projetos {
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
             'sigla' => (string) ($registro->sigla ?? ''),
+            'frequencia' => (int) ($registro->frequencia ?? 0),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];

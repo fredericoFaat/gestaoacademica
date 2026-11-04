@@ -86,24 +86,24 @@ class enquetes {
     /** Alternativas fixas da escala de 1 a 10 e do Likert, conforme o pedido. */
     public const ESCALA_10 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
     /**
-     * Pesos do Likert de 5 pontos: discordo totalmente vale 5 e concordo
-     * totalmente vale 1, porque a escala mede a discordância (§1).
+     * Pesos do Likert de 5 pontos, na ordem da tela: concordo totalmente vale 5
+     * e a escala desce até discordo parcialmente, com 1 (§1).
      */
     public const PESOS_LIKERT = [
-        'Discordo totalmente' => 5,
-        'Discordo parcialmente' => 4,
+        'Concordo totalmente' => 5,
+        'Concordo parcialmente' => 4,
         'Nem concordo nem discordo' => 3,
-        'Concordo parcialmente' => 2,
-        'Concordo totalmente' => 1,
+        'Discordo totalmente' => 2,
+        'Discordo parcialmente' => 1,
     ];
 
-    /** Alternativas fixas do Likert de 5 pontos, na ordem da escala. */
+    /** Alternativas fixas do Likert de 5 pontos, na ordem da escala (concordo → discordo). */
     public const LIKERT_5 = [
+        'Concordo totalmente',
+        'Concordo parcialmente',
+        'Nem concordo nem discordo',
         'Discordo totalmente',
         'Discordo parcialmente',
-        'Nem concordo nem discordo',
-        'Concordo parcialmente',
-        'Concordo totalmente',
     ];
 
     /**
@@ -331,7 +331,15 @@ class enquetes {
      */
     public static function listar_enquetes(string $modalidade = 'enquete'): array {
         global $DB;
-        return comum::com_nomes($DB->get_records(self::TABELA_ENQUETE, ['modalidade' => $modalidade], 'title', '*'));
+        $registros = comum::com_nomes($DB->get_records(self::TABELA_ENQUETE, ['modalidade' => $modalidade], 'title', '*'));
+        // A unidade didática é da enquete (opcional): o Título vai junto para a
+        // lista, o detalhe e o CSV, sem uma consulta por linha.
+        $unidades = $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, title');
+        foreach ($registros as $registro) {
+            $unidadeid = (int) ($registro->unidadeid ?? 0);
+            $registro->unidadenome = (string) ($unidades[$unidadeid] ?? '');
+        }
+        return $registros;
     }
 
     /**
@@ -373,6 +381,11 @@ class enquetes {
             $saida['userids'] = json_decode((string) ($registro->userids ?? ''), true) ?: [];
             $saida['usuarios'] = usuarios::por_ids($saida['userids']);
             $saida['anonima'] = (int) $registro->anonima;
+            // Unidade didática da enquete (opcional), no detalhe somente leitura.
+            $saida['unidadeid'] = (int) ($registro->unidadeid ?? 0);
+            $saida['unidadenome'] = $saida['unidadeid'] > 0
+                ? (string) ($DB->get_field(unidades::TABELA_UNIDADE, 'title', ['id' => $saida['unidadeid']]) ?: '')
+                : '';
             // Mapa do fluxo do detalhe: o snapshot das etapas, a etapa atual e quem criou
             // a enquete. Só a enquete tem fluxo; tipo e modalidade mostram a fila de tarefas.
             $saida['etapas'] = tarefas::listar_etapas((int) $registro->id);
@@ -697,6 +710,8 @@ class enquetes {
                 $registro->modalidadeid = $modalidadeid;
                 $registro->tipoid = (int) $DB->get_field(self::TABELA_MODALIDADE, 'tipoid', ['id' => $modalidadeid]);
             }
+            // Unidade didática da enquete (opcional): a edição pode trocar ou limpar.
+            $registro->unidadeid = self::validar_unidade($dados['unidadeid'] ?? 0);
             self::$ultimoajuste = ['adicionados' => 0, 'retirados' => 0];
             $novos = [];
             $retirados = [];
@@ -810,6 +825,8 @@ class enquetes {
             'userids' => json_encode($destinatarios),
             'datainicio' => $inicio,
             'datafim' => $fim,
+            // Unidade didática opcional: 0 = enquete sem unidade.
+            'unidadeid' => self::validar_unidade($dados['unidadeid'] ?? 0),
             'anonima' => !empty($dados['anonima']) ? 1 : 0,
             'modalidade' => 'enquete',
             'timecreated' => time(),
@@ -829,6 +846,21 @@ class enquetes {
             $transacao->rollback($e);
         }
         return $enqueteid;
+    }
+
+    /**
+     * Unidade didática opcional da enquete: 0 quando não escolhida, id validado contra o cadastro.
+     *
+     * @param mixed $valor
+     * @return int
+     */
+    private static function validar_unidade($valor): int {
+        $unidadeid = (int) $valor;
+        if ($unidadeid <= 0) {
+            return 0;
+        }
+        comum::validar_ids([$unidadeid], unidades::TABELA_UNIDADE, 'erro_enquete_unidade_invalida');
+        return $unidadeid;
     }
 
     /**

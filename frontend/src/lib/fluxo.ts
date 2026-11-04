@@ -95,6 +95,30 @@ export function rotuloTipoEtapa(tipo: string): string {
 }
 
 /**
+ * Rótulo da situação de uma etapa do fluxo.
+ *
+ * As tabelas de participantes, o detalhe do diário e o relatório escrevem o
+ * estado da etapa deste jeito — uma função só, para as três telas não divergirem
+ * (o detalhe do diário dizia "Aguardando" onde as outras diziam "Pendente").
+ */
+export function rotuloSituacaoEtapa(situacao?: 'pendente' | 'concluida'): string {
+    return situacao === 'concluida' ? 'Concluída' : 'Pendente';
+}
+
+const ROTULO_CAIXA: Record<string, string> = {
+    entrada: 'Caixa de entrada',
+    saida: 'Caixa de saída',
+    // O histórico de movimentações grava a etapa de destino pelo tipo do fluxo.
+    analise: ROTULO_TIPO.analise,
+    arquivamento: 'Arquivo',
+};
+
+/** Rótulo da caixa/movimentação do fluxo (entrada, saída, análise ou arquivo). */
+export function rotuloCaixa(caixa: string): string {
+    return ROTULO_CAIXA[caixa] ?? caixa;
+}
+
+/**
  * Rótulo da etapa de um registro pendente, na ordem do fluxo.
  *
  * A ordem 0 (registro sem etapa) é "Sem etapa"; as demais levam o número e o

@@ -2663,5 +2663,57 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026110328, 'local', 'gestaoacademica');
     }
 
+    if ($oldversion < 2026110413) {
+        // Modalidade de enquete: o dropdown de unidades didáticas grava a relação
+        // em `unidadeids` (JSON), como as demais listas do plugin.
+        $tabela = new xmldb_table('local_gestaoacademica_enquete_modalidade');
+        if ($dbman->table_exists($tabela) && !$dbman->field_exists($tabela, 'unidadeids')) {
+            $dbman->add_field($tabela, new xmldb_field('unidadeids', XMLDB_TYPE_TEXT, null,
+                null, null, null, null, 'perguntas'));
+        }
+        upgrade_plugin_savepoint(true, 2026110413, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110418) {
+        // Enquete: a unidade didática sai da modalidade (onde era uma lista) e
+        // passa para a enquete, como escolha única e opcional. A enquete leva
+        // `unidadeid` (0 = sem unidade) e a coluna da modalidade é descartada
+        // depois de copiar a primeira unidade gravada para as enquetes antigas.
+        $enquete = new xmldb_table('local_gestaoacademica_enquete');
+        $campo = new xmldb_field('unidadeid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'datafim');
+        if ($dbman->table_exists($enquete) && !$dbman->field_exists($enquete, $campo)) {
+            $dbman->add_field($enquete, $campo);
+        }
+        $modalidade = new xmldb_table('local_gestaoacademica_enquete_modalidade');
+        $unidades = new xmldb_field('unidadeids', XMLDB_TYPE_TEXT, null, null, null, null, null, 'perguntas');
+        if ($dbman->table_exists($modalidade) && $dbman->field_exists($modalidade, $unidades)) {
+            $sql = "SELECT e.id, m.unidadeids
+                      FROM {local_gestaoacademica_enquete} e
+                      JOIN {local_gestaoacademica_enquete_modalidade} m ON m.id = e.modalidadeid
+                     WHERE e.unidadeid = 0 AND m.unidadeids IS NOT NULL AND m.unidadeids <> ''";
+            foreach ($DB->get_records_sql($sql) as $registro) {
+                $ids = json_decode((string) $registro->unidadeids, true);
+                $primeiro = is_array($ids) && $ids ? (int) reset($ids) : 0;
+                if ($primeiro > 0) {
+                    $DB->set_field('local_gestaoacademica_enquete', 'unidadeid', $primeiro, ['id' => $registro->id]);
+                }
+            }
+            $dbman->drop_field($modalidade, $unidades);
+        }
+        upgrade_plugin_savepoint(true, 2026110418, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110423) {
+        // Projeto pedagógico: a regra de frequência em instruções (percentual de
+        // referência das unidades didáticas) é o que dispara o alerta de
+        // ausências por discente no card Alertas da Caixa. 0 = sem regra.
+        $tabela = new xmldb_table('local_gestaoacademica_projeto_pedagogico');
+        $campo = new xmldb_field('frequencia', XMLDB_TYPE_INTEGER, '3', null, XMLDB_NOTNULL, null, '0', 'sigla');
+        if ($dbman->table_exists($tabela) && !$dbman->field_exists($tabela, $campo)) {
+            $dbman->add_field($tabela, $campo);
+        }
+        upgrade_plugin_savepoint(true, 2026110423, 'local', 'gestaoacademica');
+    }
+
     return true;
 }

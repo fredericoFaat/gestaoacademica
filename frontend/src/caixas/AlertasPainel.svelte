@@ -1,0 +1,180 @@
+<script lang="ts">
+    import Selo from '../lib/ui/Selo.svelte';
+    /**
+     * Alertas do painel, agora na Caixa.
+     *
+     * O servidor manda o alerta estruturado (`chave` + valores) e o texto fica
+     * aqui, junto dos demais rótulos da tela — nada de string de UI no PHP. A
+     * leitura continua sendo a do `dashboard_resumo`, por isso a carga só
+     * acontece para quem tem acesso ao Dashboard (`config.podeAlertas`).
+     */
+    interface Alerta {
+        chave: string;
+        nivel: 'alto' | 'medio' | 'baixo';
+        valor: number;
+        referencia?: string;
+        taxa?: number;
+        dias?: number;
+        percentual?: number;
+    }
+
+    /** Frequência de um discente numa unidade didática, contra a regra do projeto. */
+    interface FrequenciaAlerta {
+        userid: number;
+        usuario: string;
+        unidadeid: number;
+        unidade: string;
+        percentual: number;
+        presencas: number;
+        total: number;
+        referencia: number;
+    }
+
+    let { alertas, frequencias = [] }: { alertas: Alerta[]; frequencias?: FrequenciaAlerta[] } = $props();
+
+    interface TextoAlerta {
+        titulo: string;
+        descricao: string;
+    }
+
+    function texto(alerta: Alerta): TextoAlerta {
+        const plural = alerta.valor === 1 ? '' : 's';
+        switch (alerta.chave) {
+            case 'enquete_taxa':
+                return {
+                    titulo: `Enquete${plural} com taxa de resposta baixa`,
+                    descricao: `${alerta.valor} enquete${plural} aberta${plural} abaixo de 30%`
+                        + (alerta.referencia ? ` · menor: ${alerta.referencia} (${alerta.taxa}%)` : ''),
+                };
+            case 'fluxo_parado':
+                return {
+                    titulo: `Fluxo${plural} parado${plural} na etapa`,
+                    descricao: `${alerta.valor} registro${plural} há ${alerta.dias} dias ou mais na mesma etapa`
+                        + (alerta.referencia ? ` · ${alerta.referencia}` : ''),
+                };
+            case 'lista_ausencias':
+                return {
+                    titulo: `Lista${plural} com muitas ausências`,
+                    descricao: `${alerta.valor} lista${plural} com ${alerta.percentual}% ou mais de ausências`
+                        + (alerta.referencia ? ` · ${alerta.referencia}` : ''),
+                };
+            case 'curso_vinculo':
+                return {
+                    titulo: 'Cursos sem vínculo completo',
+                    descricao: `${alerta.valor} curso${plural} com PPC, currículo, perfil ou turmas pendentes`,
+                };
+            default:
+                return {
+                    titulo: 'Programações sem dias no mês',
+                    descricao: `${alerta.valor} programação${alerta.valor === 1 ? '' : 'ões'} sem nenhum dia no mês corrente`,
+                };
+        }
+    }
+</script>
+
+<section class="sys-cartao" aria-labelledby="gs-alertas-titulo">
+    <div class="sys-cartao-corpo">
+        <h2 id="gs-alertas-titulo" class="sys-cartao-titulo">Alertas</h2>
+        <p class="sys-cartao-texto">
+            Indicadores fora do esperado nos fluxos, nas listas e nos cursos.
+        </p>
+        {#if alertas.length}
+            <ul class="gs-alertas">
+                {#each alertas as alerta (alerta.chave)}
+                    {@const textoalerta = texto(alerta)}
+                    <li>
+                        <Selo tom={alerta.nivel === 'alto' ? 'erro' : alerta.nivel === 'medio' ? 'aviso' : 'neutro'}
+                            classe="gs-alertas-selo">
+                            {alerta.nivel === 'alto' ? 'Alto' : alerta.nivel === 'medio' ? 'Médio' : 'Baixo'}
+                        </Selo>
+                        <div>
+                            <p class="gs-alertas-titulo">{textoalerta.titulo}</p>
+                            <p class="sys-muted gs-alertas-descricao">{textoalerta.descricao}</p>
+                        </div>
+                    </li>
+                {/each}
+            </ul>
+        {:else if !frequencias.length}
+            <p class="sys-muted gs-alertas-vazio">
+                Nenhum alerta: os indicadores estão dentro do esperado.
+            </p>
+        {/if}
+
+        {#if frequencias.length}
+            <!-- Regra de frequência do projeto pedagógico: presença até 5 pontos
+                 acima da referência mantém o discente no card; ao ultrapassar, sai. -->
+            <div class="gs-alertas-frequencia">
+                <h3 class="gs-alertas-subtitulo">Frequência por unidade didática</h3>
+                <ul class="gs-alertas">
+                    {#each frequencias as linha (`${linha.userid}:${linha.unidadeid}`)}
+                        <li>
+                            <Selo tom={linha.percentual <= linha.referencia ? 'erro' : 'aviso'}
+                                classe="gs-alertas-selo">
+                                {linha.percentual}%
+                            </Selo>
+                            <div>
+                                <p class="gs-alertas-titulo">{linha.usuario}</p>
+                                <p class="sys-muted gs-alertas-descricao">
+                                    {linha.unidade} · {linha.presencas} de {linha.total} presenças
+                                    · referência {linha.referencia}%
+                                </p>
+                            </div>
+                        </li>
+                    {/each}
+                </ul>
+            </div>
+        {/if}
+    </div>
+</section>
+
+<style>
+    .gs-alertas {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .gs-alertas li {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.6rem;
+    }
+
+    :global(.gs-alertas-selo) {
+        flex: none;
+        margin-top: 0.1rem;
+    }
+
+    .gs-alertas-titulo {
+        margin: 0;
+        font-size: 0.85rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+
+    .gs-alertas-descricao {
+        margin: 0;
+        font-size: 0.78rem;
+    }
+
+    .gs-alertas-vazio {
+        margin: 0;
+        font-size: 0.85rem;
+    }
+
+    .gs-alertas-frequencia {
+        margin-top: 1rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--color-base-300);
+    }
+
+    .gs-alertas-subtitulo {
+        margin: 0 0 0.6rem;
+        font-size: 0.85rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+    }
+</style>

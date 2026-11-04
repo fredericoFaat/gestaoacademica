@@ -32,6 +32,8 @@
             <dd>{registro.title}</dd>
             <dt>Sigla</dt>
             <dd>{registro.sigla || SEM_DATA}</dd>
+            <dt>Regra de frequência em instruções</dt>
+            <dd>{registro.frequencia > 0 ? `${registro.frequencia}%` : SEM_DATA}</dd>
             <dt>Criado em</dt>
             <dd>{dataHora(registro.timecreated)}</dd>
             <dt>Atualizado em</dt>

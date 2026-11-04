@@ -22,7 +22,8 @@
      * de devolver o foco a um botão daqui (não existe).
      */
     let { config, embutido = false, naPagina = false, modoInicial = null, diario = false,
-        registroInicial = 0, aoFechar = null, aoAtualizar = null }: {
+        registroInicial = 0, aoFechar = null, aoAtualizar = null,
+        aoAbrirRelatorio = null }: {
         config: ConfigApp;
         embutido?: boolean;
         /**
@@ -43,6 +44,13 @@
          * recarregar entrada/saída sem esperar a página ser recarregada.
          */
         aoAtualizar?: (() => void) | null;
+        /**
+         * Montado na página do Relatório (§1): devolve a página ao relatório da
+         * modalidade. O app abre no lugar do relatório e só voltava pela sidebar;
+         * o botão fica ao lado das abas e só existe quando o anfitrião passa a
+         * ação (na Caixa ele não aparece).
+         */
+        aoAbrirRelatorio?: (() => void) | null;
     } = $props();
 
     type Etapa = {
@@ -176,6 +184,12 @@
     // Diário de instrução: usa a mesma lista por dentro, mas os rótulos da tela
     // são os do diário — nunca "lista de presença" (§1).
     let ehDiario = $derived(diario === true);
+    /** Rótulo do botão que volta ao relatório da modalidade (um por modalidade). */
+    let rotuloRelatorio = $derived(ehInforme ? 'Relatório de informes'
+        : ehPublicacao ? 'Relatório de avisos'
+        : ehDiario ? 'Relatório de diários de instrução'
+        : ehListaPresenca ? 'Relatório de listas de presença'
+        : 'Relatório de enquetes');
     /** Rótulo no plural da modalidade do atalho, usado nos títulos e no vazio. */
     let nomePlural = $derived(ehInforme ? 'informes' : ehPublicacao ? 'avisos'
         : ehDiario ? 'diários de instrução'
@@ -210,6 +224,23 @@
             ? 'Nenhuma enquete aguardando arquivamento.'
             : 'Nenhuma enquete arquivada ainda.';
     });
+    /**
+     * Cabeçalho da faixa escura (§12): o drawer e a seção da página mostram o
+     * mesmo título e a mesma descrição, como os relatórios de modalidade (§1).
+     */
+    let tituloSecao = $derived(ehInforme ? 'Arquivo de informe'
+        : ehPublicacao ? 'Arquivo de aviso'
+            : ehDiario ? 'Arquivo de diário de instrução'
+                : ehListaPresenca ? 'Arquivo de lista de presença' : 'Arquivo de enquete');
+    let descricaoSecao = $derived(ehInforme
+        ? 'Informes pendentes de arquivamento e já arquivados.'
+        : ehPublicacao
+            ? 'Avisos pendentes de arquivamento e já arquivados.'
+            : ehDiario
+                ? 'Diários de instrução pendentes de arquivamento e já arquivados.'
+                : ehListaPresenca
+                    ? 'Listas de presença pendentes de arquivamento e já arquivadas.'
+                    : 'Enquetes pendentes de arquivamento e já arquivadas.');
 
     /** Carrega as enquetes da caixa de arquivamento do usuário. */
     async function carregar(): Promise<void> {
@@ -425,23 +456,17 @@
         {#if !naPagina}
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-arquivo-titulo">{ehInforme ? 'Arquivo de informe'
-                    : ehPublicacao ? 'Arquivo de aviso'
-                    : ehDiario ? 'Arquivo de diário de instrução'
-                    : ehListaPresenca ? 'Arquivo de lista de presença' : 'Arquivo de enquete'}</h2>
-                <p class="sys-muted">
-                    {ehInforme
-                        ? 'Informes pendentes de arquivamento e já arquivados.'
-                        : ehPublicacao
-                            ? 'Avisos pendentes de arquivamento e já arquivadas.'
-                            : ehDiario
-                                ? 'Diários de instrução pendentes de arquivamento e já arquivados.'
-                            : ehListaPresenca
-                                ? 'Listas de presença pendentes de arquivamento e já arquivadas.'
-                            : 'Enquetes pendentes de arquivamento e já arquivadas.'}
-                </p>
+                <h2 id="gs-arquivo-titulo">{tituloSecao}</h2>
+                <p class="sys-muted">{descricaoSecao}</p>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
+        </div>
+        {:else}
+        <!-- Seção do Relatório detalhado: a faixa escura abre o painel da página,
+             como no relatório de enquetes, em vez do cabeçalho do drawer (§1). -->
+        <div class="sys-faixa-escura">
+            <h2 id="gs-arquivo-titulo">{tituloSecao}</h2>
+            <p class="sys-muted">{descricaoSecao}</p>
         </div>
         {/if}
         <div class={naPagina ? 'gs-na-pagina' : 'sys-painel-corpo gs-drawer-corpo'}>
@@ -458,6 +483,13 @@
                         class:sys-botao-contorno={secaoAtiva !== 'arquivadas'}
                         aria-pressed={secaoAtiva === 'arquivadas'}
                         onclick={() => (secaoAtiva = 'arquivadas')}>Arquivadas</button>
+                    {#if aoAbrirRelatorio}
+                        <!-- O app abre no lugar do relatório; este botão volta à
+                             lista do relatório sem passar pela sidebar. -->
+                        <button type="button"
+                            class="sys-botao sys-botao-contorno sys-botao-sm gs-aba-relatorio"
+                            onclick={aoAbrirRelatorio}>{rotuloRelatorio}</button>
+                    {/if}
                 </div>
             {:else}
             <nav class="gs-menu" aria-label="Seções do arquivo">

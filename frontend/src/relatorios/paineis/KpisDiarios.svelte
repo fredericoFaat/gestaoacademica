@@ -7,6 +7,7 @@
      * `:global`.
      */
     import BarChart from '../../lib/graficos/BarChart.svelte';
+    import CartaoGrafico from './CartaoGrafico.svelte';
     import PieChart from '../../lib/graficos/PieChart.svelte';
     import CardDiarios from './CardDiarios.svelte';
 
@@ -49,65 +50,53 @@
 <CardDiarios {kpis} />
 
 <div class="gs-graficos">
-    <section class="sys-cartao gs-grafico" aria-label="Diários de instrução por tipo">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Por tipo</h3>
-            <PieChart
-                fatias={fatiasTipo}
-                centroTitulo={String(fatiasTipo.reduce((s, f) => s + f.total, 0))}
-                centroSubtitulo="diários"
-                ariaLabel="Diários por tipo"
-                onselect={(f) => aoDetalhe(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
-            />
-        </div>
-    </section>
+    <CartaoGrafico titulo="Por tipo" rotulo="Diários de instrução por tipo">
+        <PieChart
+            fatias={fatiasTipo}
+            centroTitulo={String(fatiasTipo.reduce((s, f) => s + f.total, 0))}
+            centroSubtitulo="diários"
+            ariaLabel="Diários por tipo"
+            onselect={(f) => aoDetalhe(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
+        />
+    </CartaoGrafico>
 
-    <section class="sys-cartao gs-grafico" aria-label="Diários de instrução por situação">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Situação</h3>
-            <PieChart
-                fatias={fatiasSituacao}
-                centroTitulo={String(fatiasSituacao.reduce((s, f) => s + f.total, 0))}
-                centroSubtitulo="diários"
-                ariaLabel="Diários por situação"
-                onselect={(f) => aoDetalhe(f.rotulo, { Situação: f.rotulo, Total: f.total })}
-            />
-        </div>
-    </section>
+    <CartaoGrafico titulo="Situação" rotulo="Diários de instrução por situação">
+        <PieChart
+            fatias={fatiasSituacao}
+            centroTitulo={String(fatiasSituacao.reduce((s, f) => s + f.total, 0))}
+            centroSubtitulo="diários"
+            ariaLabel="Diários por situação"
+            onselect={(f) => aoDetalhe(f.rotulo, { Situação: f.rotulo, Total: f.total })}
+        />
+    </CartaoGrafico>
 
-    <section class="sys-cartao gs-grafico" aria-label="Volume mensal de diários de instrução">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Volume mensal</h3>
-            <BarChart
-                barras={volume.map((mes) => ({
-                    id: mes.rotulo,
-                    rotulo: mes.rotulo,
-                    valor: mes.total,
-                    detalhe: { Mês: mes.rotulo, Diários: mes.total },
-                }))}
-                ariaLabel="Volume mensal de diários"
-                onselect={(b) => aoDetalhe(`Volume · ${b.rotulo}`, b.detalhe)}
-            />
-            <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
-        </div>
-    </section>
+    <CartaoGrafico titulo="Volume mensal" rotulo="Volume mensal de diários de instrução">
+        <BarChart
+            barras={volume.map((mes) => ({
+                id: mes.rotulo,
+                rotulo: mes.rotulo,
+                valor: mes.total,
+                detalhe: { Mês: mes.rotulo, Diários: mes.total },
+            }))}
+            ariaLabel="Volume mensal de diários"
+            onselect={(b) => aoDetalhe(`Volume · ${b.rotulo}`, b.detalhe)}
+        />
+        <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
+    </CartaoGrafico>
 
-    <section class="sys-cartao gs-grafico" aria-label="Progresso médio do fluxo do diário por tipo">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
-            <BarChart
-                barras={progresso.map((item) => ({
-                    id: item.rotulo,
-                    rotulo: item.rotulo,
-                    valor: item.valor,
-                    max: 100,
-                    detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
-                }))}
-                ariaLabel="Progresso médio do fluxo do diário"
-                sufixo="%"
-                onselect={(b) => aoDetalhe(b.rotulo, b.detalhe)}
-            />
-            <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
-        </div>
-    </section>
+    <CartaoGrafico titulo="Progresso médio do fluxo" rotulo="Progresso médio do fluxo do diário por tipo">
+        <BarChart
+            barras={progresso.map((item) => ({
+                id: item.rotulo,
+                rotulo: item.rotulo,
+                valor: item.valor,
+                max: 100,
+                detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
+            }))}
+            ariaLabel="Progresso médio do fluxo do diário"
+            sufixo="%"
+            onselect={(b) => aoDetalhe(b.rotulo, b.detalhe)}
+        />
+        <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
+    </CartaoGrafico>
 </div>

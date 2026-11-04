@@ -205,6 +205,8 @@ export interface ProjetoPedagogico {
     name: string;
     title: string;
     sigla: string;
+    /** Regra de frequência em instruções: referência em % (0 = sem regra). */
+    frequencia: number;
     timecreated: number;
     timemodified: number;
 }

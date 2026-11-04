@@ -22,7 +22,10 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   taxa de resposta das enquetes, fluxos por etapa, carga horária por curso,
   eventos por dia da semana e distribuição de presença), atalhos para os
   relatórios de cada modalidade (`relatorio.php?modo=...`, que já abre a
-  modalidade), tabela curta de fluxos pendentes e alertas. O seletor de período
+  modalidade), tabela curta de fluxos pendentes. O card **Alertas** saiu do
+  Dashboard e vive na **Caixa** (§11), acima das caixas, com os indicadores
+  agregados e a **frequência por discente e unidade didática** da regra do
+  projeto pedagógico. O seletor de período
   (7/30/90/365 dias ou tudo) e a atualização automática de 30s alimentam-se do
   endpoint único `dashboard_resumo`, que agrega os mesmos `relatorios::resumo_*`
   das telas de Relatório. O card **Diários de instrução** saiu do Dashboard: ele abre no topo do
@@ -44,9 +47,9 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação**,
   **Atividades especializadas** e **Autorizações**)
   e **Curricular**
-  (**Unidade didática** — o fluxo com as etapas Unidade, Ementa e Conteúdo
-  curricular —, **Ementa** e **Conteúdo curricular** — cada um abre o mesmo
-  fluxo na etapa única do seu cadastro —,
+  (**Unidade didática** — o fluxo de unidades na etapa única dele —,
+  **Ementa** e **Conteúdo curricular** — cada um abre o mesmo fluxo na etapa única
+  do seu cadastro —,
   **Módulo**, **Período**, **Currículo**, **Pré-requisito**,
   **Modalidade de avaliação** e **Avaliação** — cada um abre o fluxo do
   currículo na etapa única do seu cadastro, sem Design nem seletor de etapas;
@@ -127,8 +130,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   (§4). A do **Dashboard** (padrão) traz só o card do **Dashboard** (ver o
   primeiro item desta lista) — **sem atalhos quadrados e sem botões**: as
   **seções próprias** (**Relatório de neuroaprendizagem**, com seletor de
-  estudante e parecer com `manage` — o antigo Relatório de questionários é o
-  bloco **Questionários** do **Diagnóstico discente**, que tem seletor próprio —,
+  estudante e parecer com `manage`, e dentro dele o **Diagnóstico discente**
+  (presença, metodologias, avaliações e o bloco **Questionários**) —,
   **Explorador de formação** e **Histórico
   acadêmico discente**) abrem pela sidebar. Sem `view` ficam só os atalhos da
   tarefa (Análise ou Arquivo) e o card do Dashboard não aparece.
@@ -137,9 +140,9 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   sidebar das seções à esquerda, com o divisor do Dashboard entre os blocos, nesta
   ordem: **Enquetes**, **Informes**, **Avisos**, **Listas de presença**, **Diários
   de instrução** — divisor — **Programação**, **Cursos** — divisor — **Histórico
-  acadêmico discente**, **Histórico acadêmico docente**, **Diagnóstico discente**,
-  **Painel cognitivo** e **Explorador de formação** —
-  divisor — **Relatório de neuroaprendizagem**. A **Análise de itens (TRI)**
+  acadêmico discente**, **Histórico acadêmico docente** e **Explorador de
+  formação** — divisor — **Relatório de neuroaprendizagem**, que traz o
+  **Diagnóstico discente** e o **Painel cognitivo** embutidos. A **Análise de itens (TRI)**
   não tem item de sidebar nem painel próprio: é o motor Rasch do próprio
   relatório de neuroaprendizagem (os `b` calibrados e o θ das tentativas), e a
   **calibração** tem entrada no cartão **Calibração dos itens (TRI)** desse
@@ -188,11 +191,12 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   lista pelo snippet `conteudoLista` (o mesmo da impressão de uma lista só).
   Sem marcação, o botão imprime a lista filtrada, como o CSV; os detalhes vêm de
   `relatorio_registro` por lista e o bloco é descartado no `afterprint`. O CSV do resultado de enquete exporta, nas questões
-  **likert5**, o **peso** de cada rótulo (Discordo totalmente = 5 … Concordo
-  totalmente = 1) no lugar do texto da escala; os pesos são fixos em
+  **likert5**, o **peso** de cada rótulo (Concordo totalmente = 5, Concordo
+  parcialmente = 4, Nem concordo nem discordo = 3, Discordo totalmente = 2,
+  Discordo parcialmente = 1) no lugar do texto da escala; os pesos são fixos em
   `enquetes::PESOS_LIKERT` e `relatorios::detalhar()` devolve `peso` em cada
   item da distribuição. O mesmo peso aparece **na tela**: o donut do resultado
-  rotula "Concordo totalmente (peso 1)", a média é ponderada pelos pesos e a
+  rotula "Concordo totalmente (peso 5)", a média é ponderada pelos pesos e a
   lista de respostas mostra "(peso N)" ao lado do rótulo — o CSV, a tabela e o
   gráfico nunca divergem do texto da escala. O botão **Detalhes** é **de leitura** e aparece para
   todos os registros de **enquete** (inclusive as respostas), **informe**,
@@ -1030,6 +1034,12 @@ Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
 **Implementado.** A seção tem caixa de entrada e saída por usuário e o fluxo de
 resposta e de trabalho por tarefas:
 
+- **Alertas**: o card **Alertas** (vindo do Dashboard, `caixas/AlertasPainel.svelte`)
+  fica abaixo do card Avisos e só aparece para quem a leitura do
+  `dashboard_resumo` libera (`config.podeAlertas`, `view` ou a matriz). Ele mostra
+  os indicadores agregados do painel e a lista **Frequência por unidade
+  didática**: discente, unidade, presenças/total, percentual e a referência do
+  projeto pedagógico (§16, `dashboard::alertas_frequencia()`).
 - **Avisos**: o card **Avisos** é o primeiro elemento do app, logo abaixo do
   cabeçalho da página (antes das duas caixas), com um filtro por **modalidade de
   aviso**. Lista os avisos com `arquivadaem > 0`, da mais recente para
@@ -1148,6 +1158,19 @@ resposta e de trabalho por tarefas:
   (`erro_enquete_ja_respondida`), valida a janela `datainicio`/`datafim`
   (`erro_enquete_nao_aberta` antes, `erro_enquete_fechada` depois) e valida cada
   resposta contra a modalidade (texto não vazio, numérica, alternativa existente).
+- **Rótulo não conta como pergunta**: o tipo `rotulo` é texto de apoio — aparece
+  para o respondente, não pede resposta e fica fora da lista de respostas e dos
+  gráficos (o backend já o ignora em `relatorios::respostas`, `relatorios::detalhar`
+  e `resumo_enquetes`). As quantidades e a numeração das perguntas nas telas saem
+  dos helpers `contarPerguntas()` e `numerosDasPerguntas()` de
+  `frontend/src/lib/enquetes.ts`; tela nova que conte ou numere perguntas de
+  modalidade usa o helper, não `perguntas.length`.
+- **Enquete anônima nas telas de análise**: a resposta é gravada com
+  `userid = 0` e `relatorios::respostas()` devolve `usuario` vazio. A Análise e
+  o drawer **Detalhes** (Análise e Caixa) **mostram as respostas**, em
+  accordions, com o cabeçalho **Respondente anônimo** — não esconder a lista
+  inteira por a enquete ser anônima. `caixas::analise_resultado()` devolve as
+  respostas da anônima como as das demais.
 - **Lista da caixa**: a linha mostra o **Título** do registro e o selo da modalidade —
   no **informe**, o Título (`Informe_…`, editável na confirmação de gravação; a modalidade
   fica no drawer Detalhes); na **lista de presença**, o Título (`Lista_de_presença_` + 4
@@ -1219,6 +1242,12 @@ resposta e de trabalho por tarefas:
   `Enquete_` + número), e o rótulo
   do registro é o próprio código (o serviço preserva o nome
   antigo na edição e usa o nome do CSV na importação).
+- **Modalidade de enquete com unidades didáticas**: o formulário da modalidade
+  tem o dropdown **Unidades didáticas (opcional)** (`MultiSelect`, do cadastro
+  `unidade_listar`), gravado em `_enquete_modalidade.unidadeids` (JSON). A lista
+  de Cadastrados mostra os Títulos na coluna **Unidades didáticas**, o detalhe
+  somente leitura tem o bloco próprio e o CSV da etapa leva a coluna `unidades`
+  (§16). A relação é da modalidade, não da enquete encaminhada.
 - **Telas**: a Gestão edita a fila do tipo (adicionar/remover tarefa e
   escolher o  responsável), mostra a prévia do fluxo na nova enquete e, ao editar
   um tipo já usado, avisa quantas enquetes existem e que a mudança vale só para
@@ -2746,8 +2775,8 @@ diário na etapa **Diário de instrução**.
   - grupo: `tipo,id,codigo,usuarios,coortes`
   - turma: `tipo,id,codigo,usuarios,grupos`
   - subturma: `tipo,id,codigo,usuarios,turmas`
-  - modalidade: `tipo,id,codigo,tipocodigo,perguntas` (JSON com `tipo`,
-    `enunciado` e, em `alternativas5`, `alternativas`; o `tipocodigo` é a **modalidade de fluxo** da modalidade de enquete, de onde sai a fila de tarefas da enquete)
+  - modalidade: `tipo,id,codigo,tipocodigo,perguntas,unidades` (JSON com `tipo`,
+    `enunciado` e, em `alternativas5`, `alternativas`; o `tipocodigo` é a **modalidade de fluxo** da modalidade de enquete, de onde sai a fila de tarefas da enquete; `unidades` são as unidades didáticas do dropdown, por Título ou `Título#id`, separadas por `|`)
   - enquete: `tipo,id,modalidadecodigo,subturmas,usuarios,datainicio,datafim,anonima`
     (o `codigo` é gerado pelo sistema e serve só de referência na exportação; a modalidade de fluxo vem da **modalidade**, por isso não há coluna de tipo aqui)
   - ocupação: `tipo,id,codigo,certificacoes,perfis` (as duas listas por `|`)
@@ -2825,7 +2854,9 @@ diário na etapa **Diário de instrução**.
     (`Avaliação_` automático; os quizzes são opcionais) e curso acadêmico:
     `tipo,id,codigo,sigla,tipocodigo` (a modalidade é **opcional**: célula vazia
     grava sem modalidade; o curso não tem Nome/Descrição e a sigla tem até 8 caracteres)
-  - projeto pedagógico: `tipo,id,codigo,sigla` (`Projeto_` automático) e
+  - projeto pedagógico: `tipo,id,codigo,sigla,frequencia` (`Projeto_`
+    automático; a regra de frequência é o percentual de referência, vazio ou 0
+    sem regra, e só aceita inteiro de 0 a 100) e
     vínculo do curso: `tipo,id,cursocodigo,projetocodigo,curriculocodigo,perfilcodigo,turmas,especialidades`
     (o vínculo é único por curso + projeto + currículo + perfil; repetir a
     combinação é recusado)
@@ -2939,6 +2970,8 @@ modalidade;Modalidade de clima;Modalidade_de_enquete_0001;Perguntas de exemplo;"
 
 `perguntas` é um JSON em uma única célula: `tipo` é `curta`, `longa`,
 `alternativas5`, `numerica`, `escala10` ou `likert5`; `enunciado` é obrigatório;
+`unidades` é opcional e recebe as unidades didáticas da modalidade pelo Título
+(ou `Título#id`), separadas por `|`.
 `alternativas5` exige `alternativas` com exatamente 5 textos e o `likert5`
 fixa os cinco rótulos com peso (5 a 1), gravados no JSON da pergunta por
 `enquetes::validar_perguntas()`. No Excel/Calc,
@@ -3660,6 +3693,15 @@ ficam escondidos, como no Design, e o título do drawer é
   (`Projeto_`) identifica o registro e a **Sigla** é opcional (até 8 caracteres).
   `salvar_projeto()` grava o código como nome no cadastro novo e preserva
   nome, descrição e sigla na edição; o CSV da etapa leva a coluna `sigla`.
+- **Regra de frequência em instruções** (`frequencia`, 0 = sem regra): percentual
+  de referência das unidades didáticas do projeto, no campo numérico da etapa
+  (só inteiro de 0 a 100, validado no serviço e na prévia do CSV) e na coluna
+  `frequencia` do CSV. Com ela, `dashboard::alertas_frequencia()` calcula, pela
+  lista de presença, a presença de cada discente em cada unidade didática e
+  devolve o alerta quando o percentual fica até **5 pontos acima da referência**
+  (referência 75 → 80% entra, 81% sai). O alerta é recalculado a cada carga do
+  card **Alertas** da Caixa (§11), que por isso o mantém atualizado e só o
+  remove quando a presença passa da margem.
 - **Cascata**: excluir o projeto (`projetos::excluir()`) apaga os vínculos que o
   usam; excluir um currículo (`curriculos::excluir()`), um perfil
   (`competencias::excluir()`), uma turma (`gestor::excluir()`) ou uma
@@ -3972,8 +4014,8 @@ Moodle vinculado → estudantes → notas.
   `neuro_parecer`). **Não existe papel `specialist`** nem capability própria.
 - **Questionários** (`servicos/questionarios.php`): o antigo relatório é o bloco
   **Questionários** do **Diagnóstico discente** (`QuestionariosConteudo.svelte`),
-  que escolhe o estudante pela seção — `questionarios::usuarios()` deixou de
-  alimentar um seletor próprio. `resultados()` devolve os cursos de matrícula
+  que usa o estudante escolhido no topo do relatório de neuroaprendizagem —
+  `questionarios::usuarios()` deixou de alimentar um seletor próprio. `resultados()` devolve os cursos de matrícula
   ativa, os questionários, as tentativas, as questões e os
   conteúdos/competências ligados a cada questão.
   O retorno também traz `conteudos`, o acerto **agregado por conteúdo
@@ -3987,9 +4029,9 @@ Moodle vinculado → estudantes → notas.
   e `questionarios_relatorio` (leitura, `view`); `neuro_parecer_salvar`
   (`manage`). O de neuroaprendizagem é **seção da página do Relatório detalhado**
   (`NeuroRelatorio` com `naPagina`), aberta pelo item da sidebar — sem drawer.
-  O de questionários é o bloco da seção **Diagnóstico discente**, lido pela
-  ação `questionarios_relatorio` com a chave `rel_diagnostico`
-  (`autorizacoes::OPERACOES`); ele traz o gráfico de acerto por conteúdo
+  O de questionários é o bloco do **Diagnóstico discente**, que mora dentro do
+  relatório de neuroaprendizagem, lido pela ação `questionarios_relatorio` com a
+  chave `rel_neuro` (`autorizacoes::OPERACOES`); ele traz o gráfico de acerto por conteúdo
   curricular e o gráfico de linhas da evolução do acerto por conteúdo ao longo
   do tempo. O de
   neuroaprendizagem traz o cartão de **filtros** (curso/questionário), a tabela
@@ -4096,9 +4138,17 @@ Moodle vinculado → estudantes → notas.
 
 ### Diagnóstico discente
 
-- **Atalho e seção**: item **Diagnóstico discente** (`ChartPieOutline`) da sidebar
-  do **Relatório detalhado**, seção própria da página (`naPagina`) — sem drawer,
-  página e bundle próprios. Somente leitura: nada é gravado nem auditado.
+- **Bloco do Relatório de neuroaprendizagem**: a antiga seção **Diagnóstico
+  discente** foi **mesclada** ao relatório (`DiagnosticoDiscente.svelte`
+  montado por `NeuroRelatorio.svelte` com `embutido` e `useridExterno`), sem
+  item de sidebar, sem seletor próprio — o discente é o escolhido no topo do
+  relatório — e sem `ChartPieOutline`. O seletor do relatório une
+  `neuro_usuarios` (tentativa finalizada) e `diagnostico_usuarios` (subturma),
+  senão a parte de presença ficaria inalcançável. Somente leitura: nada é
+  gravado nem auditado.
+- **Painel cognitivo**: o card de indício usa o mesmo relatório — o
+  `aoInvestigar` do bloco chama `abrirEvidencias()` do próprio neuro, sem trocar
+  de seção.
 - **Serviço** (`classes/local/servicos/diagnostico.php`): `usuarios()` (os
   estudantes das subturmas, como no histórico) e
   `relatorio($userid, $cursoid, $projetoid, $unidadeid)`. O caminho é o do
@@ -4126,8 +4176,10 @@ Moodle vinculado → estudantes → notas.
   diária, de `questionarios::resultados()` pela ação `questionarios_relatorio`.
   O bloco usa **todas** as tentativas do estudante, sem os filtros acadêmicos
   da seção. O item **Relatório de questionários** saiu da sidebar e a chave
-  `rel_questionarios` saiu da matriz: as duas operações `questionarios_*`
-  seguem a chave `rel_diagnostico` (`autorizacoes::OPERACOES`).
+  `rel_questionarios` saiu da matriz: as operações `questionarios_*`,
+  `diagnostico_*` e `cognitivo_*` seguem a chave **`rel_neuro`**
+  (`autorizacoes::OPERACOES`), porque agora são blocos do relatório; as chaves
+  `rel_diagnostico`/`rel_cognitivo` saíram do catálogo da matriz.
 - **API**: `diagnostico_usuarios` e `diagnostico_relatorio` (leitura, `view`).
 - **CSV**: é relatório, **não** entidade de `csv::ENTIDADES`: a exportação é
   feita na tela pelo `baixarCsv` de `lib/csv.ts` (como a TRI), uma linha por

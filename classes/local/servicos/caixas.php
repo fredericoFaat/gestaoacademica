@@ -1354,8 +1354,9 @@ class caixas {
      * Resultados da enquete para o analista responsável por uma etapa dela.
      *
      * Vale para quem tem etapa de análise (pendente ou concluída) na enquete.
-     * As respostas de enquete anônima não são devolvidas, pois o relatório não
-     * identifica quem respondeu.
+     * Na enquete anônima as respostas são devolvidas como nas demais, mas sem
+     * o respondente: a resposta anônima é gravada com `userid = 0` e
+     * `relatorios::respostas()` devolve `usuario` vazio.
      *
      * Com $vertudo (gestão, §15) qualquer enquete com etapa de análise abre para
      * leitura; parecer e conclusão continuam restritos à etapa atual do usuário.
@@ -1401,7 +1402,9 @@ class caixas {
         }
         $resumo = $semrespostas ? null
             : array_values(array_filter(relatorios::resumo_enquetes(), static fn($item) => $item['id'] === $enqueteid));
-        $respostas = $semrespostas || $enquete->anonima ? [] : relatorios::listar(relatorios::LIMITE, $enqueteid);
+        // A anônima também traz as respostas: o que ela não traz é o respondente
+        // (o `usuario` já sai vazio de `relatorios::listar()`).
+        $respostas = $semrespostas ? [] : relatorios::listar(relatorios::LIMITE, $enqueteid);
         $atual = tarefas::etapa_atual($enqueteid);
         $atualdetalhada = tarefas::etapa_atual_detalhada($enqueteid);
         $podeparecer = $atual && (int) $atual->userid === $userid

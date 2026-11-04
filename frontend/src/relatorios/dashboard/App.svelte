@@ -12,7 +12,6 @@
     import KpiCards from './KpiCards.svelte';
     import GraficosPrincipais from './GraficosPrincipais.svelte';
     import FluxosPendentes from './FluxosPendentes.svelte';
-    import AlertasPainel from './AlertasPainel.svelte';
     import type { ResumoDashboard } from './types';
     import Alerta from '../../lib/ui/Alerta.svelte';
 
@@ -159,10 +158,7 @@
 
         <GraficosPrincipais {resumo} />
 
-        <div class="dash-paineis">
-            <FluxosPendentes fluxos={resumo.fluxosPendentes} {relatoriosUrl} />
-            <AlertasPainel alertas={resumo.alertas} />
-        </div>
+        <FluxosPendentes fluxos={resumo.fluxosPendentes} {relatoriosUrl} />
     {/if}
 </div>
 
@@ -196,21 +192,11 @@
         margin-left: auto;
     }
 
-    .dash-paineis {
-        display: grid;
-        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-        gap: 0.75rem;
-    }
-
     .dash-carregando {
         margin: 0;
     }
 
     @media (max-width: 900px) {
-        .dash-paineis {
-            grid-template-columns: 1fr;
-        }
-
         .dash-atualizado {
             margin-left: 0;
         }

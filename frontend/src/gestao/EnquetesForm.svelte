@@ -2,9 +2,11 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import { paraInputData } from '../lib/datas';
+    import { contarPerguntas, ehRotulo } from '../lib/enquetes';
     import type { ConfigApp } from '../lib/mount';
     import type { DadosDetalhe, DetalheEnquete, SubturmaOpcao, Usuario } from '../lib/types';
     import DestinatariosEnquete from './DestinatariosEnquete.svelte';
+    import MultiSelect from '../lib/MultiSelect.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -73,6 +75,9 @@
     // Modalidade de fluxo da modalidade de enquete: define a fila de tarefas da enquete encaminhada.
     // A lista só traz os tipos marcados para **Enquete** (`enquete_listar`).
     let tipoFluxoModalidadeId = $state(0);
+    /** Unidade didática da enquete (opcional), escolhida no dropdown único. */
+    let unidadeEnqueteId = $state(0);
+    let unidadesOpcoes = $state<{ id: number; nome: string }[]>([]);
 
     // Enquete: modalidade (dropdown, 1 seleção), código gerado, subturmas (multiseleção) e datas.
     let tiposLista = $state<{ id: number; name: string; title: string; tarefas: Tarefa[] }[]>([]);
@@ -110,8 +115,18 @@
         }
         await atualizarCodigoModalidade();
         await atualizarCodigoEnquete();
+        await carregarUnidades();
         await carregarDropdownsEnquete();
     });
+
+    /** Unidades didáticas do cadastro curricular, para o dropdown da modalidade. */
+    async function carregarUnidades(): Promise<void> {
+        const r = await operationApi<{ unidades: { id: number; title?: string; name?: string }[] }>(
+            config.apiUrl, config.sesskey, 'unidade_listar',
+        );
+        if (!r.ok) return;
+        unidadesOpcoes = r.unidades.map((u) => ({ id: Number(u.id), nome: u.title ?? u.name ?? `#${u.id}` }));
+    }
 
     /**
      * Tipos, modalidades e subturmas para os dropdowns da enquete.
@@ -228,6 +243,7 @@
         geracaoCodigoEnquete++;
         codigoEnquete = r.title ?? '';
         modalidadeId = Number(r.modalidadeid ?? 0);
+        unidadeEnqueteId = Number(r.unidadeid ?? 0);
         subturmaids = (r.subturmaids ?? []).map(Number);
         // O gravado é a lista final: a diferença para os usuários da subturma
         // reconstrói o que foi removido e o que foi acrescentado.
@@ -263,6 +279,7 @@
             void atualizarCodigoModalidade();
         } else {
             modalidadeId = 0;
+            unidadeEnqueteId = 0;
             subturmaids = [];
             removidos = [];
             adicionados = [];
@@ -372,9 +389,12 @@
         aoSalvo(mensagem);
     }
 
-    /** Numeração da pergunta na modalidade inteiro, como o respondente a vê. */
+    /**
+     * Numeração da pergunta na modalidade, como o respondente a vê: o rótulo é
+     * texto de apoio e não conta, então a sequência não abre buraco no meio.
+     */
     function numeroPergunta(alvo: PerguntaModalidadeForm): number {
-        return perguntas.indexOf(alvo) + 1;
+        return contarPerguntas(perguntas.slice(0, perguntas.indexOf(alvo) + 1));
     }
 
     /** Abre a confirmação da modalidade antes de gravar. */
@@ -453,6 +473,7 @@
             ...(editando ? { id: registro!.id } : {}),
             title: codigoEnquete,
             modalidadeid: modalidadeId,
+            unidadeid: unidadeEnqueteId,
             subturmaids,
             removidos,
             adicionados,
@@ -467,6 +488,7 @@
         }
         versaoListas++;
         aoSalvo(editando ? 'Enquete atualizada.' : 'Enquete encaminhada.');
+        unidadeEnqueteId = 0;
         subturmaids = [];
         removidos = [];
         adicionados = [];
@@ -554,6 +576,17 @@
                 </p>
             {/if}
 
+            <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
+            <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
+                <option value={0}>Sem unidade didática</option>
+                {#each unidadesOpcoes as unidade (unidade.id)}
+                    <option value={unidade.id}>{unidade.nome}</option>
+                {/each}
+            </select>
+            <p class="sys-muted">
+                A unidade didática é opcional e acompanha a enquete na lista, no detalhe e no CSV.
+            </p>
+
             <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
                 bind:subturmaids bind:removidos bind:adicionados />
 
@@ -619,7 +652,7 @@
                 {:else}
                     <p class="sys-muted">
                         {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'} ·
-                        {perguntas.length} {perguntas.length === 1 ? 'pergunta' : 'perguntas'}
+                        {contarPerguntas(perguntas)} {contarPerguntas(perguntas) === 1 ? 'pergunta' : 'perguntas'}
                     </p>
                 {/if}
                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={abrirPerguntas}>
@@ -694,7 +727,11 @@
                 {/if}
                 {#each perguntasDaPagina as p, i (p)}
                     <fieldset class="gs-pergunta">
-                        <legend>Pergunta {numeroPergunta(p)} · {rotulosPergunta[p.tipo]}</legend>
+                        <legend>
+                            {ehRotulo(p)
+                                ? 'Texto de apoio'
+                                : `Pergunta ${numeroPergunta(p)} · ${rotulosPergunta[p.tipo]}`}
+                        </legend>
                         <label class="sys-label" for={`enq-p-${paginaAtual}-${i}`}>Enunciado</label>
                         {#if p.tipo === 'rotulo'}
                             <textarea id={`enq-p-${paginaAtual}-${i}`} class="sys-area-texto" rows="3" required
@@ -714,9 +751,9 @@
                             <p class="sys-muted">Alternativas: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 (escolha única).</p>
                         {:else if p.tipo === 'likert5'}
                             <p class="sys-muted">
-                                Alternativas (escolha única, com os pesos do relatório): Discordo totalmente (peso 5) ·
-                                Discordo parcialmente (peso 4) · Nem concordo nem discordo (peso 3) ·
-                                Concordo parcialmente (peso 2) · Concordo totalmente (peso 1).
+                                Alternativas (escolha única, com os pesos do relatório): Concordo totalmente (peso 5) ·
+                                Concordo parcialmente (peso 4) · Nem concordo nem discordo (peso 3) ·
+                                Discordo totalmente (peso 2) · Discordo parcialmente (peso 1).
                             </p>
                         {/if}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"

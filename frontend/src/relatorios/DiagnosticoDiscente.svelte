@@ -1,6 +1,10 @@
 <script lang="ts">
     /**
-     * Diagnóstico discente (seção própria do Relatório detalhado, §1).
+     * Diagnóstico discente (bloco do Relatório de neuroaprendizagem, §1).
+     *
+     * A seção própria saiu da sidebar: o componente é montado dentro de
+     * `NeuroRelatorio.svelte` com `embutido` e `useridExterno`, e usa o discente
+     * escolhido no topo do relatório.
      *
      * Só leitura: o estudante escolhido é cruzado com os cursos acadêmicos em
      * que ele está na turma, os projetos pedagógicos dos vínculos, as unidades
@@ -15,7 +19,7 @@
      * estudante na lista e o diário de instrução do dia; o CSV sai do que está
      * na tela, pelo `baixarCsv` dos relatórios (não é entidade de `csv::ENTIDADES`).
      */
-    import { onMount } from 'svelte';
+    import { onMount, untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { baixarCsv } from '../lib/csv';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -25,10 +29,23 @@
     import RadarChart from '../lib/graficos/RadarChart.svelte';
     import type { Barra, SerieRadar } from '../lib/graficos/types';
     // Bloco Questionários: o antigo Relatório de questionários mora aqui (§16).
+    import Kpi from './paineis/Kpi.svelte';
+    // Perfil cognitivo do mesmo estudante (§1/servicos/cognitivo): a seção antiga
+    // do Painel cognitivo foi mesclada aqui, com o seletor desta tela.
+    import PainelCognitivo from './paineis/PainelCognitivo.svelte';
     import QuestionariosConteudo from './QuestionariosConteudo.svelte';
     import type { RelatorioQuestionarios } from './questionarios/tipos';
+    import Cartao from './paineis/Cartao.svelte';
 
-    let { config }: { config: { section: string; sesskey: string; apiUrl: string } } = $props();
+    let { config, aoInvestigar, useridExterno = 0, embutido = false }: {
+        config: { section: string; sesskey: string; apiUrl: string };
+        /** Abre o drill-down de evidências no Relatório de neuroaprendizagem. */
+        aoInvestigar?: (funcaoid: number, userid: number) => void;
+        /** Discente escolhido pelo relatório de neuroaprendizagem (seção única). */
+        useridExterno?: number;
+        /** Embutido no relatório de neuroaprendizagem: sem o seletor próprio. */
+        embutido?: boolean;
+    } = $props();
 
     interface Opcao {
         id: number;
@@ -362,7 +379,47 @@
         baixarCsv(`diagnostico-discente-${relatorio.usuario.username}.csv`, linhas);
     }
 
+    /** Último discente recebido do relatório dono (o `onMount` grava o inicial). */
+    let ultimoExterno = 0;
+    /** Só depois do primeiro carregamento o efeito reage à troca no pai. */
+    let montado = false;
+
+    // Embutido no relatório de neuroaprendizagem: o seletor é o de lá, e trocar
+    // de discente recarrega as duas leituras.
+    $effect(() => {
+        const alvo = useridExterno;
+        if (!embutido || !montado || alvo === ultimoExterno) {
+            return;
+        }
+        ultimoExterno = alvo;
+        untrack(() => {
+            userid = alvo;
+            if (alvo <= 0) {
+                relatorio = null;
+                questionarios = null;
+                return;
+            }
+            cursoid = 0;
+            projetoid = 0;
+            unidadeid = 0;
+            relatorio = null;
+            questionarios = null;
+            void carregar();
+        });
+    });
+
     onMount(async () => {
+        // Embutido o discente vem do pai: não há lista própria para carregar.
+        if (embutido) {
+            carregandoUsuarios = false;
+            userid = useridExterno;
+            ultimoExterno = userid;
+            if (userid > 0) {
+                void carregar();
+            }
+            montado = true;
+            return;
+        }
         try {
             const resposta = await operationApi<{ usuarios: { id: number; nome: string; username: string }[] }>(
                 config.apiUrl,
@@ -445,7 +502,7 @@
                 curricular do estudante, por unidade didática.
             </p>
 
-            {#if usuarios.length === 0 && !carregandoUsuarios}
+            {#if !embutido && usuarios.length === 0 && !carregandoUsuarios}
                 <Alerta tom="info" papel="status">
                     Nenhum estudante está em subturma, então não há diagnóstico a montar.
                 </Alerta>
@@ -454,13 +511,20 @@
             <div class="gs-diag-filtros">
                 <label class="gs-filtro">
                     <span>Discente</span>
-                    <select class="sys-selecao" bind:value={userid} onchange={trocarEstudante}
-                        disabled={carregandoUsuarios}>
-                        <option value={0}>Selecione o discente</option>
-                        {#each usuarios as usuario (usuario.id)}
-                            <option value={usuario.id}>{usuario.nome}</option>
-                        {/each}
-                    </select>
+                    {#if embutido}
+                        <!-- O discente vem do seletor do relatório dono (seção única). -->
+                        <p class="sys-muted" role="status">
+                            {relatorio?.usuario.nome ?? 'Selecione o discente no topo do relatório'}
+                        </p>
+                    {:else}
+                        <select class="sys-selecao" bind:value={userid} onchange={trocarEstudante}
+                            disabled={carregandoUsuarios}>
+                            <option value={0}>Selecione o discente</option>
+                            {#each usuarios as usuario (usuario.id)}
+                                <option value={usuario.id}>{usuario.nome}</option>
+                            {/each}
+                        </select>
+                    {/if}
                 </label>
                 <label class="gs-filtro">
                     <span>Curso</span>
@@ -512,77 +576,45 @@
                     · {relatorio.projeto || 'Todos os projetos pedagógicos'}
                     · {relatorio.unidade || 'Todas as unidades didáticas'}
                 </p>
-                <ul class="gs-diag-indicadores">
-                    <li class="sys-cartao">
-                        <span class="gs-diag-numero">{textoPercentual(relatorio.resumo.presenca)}</span>
-                        <span class="sys-muted">Presença</span>
-                    </li>
-                    <li class="sys-cartao">
-                        <span class="gs-diag-numero">{relatorio.resumo.unidades}</span>
-                        <span class="sys-muted">Unidades didáticas</span>
-                    </li>
-                    <li class="sys-cartao">
-                        <span class="gs-diag-numero">{relatorio.resumo.eventos}</span>
-                        <span class="sys-muted">Eventos</span>
-                    </li>
-                    <li class="sys-cartao">
-                        <span class="gs-diag-numero">{relatorio.resumo.listas}</span>
-                        <span class="sys-muted">Listas de presença</span>
-                    </li>
-                    <li class="sys-cartao">
-                        <span class="gs-diag-numero">{relatorio.resumo.diarios}</span>
-                        <span class="sys-muted">Diários de instrução</span>
-                    </li>
-                    <li class="sys-cartao">
-                        <span class="gs-diag-numero">{relatorio.resumo.avaliacoes}</span>
-                        <span class="sys-muted">Avaliações</span>
-                    </li>
-                    <li class="sys-cartao">
-                        <span class="gs-diag-numero">{relatorio.resumo.quizzes}</span>
-                        <span class="sys-muted">Quizzes</span>
-                    </li>
-                </ul>
-            </div>
-        </section>
-
-        <section class="sys-cartao" aria-labelledby="gs-diag-graficos">
-            <div class="sys-cartao-corpo">
-                <h3 class="sys-cartao-titulo" id="gs-diag-graficos">Gráficos</h3>
-                <div class="gs-diag-graficos">
-                    <div class="gs-diag-grafico">
-                        <h4 class="gs-passo-subtitulo">Presença por unidade didática</h4>
-                        <BarChart barras={barrasPresenca} ariaLabel="Presença por unidade didática" sufixo="%" />
-                    </div>
-                    <div class="gs-diag-grafico">
-                        <h4 class="gs-passo-subtitulo">Acerto por função cognitiva</h4>
-                        <BarChart barras={barrasFuncoes} ariaLabel="Acerto por função cognitiva" sufixo="%" />
-                    </div>
-                    <div class="gs-diag-grafico">
-                        <h4 class="gs-passo-subtitulo">Teia das funções cognitivas</h4>
-                        <RadarChart series={radarFuncoes} ariaLabel="Acerto por função cognitiva do discente" />
-                    </div>
+                <div class="gs-kpis gs-diag-kpis">
+                    <Kpi rotulo="Presença">{textoPercentual(relatorio.resumo.presenca)}</Kpi>
+                    <Kpi rotulo="Unidades didáticas">{relatorio.resumo.unidades}</Kpi>
+                    <Kpi rotulo="Eventos">{relatorio.resumo.eventos}</Kpi>
+                    <Kpi rotulo="Listas de presença">{relatorio.resumo.listas}</Kpi>
+                    <Kpi rotulo="Diários de instrução">{relatorio.resumo.diarios}</Kpi>
+                    <Kpi rotulo="Avaliações">{relatorio.resumo.avaliacoes}</Kpi>
+                    <Kpi rotulo="Quizzes">{relatorio.resumo.quizzes}</Kpi>
                 </div>
             </div>
         </section>
 
-        <section class="sys-cartao" aria-labelledby="gs-diag-questionarios">
-            <div class="sys-cartao-corpo">
-                <h3 class="sys-cartao-titulo" id="gs-diag-questionarios">Questionários</h3>
-                <p class="sys-cartao-texto">
-                    Tentativas finalizadas nos questionários do Moodle, com o acerto por conteúdo
-                    curricular e as competências de cada questão (Classificador de itens avaliativos).
-                    O bloco considera todas as tentativas do estudante, sem os filtros acima.
-                </p>
-                {#if erroQuestionarios}
-                    <Alerta tom="erro" papel="alert">{erroQuestionarios}</Alerta>
-                {/if}
-                {#if carregandoQuestionarios}
-                    <p class="sys-muted" role="status" aria-busy="true">Carregando os questionários…</p>
-                {:else if questionarios}
-                    <QuestionariosConteudo relatorio={questionarios} />
-                {/if}
+        <Cartao titulo="Gráficos" id="gs-diag-graficos">
+            <div class="gs-diag-graficos">
+                <div class="gs-diag-grafico">
+                    <h4 class="gs-passo-subtitulo">Presença por unidade didática</h4>
+                    <BarChart barras={barrasPresenca} ariaLabel="Presença por unidade didática" sufixo="%" />
+                </div>
+                <div class="gs-diag-grafico">
+                    <h4 class="gs-passo-subtitulo">Acerto por função cognitiva</h4>
+                    <BarChart barras={barrasFuncoes} ariaLabel="Acerto por função cognitiva" sufixo="%" />
+                </div>
+                <div class="gs-diag-grafico">
+                    <h4 class="gs-passo-subtitulo">Teia das funções cognitivas</h4>
+                    <RadarChart series={radarFuncoes} ariaLabel="Acerto por função cognitiva do discente" />
+                </div>
             </div>
-        </section>
+        </Cartao>
+
+        <Cartao titulo="Questionários" id="gs-diag-questionarios" texto="Tentativas finalizadas nos questionários do Moodle, com o acerto por conteúdo curricular e as competências de cada questão (Classificador de itens avaliativos). O bloco considera todas as tentativas do estudante, sem os filtros acima.">
+            {#if erroQuestionarios}
+                <Alerta tom="erro" papel="alert">{erroQuestionarios}</Alerta>
+            {/if}
+            {#if carregandoQuestionarios}
+                <p class="sys-muted" role="status" aria-busy="true">Carregando os questionários…</p>
+            {:else if questionarios}
+                <QuestionariosConteudo relatorio={questionarios} />
+            {/if}
+        </Cartao>
 
         {#if relatorio.unidades.length === 0}
             <section class="sys-cartao">
@@ -603,28 +635,15 @@
                         {/if}
                     </p>
 
-                    <ul class="gs-diag-indicadores">
-                        <li class="sys-cartao">
-                            <span class="gs-diag-numero">{textoPercentual(unidade.presenca.percentual)}</span>
-                            <span class="sys-muted">Presença ({unidade.presenca.presentes} de {unidade.presenca.listas})</span>
-                        </li>
-                        <li class="sys-cartao">
-                            <span class="gs-diag-numero">{unidade.presenca.ausentes}</span>
-                            <span class="sys-muted">Ausências</span>
-                        </li>
-                        <li class="sys-cartao">
-                            <span class="gs-diag-numero">{unidade.presenca.com_motivo}</span>
-                            <span class="sys-muted">Ausências com motivo</span>
-                        </li>
-                        <li class="sys-cartao">
-                            <span class="gs-diag-numero">{unidade.eventos.length}</span>
-                            <span class="sys-muted">Eventos</span>
-                        </li>
-                        <li class="sys-cartao">
-                            <span class="gs-diag-numero">{unidade.avaliacoes.length}</span>
-                            <span class="sys-muted">Avaliações</span>
-                        </li>
-                    </ul>
+                    <div class="gs-kpis gs-diag-kpis">
+                        <Kpi rotulo="Presença"
+                            nota={`${unidade.presenca.presentes} de ${unidade.presenca.listas}`}>
+                            {textoPercentual(unidade.presenca.percentual)}</Kpi>
+                        <Kpi rotulo="Ausências">{unidade.presenca.ausentes}</Kpi>
+                        <Kpi rotulo="Ausências com motivo">{unidade.presenca.com_motivo}</Kpi>
+                        <Kpi rotulo="Eventos">{unidade.eventos.length}</Kpi>
+                        <Kpi rotulo="Avaliações">{unidade.avaliacoes.length}</Kpi>
+                    </div>
 
                     <div class="gs-diag-bloco">
                         <h4 class="gs-passo-subtitulo">Eventos</h4>
@@ -733,17 +752,16 @@
             </section>
         {/each}
 
-        <section class="sys-cartao" aria-labelledby="gs-diag-global">
-            <div class="sys-cartao-corpo">
-                <h3 class="sys-cartao-titulo" id="gs-diag-global">Acerto geral</h3>
-                <p class="sys-cartao-texto">
-                    Todas as tentativas finalizadas do estudante nos quizzes avaliados, com os
-                    filtros escolhidos.
-                </p>
-                {@render tabelaPercentuais('Funções cognitivas', 'Nenhuma função cognitiva relacionada aos itens.', relatorio.funcoes)}
-                {@render tabelaPercentuais('Conteúdos curriculares', 'Nenhum conteúdo curricular relacionado aos itens.', relatorio.conteudos)}
-            </div>
-        </section>
+        <Cartao titulo="Acerto geral" id="gs-diag-global" texto="Todas as tentativas finalizadas do estudante nos quizzes avaliados, com os filtros escolhidos.">
+            {@render tabelaPercentuais('Funções cognitivas', 'Nenhuma função cognitiva relacionada aos itens.', relatorio.funcoes)}
+            {@render tabelaPercentuais('Conteúdos curriculares', 'Nenhum conteúdo curricular relacionado aos itens.', relatorio.conteudos)}
+        </Cartao>
+
+        <!-- Perfil cognitivo: o Painel cognitivo da sidebar antiga, com o estudante
+             que esta seção escolheu (sem segundo seletor). -->
+        {#if userid > 0}
+            <PainelCognitivo {config} userid={userid} embutido {aoInvestigar} />
+        {/if}
     {/if}
 </div>
 
@@ -760,24 +778,10 @@
         grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
         gap: 0.75rem;
     }
-    .gs-diag-indicadores {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-        gap: 0.6rem;
+    /* A grade e o tile são os do Relatório (`.gs-kpis` + `Kpi`); aqui só a
+       folga vertical que o cartão do diagnóstico pedia. */
+    .gs-diag-kpis {
         margin: 0.75rem 0;
-        padding: 0;
-        list-style: none;
-    }
-    .gs-diag-indicadores li {
-        display: flex;
-        flex-direction: column;
-        gap: 0.15rem;
-        padding: 0.6rem 0.75rem;
-    }
-    .gs-diag-numero {
-        font-size: 1.3rem;
-        font-weight: 700;
-        color: var(--sys-dark);
     }
     .gs-diag-graficos {
         display: grid;

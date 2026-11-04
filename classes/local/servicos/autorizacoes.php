@@ -80,8 +80,7 @@ class autorizacoes {
             // O Painel cognitivo entra junto do de neuroaprendizagem: é a mesma
             // leitura por designação em vigor, e a tela manda o docente para as
             // evidências do relatório.
-            'rel_historico', 'rel_docente', 'rel_diagnostico', 'rel_explorador',
-            'rel_neuro', 'rel_cognitivo',
+            'rel_historico', 'rel_docente', 'rel_explorador', 'rel_neuro',
         ],
         self::PERFIL_COMUM => [
             // Sem view: só o envio pelo Acesso do informe e a própria Caixa.
@@ -167,8 +166,6 @@ class autorizacoes {
             ['chave' => 'rel_curso', 'rotulo' => 'Relatório de cursos', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_historico', 'rotulo' => 'Histórico acadêmico discente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_docente', 'rotulo' => 'Histórico acadêmico docente', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_diagnostico', 'rotulo' => 'Diagnóstico discente', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_cognitivo', 'rotulo' => 'Painel cognitivo', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de formação', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_neuro', 'rotulo' => 'Relatório de neuroaprendizagem', 'grupo' => 'Relatórios'],
 
@@ -386,21 +383,24 @@ class autorizacoes {
         'neuro_usuarios' => ['rel_neuro'],
         'neuro_relatorio' => ['rel_neuro'],
         // O Relatório de questionários virou o bloco Questionários do Diagnóstico
-        // discente: a leitura segue a chave da seção que a mostra (§15/§16).
-        'questionarios_usuarios' => ['rel_diagnostico'],
-        'questionarios_relatorio' => ['rel_diagnostico'],
+        // discente, que foi mesclado ao Relatório de neuroaprendizagem: a leitura
+        // segue a chave do relatório que a mostra (§15/§16).
+        'questionarios_usuarios' => ['rel_neuro'],
+        'questionarios_relatorio' => ['rel_neuro'],
         'historico_usuarios' => ['rel_historico'],
         'historico_relatorio' => ['rel_historico'],
         'historico_docente_usuarios' => ['rel_docente'],
         'historico_docente_relatorio' => ['rel_docente'],
-        'diagnostico_usuarios' => ['rel_diagnostico'],
-        'diagnostico_relatorio' => ['rel_diagnostico'],
-        'cognitivo_usuarios' => ['rel_cognitivo'],
-        'cognitivo_painel' => ['rel_cognitivo'],
+        // O Diagnóstico discente e o Painel cognitivo são blocos do Relatório de
+        // neuroaprendizagem: as três leituras seguem a chave dele.
+        'diagnostico_usuarios' => ['rel_neuro'],
+        'diagnostico_relatorio' => ['rel_neuro'],
+        'cognitivo_usuarios' => ['rel_neuro'],
+        'cognitivo_painel' => ['rel_neuro'],
         // O parecer cognitivo é lido dentro do painel; a gravação continua em
         // `manage` e não passa pela ponte.
-        'cognitivo_parecer_evidencias' => ['rel_cognitivo'],
-        'cognitivo_parecer_listar' => ['rel_cognitivo'],
+        'cognitivo_parecer_evidencias' => ['rel_neuro'],
+        'cognitivo_parecer_listar' => ['rel_neuro'],
         'explorador_iniciar' => ['rel_explorador'],
         'explorador_expandir' => ['rel_explorador'],
         'explorador_buscar' => ['rel_explorador'],

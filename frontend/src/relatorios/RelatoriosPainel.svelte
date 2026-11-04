@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ChartPieOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, LightbulbOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
@@ -17,7 +17,7 @@
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import MapaFluxo from '../lib/MapaFluxo.svelte';
-    import { passosDoFluxo, rotuloTipoEtapa } from '../lib/fluxo';
+    import { passosDoFluxo, rotuloSituacaoEtapa, rotuloTipoEtapa } from '../lib/fluxo';
     import ToastStack from '../lib/ToastStack.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     // Análise e Arquivo moram no Relatório: os atalhos abrem os mesmos apps das
@@ -29,7 +29,7 @@
     // Rótulo dos perfis que veem o aviso no Avisos (mesma regra da Gestão).
     import { rotuloPerfis } from '../lib/publicacao';
     import type { ItemChecklistInforme } from '../lib/types';
-    import { SEM_DATA, dataCurta, dataHora as data, mesAno } from '../lib/datas';
+    import { SEM_DATA, dataCurta, dataHora as data, horaCurta, mesAno } from '../lib/datas';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     // Cálculos de período e de tempo decorrido dos relatórios (compartilhados
     // com os painéis por modalidade).
@@ -47,7 +47,6 @@
     import PainelPublicacoes from './paineis/PainelPublicacoes.svelte';
     import PainelListas from './paineis/PainelListas.svelte';
     import PainelDiarios from './paineis/PainelDiarios.svelte';
-    import CardDiarios from './paineis/CardDiarios.svelte';
     // KPIs e gráficos de cada modalidade (extraídos do bloco inline da vista
     // detalhada): o pai passa as contagens do filtro e recebe o clique do
     // gráfico pelo `abrirDetalheGrafico`.
@@ -58,13 +57,13 @@
     import KpisDiarios from './paineis/KpisDiarios.svelte';
     import KpisProgramacao from './paineis/KpisProgramacao.svelte';
     import KpisCursos from './paineis/KpisCursos.svelte';
+    import Kpi from './paineis/Kpi.svelte';
     import ParticipantesFluxo from '../lib/detalhe/ParticipantesFluxo.svelte';
     import PareceresFluxo from '../lib/detalhe/PareceresFluxo.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
-    // Painel cognitivo: seção própria do Relatório detalhado, cruzando o
+    // O Painel cognitivo agora é embutido pelo Diagnóstico discente (um só item).
     // desempenho por função (neuro), a dificuldade dos itens (TRI) e o contexto
     // registrado no diário de instrução — AGENTS.md §16.
-    import PainelCognitivo from './paineis/PainelCognitivo.svelte';
     // O Dashboard saiu da seção própria e virou card desta página, abaixo do
     // divisor que separa os atalhos (acima) do painel (abaixo) — AGENTS.md §1.
     import DashboardPainel from './dashboard/App.svelte';
@@ -75,7 +74,6 @@
     // Histórico acadêmico docente: seção própria do Relatório detalhado (§1).
     import HistoricoDocente from './HistoricoDocente.svelte';
     // Diagnóstico discente: seção própria do Relatório detalhado (AGENTS.md §16).
-    import DiagnosticoDiscente from './DiagnosticoDiscente.svelte';
     // Explorador de formação: atalho do cartão, no mesmo drawer do assistente.
     import ExploradorFormacao from './ExploradorFormacao.svelte';
 import PieChart from '../lib/graficos/PieChart.svelte';
@@ -93,7 +91,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // A Análise de itens (TRI) não tem painel nem item de sidebar: o modelo Rasch
     // é o motor do Relatório de neuroaprendizagem, onde o ajuste depende dos b.
     type Secao = 'relatorios' | 'neuro' | 'explorador' | 'historico'
-        | 'docente' | 'diagnostico' | 'cognitivo';
+        | 'docente';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
     type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'diario' | 'publicacao' | 'programacao' | 'curso';
@@ -431,7 +429,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * investigar: o Relatório de neuroaprendizagem monta já neles e abre o
      * drill-down de evidências.
      */
-    let evidenciaAlvo = $state<{ userid: number; funcaoid: number } | null>(null);
     // Página do Relatório: duas vistas no mesmo endereço — o Dashboard (padrão) e
     // o Relatório detalhado, com a sidebar das seções (§1). O `?modo=...` do
     // atalho abre direto no detalhado.
@@ -612,8 +609,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { modo: 'curso', rotulo: 'Relatório de cursos' },
         { secao: 'historico', rotulo: 'Histórico acadêmico discente', separador: true },
         { secao: 'docente', rotulo: 'Histórico acadêmico docente' },
-        { secao: 'diagnostico', rotulo: 'Diagnóstico discente' },
-        { secao: 'cognitivo', rotulo: 'Painel cognitivo' },
         { secao: 'explorador', rotulo: 'Explorador de formação' },
         { secao: 'neuro', rotulo: 'Relatório de neuroaprendizagem', separador: true },
     ];
@@ -2079,7 +2074,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     /**
      * Faixas da distribuição de uma pergunta, para o donut do detalhe.
      *
-     * No Likert o rótulo sai com o peso ao lado ("Concordo totalmente (peso 1)"),
+     * No Likert o rótulo sai com o peso ao lado ("Concordo totalmente (peso 5)"),
      * para o gráfico mostrar a mesma nota que o CSV exporta.
      */
     function fatiasDaPergunta(pergunta: PerguntaResultado): FatiaGrafico[] {
@@ -2434,6 +2429,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function abrirRelatorio(evento: MouseEvent, modoEscolhido: Modo): void {
         gatilho = evento.currentTarget as HTMLElement;
         modo = modoEscolhido;
+        // O detalhe aberto na modalidade anterior fica na página (o de enquete é
+        // um cartão acima da lista): trocar de relatório fecha o que estava aberto,
+        // senão o informe aparece com o detalhe de uma enquete no meio dele.
+        fecharDetalhes();
         filtroTipo = 'todos';
         enquetesSelecionadas = [];
         informesSelecionados = [];
@@ -2452,17 +2451,18 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /**
-     * Painel cognitivo na página: seção própria do Relatório detalhado, aberta
-     * pela sidebar — sem drawer (§16).
+     * Fecha os detalhes abertos na página (enquete, informe, lista/aviso/diário,
+     * programação e curso) e o card do gráfico clicado. Chamado ao trocar de
+     * relatório, para nenhum detalhe sobreviver à modalidade que o abriu.
      */
-    function abrirCognitivoPagina(evento?: MouseEvent): void {
-        gatilho = evento?.currentTarget as HTMLElement | undefined;
-        secaoAtiva = 'cognitivo';
-        analiseAlvo = null;
-        arquivoAlvo = null;
-        analiseDiario = false;
-        arquivoDiario = false;
-        vista = 'detalhado';
+    function fecharDetalhes(): void {
+        enqueteAbertaId = null;
+        informeAbertoId = null;
+        registroAbertoId = null;
+        programacaoAbertaId = null;
+        cursoAbertoId = null;
+        detalheId = null;
+        detalheGrafico = null;
     }
 
     /** Volta do Relatório detalhado para o Dashboard (§1). */
@@ -2476,6 +2476,24 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     /** Recarrega o relatório por trás da sidebar depois de uma etapa concluída. */
     function atualizarRelatorios(): void {
+        void carregar();
+    }
+
+    /**
+     * Volta do app de Análise/Arquivo para o relatório da modalidade aberta.
+     *
+     * O app abre no lugar do relatório (`analiseAlvo`/`arquivoAlvo`) e só voltava
+     * pela sidebar; o botão de dentro dele devolve a página à lista, recarregando
+     * o relatório porque a etapa pode ter sido concluída ali mesmo.
+     */
+    function voltarAoRelatorio(): void {
+        analiseAlvo = null;
+        arquivoAlvo = null;
+        analiseDiario = false;
+        arquivoDiario = false;
+        secaoAtiva = 'relatorios';
+        vista = 'detalhado';
+        fecharDetalhes();
         void carregar();
     }
 
@@ -2523,6 +2541,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (primeiro.modo) {
             modo = primeiro.modo;
             secaoAtiva = 'relatorios';
+            fecharDetalhes();
         } else if (primeiro.secao) {
             secaoAtiva = primeiro.secao;
         }
@@ -2551,12 +2570,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 break;
             case 'docente':
                 abrirDocentePagina(evento);
-                break;
-            case 'diagnostico':
-                abrirDiagnosticoPagina(evento);
-                break;
-            case 'cognitivo':
-                abrirCognitivoPagina(evento);
                 break;
         }
     }
@@ -2617,31 +2630,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /**
-     * Painel cognitivo → evidências: o card de indício troca a seção e leva o
-     * estudante e a função para o drill-down do Relatório de neuroaprendizagem.
-     *
-     * @param funcaoid função cognitiva do indício
-     * @param userid estudante do painel
-     */
-    function investigarEvidencia(funcaoid: number, userid: number): void {
-        // Primeiro a seção (a abertura limpa o alvo anterior), depois o pedido:
-        // o componente de neuro monta já sabendo qual estudante e função abrir.
-        abrirNeuroPagina();
-        evidenciaAlvo = { userid, funcaoid };
-    }
-
-    /**
      * Relatório de neuroaprendizagem na página: seção própria do Relatório
      * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
      */
     function abrirNeuroPagina(evento?: MouseEvent): void {
         gatilho = evento?.currentTarget as HTMLElement | undefined;
         secaoAtiva = 'neuro';
-        // Abrir a seção pela sidebar limpa o alvo do painel: a neuro abre no
-        // Dashboard, como sempre, e o drill-down só vem quando foi pedido.
-        if (!evento) {
-            evidenciaAlvo = null;
-        }
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
@@ -2684,20 +2678,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     function abrirDocentePagina(evento?: MouseEvent): void {
         gatilho = evento?.currentTarget as HTMLElement | undefined;
         secaoAtiva = 'docente';
-        analiseAlvo = null;
-        arquivoAlvo = null;
-        analiseDiario = false;
-        arquivoDiario = false;
-        vista = 'detalhado';
-    }
-
-    /**
-     * Diagnóstico discente na página: seção própria do Relatório detalhado,
-     * aberta pela sidebar — sem drawer (§1).
-     */
-    function abrirDiagnosticoPagina(evento?: MouseEvent): void {
-        gatilho = evento?.currentTarget as HTMLElement | undefined;
-        secaoAtiva = 'diagnostico';
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
@@ -3106,18 +3086,20 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             }
         }
         const ordens = [...colunas.keys()].sort((a, b) => a - b);
+        // Sem a coluna Título (a enquete é identificada na primeira coluna): a
+        // data e a hora da resposta ficam em colunas próprias.
         const linhas: string[][] = [[
-            'Enquete', 'Título', 'Modalidade', 'Respondente', 'Data',
+            'Enquete', 'Modalidade', 'Respondente', 'Data', 'hora',
             ...ordens.map((ordem) => `${ordem}. ${colunas.get(ordem) ?? ''}`),
         ]];
         for (const item of respostasExportar) {
             const porOrdem = new Map(item.itens.map((pergunta) => [pergunta.ordem, pergunta.resposta]));
             linhas.push([
                 item.enquete.name,
-                item.enquete.title,
                 item.modalidade,
                 item.anonima ? 'Anônima' : item.usuario,
-                data(item.timecreated),
+                dataCurta(item.timecreated),
+                horaCurta(item.timecreated),
                 ...ordens.map((ordem) => porOrdem.get(ordem) ?? ''),
             ]);
         }
@@ -3359,8 +3341,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
 
         linhas.push(['Pergunta', 'Tipo', 'Resposta', 'Respondente ou total']);
-        for (const pergunta of relatorio.perguntas) {
-            const titulo = `${pergunta.ordem}. ${pergunta.enunciado}`;
+        // A lista já vem sem os rótulos: a numeração é a posição da pergunta respondível.
+        relatorio.perguntas.forEach((pergunta, indice) => {
+            const titulo = `${indice + 1}. ${pergunta.enunciado}`;
             if (pergunta.tipo === 'curta' || pergunta.tipo === 'longa') {
                 if (!pergunta.textos.length) {
                     linhas.push([titulo, rotuloTipo(pergunta.tipo), 'Sem respostas', '0']);
@@ -3368,7 +3351,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 for (const texto of pergunta.textos) {
                     linhas.push([titulo, rotuloTipo(pergunta.tipo), texto.resposta, texto.respondente]);
                 }
-                continue;
+                return;
             }
             for (const item of pergunta.distribuicao) {
                 // No Likert a linha sai com o peso do rótulo, não com o texto da escala.
@@ -3380,7 +3363,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             if (pergunta.media !== null) {
                 linhas.push([titulo, rotuloTipo(pergunta.tipo), 'Média', String(pergunta.media)]);
             }
-        }
+        });
 
         baixarCsv(`relatorio-${relatorio.enquete.title.toLowerCase()}.csv`, linhas);
     }
@@ -3517,10 +3500,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         <GraduationCapOutline />
     {:else if nome === 'docente'}
         <UserGraduateOutline />
-    {:else if nome === 'diagnostico'}
-        <ChartPieOutline />
-    {:else if nome === 'cognitivo'}
-        <LightbulbOutline />
     {:else}
         <ArchiveOutline />
     {/if}
@@ -3665,7 +3644,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     modoInicial={analiseAlvo === 'diario' ? 'lista_presenca' : analiseAlvo}
                     registroInicial={analiseRegistro}
                     diario={analiseDiario}
-                    aoAtualizar={atualizarRelatorios} />
+                    aoAtualizar={atualizarRelatorios}
+                    aoAbrirRelatorio={voltarAoRelatorio} />
             {:else if arquivoAlvo}
                 <ArquivoEnquete
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl,
@@ -3674,13 +3654,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     modoInicial={arquivoAlvo === 'diario' ? 'lista_presenca' : arquivoAlvo}
                     registroInicial={arquivoRegistro}
                     diario={arquivoDiario}
-                    aoAtualizar={atualizarRelatorios} />
+                    aoAtualizar={atualizarRelatorios}
+                    aoAbrirRelatorio={voltarAoRelatorio} />
             {:else if secaoAtiva === 'neuro'}
                 <NeuroRelatorio
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
                     podeGerir={config.podeGerir === true}
-                    alvoEvidencia={evidenciaAlvo}
-                    aoConsumirAlvo={() => (evidenciaAlvo = null)}
                     naPagina />
             {:else if secaoAtiva === 'explorador'}
                 <ExploradorFormacao
@@ -3694,11 +3673,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             {:else if secaoAtiva === 'docente'}
                 <HistoricoDocente
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }} />
-            {:else if secaoAtiva === 'diagnostico'}
-                <DiagnosticoDiscente
-                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }} />
-            {:else if secaoAtiva === 'cognitivo'}
-                <PainelCognitivo config={config} aoInvestigar={investigarEvidencia} />
             {:else}
                 <div class="gs-painel-relatorio">
                     <div class="sys-faixa-escura">
@@ -4089,19 +4063,24 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         <Alerta tom="erro" papel="alert">{erro}</Alerta>
                     {/if}
 
-                        <KpisEnquetes kpis={kpisEnquete} taxa={taxaPorEnquete} fatiasTipo={fatiasTipoEnquete} fatiasSituacao={fatiasSituacaoEnquete} volume={volumeRespostas} aoDetalhe={abrirDetalheGrafico} />
-
-                        <KpisInformes kpis={kpisInforme} fatiasTipo={fatiasPorTipo} fatiasSituacao={fatiasPorSituacao} volume={volumeMensal} progresso={progressoPorTipo} aoDetalhe={abrirDetalheGrafico} />
-
-                        <KpisPublicacoes kpis={kpisPublicacao} fatiasTipo={fatiasTipoPublicacao} fatiasSituacao={fatiasSituacaoPublicacao} volume={volumePublicacoes} tempo={tempoPorTipoPublicacao} aoDetalhe={abrirDetalheGrafico} />
-
-                        <KpisListas kpis={kpisLista} fatiasTipo={fatiasTipoLista} fatiasSituacao={fatiasSituacaoLista} volume={volumeListas} progresso={progressoPorTipoLista} aoDetalhe={abrirDetalheGrafico} />
-
-                        <KpisDiarios kpis={kpisDiario} fatiasTipo={fatiasTipoDiario} fatiasSituacao={fatiasSituacaoDiario} volume={volumeDiarios} progresso={progressoPorTipoDiario} aoDetalhe={abrirDetalheGrafico} />
-
-                        <KpisProgramacao kpis={kpisProgramacao} volume={volumeProgramacao} diaSemana={eventosPorDiaSemana} unidades={unidadesMaisProgramadas} aoDetalhe={abrirDetalheGrafico} />
-
-                        <KpisCursos kpis={kpisCurso} fatiasTipo={fatiasTipoCurso} fatiasVinculo={fatiasVinculoCurso} carga={cargaPorCurso} aoDetalhe={abrirDetalheGrafico} />
+                        <!-- Cada relatório de modalidade mostra só os indicadores e os
+                             gráficos da própria modalidade: os painéis das demais não
+                             são montados (não ficam ocultos no meio da página). -->
+                        {#if modo === 'enquete'}
+                            <KpisEnquetes kpis={kpisEnquete} taxa={taxaPorEnquete} fatiasTipo={fatiasTipoEnquete} fatiasSituacao={fatiasSituacaoEnquete} volume={volumeRespostas} aoDetalhe={abrirDetalheGrafico} />
+                        {:else if modo === 'informe'}
+                            <KpisInformes kpis={kpisInforme} fatiasTipo={fatiasPorTipo} fatiasSituacao={fatiasPorSituacao} volume={volumeMensal} progresso={progressoPorTipo} aoDetalhe={abrirDetalheGrafico} />
+                        {:else if modo === 'publicacao'}
+                            <KpisPublicacoes kpis={kpisPublicacao} fatiasTipo={fatiasTipoPublicacao} fatiasSituacao={fatiasSituacaoPublicacao} volume={volumePublicacoes} tempo={tempoPorTipoPublicacao} aoDetalhe={abrirDetalheGrafico} />
+                        {:else if modo === 'lista_presenca'}
+                            <KpisListas kpis={kpisLista} fatiasTipo={fatiasTipoLista} fatiasSituacao={fatiasSituacaoLista} volume={volumeListas} progresso={progressoPorTipoLista} aoDetalhe={abrirDetalheGrafico} />
+                        {:else if modo === 'diario'}
+                            <KpisDiarios kpis={kpisDiario} fatiasTipo={fatiasTipoDiario} fatiasSituacao={fatiasSituacaoDiario} volume={volumeDiarios} progresso={progressoPorTipoDiario} aoDetalhe={abrirDetalheGrafico} />
+                        {:else if modo === 'programacao'}
+                            <KpisProgramacao kpis={kpisProgramacao} volume={volumeProgramacao} diaSemana={eventosPorDiaSemana} unidades={unidadesMaisProgramadas} aoDetalhe={abrirDetalheGrafico} />
+                        {:else if modo === 'curso'}
+                            <KpisCursos kpis={kpisCurso} fatiasTipo={fatiasTipoCurso} fatiasVinculo={fatiasVinculoCurso} carga={cargaPorCurso} aoDetalhe={abrirDetalheGrafico} />
+                        {/if}
 
                     {#if registroAbertoId !== null}
                         <!-- Aviso, lista de presença e diário abrem o detalhe na própria página (§12). -->
@@ -4511,9 +4490,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             {#if (relatorio.perguntas ?? []).length === 0}
                                                 <p class="sys-muted">Nenhuma pergunta na modalidade.</p>
                                             {:else}
-                                                {#each relatorio.perguntas ?? [] as pergunta (pergunta.ordem)}
+                                                {#each relatorio.perguntas ?? [] as pergunta, indice (pergunta.ordem)}
                                                     <article class="gs-impressao-pergunta">
-                                                        <h5>{pergunta.ordem}. {pergunta.enunciado}</h5>
+                                                        <h5>{indice + 1}. {pergunta.enunciado}</h5>
                                                         <p class="sys-muted">
                                                             {pergunta.total} resposta(s)
                                                             {#if pergunta.media !== null}· média {pergunta.media}{/if}
@@ -4544,15 +4523,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                                             <h4>Respostas</h4>
                                             {#if enquete.anonima}
+                                                <!-- Anônima: as respostas aparecem, sem o respondente (§10). -->
                                                 <p class="sys-muted">
-                                                    Enquete anônima: as respostas não são exibidas.
+                                                    Enquete anônima: as respostas aparecem sem identificar o respondente.
                                                 </p>
-                                            {:else if (relatorio.respostas ?? []).length === 0}
+                                            {/if}
+                                            {#if (relatorio.respostas ?? []).length === 0}
                                                 <p class="sys-muted">Nenhuma resposta registrada.</p>
                                             {:else}
                                                 {#each relatorio.respostas ?? [] as resposta (resposta.id)}
                                                     <article class="gs-impressao-pergunta">
-                                                        <h5>{resposta.usuario || SEM_DATA}</h5>
+                                                        <h5>{enquete.anonima
+                                                            ? 'Respondente anônimo'
+                                                            : (resposta.usuario || SEM_DATA)}</h5>
                                                         <p class="sys-muted">{data(resposta.timecreated)}</p>
                                                         <dl class="gs-relatorio-respostas">
                                                             {#each resposta.itens as item (item.ordem)}
@@ -4707,8 +4690,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                             <tr>
                                                                 <td>{etapa.ordem}</td>
                                                                 <td>{rotuloTipoEtapa(etapa.tipo)}</td>
-                                                                <td>{etapa.usuario || SEM_DATA}</td>
-                                                                <td>{etapa.situacao === 'concluida' ? 'Concluída' : 'Pendente'}</td>
+                                                                <td>{etapa.usuario || SEM_DATA}</td>                                                                 <td>{rotuloSituacaoEtapa(etapa.situacao)}</td>
                                                                 <td>{etapa.timeconcluida
                                                                     ? data(etapa.timeconcluida)
                                                                     : SEM_DATA}</td>
@@ -4974,36 +4956,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         </p>
 
         <section class="gs-kpis gs-kpis-enquete" aria-label="Indicadores da enquete">
-            <article class="sys-cartao">
-                <div class="sys-cartao-corpo">
-                    <p class="gs-kpi-rotulo">Encaminhados</p>
-                    <p class="gs-kpi-valor">{relatorio.estatisticas.enviados}</p>
-                    <p class="sys-muted gs-kpi-nota">Destinatários dos grupos</p>
-                </div>
-            </article>
-            <article class="sys-cartao">
-                <div class="sys-cartao-corpo">
-                    <p class="gs-kpi-rotulo">Respondidos</p>
-                    <p class="gs-kpi-valor">{relatorio.estatisticas.respondidos}</p>
-                    <p class="sys-muted gs-kpi-nota">Respostas registradas</p>
-                </div>
-            </article>
-            <article class="sys-cartao">
-                <div class="sys-cartao-corpo">
-                    <p class="gs-kpi-rotulo">Pendentes</p>
-                    <p class="gs-kpi-valor">{relatorio.estatisticas.pendentes}</p>
-                    <p class="sys-muted gs-kpi-nota">Ainda não responderam</p>
-                </div>
-            </article>
-            <article class="sys-cartao">
-                <div class="sys-cartao-corpo">
-                    <p class="gs-kpi-rotulo">Taxa de resposta</p>
-                    <p class="gs-kpi-valor {classeTaxa(relatorio.estatisticas.taxa)}">
-                        {relatorio.estatisticas.taxa}%
-                    </p>
-                    <p class="sys-muted gs-kpi-nota">Respondidos ÷ encaminhados</p>
-                </div>
-            </article>
+            <Kpi rotulo="Encaminhados" nota="Destinatários dos grupos">{relatorio.estatisticas.enviados}</Kpi>
+            <Kpi rotulo="Respondidos" nota="Respostas registradas">{relatorio.estatisticas.respondidos}</Kpi>
+            <Kpi rotulo="Pendentes" nota="Ainda não responderam">{relatorio.estatisticas.pendentes}</Kpi>
+            <Kpi rotulo="Taxa de resposta" classeValor={classeTaxa(relatorio.estatisticas.taxa)}
+                nota="Respondidos ÷ encaminhados">{relatorio.estatisticas.taxa}%</Kpi>
         </section>
     {/if}
 {/snippet}
@@ -5443,41 +5400,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
 
                                 <section class="gs-kpis" aria-label="Indicadores da programação">
-                                    <article class="sys-cartao">
-                                        <div class="sys-cartao-corpo">
-                                            <p class="gs-kpi-rotulo">Dias programados</p>
-                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.dias}</p>
-                                            <p class="sys-muted gs-kpi-nota">No período coberto</p>
-                                        </div>
-                                    </article>
-                                    <article class="sys-cartao">
-                                        <div class="sys-cartao-corpo">
-                                            <p class="gs-kpi-rotulo">Eventos</p>
-                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.eventos}</p>
-                                            <p class="sys-muted gs-kpi-nota">Somados nos dias</p>
-                                        </div>
-                                    </article>
-                                    <article class="sys-cartao">
-                                        <div class="sys-cartao-corpo">
-                                            <p class="gs-kpi-rotulo">Unidades</p>
-                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.unidades}</p>
-                                            <p class="sys-muted gs-kpi-nota">Distintas nos eventos</p>
-                                        </div>
-                                    </article>
-                                    <article class="sys-cartao">
-                                        <div class="sys-cartao-corpo">
-                                            <p class="gs-kpi-rotulo">Carga horária</p>
-                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.cargahoras} h</p>
-                                            <p class="sys-muted gs-kpi-nota">Soma das durações</p>
-                                        </div>
-                                    </article>
-                                    <article class="sys-cartao">
-                                        <div class="sys-cartao-corpo">
-                                            <p class="gs-kpi-rotulo">Média por dia</p>
-                                            <p class="gs-kpi-valor">{programacaoDetalhe.metricas.mediaeventos}</p>
-                                            <p class="sys-muted gs-kpi-nota">Eventos por dia programado</p>
-                                        </div>
-                                    </article>
+                                    <Kpi rotulo="Dias programados" nota="No período coberto">
+                                        {programacaoDetalhe.metricas.dias}</Kpi>
+                                    <Kpi rotulo="Eventos" nota="Somados nos dias">
+                                        {programacaoDetalhe.metricas.eventos}</Kpi>
+                                    <Kpi rotulo="Unidades" nota="Distintas nos eventos">
+                                        {programacaoDetalhe.metricas.unidades}</Kpi>
+                                    <Kpi rotulo="Carga horária" nota="Soma das durações">
+                                        {programacaoDetalhe.metricas.cargahoras} h</Kpi>
+                                    <Kpi rotulo="Média por dia" nota="Eventos por dia programado">
+                                        {programacaoDetalhe.metricas.mediaeventos}</Kpi>
                                 </section>
 
                                 <dl class="gs-informe-dados">
@@ -5626,34 +5558,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
                                 {#if secaoCurso === 'resumo'}
                                     <section class="gs-kpis" aria-label="Indicadores do curso">
-                                        <article class="sys-cartao">
-                                            <div class="sys-cartao-corpo">
-                                                <p class="gs-kpi-rotulo">Unidades</p>
-                                                <p class="gs-kpi-valor">{cursoDetalhe.totalunidades}</p>
-                                                <p class="sys-muted gs-kpi-nota">No currículo</p>
-                                            </div>
-                                        </article>
-                                        <article class="sys-cartao">
-                                            <div class="sys-cartao-corpo">
-                                                <p class="gs-kpi-rotulo">Carga horária</p>
-                                                <p class="gs-kpi-valor">{cursoDetalhe.cargahorariatotal} h</p>
-                                                <p class="sys-muted gs-kpi-nota">Soma dos vínculos</p>
-                                            </div>
-                                        </article>
-                                        <article class="sys-cartao">
-                                            <div class="sys-cartao-corpo">
-                                                <p class="gs-kpi-rotulo">Avaliações</p>
-                                                <p class="gs-kpi-valor">{cursoDetalhe.totalavaliacoes}</p>
-                                                <p class="sys-muted gs-kpi-nota">Ligadas às unidades</p>
-                                            </div>
-                                        </article>
-                                        <article class="sys-cartao">
-                                            <div class="sys-cartao-corpo">
-                                                <p class="gs-kpi-rotulo">Turmas</p>
-                                                <p class="gs-kpi-valor">{cursoDetalhe.turmas.length}</p>
-                                                <p class="sys-muted gs-kpi-nota">No vínculo do curso</p>
-                                            </div>
-                                        </article>
+                                        <Kpi rotulo="Unidades" nota="No currículo">{cursoDetalhe.totalunidades}</Kpi>
+                                        <Kpi rotulo="Carga horária" nota="Soma dos vínculos">
+                                            {cursoDetalhe.cargahorariatotal} h</Kpi>
+                                        <Kpi rotulo="Avaliações" nota="Ligadas às unidades">
+                                            {cursoDetalhe.totalavaliacoes}</Kpi>
+                                        <Kpi rotulo="Turmas" nota="No vínculo do curso">{cursoDetalhe.turmas.length}</Kpi>
                                     </section>
 
                                     <dl class="gs-informe-dados">
@@ -5997,21 +5907,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         justify-content: center;
         gap: 1.25rem;
     }
-    .gs-atalhos-divisor {
-        width: 100%;
-        margin: 0;
-        border: 0;
-        border-top: 1px solid var(--color-base-300);
-    }
-
-    /* Divisor entre os atalhos (acima) e o card do Dashboard (abaixo). */
-    .gs-divisor {
-        width: 100%;
-        margin: 0;
-        border: 0;
-        border-top: 1px solid var(--color-base-300);
-    }
-
     /* Página de Relatório detalhado (§1): a sidebar das seções fica à esquerda e o
        conteúdo à direita, na mesma página do Dashboard — sem camada nem fundo. */
     /* Sidebar só de ícones (§12): a coluna fica na largura do botão de
@@ -6050,13 +5945,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         display: grid;
         gap: 0.75rem;
         min-width: 0;
-    }
-
-    .gs-detalhado-acoes {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
     }
 
     /* Relatório da modalidade: cabeçalho e conteúdo no lugar do modal antigo. */
@@ -6176,129 +6064,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         font-size: 0.72rem;
     }
 
-    .gs-donut-area {
-        display: flex;
-        align-items: center;
-        gap: 0.9rem;
-        flex-wrap: wrap;
-    }
-
-    .gs-donut {
-        position: relative;
-        flex: 0 0 auto;
-        width: 6.5rem;
-        height: 6.5rem;
-        border-radius: 50%;
-        display: grid;
-        place-items: center;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-    }
-
-    .gs-donut::after {
-        content: '';
-        position: absolute;
-        inset: 22%;
-        border-radius: 50%;
-        background: var(--sys-superficie);
-    }
-
-    .gs-donut-centro {
-        position: relative;
-        z-index: 1;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        line-height: 1.05;
-        font-size: 0.68rem;
-        text-align: center;
-    }
-
-    .gs-legenda {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        flex: 1 1 7rem;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-        font-size: 0.75rem;
-    }
-
-    .gs-legenda-cor {
-        width: 0.6rem;
-        height: 0.6rem;
-        border-radius: 0.15rem;
-    }
-
-    .gs-legenda-rotulo {
-        overflow-wrap: anywhere;
-    }
-
-    .gs-legenda-total {
-        font-variant-numeric: tabular-nums;
-        color: var(--sys-muted);
-    }
-
-    .gs-colunas {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        grid-auto-flow: column;
-        grid-auto-columns: 1fr;
-        gap: 0.4rem;
-        height: 7rem;
-    }
-
-    .gs-coluna-trilho {
-        display: flex;
-        align-items: flex-end;
-        justify-self: stretch;
-        height: 100%;
-        border-radius: var(--sys-raio);
-        background: color-mix(in oklab, var(--sys-dark) 6%, transparent);
-    }
-
-    .gs-coluna {
-        display: block;
-        width: 100%;
-        min-height: 0.15rem;
-        border-radius: var(--sys-raio);
-        background: var(--sys-brand);
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-    }
-
-    .gs-coluna-total {
-        font-weight: 650;
-        color: var(--sys-texto);
-        font-variant-numeric: tabular-nums;
-    }
-
-    .gs-coluna-rotulo {
-        text-transform: uppercase;
-        letter-spacing: 0.02em;
-        font-size: 0.62rem;
-    }
-
-    .gs-progresso {
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-        min-width: 11rem;
-    }
-
-    .gs-progresso-topo {
-        display: flex;
-        justify-content: space-between;
-        gap: 0.5rem;
-        font-size: 0.72rem;
-        font-weight: 600;
-        color: var(--sys-texto);
-    }
-
     /* A faixa semafórica da taxa de resposta mora em `styles/theme.css`: a
        mesma classe colore a tabela (PainelEnquetes) e os KPIs daqui. */
 
@@ -6307,13 +6072,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         font-size: 0.82rem;
     }
 
-    /* Indicadores dentro do drawer: cards um pouco mais compactos. */
-    .gs-kpis-enquete .gs-kpi-valor {
+    /* Indicadores da enquete: cards um pouco mais compactos. As classes são as
+       do `Kpi` (filho), então a regra é global como as demais dos KPIs. */
+    :global(.gs-kpis-enquete .gs-kpi-valor) {
         font-size: 1.35rem;
-    }
-
-    .gs-donut-pergunta {
-        margin-top: 0.5rem;
     }
 
 
@@ -6328,16 +6090,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         margin: 0.15rem 0 0;
         color: var(--sys-muted);
         font-size: 0.78rem;
-    }
-
-    /* Descrição longa dentro da célula: uma linha com reticências, para a
-       tabela não esticar a coluna. */
-    .gs-texto-corte {
-        display: block;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     .gs-oculto {
@@ -6357,10 +6109,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         white-space: nowrap;
     }
 
-    .gs-linha-ativa {
-        background: color-mix(in oklab, var(--sys-acento) 8%, transparent);
-    }
-
     .gs-resultados {
         display: flex;
         flex-direction: column;
@@ -6373,14 +6121,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         align-items: center;
         justify-content: flex-end;
         gap: 0.5rem;
-    }
-
-    /* Filtro rápido de presença: um grupo de botões à esquerda da busca. */
-    .gs-filtros-presenca {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem;
-        margin-right: auto;
     }
 
     .gs-estatisticas,
@@ -6405,27 +6145,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         font-weight: 600;
         color: var(--sys-texto);
     }
-    .gs-informe-descricao,
-    .gs-campo-valor,
-    .gs-publicacao-texto {
-        margin: 0;
-        white-space: pre-wrap;
-    }
-    .gs-publicacao-texto {
-        padding: 0.65rem 0.75rem;
-        border: 1px solid var(--color-base-300);
-        border-left: 3px solid var(--sys-acento);
-        border-radius: var(--sys-raio);
-        background: var(--sys-superficie);
-    }
-    .gs-lista-eventos {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: 0.4rem;
-    }
-
 
 
 
@@ -6441,30 +6160,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         font-weight: 650;
     }
 
-    .gs-parecer {
-        padding: 0.65rem 0.75rem;
-        border: 1px solid var(--color-base-300);
-        border-left: 3px solid var(--sys-acento);
-        border-radius: var(--sys-raio);
-        background: var(--sys-superficie);
-    }
-
-    .gs-parecer-texto {
-        margin: 0 0 0.35rem;
-        white-space: pre-wrap;
-    }
-
     .gs-parecer-form {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-    }
-
-    .gs-pergunta {
-        padding: 0.75rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        background: var(--sys-superficie);
         display: flex;
         flex-direction: column;
         gap: 0.5rem;
@@ -6699,31 +6395,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
     }
 
-    .gs-textos {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
-    }
 
 
-
-    .gs-auditoria-lista {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 0.35rem;
-        font-size: 0.82rem;
-    }
-
-
-    .gs-auditoria-descricao {
-        grid-column: 1;
-    }
 
 
     .gs-detalhe-itens {
@@ -6800,10 +6473,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             display: none !important;
         }
 
-        .sys-painel,
         .sys-painel-direita,
-        .sys-painel-corpo,
-        .gs-drawer-corpo {
+        .sys-painel-corpo {
             position: static;
             display: block;
             width: auto;
@@ -6847,9 +6518,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
     .gs-impressao-cabecalho p {
         margin: 0 0 0.6rem;
-    }
-    .gs-impressao-lista h4 {
-        margin: 1rem 0 0.4rem;
     }
     .gs-lista-pareceres {
         list-style: none;

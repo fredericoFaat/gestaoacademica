@@ -29,6 +29,10 @@
     // agora mora só aqui, porque o ajuste deste relatório usa os b calibrados.
     import RadarChart from '../lib/graficos/RadarChart.svelte';
     import type { SerieLinha, SerieRadar } from '../lib/graficos/types';
+    import Cartao from './paineis/Cartao.svelte';
+    // Diagnóstico discente: a seção foi mesclada a este relatório e usa o mesmo
+    // seletor de discente (§1/§16).
+    import DiagnosticoDiscente from './DiagnosticoDiscente.svelte';
 
     let {
         config,
@@ -974,14 +978,28 @@
 
     async function carregarUsuarios(): Promise<void> {
         carregandoUsuarios = true;
-        const resposta = await operationApi<{ usuarios: Usuario[] }>(
-            config.apiUrl, config.sesskey, 'neuro_usuarios');
+        const [resposta, diagnostico] = await Promise.all([
+            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'neuro_usuarios'),
+            // O Diagnóstico discente foi mesclado a este relatório: quem está em
+            // subturma entra no seletor mesmo sem tentativa finalizada, senão a
+            // parte de presença e metodologias ficaria inalcançável.
+            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'diagnostico_usuarios'),
+        ]);
         carregandoUsuarios = false;
         if (!resposta.ok) {
             erro = resposta.error;
             return;
         }
-        usuarios = resposta.usuarios ?? [];
+        const lista = [...(resposta.usuarios ?? [])];
+        const vistos = new Set(lista.map((usuario) => usuario.id));
+        for (const usuario of diagnostico.ok ? (diagnostico.usuarios ?? []) : []) {
+            if (!vistos.has(usuario.id)) {
+                vistos.add(usuario.id);
+                lista.push(usuario);
+            }
+        }
+        lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+        usuarios = lista;
     }
 
     /** Questionários que podem entrar na calibração (vínculo com avaliação). */
@@ -1310,265 +1328,252 @@
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando o relatório…</p>
         {:else if relatorio}
-            <section class="sys-cartao" aria-labelledby="gs-neuro-filtros">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-filtros">Filtros do relatório</h3>
+            <Cartao titulo="Filtros do relatório" id="gs-neuro-filtros">
+                <p class="sys-muted gs-neuro-nota">
+                    O recorte vale para as três camadas: desenvolvimento, desempenho e condições contextuais.
+                </p>
+                <div class="gs-neuro-filtros">
+                    <label class="gs-filtro">
+                        <span>Curso</span>
+                        <select class="sys-selecao sys-selecao-sm" value={cursoId} onchange={escolherCurso}
+                            aria-label="Curso do relatório">
+                            <option value={0}>Todos os cursos</option>
+                            {#each relatorio.filtros.cursos as curso (curso.id)}
+                                <option value={curso.id}>{curso.nome}</option>
+                            {/each}
+                        </select>
+                    </label>
+                    <label class="gs-filtro">
+                        <span>Questionário</span>
+                        <select class="sys-selecao sys-selecao-sm" value={quizId} onchange={escolherQuestionario}
+                            aria-label="Questionário do relatório">
+                            <option value={0}>Todos os questionários</option>
+                            {#each questionariosFiltro as questionario (questionario.id)}
+                                <option value={questionario.id}>{questionario.nome}</option>
+                            {/each}
+                        </select>
+                    </label>
+                </div>
+                <p class="sys-muted gs-neuro-nota" role="status">
+                    {relatorio.resumo.tentativas} tentativa(s) no recorte ·
+                    {relatorio.resumo.funcoesmedidas} de {relatorio.resumo.funcoes} função(ões) com dados ·
+                    {relatorio.resumo.questoesnaoclassificadas} questão(ões) sem função cognitiva
+                </p>
+            </Cartao>
+
+            {#if podeGerir}
+                <Cartao titulo="Calibração dos itens (TRI)" id="gs-neuro-calibracao">
                     <p class="sys-muted gs-neuro-nota">
-                        O recorte vale para as três camadas: desenvolvimento, desempenho e condições contextuais.
+                        O ajuste pela dificuldade lê o <em>b</em> de cada item já gravado pela TRI —
+                        o do questionário da tentativa, com o conjunto global como reserva. Sem item
+                        calibrado, a série cai no acerto bruto. Calibrar regrava o <em>b</em> dos itens
+                        e o θ de cada tentativa concluída do conjunto: é essa medida repetida que a
+                        série ajustada e o Painel cognitivo leem.
+                    </p>
+                    <p class="sys-muted gs-neuro-nota" role="status">
+                        {relatorio.ajuste.itenscalibrados} item(ns) com <em>b</em> calibrado ·
+                        {relatorio.ajuste.tentativasajustadas} tentativa(s) ajustada(s) neste recorte ·
+                        modelo {relatorio.ajuste.modelo}
                     </p>
                     <div class="gs-neuro-filtros">
                         <label class="gs-filtro">
-                            <span>Curso</span>
-                            <select class="sys-selecao sys-selecao-sm" value={cursoId} onchange={escolherCurso}
-                                aria-label="Curso do relatório">
-                                <option value={0}>Todos os cursos</option>
-                                {#each relatorio.filtros.cursos as curso (curso.id)}
-                                    <option value={curso.id}>{curso.nome}</option>
-                                {/each}
-                            </select>
-                        </label>
-                        <label class="gs-filtro">
-                            <span>Questionário</span>
-                            <select class="sys-selecao sys-selecao-sm" value={quizId} onchange={escolherQuestionario}
-                                aria-label="Questionário do relatório">
-                                <option value={0}>Todos os questionários</option>
-                                {#each questionariosFiltro as questionario (questionario.id)}
-                                    <option value={questionario.id}>{questionario.nome}</option>
+                            <span>Conjunto da calibração</span>
+                            <select class="sys-selecao sys-selecao-sm" value={quizTri}
+                                aria-label="Conjunto da calibração"
+                                disabled={calibrandoTri || carregandoPreviaTri}
+                                onchange={(evento) => {
+                                    quizTri = Number(evento.currentTarget.value);
+                                    previaTri = null;
+                                    resultadoTri = null;
+                                    avisoTri = '';
+                                    erroTri = '';
+                                }}>
+                                <option value={0}>Conjunto global (todos os questionários)</option>
+                                {#each questionariosTri as questionario (questionario.id)}
+                                    <option value={questionario.id}>
+                                        {questionario.name} — {questionario.curso}
+                                        ({questionario.tentativas} tentativa(s))
+                                    </option>
                                 {/each}
                             </select>
                         </label>
                     </div>
-                    <p class="sys-muted gs-neuro-nota" role="status">
-                        {relatorio.resumo.tentativas} tentativa(s) no recorte ·
-                        {relatorio.resumo.funcoesmedidas} de {relatorio.resumo.funcoes} função(ões) com dados ·
-                        {relatorio.resumo.questoesnaoclassificadas} questão(ões) sem função cognitiva
-                    </p>
-                </div>
-            </section>
-
-            {#if podeGerir}
-                <section class="sys-cartao" aria-labelledby="gs-neuro-calibracao">
-                    <div class="sys-cartao-corpo">
-                        <h3 class="sys-cartao-titulo" id="gs-neuro-calibracao">
-                            Calibração dos itens (TRI)
-                        </h3>
-                        <p class="sys-muted gs-neuro-nota">
-                            O ajuste pela dificuldade lê o <em>b</em> de cada item já gravado pela TRI —
-                            o do questionário da tentativa, com o conjunto global como reserva. Sem item
-                            calibrado, a série cai no acerto bruto. Calibrar regrava o <em>b</em> dos itens
-                            e o θ de cada tentativa concluída do conjunto: é essa medida repetida que a
-                            série ajustada e o Painel cognitivo leem.
-                        </p>
+                    <div class="gs-neuro-acoes">
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                            disabled={carregandoPreviaTri || calibrandoTri}
+                            onclick={() => void previaMatrizTri()}>
+                            {carregandoPreviaTri ? 'Lendo a matriz…' : 'Prévia da matriz'}
+                        </button>
+                        <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                            disabled={calibrandoTri} onclick={pedirCalibracaoTri}>
+                            {calibrandoTri ? 'Calibrando…' : 'Calibrar'}
+                        </button>
+                    </div>
+                    {#if previaTri}
                         <p class="sys-muted gs-neuro-nota" role="status">
-                            {relatorio.ajuste.itenscalibrados} item(ns) com <em>b</em> calibrado ·
-                            {relatorio.ajuste.tentativasajustadas} tentativa(s) ajustada(s) neste recorte ·
-                            modelo {relatorio.ajuste.modelo}
+                            Matriz do conjunto: {previaTri.n_pessoas} estudante(s) ·
+                            {previaTri.n_itens} item(ns) · {previaTri.n_respostas} resposta(s).
                         </p>
-                        <div class="gs-neuro-filtros">
-                            <label class="gs-filtro">
-                                <span>Conjunto da calibração</span>
-                                <select class="sys-selecao sys-selecao-sm" value={quizTri}
-                                    aria-label="Conjunto da calibração"
-                                    disabled={calibrandoTri || carregandoPreviaTri}
-                                    onchange={(evento) => {
-                                        quizTri = Number(evento.currentTarget.value);
-                                        previaTri = null;
-                                        resultadoTri = null;
-                                        avisoTri = '';
-                                        erroTri = '';
-                                    }}>
-                                    <option value={0}>Conjunto global (todos os questionários)</option>
-                                    {#each questionariosTri as questionario (questionario.id)}
-                                        <option value={questionario.id}>
-                                            {questionario.name} — {questionario.curso}
-                                            ({questionario.tentativas} tentativa(s))
-                                        </option>
-                                    {/each}
-                                </select>
-                            </label>
-                        </div>
-                        <div class="gs-neuro-acoes">
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                disabled={carregandoPreviaTri || calibrandoTri}
-                                onclick={() => void previaMatrizTri()}>
-                                {carregandoPreviaTri ? 'Lendo a matriz…' : 'Prévia da matriz'}
-                            </button>
-                            <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
-                                disabled={calibrandoTri} onclick={pedirCalibracaoTri}>
-                                {calibrandoTri ? 'Calibrando…' : 'Calibrar'}
-                            </button>
-                        </div>
-                        {#if previaTri}
-                            <p class="sys-muted gs-neuro-nota" role="status">
-                                Matriz do conjunto: {previaTri.n_pessoas} estudante(s) ·
-                                {previaTri.n_itens} item(ns) · {previaTri.n_respostas} resposta(s).
-                            </p>
-                        {/if}
-                        {#if resultadoTri}
-                            <p class="sys-muted gs-neuro-nota" role="status">
-                                Calibração gravada: {resultadoTri.gravado.itens} item(ns) e
-                                {resultadoTri.gravado.pessoas} habilidade(s) ·
-                                θ de {resultadoTri.medidas.medidas} de
-                                {resultadoTri.medidas.tentativas} tentativa(s) ·
-                                {resultadoTri.iteracoes} ciclo(s) ·
-                                {resultadoTri.convergiu ? 'convergiu' : 'não convergiu'}.
-                            </p>
-                        {/if}
-                        {#if avisoTri}
-                            <Alerta tom="sucesso" papel="status">{avisoTri}</Alerta>
-                        {/if}
-                        {#if erroTri}
-                            <Alerta tom="erro" papel="alert">{erroTri}</Alerta>
-                        {/if}
-                    </div>
-                </section>
+                    {/if}
+                    {#if resultadoTri}
+                        <p class="sys-muted gs-neuro-nota" role="status">
+                            Calibração gravada: {resultadoTri.gravado.itens} item(ns) e
+                            {resultadoTri.gravado.pessoas} habilidade(s) ·
+                            θ de {resultadoTri.medidas.medidas} de
+                            {resultadoTri.medidas.tentativas} tentativa(s) ·
+                            {resultadoTri.iteracoes} ciclo(s) ·
+                            {resultadoTri.convergiu ? 'convergiu' : 'não convergiu'}.
+                        </p>
+                    {/if}
+                    {#if avisoTri}
+                        <Alerta tom="sucesso" papel="status">{avisoTri}</Alerta>
+                    {/if}
+                    {#if erroTri}
+                        <Alerta tom="erro" papel="alert">{erroTri}</Alerta>
+                    {/if}
+                </Cartao>
             {/if}
 
-            <section class="sys-cartao" aria-labelledby="gs-neuro-desenvolvimento">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-desenvolvimento">
-                        1. Desenvolvimento cognitivo
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        Acerto acumulado e tendência por tentativa de cada função cognitiva.
-                        A tendência precisa de ao menos {relatorio.tendencia.minpontos} tentativas com a
-                        função; o rótulo usa ±{relatorio.tendencia.limiar} ponto(s) percentual(is) por
-                        tentativa. É indício para investigação, não diagnóstico: uma queda pontual não
-                        conclui nada sobre o desenvolvimento da função.
+            <Cartao titulo="1. Desenvolvimento cognitivo" id="gs-neuro-desenvolvimento">
+                <p class="sys-muted gs-neuro-nota">
+                    Acerto acumulado e tendência por tentativa de cada função cognitiva.
+                    A tendência precisa de ao menos {relatorio.tendencia.minpontos} tentativas com a
+                    função; o rótulo usa ±{relatorio.tendencia.limiar} ponto(s) percentual(is) por
+                    tentativa. É indício para investigação, não diagnóstico: uma queda pontual não
+                    conclui nada sobre o desenvolvimento da função.
+                </p>
+                <p class="sys-muted gs-neuro-nota">
+                    <strong>Ajuste pela dificuldade dos itens</strong>: a série é lida no
+                    <strong>resíduo Rasch</strong> — acerto observado menos o esperado para a habilidade
+                    daquela tentativa, com os <em>b</em> calibrados na TRI. Assim, uma sequência de
+                    provas mais fáceis não vira falsa evolução. Quando a tentativa não tem θ (itens sem
+                    calibração ou resultado extremo), o ponto aparece no acerto bruto.
+                </p>
+                {#if relatorio.ajuste.itenscalibrados === 0}
+                    <Alerta tom="aviso" papel="status">
+                        Nenhum item calibrado na TRI no recorte: a série sai no acerto bruto. Com os
+                        itens calibrados, o ajuste Rasch passa a valer para as tentativas com θ.
+                    </Alerta>
+                {:else if relatorio.ajuste.tentativasajustadas < relatorio.resumo.tentativas}
+                    <Alerta tom="info" papel="status">
+                        {relatorio.ajuste.tentativasajustadas} de {relatorio.resumo.tentativas}
+                        tentativa(s) têm θ e entram ajustadas; as demais (sem itens calibrados ou com
+                        resultado extremo) ficam no acerto bruto.
+                    </Alerta>
+                {/if}
+                {#if relatorio.funcoes.length === 0}
+                    <p class="sys-vazio">
+                        Nenhuma função cognitiva cadastrada. Cadastre-as em Gestão › Competências,
+                        perfis e funções cognitivas.
                     </p>
-                    <p class="sys-muted gs-neuro-nota">
-                        <strong>Ajuste pela dificuldade dos itens</strong>: a série é lida no
-                        <strong>resíduo Rasch</strong> — acerto observado menos o esperado para a habilidade
-                        daquela tentativa, com os <em>b</em> calibrados na TRI. Assim, uma sequência de
-                        provas mais fáceis não vira falsa evolução. Quando a tentativa não tem θ (itens sem
-                        calibração ou resultado extremo), o ponto aparece no acerto bruto.
-                    </p>
-                    {#if relatorio.ajuste.itenscalibrados === 0}
-                        <Alerta tom="aviso" papel="status">
-                            Nenhum item calibrado na TRI no recorte: a série sai no acerto bruto. Com os
-                            itens calibrados, o ajuste Rasch passa a valer para as tentativas com θ.
-                        </Alerta>
-                    {:else if relatorio.ajuste.tentativasajustadas < relatorio.resumo.tentativas}
-                        <Alerta tom="info" papel="status">
-                            {relatorio.ajuste.tentativasajustadas} de {relatorio.resumo.tentativas}
-                            tentativa(s) têm θ e entram ajustadas; as demais (sem itens calibrados ou com
-                            resultado extremo) ficam no acerto bruto.
-                        </Alerta>
-                    {/if}
-                    {#if relatorio.funcoes.length === 0}
-                        <p class="sys-vazio">
-                            Nenhuma função cognitiva cadastrada. Cadastre-as em Gestão › Competências,
-                            perfis e funções cognitivas.
-                        </p>
-                    {:else}
-                        <div class="overflow-x-auto">
-                            <table class="sys-tabela">
-                                <thead>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <table class="sys-tabela">
+                            <thead>
+                                <tr>
+                                    <th>Função cognitiva</th>
+                                    <th>Acerto</th>
+                                    <th>Questões</th>
+                                    <th>Tendência</th>
+                                    <th>Histórico</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {#each relatorio.funcoes as funcao (funcao.id)}
                                     <tr>
-                                        <th>Função cognitiva</th>
-                                        <th>Acerto</th>
-                                        <th>Questões</th>
-                                        <th>Tendência</th>
-                                        <th>Histórico</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {#each relatorio.funcoes as funcao (funcao.id)}
-                                        <tr>
-                                            <td>
-                                                <span class="gs-neuro-rotulo" title={funcao.nome}>{funcao.codigo}</span>
-                                                {#if funcao.sigla}
-                                                    <Selo tom="neutro">{funcao.sigla}</Selo>
-                                                {/if}
-                                            </td>
-                                            <td>{funcao.medida ? `${funcao.percentual}%` : SEM_DATA}</td>
-                                            <td>{funcao.medida ? funcao.questoes : SEM_DATA}</td>
-                                            <td>
-                                                {#if !funcao.medida}
-                                                    <span class="sys-muted">Sem questão classificada</span>
+                                        <td>
+                                            <span class="gs-neuro-rotulo" title={funcao.nome}>{funcao.codigo}</span>
+                                            {#if funcao.sigla}
+                                                <Selo tom="neutro">{funcao.sigla}</Selo>
+                                            {/if}
+                                        </td>
+                                        <td>{funcao.medida ? `${funcao.percentual}%` : SEM_DATA}</td>
+                                        <td>{funcao.medida ? funcao.questoes : SEM_DATA}</td>
+                                        <td>
+                                            {#if !funcao.medida}
+                                                <span class="sys-muted">Sem questão classificada</span>
+                                            {:else}
+                                                <Selo tom={tomTendencia(funcao.tendencia)}>
+                                                    {rotuloTendencia(funcao.tendencia)}
+                                                </Selo>
+                                                {#if funcao.tendencia.delta !== null}
+                                                    <span class="sys-muted gs-neuro-tendencia-numero">
+                                                        Δ {funcao.tendencia.delta > 0 ? '+' : ''}{funcao.tendencia.delta} p.p.
+                                                        {#if funcao.tendencia.inclinacao !== null && funcao.tendencia.valido}
+                                                            · {funcao.tendencia.inclinacao > 0 ? '+' : ''}{funcao.tendencia.inclinacao} p.p./tentativa
+                                                        {/if}
+                                                        · {funcao.tendencia.pontos} tentativa(s)
+                                                        · {funcao.tendencia.base === 'ajustado' ? 'ajustado (Rasch)' : 'bruto'}
+                                                    </span>
                                                 {:else}
-                                                    <Selo tom={tomTendencia(funcao.tendencia)}>
-                                                        {rotuloTendencia(funcao.tendencia)}
-                                                    </Selo>
-                                                    {#if funcao.tendencia.delta !== null}
-                                                        <span class="sys-muted gs-neuro-tendencia-numero">
-                                                            Δ {funcao.tendencia.delta > 0 ? '+' : ''}{funcao.tendencia.delta} p.p.
-                                                            {#if funcao.tendencia.inclinacao !== null && funcao.tendencia.valido}
-                                                                · {funcao.tendencia.inclinacao > 0 ? '+' : ''}{funcao.tendencia.inclinacao} p.p./tentativa
-                                                            {/if}
-                                                            · {funcao.tendencia.pontos} tentativa(s)
-                                                            · {funcao.tendencia.base === 'ajustado' ? 'ajustado (Rasch)' : 'bruto'}
-                                                        </span>
-                                                    {:else}
-                                                        <span class="sys-muted gs-neuro-tendencia-numero">1 tentativa</span>
-                                                    {/if}
+                                                    <span class="sys-muted gs-neuro-tendencia-numero">1 tentativa</span>
                                                 {/if}
-                                            </td>
-                                            <td>
-                                                {#if funcao.medida}
-                                                    <div class="gs-neuro-acoes">
-                                                        <button type="button"
-                                                            class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                                            aria-pressed={funcaoAtual?.id === funcao.id}
-                                                            onclick={() => (funcaoId = funcao.id)}>
-                                                            Histórico
-                                                        </button>
-                                                        <button type="button"
-                                                            class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                                            onclick={() => abrirEvidencias(funcao.id)}>
-                                                            Evidências
-                                                        </button>
-                                                    </div>
-                                                {/if}
-                                            </td>
-                                        </tr>
-                                    {/each}
-                                </tbody>
-                            </table>
-                        </div>
+                                            {/if}
+                                        </td>
+                                        <td>
+                                            {#if funcao.medida}
+                                                <div class="gs-neuro-acoes">
+                                                    <button type="button"
+                                                        class="sys-botao sys-botao-fantasma sys-botao-xs"
+                                                        aria-pressed={funcaoAtual?.id === funcao.id}
+                                                        onclick={() => (funcaoId = funcao.id)}>
+                                                        Histórico
+                                                    </button>
+                                                    <button type="button"
+                                                        class="sys-botao sys-botao-fantasma sys-botao-xs"
+                                                        onclick={() => abrirEvidencias(funcao.id)}>
+                                                        Evidências
+                                                    </button>
+                                                </div>
+                                            {/if}
+                                        </td>
+                                    </tr>
+                                {/each}
+                            </tbody>
+                        </table>
+                    </div>
 
-                        {#if funcaoAtual}
-                            <h4 class="gs-neuro-subtitulo">Histórico da função: {funcaoAtual.codigo}</h4>
-                            <p class="sys-muted gs-neuro-nota">
-                                {funcaoAtual.questoes} questão(ões) classificada(s) em {funcaoAtual.serie.length} tentativa(s);
-                                {funcaoAtual.ajustados} com ajuste pela dificuldade.
-                            </p>
-                            {#if funcaoAtual.serie.length === 0}
-                                <p class="sys-vazio">A função ainda não foi mobilizada em nenhuma tentativa do recorte.</p>
-                            {:else}
-                                <div class="gs-neuro-toggle" role="group" aria-label="Base do histórico da função">
-                                    <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                        aria-pressed={baseGrafico === 'ajustado'}
-                                        onclick={() => (baseGrafico = 'ajustado')}>
-                                        Ajustado pela dificuldade
-                                    </button>
-                                    <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
-                                        aria-pressed={baseGrafico === 'bruto'}
-                                        onclick={() => (baseGrafico = 'bruto')}>
-                                        Acerto bruto
-                                    </button>
-                                </div>
-                                <LineChart
-                                    series={seriesFuncao}
-                                    aoClicarPonto={clicarPonto}
-                                    sufixo={baseGrafico === 'ajustado' ? ' p.p.' : '%'}
-                                    min={baseGrafico === 'ajustado' ? null : 0}
-                                    max={baseGrafico === 'ajustado' ? null : 100}
-                                    ariaLabel={`${baseGrafico === 'ajustado' ? 'Resíduo ajustado pela dificuldade, com a linha do erro-padrão' : 'Acerto bruto'} da função ${funcaoAtual.codigo} por tentativa`}
-                                />
-                                {#if baseGrafico === 'ajustado'}
-                                    <p class="sys-muted gs-neuro-nota">
-                                        A linha tracejada é o <strong>erro-padrão do resíduo</strong> de cada
-                                        tentativa: diferenças entre pontos menores que essa faixa não
-                                        sustentam leitura de mudança. Passe o mouse no ponto para ver o
-                                        acerto bruto, o resíduo e o EP.
-                                    </p>
-                                {/if}
+                    {#if funcaoAtual}
+                        <h4 class="gs-neuro-subtitulo">Histórico da função: {funcaoAtual.codigo}</h4>
+                        <p class="sys-muted gs-neuro-nota">
+                            {funcaoAtual.questoes} questão(ões) classificada(s) em {funcaoAtual.serie.length} tentativa(s);
+                            {funcaoAtual.ajustados} com ajuste pela dificuldade.
+                        </p>
+                        {#if funcaoAtual.serie.length === 0}
+                            <p class="sys-vazio">A função ainda não foi mobilizada em nenhuma tentativa do recorte.</p>
+                        {:else}
+                            <div class="gs-neuro-toggle" role="group" aria-label="Base do histórico da função">
+                                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
+                                    aria-pressed={baseGrafico === 'ajustado'}
+                                    onclick={() => (baseGrafico = 'ajustado')}>
+                                    Ajustado pela dificuldade
+                                </button>
+                                <button type="button" class="sys-botao sys-botao-fantasma sys-botao-xs"
+                                    aria-pressed={baseGrafico === 'bruto'}
+                                    onclick={() => (baseGrafico = 'bruto')}>
+                                    Acerto bruto
+                                </button>
+                            </div>
+                            <LineChart
+                                series={seriesFuncao}
+                                aoClicarPonto={clicarPonto}
+                                sufixo={baseGrafico === 'ajustado' ? ' p.p.' : '%'}
+                                min={baseGrafico === 'ajustado' ? null : 0}
+                                max={baseGrafico === 'ajustado' ? null : 100}
+                                ariaLabel={`${baseGrafico === 'ajustado' ? 'Resíduo ajustado pela dificuldade, com a linha do erro-padrão' : 'Acerto bruto'} da função ${funcaoAtual.codigo} por tentativa`}
+                            />
+                            {#if baseGrafico === 'ajustado'}
+                                <p class="sys-muted gs-neuro-nota">
+                                    A linha tracejada é o <strong>erro-padrão do resíduo</strong> de cada
+                                    tentativa: diferenças entre pontos menores que essa faixa não
+                                    sustentam leitura de mudança. Passe o mouse no ponto para ver o
+                                    acerto bruto, o resíduo e o EP.
+                                </p>
                             {/if}
                         {/if}
                     {/if}
-                </div>
-            </section>
+                {/if}
+            </Cartao>
 
             {#if carregandoEvidencias || erroEvidencias || evidencias}
                 <section class="sys-cartao" aria-labelledby="gs-neuro-evidencias" tabindex="-1"
@@ -1800,450 +1805,504 @@
                 </section>
             {/if}
 
-            <section class="sys-cartao" aria-labelledby="gs-neuro-desempenho">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-desempenho">
-                        2. Desempenho nas avaliações
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        {relatorio.usuario.nome} ({relatorio.usuario.username}) · {relatorio.tentativas.length} tentativa(s)
-                        · {totalQuestoes} questão(ões) classificada(s)
+            <Cartao titulo="2. Desempenho nas avaliações" id="gs-neuro-desempenho">
+                <p class="sys-muted gs-neuro-nota">
+                    {relatorio.usuario.nome} ({relatorio.usuario.username}) · {relatorio.tentativas.length} tentativa(s)
+                    · {totalQuestoes} questão(ões) classificada(s)
+                </p>
+                {#if medidas.length === 0}
+                    <p class="sys-vazio">
+                        Nenhuma questão das tentativas está relacionada a uma função cognitiva no Classificador.
                     </p>
-                    {#if medidas.length === 0}
-                        <p class="sys-vazio">
-                            Nenhuma questão das tentativas está relacionada a uma função cognitiva no Classificador.
-                        </p>
-                    {:else}
-                        <ul class="gs-neuro-barras">
-                            {#each medidas as funcao (funcao.id)}
-                                <li>
-                                    <span class="gs-neuro-rotulo" title={funcao.nome}>{funcao.codigo}</span>
-                                    <span class="gs-neuro-trilho" aria-hidden="true">
-                                        <span class="gs-neuro-preenchida" style:width={`${funcao.percentual}%`}></span>
-                                    </span>
-                                    <span class="gs-neuro-valor">{funcao.percentual}%</span>
-                                    <span class="sys-muted gs-neuro-questoes">{funcao.questoes} questão(ões)</span>
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                </div>
-            </section>
+                {:else}
+                    <ul class="gs-neuro-barras">
+                        {#each medidas as funcao (funcao.id)}
+                            <li>
+                                <span class="gs-neuro-rotulo" title={funcao.nome}>{funcao.codigo}</span>
+                                <span class="gs-neuro-trilho" aria-hidden="true">
+                                    <span class="gs-neuro-preenchida" style:width={`${funcao.percentual}%`}></span>
+                                </span>
+                                <span class="gs-neuro-valor">{funcao.percentual}%</span>
+                                <span class="sys-muted gs-neuro-questoes">{funcao.questoes} questão(ões)</span>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </Cartao>
 
             {#if temRadarFuncoes}
-                <section class="sys-cartao" aria-labelledby="gs-neuro-radar">
-                    <div class="sys-cartao-corpo">
-                        <h3 class="sys-cartao-titulo" id="gs-neuro-radar">
-                            Funções cognitivas em teia de aranha
-                        </h3>
-                        <p class="sys-muted gs-neuro-nota">
-                            Acerto acumulado de cada função cognitiva calculada nas tentativas do discente.
-                        </p>
-                        <RadarChart
-                            series={serieRadarFuncoes}
-                            ariaLabel="Acerto por função cognitiva do discente"
-                        />
-                    </div>
-                </section>
+                <Cartao titulo="Funções cognitivas em teia de aranha" id="gs-neuro-radar">
+                    <p class="sys-muted gs-neuro-nota">
+                        Acerto acumulado de cada função cognitiva calculada nas tentativas do discente.
+                    </p>
+                    <RadarChart
+                        series={serieRadarFuncoes}
+                        ariaLabel="Acerto por função cognitiva do discente"
+                    />
+                </Cartao>
             {/if}
 
-            <section class="sys-cartao" aria-labelledby="gs-neuro-evolucao-funcoes">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-evolucao-funcoes">
-                        Acerto por função cognitiva ao longo do tempo
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        Percentual de acerto de cada função cognitiva na data de término das                                        tentativas, dia a dia.
+            <Cartao titulo="Acerto por função cognitiva ao longo do tempo" id="gs-neuro-evolucao-funcoes">
+                <p class="sys-muted gs-neuro-nota">
+                    Percentual de acerto de cada função cognitiva na data de término das                                        tentativas, dia a dia.
+                </p>
+                {#if !temEvolucaoFuncoes}
+                    <p class="sys-vazio">
+                        Nenhuma questão das tentativas está relacionada a uma função cognitiva no Classificador.
                     </p>
-                    {#if !temEvolucaoFuncoes}
-                        <p class="sys-vazio">
-                            Nenhuma questão das tentativas está relacionada a uma função cognitiva no Classificador.
-                        </p>
-                    {:else}
-                        <LineChart
-                            series={seriesEvolucaoFuncoes}
-                            ariaLabel="Evolução do acerto por função cognitiva, com um ponto por dia de término de tentativa"
-                        />
-                    {/if}
-                </div>
-            </section>
+                {:else}
+                    <LineChart
+                        series={seriesEvolucaoFuncoes}
+                        ariaLabel="Evolução do acerto por função cognitiva, com um ponto por dia de término de tentativa"
+                    />
+                {/if}
+            </Cartao>
 
-            <section class="sys-cartao" aria-labelledby="gs-neuro-serie">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-serie">Desempenho ao longo do tempo</h3>
-                    {#if relatorio.serie.length === 0}
-                        <p class="sys-vazio">Não há tentativas com questões classificadas para montar a série.</p>
-                    {:else}
-                        <div class="overflow-x-auto">
-                            <table class="sys-tabela">
-                                <thead>
-                                    <tr><th>Data</th><th>Questionário</th><th>Área</th><th>Funções</th></tr>
-                                </thead>
-                                <tbody>
-                                    {#each relatorio.serie as ponto (ponto.tentativa)}
-                                        <tr>
-                                            <td class="gs-neuro-agora">{dataCurta(ponto.time)}</td>
-                                            <td>{ponto.quiz}</td>
-                                            <td>{ponto.area || SEM_DATA}</td>
-                                            <td>
-                                                <ul class="gs-neuro-serie">
-                                                    {#each ponto.funcoes as funcao (funcao.id)}
-                                                        <li><strong>{funcao.codigo}</strong> {funcao.percentual}%</li>
-                                                    {/each}
-                                                </ul>
-                                            </td>
-                                        </tr>
-                                    {/each}
-                                </tbody>
-                            </table>
-                        </div>
-                    {/if}
-                </div>
-            </section>
-
-            <section class="sys-cartao" aria-labelledby="gs-neuro-sem-funcao">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-sem-funcao">
-                        Questões ainda não classificadas por função cognitiva
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        Estas questões foram respondidas, mas ainda não têm função cognitiva no
-                        Classificador. Elas <strong>não</strong> entram nos percentuais por função —
-                        classifique-as em Gestão › Itens avaliativos e atividades para
-                        neuroaprendizagem para que apareçam nas camadas de desenvolvimento e contexto.
-                    </p>
-                    {#if questoesSemFuncao.length === 0}
-                        <p class="sys-vazio">Todas as questões das tentativas do recorte estão classificadas por função cognitiva.</p>
-                    {:else}
-                        <div class="overflow-x-auto">
-                            <table class="sys-tabela">
-                                <thead>
-                                    <tr><th>Questão</th><th>Tentativa</th><th>Acerto</th></tr>
-                                </thead>
-                                <tbody>
-                                    {#each questoesSemFuncao as questao (questao.questionid)}
-                                        <tr>
-                                            <td>{questao.questionname}</td>
-                                            <td>{questao.quiz} · {dataCurta(questao.time)}</td>
-                                            <td>{questao.percentual}%</td>
-                                        </tr>
-                                    {/each}
-                                </tbody>
-                            </table>
-                        </div>
-                    {/if}
-                </div>
-            </section>
-
-            <section class="sys-cartao" aria-labelledby="gs-neuro-tentativas">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-tentativas">Tentativas e questões</h3>
-                    {#if relatorio.tentativas.length === 0}
-                        <p class="sys-vazio">Nenhuma tentativa finalizada para este discente no recorte.</p>
-                    {:else}
-                        {#each relatorio.tentativas as tentativa (tentativa.id)}
-                            <details class="gs-neuro-tentativa">
-                                <summary>
-                                    <span>{tentativa.quiz}</span>
-                                    <span class="sys-muted gs-neuro-resumo">
-                                        {tentativa.curso} · {dataCurta(tentativa.fim)}
-                                        {#if tentativa.area} · {tentativa.area}{/if}
-                                        {#if tentativa.nota !== null} · nota {tentativa.nota.toFixed(2)}{/if}
-                                        {#if tentativa.naoclassificadas.length > 0}
-                                            · {tentativa.naoclassificadas.length} sem função
-                                        {/if}
-                                    </span>
-                                </summary>
-                                <p class="sys-muted gs-neuro-nota">
-                                    Início {dataHora(tentativa.inicio)} · Fim {tentativa.fim ? dataHora(tentativa.fim) : SEM_DATA}
-                                </p>
-                                {#if tentativa.resultados.length === 0}
-                                    <p class="sys-vazio">Nenhuma questão desta tentativa está classificada por função cognitiva.</p>
-                                {:else}
-                                    <div class="overflow-x-auto">
-                                        <table class="sys-tabela">
-                                            <thead>
-                                                <tr><th>Questão</th><th>Funções</th><th>Acerto</th></tr>
-                                            </thead>
-                                            <tbody>
-                                                {#each tentativa.resultados as resultado (resultado.questionid)}
-                                                    <tr>
-                                                        <td>{resultado.questionname}</td>
-                                                        <td>{resultado.funcoes}</td>
-                                                        <td>{resultado.percentual}%</td>
-                                                    </tr>
+            <Cartao titulo="Desempenho ao longo do tempo" id="gs-neuro-serie">
+                {#if relatorio.serie.length === 0}
+                    <p class="sys-vazio">Não há tentativas com questões classificadas para montar a série.</p>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <table class="sys-tabela">
+                            <thead>
+                                <tr><th>Data</th><th>Questionário</th><th>Área</th><th>Funções</th></tr>
+                            </thead>
+                            <tbody>
+                                {#each relatorio.serie as ponto (ponto.tentativa)}
+                                    <tr>
+                                        <td class="gs-neuro-agora">{dataCurta(ponto.time)}</td>
+                                        <td>{ponto.quiz}</td>
+                                        <td>{ponto.area || SEM_DATA}</td>
+                                        <td>
+                                            <ul class="gs-neuro-serie">
+                                                {#each ponto.funcoes as funcao (funcao.id)}
+                                                    <li><strong>{funcao.codigo}</strong> {funcao.percentual}%</li>
                                                 {/each}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                {/if}
-                                {#if tentativa.naoclassificadas.length > 0}
-                                    <h4 class="gs-neuro-subtitulo">Sem função cognitiva nesta tentativa</h4>
-                                    <ul class="gs-neuro-sem-funcao">
-                                        {#each tentativa.naoclassificadas as questao (questao.questionid)}
-                                            <li>
-                                                <span>{questao.questionname}</span>
-                                                <span class="sys-muted">{questao.percentual}% · {questao.maxmark} ponto(s)</span>
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                {/if}
-                            </details>
-                        {/each}
-                    {/if}
-                </div>
-            </section>
+                                            </ul>
+                                        </td>
+                                    </tr>
+                                {/each}
+                            </tbody>
+                        </table>
+                    </div>
+                {/if}
+            </Cartao>
 
-            <section class="sys-cartao" aria-labelledby="gs-neuro-traco">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-traco">
-                        Camada estável × camada momentânea: modelo de estado-traço
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        O resíduo Rasch da função (em p.p.) é ajustado por
-                        <strong>τ + γ·t + Σβ·marcador</strong>, ponderado pelo EP de cada
-                        ocasião: <strong>τ</strong> é o nível estável da função (o que sobra
-                        quando o dia ruim não contamina a leitura), <strong>γ</strong> a
-                        evolução por ocasião e <strong>β</strong> o deslocamento momentâneo de
-                        cada condição da aula. O ridge dos marcadores é escolhido por
-                        validação cruzada sobre as ocasiões. Mínimos:
-                        {relatorio.traco.minocasioes} ocasião(ões) com resíduo e EP para
-                        estimar e {relatorio.traco.mincrescimento} para o termo de
-                        crescimento. Tudo com banda de 95% — indício, não diagnóstico.
+            <Cartao titulo="Questões ainda não classificadas por função cognitiva" id="gs-neuro-sem-funcao">
+                <p class="sys-muted gs-neuro-nota">
+                    Estas questões foram respondidas, mas ainda não têm função cognitiva no
+                    Classificador. Elas <strong>não</strong> entram nos percentuais por função —
+                    classifique-as em Gestão › Itens avaliativos e atividades para
+                    neuroaprendizagem para que apareçam nas camadas de desenvolvimento e contexto.
+                </p>
+                {#if questoesSemFuncao.length === 0}
+                    <p class="sys-vazio">Todas as questões das tentativas do recorte estão classificadas por função cognitiva.</p>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <table class="sys-tabela">
+                            <thead>
+                                <tr><th>Questão</th><th>Tentativa</th><th>Acerto</th></tr>
+                            </thead>
+                            <tbody>
+                                {#each questoesSemFuncao as questao (questao.questionid)}
+                                    <tr>
+                                        <td>{questao.questionname}</td>
+                                        <td>{questao.quiz} · {dataCurta(questao.time)}</td>
+                                        <td>{questao.percentual}%</td>
+                                    </tr>
+                                {/each}
+                            </tbody>
+                        </table>
+                    </div>
+                {/if}
+            </Cartao>
+
+            <Cartao titulo="Tentativas e questões" id="gs-neuro-tentativas">
+                {#if relatorio.tentativas.length === 0}
+                    <p class="sys-vazio">Nenhuma tentativa finalizada para este discente no recorte.</p>
+                {:else}
+                    {#each relatorio.tentativas as tentativa (tentativa.id)}
+                        <details class="gs-neuro-tentativa">
+                            <summary>
+                                <span>{tentativa.quiz}</span>
+                                <span class="sys-muted gs-neuro-resumo">
+                                    {tentativa.curso} · {dataCurta(tentativa.fim)}
+                                    {#if tentativa.area} · {tentativa.area}{/if}
+                                    {#if tentativa.nota !== null} · nota {tentativa.nota.toFixed(2)}{/if}
+                                    {#if tentativa.naoclassificadas.length > 0}
+                                        · {tentativa.naoclassificadas.length} sem função
+                                    {/if}
+                                </span>
+                            </summary>
+                            <p class="sys-muted gs-neuro-nota">
+                                Início {dataHora(tentativa.inicio)} · Fim {tentativa.fim ? dataHora(tentativa.fim) : SEM_DATA}
+                            </p>
+                            {#if tentativa.resultados.length === 0}
+                                <p class="sys-vazio">Nenhuma questão desta tentativa está classificada por função cognitiva.</p>
+                            {:else}
+                                <div class="overflow-x-auto">
+                                    <table class="sys-tabela">
+                                        <thead>
+                                            <tr><th>Questão</th><th>Funções</th><th>Acerto</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            {#each tentativa.resultados as resultado (resultado.questionid)}
+                                                <tr>
+                                                    <td>{resultado.questionname}</td>
+                                                    <td>{resultado.funcoes}</td>
+                                                    <td>{resultado.percentual}%</td>
+                                                </tr>
+                                            {/each}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            {/if}
+                            {#if tentativa.naoclassificadas.length > 0}
+                                <h4 class="gs-neuro-subtitulo">Sem função cognitiva nesta tentativa</h4>
+                                <ul class="gs-neuro-sem-funcao">
+                                    {#each tentativa.naoclassificadas as questao (questao.questionid)}
+                                        <li>
+                                            <span>{questao.questionname}</span>
+                                            <span class="sys-muted">{questao.percentual}% · {questao.maxmark} ponto(s)</span>
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {/if}
+                        </details>
+                    {/each}
+                {/if}
+            </Cartao>
+
+            <Cartao titulo="Camada estável × camada momentânea: modelo de estado-traço" id="gs-neuro-traco">
+                <p class="sys-muted gs-neuro-nota">
+                    O resíduo Rasch da função (em p.p.) é ajustado por
+                    <strong>τ + γ·t + Σβ·marcador</strong>, ponderado pelo EP de cada
+                    ocasião: <strong>τ</strong> é o nível estável da função (o que sobra
+                    quando o dia ruim não contamina a leitura), <strong>γ</strong> a
+                    evolução por ocasião e <strong>β</strong> o deslocamento momentâneo de
+                    cada condição da aula. O ridge dos marcadores é escolhido por
+                    validação cruzada sobre as ocasiões. Mínimos:
+                    {relatorio.traco.minocasioes} ocasião(ões) com resíduo e EP para
+                    estimar e {relatorio.traco.mincrescimento} para o termo de
+                    crescimento. Tudo com banda de 95% — indício, não diagnóstico.
+                </p>
+                {#if !relatorio.funcoes.some((funcao) => funcao.traco?.valido)}
+                    <p class="sys-vazio">
+                        Nenhuma função tem {relatorio.traco.minocasioes} ocasiões com
+                        resíduo ajustado e EP para separar traço e estado.
                     </p>
-                    {#if !relatorio.funcoes.some((funcao) => funcao.traco?.valido)}
-                        <p class="sys-vazio">
-                            Nenhuma função tem {relatorio.traco.minocasioes} ocasiões com
-                            resíduo ajustado e EP para separar traço e estado.
-                        </p>
-                    {:else}
+                {:else}
+                    <div class="overflow-x-auto">
+                        <table class="sys-tabela">
+                            <thead>
+                                <tr>
+                                    <th>Função</th>
+                                    <th class="gs-numero">τ (traço)</th>
+                                    <th class="gs-numero">EP</th>
+                                    <th class="gs-numero">Banda 95%</th>
+                                    <th class="gs-numero">Crescimento</th>
+                                    <th class="gs-numero">R²</th>
+                                    <th class="gs-numero">Ocasiões</th>
+                                    <th class="gs-numero">Ridge</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {#each relatorio.funcoes.filter((funcao) => funcao.traco?.valido) as funcao (funcao.id)}
+                                    <tr>
+                                        <td>{funcao.codigo} · {funcao.nome}</td>
+                                        <td class="gs-numero">
+                                            {funcao.traco.tau === null
+                                                ? SEM_DATA
+                                                : `${funcao.traco.tau > 0 ? '+' : ''}${funcao.traco.tau}`}
+                                        </td>
+                                        <td class="gs-numero">{funcao.traco.tau_ep ?? SEM_DATA}</td>
+                                        <td class="gs-numero">
+                                            {funcao.traco.tau_banda === null
+                                                ? SEM_DATA
+                                                : `±${funcao.traco.tau_banda}`}
+                                        </td>
+                                        <td class="gs-numero">
+                                            {#if !funcao.traco.crescimento}
+                                                <span class="sys-muted">
+                                                    sem termo (menos de {funcao.traco.mincrescimento})
+                                                </span>
+                                            {:else if funcao.traco.tendencia === null}
+                                                {SEM_DATA}
+                                            {:else}
+                                                {funcao.traco.tendencia > 0 ? '+' : ''}{funcao.traco.tendencia} p.p./ocasião
+                                                <span class="sys-muted">
+                                                    (±{funcao.traco.tendencia_banda ?? SEM_DATA})
+                                                </span>
+                                            {/if}
+                                        </td>
+                                        <td class="gs-numero">{funcao.traco.r2 ?? SEM_DATA}</td>
+                                        <td class="gs-numero">{funcao.traco.ocasioes}</td>
+                                        <td class="gs-numero">
+                                            {funcao.traco.ridgefator === null
+                                                ? SEM_DATA
+                                                : `${funcao.traco.ridgefator}×`}
+                                        </td>
+                                    </tr>
+                                {/each}
+                            </tbody>
+                        </table>
+                    </div>
+                    {#if relatorio.funcoes.some((funcao) => funcao.traco?.marcadores.length)}
+                        <h4 class="gs-passo-subtitulo">
+                            Estado: efeito de cada condição, controlado o traço
+                        </h4>
                         <div class="overflow-x-auto">
                             <table class="sys-tabela">
                                 <thead>
                                     <tr>
                                         <th>Função</th>
-                                        <th class="gs-numero">τ (traço)</th>
+                                        <th>Marcador</th>
+                                        <th class="gs-numero">β (p.p.)</th>
                                         <th class="gs-numero">EP</th>
                                         <th class="gs-numero">Banda 95%</th>
-                                        <th class="gs-numero">Crescimento</th>
-                                        <th class="gs-numero">R²</th>
                                         <th class="gs-numero">Ocasiões</th>
-                                        <th class="gs-numero">Ridge</th>
+                                        <th>Leitura</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {#each relatorio.funcoes.filter((funcao) => funcao.traco?.valido) as funcao (funcao.id)}
-                                        <tr>
-                                            <td>{funcao.codigo} · {funcao.nome}</td>
-                                            <td class="gs-numero">
-                                                {funcao.traco.tau === null
-                                                    ? SEM_DATA
-                                                    : `${funcao.traco.tau > 0 ? '+' : ''}${funcao.traco.tau}`}
-                                            </td>
-                                            <td class="gs-numero">{funcao.traco.tau_ep ?? SEM_DATA}</td>
-                                            <td class="gs-numero">
-                                                {funcao.traco.tau_banda === null
-                                                    ? SEM_DATA
-                                                    : `±${funcao.traco.tau_banda}`}
-                                            </td>
-                                            <td class="gs-numero">
-                                                {#if !funcao.traco.crescimento}
-                                                    <span class="sys-muted">
-                                                        sem termo (menos de {funcao.traco.mincrescimento})
-                                                    </span>
-                                                {:else if funcao.traco.tendencia === null}
-                                                    {SEM_DATA}
-                                                {:else}
-                                                    {funcao.traco.tendencia > 0 ? '+' : ''}{funcao.traco.tendencia} p.p./ocasião
-                                                    <span class="sys-muted">
-                                                        (±{funcao.traco.tendencia_banda ?? SEM_DATA})
-                                                    </span>
-                                                {/if}
-                                            </td>
-                                            <td class="gs-numero">{funcao.traco.r2 ?? SEM_DATA}</td>
-                                            <td class="gs-numero">{funcao.traco.ocasioes}</td>
-                                            <td class="gs-numero">
-                                                {funcao.traco.ridgefator === null
-                                                    ? SEM_DATA
-                                                    : `${funcao.traco.ridgefator}×`}
-                                            </td>
-                                        </tr>
-                                    {/each}
-                                </tbody>
-                            </table>
-                        </div>
-                        {#if relatorio.funcoes.some((funcao) => funcao.traco?.marcadores.length)}
-                            <h4 class="gs-passo-subtitulo">
-                                Estado: efeito de cada condição, controlado o traço
-                            </h4>
-                            <div class="overflow-x-auto">
-                                <table class="sys-tabela">
-                                    <thead>
-                                        <tr>
-                                            <th>Função</th>
-                                            <th>Marcador</th>
-                                            <th class="gs-numero">β (p.p.)</th>
-                                            <th class="gs-numero">EP</th>
-                                            <th class="gs-numero">Banda 95%</th>
-                                            <th class="gs-numero">Ocasiões</th>
-                                            <th>Leitura</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {#each relatorio.funcoes.filter((funcao) => funcao.traco?.marcadores.length) as funcao (funcao.id)}
-                                            {#each funcao.traco.marcadores as marcador (marcador.chave)}
-                                                <tr>
-                                                    <td>{funcao.sigla || funcao.codigo}</td>
-                                                    <td>{marcador.rotulo}</td>
-                                                    <td class="gs-numero">
-                                                        {marcador.efeito > 0 ? '+' : ''}{marcador.efeito}
-                                                    </td>
-                                                    <td class="gs-numero">{marcador.ep ?? SEM_DATA}</td>
-                                                    <td class="gs-numero">
-                                                        {marcador.banda === null ? SEM_DATA : `±${marcador.banda}`}
-                                                    </td>
-                                                    <td class="gs-numero">{marcador.ocasioes}</td>
-                                                    <td>
-                                                        {#if marcador.significativo}
-                                                            <Selo tom="erro">fora da banda</Selo>
-                                                        {:else}
-                                                            <Selo tom="neutro">dentro do ruído</Selo>
-                                                        {/if}
-                                                    </td>
-                                                </tr>
-                                            {/each}
+                                    {#each relatorio.funcoes.filter((funcao) => funcao.traco?.marcadores.length) as funcao (funcao.id)}
+                                        {#each funcao.traco.marcadores as marcador (marcador.chave)}
+                                            <tr>
+                                                <td>{funcao.sigla || funcao.codigo}</td>
+                                                <td>{marcador.rotulo}</td>
+                                                <td class="gs-numero">
+                                                    {marcador.efeito > 0 ? '+' : ''}{marcador.efeito}
+                                                </td>
+                                                <td class="gs-numero">{marcador.ep ?? SEM_DATA}</td>
+                                                <td class="gs-numero">
+                                                    {marcador.banda === null ? SEM_DATA : `±${marcador.banda}`}
+                                                </td>
+                                                <td class="gs-numero">{marcador.ocasioes}</td>
+                                                <td>
+                                                    {#if marcador.significativo}
+                                                        <Selo tom="erro">fora da banda</Selo>
+                                                    {:else}
+                                                        <Selo tom="neutro">dentro do ruído</Selo>
+                                                    {/if}
+                                                </td>
+                                            </tr>
                                         {/each}
-                                    </tbody>
-                                </table>
-                            </div>
-                            <p class="sys-muted gs-neuro-nota">
-                                β negativo = a função rende menos do que o próprio traço prevê
-                                naquela condição; positivo = a condição ajuda. O traço τ não é
-                                recalculado por marcador: ele já é a leitura sem o efeito do
-                                dia — por isso um erro num dia de sonolência não vira
-                                conclusão sobre a função.
-                            </p>
-                        {/if}
-                    {/if}
-                </div>
-            </section>
-
-            <section class="sys-cartao" aria-labelledby="gs-neuro-contexto">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-contexto">
-                        3. Condições contextuais
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        Fatos observados e metodologias didáticas registrados nos diários de instrução
-                        das ocasiões. A tentativa conta com o diário do próprio dia ou do dia anterior
-                        ({relatorio.contexto.janela} dia(s) de janela).
-                        {relatorio.contexto.ocasioescomcontexto} de {relatorio.contexto.ocasioes} ocasião(ões)
-                        têm diário registrado — ocasião sem diário não é “sem condição”, é sem registro.
-                    </p>
-                    {#if relatorio.contexto.marcadores.length === 0}
-                        <p class="sys-vazio">
-                            Nenhum fato observado ou metodologia registrado nas ocasiões deste recorte.
-                        </p>
-                    {:else}
-                        <div class="overflow-x-auto">
-                            <table class="sys-tabela">
-                                <thead>
-                                    <tr><th>Tipo</th><th>Marcador</th><th>Ocasiões</th><th>Datas</th></tr>
-                                </thead>
-                                <tbody>
-                                    {#each relatorio.contexto.marcadores as marcador (marcador.chave)}
-                                        <tr>
-                                            <td>
-                                                <Selo tom="neutro">
-                                                    {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato observado'}
-                                                </Selo>
-                                            </td>
-                                            <td>{marcador.rotulo}</td>
-                                            <td>{marcador.ocasioes}</td>
-                                            <td class="gs-neuro-agora">
-                                                {marcador.dias.map((dia) => dataCurta(dia)).join(', ') || SEM_DATA}
-                                            </td>
-                                        </tr>
                                     {/each}
                                 </tbody>
                             </table>
                         </div>
                         <p class="sys-muted gs-neuro-nota">
-                        A comparação de acerto com e sem cada marcador, com o tamanho da amostra e a
-                        banda de 95%, fica no <strong>Painel cognitivo integrado</strong> e, no
-                        resíduo ajustado, na camada 4 abaixo: aqui a leitura é só das condições em
-                        que a ocasião aconteceu.
+                            β negativo = a função rende menos do que o próprio traço prevê
+                            naquela condição; positivo = a condição ajuda. O traço τ não é
+                            recalculado por marcador: ele já é a leitura sem o efeito do
+                            dia — por isso um erro num dia de sonolência não vira
+                            conclusão sobre a função.
                         </p>
                     {/if}
-                </div>
-            </section>
+                {/if}
+            </Cartao>
 
-            <section class="sys-cartao" aria-labelledby="gs-neuro-residuos">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-residuos">
-                        4. Camada momentânea: covariáveis contextuais (resíduo Rasch)
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        O resíduo é o acerto observado menos o que o modelo previa para o θ da
-                        tentativa e o b do item: controla a dificuldade da prova e a habilidade do
-                        dia. Δ positivo = resíduo <strong>pior</strong> nas ocasiões com o marcador
-                        (mais abaixo do esperado). Só entram ocasiões com diário registrado
-                        ({relatorio.residuos.ocasioescomcontexto} de {relatorio.residuos.ocasioes}) —
-                        ocasião sem diário não é “sem condição”. Cada lado precisa de
-                        {relatorio.residuos.minrespostas} respostas; com o resíduo não há
-                        recalibração (o modelo continua Rasch).
+            <Cartao titulo="3. Condições contextuais" id="gs-neuro-contexto">
+                <p class="sys-muted gs-neuro-nota">
+                    Fatos observados e metodologias didáticas registrados nos diários de instrução
+                    das ocasiões. A tentativa conta com o diário do próprio dia ou do dia anterior
+                    ({relatorio.contexto.janela} dia(s) de janela).
+                    {relatorio.contexto.ocasioescomcontexto} de {relatorio.contexto.ocasioes} ocasião(ões)
+                    têm diário registrado — ocasião sem diário não é “sem condição”, é sem registro.
+                </p>
+                {#if relatorio.contexto.marcadores.length === 0}
+                    <p class="sys-vazio">
+                        Nenhum fato observado ou metodologia registrado nas ocasiões deste recorte.
                     </p>
-                    {#if linhasResiduo.length === 0}
-                        <p class="sys-vazio">
-                            Sem covarável comparável neste recorte: faltam ocasiões com diário ou
-                            itens com b calibrado dos dois lados.
-                        </p>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <table class="sys-tabela">
+                            <thead>
+                                <tr><th>Tipo</th><th>Marcador</th><th>Ocasiões</th><th>Datas</th></tr>
+                            </thead>
+                            <tbody>
+                                {#each relatorio.contexto.marcadores as marcador (marcador.chave)}
+                                    <tr>
+                                        <td>
+                                            <Selo tom="neutro">
+                                                {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato observado'}
+                                            </Selo>
+                                        </td>
+                                        <td>{marcador.rotulo}</td>
+                                        <td>{marcador.ocasioes}</td>
+                                        <td class="gs-neuro-agora">
+                                            {marcador.dias.map((dia) => dataCurta(dia)).join(', ') || SEM_DATA}
+                                        </td>
+                                    </tr>
+                                {/each}
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="sys-muted gs-neuro-nota">
+                    A comparação de acerto com e sem cada marcador, com o tamanho da amostra e a
+                    banda de 95%, fica no <strong>Painel cognitivo integrado</strong> e, no
+                    resíduo ajustado, na camada 4 abaixo: aqui a leitura é só das condições em
+                    que a ocasião aconteceu.
+                    </p>
+                {/if}
+            </Cartao>
+
+            <Cartao titulo="4. Camada momentânea: covariáveis contextuais (resíduo Rasch)" id="gs-neuro-residuos">
+                <p class="sys-muted gs-neuro-nota">
+                    O resíduo é o acerto observado menos o que o modelo previa para o θ da
+                    tentativa e o b do item: controla a dificuldade da prova e a habilidade do
+                    dia. Δ positivo = resíduo <strong>pior</strong> nas ocasiões com o marcador
+                    (mais abaixo do esperado). Só entram ocasiões com diário registrado
+                    ({relatorio.residuos.ocasioescomcontexto} de {relatorio.residuos.ocasioes}) —
+                    ocasião sem diário não é “sem condição”. Cada lado precisa de
+                    {relatorio.residuos.minrespostas} respostas; com o resíduo não há
+                    recalibração (o modelo continua Rasch).
+                </p>
+                {#if linhasResiduo.length === 0}
+                    <p class="sys-vazio">
+                        Sem covarável comparável neste recorte: faltam ocasiões com diário ou
+                        itens com b calibrado dos dois lados.
+                    </p>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <table class="sys-tabela">
+                            <thead>
+                                <tr>
+                                    <th>Marcador</th>
+                                    <th>Função</th>
+                                    <th class="gs-numero">Resíduo com</th>
+                                    <th class="gs-numero">Resíduo sem</th>
+                                    <th class="gs-numero">Δ</th>
+                                    <th class="gs-numero">N com</th>
+                                    <th class="gs-numero">N sem</th>
+                                    <th class="gs-numero">EP</th>
+                                    <th class="gs-numero">Banda 95%</th>
+                                    <th>Leitura</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {#each linhasResiduo as linha (`${linha.marcador.chave}-${linha.funcao.id}`)}
+                                    <tr>
+                                        <td>
+                                            <Selo tom="neutro">
+                                                {linha.marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
+                                            </Selo>
+                                            {linha.marcador.rotulo}
+                                        </td>
+                                        <td>{linha.funcao.sigla || linha.funcao.nome}</td>
+                                        <td class="gs-numero">
+                                            {linha.funcao.com === null ? SEM_DATA : `${linha.funcao.com} p.p.`}
+                                        </td>
+                                        <td class="gs-numero">
+                                            {linha.funcao.sem === null ? SEM_DATA : `${linha.funcao.sem} p.p.`}
+                                        </td>
+                                        <td class="gs-numero">
+                                            {linha.funcao.delta === null
+                                                ? SEM_DATA
+                                                : `${linha.funcao.delta > 0 ? '+' : ''}${linha.funcao.delta} p.p.`}
+                                        </td>
+                                        <td class="gs-numero">{linha.funcao.ncom}</td>
+                                        <td class="gs-numero">{linha.funcao.nsem}</td>
+                                        <td class="gs-numero">{linha.funcao.erropadrao ?? SEM_DATA}</td>
+                                        <td class="gs-numero">{linha.funcao.banda ?? SEM_DATA}</td>
+                                        <td>
+                                            {#if !linha.funcao.valido}
+                                                <span class="sys-muted">Amostra insuficiente</span>
+                                            {:else if linha.funcao.significativo}
+                                                <Selo tom="erro">fora da banda</Selo>
+                                            {:else}
+                                                <Selo tom="neutro">dentro do ruído</Selo>
+                                            {/if}
+                                        </td>
+                                    </tr>
+                                {/each}
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="sys-muted gs-neuro-nota">
+                        Isto é indício para investigação, não diagnóstico da função cognitiva.
+                        Resíduo que persiste mesmo sem marcador desfavorável aponta para a
+                        função; resíduo que só aparece com o marcador aponta para a condição da
+                        aula. O detalhamento item a item fica no drill-down de evidências
+                        (coluna <strong>Resíduo</strong>).
+                    </p>
+                {/if}
+            </Cartao>
+
+            <Cartao titulo="5. Modelo com o contexto dentro (β por marcador)" id="gs-neuro-modelo">
+                <p class="sys-muted gs-neuro-nota">
+                    Rasch com a tendência do aluno na série (γ) e um deslocamento por marcador
+                    (Σβ): o efeito de cada condição da aula em logits, com o <code>b</code> do
+                    item como offset. β negativo = a condição puxa o desempenho para baixo. O EP
+                    vem da inversa da informação (com o ridge de cada marcador) e a banda de
+                    95% diz se o efeito passa do ruído amostral.
+                </p>
+                {#if !relatorio.modelo.identificavel}
+                    <Alerta tom="aviso" papel="status">
+                        Sem variação na composição dos marcadores entre as
+                        {relatorio.modelo.ocasioes} ocasião(ões): o efeito de cada marcador
+                        fica confundido com o nível do aluno e não é identificável.
+                    </Alerta>
+                {:else}
+                    <p class="sys-muted gs-neuro-nota">
+                        {relatorio.modelo.ciclos} ciclo(s)
+                        {relatorio.modelo.convergiu ? ', convergiu' : ', sem convergência'} ·
+                        nível τ {relatorio.modelo.nivel} · tendência
+                        {relatorio.modelo.tendencia} por série ·
+                        {relatorio.modelo.respostas} resposta(s) no ajuste.
+                    </p>
+                    <p class="sys-muted gs-neuro-nota">
+                        Ridge {relatorio.modelo.validacao.ridge.toFixed(2)}
+                        {#if relatorio.modelo.validacao.dobras > 0}
+                            escolhido por {relatorio.modelo.validacao.dobras} dobra(s) de
+                            validação cruzada sobre as ocasiões
+                            {#if relatorio.modelo.validacao.perda !== null}
+                                (log-loss {relatorio.modelo.validacao.perda.toFixed(2)})
+                            {/if}
+                        {:else}
+                            padrão: poucas ocasiões para validar em dobras
+                        {/if}. Mesma pena para todos os marcadores.
+                        {#if relatorio.modelo.validacao.noborda}
+                            Ridge na ponta da grade: efeito ainda instável, β como direção.
+                        {/if}
+                    </p>
+                    {#if relatorio.modelo.marcadores.length === 0}
+                        <p class="sys-vazio">Nenhum marcador contextual no recorte.</p>
                     {:else}
                         <div class="overflow-x-auto">
                             <table class="sys-tabela">
                                 <thead>
                                     <tr>
                                         <th>Marcador</th>
-                                        <th>Função</th>
-                                        <th class="gs-numero">Resíduo com</th>
-                                        <th class="gs-numero">Resíduo sem</th>
-                                        <th class="gs-numero">Δ</th>
-                                        <th class="gs-numero">N com</th>
-                                        <th class="gs-numero">N sem</th>
+                                        <th>Origem</th>
+                                        <th class="gs-numero">β (logits)</th>
                                         <th class="gs-numero">EP</th>
                                         <th class="gs-numero">Banda 95%</th>
+                                        <th class="gs-numero">Efeito</th>
+                                        <th class="gs-numero">Ocasiões</th>
                                         <th>Leitura</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {#each linhasResiduo as linha (`${linha.marcador.chave}-${linha.funcao.id}`)}
+                                    {#each relatorio.modelo.marcadores as marcador (marcador.chave)}
                                         <tr>
+                                            <td>{marcador.rotulo}</td>
                                             <td>
                                                 <Selo tom="neutro">
-                                                    {linha.marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
+                                                    {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
                                                 </Selo>
-                                                {linha.marcador.rotulo}
                                             </td>
-                                            <td>{linha.funcao.sigla || linha.funcao.nome}</td>
+                                            <td class="gs-numero">{marcador.beta}</td>
+                                            <td class="gs-numero">{marcador.erropadrao ?? SEM_DATA}</td>
+                                            <td class="gs-numero">{marcador.banda ?? SEM_DATA}</td>
                                             <td class="gs-numero">
-                                                {linha.funcao.com === null ? SEM_DATA : `${linha.funcao.com} p.p.`}
+                                                {marcador.efeitopp > 0 ? '+' : ''}{marcador.efeitopp} p.p.
                                             </td>
-                                            <td class="gs-numero">
-                                                {linha.funcao.sem === null ? SEM_DATA : `${linha.funcao.sem} p.p.`}
-                                            </td>
-                                            <td class="gs-numero">
-                                                {linha.funcao.delta === null
-                                                    ? SEM_DATA
-                                                    : `${linha.funcao.delta > 0 ? '+' : ''}${linha.funcao.delta} p.p.`}
-                                            </td>
-                                            <td class="gs-numero">{linha.funcao.ncom}</td>
-                                            <td class="gs-numero">{linha.funcao.nsem}</td>
-                                            <td class="gs-numero">{linha.funcao.erropadrao ?? SEM_DATA}</td>
-                                            <td class="gs-numero">{linha.funcao.banda ?? SEM_DATA}</td>
+                                            <td class="gs-numero">{marcador.ocasioes}</td>
                                             <td>
-                                                {#if !linha.funcao.valido}
-                                                    <span class="sys-muted">Amostra insuficiente</span>
-                                                {:else if linha.funcao.significativo}
+                                                {#if marcador.erropadrao === null}
+                                                    <span class="sys-muted">Sem EP</span>
+                                                {:else if marcador.significativo}
                                                     <Selo tom="erro">fora da banda</Selo>
                                                 {:else}
                                                     <Selo tom="neutro">dentro do ruído</Selo>
@@ -2254,99 +2313,152 @@
                                 </tbody>
                             </table>
                         </div>
-                        <p class="sys-muted gs-neuro-nota">
-                            Isto é indício para investigação, não diagnóstico da função cognitiva.
-                            Resíduo que persiste mesmo sem marcador desfavorável aponta para a
-                            função; resíduo que só aparece com o marcador aponta para a condição da
-                            aula. O detalhamento item a item fica no drill-down de evidências
-                            (coluna <strong>Resíduo</strong>).
-                        </p>
                     {/if}
-                </div>
-            </section>
+                {/if}
+            </Cartao>
 
-            <section class="sys-cartao" aria-labelledby="gs-neuro-modelo">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-modelo">
-                        5. Modelo com o contexto dentro (β por marcador)
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        Rasch com a tendência do aluno na série (γ) e um deslocamento por marcador
-                        (Σβ): o efeito de cada condição da aula em logits, com o <code>b</code> do
-                        item como offset. β negativo = a condição puxa o desempenho para baixo. O EP
-                        vem da inversa da informação (com o ridge de cada marcador) e a banda de
-                        95% diz se o efeito passa do ruído amostral.
+            <Cartao titulo="Parecer cognitivo (indício + leitura do professor)" id="gs-neuro-parecer-cognitivo">
+                <p class="sys-muted gs-neuro-nota">
+                    O sistema preenche as evidências e o tipo de indício; a interpretação é
+                    sempre do professor. Isto é um indício para investigação — não constitui
+                    diagnóstico da função cognitiva, e nenhum rótulo de déficit é emitido.
+                </p>
+                <label class="gs-campo">
+                    <span class="sys-label">Função ou visão geral</span>
+                    <select class="sys-selecao" bind:value={funcaoParecer}
+                        onchange={carregarEvidenciasCognitivas}>
+                        <option value={0}>Visão geral do estudante</option>
+                        {#each relatorio.funcoes as funcao (funcao.id)}
+                            <option value={funcao.id}>{funcao.codigo} · {funcao.nome}</option>
+                        {/each}
+                    </select>
+                </label>
+
+                {#if carregandoEvidenciasParecer}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando as evidências…</p>
+                {:else if !evidenciasCognitivas}
+                    <p class="sys-vazio">
+                        Escolha a função para ver as evidências que sustentam o parecer.
                     </p>
-                    {#if !relatorio.modelo.identificavel}
-                        <Alerta tom="aviso" papel="status">
-                            Sem variação na composição dos marcadores entre as
-                            {relatorio.modelo.ocasioes} ocasião(ões): o efeito de cada marcador
-                            fica confundido com o nível do aluno e não é identificável.
-                        </Alerta>
-                    {:else}
-                        <p class="sys-muted gs-neuro-nota">
-                            {relatorio.modelo.ciclos} ciclo(s)
-                            {relatorio.modelo.convergiu ? ', convergiu' : ', sem convergência'} ·
-                            nível τ {relatorio.modelo.nivel} · tendência
-                            {relatorio.modelo.tendencia} por série ·
-                            {relatorio.modelo.respostas} resposta(s) no ajuste.
+                {:else}
+                    <p class="gs-neuro-parecer-topo">
+                        <Selo
+                            tom={evidenciasCognitivas.indicio.tipo === 'persistente' ? 'erro' : 'neutro'}
+                        >
+                            {evidenciasCognitivas.escopo === 'geral'
+                                ? 'Visão geral'
+                                : ROTULOS_INDICIO[evidenciasCognitivas.indicio.tipo]}
+                        </Selo>
+                        <span class="sys-muted">Evidências do painel cognitivo</span>
+                    </p>
+
+                    {#if evidenciasCognitivas.escopo === 'geral' && evidenciasCognitivas.resumo_geral}
+                        <h4 class="gs-passo-subtitulo">Visão geral do estudante</h4>
+                        <p>
+                            {evidenciasCognitivas.resumo_geral.tentativas} tentativa(s), acerto
+                            geral de {formatarParecer(evidenciasCognitivas.resumo_geral.percentual)},
+                            {evidenciasCognitivas.resumo_geral.funcoesmedidas} função(ões)
+                            medida(s) e {evidenciasCognitivas.resumo_geral.indicios}
+                            indício(s) no painel.
                         </p>
-                        <p class="sys-muted gs-neuro-nota">
-                            Ridge {relatorio.modelo.validacao.ridge.toFixed(2)}
-                            {#if relatorio.modelo.validacao.dobras > 0}
-                                escolhido por {relatorio.modelo.validacao.dobras} dobra(s) de
-                                validação cruzada sobre as ocasiões
-                                {#if relatorio.modelo.validacao.perda !== null}
-                                    (log-loss {relatorio.modelo.validacao.perda.toFixed(2)})
+                    {:else if evidenciasCognitivas.resumo_funcao}
+                        {@const funcao = evidenciasCognitivas.resumo_funcao}
+                        {@const indicio = evidenciasCognitivas.indicio}
+                        {#if indicio.tipo === 'persistente'}
+                            <h4 class="gs-passo-subtitulo">
+                                Função {funcao.sigla} com indício persistente
+                            </h4>
+                            <p>
+                                O acerto em {funcao.nome} ficou em
+                                {formatarParecer(funcao.percentual)}, abaixo da média geral do
+                                estudante ({formatarParecer(funcao.percentual_global_estudante)}),
+                                mesmo em ocasiões sem marcadores desfavoráveis registrados
+                                (N = {indicio.nsem} respostas em {funcao.ocasioes} ocasiões).
+                                {#if funcao.tendencia.delta !== null && funcao.tendencia.delta < 0 && funcao.tendencia.valido}
+                                    A série apresenta tendência de queda
+                                    ({funcao.tendencia.delta.toFixed(1).replace('.', ',')} p.p.).
                                 {/if}
-                            {:else}
-                                padrão: poucas ocasiões para validar em dobras
-                            {/if}. Mesma pena para todos os marcadores.
-                            {#if relatorio.modelo.validacao.noborda}
-                                Ridge na ponta da grade: efeito ainda instável, β como direção.
-                            {/if}
-                        </p>
-                        {#if relatorio.modelo.marcadores.length === 0}
-                            <p class="sys-vazio">Nenhum marcador contextual no recorte.</p>
+                            </p>
+                        {:else if indicio.tipo === 'situacional'}
+                            <h4 class="gs-passo-subtitulo">
+                                Influência de {indicio.marcador} em {funcao.sigla}
+                            </h4>
+                            <p>
+                                O acerto em {funcao.nome} foi
+                                {(indicio.delta ?? 0).toFixed(1).replace('.', ',')} p.p. menor
+                                nas ocasiões com {indicio.marcador}
+                                ({formatarParecer(indicio.com)}, N = {indicio.ncom}) do que nas
+                                ocasiões sem esse marcador ({formatarParecer(indicio.sem)},
+                                N = {indicio.nsem}). A diferença supera o limiar e a banda de
+                                incerteza da amostra.
+                            </p>
+                        {:else if indicio.tipo === 'sem-dados'}
+                            <h4 class="gs-passo-subtitulo">
+                                Dados insuficientes em {funcao.sigla}
+                            </h4>
+                            <p>
+                                Ainda não há respostas suficientes para avaliar {funcao.nome}
+                                (mínimo: {indicio.minfuncao} respostas por função; para
+                                comparação contextual: {indicio.minrespostaslado} por lado e
+                                {indicio.minocasioes} ocasiões sem marcador).
+                            </p>
                         {:else}
+                            <h4 class="gs-passo-subtitulo">Sem indício em {funcao.sigla}</h4>
+                            <p>
+                                A função {funcao.nome} não apresenta diferença relevante em
+                                relação à média do estudante nem associação significativa com os
+                                marcadores de contexto registrados (amostra dentro dos mínimos).
+                            </p>
+                        {/if}
+                        <p class="sys-muted gs-neuro-nota">
+                            Indício baseado em N = {indicio.nsem} resposta(s); diferenças dentro
+                            da banda de 95% são tratadas como ruído da amostra. Ocorrência sem
+                            diário de instrução não entra na comparação e não é lida como “sem
+                            sonolência”.
+                        </p>
+
+                        {#if evidenciasCognitivas.modelo.estado_traco?.valido}
+                            {@const traco = evidenciasCognitivas.modelo.estado_traco}
+                            <p class="sys-muted gs-neuro-nota">
+                                Traço estimado (τ): {formatarParecer(traco.tau)} ±
+                                {formatarParecer(traco.tau_banda)} em
+                                {traco.ocasioes} ocasião(ões) com diário
+                                {#if traco.tendencia !== null}
+                                    · crescimento {traco.tendencia.toFixed(1).replace('.', ',')} p.p. por
+                                    ocasião (±{formatarParecer(traco.tendencia_banda)})
+                                {/if}.
+                            </p>
+                        {/if}
+
+                        {#if evidenciasCognitivas.comparacoes_contextuais.length > 0}
                             <div class="overflow-x-auto">
                                 <table class="sys-tabela">
                                     <thead>
                                         <tr>
                                             <th>Marcador</th>
-                                            <th>Origem</th>
-                                            <th class="gs-numero">β (logits)</th>
-                                            <th class="gs-numero">EP</th>
+                                            <th class="gs-numero">Com</th>
+                                            <th class="gs-numero">Sem</th>
+                                            <th class="gs-numero">Δ</th>
+                                            <th class="gs-numero">N com</th>
+                                            <th class="gs-numero">N sem</th>
                                             <th class="gs-numero">Banda 95%</th>
-                                            <th class="gs-numero">Efeito</th>
-                                            <th class="gs-numero">Ocasiões</th>
-                                            <th>Leitura</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {#each relatorio.modelo.marcadores as marcador (marcador.chave)}
+                                        {#each evidenciasCognitivas.comparacoes_contextuais as comparacao (comparacao.chave)}
                                             <tr>
-                                                <td>{marcador.rotulo}</td>
-                                                <td>
-                                                    <Selo tom="neutro">
-                                                        {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
-                                                    </Selo>
-                                                </td>
-                                                <td class="gs-numero">{marcador.beta}</td>
-                                                <td class="gs-numero">{marcador.erropadrao ?? SEM_DATA}</td>
-                                                <td class="gs-numero">{marcador.banda ?? SEM_DATA}</td>
+                                                <td>{comparacao.rotulo}</td>
+                                                <td class="gs-numero">{formatarParecer(comparacao.com)}</td>
+                                                <td class="gs-numero">{formatarParecer(comparacao.sem)}</td>
                                                 <td class="gs-numero">
-                                                    {marcador.efeitopp > 0 ? '+' : ''}{marcador.efeitopp} p.p.
+                                                    {comparacao.delta === null
+                                                        ? SEM_DATA
+                                                        : `${comparacao.delta > 0 ? '+' : ''}${comparacao.delta} p.p.`}
                                                 </td>
-                                                <td class="gs-numero">{marcador.ocasioes}</td>
-                                                <td>
-                                                    {#if marcador.erropadrao === null}
-                                                        <span class="sys-muted">Sem EP</span>
-                                                    {:else if marcador.significativo}
-                                                        <Selo tom="erro">fora da banda</Selo>
-                                                    {:else}
-                                                        <Selo tom="neutro">dentro do ruído</Selo>
-                                                    {/if}
+                                                <td class="gs-numero">{comparacao.ncom}</td>
+                                                <td class="gs-numero">{comparacao.nsem}</td>
+                                                <td class="gs-numero">
+                                                    {comparacao.banda === null ? SEM_DATA : `±${comparacao.banda}`}
                                                 </td>
                                             </tr>
                                         {/each}
@@ -2355,332 +2467,177 @@
                             </div>
                         {/if}
                     {/if}
-                </div>
-            </section>
-
-            <section class="sys-cartao" aria-labelledby="gs-neuro-parecer-cognitivo">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-parecer-cognitivo">
-                        Parecer cognitivo (indício + leitura do professor)
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        O sistema preenche as evidências e o tipo de indício; a interpretação é
-                        sempre do professor. Isto é um indício para investigação — não constitui
-                        diagnóstico da função cognitiva, e nenhum rótulo de déficit é emitido.
-                    </p>
-                    <label class="gs-campo">
-                        <span class="sys-label">Função ou visão geral</span>
-                        <select class="sys-selecao" bind:value={funcaoParecer}
-                            onchange={carregarEvidenciasCognitivas}>
-                            <option value={0}>Visão geral do estudante</option>
-                            {#each relatorio.funcoes as funcao (funcao.id)}
-                                <option value={funcao.id}>{funcao.codigo} · {funcao.nome}</option>
-                            {/each}
-                        </select>
-                    </label>
-
-                    {#if carregandoEvidenciasParecer}
-                        <p class="sys-muted" role="status" aria-busy="true">Carregando as evidências…</p>
-                    {:else if !evidenciasCognitivas}
-                        <p class="sys-vazio">
-                            Escolha a função para ver as evidências que sustentam o parecer.
-                        </p>
-                    {:else}
-                        <p class="gs-neuro-parecer-topo">
-                            <Selo
-                                tom={evidenciasCognitivas.indicio.tipo === 'persistente' ? 'erro' : 'neutro'}
-                            >
-                                {evidenciasCognitivas.escopo === 'geral'
-                                    ? 'Visão geral'
-                                    : ROTULOS_INDICIO[evidenciasCognitivas.indicio.tipo]}
-                            </Selo>
-                            <span class="sys-muted">Evidências do painel cognitivo</span>
-                        </p>
-
-                        {#if evidenciasCognitivas.escopo === 'geral' && evidenciasCognitivas.resumo_geral}
-                            <h4 class="gs-passo-subtitulo">Visão geral do estudante</h4>
-                            <p>
-                                {evidenciasCognitivas.resumo_geral.tentativas} tentativa(s), acerto
-                                geral de {formatarParecer(evidenciasCognitivas.resumo_geral.percentual)},
-                                {evidenciasCognitivas.resumo_geral.funcoesmedidas} função(ões)
-                                medida(s) e {evidenciasCognitivas.resumo_geral.indicios}
-                                indício(s) no painel.
-                            </p>
-                        {:else if evidenciasCognitivas.resumo_funcao}
-                            {@const funcao = evidenciasCognitivas.resumo_funcao}
-                            {@const indicio = evidenciasCognitivas.indicio}
-                            {#if indicio.tipo === 'persistente'}
-                                <h4 class="gs-passo-subtitulo">
-                                    Função {funcao.sigla} com indício persistente
-                                </h4>
-                                <p>
-                                    O acerto em {funcao.nome} ficou em
-                                    {formatarParecer(funcao.percentual)}, abaixo da média geral do
-                                    estudante ({formatarParecer(funcao.percentual_global_estudante)}),
-                                    mesmo em ocasiões sem marcadores desfavoráveis registrados
-                                    (N = {indicio.nsem} respostas em {funcao.ocasioes} ocasiões).
-                                    {#if funcao.tendencia.delta !== null && funcao.tendencia.delta < 0 && funcao.tendencia.valido}
-                                        A série apresenta tendência de queda
-                                        ({funcao.tendencia.delta.toFixed(1).replace('.', ',')} p.p.).
-                                    {/if}
-                                </p>
-                            {:else if indicio.tipo === 'situacional'}
-                                <h4 class="gs-passo-subtitulo">
-                                    Influência de {indicio.marcador} em {funcao.sigla}
-                                </h4>
-                                <p>
-                                    O acerto em {funcao.nome} foi
-                                    {(indicio.delta ?? 0).toFixed(1).replace('.', ',')} p.p. menor
-                                    nas ocasiões com {indicio.marcador}
-                                    ({formatarParecer(indicio.com)}, N = {indicio.ncom}) do que nas
-                                    ocasiões sem esse marcador ({formatarParecer(indicio.sem)},
-                                    N = {indicio.nsem}). A diferença supera o limiar e a banda de
-                                    incerteza da amostra.
-                                </p>
-                            {:else if indicio.tipo === 'sem-dados'}
-                                <h4 class="gs-passo-subtitulo">
-                                    Dados insuficientes em {funcao.sigla}
-                                </h4>
-                                <p>
-                                    Ainda não há respostas suficientes para avaliar {funcao.nome}
-                                    (mínimo: {indicio.minfuncao} respostas por função; para
-                                    comparação contextual: {indicio.minrespostaslado} por lado e
-                                    {indicio.minocasioes} ocasiões sem marcador).
-                                </p>
-                            {:else}
-                                <h4 class="gs-passo-subtitulo">Sem indício em {funcao.sigla}</h4>
-                                <p>
-                                    A função {funcao.nome} não apresenta diferença relevante em
-                                    relação à média do estudante nem associação significativa com os
-                                    marcadores de contexto registrados (amostra dentro dos mínimos).
-                                </p>
-                            {/if}
-                            <p class="sys-muted gs-neuro-nota">
-                                Indício baseado em N = {indicio.nsem} resposta(s); diferenças dentro
-                                da banda de 95% são tratadas como ruído da amostra. Ocorrência sem
-                                diário de instrução não entra na comparação e não é lida como “sem
-                                sonolência”.
-                            </p>
-
-                            {#if evidenciasCognitivas.modelo.estado_traco?.valido}
-                                {@const traco = evidenciasCognitivas.modelo.estado_traco}
-                                <p class="sys-muted gs-neuro-nota">
-                                    Traço estimado (τ): {formatarParecer(traco.tau)} ±
-                                    {formatarParecer(traco.tau_banda)} em
-                                    {traco.ocasioes} ocasião(ões) com diário
-                                    {#if traco.tendencia !== null}
-                                        · crescimento {traco.tendencia.toFixed(1).replace('.', ',')} p.p. por
-                                        ocasião (±{formatarParecer(traco.tendencia_banda)})
-                                    {/if}.
-                                </p>
-                            {/if}
-
-                            {#if evidenciasCognitivas.comparacoes_contextuais.length > 0}
-                                <div class="overflow-x-auto">
-                                    <table class="sys-tabela">
-                                        <thead>
-                                            <tr>
-                                                <th>Marcador</th>
-                                                <th class="gs-numero">Com</th>
-                                                <th class="gs-numero">Sem</th>
-                                                <th class="gs-numero">Δ</th>
-                                                <th class="gs-numero">N com</th>
-                                                <th class="gs-numero">N sem</th>
-                                                <th class="gs-numero">Banda 95%</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {#each evidenciasCognitivas.comparacoes_contextuais as comparacao (comparacao.chave)}
-                                                <tr>
-                                                    <td>{comparacao.rotulo}</td>
-                                                    <td class="gs-numero">{formatarParecer(comparacao.com)}</td>
-                                                    <td class="gs-numero">{formatarParecer(comparacao.sem)}</td>
-                                                    <td class="gs-numero">
-                                                        {comparacao.delta === null
-                                                            ? SEM_DATA
-                                                            : `${comparacao.delta > 0 ? '+' : ''}${comparacao.delta} p.p.`}
-                                                    </td>
-                                                    <td class="gs-numero">{comparacao.ncom}</td>
-                                                    <td class="gs-numero">{comparacao.nsem}</td>
-                                                    <td class="gs-numero">
-                                                        {comparacao.banda === null ? SEM_DATA : `±${comparacao.banda}`}
-                                                    </td>
-                                                </tr>
-                                            {/each}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            {/if}
-                        {/if}
-
-                        {#if podeGerir}
-                            <form class="gs-campos" onsubmit={pedirSalvarParecerCognitivo}>
-                                <label class="gs-campo">
-                                    <span class="sys-label">Interpretação do professor (obrigatória)</span>
-                                    <textarea class="sys-area-texto" rows="5"
-                                        bind:value={interpretacaoParecer}
-                                        placeholder="Escreva a leitura do professor — nunca um diagnóstico."
-                                    ></textarea>
-                                </label>
-                                <fieldset class="gs-campos">
-                                    <legend class="sys-label">
-                                        Encaminhamento sugerido (opcional, editável)
-                                    </legend>
-                                    {#each Object.entries(ROTULOS_ENCAMINHAMENTO) as [codigo, rotulo] (codigo)}
-                                        <label class="gs-neuro-check">
-                                            <input type="checkbox" value={codigo}
-                                                checked={encaminhamentosParecer.includes(codigo)}
-                                                onchange={(evento) => alternarEncaminhamento(codigo, evento.currentTarget.checked)} />
-                                            <span>{rotulo}</span>
-                                        </label>
-                                    {/each}
-                                    {#if encaminhamentosParecer.includes('outro')}
-                                        <input type="text" class="sys-campo" maxlength="255"
-                                            bind:value={outroParecer}
-                                            placeholder="Descreva o outro encaminhamento" />
-                                    {/if}
-                                </fieldset>
-                                <label class="gs-campo">
-                                    <span class="sys-label">Registrar como</span>
-                                    <select class="sys-selecao" bind:value={statusParecer}>
-                                        <option value="publicado">Publicado (entra no histórico do discente)</option>
-                                        <option value="rascunho">Rascunho (só você vê)</option>
-                                    </select>
-                                </label>
-                                {#if erroParecerCognitivo}
-                                    <Alerta tom="erro" papel="alert">{erroParecerCognitivo}</Alerta>
-                                {/if}
-                                {#if avisoParecerCognitivo}
-                                    <Alerta tom="sucesso" papel="status">{avisoParecerCognitivo}</Alerta>
-                                {/if}
-                                <div class="gs-rodape">
-                                    {#if editandoParecer}
-                                        <button type="button" class="sys-botao sys-botao-fantasma"
-                                            onclick={limparParecerCognitivo}>Cancelar edição</button>
-                                    {/if}
-                                    <button type="submit" class="sys-botao sys-botao-primario"
-                                        disabled={salvandoParecerCognitivo}
-                                        aria-busy={salvandoParecerCognitivo}>
-                                        {salvandoParecerCognitivo ? 'Salvando…' : 'Salvar parecer'}
-                                    </button>
-                                </div>
-                            </form>
-                        {/if}
-                    {/if}
-
-                    {#if pareceresCognitivos.length === 0}
-                        <p class="sys-vazio">
-                            Nenhum parecer cognitivo registrado para este discente.
-                        </p>
-                    {:else}
-                        <ul class="gs-neuro-parecer-lista">
-                            {#each pareceresCognitivos as parecer (parecer.id)}
-                                <li class="sys-cartao">
-                                    <div class="sys-cartao-corpo">
-                                        <p class="gs-neuro-parecer-topo">
-                                            <Selo tom="neutro">
-                                                {ROTULOS_INDICIO[parecer.tipoindicio] ?? parecer.tipoindicio}
-                                            </Selo>
-                                            <strong>
-                                                {parecer.funcaoid === 0
-                                                    ? 'Visão geral'
-                                                    : `${parecer.funcaosigla} · ${parecer.funcaonome}`}
-                                            </strong>
-                                            <span class="sys-muted">{parecer.status}</span>
-                                            <span class="sys-muted">
-                                                {parecer.autor} ·
-                                                {parecer.timemodified ? dataCurta(parecer.timemodified) : SEM_DATA}
-                                            </span>
-                                        </p>
-                                        <p class="gs-neuro-parecer-texto">{parecer.interpretacao}</p>
-                                        {#if parecer.encaminhamentos.length > 0}
-                                            <p class="sys-muted">
-                                                Encaminhamento:
-                                                {parecer.encaminhamentos
-                                                    .map((codigo) => ROTULOS_ENCAMINHAMENTO[codigo] ?? codigo)
-                                                    .join('; ')}{parecer.encaminhamentooutro
-                                                    ? ` — ${parecer.encaminhamentooutro}`
-                                                    : ''}
-                                            </p>
-                                        {/if}
-                                        {#if podeGerir}
-                                            <div class="gs-neuro-acoes">
-                                                <button type="button"
-                                                    class="sys-botao sys-botao-fantasma sys-botao-sm"
-                                                    onclick={() => editarParecerCognitivo(parecer)}>Editar</button>
-                                                {#if parecer.status !== 'publicado'}
-                                                    <button type="button"
-                                                        class="sys-botao sys-botao-fantasma sys-botao-sm"
-                                                        onclick={() => pedirAcaoParecer(parecer, 'publicar')}>Publicar</button>
-                                                {/if}
-                                                <button type="button"
-                                                    class="sys-botao sys-botao-fantasma sys-botao-sm"
-                                                    onclick={() => pedirAcaoParecer(parecer, 'arquivar')}>Arquivar</button>
-                                                <button type="button"
-                                                    class="sys-botao sys-botao-fantasma sys-botao-sm"
-                                                    onclick={() => pedirAcaoParecer(parecer, 'excluir')}>Excluir</button>
-                                            </div>
-                                        {/if}
-                                    </div>
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                </div>
-            </section>
-
-            <section class="sys-cartao" aria-labelledby="gs-neuro-pareceres">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-pareceres">Pareceres</h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        O parecer fica a cargo do usuário da sessão e entra na trilha de auditoria do plugin.
-                    </p>
 
                     {#if podeGerir}
-                        <form class="gs-campos" onsubmit={pedirParecer}>
+                        <form class="gs-campos" onsubmit={pedirSalvarParecerCognitivo}>
                             <label class="gs-campo">
-                                <span class="sys-label">Parecer</span>
-                                <textarea class="sys-area-texto" rows="6" bind:value={textoParecer}
-                                    placeholder="Descreva a leitura do relatório de neuroaprendizagem."></textarea>
+                                <span class="sys-label">Interpretação do professor (obrigatória)</span>
+                                <textarea class="sys-area-texto" rows="5"
+                                    bind:value={interpretacaoParecer}
+                                    placeholder="Escreva a leitura do professor — nunca um diagnóstico."
+                                ></textarea>
                             </label>
+                            <fieldset class="gs-campos">
+                                <legend class="sys-label">
+                                    Encaminhamento sugerido (opcional, editável)
+                                </legend>
+                                {#each Object.entries(ROTULOS_ENCAMINHAMENTO) as [codigo, rotulo] (codigo)}
+                                    <label class="gs-neuro-check">
+                                        <input type="checkbox" value={codigo}
+                                            checked={encaminhamentosParecer.includes(codigo)}
+                                            onchange={(evento) => alternarEncaminhamento(codigo, evento.currentTarget.checked)} />
+                                        <span>{rotulo}</span>
+                                    </label>
+                                {/each}
+                                {#if encaminhamentosParecer.includes('outro')}
+                                    <input type="text" class="sys-campo" maxlength="255"
+                                        bind:value={outroParecer}
+                                        placeholder="Descreva o outro encaminhamento" />
+                                {/if}
+                            </fieldset>
                             <label class="gs-campo">
-                                <span class="sys-label">Data do parecer</span>
-                                <input type="date" class="sys-campo" bind:value={diaParecer} />
+                                <span class="sys-label">Registrar como</span>
+                                <select class="sys-selecao" bind:value={statusParecer}>
+                                    <option value="publicado">Publicado (entra no histórico do discente)</option>
+                                    <option value="rascunho">Rascunho (só você vê)</option>
+                                </select>
                             </label>
-                            {#if erroParecer}
-                                <Alerta tom="erro" papel="alert">{erroParecer}</Alerta>
+                            {#if erroParecerCognitivo}
+                                <Alerta tom="erro" papel="alert">{erroParecerCognitivo}</Alerta>
                             {/if}
-                            {#if avisoParecer}
-                                <Alerta tom="sucesso" papel="status">{avisoParecer}</Alerta>
+                            {#if avisoParecerCognitivo}
+                                <Alerta tom="sucesso" papel="status">{avisoParecerCognitivo}</Alerta>
                             {/if}
                             <div class="gs-rodape">
-                                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvandoParecer}
-                                    aria-busy={salvandoParecer}>
-                                    {salvandoParecer ? 'Salvando…' : 'Salvar parecer'}
+                                {#if editandoParecer}
+                                    <button type="button" class="sys-botao sys-botao-fantasma"
+                                        onclick={limparParecerCognitivo}>Cancelar edição</button>
+                                {/if}
+                                <button type="submit" class="sys-botao sys-botao-primario"
+                                    disabled={salvandoParecerCognitivo}
+                                    aria-busy={salvandoParecerCognitivo}>
+                                    {salvandoParecerCognitivo ? 'Salvando…' : 'Salvar parecer'}
                                 </button>
                             </div>
                         </form>
                     {/if}
+                {/if}
 
-                    {#if relatorio.pareceres.length === 0}
-                        <p class="sys-vazio">Nenhum parecer registrado para este discente.</p>
-                    {:else}
-                        <ul class="gs-neuro-parecer-lista">
-                            {#each relatorio.pareceres as parecer (parecer.id)}
-                                <li class="sys-cartao">
-                                    <div class="sys-cartao-corpo">
-                                        <p class="gs-neuro-parecer-topo">
-                                            <strong>{parecer.autor}</strong>
-                                            <span class="sys-muted">{parecer.data ? dataCurta(parecer.data) : SEM_DATA}</span>
+                {#if pareceresCognitivos.length === 0}
+                    <p class="sys-vazio">
+                        Nenhum parecer cognitivo registrado para este discente.
+                    </p>
+                {:else}
+                    <ul class="gs-neuro-parecer-lista">
+                        {#each pareceresCognitivos as parecer (parecer.id)}
+                            <li class="sys-cartao">
+                                <div class="sys-cartao-corpo">
+                                    <p class="gs-neuro-parecer-topo">
+                                        <Selo tom="neutro">
+                                            {ROTULOS_INDICIO[parecer.tipoindicio] ?? parecer.tipoindicio}
+                                        </Selo>
+                                        <strong>
+                                            {parecer.funcaoid === 0
+                                                ? 'Visão geral'
+                                                : `${parecer.funcaosigla} · ${parecer.funcaonome}`}
+                                        </strong>
+                                        <span class="sys-muted">{parecer.status}</span>
+                                        <span class="sys-muted">
+                                            {parecer.autor} ·
+                                            {parecer.timemodified ? dataCurta(parecer.timemodified) : SEM_DATA}
+                                        </span>
+                                    </p>
+                                    <p class="gs-neuro-parecer-texto">{parecer.interpretacao}</p>
+                                    {#if parecer.encaminhamentos.length > 0}
+                                        <p class="sys-muted">
+                                            Encaminhamento:
+                                            {parecer.encaminhamentos
+                                                .map((codigo) => ROTULOS_ENCAMINHAMENTO[codigo] ?? codigo)
+                                                .join('; ')}{parecer.encaminhamentooutro
+                                                ? ` — ${parecer.encaminhamentooutro}`
+                                                : ''}
                                         </p>
-                                        <p class="gs-neuro-parecer-texto">{parecer.parecer}</p>
-                                    </div>
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
-                </div>
-            </section>
+                                    {/if}
+                                    {#if podeGerir}
+                                        <div class="gs-neuro-acoes">
+                                            <button type="button"
+                                                class="sys-botao sys-botao-fantasma sys-botao-sm"
+                                                onclick={() => editarParecerCognitivo(parecer)}>Editar</button>
+                                            {#if parecer.status !== 'publicado'}
+                                                <button type="button"
+                                                    class="sys-botao sys-botao-fantasma sys-botao-sm"
+                                                    onclick={() => pedirAcaoParecer(parecer, 'publicar')}>Publicar</button>
+                                            {/if}
+                                            <button type="button"
+                                                class="sys-botao sys-botao-fantasma sys-botao-sm"
+                                                onclick={() => pedirAcaoParecer(parecer, 'arquivar')}>Arquivar</button>
+                                            <button type="button"
+                                                class="sys-botao sys-botao-fantasma sys-botao-sm"
+                                                onclick={() => pedirAcaoParecer(parecer, 'excluir')}>Excluir</button>
+                                        </div>
+                                    {/if}
+                                </div>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </Cartao>
+
+            <!-- Diagnóstico discente (seção mesclada): eventos, presença, metodologias,
+                 fatos observados, acerto por unidade e o bloco Questionários do
+                 mesmo estudante, sem seletor próprio. -->
+            <DiagnosticoDiscente {config} useridExterno={usuarioId} embutido
+                aoInvestigar={(funcaoid) => void abrirEvidencias(funcaoid)} />
+
+            <Cartao titulo="Pareceres" id="gs-neuro-pareceres">
+                <p class="sys-muted gs-neuro-nota">
+                    O parecer fica a cargo do usuário da sessão e entra na trilha de auditoria do plugin.
+                </p>
+
+                {#if podeGerir}
+                    <form class="gs-campos" onsubmit={pedirParecer}>
+                        <label class="gs-campo">
+                            <span class="sys-label">Parecer</span>
+                            <textarea class="sys-area-texto" rows="6" bind:value={textoParecer}
+                                placeholder="Descreva a leitura do relatório de neuroaprendizagem."></textarea>
+                        </label>
+                        <label class="gs-campo">
+                            <span class="sys-label">Data do parecer</span>
+                            <input type="date" class="sys-campo" bind:value={diaParecer} />
+                        </label>
+                        {#if erroParecer}
+                            <Alerta tom="erro" papel="alert">{erroParecer}</Alerta>
+                        {/if}
+                        {#if avisoParecer}
+                            <Alerta tom="sucesso" papel="status">{avisoParecer}</Alerta>
+                        {/if}
+                        <div class="gs-rodape">
+                            <button type="submit" class="sys-botao sys-botao-primario" disabled={salvandoParecer}
+                                aria-busy={salvandoParecer}>
+                                {salvandoParecer ? 'Salvando…' : 'Salvar parecer'}
+                            </button>
+                        </div>
+                    </form>
+                {/if}
+
+                {#if relatorio.pareceres.length === 0}
+                    <p class="sys-vazio">Nenhum parecer registrado para este discente.</p>
+                {:else}
+                    <ul class="gs-neuro-parecer-lista">
+                        {#each relatorio.pareceres as parecer (parecer.id)}
+                            <li class="sys-cartao">
+                                <div class="sys-cartao-corpo">
+                                    <p class="gs-neuro-parecer-topo">
+                                        <strong>{parecer.autor}</strong>
+                                        <span class="sys-muted">{parecer.data ? dataCurta(parecer.data) : SEM_DATA}</span>
+                                    </p>
+                                    <p class="gs-neuro-parecer-texto">{parecer.parecer}</p>
+                                </div>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </Cartao>
         {/if}
 
 {/snippet}

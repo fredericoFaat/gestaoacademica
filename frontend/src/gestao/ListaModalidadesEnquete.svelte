@@ -6,6 +6,7 @@
     import type { DadosDetalhe, PerguntaModalidade } from '../lib/types';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import { SEM_DATA } from '../lib/datas';
+    import { contarPerguntas } from '../lib/enquetes';
 
     let {
         config,
@@ -23,7 +24,13 @@
         aoDetalhar: (dados: DadosDetalhe, gatilho: HTMLElement) => void;
     } = $props();
 
-    type Linha = { id: number; name: string; title: string; tiponome?: string; perguntas: PerguntaModalidade[] };
+    type Linha = {
+        id: number;
+        name: string;
+        title: string;
+        tiponome?: string;
+        perguntas: PerguntaModalidade[];
+    };
     let modalidades = $state<Linha[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<{ id: number; name: string } | null>(null);
@@ -83,7 +90,7 @@
                             <td>{m.id}</td>
                             <td>{m.title}</td>
                             <td>{m.tiponome || SEM_DATA}</td>
-                            <td>{(m.perguntas ?? []).length}</td>
+                            <td>{contarPerguntas(m.perguntas)}</td>
                             <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(m.id)}>

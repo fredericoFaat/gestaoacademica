@@ -450,6 +450,9 @@ export interface DetalheEnquete {
     /** Modalidade de fluxo da modalidade (define a fila da enquete) e o nome dele. */
     tipoid?: number;
     tiponome?: string;
+    /** Unidade didática da enquete (opcional) e o Título dela. */
+    unidadeid?: number;
+    unidadenome?: string;
     modalidadeid?: number;
     tipo?: string;
     modalidade?: string;

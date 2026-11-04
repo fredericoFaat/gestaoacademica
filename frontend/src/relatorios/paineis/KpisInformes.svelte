@@ -7,8 +7,10 @@
      * `gs-grafico*` vem do `RelatoriosPainel` via `:global`.
      */
     import BarChart from '../../lib/graficos/BarChart.svelte';
+    import CartaoGrafico from './CartaoGrafico.svelte';
     import PieChart from '../../lib/graficos/PieChart.svelte';
     import { SEM_DATA } from '../../lib/datas';
+    import Kpi from './Kpi.svelte';
 
     interface Fatia {
         rotulo: string;
@@ -45,98 +47,62 @@
 </script>
 
 <section class="gs-kpis" aria-label="Indicadores dos informes">
-    <article class="sys-cartao">
-        <div class="sys-cartao-corpo">
-            <p class="gs-kpi-rotulo">Total de informes</p>
-            <p class="gs-kpi-valor">{kpis.total}</p>
-            <p class="sys-muted gs-kpi-nota">{kpis.progresso}% do fluxo concluído</p>
-        </div>
-    </article>
-    <article class="sys-cartao">
-        <div class="sys-cartao-corpo">
-            <p class="gs-kpi-rotulo">Em andamento</p>
-            <p class="gs-kpi-valor">{kpis.andamento}</p>
-            <p class="sys-muted gs-kpi-nota">Aguardando análise ou arquivamento</p>
-        </div>
-    </article>
-    <article class="sys-cartao">
-        <div class="sys-cartao-corpo">
-            <p class="gs-kpi-rotulo">Arquivados</p>
-            <p class="gs-kpi-valor">{kpis.arquivados}</p>
-            <p class="sys-muted gs-kpi-nota">Fluxo encerrado</p>
-        </div>
-    </article>
-    <article class="sys-cartao">
-        <div class="sys-cartao-corpo">
-            <p class="gs-kpi-rotulo">Tempo médio no fluxo</p>
-            <p class="gs-kpi-valor">
-                {kpis.tempoMedio === null ? SEM_DATA : `${kpis.tempoMedio} d`}
-            </p>
-            <p class="sys-muted gs-kpi-nota">Da criação à última conclusão</p>
-        </div>
-    </article>
+    <Kpi rotulo="Total de informes" nota={`${kpis.progresso}% do fluxo concluído`}>{kpis.total}</Kpi>
+    <Kpi rotulo="Em andamento" nota="Aguardando análise ou arquivamento">{kpis.andamento}</Kpi>
+    <Kpi rotulo="Arquivados" nota="Fluxo encerrado">{kpis.arquivados}</Kpi>
+    <Kpi rotulo="Tempo médio no fluxo" nota="Da criação à última conclusão">
+        {kpis.tempoMedio === null ? SEM_DATA : `${kpis.tempoMedio} d`}
+    </Kpi>
 </section>
 
 <div class="gs-graficos">
-    <section class="sys-cartao gs-grafico" aria-label="Informes por tipo">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Por tipo</h3>
-            <PieChart
-                fatias={fatiasTipo}
-                centroTitulo={String(kpis.total)}
-                centroSubtitulo="informes"
-                ariaLabel="Informes por tipo"
-                onselect={(f) => aoDetalhe(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
-            />
-        </div>
-    </section>
+    <CartaoGrafico titulo="Por tipo" rotulo="Informes por tipo">
+        <PieChart
+            fatias={fatiasTipo}
+            centroTitulo={String(kpis.total)}
+            centroSubtitulo="informes"
+            ariaLabel="Informes por tipo"
+            onselect={(f) => aoDetalhe(f.rotulo, { Tipo: f.rotulo, Total: f.total })}
+        />
+    </CartaoGrafico>
 
-    <section class="sys-cartao gs-grafico" aria-label="Informes por situação">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Situação</h3>
-            <PieChart
-                fatias={fatiasSituacao}
-                centroTitulo={String(kpis.andamento)}
-                centroSubtitulo="em andamento"
-                ariaLabel="Informes por situação"
-                onselect={(f) => aoDetalhe(f.rotulo, { Situação: f.rotulo, Total: f.total })}
-            />
-        </div>
-    </section>
+    <CartaoGrafico titulo="Situação" rotulo="Informes por situação">
+        <PieChart
+            fatias={fatiasSituacao}
+            centroTitulo={String(kpis.andamento)}
+            centroSubtitulo="em andamento"
+            ariaLabel="Informes por situação"
+            onselect={(f) => aoDetalhe(f.rotulo, { Situação: f.rotulo, Total: f.total })}
+        />
+    </CartaoGrafico>
 
-    <section class="sys-cartao gs-grafico" aria-label="Volume mensal de informes">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Volume mensal</h3>
-            <BarChart
-                barras={volume.map((mes) => ({
-                    id: mes.rotulo,
-                    rotulo: mes.rotulo,
-                    valor: mes.total,
-                    detalhe: { Mês: mes.rotulo, Informes: mes.total },
-                }))}
-                ariaLabel="Volume mensal de informes"
-                onselect={(b) => aoDetalhe(`Volume · ${b.rotulo}`, b.detalhe)}
-            />
-            <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
-        </div>
-    </section>
+    <CartaoGrafico titulo="Volume mensal" rotulo="Volume mensal de informes">
+        <BarChart
+            barras={volume.map((mes) => ({
+                id: mes.rotulo,
+                rotulo: mes.rotulo,
+                valor: mes.total,
+                detalhe: { Mês: mes.rotulo, Informes: mes.total },
+            }))}
+            ariaLabel="Volume mensal de informes"
+            onselect={(b) => aoDetalhe(`Volume · ${b.rotulo}`, b.detalhe)}
+        />
+        <p class="sys-muted gs-grafico-nota">Últimos seis meses. Clique para detalhe.</p>
+    </CartaoGrafico>
 
-    <section class="sys-cartao gs-grafico" aria-label="Progresso médio do fluxo por tipo">
-        <div class="sys-cartao-corpo">
-            <h3 class="gs-grafico-titulo">Progresso médio do fluxo</h3>
-            <BarChart
-                barras={progresso.map((item) => ({
-                    id: item.rotulo,
-                    rotulo: item.rotulo,
-                    valor: item.valor,
-                    max: 100,
-                    detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
-                }))}
-                ariaLabel="Progresso médio do fluxo"
-                sufixo="%"
-                onselect={(b) => aoDetalhe(b.rotulo, b.detalhe)}
-            />
-            <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
-        </div>
-    </section>
+    <CartaoGrafico titulo="Progresso médio do fluxo" rotulo="Progresso médio do fluxo por tipo">
+        <BarChart
+            barras={progresso.map((item) => ({
+                id: item.rotulo,
+                rotulo: item.rotulo,
+                valor: item.valor,
+                max: 100,
+                detalhe: { Tipo: item.rotulo, Progresso: `${item.valor}%` },
+            }))}
+            ariaLabel="Progresso médio do fluxo"
+            sufixo="%"
+            onselect={(b) => aoDetalhe(b.rotulo, b.detalhe)}
+        />
+        <p class="sys-muted gs-grafico-nota">Etapas concluídas em média, por tipo.</p>
+    </CartaoGrafico>
 </div>

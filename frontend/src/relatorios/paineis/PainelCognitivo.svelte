@@ -22,6 +22,7 @@
     import { SEM_DATA, dataCurta, dataHora } from '../../lib/datas';
     import Alerta from '../../lib/ui/Alerta.svelte';
     import Botao from '../../lib/ui/Botao.svelte';
+    import Kpi from './Kpi.svelte';
     import Selo from '../../lib/ui/Selo.svelte';
     import EChart from '../../lib/graficos/EChart.svelte';
     import { comAlfa, paletaSeries, tema } from '../../lib/graficos/tema';
@@ -103,7 +104,12 @@
         modelo: Modelo;
         residuos: { janela: number; minrespostas: number; ocasioescomcontexto: number } };
 
-    let { config, aoInvestigar }: {
+    let {
+        config,
+        aoInvestigar,
+        userid: useridProp = 0,
+        embutido = false,
+    }: {
         config: ConfigApp;
         /**
          * Abre o drill-down de evidências da função no Relatório de
@@ -111,6 +117,14 @@
          * função). Sem o callback, o botão não aparece.
          */
         aoInvestigar?: (funcaoid: number, userid: number) => void;
+        /**
+         * Estudante vindo do seletor da seção que embute o painel (Diagnóstico
+         * discente). Com ele o painel não carrega a lista nem mostra o seletor
+         * próprio: o estudante é o mesmo da seção, que já tem o seu.
+         */
+        userid?: number;
+        /** Embutido no Diagnóstico discente: sem a faixa e o seletor próprios. */
+        embutido?: boolean;
     } = $props();
 
     let usuarios = $state<Estudante[]>([]);
@@ -383,32 +397,60 @@
     }
 
     onMount(() => {
-        void carregar();
+        // Embutido, a lista de estudantes é a da seção (o Diagnóstico já carrega).
+        if (!embutido) {
+            void carregar();
+        }
+    });
+
+    // Embutido no Diagnóstico discente: trocar o estudante na seção troca o painel
+    // junto (não há seletor próprio para disparar a carga).
+    $effect(() => {
+        if (useridProp <= 0 || useridProp === userid) {
+            return;
+        }
+        userid = useridProp;
+        painel = null;
+        funcaoSelecionadaId = 0;
+        void carregarPainel();
     });
 </script>
 
-<section class="gs-painel-relatorio gs-cognitivo" aria-label="Painel cognitivo">
-    <div class="sys-faixa-escura">
-        <h2 id="gs-cognitivo-titulo">Painel cognitivo</h2>
-        <p class="sys-muted">
-            Desenvolvimento da função cognitiva e mobilização momentânea, com o desempenho nas
-            avaliações e as condições da aula lado a lado. O painel apresenta indícios com
-            contagem de respostas — não emite diagnóstico.
-        </p>
-    </div>
+<section class="gs-painel-relatorio gs-cognitivo" aria-label="Perfil cognitivo">
+    {#if embutido}
+        <div>
+            <h3 id="gs-cognitivo-titulo">Perfil cognitivo</h3>
+            <p class="sys-muted">
+                Desenvolvimento da função cognitiva e mobilização momentânea do mesmo estudante,
+                com as condições da aula lado a lado. São indícios com contagem de respostas —
+                não é diagnóstico.
+            </p>
+        </div>
+    {:else}
+        <div class="sys-faixa-escura">
+            <h2 id="gs-cognitivo-titulo">Painel cognitivo</h2>
+            <p class="sys-muted">
+                Desenvolvimento da função cognitiva e mobilização momentânea, com o desempenho nas
+                avaliações e as condições da aula lado a lado. O painel apresenta indícios com
+                contagem de respostas — não emite diagnóstico.
+            </p>
+        </div>
+    {/if}
 
     <div class="gs-conteudo">
         <div class="gs-barra">
-            <label class="gs-filtro">
-                <span>Discente</span>
-                <select class="sys-selecao sys-selecao-sm" bind:value={userid}
-                    onchange={trocarEstudante} disabled={carregandoUsuarios}>
-                    <option value={0}>Selecione o discente</option>
-                    {#each usuarios as usuario (usuario.id)}
-                        <option value={usuario.id}>{usuario.nome}</option>
-                    {/each}
-                </select>
-            </label>
+            {#if !embutido}
+                <label class="gs-filtro">
+                    <span>Discente</span>
+                    <select class="sys-selecao sys-selecao-sm" bind:value={userid}
+                        onchange={trocarEstudante} disabled={carregandoUsuarios}>
+                        <option value={0}>Selecione o discente</option>
+                        {#each usuarios as usuario (usuario.id)}
+                            <option value={usuario.id}>{usuario.nome}</option>
+                        {/each}
+                    </select>
+                </label>
+            {/if}
             <Botao variante="contorno" tamanho="sm" onclick={exportarCsv} disabled={!painel}>
                 Exportar CSV
             </Botao>
@@ -437,42 +479,14 @@
 
         {#if painel}
             <section class="gs-kpis" aria-label="Resumo do painel">
-                <article class="sys-cartao">
-                    <div class="sys-cartao-corpo">
-                        <p class="gs-kpi-rotulo">Tentativas</p>
-                        <p class="gs-kpi-valor">{painel.resumo.tentativas}</p>
-                        <p class="sys-muted gs-kpi-nota">
-                            {painel.resumo.tentativascomcontexto} com contexto registrado
-                        </p>
-                    </div>
-                </article>
-                <article class="sys-cartao">
-                    <div class="sys-cartao-corpo">
-                        <p class="gs-kpi-rotulo">Acerto ponderado</p>
-                        <p class="gs-kpi-valor">{pct(painel.resumo.percentual)}</p>
-                        <p class="sys-muted gs-kpi-nota">
-                            {painel.resumo.respostas} respostas de item
-                        </p>
-                    </div>
-                </article>
-                <article class="sys-cartao">
-                    <div class="sys-cartao-corpo">
-                        <p class="gs-kpi-rotulo">Funções medidas</p>
-                        <p class="gs-kpi-valor">
-                            {painel.resumo.funcoesmedidas}/{painel.resumo.funcoes}
-                        </p>
-                        <p class="sys-muted gs-kpi-nota">Funções do catálogo com item respondido</p>
-                    </div>
-                </article>
-                <article class="sys-cartao">
-                    <div class="sys-cartao-corpo">
-                        <p class="gs-kpi-rotulo">Itens calibrados</p>
-                        <p class="gs-kpi-valor">
-                            {painel.resumo.itenscalibrados}/{painel.resumo.itens}
-                        </p>
-                        <p class="sys-muted gs-kpi-nota">Com dificuldade (b) na TRI</p>
-                    </div>
-                </article>
+                <Kpi rotulo="Tentativas" nota={`${painel.resumo.tentativascomcontexto} com contexto registrado`}>
+                    {painel.resumo.tentativas}</Kpi>
+                <Kpi rotulo="Acerto ponderado" nota={`${painel.resumo.respostas} respostas de item`}>
+                    {pct(painel.resumo.percentual)}</Kpi>
+                <Kpi rotulo="Funções medidas" nota="Funções do catálogo com item respondido">
+                    {painel.resumo.funcoesmedidas}/{painel.resumo.funcoes}</Kpi>
+                <Kpi rotulo="Itens calibrados" nota="Com dificuldade (b) na TRI">
+                    {painel.resumo.itenscalibrados}/{painel.resumo.itens}</Kpi>
             </section>
 
             <Alerta tom="info" papel="status">

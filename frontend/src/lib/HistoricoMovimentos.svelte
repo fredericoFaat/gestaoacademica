@@ -1,5 +1,6 @@
 <script lang="ts">
     import { SEM_DATA, dataHora } from './datas';
+    import { rotuloCaixa } from './fluxo';
     /** Uma linha do histórico: pode não ter origem (primeira entrada na caixa). */
     type Movimento = { id: number; origem: string | null; destino: string; timecreated: number };
 
@@ -9,16 +10,9 @@
         titulo?: string;
     } = $props();
 
-    const rotulos: Record<string, string> = {
-        entrada: 'Caixa de entrada',
-        saida: 'Caixa de saída',
-        analise: 'Análise',
-        arquivamento: 'Arquivo',
-    };
-
     function rotulo(caixa: string | null): string {
         if (!caixa) return SEM_DATA;
-        return rotulos[caixa] ?? caixa;
+        return rotuloCaixa(caixa);
     }
 
 </script>
