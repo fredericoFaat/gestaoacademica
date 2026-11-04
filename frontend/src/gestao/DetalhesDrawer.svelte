@@ -646,16 +646,24 @@
                 </ul>
             {/if}
 
-            <dl>
-                {#if grupo.groupids}
-                    <dt>Grupos</dt>
-                    <dd>{grupo.groupids.length}</dd>
-                {/if}
-                {#if grupo.turmaids}
-                    <dt>Turmas</dt>
-                    <dd>{grupo.turmaids.length}</dd>
-                {/if}
-            </dl>
+            <!-- Vínculos pelo Título: a subturma mostra as turmas e a turma mostra os
+                 grupos pelo título do cadastro, nunca pelo id. -->
+            {#if (grupo.grupos ?? []).length > 0}
+                <h3 class="gs-detalhe-titulo">Grupos</h3>
+                <ul class="gs-detalhe-membros" aria-label="Grupos do cadastro">
+                    {#each grupo.grupos ?? [] as titulo}
+                        <li>{titulo}</li>
+                    {/each}
+                </ul>
+            {/if}
+            {#if (grupo.turmas ?? []).length > 0}
+                <h3 class="gs-detalhe-titulo">Turmas</h3>
+                <ul class="gs-detalhe-membros" aria-label="Turmas da subturma">
+                    {#each grupo.turmas ?? [] as titulo}
+                        <li>{titulo}</li>
+                    {/each}
+                </ul>
+            {/if}
 
             {#if tipo === 'grupo'}
                 <h3 class="gs-detalhe-titulo">Coortes</h3>

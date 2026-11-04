@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArchiveOutline, BookOutline, BullhornOutline, CheckOutline, ClipboardCheckOutline, ClipboardListOutline, ClockOutline, FileLinesOutline, LockOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, BookOutline, BullhornOutline, CheckOutline, ChevronDownOutline, ClipboardCheckOutline, ClipboardListOutline, ClockOutline, FileLinesOutline, LockOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -74,6 +74,11 @@
          * Não é tarefa nem resposta — mostra os selos e o Detalhes (§11).
          */
         acompanhamento?: boolean;
+        /**
+         * O usuário encaminhou o registro e o card da saída é dele: mesmo com
+         * Respondida/Tarefa concluída, a linha traz o selo Acompanhamento (§11).
+         */
+        acompanhando?: boolean;
         /** Informe: modalidade escolhida no encaminhamento, mostrado no lugar do código. */
         informemodalidadetextonome?: string;
         /** Informe: o usuário pode acrescentar uma informação e reenviar o registro (§11). */
@@ -167,7 +172,6 @@
             { valor: 'encerrada', rotulo: 'Encerrada' },
             { valor: 'analise', rotulo: 'Aguardando análise' },
             { valor: 'arquivo', rotulo: 'Para arquivo' },
-            { valor: 'acompanhamento', rotulo: 'Acompanhamento' },
         ],
         saida: [
             { valor: 'todos', rotulo: 'Todos' },
@@ -652,7 +656,7 @@
         if (filtro === 'todos') return true;
         if (cx === 'entrada') return statusEntrada(item) === filtro;
         const arquivada = item.status === 'arquivado';
-        if (filtro === 'acompanhamento') return Boolean(item.acompanhamento);
+        if (filtro === 'acompanhamento') return Boolean(item.acompanhamento || item.acompanhando);
         if (filtro === 'arquivada') return arquivada;
         // Selos são cumulativos: "Analisada" continua no item depois do
         // arquivamento, então o filtro também continua casando com ele (§11).
@@ -744,15 +748,20 @@
     <PerfilAcesso perfis={perfisAcesso} />
     <!-- Avisos logo abaixo do cabeçalho da página: avisos arquivados. -->
     <section class="sys-cartao gs-boletim" aria-labelledby="gs-boletim-titulo">
-        <div class="sys-cartao-corpo">
-            <h2 id="gs-boletim-titulo" class="sys-cartao-titulo">
-                Avisos
-                {#if novosAvisos > 0}
-                    <Selo tom="info" tamanho="sm">
-                        {novosAvisos} novo{novosAvisos > 1 ? 's' : ''}
-                    </Selo>
-                {/if}
-            </h2>
+        <!-- Acordeão: o título (com a contagem de novos) é o resumo e o conteúdo
+             abre/fecha no próprio card, sem tirar o Avisos do topo da Caixa. -->
+        <details class="gs-boletim-acordeao">
+            <summary class="sys-cartao-corpo gs-boletim-resumo">
+                <h2 id="gs-boletim-titulo" class="sys-cartao-titulo">
+                    Avisos
+                    {#if novosAvisos > 0}
+                        <Selo tom="info" tamanho="sm">
+                            {novosAvisos} novo{novosAvisos > 1 ? 's' : ''}
+                        </Selo>
+                    {/if}
+                </h2>
+            </summary>
+            <div class="sys-cartao-corpo gs-boletim-corpo">
             <p class="sys-cartao-texto">
                 Avisos que concluíram o fluxo de análise e arquivamento.
             </p>
@@ -802,7 +811,8 @@
                 <Paginacao pagina={paginaAvisosAtual} paginas={paginasAvisos} rotulo="avisos"
                     aoMudar={(nova) => (paginaAvisos = nova)} />
             {/if}
-        </div>
+            </div>
+        </details>
     </section>
 
     <div class="gs-colunas">
@@ -810,9 +820,21 @@
     {@const itens = itensPorCaixa[cx]}
     {@const visiveis = itens.filter((item) =>
         pertenceAoFiltro(item, filtroPorCaixa[cx]) && correspondeStatus(item, cx, statusPorCaixa[cx]))}
-    <section class="gs-coluna" aria-labelledby={`gs-cx-${cx}`}>
-        <div class="gs-coluna-topo">
-            <h3 id={`gs-cx-${cx}`}>{rotulosCaixa[cx]}</h3>
+    <section class="sys-cartao gs-coluna" aria-labelledby={`gs-cx-${cx}`}>
+        <!-- Entrada e saída são cards em acordeão: o cabeçalho é o resumo (título
+             e contagem) e filtros, lista e paginação abrem/fecham nele. Começam
+             abertas porque são a área de trabalho da Caixa. -->
+        <details class="gs-coluna-acordeao" open>
+            <summary class="sys-cartao-corpo gs-coluna-topo gs-coluna-resumo">
+                <h3 id={`gs-cx-${cx}`}>{rotulosCaixa[cx]}</h3>
+                <span class="gs-coluna-resumo-dica">
+                    <span class="sys-muted gs-coluna-contagem">
+                        {visiveis.length} {visiveis.length === 1 ? 'item' : 'itens'}
+                    </span>
+                    <ChevronDownOutline />
+                </span>
+            </summary>
+            <div class="sys-cartao-corpo gs-coluna-corpo">
             <div class="gs-filtros">
                 <label class="gs-filtro">
                     <span>Tipo</span>
@@ -838,7 +860,6 @@
                     </select>
                 </label>
             </div>
-        </div>
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if visiveis.length === 0}
@@ -900,7 +921,7 @@
                         {#if podeBotao('cx_motivos')}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                             onclick={() => abrir(item)}>
-                            Informar motivos<span class="sr-only"> {tituloRegistro(item)}</span>
+                            Registrar ciência<span class="sr-only"> {tituloRegistro(item)}</span>
                         </button>
                         {/if}
                     {:else if cx === 'entrada' && deveResponder(item)}
@@ -957,12 +978,21 @@
                         {@const arquivada = item.status === 'arquivado'}
                         {@const analisada = Boolean(item.arquivamento)}
                         {@const rotulo = [
+                            item.acompanhando ? 'acompanhamento do envio' : '',
                             item.respondida ? 'Respondida' : '',
                             item.concluida ? 'tarefa concluída' : '',
                             analisada ? 'analisada' : 'em análise',
                             arquivada ? 'arquivada' : 'para arquivo',
                         ].filter(Boolean).join(', ')}
                         <span class="gs-etapas" aria-label={`Situação: ${rotulo}`}>
+                            {#if item.acompanhando}
+                                <!-- O registro que o usuário encaminhou é acompanhado por
+                                     ele na saída: o selo fica no próprio card, que também
+                                     mostra o que ele respondeu/concluiu — sem um
+                                     segundo card do mesmo registro (§11). -->
+                                <Selo tom="neutro" classe="gs-selo"
+                                    titulo="Você encaminhou este registro: o acompanhamento fica na saída.">{@render iconeSelo('relogio')}Acompanhamento</Selo>
+                            {/if}
                             {#if item.respondida}
                                 <Selo tom="sucesso" classe="gs-selo">{@render iconeSelo('check')}Respondida</Selo>
                             {/if}
@@ -1014,6 +1044,8 @@
         <Paginacao pagina={paginaAtualDaCaixa(cx, visiveis)} paginas={paginasDaCaixa(visiveis)}
             rotulo={rotulosCaixa[cx]} aoMudar={(nova) => irParaPagina(cx, nova)} />
     {/if}
+            </div>
+        </details>
     </section>
     {/each}
     </div>
@@ -1285,7 +1317,7 @@
         display: grid;
         gap: 0.15rem;
         flex: 1 1 12rem;
-    }
+    }
     .gs-etapas {
         display: inline-flex;
         flex-wrap: wrap;
@@ -1334,8 +1366,7 @@
         align-items: start;
     }
     .gs-coluna {
-        display: grid;
-        gap: 0.5rem;
+        display: block;
         min-width: 0;
     }
     .gs-coluna-topo {
@@ -1344,6 +1375,44 @@
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 0.75rem;
+    }
+    /* Acordeão de entrada e saída: o resumo é o cabeçalho da coluna. */
+    .gs-coluna-resumo {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 0.5rem;
+        cursor: pointer;
+    }
+    .gs-coluna-resumo h3 {
+        margin: 0;
+    }
+    .gs-coluna-resumo-dica {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+    .gs-coluna-contagem {
+        font-size: 0.8125rem;
+    }
+    .gs-coluna-resumo :global(svg) {
+        width: 1.1rem;
+        height: 1.1rem;
+        transition: transform 0.15s ease;
+    }
+    .gs-coluna-acordeao[open] > .gs-coluna-resumo :global(svg) {
+        transform: rotate(180deg);
+    }
+    .gs-coluna-corpo {
+        display: grid;
+        gap: 0.5rem;
+        min-width: 0;
+        padding-top: 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .gs-coluna-resumo :global(svg) {
+            transition: none;
+        }
     }
     .gs-filtros {
         display: flex;
@@ -1426,6 +1495,14 @@
     }
 
     /* Avisos: card fixo logo abaixo do cabeçalho, antes das caixas. */
+    /* Acordeão: o resumo é o cabeçalho do card e o conteúdo abre/fecha nele. */
+    .gs-boletim-resumo {
+        cursor: pointer;
+    }
+    .gs-boletim-resumo .sys-cartao-titulo {
+        display: inline;
+        margin: 0;
+    }
     .gs-boletim-lista {
         display: grid;
         gap: 0.75rem;

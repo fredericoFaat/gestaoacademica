@@ -24,6 +24,8 @@
     import DialogoConfirmacao from '../gestao/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import LineChart from '../lib/graficos/LineChart.svelte';
+    // Calibração dos itens (Rasch): era uma seção própria da sidebar do Relatório;
+    // agora mora só aqui, porque o ajuste deste relatório usa os b calibrados.
     import RadarChart from '../lib/graficos/RadarChart.svelte';
     import type { SerieLinha, SerieRadar } from '../lib/graficos/types';
 
@@ -489,8 +491,7 @@
         };
         tentativas: Tentativa[];
         serie: PontoSerie[];
-        evolucao: { dias: number[]; series: SerieEvolucao[] };
-        /** Mesma evolução, por função cognitiva (gráfico de linhas). */
+        /** Evolução por função cognitiva (gráfico de linhas). */
         evolucaoFuncoes: { dias: number[]; series: SerieEvolucao[] };
         contexto: Contexto;
         /** Covariáveis contextuais na TRI (resíduo por marcador). */
@@ -885,13 +886,6 @@
         ];
     });
 
-    // Gráfico de linhas: % de acerto de cada conteúdo curricular na data de
-    // término da tentativa, agregada por dia (mesma regra de questionarios).
-    let evolucao = $derived(relatorio
-        ? relatorio.evolucao
-        : { dias: [] as number[], series: [] as SerieEvolucao[] });
-    let temEvolucao = $derived(evolucao.series.some((serie) => serie.pontos.length > 0));
-
     /** Evolução por função cognitiva (linhas), no formato de `LineChart`. */
     let seriesEvolucaoFuncoes = $derived<SerieLinha[]>(
         (relatorio?.evolucaoFuncoes.series ?? [])
@@ -930,21 +924,6 @@
             : [],
     );
     let temRadarFuncoes = $derived(medidas.length >= 3);
-
-    /** Séries do gráfico de linhas (ECharts), já no formato de `LineChart`. */
-    let seriesEvolucao = $derived<SerieLinha[]>(
-        evolucao.series
-            .filter((serie) => serie.pontos.length > 0)
-            .map((serie) => ({
-                id: serie.id,
-                rotulo: serie.nome,
-                pontos: serie.pontos.map((ponto) => ({
-                    data: ponto.data,
-                    valor: ponto.percentual,
-                    nota: `${ponto.questoes} questão(ões)`,
-                })),
-            })),
-    );
 
     async function carregarUsuarios(): Promise<void> {
         carregandoUsuarios = true;
@@ -1276,8 +1255,8 @@
                     </p>
                     {#if relatorio.ajuste.itenscalibrados === 0}
                         <Alerta tom="aviso" papel="status">
-                            Nenhum item calibrado na TRI no recorte: a série sai no acerto bruto. Calibre os
-                            itens em Relatório → Análise de itens (TRI) para o ajuste valer.
+                            Nenhum item calibrado na TRI no recorte: a série sai no acerto bruto. Com os
+                            itens calibrados, o ajuste Rasch passa a valer para as tentativas com θ.
                         </Alerta>
                     {:else if relatorio.ajuste.tentativasajustadas < relatorio.resumo.tentativas}
                         <Alerta tom="info" papel="status">
@@ -1694,28 +1673,6 @@
                         <LineChart
                             series={seriesEvolucaoFuncoes}
                             ariaLabel="Evolução do acerto por função cognitiva, com um ponto por dia de término de tentativa"
-                        />
-                    {/if}
-                </div>
-            </section>
-
-            <section class="sys-cartao" aria-labelledby="gs-neuro-evolucao">
-                <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-neuro-evolucao">
-                        Acerto por conteúdo curricular ao longo do tempo
-                    </h3>
-                    <p class="sys-muted gs-neuro-nota">
-                        Percentual de acerto de cada conteúdo curricular na data de término das
-                        tentativas, dia a dia.
-                    </p>
-                    {#if !temEvolucao}
-                        <p class="sys-vazio">
-                            Nenhuma questão das tentativas está relacionada a um conteúdo curricular no Classificador.
-                        </p>
-                    {:else}
-                        <LineChart
-                            series={seriesEvolucao}
-                            ariaLabel="Evolução do acerto por conteúdo curricular, com um ponto por dia de término de tentativa"
                         />
                     {/if}
                 </div>
@@ -2541,6 +2498,7 @@
                 </div>
             </section>
         {/if}
+
 {/snippet}
 
 {#if naPagina}

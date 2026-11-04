@@ -996,7 +996,63 @@ $plugin->component = 'local_gestaoacademica';
 // Parecer cognitivo orientado por evidência: tabelas próprias (parecer + revisões),
 // snapshot imutável das evidências, tipo de indício derivado do painel, status
 // rascunho/publicado/arquivado e auditoria — sem qualquer rótulo diagnóstico.
-$plugin->version   = 2026110312;
+// Lista de presença: o modal de seleção de evento passa a declarar o **acesso
+// irregular**, a mostrar o selo de turma do usuário nas unidades do evento e a
+// quantidade de listas de presença de cada evento; o card Avisos e as caixas de
+// entrada e saída da Caixa viram acordeões e a programação abre o calendário
+// sempre no mês atual; o upgrade do
+// plugin volta à ordem crescente dos savepoints (o bloco 2026110170 vinha depois
+// do 2026110312 e derrubava o upgrade com cannotdowngrade). Subturma mostra o
+// Título das turmas (detalhe e seleção) e o modal do evento da programação lista
+// os estudantes das subturnas marcadas (ação `usuarios_subturmas`).
+// Programação: o formulário aceita **várias agendas** e grava o mesmo rascunho em
+// todas elas; o modal do evento informa a agenda de cada evento e os docentes
+// designados para a unidade didática escolhida (ação `programacao_docentes`).
+// Caixa: o arquivamento não sobrescreve mais `_enquete.usermodified` (quem
+// encaminhou), então o card de acompanhamento do criador segue na entrada e vai
+// para a saída quando o registro é arquivado; o upgrade restaura o valor das
+// listas de presença a partir de `_lista_presenca.encaminhadorid`.
+// Relatório de neuroaprendizagem: sai tudo o que era de **conteúdo curricular**
+// (gráfico de evolução, `serie[].conteudos` e o `evolucao` do payload); a leitura
+// fica só por **função cognitiva**. O Relatório de questionários mantém os
+// conteúdos. Sem mudança de schema.
+// Relatório: a seção **Análise de itens (TRI)** saiu da sidebar e virou bloco do
+// **Relatório de neuroaprendizagem** (o ajuste Rasch do relatório usa os b
+// calibrados); a leitura `tri_*` passa a seguir a chave `rel_neuro`.
+// Caixa: o card de acompanhamento do envio passa a ficar **sempre na saída**,
+// inclusive enquanto o fluxo corre (antes começava na entrada e só migrava no
+// arquivamento). No Acesso do informe, o seletor da modalidade mostra um único
+// Título (o mesmo `title` que o formulário da etapa Informe lista) e a prévia do
+// fluxo é rotulada só pelo Título da modalidade de fluxo — sem repetir o código
+// no seletor nem no "Campos do informe". A etapa Informe recebeu a mesma regra no
+// título do bloco dos campos. Sem mudança de schema.
+// Lista de presença: a opção **Presença de turma** no modal do dia libera os
+// eventos das unidades em que o usuário está na turma do vínculo do curso, sem
+// exigir a subturma do evento (`unidadesturma` em `eventos_do_mes`). No
+// Relatório, a gestão (`podeGerir`) passa a incluir o administrador do site, que
+// calibra a TRI e grava o parecer de neuroaprendizagem. Sem mudança de schema.
+// Caixa: a tarefa da entrada (o "Registrar ciência" da lista de presença do
+// próprio docente) não suprime mais o card de acompanhamento do criador — ele
+// fica sempre na saída, e só a resposta/tarefa concluída na própria saída o
+// substitui. O card da saída do próprio encaminhador passa a trazer o selo
+// **Acompanhamento** (`acompanhando`) mesmo quando já mostra Respondida/Tarefa
+// concluída — o acompanhamento fica sempre na saída, sem card duplicado. Só
+// consulta e tela; sem mudança de schema.
+// Relatório: o **Relatório de questionários** saiu da sidebar e virou o bloco
+// **Questionários** do **Diagnóstico discente** (`QuestionariosConteudo`), com
+// as tentativas, o acerto por conteúdo e a evolução; a chave `rel_questionarios`
+// saiu da matriz e `questionarios_*` segue `rel_diagnostico`. Só tela; sem schema.
+// Gestão: o grupo **Currículo** volta a ter os atalhos **Ementa** e **Conteúdo
+// curricular**, cada um abrindo o fluxo de unidades na etapa única do cadastro
+// (o fluxo tem de novo as três etapas: Unidade, Ementa e Conteúdo). Só tela;
+// sem mudança de schema.
+// Análise de informe: o modal central mostra **Encaminhado por** (o criador do
+// informe, `_enquete.usermodified`), como a análise da lista de presença. Só
+// tela; sem mudança de schema.
+// Análise: a data de encaminhamento acompanha o remetente (informe, lista de
+// presença e diário) e o **aviso** também passa a mostrar **Encaminhado por**
+// com a data. Só tela; sem mudança de schema.
+$plugin->version   = 2026110328;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

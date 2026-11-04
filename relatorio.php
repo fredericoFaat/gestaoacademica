@@ -56,9 +56,10 @@ $config = [
     // Todo usuário logado vê ao menos dois relatórios (Histórico acadêmico
     // discente e Explorador de formação), então o painel sempre aparece (§15).
     'podeVer' => true,
-    // Parecer do relatório de neuroaprendizagem: a escrita é a capability de
-    // gestão do plugin, sem papel nem capability própria (§15).
-    'podeGerir' => capabilities::can_manage(),
+    // Parecer do relatório de neuroaprendizagem e calibração da TRI: a escrita é
+    // a gestão do plugin, sem papel nem capability própria. O gestor inclui o
+    // administrador do site (§15), que tem acesso a todo o plugin.
+    'podeGerir' => capabilities::is_gestor(),
     // Card do perfil de acesso (§15): mostra todos os perfis do usuário.
     'perfisAcesso' => autorizacoes::perfis_do_usuario(),
     'podeAnalisar' => capabilities::can_view() || capabilities::can_analyse(),

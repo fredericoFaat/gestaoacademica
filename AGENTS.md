@@ -45,7 +45,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   **Atividades especializadas** e **Autorizações**)
   e **Curricular**
   (**Unidade didática** — o fluxo com as etapas Unidade, Ementa e Conteúdo
-  curricular; os atalhos próprios de Ementa e de Conteúdo curricular saíram —,
+  curricular —, **Ementa** e **Conteúdo curricular** — cada um abre o mesmo
+  fluxo na etapa única do seu cadastro —,
   **Módulo**, **Período**, **Currículo**, **Pré-requisito**,
   **Modalidade de avaliação** e **Avaliação** — cada um abre o fluxo do
   currículo na etapa única do seu cadastro, sem Design nem seletor de etapas;
@@ -125,9 +126,10 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
 - **Relatório** (`relatorios`): a página tem **duas vistas no mesmo endereço**
   (§4). A do **Dashboard** (padrão) traz só o card do **Dashboard** (ver o
   primeiro item desta lista) — **sem atalhos quadrados e sem botões**: as
-  **seções próprias** (**Relatório de neuroaprendizagem** e **Relatório de
-  questionários**, com seletor de estudante — o de neuroaprendizagem também
-  grava parecer com `manage` —, **Explorador de formação** e **Histórico
+  **seções próprias** (**Relatório de neuroaprendizagem**, com seletor de
+  estudante e parecer com `manage` — o antigo Relatório de questionários é o
+  bloco **Questionários** do **Diagnóstico discente**, que tem seletor próprio —,
+  **Explorador de formação** e **Histórico
   acadêmico discente**) abrem pela sidebar. Sem `view` ficam só os atalhos da
   tarefa (Análise ou Arquivo) e o card do Dashboard não aparece.
   O **Relatório detalhado** — item da sidebar, atalho do próprio painel ou
@@ -137,8 +139,10 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   de instrução** — divisor — **Programação**, **Cursos** — divisor — **Histórico
   acadêmico discente**, **Histórico acadêmico docente**, **Diagnóstico discente**
   e **Explorador de formação** —
-  divisor — **Relatórios de neuroaprendizagem** e **de questionários** e
-  **Análise de itens (TRI)**. A sidebar **não** traz mais os atalhos de **Análise** e **Arquivo**:
+  divisor — **Relatório de neuroaprendizagem**. A **Análise de itens (TRI)**
+  não tem item de sidebar nem painel próprio: é o motor Rasch do próprio
+  relatório de neuroaprendizagem (os `b` calibrados e o θ das tentativas). A
+  sidebar **não** traz mais os atalhos de **Análise** e **Arquivo**:
   cada modalidade abre os seus **logo abaixo do cabeçalho do próprio relatório**
   (enquete, informe, aviso, lista de presença e diário de instrução), na mesma
   posição para todas. A **sidebar aparece nas duas vistas** (Dashboard e Relatório
@@ -199,15 +203,15 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   vem das entidades `informe`, `lista_presenca` e `publicacao`. A página traz
   ainda o card do **Dashboard** abaixo do divisor dos atalhos (ver o primeiro
   item desta lista).
-- **Análise de itens (TRI)** (painel da sidebar do **Relatório detalhado**,
-  componente `relatorios/paineis/PainelTri.svelte`): estima a dificuldade dos
-  itens (b) e a habilidade dos estudantes (θ) pelo modelo **Rasch**, sobre as
-  tentativas finalizadas de questionário do Moodle (uma por estudante e
-  questionário, a mais recente), e grava em `_tri_item`/`_tri_pessoa`, mais o θ
-  de **cada** tentativa em `_tri_medida` (§16).
-  Não tem página, bundle nem seção próprios: como os demais relatórios, abre no
-  lugar, com a matriz de prévia, os parâmetros, as habilidades e CSV. Calibrar
-  exige `manage`; ler exige `view`.
+- **Análise de itens (TRI)** (motor do **Relatório de neuroaprendizagem**):
+  estima a dificuldade dos itens (b) e a habilidade dos estudantes (θ) pelo
+  modelo **Rasch**, sobre as tentativas finalizadas de questionário do Moodle
+  (uma por estudante e questionário, a mais recente), e grava em
+  `_tri_item`/`_tri_pessoa`, mais o θ de **cada** tentativa em `_tri_medida`
+  (§16). **Não tem painel, componente, página nem item de sidebar**: o antigo
+  `PainelTri` foi removido e o relatório de neuroaprendizagem consome os
+  parâmetros e as medidas direto do serviço `tri`. A leitura `tri_*` segue a
+  chave `rel_neuro` na matriz de autorizações.
 - **Painel cognitivo** (seção própria da sidebar do **Relatório detalhado**,
   componente `relatorios/paineis/PainelCognitivo.svelte`, serviço
   `servicos/cognitivo.php`): cruza as três leituras que já existem — o acerto
@@ -568,7 +572,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-painel-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **6 atalhos por coluna em Cadastros, Currículo e Serviços** — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de 6 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas.gs-atalhos-colunas-6`, grid com fluxo em coluna e 6 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Currículo**, **Modalidade de curso**, **Curso**, **Projeto pedagógico de curso**, **Avaliação da aprendizagem** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **6 atalhos por coluna em Cadastros, Currículo e Serviços** — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de 6 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas.gs-atalhos-colunas-6`, grid com fluxo em coluna e 6 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Currículo**, **Modalidade de curso**, **Curso**, **Projeto pedagógico de curso**, **Avaliação da aprendizagem** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-cartao-atalho .gs-atalhos`, que abre o drawer |
 
 - **Campo título**: na tela o campo se chama **Título** e o valor dele é o
@@ -704,6 +708,8 @@ SVG inline na tela: não desenhar caminho à mão nem usar emoji/glifo, fonte de
 | Itens avaliativos | `list-checks` |
 | Atividades especializadas | `brain` |
 | Unidade didática | `book-open` |
+| Ementa | `scroll-text` |
+| Conteúdo curricular | `list` |
 | Currículo | `book-marked` |
 | Modalidade de curso | `school` |
 | Curso | `graduation-cap` |
@@ -1108,14 +1114,24 @@ resposta e de trabalho por tarefas:
   (item único na entrada, movido para a saída quando conclui) e vê na saída os
   selos do que já fez, sem perder a linha ao concluir a segunda tarefa.
 - **Acompanhamento do envio**: quem encaminhou (o criador, `_enquete.usermodified`)
-  acompanha o próprio registro na **entrada** por um card de acompanhamento — sem
-  Responder, Analisar ou Arquivar: só os selos do fluxo (Acompanhamento, Em
-  análise/Analisada, Para arquivo/Arquivada) e o **Detalhes**. Ele migra para a
-  **saída** quando o registro é arquivado e **não existe** para quem tem linha na
-  caixa daquele registro (tarefa de análise/arquivamento ou resposta): o card da
-  tarefa substitui o acompanhamento. `caixa_listar` monta esses itens sem gravar
-  linha na `_caixa` (nenhuma entrega nova) e `caixa_historico` libera a leitura do
-  histórico para o criador, com os nomes visíveis.
+  acompanha o próprio registro por um card de acompanhamento que fica **sempre
+  na saída** — do encaminhamento ao arquivamento, sem esperar o fluxo encerrar
+  (a entrada não mostra mais esse card e o filtro Acompanhamento existe só na
+  saída). Sem Responder, Analisar ou Arquivar: só os selos do fluxo
+  (Acompanhamento, Em análise/Analisada, Para arquivo/Arquivada) e o
+  **Detalhes**. A **tarefa na entrada não o suprime**: quem encaminhou e também é
+  o responsável pela primeira tarefa (é o caso do docente que abre a própria
+  lista de presença e vê o **Registrar ciência**) continua com o card de
+  acompanhamento na saída, onde o card da tarefa não aparece. Só o que já está na
+  **própria saída** substitui o acompanhamento — a resposta do usuário e a tarefa
+  que ele concluiu (`saida`/`arquivamento`), que são a mesma linha com outro
+  estado. Nesse caso o card da saída — o que também mostra Respondida/Tarefa
+  concluída — recebe o selo **Acompanhamento** (`acompanhando`), então o
+  acompanhamento aparece **sempre** na saída, sem um segundo card do mesmo
+  registro (vale para enquete, informe, aviso, lista de presença e diário de
+  instrução, que é o mesmo serviço). `caixa_listar` monta esses itens sem gravar linha na `_caixa`
+  (nenhuma entrega nova) e `caixa_historico` libera a leitura do histórico para
+  o criador, com os nomes visíveis.
 - **Resposta**: `caixa_responder` exige `entrada`, recusa quem já respondeu
   (`erro_enquete_ja_respondida`), valida a janela `datainicio`/`datafim`
   (`erro_enquete_nao_aberta` antes, `erro_enquete_fechada` depois) e valida cada
@@ -3328,10 +3344,13 @@ vazia = ausente sem motivo, como no formulário).
     unidade; evento sem subturma cai na turma do projeto.
 
     **Quem monta a lista**: o evento só é selecionável quando o usuário logado tem
-    **designação como docente** para a unidade didática dele **ou** é **estudante
-    na subturma** do evento (`souestudante`). Fora dos dois casos o evento aparece
-    no calendário e não entra na lista — a tela desabilita e o serviço recusa em
-    `salvar_lista()` (discente usa a unidade didática do próprio evento). O
+    **designação como docente** para a unidade didática dele, é **estudante na
+    subturma** do evento (`souestudante`) ou marca **Presença de turma** no modal
+    do dia — aí vale a **turma do vínculo do curso** da unidade
+    (`unidadesturma`), mesmo sem o usuário pertencer à subturma do evento. Fora
+    dos três casos o evento aparece no calendário e não entra na lista — a tela
+    desabilita e o serviço recusa em `salvar_lista()` (discente e presença de
+    turma usam a unidade didática do próprio evento). O
     dropdown **Docente designado** lista os docentes das unidades dos eventos, que
     é quem recebe a lista nos dois casos. O `codigo` da lista é gerado na
 gravação (`Lista_de_presença_` + 4 números) e a coluna serve só de referência, como nas
@@ -3760,7 +3779,7 @@ Moodle vinculado → estudantes → notas.
 - **Sem CSV**: as atividades e as relações do classificador não são entidade de
   `csv::ENTIDADES`; o fluxo não tem upload em massa.
 
-### Relatórios por estudante (neuroaprendizagem e questionários)
+### Relatórios por estudante (neuroaprendizagem)
 
 - **Covariáveis contextuais na TRI (via resíduo)**: `neuro::relatorio()` devolve
   `residuos` com o resíduo Rasch médio de cada função **com** e **sem** cada
@@ -3908,13 +3927,13 @@ Moodle vinculado → estudantes → notas.
      lista os de **turma** (`gestor::usuarios_em_turmas()`), `NeuroRelatorio`
      acrescenta o estudante do relatório ao seletor quando ele não está na lista
      — o alvo nunca abre com o seletor em branco.
-  2. **Desempenho nas avaliações** (`tentativas`, `serie`, `evolucao`,
-     `evolucaoFuncoes`): o que cada tentativa mostrou, com `evolucao` (`dias` +
-     `series`) sendo o acerto de cada **conteúdo curricular** por **dia da data
-     de término da tentativa** (soma das tentativas do dia, peso da nota máxima)
-     — a tela desenha o gráfico de **linhas** com uma linha por conteúdo — e
-     `evolucaoFuncoes` a mesma evolução por **função cognitiva**, que a tela usa
-     no gráfico de linhas de funções e no **radar**. Cada tentativa traz também
+  2. **Desempenho nas avaliações** (`tentativas`, `serie`, `evolucaoFuncoes`):
+     o que cada tentativa mostrou, com `evolucaoFuncoes` (`dias` + `series`) sendo
+     o acerto de cada **função cognitiva** por **dia da data de término da
+     tentativa** (soma das tentativas do dia, peso da nota máxima), que a tela usa
+     no gráfico de linhas e no **radar**. O relatório é só de **função
+     cognitiva**: a leitura por conteúdo curricular fica no bloco
+     **Questionários** do **Diagnóstico discente**. Cada tentativa traz também
      `naoclassificadas`, as questões respondidas **sem função cognitiva** no
      Classificador: elas ficam **fora** dos percentuais por função e aparecem em
      cartão próprio (e no detalhe da tentativa) com o acerto, para a gestão
@@ -3935,12 +3954,12 @@ Moodle vinculado → estudantes → notas.
   `timecreated`/`timemodified`) — o autor é o usuário da sessão, como no parecer
   do fluxo, e a gravação entra na auditoria (`neuro_parecer_salvar`, entidade
   `neuro_parecer`). **Não existe papel `specialist`** nem capability própria.
-- **Questionários** (`servicos/questionarios.php`): `usuarios()` lista só os
-  estudantes que estão em **alguma turma** (`gestor::usuarios_em_turmas()`, a
-  união dos snapshots `_turma.userids`) e têm tentativa finalizada — quem não
-  está em turma fica fora do seletor, mesmo tendo respondido. `resultados()` e
-  os cursos de matrícula ativa, os questionários, as
-  tentativas, as questões e os conteúdos/competências ligados a cada questão.
+- **Questionários** (`servicos/questionarios.php`): o antigo relatório é o bloco
+  **Questionários** do **Diagnóstico discente** (`QuestionariosConteudo.svelte`),
+  que escolhe o estudante pela seção — `questionarios::usuarios()` deixou de
+  alimentar um seletor próprio. `resultados()` devolve os cursos de matrícula
+  ativa, os questionários, as tentativas, as questões e os
+  conteúdos/competências ligados a cada questão.
   O retorno também traz `conteudos`, o acerto **agregado por conteúdo
   curricular** em todas as tentativas (soma de pontos ÷ soma das notas máximas
   das questões), que a tela desenha no gráfico de barras do topo, e `evolucao`
@@ -3950,15 +3969,17 @@ Moodle vinculado → estudantes → notas.
 - **API**: `neuro_usuarios`, `neuro_relatorio` (`userid` + `cursoid`/`quizid`
   opcionais), `neuro_evidencias` (`userid` + `funcaoid`), `questionarios_usuarios`
   e `questionarios_relatorio` (leitura, `view`); `neuro_parecer_salvar`
-  (`manage`). Os dois relatórios são **seções da
-  página do Relatório detalhado** (`NeuroRelatorio`/`QuestionariosRelatorio` com
-  `naPagina`), abertas pelos itens da sidebar — sem drawer. O de
-  questionários traz o gráfico de acerto por conteúdo curricular e o gráfico de
-  linhas da evolução do acerto por conteúdo ao longo do tempo; o de
+  (`manage`). O de neuroaprendizagem é **seção da página do Relatório detalhado**
+  (`NeuroRelatorio` com `naPagina`), aberta pelo item da sidebar — sem drawer.
+  O de questionários é o bloco da seção **Diagnóstico discente**, lido pela
+  ação `questionarios_relatorio` com a chave `rel_diagnostico`
+  (`autorizacoes::OPERACOES`); ele traz o gráfico de acerto por conteúdo
+  curricular e o gráfico de linhas da evolução do acerto por conteúdo ao longo
+  do tempo. O de
   neuroaprendizagem traz o cartão de **filtros** (curso/questionário), a tabela
   de desenvolvimento com a tendência por função e o gráfico do histórico da
-  função escolhida, o acerto por função, os gráficos de linhas por conteúdo e
-  por **função cognitiva** (data de término da tentativa), o **radar**, o cartão
+  função escolhida, o acerto por função, o gráfico de linhas por **função
+  cognitiva** (data de término da tentativa), o **radar**, o cartão
   das **questões ainda não classificadas** e o cartão de **condições
   contextuais**. Nenhum dos dois tem CSV.
 - **Privacidade**: a tabela do parecer entra em `TABELAS_COM_USERID` (o
@@ -3988,14 +4009,26 @@ Moodle vinculado → estudantes → notas.
   `completion_info::is_course_complete()`; é **somente leitura** e não altera a
   conclusão do curso. **Situação acadêmica** é a mudança manual da gestão em
   curso acadêmico, unidade didática e conteúdo curricular (`concluido`,
-  `nao_concluido`, `em_andamento`).
+  `nao_concluido`, `em_andamento`); a **ementa** tem situação própria e agrupa
+  os conteúdos curriculares da unidade.
 - **Tabela**: `_historico_status` (`userid`, `tiporef` = `curso`/`unidade`/
-  `conteudo`, `refid`, `status`, `observacao`, `usermodified` e datas), com
+  `ementa`/`conteudo`, `refid`, `status`, `observacao`, `usermodified` e datas), com
   índice único `userid + tiporef + refid`. Sem linha gravada, a situação é
   "não concluído".
 - **Sem linha do tempo**: a alteração entra **só** na trilha encadeada SHA-256
   (§10), uma linha por gravação (`historico_status_salvar`, entidade
   `historico_status`). Não criar tabela de histórico da situação.
+- **Conteúdos agrupados pela ementa**: `relatorio()` devolve, em cada unidade,
+  `ementas` (id, nome, código, situação e os `conteudos` que a citam) além da
+  lista plana `conteudos` que o resumo usa (um conteúdo pode estar em mais de
+  uma ementa). A tela mostra cada ementa com o seu seletor de situação e, sob
+  ela, os conteúdos; com `manage`, cada linha tem caixa de seleção e a ementa
+  tem **Selecionar todos os conteúdos da ementa**.
+- **Troca em lote**: **Aplicar aos selecionados** muda a situação dos conteúdos
+  marcados em uma chamada (`historico_status_lote`, `ids` + `status`), com a
+  mesma validação de `salvar_status()`, transação única e **uma** linha de
+  auditoria (ação `historico_status_lote`, entidade `historico_status`, a
+  contagem no lugar de uma linha por conteúdo).
 - **Listas de presença e diários do estudante**: `relatorio()` devolve também
   `listas_presenca` (presença P/A, motivo da ausência com a sigla da legenda,
   curso, projeto, eventos, observações, data e se está arquivada) e `diarios`
@@ -4013,7 +4046,7 @@ Moodle vinculado → estudantes → notas.
   tipo, situação, estudante e referência; a auditoria é da API). As notas são as
   mesmas da Avaliação da aprendizagem — não recalcular.
 - **API**: `historico_usuarios` e `historico_relatorio` (`view`);
-  `historico_status_salvar` (`manage`).
+  `historico_status_salvar` e `historico_status_lote` (`manage`).
 - **Privacidade**: a tabela entra em `TABELAS_COM_USERID` (o estudante) e em
   `TABELAS_COM_USUARIO_MODIFICADOR` (quem alterou), com metadados próprios e
   exportação `privacy:export:historico_situacao`.
@@ -4070,6 +4103,15 @@ Moodle vinculado → estudantes → notas.
 - **Filtros**: curso acadêmico, projeto pedagógico e unidade didática. As opções
   vêm do conjunto completo do estudante (`filtros`) e o cálculo é refeito no
   servidor com os filtros escolhidos — a tela não recalcula porcentagem.
+- **Questionários**: o antigo **Relatório de questionários** virou o bloco
+  **Questionários** desta seção (`relatorios/QuestionariosConteudo.svelte`,
+  montado por `DiagnosticoDiscente.svelte`): tentativas por curso e
+  questionário, acerto por conteúdo curricular com as competências e evolução
+  diária, de `questionarios::resultados()` pela ação `questionarios_relatorio`.
+  O bloco usa **todas** as tentativas do estudante, sem os filtros acadêmicos
+  da seção. O item **Relatório de questionários** saiu da sidebar e a chave
+  `rel_questionarios` saiu da matriz: as duas operações `questionarios_*`
+  seguem a chave `rel_diagnostico` (`autorizacoes::OPERACOES`).
 - **API**: `diagnostico_usuarios` e `diagnostico_relatorio` (leitura, `view`).
 - **CSV**: é relatório, **não** entidade de `csv::ENTIDADES`: a exportação é
   feita na tela pelo `baixarCsv` de `lib/csv.ts` (como a TRI), uma linha por
@@ -4114,10 +4156,10 @@ Moodle vinculado → estudantes → notas.
 
 ### Teoria de Resposta ao Item (TRI)
 
-Painel **Análise de itens (TRI)**, na sidebar do **Relatório detalhado**
-(componente `relatorios/paineis/PainelTri.svelte`), sem página, bundle ou seção
-próprios. É camada de leitura sobre o que o plugin já tem: as tentativas
-(`tentativas`) e a classificação dos itens (`classificador`).
+Camada **Análise de itens (TRI)**, sem painel, página, bundle, seção ou item de
+sidebar: o modelo Rasch é o motor do **Relatório de neuroaprendizagem** (o
+painel `PainelTri` foi removido). É leitura sobre o que o plugin já tem: as
+tentativas (`tentativas`) e a classificação dos itens (`classificador`).
 
 - **Tabelas** (passo `2026103010`, com `install.xml`):
   `local_gestaoacademica_tri_item` (`questionid`, `quizid` com 0 = conjunto
@@ -4162,17 +4204,11 @@ próprios. É camada de leitura sobre o que o plugin já tem: as tentativas
   gravados, ciclos, convergência, medidas e tentativas — a calibração também
   chama `persistir_medidas()` para o âmbito escolhido. O corpo da matriz não trafega: a
   prévia devolve só contagens e as listas de itens e pessoas.
-- **Painel**: seletor de questionário (ou conjunto global) — a lista traz só os
-  questionários vinculados a alguma **avaliação do currículo**
-  (`_curriculo_avaliacao.quizids`), via `tri::questionarios()`; questionário
-  sem vínculo não aparece, mesmo com tentativas —, **Prévia da
-  matriz** (contagens por item/estudante), **Calibrar** com
-  `DialogoConfirmacao` (só com `podeGerir`), a **curva característica do item
-  (ICC)** do item escolhido (SVG com prob(θ) de −3 a +3 e o ponto de b a 50%),
-  as tabelas de parâmetros (`b`, erro-padrão, respostas, calibrado em) e de
-  habilidades (θ), com **Exportar
-  CSV** de cada uma por `lib/csv.ts` — é relatório, **não** entidade de
-  `csv::ENTIDADES` (§16).
+- **Sem painel**: a calibração e a leitura ficam no serviço
+  (`tri::calibrar()`, `persistir_medidas()`, `parametros()`, `medidas()`) e nas
+  ações `tri_*` da API; o **Relatório de neuroaprendizagem** é o único
+  consumidor (`neuro::relatorio()` usa b, θ, resíduos e as medidas por
+  tentativa). Não recriar o painel nem uma seção de TRI no Relatório.
 - **Privacidade**: `_tri_pessoa` e `_tri_medida` entram em `TABELAS_COM_USERID`
   (θ do estudante); `_tri_item` e `_tri_medida` em
   `TABELAS_COM_USUARIO_MODIFICADOR` (quem calibrar), com metadados

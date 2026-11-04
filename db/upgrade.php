@@ -2472,6 +2472,19 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026110169, 'local', 'gestaoacademica');
     }
 
+    if ($oldversion < 2026110170) {
+        // Unidade didática: a etapa ganha a **sigla** (opcional, até 8 caracteres) e
+        // o fluxo fica com a etapa única Unidade — a Ementa e o Conteúdo curricular
+        // saíram da UI (continuam como entidades do Design e do CSV).
+        $tabela = new xmldb_table('local_gestaoacademica_unidade_curricular');
+        $campo = new xmldb_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null, 'tipoid');
+        if (!$dbman->field_exists($tabela, $campo)) {
+            $dbman->add_field($tabela, $campo);
+        }
+
+        upgrade_plugin_savepoint(true, 2026110170, 'local', 'gestaoacademica');
+    }
+
     if ($oldversion < 2026110312) {
         // Parecer cognitivo orientado por evidência: o sistema guarda o indício e o
         // snapshot dos números que o professor viu; o texto é sempre dele. A tabela
@@ -2524,17 +2537,130 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026110312, 'local', 'gestaoacademica');
     }
 
-    if ($oldversion < 2026110170) {
-        // Unidade didática: a etapa ganha a **sigla** (opcional, até 8 caracteres) e
-        // o fluxo fica com a etapa única Unidade — a Ementa e o Conteúdo curricular
-        // saíram da UI (continuam como entidades do Design e do CSV).
-        $tabela = new xmldb_table('local_gestaoacademica_unidade_curricular');
-        $campo = new xmldb_field('sigla', XMLDB_TYPE_CHAR, '8', null, null, null, null, 'tipoid');
-        if (!$dbman->field_exists($tabela, $campo)) {
-            $dbman->add_field($tabela, $campo);
-        }
+    if ($oldversion < 2026110313) {
+        // Tela: o modal de seleção de evento da lista de presença ganhou o acesso
+        // irregular, o selo de turma do usuário nas unidades e a contagem de listas
+        // por evento; o card Avisos da Caixa virou acordeão. Sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110313, 'local', 'gestaoacademica');
+    }
 
-        upgrade_plugin_savepoint(true, 2026110170, 'local', 'gestaoacademica');
+    if ($oldversion < 2026110314) {
+        // Caixa: o arquivamento gravava o **arquivador** em `_enquete.usermodified`,
+        // coluna de quem encaminhou. O criador perdia o card de acompanhamento na
+        // entrada (antes do arquivamento) e na saída (depois), e o detalhe passava a
+        // mostrar o arquivador como origem (§11). A gravação nova não mexe mais na
+        // coluna; aqui o valor antigo é restaurado. A lista de presença guarda o
+        // encaminhador em `_lista_presenca.encaminhadorid`, então é recuperável.
+        $sql = "SELECT e.id, l.encaminhadorid
+                  FROM {local_gestaoacademica_enquete} e
+                  JOIN {local_gestaoacademica_lista_presenca} l ON l.enqueteid = e.id
+                 WHERE l.encaminhadorid > 0
+                   AND e.usermodified <> l.encaminhadorid";
+        foreach ($DB->get_records_sql($sql) as $registro) {
+            $DB->set_field('local_gestaoacademica_enquete', 'usermodified', (int) $registro->encaminhadorid,
+                ['id' => (int) $registro->id]);
+        }
+        upgrade_plugin_savepoint(true, 2026110314, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110315) {
+        // Relatório de neuroaprendizagem: a leitura por conteúdo curricular saiu
+        // do serviço `neuro` e da tela (a leitura por conteúdo é do Relatório de
+        // questionários). Só o payload mudou; sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110315, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110316) {
+        // Relatório: a Análise de itens (TRI) deixou de ser seção da sidebar e
+        // passou a ser um bloco do Relatório de neuroaprendizagem. Só a tela e a
+        // matriz de autorizações mudaram; sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110316, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110317) {
+        // Lista de presença: a opção "Presença de turma" no modal do dia libera
+        // os eventos das unidades da turma do usuário (vínculo do curso), sem
+        // exigir a subturma do evento. Relatório: a gestão inclui o
+        // administrador do site, que calibra a TRI. Sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110317, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110318) {
+        // Caixa: o card de acompanhamento do envio fica sempre na saída, sem
+        // esperar o arquivamento do registro. Acesso do informe: o seletor da
+        // modalidade mostra um único Título. Só consulta e tela; sem schema.
+        upgrade_plugin_savepoint(true, 2026110318, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110319) {
+        // Acesso do informe: a prévia do fluxo usa só o Título da modalidade de
+        // fluxo e o bloco dos campos não repete o Título da modalidade escolhida.
+        // Só tela; sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110319, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110320) {
+        // Informe: o bloco dos campos também deixa de repetir o Título da
+        // modalidade escolhida (que já está no seletor). Só tela; sem schema.
+        upgrade_plugin_savepoint(true, 2026110320, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110321) {
+        // Caixa: a tarefa da entrada não suprime o card de acompanhamento de quem
+        // encaminhou — o criador da lista de presença que também é o docente
+        // responsável continua acompanhando o registro na saída. Só consulta;
+        // sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110321, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110322) {
+        // Caixa: o card da saída do próprio encaminhador traz o selo Acompanhamento
+        // mesmo quando também mostra Respondida/Tarefa concluída, para o
+        // acompanhamento aparecer sempre na saída sem duplicar o registro.
+        // Só consulta e tela; sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110322, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110323) {
+        // Relatório: o Relatório de questionários virou o bloco Questionários do
+        // Diagnóstico discente e a chave rel_questionarios saiu da matriz. Só
+        // tela e autorização de leitura; sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110323, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110324) {
+        // Gestão: os atalhos Ementa e Conteúdo curricular voltam ao grupo
+        // Currículo, abrindo o fluxo de unidades na etapa única do cadastro.
+        // Só tela; sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110324, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110325) {
+        // Análise de informe: o modal mostra quem encaminhou o informe, lido do
+        // criador (`_enquete.usermodified`). Só tela; sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110325, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110326) {
+        // Análise: a data do encaminhamento acompanha o remetente em informe,
+        // lista de presença e diário, e o aviso passa a mostrar o remetente.
+        // Só tela; sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110326, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110327) {
+        // Histórico acadêmico discente: os conteúdos aparecem agrupados pela ementa
+        // da unidade, a ementa ganhou situação acadêmica própria (`tiporef =
+        // ementa`) e a tela troca a situação dos conteúdos selecionados em lote.
+        // Só leitura/gravação na `_historico_status` existente; sem schema.
+        upgrade_plugin_savepoint(true, 2026110327, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110328) {
+        // Relatório de neuroaprendizagem: o painel "Análise de itens (TRI)"
+        // (PainelTri) saiu da tela. A TRI continua sendo o motor Rasch do
+        // relatório, pelo serviço `tri`; sem mudança de schema.
+        upgrade_plugin_savepoint(true, 2026110328, 'local', 'gestaoacademica');
     }
 
     return true;

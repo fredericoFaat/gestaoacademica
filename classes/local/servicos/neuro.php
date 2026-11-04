@@ -32,9 +32,11 @@ defined('MOODLE_INTERNAL') || die();
  * - **desenvolvimento** (`funcoes`): o catálogo inteiro das funções cognitivas,
  *   com o acerto acumulado e a **tendência** por tentativa (inclinação e delta,
  *   sem projeção nem diagnóstico);
- * - **desempenho** (`tentativas`, `serie`, `evolucao`, `evolucaoFuncoes`): o
- *   que cada avaliação mostrou, incluindo as questões **ainda não classificadas
- *   por função cognitiva**, que ficam fora dos percentuais e são listadas à parte;
+ * - **desempenho** (`tentativas`, `serie`, `evolucaoFuncoes`): o que cada
+ *   avaliação mostrou, incluindo as questões **ainda não classificadas por
+ *   função cognitiva**, que ficam fora dos percentuais e são listadas à parte.
+ *   O relatório é só de **função cognitiva**: a leitura por conteúdo curricular
+ *   fica no Relatório de questionários;
  * - **contexto** (`contexto`): os fatos observados e as metodologias registrados
  *   nos diários de instrução das ocasiões do estudante, com a contagem de
  *   ocasiões;
@@ -128,7 +130,6 @@ class neuro {
         // A relação item → função é a leitura única do Classificador (a mesma do
         // painel cognitivo), não uma segunda consulta deste relatório.
         $funcoes = classificador::funcoes_por_questao(array_column($questoes, 'questionid'));
-        $conteudos = self::conteudos_por_questao(array_column($questoes, 'questionid'));
         // Área da atividade especializada de cada questionário: o relatório mostra
         // a área em que o questionário foi escolhido nas Atividades especializadas.
         $areas = neuro_atividades::areas_por_quiz();
@@ -165,7 +166,6 @@ class neuro {
 
         $detalhes = [];
         $serie = [];
-        $evolucao = [];
         $evolucaofuncoes = [];
         $dias = [];
         $naoclassificadas = 0;
@@ -180,7 +180,6 @@ class neuro {
 
         foreach ($tentativas as $tentativa) {
             $funcoesdatentativa = [];
-            $conteudosdatentativa = [];
             $resultados = [];
             $semfuncao = [];
             // Parâmetros da tentativa: b do questionário sobre o conjunto global.
@@ -204,25 +203,6 @@ class neuro {
                 $acerto = $b === null ? null : self::dicotomico($questao);
                 if ($acerto !== null) {
                     $respostas[(int) $questao['questionid']] = $acerto;
-                }
-
-                // Os conteúdos entram mesmo quando a questão não tem função
-                // cognitiva: o gráfico de evolução é por conteúdo curricular.
-                $conteudosvinculados = $conteudos[(int) $questao['questionid']] ?? [];
-                foreach ($conteudosvinculados as $conteudo) {
-                    $idconteudo = (int) $conteudo['id'];
-                    if (!isset($conteudosdatentativa[$idconteudo])) {
-                        $conteudosdatentativa[$idconteudo] = [
-                            'id' => $idconteudo,
-                            'codigo' => (string) $conteudo['nome'],
-                            'ganhos' => 0.0,
-                            'maximo' => 0.0,
-                            'questoes' => 0,
-                        ];
-                    }
-                    $conteudosdatentativa[$idconteudo]['ganhos'] += (float) $questao['ganhos'];
-                    $conteudosdatentativa[$idconteudo]['maximo'] += (float) $questao['maxmark'];
-                    $conteudosdatentativa[$idconteudo]['questoes']++;
                 }
 
                 $vinculadas = $funcoes[(int) $questao['questionid']] ?? [];
@@ -391,24 +371,7 @@ class neuro {
                     'questoes' => (int) $dados['questoes'],
                 ];
             }
-            foreach ($conteudosdatentativa as $dados) {
-                $dias[$dia] = true;
-                if (!isset($evolucao[$dados['id']])) {
-                    $evolucao[$dados['id']] = [
-                        'id' => (int) $dados['id'],
-                        'nome' => (string) $dados['codigo'],
-                        'dias' => [],
-                    ];
-                }
-                if (!isset($evolucao[$dados['id']]['dias'][$dia])) {
-                    $evolucao[$dados['id']]['dias'][$dia] = ['ganhos' => 0.0, 'maximo' => 0.0, 'questoes' => 0];
-                }
-                $evolucao[$dados['id']]['dias'][$dia]['ganhos'] += $dados['ganhos'];
-                $evolucao[$dados['id']]['dias'][$dia]['maximo'] += $dados['maximo'];
-                $evolucao[$dados['id']]['dias'][$dia]['questoes'] += $dados['questoes'];
-            }
-
-            if ($funcoesdatentativa || $conteudosdatentativa) {
+            if ($funcoesdatentativa) {
                 $serie[] = [
                     'tentativa' => (int) $tentativa['id'],
                     'quiz' => (string) $tentativa['quiz'],
@@ -423,15 +386,6 @@ class neuro {
                             'questoes' => $dados['questoes'],
                         ];
                     }, $funcoesdatentativa)),
-                    'conteudos' => array_values(array_map(static function (array $dados): array {
-                        return [
-                            'id' => $dados['id'],
-                            'codigo' => $dados['codigo'],
-                            'percentual' => $dados['maximo'] > 0
-                                ? round(($dados['ganhos'] / $dados['maximo']) * 100) : 0,
-                            'questoes' => $dados['questoes'],
-                        ];
-                    }, $conteudosdatentativa)),
                 ];
             }
         }
@@ -594,10 +548,6 @@ class neuro {
             // Camada 2: desempenho nas avaliações.
             'tentativas' => $detalhes,
             'serie' => $serie,
-            'evolucao' => [
-                'dias' => $diasordenados,
-                'series' => self::series_por_dia($evolucao),
-            ],
             'evolucaoFuncoes' => [
                 'dias' => $diasordenados,
                 'series' => self::series_por_dia($evolucaofuncoes),
@@ -866,12 +816,13 @@ class neuro {
     }
 
     /**
-     * Séries de evolução: um ponto por dia para cada vínculo (conteúdo ou função).
+     * Séries de evolução por **função cognitiva**: um ponto por dia.
      *
      * O percentual é ponderado pela nota máxima das questões do dia, a mesma
-     * regra do total do relatório.
+     * regra do total do relatório. O relatório não monta série por conteúdo
+     * curricular (essa leitura é do Relatório de questionários).
      *
-     * @param array $evolucao id do vínculo => ['id', 'nome', 'dias' => [dia => ganhos/maximo/questoes]]
+     * @param array $evolucao id da função => ['id', 'nome', 'dias' => [dia => ganhos/maximo/questoes]]
      * @return array lista de séries com os dias em ordem crescente
      */
     private static function series_por_dia(array $evolucao): array {
@@ -895,43 +846,6 @@ class neuro {
         }
         usort($series, static fn(array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
         return $series;
-    }
-
-    /**
-     * Conteúdos curriculares ligados a cada questão pelo Classificador.
-     *
-     * O rótulo do conteúdo é o Título (código `Conteúdo_curricular_`), com o
-     * `name` como fallback de registro antigo (§6).
-     *
-     * @param int[] $questionids
-     * @return array questionid => lista de conteúdos
-     */
-    private static function conteudos_por_questao(array $questionids): array {
-        global $DB;
-
-        $ids = comum::ids_array($questionids);
-        if (!$ids) {
-            return [];
-        }
-
-        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'qc');
-        $params['tiporelacao'] = classificador::CONTEUDO;
-        $sql = "SELECT r.questionid, e.id, e.title
-                  FROM {" . classificador::TABELA . "} r
-                  JOIN {" . classificador::TABELA_CONTEUDO . "} e ON e.id = r.relacaoid
-                 WHERE r.tiporelacao = :tiporelacao
-                   AND r.questionid $insql
-              ORDER BY e.title ASC";
-        $registros = $DB->get_records_sql($sql, $params);
-
-        $saida = [];
-        foreach ($registros as $registro) {
-            $saida[(int) $registro->questionid][] = [
-                'id' => (int) $registro->id,
-                'nome' => (string) $registro->title,
-            ];
-        }
-        return $saida;
     }
 
     /**

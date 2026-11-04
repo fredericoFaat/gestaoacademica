@@ -24,6 +24,9 @@
     import BarChart from '../lib/graficos/BarChart.svelte';
     import RadarChart from '../lib/graficos/RadarChart.svelte';
     import type { Barra, SerieRadar } from '../lib/graficos/types';
+    // Bloco Questionários: o antigo Relatório de questionários mora aqui (§16).
+    import QuestionariosConteudo from './QuestionariosConteudo.svelte';
+    import type { RelatorioQuestionarios } from './questionarios/tipos';
 
     let { config }: { config: { section: string; sesskey: string; apiUrl: string } } = $props();
 
@@ -146,6 +149,10 @@
     let carregando = $state(false);
     let carregandoUsuarios = $state(true);
     let erro = $state('');
+    // Bloco Questionários do estudante (o antigo Relatório de questionários).
+    let questionarios = $state<RelatorioQuestionarios | null>(null);
+    let carregandoQuestionarios = $state(false);
+    let erroQuestionarios = $state('');
 
     /** Filtros da tela: o servidor recalcula as porcentagens com eles. */
     let cursoid = $state(0);
@@ -229,14 +236,52 @@
         return presentes === 0 ? 'Ausente' : `${presentes}/${evento.listas.length} presente(s)`;
     }
 
+    /**
+     * Tentativas de questionário do estudante, sem os filtros acadêmicos.
+     *
+     * É o conteúdo do antigo Relatório de questionários: o diagnóstico é o único
+     * lugar da sidebar que mostra o dado agora (§16).
+     */
+    async function carregarQuestionarios(): Promise<void> {
+        questionarios = null;
+        erroQuestionarios = '';
+        if (userid <= 0) {
+            return;
+        }
+        carregandoQuestionarios = true;
+        try {
+            const resposta = await operationApi<{ relatorio: RelatorioQuestionarios }>(
+                config.apiUrl,
+                config.sesskey,
+                'questionarios_relatorio',
+                { userid },
+            );
+            if (!resposta.ok) {
+                throw new Error(resposta.error);
+            }
+            questionarios = resposta.relatorio;
+        } catch (falha) {
+            erroQuestionarios = falha instanceof Error ? falha.message : String(falha);
+        } finally {
+            carregandoQuestionarios = false;
+        }
+    }
+
     /** Carrega o diagnóstico do estudante e dos filtros atuais. */
     async function carregar(): Promise<void> {
         if (userid <= 0) {
             relatorio = null;
+            questionarios = null;
+            erroQuestionarios = '';
             return;
         }
         carregando = true;
         erro = '';
+        // Os filtros acadêmicos não recortam o bloco de questionários: ele só é
+        // relido quando o estudante muda.
+        if (questionarios?.usuario.id !== userid) {
+            void carregarQuestionarios();
+        }
         try {
             const resposta = await operationApi<{ relatorio: Relatorio }>(
                 config.apiUrl,
@@ -517,6 +562,25 @@
                         <RadarChart series={radarFuncoes} ariaLabel="Acerto por função cognitiva do discente" />
                     </div>
                 </div>
+            </div>
+        </section>
+
+        <section class="sys-cartao" aria-labelledby="gs-diag-questionarios">
+            <div class="sys-cartao-corpo">
+                <h3 class="sys-cartao-titulo" id="gs-diag-questionarios">Questionários</h3>
+                <p class="sys-cartao-texto">
+                    Tentativas finalizadas nos questionários do Moodle, com o acerto por conteúdo
+                    curricular e as competências de cada questão (Classificador de itens avaliativos).
+                    O bloco considera todas as tentativas do estudante, sem os filtros acima.
+                </p>
+                {#if erroQuestionarios}
+                    <Alerta tom="erro" papel="alert">{erroQuestionarios}</Alerta>
+                {/if}
+                {#if carregandoQuestionarios}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando os questionários…</p>
+                {:else if questionarios}
+                    <QuestionariosConteudo relatorio={questionarios} />
+                {/if}
             </div>
         </section>
 

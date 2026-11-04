@@ -62,6 +62,8 @@ class historico_discente {
 
     /** A situação mudou em um conteúdo curricular. */
     public const TIPO_CONTEUDO = 'conteudo';
+    /** Ementa: os conteúdos curriculares são agrupados por ela na unidade. */
+    public const TIPO_EMENTA = 'ementa';
 
     /** Situações aceitas na gravação. */
     public const STATUS_CONCLUIDO = 'concluido';
@@ -69,7 +71,7 @@ class historico_discente {
     public const STATUS_EM_ANDAMENTO = 'em_andamento';
 
     /** Tipos de referência aceitos (coluna `tiporef`). */
-    public const TIPOS_VALIDOS = [self::TIPO_CURSO, self::TIPO_UNIDADE, self::TIPO_CONTEUDO];
+    public const TIPOS_VALIDOS = [self::TIPO_CURSO, self::TIPO_UNIDADE, self::TIPO_EMENTA, self::TIPO_CONTEUDO];
 
     /** Situações aceitas (coluna `status`). */
     public const STATUS_VALIDOS = [
@@ -549,13 +551,29 @@ class historico_discente {
             $listaunidades = [];
             foreach ($unidades as $unidade) {
                 $unidadeid = (int) $unidade['id'];
+                // Os conteúdos aparecem agrupados pela ementa da unidade: a ementa
+                // tem situação própria e os conteúdos dela ficam sob o seu título.
+                // A lista plana `conteudos` continua no payload para o resumo.
+                $ementas = [];
                 $conteudos = [];
-                foreach (self::conteudos_da_unidade($unidadeid) as $conteudo) {
-                    $conteudos[] = [
-                        'id' => (int) $conteudo['id'],
-                        'nome' => (string) $conteudo['nome'],
-                        'codigo' => (string) $conteudo['codigo'],
-                        'situacao' => self::situacao($situacoes, self::TIPO_CONTEUDO, (int) $conteudo['id']),
+                foreach (self::ementas_por_unidade()[$unidadeid] ?? [] as $ementaid => $ementa) {
+                    $itens = [];
+                    foreach (self::elementos_por_ementa()[$ementaid] ?? [] as $conteudo) {
+                        $item = [
+                            'id' => (int) $conteudo['id'],
+                            'nome' => (string) $conteudo['nome'],
+                            'codigo' => (string) $conteudo['codigo'],
+                            'situacao' => self::situacao($situacoes, self::TIPO_CONTEUDO, (int) $conteudo['id']),
+                        ];
+                        $itens[] = $item;
+                        $conteudos[(int) $conteudo['id']] = $item;
+                    }
+                    $ementas[] = [
+                        'id' => (int) $ementaid,
+                        'nome' => (string) $ementa['nome'],
+                        'codigo' => (string) $ementa['codigo'],
+                        'situacao' => self::situacao($situacoes, self::TIPO_EMENTA, (int) $ementaid),
+                        'conteudos' => $itens,
                     ];
                 }
                 $listaunidades[] = [
@@ -565,7 +583,8 @@ class historico_discente {
                     'cargahoraria' => (float) $unidade['cargahoraria'],
                     'situacao' => self::situacao($situacoes, self::TIPO_UNIDADE, $unidadeid),
                     'nota' => self::nota_unidade($userid, $unidadeid),
-                    'conteudos' => $conteudos,
+                    'conteudos' => array_values($conteudos),
+                    'ementas' => $ementas,
                 ];
             }
 
@@ -705,7 +724,7 @@ class historico_discente {
      * situação — a trilha SHA-256 é a única.
      *
      * @param int $userid estudante
-     * @param string $tiporef curso|unidade|conteudo
+     * @param string $tiporef curso|unidade|ementa|conteudo
      * @param int $refid id do curso acadêmico, da unidade ou do conteúdo
      * @param string $status concluido|nao_concluido|em_andamento
      * @param string $observacao anotação opcional da gestão
@@ -758,6 +777,39 @@ class historico_discente {
     }
 
     /**
+     * Grava a mesma situação em várias referências de uma vez (somente gestão).
+     *
+     * É a troca em lote da tela ("Selecionar todos os conteúdos da ementa"):
+     * todas as linhas entram na mesma transação e a API audita **uma** linha com
+     * a contagem. A validação de cada referência é a de `salvar_status()`.
+     *
+     * @param int $userid estudante
+     * @param string $tiporef curso|unidade|ementa|conteudo
+     * @param int[] $refids referências a alterar
+     * @param string $status concluido|nao_concluido|em_andamento
+     * @param string $observacao anotação opcional da gestão
+     * @param int $autor usuário que alterou
+     * @return int quantas referências foram gravadas
+     */
+    public static function salvar_status_lote(int $userid, string $tiporef, array $refids, string $status,
+            string $observacao, int $autor): int {
+        global $DB;
+
+        $ids = comum::ids_array($refids);
+        if (!$ids) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+
+        $transacao = $DB->start_delegated_transaction();
+        foreach ($ids as $refid) {
+            self::salvar_status($userid, $tiporef, (int) $refid, $status, $observacao, $autor);
+        }
+        $transacao->allow_commit();
+
+        return count($ids);
+    }
+
+    /**
      * Tabela da referência de cada tipo de situação.
      *
      * @param string $tiporef
@@ -767,6 +819,7 @@ class historico_discente {
         return match ($tiporef) {
             self::TIPO_CURSO => 'local_gestaoacademica_curso',
             self::TIPO_UNIDADE => 'local_gestaoacademica_unidade_curricular',
+            self::TIPO_EMENTA => 'local_gestaoacademica_unidade_curricular_ementa',
             self::TIPO_CONTEUDO => 'local_gestaoacademica_unidade_curricular_elemento',
             default => throw new \moodle_exception('erro_historico_tipo', 'local_gestaoacademica'),
         };
@@ -855,6 +908,70 @@ class historico_discente {
     }
 
     /**
+     * Ementas por unidade didática, resolvidas uma vez.
+     *
+     * A ementa guarda as unidades em `unidadecurricularids` (JSON), então a
+     * mesma ementa aparece em todas as unidades dela. O retorno é indexado pelo
+     * id da unidade e, dentro dela, pelo id da ementa.
+     *
+     * @return array<int, array<int, array{id:int, nome:string, codigo:string}>>
+     */
+    private static function ementas_por_unidade(): array {
+        global $DB;
+
+        static $mapa = null;
+        if ($mapa !== null) {
+            return $mapa;
+        }
+
+        $mapa = [];
+        foreach ($DB->get_records('local_gestaoacademica_unidade_curricular_ementa', null, 'title ASC, id ASC',
+                'id, title, unidadecurricularids') as $ementa) {
+            $registro = [
+                'id' => (int) $ementa->id,
+                'nome' => (string) $ementa->title,
+                'codigo' => (string) $ementa->title,
+            ];
+            foreach (comum::ids_array($ementa->unidadecurricularids) as $unidadeid) {
+                $mapa[(int) $unidadeid][(int) $ementa->id] = $registro;
+            }
+        }
+        return $mapa;
+    }
+
+    /**
+     * Conteúdos curriculares por ementa, resolvidos uma vez.
+     *
+     * O elemento guarda as ementas em `ementaids` (JSON); o retorno é indexado
+     * pelo id da ementa para a tela agrupar os conteúdos sem uma consulta por
+     * unidade.
+     *
+     * @return array<int, array<int, array{id:int, nome:string, codigo:string}>>
+     */
+    private static function elementos_por_ementa(): array {
+        global $DB;
+
+        static $mapa = null;
+        if ($mapa !== null) {
+            return $mapa;
+        }
+
+        $mapa = [];
+        foreach ($DB->get_records('local_gestaoacademica_unidade_curricular_elemento', null, 'title ASC, id ASC',
+                'id, title, ementaids') as $elemento) {
+            $registro = [
+                'id' => (int) $elemento->id,
+                'nome' => (string) $elemento->title,
+                'codigo' => (string) $elemento->title,
+            ];
+            foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
+                $mapa[(int) $ementaid][(int) $elemento->id] = $registro;
+            }
+        }
+        return $mapa;
+    }
+
+    /**
      * Totais do topo do relatório.
      *
      * @param array $cursos retorno de cursos_academicos()
@@ -865,6 +982,7 @@ class historico_discente {
         $resumo = [
             'cursos' => count($cursos),
             'unidades' => 0,
+            'ementas' => 0,
             'conteudos' => 0,
             'concluidos' => 0,
             'em_andamento' => 0,
@@ -882,6 +1000,14 @@ class historico_discente {
                     $resumo['concluidos']++;
                 } else if ($unidade['situacao'] === self::STATUS_EM_ANDAMENTO) {
                     $resumo['em_andamento']++;
+                }
+                foreach ($unidade['ementas'] ?? [] as $ementa) {
+                    $resumo['ementas']++;
+                    if ($ementa['situacao'] === self::STATUS_CONCLUIDO) {
+                        $resumo['concluidos']++;
+                    } else if ($ementa['situacao'] === self::STATUS_EM_ANDAMENTO) {
+                        $resumo['em_andamento']++;
+                    }
                 }
                 foreach ($unidade['conteudos'] as $conteudo) {
                     $resumo['conteudos']++;

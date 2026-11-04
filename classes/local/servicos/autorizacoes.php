@@ -78,7 +78,7 @@ class autorizacoes {
             'cx_responder', 'cx_motivos', 'cx_analisar', 'cx_arquivar', 'cx_detalhes', 'cx_aviso_csv',
             // Relatórios por estudante, sem Dashboard, modalidades nem TRI.
             'rel_historico', 'rel_docente', 'rel_diagnostico', 'rel_explorador',
-            'rel_neuro', 'rel_questionarios',
+            'rel_neuro',
         ],
         self::PERFIL_COMUM => [
             // Sem view: só o envio pelo Acesso do informe e a própria Caixa.
@@ -167,12 +167,10 @@ class autorizacoes {
             ['chave' => 'rel_diagnostico', 'rotulo' => 'Diagnóstico discente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de formação', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_neuro', 'rotulo' => 'Relatório de neuroaprendizagem', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_questionarios', 'rotulo' => 'Relatório de questionários', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_tri', 'rotulo' => 'Análise de itens (TRI)', 'grupo' => 'Relatórios'],
 
             // Caixa: os botões da linha e o card Avisos.
             ['chave' => 'cx_responder', 'rotulo' => 'Responder', 'grupo' => 'Caixa'],
-            ['chave' => 'cx_motivos', 'rotulo' => 'Informar motivos', 'grupo' => 'Caixa'],
+            ['chave' => 'cx_motivos', 'rotulo' => 'Registrar ciência', 'grupo' => 'Caixa'],
             ['chave' => 'cx_analisar', 'rotulo' => 'Analisar', 'grupo' => 'Caixa'],
             ['chave' => 'cx_arquivar', 'rotulo' => 'Arquivar', 'grupo' => 'Caixa'],
             ['chave' => 'cx_detalhes', 'rotulo' => 'Detalhes (histórico do fluxo)', 'grupo' => 'Caixa'],
@@ -383,8 +381,10 @@ class autorizacoes {
         'relatorio_curso' => ['rel_curso'],
         'neuro_usuarios' => ['rel_neuro'],
         'neuro_relatorio' => ['rel_neuro'],
-        'questionarios_usuarios' => ['rel_questionarios'],
-        'questionarios_relatorio' => ['rel_questionarios'],
+        // O Relatório de questionários virou o bloco Questionários do Diagnóstico
+        // discente: a leitura segue a chave da seção que a mostra (§15/§16).
+        'questionarios_usuarios' => ['rel_diagnostico'],
+        'questionarios_relatorio' => ['rel_diagnostico'],
         'historico_usuarios' => ['rel_historico'],
         'historico_relatorio' => ['rel_historico'],
         'historico_docente_usuarios' => ['rel_docente'],
@@ -394,10 +394,12 @@ class autorizacoes {
         'explorador_iniciar' => ['rel_explorador'],
         'explorador_expandir' => ['rel_explorador'],
         'explorador_buscar' => ['rel_explorador'],
-        'tri_questionarios' => ['rel_tri'],
-        'tri_matriz' => ['rel_tri'],
-        'tri_parametros' => ['rel_tri'],
-        'tri_medidas' => ['rel_tri'],
+        // A Análise de itens (TRI) vive dentro do Relatório de neuroaprendizagem:
+        // a leitura segue a chave do próprio relatório.
+        'tri_questionarios' => ['rel_neuro'],
+        'tri_matriz' => ['rel_neuro'],
+        'tri_parametros' => ['rel_neuro'],
+        'tri_medidas' => ['rel_neuro'],
     ];
 
     /**

@@ -508,16 +508,20 @@ class listas_presenca {
      * @param int $userid
      * @return array
      */
-    public static function eventos_do_mes(int $agendaid, int $inicio, int $fim, int $userid): array {
+    public static function eventos_do_mes($agendaid, int $inicio, int $fim, int $userid): array {
         global $DB;
         // Sem designação em vigor o calendário continua mostrando a agenda; nenhum
         // evento fica selecionável.
         $unidadesdocente = docencias::unidades_em_vigor($userid);
+        // Uma ou mais agendas: a lista de presença monta o encontro a partir de
+        // eventos de agendas diferentes (§16).
+        $agendas = is_array($agendaid) ? comum::ids_array($agendaid) : comum::ids_array([$agendaid]);
         $params = ['inicio' => $inicio, 'fim' => $fim];
         $filtroagenda = '';
-        if ($agendaid > 0) {
-            $filtroagenda = ' AND p.agendaid = :agendaid';
-            $params['agendaid'] = $agendaid;
+        if ($agendas) {
+            [$insqlAgenda, $paramsAgenda] = $DB->get_in_or_equal($agendas, SQL_PARAMS_NAMED, 'agd');
+            $filtroagenda = " AND p.agendaid $insqlAgenda";
+            $params += $paramsAgenda;
         }
         $sql = "SELECT ev.id, ev.name, ev.starttime, ev.endtime, ev.unidadeids,
                        ev.projetoid, ev.subturmaids,
@@ -537,11 +541,36 @@ class listas_presenca {
         // Discente da subturma do evento também monta a lista (§11): resolve as
         // subturmas do usuário uma vez, não uma consulta por evento.
         $minhasSubturmas = self::subturmas_do_usuario($userid);
+        // Turmas do usuário e turmas de cada unidade didática: a tela avisa quando
+        // ele não está em nenhuma turma das unidades dos eventos.
+        $minhasTurmas = self::turmas_do_usuario($userid);
+        $unidadesDosEventos = [];
+        foreach ($registros as $evento) {
+            foreach (comum::ids_array(json_decode((string) $evento->unidadeids, true)) as $unidadeid) {
+                $unidadesDosEventos[$unidadeid] = $unidadeid;
+            }
+        }
+        $turmasPorUnidade = self::turmas_por_unidade(array_values($unidadesDosEventos));
+        // Unidades em que o usuário está em alguma turma do vínculo do curso: é a
+        // permissão que ele declara com `Presença de turma` na seleção do evento.
+        $unidadesComTurma = [];
+        foreach ($turmasPorUnidade as $unidadeid => $turmaids) {
+            if (array_intersect($turmaids, $minhasTurmas)) {
+                $unidadesComTurma[(int) $unidadeid] = (int) $unidadeid;
+            }
+        }
+        // Quantas listas de presença já registram cada evento do mês (uma linha por
+        // lista e evento em TABELA_EVENTO).
+        $listasPorEvento = self::listas_por_evento(array_map(
+            static fn(\stdClass $evento): int => (int) $evento->id,
+            $registros
+        ));
         // As unidades permitidas de cada evento decidem o curso e o projeto herdado:
         // resolve as duas relações em lote, não uma consulta por evento.
         $permitidasPorEvento = [];
         $docenciaPorEvento = [];
         $estudantePorEvento = [];
+        $turmaPorEvento = [];
         $unidadesPermitidas = [];
         foreach ($registros as $evento) {
             $unidadesEvento = comum::ids_array(json_decode((string) $evento->unidadeids, true));
@@ -550,10 +579,14 @@ class listas_presenca {
                 comum::ids_array(json_decode((string) ($evento->subturmaids ?? ''), true)),
                 $minhasSubturmas
             );
+            // Unidades do evento em que o usuário está na turma do vínculo do curso
+            // (`Presença de turma`): libera a seleção sem exigir a subturma do evento.
+            $turma = array_values(array_intersect($unidadesEvento, array_values($unidadesComTurma)));
             // Estudante da subturma do evento usa a unidade didática do próprio evento.
-            $permitidas = $docencia ?: ($souestudante ? $unidadesEvento : []);
+            $permitidas = $docencia ?: ($souestudante ? $unidadesEvento : $turma);
             $docenciaPorEvento[(int) $evento->id] = $docencia;
             $estudantePorEvento[(int) $evento->id] = $souestudante;
+            $turmaPorEvento[(int) $evento->id] = $turma;
             $permitidasPorEvento[(int) $evento->id] = $permitidas;
             $unidadesPermitidas = array_merge($unidadesPermitidas, $permitidas);
         }
@@ -586,6 +619,14 @@ class listas_presenca {
                 'unidadesdocente' => $docenciaPorEvento[(int) $evento->id],
                 // Estudante da subturma do evento: monta a lista sem ser docente (§11).
                 'souestudante' => $souestudante,
+                // O usuário está em alguma turma das unidades didáticas do evento;
+                // sem isso a tela mostra o selo "Sem turma nas unidades".
+                'souturma' => $turmaPorEvento[(int) $evento->id] !== [],
+                // Unidades do evento em que o usuário está na turma: habilita a
+                // seleção quando a opção "Presença de turma" está marcada.
+                'unidadesturma' => $turmaPorEvento[(int) $evento->id],
+                // Quantidade de listas de presença que já registram este evento.
+                'listas' => $listasPorEvento[(int) $evento->id] ?? 0,
                 'unidades' => array_values(array_map(
                     static fn(int $id): string => (string) ($nomesunidades[$id] ?? ('#' . $id)),
                     $unidades
@@ -689,6 +730,96 @@ class listas_presenca {
             $cursos = array_merge($cursos, comum::ids_array(json_decode((string) $json, true)));
         }
         return array_values(array_unique($cursos));
+    }
+
+    /**
+     * Ids das turmas em que o usuário está (snapshot `_turma.userids`).
+     *
+     * @param int $userid
+     * @return int[]
+     */
+    public static function turmas_do_usuario(int $userid): array
+    {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids') as $turma) {
+            if (in_array($userid, comum::ids_array(json_decode((string) $turma->userids, true)), true)) {
+                $saida[(int) $turma->id] = (int) $turma->id;
+            }
+        }
+        return array_values($saida);
+    }
+
+    /**
+     * Turmas dos vínculos de curso de cada unidade didática.
+     *
+     * Cadeia: unidade → vínculo do currículo → vínculo do curso (`turmaids`).
+     * Resolvida em lote, uma consulta por tabela, nunca uma por evento.
+     *
+     * @param int[] $unidadeids
+     * @return array<int, int[]> ids das turmas por unidade didática
+     */
+    public static function turmas_por_unidade(array $unidadeids): array
+    {
+        global $DB;
+        $ids = comum::ids_array($unidadeids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'uni');
+        $curriculosPorUnidade = [];
+        $curriculoids = [];
+        foreach ($DB->get_records_select('local_gestaoacademica_curriculo_vinculo',
+                "unidadecurricularid $insql", $params, 'id ASC', 'id, unidadecurricularid, curriculoid') as $vinculo) {
+            $curriculosPorUnidade[(int) $vinculo->unidadecurricularid][(int) $vinculo->curriculoid] = (int) $vinculo->curriculoid;
+            $curriculoids[(int) $vinculo->curriculoid] = (int) $vinculo->curriculoid;
+        }
+        if (!$curriculoids) {
+            return [];
+        }
+        [$insqlc, $paramsc] = $DB->get_in_or_equal(array_values($curriculoids), SQL_PARAMS_NAMED, 'cur');
+        $turmasPorCurriculo = [];
+        foreach ($DB->get_records_select('local_gestaoacademica_curso_vinculo',
+                "curriculoid $insqlc", $paramsc, 'id ASC', 'id, curriculoid, turmaids') as $vinculo) {
+            $turmasPorCurriculo[(int) $vinculo->curriculoid] = array_merge(
+                $turmasPorCurriculo[(int) $vinculo->curriculoid] ?? [],
+                comum::ids_array(json_decode((string) $vinculo->turmaids, true))
+            );
+        }
+        $saida = [];
+        foreach ($curriculosPorUnidade as $unidadeid => $curriculos) {
+            $turmas = [];
+            foreach ($curriculos as $curriculoid) {
+                $turmas = array_merge($turmas, $turmasPorCurriculo[$curriculoid] ?? []);
+            }
+            $saida[$unidadeid] = array_values(array_unique($turmas));
+        }
+        return $saida;
+    }
+
+    /**
+     * Quantas listas de presença registram cada evento.
+     *
+     * @param int[] $eventoids
+     * @return array<int, int> total de listas por evento
+     */
+    public static function listas_por_evento(array $eventoids): array
+    {
+        global $DB;
+        $ids = comum::ids_array($eventoids);
+        if (!$ids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'evl');
+        $sql = "SELECT eventoid, COUNT(DISTINCT listaid) AS total
+                  FROM {" . self::TABELA_EVENTO . "}
+                 WHERE eventoid $insql
+              GROUP BY eventoid";
+        $saida = [];
+        foreach ($DB->get_records_sql($sql, $params) as $linha) {
+            $saida[(int) $linha->eventoid] = (int) $linha->total;
+        }
+        return $saida;
     }
 
     /**
@@ -888,6 +1019,31 @@ class listas_presenca {
     }
 
     /**
+     * O usuário está em alguma turma das unidades didáticas informadas?
+     *
+     * É a permissão declarada por **Presença de turma** na seleção do evento: a
+     * turma é a do vínculo do curso da unidade didática (a mesma que a tela lista
+     * como "Sem turma nas unidades"), não a subturma do evento — essa continua
+     * sendo a regra do estudante da subturma.
+     *
+     * @param int $userid
+     * @param int[] $unidadeids
+     * @return bool
+     */
+    private static function usuario_em_turmas_das_unidades(int $userid, array $unidadeids): bool {
+        $turmas = self::turmas_do_usuario($userid);
+        if (!$turmas) {
+            return false;
+        }
+        foreach (self::turmas_por_unidade($unidadeids) as $turmaids) {
+            if (array_intersect($turmaids, $turmas)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Ids das subturmas em que o usuário é estudante, em lote.
      *
      * @param int $userid
@@ -1020,6 +1176,10 @@ class listas_presenca {
         // registro, para o relatório mostrar que a Janela de 20 minutos foi
         // ampliada a pedido.
         $acessoirregular = (int) ($dados['acessoirregular'] ?? 0) ? 1 : 0;
+        // `Presença de turma`: quem está numa turma do vínculo do curso da unidade
+        // monta a lista mesmo sem ser estudante da subturma do evento. A opção é
+        // declarada na seleção do evento e vale só para esta permissão.
+        $presencadeturma = (int) ($dados['presencadeturma'] ?? 0) ? 1 : 0;
         $eventoids = comum::ids_array($dados['eventos'] ?? []);
         if (!$eventoids) {
             throw new \moodle_exception('erro_lista_presenca_eventos', 'local_gestaoacademica');
@@ -1039,9 +1199,13 @@ class listas_presenca {
             if (!$permitidas) {
                 // Discente da subturma do evento também monta a lista (§11): usa a
                 // unidade didática do próprio evento. Fora da designação e das
-                // subturmas o evento continua recusado.
-                if (!self::usuario_em_subturmas($userid,
-                        comum::ids_array($evento->subturmaids ?? []))) {
+                // subturmas o evento continua recusado, salvo com "Presença de turma"
+                // declarada e o usuário na turma do vínculo do curso da unidade.
+                $subturmadoevento = self::usuario_em_subturmas($userid,
+                    comum::ids_array($evento->subturmaids ?? []));
+                $turmaevento = $presencadeturma
+                    && self::usuario_em_turmas_das_unidades($userid, $unidadesevento);
+                if (!$subturmadoevento && !$turmaevento) {
                     throw new \moodle_exception('erro_lista_presenca_sem_docencia', 'local_gestaoacademica');
                 }
                 $permitidas = $unidadesevento;

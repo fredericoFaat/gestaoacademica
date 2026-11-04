@@ -36,7 +36,7 @@
     } = $props();
 
     type Situacao = 'concluido' | 'nao_concluido' | 'em_andamento';
-    type TipoRef = 'curso' | 'unidade' | 'conteudo';
+    type TipoRef = 'curso' | 'unidade' | 'ementa' | 'conteudo';
 
     interface Usuario {
         id: number;
@@ -60,6 +60,18 @@
         situacao: Situacao;
     }
 
+    /**
+     * Ementa da unidade: tem situação acadêmica própria e agrupa os conteúdos
+     * curriculares que a citam. O conteúdo pode estar em mais de uma ementa.
+     */
+    interface Ementa {
+        id: number;
+        nome: string;
+        codigo: string;
+        situacao: Situacao;
+        conteudos: Conteudo[];
+    }
+
     interface Unidade {
         id: number;
         nome: string;
@@ -67,7 +79,9 @@
         cargahoraria: number;
         situacao: Situacao;
         nota: number | null;
+        /** Lista plana (resumo e busca do `situacaoAtual`). */
         conteudos: Conteudo[];
+        ementas: Ementa[];
     }
 
     interface CursoAcademico {
@@ -136,6 +150,7 @@
         resumo: {
             cursos: number;
             unidades: number;
+            ementas: number;
             conteudos: number;
             concluidos: number;
             em_andamento: number;
@@ -166,6 +181,12 @@
     let pendente = $state<{ tiporef: TipoRef; refid: number; status: Situacao; nome: string } | null>(null);
     let salvando = $state(false);
 
+    // Troca em lote dos conteúdos marcados: os ids ficam no estado da tela e o
+    // diálogo só guarda o lote pendente de confirmação (§9).
+    let selecionados = $state<number[]>([]);
+    let loteStatus = $state<Situacao>('concluido');
+    let lotePendente = $state<{ ids: number[]; status: Situacao } | null>(null);
+
     async function carregarUsuarios(): Promise<void> {
         carregandoUsuarios = true;
         const resposta = await operationApi<{ usuarios: Usuario[] }>(
@@ -187,6 +208,7 @@
     async function carregar(): Promise<void> {
         erro = '';
         relatorio = null;
+        selecionados = [];
         if (!usuarioId) {
             return;
         }
@@ -241,6 +263,65 @@
         await carregar();
     }
 
+    function estaSelecionado(id: number): boolean {
+        return selecionados.includes(id);
+    }
+
+    function alternarSelecionado(id: number, marcado: boolean): void {
+        selecionados = marcado ? [...new Set([...selecionados, id])] : selecionados.filter((item) => item !== id);
+    }
+
+    function todosDaEmenta(ementa: Ementa): boolean {
+        return ementa.conteudos.length > 0 && ementa.conteudos.every((conteudo) => selecionados.includes(conteudo.id));
+    }
+
+    /** Marca/desmarca **todos** os conteúdos da ementa de uma vez. */
+    function selecionarEmenta(ementa: Ementa, marcado: boolean): void {
+        const ids = ementa.conteudos.map((conteudo) => conteudo.id);
+        selecionados = marcado
+            ? [...new Set([...selecionados, ...ids])]
+            : selecionados.filter((id) => !ids.includes(id));
+    }
+
+    /** Selecionados desta unidade (o estado é da tela e atravessa as unidades). */
+    function selecionadosNaUnidade(unidade: Unidade): number[] {
+        const ids = new Set(unidade.ementas.flatMap((ementa) => ementa.conteudos.map((conteudo) => conteudo.id)));
+        return selecionados.filter((id) => ids.has(id));
+    }
+
+    function pedirLote(unidade: Unidade): void {
+        const ids = selecionadosNaUnidade(unidade);
+        if (!ids.length) {
+            return;
+        }
+        lotePendente = { ids, status: loteStatus };
+    }
+
+    async function aplicarLote(): Promise<void> {
+        if (!lotePendente || !usuarioId) {
+            return;
+        }
+        const alvo = lotePendente;
+        lotePendente = null;
+        salvando = true;
+        erro = '';
+        aviso = '';
+        const resposta = await operationApi(config.apiUrl, config.sesskey, 'historico_status_lote', {
+            userid: usuarioId,
+            tiporef: 'conteudo',
+            ids: alvo.ids,
+            status: alvo.status,
+        });
+        salvando = false;
+        if (!resposta.ok) {
+            erro = resposta.error;
+            await carregar();
+            return;
+        }
+        aviso = `Situação acadêmica atualizada em ${alvo.ids.length} conteúdo(s).`;
+        await carregar();
+    }
+
     function situacaoAtual(tiporef: TipoRef, refid: number): Situacao {
         if (!relatorio) {
             return 'nao_concluido';
@@ -252,6 +333,12 @@
             for (const unidade of curso.unidades) {
                 if (tiporef === 'unidade' && unidade.id === refid) {
                     return unidade.situacao;
+                }
+                if (tiporef === 'ementa') {
+                    const ementa = unidade.ementas.find((item) => item.id === refid);
+                    if (ementa) {
+                        return ementa.situacao;
+                    }
                 }
                 const conteudo = unidade.conteudos.find((item) => item.id === refid);
                 if (tiporef === 'conteudo' && conteudo) {
@@ -371,6 +458,7 @@
                     <ul class="gs-historico-kpis">
                         <li><strong>{relatorio.resumo.cursos}</strong> curso(s) acadêmico(s)</li>
                         <li><strong>{relatorio.resumo.unidades}</strong> unidade(s) didática(s)</li>
+                        <li><strong>{relatorio.resumo.ementas}</strong> ementa(s)</li>
                         <li><strong>{relatorio.resumo.conteudos}</strong> conteúdo(s)</li>
                         <li><strong>{relatorio.resumo.concluidos}</strong> concluído(s)</li>
                         <li><strong>{relatorio.resumo.em_andamento}</strong> em andamento</li>
@@ -494,40 +582,113 @@
                                                 </label>
                                             {/if}
 
-                                            {#if unidade.conteudos.length === 0}
-                                                <p class="sys-vazio">Sem conteúdos curriculares nesta unidade.</p>
+                                            {#if unidade.ementas.length === 0}
+                                                <p class="sys-vazio">Sem ementas com conteúdos curriculares nesta unidade.</p>
                                             {:else}
-                                                <div class="overflow-x-auto">
-                                                    <table class="sys-tabela">
-                                                        <thead>
-                                                            <tr><th>Conteúdo curricular</th><th>Situação acadêmica</th></tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {#each unidade.conteudos as conteudo (conteudo.id)}
-                                                                <tr>
-                                                                    <td>
-                                                                        {conteudo.nome}
-                                                                        <span class="sys-muted gs-historico-codigo">{conteudo.codigo}</span>
-                                                                    </td>
-                                                                    <td class="gs-historico-celula">
-                                                                        <Selo tom={tomBadge(conteudo.situacao)}>
-                                                                            {ROTULOS[conteudo.situacao]}
-                                                                        </Selo>
-                                                                        {#if podeGerir}
-                                                                            <select class="sys-selecao sys-selecao-sm" value={conteudo.situacao}
-                                                                                onchange={(evento) => pedirSituacao('conteudo', conteudo.id, evento, conteudo.nome)}
-                                                                                aria-label={`Situação acadêmica de ${conteudo.nome}`}>
-                                                                                {#each OPCOES as opcao (opcao)}
-                                                                                    <option value={opcao}>{ROTULOS[opcao]}</option>
-                                                                                {/each}
-                                                                            </select>
-                                                                        {/if}
-                                                                    </td>
-                                                                </tr>
-                                                            {/each}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
+                                                {#if podeGerir}
+                                                    <div class="gs-historico-lote">
+                                                        <span class="sys-muted">
+                                                            {selecionadosNaUnidade(unidade).length} conteúdo(s) selecionado(s)
+                                                        </span>
+                                                        <label class="gs-historico-seletor">
+                                                            <span class="sys-label">Nova situação</span>
+                                                            <select class="sys-selecao sys-selecao-sm" bind:value={loteStatus}
+                                                                aria-label="Nova situação dos conteúdos selecionados">
+                                                                {#each OPCOES as opcao (opcao)}
+                                                                    <option value={opcao}>{ROTULOS[opcao]}</option>
+                                                                {/each}
+                                                            </select>
+                                                        </label>
+                                                        <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                                                            disabled={salvando || selecionadosNaUnidade(unidade).length === 0}
+                                                            onclick={() => pedirLote(unidade)}>
+                                                            Aplicar aos selecionados ({selecionadosNaUnidade(unidade).length})
+                                                        </button>
+                                                    </div>
+                                                {/if}
+
+                                                {#each unidade.ementas as ementa (ementa.id)}
+                                                    <div class="gs-historico-ementa">
+                                                        <div class="gs-historico-ementa-topo">
+                                                            <span class="gs-historico-nome">
+                                                                {ementa.nome}
+                                                                <span class="sys-muted gs-historico-codigo">{ementa.codigo}</span>
+                                                            </span>
+                                                            <Selo tom={tomBadge(ementa.situacao)}>{ROTULOS[ementa.situacao]}</Selo>
+                                                            {#if podeGerir}
+                                                                <label class="gs-historico-seletor">
+                                                                    <span class="sys-label">Situação acadêmica da ementa</span>
+                                                                    <select class="sys-selecao sys-selecao-sm" value={ementa.situacao}
+                                                                        onchange={(evento) => pedirSituacao('ementa', ementa.id, evento, ementa.nome)}
+                                                                        aria-label={`Situação acadêmica de ${ementa.nome}`}>
+                                                                        {#each OPCOES as opcao (opcao)}
+                                                                            <option value={opcao}>{ROTULOS[opcao]}</option>
+                                                                        {/each}
+                                                                    </select>
+                                                                </label>
+                                                            {/if}
+                                                        </div>
+
+                                                        {#if ementa.conteudos.length === 0}
+                                                            <p class="sys-vazio">Sem conteúdos curriculares nesta ementa.</p>
+                                                        {:else}
+                                                            {#if podeGerir}
+                                                                <label class="gs-historico-selecionar-todos">
+                                                                    <input type="checkbox" checked={todosDaEmenta(ementa)}
+                                                                        onchange={(evento) => selecionarEmenta(ementa, evento.currentTarget.checked)} />
+                                                                    Selecionar todos os conteúdos da ementa
+                                                                </label>
+                                                            {/if}
+                                                            <div class="overflow-x-auto">
+                                                                <table class="sys-tabela">
+                                                                    <thead>
+                                                                        <tr>
+                                                                            {#if podeGerir}
+                                                                                <th scope="col" class="gs-historico-selecao-col">
+                                                                                    <span class="sr-only">Selecionar</span>
+                                                                                </th>
+                                                                            {/if}
+                                                                            <th>Conteúdo curricular</th>
+                                                                            <th>Situação acadêmica</th>
+                                                                        </tr>
+                                                                    </thead>
+                                                                    <tbody>
+                                                                        {#each ementa.conteudos as conteudo (conteudo.id)}
+                                                                            <tr>
+                                                                                {#if podeGerir}
+                                                                                    <td class="gs-historico-selecao-col">
+                                                                                        <input type="checkbox"
+                                                                                            checked={estaSelecionado(conteudo.id)}
+                                                                                            onchange={(evento) => alternarSelecionado(conteudo.id, evento.currentTarget.checked)}
+                                                                                            aria-label={`Selecionar ${conteudo.nome}`} />
+                                                                                    </td>
+                                                                                {/if}
+                                                                                <td>
+                                                                                    {conteudo.nome}
+                                                                                    <span class="sys-muted gs-historico-codigo">{conteudo.codigo}</span>
+                                                                                </td>
+                                                                                <td class="gs-historico-celula">
+                                                                                    <Selo tom={tomBadge(conteudo.situacao)}>
+                                                                                        {ROTULOS[conteudo.situacao]}
+                                                                                    </Selo>
+                                                                                    {#if podeGerir}
+                                                                                        <select class="sys-selecao sys-selecao-sm" value={conteudo.situacao}
+                                                                                            onchange={(evento) => pedirSituacao('conteudo', conteudo.id, evento, conteudo.nome)}
+                                                                                            aria-label={`Situação acadêmica de ${conteudo.nome}`}>
+                                                                                            {#each OPCOES as opcao (opcao)}
+                                                                                                <option value={opcao}>{ROTULOS[opcao]}</option>
+                                                                                            {/each}
+                                                                                        </select>
+                                                                                    {/if}
+                                                                                </td>
+                                                                            </tr>
+                                                                        {/each}
+                                                                    </tbody>
+                                                                </table>
+                                                            </div>
+                                                        {/if}
+                                                    </div>
+                                                {/each}
                                             {/if}
                                         </details>
                                     {/each}
@@ -703,6 +864,15 @@
     aoCancelar={() => (pendente = null)}
 />
 
+<DialogoConfirmacao
+    aberto={lotePendente !== null}
+    titulo="Alterar situação dos conteúdos"
+    mensagem={`Definir ${lotePendente?.ids.length ?? 0} conteúdo(s) selecionado(s) como ${lotePendente ? ROTULOS[lotePendente.status].toLowerCase() : ''}? A alteração será registrada na trilha de auditoria.`}
+    textoConfirmar="Aplicar"
+    aoConfirmar={aplicarLote}
+    aoCancelar={() => (lotePendente = null)}
+/>
+
 <style>
     .gs-historico-nota {
         margin: 0 0 0.6rem;
@@ -828,5 +998,54 @@
     .gs-historico-diario-campos dd {
         margin: 0;
         color: var(--sys-texto);
+    }
+
+    .gs-historico-lote {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.5rem 0.75rem;
+        margin: 0.5rem 0 0.6rem;
+        padding: 0.5rem 0.6rem;
+        background: var(--sys-fundo-subtil);
+        border-radius: var(--sys-raio);
+    }
+
+    .gs-historico-lote .gs-historico-seletor {
+        margin: 0;
+        max-width: 12rem;
+    }
+
+    .gs-historico-ementa {
+        border-top: 1px dashed var(--color-base-300);
+        padding: 0.5rem 0 0.2rem 0.75rem;
+    }
+
+    .gs-historico-ementa-topo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.35rem 0.6rem;
+        margin-bottom: 0.35rem;
+    }
+
+    .gs-historico-ementa-topo .gs-historico-seletor {
+        margin: 0;
+        max-width: 14rem;
+    }
+
+    .gs-historico-selecionar-todos {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin: 0 0 0.35rem;
+        font-size: 0.8rem;
+        color: var(--sys-texto);
+        cursor: pointer;
+    }
+
+    .gs-historico-selecao-col {
+        width: 2.5rem;
+        text-align: center;
     }
 </style>

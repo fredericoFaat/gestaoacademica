@@ -175,6 +175,7 @@ $operacoes = [
     'proximo_codigo' => capabilities::VIEW,
     'usuarios_grupos' => capabilities::VIEW,
     'usuarios_turmas' => capabilities::VIEW,
+    'usuarios_subturmas' => capabilities::VIEW,
     'salvar' => capabilities::MANAGE,
     'excluir' => capabilities::MANAGE,
     'previa' => capabilities::MANAGE,
@@ -301,6 +302,8 @@ $operacoes = [
     'perfil_salvar' => capabilities::MANAGE,
     'perfil_excluir' => capabilities::MANAGE,
     'programacao_projetos' => capabilities::VIEW,
+    // Docentes designados para as unidades do evento (leitura do modal da programação).
+    'programacao_docentes' => capabilities::VIEW,
     'programacao_listar' => null,
     'programacao_detalhar' => capabilities::VIEW,
     'programacao_proximo_codigo' => capabilities::VIEW,
@@ -399,6 +402,7 @@ $operacoes = [
     'historico_usuarios' => capabilities::RELATORIOS_COMUM,
     'historico_relatorio' => capabilities::RELATORIOS_COMUM,
     'historico_status_salvar' => capabilities::MANAGE,
+    'historico_status_lote' => capabilities::MANAGE,
     // Histórico acadêmico docente: leitura do docente com designação (unidades,
     // eventos, participação nos fluxos e avisos em que é citado).
     'historico_docente_usuarios' => capabilities::RELATORIOS_COMUM,
@@ -473,6 +477,11 @@ try {
             gestaoacademica_api_responder(['ok' => true, 'userids' => gestor::usuarios_de_grupos($payload['ids'] ?? [])]);
         case 'usuarios_turmas':
             gestaoacademica_api_responder(['ok' => true, 'userids' => gestor::usuarios_de_turmas($payload['ids'] ?? [])]);
+        case 'usuarios_subturmas':
+            // Estudantes das subturmas escolhidas, com nome: o modal do evento da
+            // programação mostra quem participa do encontro (§16).
+            gestaoacademica_api_responder(['ok' => true, 'usuarios' => usuarios::por_ids(
+                gestor::usuarios_de_subturmas($payload['ids'] ?? []))]);
         case 'detalhar':
             gestaoacademica_api_responder(['ok' => true, 'registro' => gestor::detalhar($tipo, (int) ($payload['id'] ?? 0))]);
         case 'modalidade':
@@ -1006,6 +1015,27 @@ try {
                     'status' => $statusHistorico,
                 ]);
             gestaoacademica_api_responder(['ok' => true, 'id' => $idHistorico]);
+        case 'historico_status_lote':
+            // Troca em lote (§16): os selecionados de uma ementa mudam de uma vez,
+            // com **uma** linha de auditoria (a contagem), como a importação de CSV.
+            $estudanteLote = (int) ($payload['userid'] ?? 0);
+            $tipoLote = (string) ($payload['tiporef'] ?? '');
+            $statusLote = (string) ($payload['status'] ?? '');
+            $idsLote = array_values(array_filter(
+                array_map('intval', (array) ($payload['ids'] ?? [])),
+                static fn(int $id): bool => $id > 0
+            ));
+            $totalLote = historico_discente::salvar_status_lote($estudanteLote, $tipoLote, $idsLote,
+                $statusLote, (string) ($payload['observacao'] ?? ''), (int) $USER->id);
+            gestaoacademica_api_auditar('historico_status_lote', historico_discente::ENTIDADE,
+                $estudanteLote,
+                'Situação acadêmica alterada em lote: ' . $totalLote . ' ' . $tipoLote . '(s).', [
+                    'userid' => $estudanteLote,
+                    'tiporef' => $tipoLote,
+                    'status' => $statusLote,
+                    'total' => $totalLote,
+                ]);
+            gestaoacademica_api_responder(['ok' => true, 'total' => $totalLote]);
         case 'historico_docente_usuarios':
             // Seletor do histórico acadêmico docente: quem tem designação.
             gestaoacademica_api_responder(['ok' => true, 'usuarios' => historico_docente::usuarios()]);
@@ -1254,6 +1284,12 @@ try {
             // Projeto pedagógico do evento com as unidades didáticas herdadas do
             // currículo dele: a tela escolhe o projeto e depois a unidade (§16).
             gestaoacademica_api_responder(['ok' => true, 'projetos' => programacao::projetos_unidades()]);
+        case 'programacao_docentes':
+            // Docentes com designação em vigor nas unidades didáticas do evento: o
+            // modal do evento só informa quem está habilitado no encontro (a
+            // designação é cadastrada no atalho próprio da Gestão).
+            gestaoacademica_api_responder(['ok' => true,
+                'docentes' => listas_presenca::docentes_das_unidades($payload['unidadeids'] ?? [])]);
         case 'programacao_listar':
             // As três listas alimentam as etapas e a aba Cadastrados da programação.
             gestaoacademica_api_responder(['ok' => true, 'cursos' => programacao::cursos()]
@@ -1479,8 +1515,13 @@ try {
             if ($inicioLista <= 0 || $fimLista <= $inicioLista) {
                 throw new \moodle_exception('erro_data_invalida', 'local_gestaoacademica');
             }
+            // Uma ou mais agendas: o formulário da lista manda `agendaids`; o diário
+            // e as chamadas antigas continuam mandando `agendaid`.
+            $agendasLista = is_array($payload['agendaids'] ?? null)
+                ? $payload['agendaids']
+                : (int) ($payload['agendaid'] ?? 0);
             gestaoacademica_api_responder(['ok' => true, 'eventos' => listas_presenca::eventos_do_mes(
-                (int) ($payload['agendaid'] ?? 0), $inicioLista, $fimLista, (int) $USER->id
+                $agendasLista, $inicioLista, $fimLista, (int) $USER->id
             )]);
         case 'lista_presenca_estudantes':
             // Discentes das **subturmas herdadas pelos eventos** e inscritos no curso

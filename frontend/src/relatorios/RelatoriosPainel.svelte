@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ChartLineUpOutline, ChartPieOutline, ClipboardCheckOutline, ClipboardListOutline, FileCheckOutline, FileLinesOutline, GraduationCapOutline, GridOutline, LightbulbOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
+    import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ChartPieOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, LightbulbOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     /**
      * Relatório da gestão acadêmica (somente leitura).
      *
@@ -51,7 +51,6 @@
     import ParticipantesFluxo from '../lib/detalhe/ParticipantesFluxo.svelte';
     import PareceresFluxo from '../lib/detalhe/PareceresFluxo.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
-    import PainelTri from './paineis/PainelTri.svelte';
     // Painel cognitivo: seção própria do Relatório detalhado, cruzando o
     // desempenho por função (neuro), a dificuldade dos itens (TRI) e o contexto
     // registrado no diário de instrução — AGENTS.md §16.
@@ -75,15 +74,16 @@ import RadarChart from '../lib/graficos/RadarChart.svelte';
 import DetalheGrafico from '../lib/graficos/DetalheGrafico.svelte';
 import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../lib/graficos/types';
     import Selo from '../lib/ui/Selo.svelte';
-    import QuestionariosRelatorio from './QuestionariosRelatorio.svelte';
     import { DIAS_SEMANA, chave, inicioDoMes, mesAnterior as mesAnteriorDe, mesSeguinte as mesSeguinteDe, montarCalendario, type Celula } from '../lib/calendario';
     import Alerta from '../lib/ui/Alerta.svelte';
     import PerfilAcesso from '../lib/PerfilAcesso.svelte';
 
     let { config }: { config: ConfigApp } = $props();
 
-    type Secao = 'relatorios' | 'neuro' | 'questionarios' | 'explorador' | 'historico'
-        | 'docente' | 'diagnostico' | 'cognitivo' | 'tri';
+    // A Análise de itens (TRI) não tem painel nem item de sidebar: o modelo Rasch
+    // é o motor do Relatório de neuroaprendizagem, onde o ajuste depende dos b.
+    type Secao = 'relatorios' | 'neuro' | 'explorador' | 'historico'
+        | 'docente' | 'diagnostico' | 'cognitivo';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
     /** Cada atalho do cartão abre o relatório de uma modalidade. */
     type Modo = 'enquete' | 'informe' | 'lista_presenca' | 'diario' | 'publicacao' | 'programacao' | 'curso';
@@ -606,8 +606,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { secao: 'cognitivo', rotulo: 'Painel cognitivo' },
         { secao: 'explorador', rotulo: 'Explorador de formação' },
         { secao: 'neuro', rotulo: 'Relatório de neuroaprendizagem', separador: true },
-        { secao: 'questionarios', rotulo: 'Relatório de questionários' },
-        { secao: 'tri', rotulo: 'Análise de itens (TRI)' },
     ];
 
     // Contas de período e de tempo decorrido vêm de `relatorios/comum.ts`, as
@@ -2443,17 +2441,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         void carregar();
     }
 
-    /** Sidebar: Análise de itens (TRI), painel próprio no lugar do relatório. */
-    function abrirTri(evento: MouseEvent): void {
-        gatilho = evento.currentTarget as HTMLElement;
-        secaoAtiva = 'tri';
-        analiseAlvo = null;
-        arquivoAlvo = null;
-        analiseDiario = false;
-        arquivoDiario = false;
-        vista = 'detalhado';
-    }
-
     /**
      * Painel cognitivo na página: seção própria do Relatório detalhado, aberta
      * pela sidebar — sem drawer (§16).
@@ -2546,9 +2533,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             case 'neuro':
                 abrirNeuroPagina(evento);
                 break;
-            case 'questionarios':
-                abrirQuestionariosPagina(evento);
-                break;
             case 'explorador':
                 abrirExploradorPagina(evento);
                 break;
@@ -2563,9 +2547,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 break;
             case 'cognitivo':
                 abrirCognitivoPagina(evento);
-                break;
-            case 'tri':
-                abrirTri(evento);
                 break;
         }
     }
@@ -2651,20 +2632,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         if (!evento) {
             evidenciaAlvo = null;
         }
-        analiseAlvo = null;
-        arquivoAlvo = null;
-        analiseDiario = false;
-        arquivoDiario = false;
-        vista = 'detalhado';
-    }
-
-    /**
-     * Relatório de questionários na página: seção própria do Relatório
-     * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
-     */
-    function abrirQuestionariosPagina(evento?: MouseEvent): void {
-        gatilho = evento?.currentTarget as HTMLElement | undefined;
-        secaoAtiva = 'questionarios';
         analiseAlvo = null;
         arquivoAlvo = null;
         analiseDiario = false;
@@ -3532,8 +3499,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         <SchoolOutline />
     {:else if nome === 'neuro'}
         <BrainOutline />
-    {:else if nome === 'questionarios'}
-        <FileCheckOutline />
     {:else if nome === 'explorador'}
         <ShareNodesOutline />
     {:else if nome === 'dashboard'}
@@ -3546,8 +3511,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         <ChartPieOutline />
     {:else if nome === 'cognitivo'}
         <LightbulbOutline />
-    {:else if nome === 'tri'}
-        <ChartLineUpOutline />
     {:else}
         <ArchiveOutline />
     {/if}
@@ -3709,10 +3672,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     alvoEvidencia={evidenciaAlvo}
                     aoConsumirAlvo={() => (evidenciaAlvo = null)}
                     naPagina />
-            {:else if secaoAtiva === 'questionarios'}
-                <QuestionariosRelatorio
-                    config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
-                    naPagina />
             {:else if secaoAtiva === 'explorador'}
                 <ExploradorFormacao
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }}
@@ -3730,8 +3689,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }} />
             {:else if secaoAtiva === 'cognitivo'}
                 <PainelCognitivo config={config} aoInvestigar={investigarEvidencia} />
-            {:else if secaoAtiva === 'tri'}
-                <PainelTri config={config} />
             {:else}
                 <div class="gs-painel-relatorio">
                     <div class="sys-faixa-escura">

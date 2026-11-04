@@ -155,11 +155,13 @@
         // O gestor devolve as linhas do banco (colunas name/code), então convertemos
         // para Opcao (id/nome) antes de entregar ao MultiSelect.
         const [g, t] = await Promise.all([
-            operationApi<{ registros: { id: number; name: string }[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'grupo' }),
-            operationApi<{ registros: { id: number; name: string }[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'turma' }),
+            operationApi<{ registros: { id: number; name: string; title: string }[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'grupo' }),
+            operationApi<{ registros: { id: number; name: string; title: string }[] }>(config.apiUrl, config.sesskey, 'listar', { tipo: 'turma' }),
         ]);
-        if (g.ok) grupos = g.registros.map((r) => ({ id: r.id, nome: r.name }));
-        if (t.ok) turmas = t.registros.map((r) => ({ id: r.id, nome: r.name }));
+        // O rótulo do vínculo é o **Título** do cadastro: o id só aparece no CSV.
+        // O id vira número porque o PHP o devolve como string e o vínculo guarda números.
+        if (g.ok) grupos = g.registros.map((r) => ({ id: Number(r.id), nome: r.title || r.name }));
+        if (t.ok) turmas = t.registros.map((r) => ({ id: Number(r.id), nome: r.title || r.name }));
     }
 
     onMount(async () => {
@@ -286,7 +288,7 @@
         {:else if tipoAtivo === 'turma'}
             <MultiSelect rotulo="Grupos" opcoes={grupos} bind:selecionados={groupids}
                 textoVazio="Nenhum grupo cadastrado." />
-            <MultiSelect rotulo="Usuários dos grupos" opcoes={usuarios.map((u) => ({ id: u.id, nome: u.nome }))}
+            <MultiSelect rotulo="Usuários dos grupos" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
                 bind:selecionados={userids} />
             <p class="sys-muted">Os usuários são carregados ao escolher os grupos; ajuste a seleção se precisar.</p>
         {:else}
@@ -297,15 +299,15 @@
             <p class="sys-muted">Os usuários são carregados ao escolher as turmas; ajuste a seleção se precisar.</p>
         {/if}
 
+        <!-- Rodapé do kit (§13): secundário e depois primário, alinhados à direita
+             (`justify-content: flex-end` do tema) — o Salvar fica no canto direito. -->
         <div class="gs-rodape">
+            {#if registro}
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={() => aoCancelar?.()}>Cancelar</button>
+            {/if}
             <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                 Salvar
             </button>
-            <div class="gs-rodape-direita">
-                {#if registro}
-                    <button type="button" class="sys-botao sys-botao-contorno" onclick={() => aoCancelar?.()}>Cancelar</button>
-                {/if}
-            </div>
         </div>
     </form>
 
@@ -343,18 +345,5 @@
         display: grid;
         gap: 1rem;
     }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.6rem;
-    }
-    .gs-rodape-direita {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
-        margin-left: auto;
-    }
+
 </style>

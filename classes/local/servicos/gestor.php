@@ -316,6 +316,21 @@ class gestor {
         if ($tipo === self::TIPO_GRUPO) {
             $detalhe['coortes'] = self::coortes_detalhadas($detalhe['cohortids']);
         }
+        // Vínculos resolvidos pelo Título (§12): a subturma lista as turmas e a turma
+        // lista os grupos com o título do cadastro — a tela nunca mostra o id.
+        foreach (['groupids' => ['grupo', 'grupos'], 'turmaids' => ['turma', 'turmas']] as $campo => $alvo) {
+            [$tabela, $chave] = $alvo;
+            $ids = $detalhe[$campo] ?? [];
+            if (!$ids) {
+                $detalhe[$chave] = [];
+                continue;
+            }
+            $registros = $DB->get_records_list('local_gestaoacademica_' . $tabela, 'id', $ids, '', 'id, title');
+            $detalhe[$chave] = array_map(
+                static fn(int $vinculoid): string => (string) ($registros[$vinculoid]->title ?? '#' . $vinculoid),
+                $ids
+            );
+        }
         return $detalhe;
     }
 

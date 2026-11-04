@@ -384,11 +384,14 @@ import DiarioForm from './DiarioForm.svelte';
     let passosPublicacao: ItemPasso[] = $derived([
         { valor: etapaPublicacao, rotulo: ROTULOS_PUBLICACAO[etapaPublicacao] ?? 'Aviso' },
     ]);
-    // A unidade didática é a etapa única do fluxo: a Ementa e o Conteúdo curricular
-    // saíram da UI e continuam como entidades do Design e do CSV. Com uma etapa só,
-    // o seletor de etapas não aparece (o shell esconde quando `passos.length <= 1`).
+    // O fluxo de unidades tem as três etapas do currículo: Unidade didática,
+    // Ementa e Conteúdo curricular. Os atalhos próprios de Ementa e de Conteúdo
+    // curricular abrem o mesmo fluxo na etapa única do seu cadastro
+    // (`ementaSomente`/`conteudoSomente`), como os atalhos do currículo.
     const passosUnidades: ItemPasso[] = [
         { valor: 'unidade', rotulo: 'Unidade didática' },
+        { valor: 'ementa', rotulo: 'Ementa' },
+        { valor: 'elemento', rotulo: 'Conteúdo curricular' },
     ];
     const passosCurriculos: ItemPasso[] = [
         { valor: 'modulo', rotulo: 'Módulo' },
@@ -469,7 +472,9 @@ import DiarioForm from './DiarioForm.svelte';
     // (grupos, cadastros de base, serviços, cursos, avaliação e itens) devolvem vazio.
     let passos: ItemPasso[] = $derived(
         fluxoCurricular === 'unidades'
-            ? passosUnidades
+            ? (ementaSomente || conteudoSomente
+                ? passosUnidades.filter((p) => p.valor === etapaCurricular)
+                : passosUnidades)
             : fluxoCurricular === 'curriculos'
                 ? (curriculoSomente
                     ? passosCurriculos.filter((p) => p.valor === etapaCurricular)
@@ -699,13 +704,13 @@ import DiarioForm from './DiarioForm.svelte';
         // Designação: usuário docente, unidades didáticas e período de vigência.
         docenciaAberta = modo === 'docencia';
         autorizacoesAberta = modo === 'autorizacoes';
-        // A ementa e o conteúdo curricular não são mais etapas da UI: os atalhos
-        // antigos abrem o fluxo de unidades na etapa única (Unidade didática).
-        ementaSomente = false;
-        // O mesmo para o conteúdo curricular e para os atalhos do currículo: uma
-        // etapa só. O Design continua disponível no currículo (o mapa é do
-        // currículo inteiro), então `curriculoSomente` só filtra as etapas.
-        conteudoSomente = false;
+        // A Ementa e o Conteúdo curricular abrem o fluxo de unidades na etapa única
+        // do seu cadastro (o seletor de etapas mostra só ela).
+        ementaSomente = modo === 'ementa';
+        conteudoSomente = modo === 'conteudo';
+        // Os atalhos do currículo também abrem uma etapa só. O Design continua
+        // disponível no currículo (o mapa é do currículo inteiro), então
+        // `curriculoSomente` só filtra as etapas.
         curriculoSomente = modo.startsWith('curr_');
         // Cada atalho abre o drawer do seu tipo (grupo, turma ou subturma), sem
         // seletor de etapas: a sidebar e o formulário seguem o tipo escolhido.
@@ -731,7 +736,8 @@ import DiarioForm from './DiarioForm.svelte';
             // projetos pedagógicos, o cadastro do próprio atalho.
             secaoAtiva = 'novo';
             etapaCurricular = fluxoCurricular === 'unidades'
-                ? 'unidade'
+                ? (modo === 'ementa' ? 'ementa'
+                    : modo === 'conteudo' ? 'elemento' : 'unidade')
                 : fluxoCurricular === 'curriculos'
                     ? (modo === 'curr_periodo' ? 'periodo'
                         : modo === 'curr_curriculo' ? 'curriculo'
@@ -1676,6 +1682,16 @@ import DiarioForm from './DiarioForm.svelte';
         {#if podeFluxo('unidades')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Unidade didática', aoAbrir: (elemento) => abrir(elemento, 'unidades') }} aria-label="Unidade didática">
             <BookOpenOutline />
+        </button>
+        {/if}
+        {#if podeFluxo('unidades')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Ementa', aoAbrir: (elemento) => abrir(elemento, 'ementa') }} aria-label="Ementa">
+            <FileDocOutline />
+        </button>
+        {/if}
+        {#if podeFluxo('unidades')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Conteúdo curricular', aoAbrir: (elemento) => abrir(elemento, 'conteudo') }} aria-label="Conteúdo curricular">
+            <ListOutline />
         </button>
         {/if}
         {#if podeFluxo('curr_curriculo')}

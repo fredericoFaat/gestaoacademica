@@ -251,7 +251,9 @@
 
             {#if campos.length > 0}
                 <fieldset class="gs-campos-modalidade">
-                    <legend>Campos do informe da modalidade {modalidadeSelecionado?.name ?? registro?.modalidadetextonome ?? ''}</legend>
+                    <!-- O Título da modalidade já está no seletor acima: aqui só os
+                         campos, para o mesmo Título não aparecer duas vezes. -->
+                    <legend>Campos do informe</legend>
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-if-area-${indice}`}>{campo.nome}</label>
                         {#if campo.tipo === 'input'}

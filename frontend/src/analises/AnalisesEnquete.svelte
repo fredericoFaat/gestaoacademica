@@ -155,6 +155,8 @@
                 docentenome?: string;
                 docenteausente?: number;
                 acessoirregular?: number;
+                /** Usuário que encaminhou a lista primeiro (0 quando ainda não houve). */
+                encaminhadorid?: number;
                 encaminhadornome?: string;
                 assinatura?: {
                     docenteid: number;
@@ -730,6 +732,15 @@
             <!-- Código e tipo ficam só no cabeçalho; aqui vai o que é próprio de cada modalidade. -->
             <dl class="gs-relatorio-respostas">
                 {#if resultado?.enquete.modalidade === 'informe'}
+                    <!-- Quem encaminhou o informe (§11): o analista vê o remetente no
+                         próprio modal da análise, como na lista de presença. -->
+                    <dt>Encaminhado por</dt>
+                    <dd>
+                        {resultado.enquete.criadopor || SEM_DATA}
+                        <span class="sys-muted"> · {resultado.enquete.timecreated
+                            ? dataHora(resultado.enquete.timecreated)
+                            : SEM_DATA}</span>
+                    </dd>
                     {#if resultado.arquivo}
                         <dt>Anexo</dt>
                         <dd><a class="sys-botao sys-botao-contorno sys-botao-sm" href={resultado.arquivo.url}>Abrir anexo</a></dd>
@@ -785,11 +796,33 @@
                                 {/if}
                                 <dt>Curso</dt>
                                 <dd>{resultado.lista.lista.cursonome || SEM_DATA}</dd>
+                                {#if diario}
+                                    <!-- O diário também tem remetente (§11): quem
+                                         encaminhou aparece na análise, com a data. -->
+                                    <dt>Encaminhado por</dt>
+                                    <dd>
+                                        {resultado.enquete.criadopor || SEM_DATA}
+                                        <span class="sys-muted"> · {resultado.enquete.timecreated
+                                            ? dataHora(resultado.enquete.timecreated)
+                                            : SEM_DATA}</span>
+                                    </dd>
+                                {/if}
                                 {#if !diario}
                                     <dt>Tempo limite</dt>
                                     <dd>{resultado.lista.lista.tempo_limite} minuto(s)</dd>
                                     <dt>Acesso irregular</dt>
                                     <dd>{resultado.lista.lista.acessoirregular ? 'Sim' : 'Não'}</dd>
+                                    {#if resultado.lista.lista.encaminhadorid}
+                                        <!-- Quem encaminhou a lista primeiro (§11): o analista
+                                             vê o remetente, não só o docente que assina. -->
+                                        <dt>Encaminhada por</dt>
+                                        <dd>
+                                            {resultado.lista.lista.encaminhadornome || SEM_DATA}
+                                            <span class="sys-muted"> · {resultado.enquete.timecreated
+                                                ? dataHora(resultado.enquete.timecreated)
+                                                : SEM_DATA}</span>
+                                        </dd>
+                                    {/if}
                                     <dt>Docente designado (assinatura)</dt>
                                     <dd>{resultado.lista.lista.docenteausente
                                         ? 'Docente ausente'
@@ -958,6 +991,17 @@
                 {:else if resultado.enquete.modalidade === 'publicacao'}
                     <section aria-labelledby="gs-resultado-titulo">
                         <h4 id="gs-resultado-titulo">Conteúdo publicado</h4>
+                        <!-- Remetente do aviso (§11): quem encaminhou e a data do envio,
+                             como no informe, na lista de presença e no diário. -->
+                        <dl class="gs-relatorio-respostas">
+                            <dt>Encaminhado por</dt>
+                            <dd>
+                                {resultado.enquete.criadopor || SEM_DATA}
+                                <span class="sys-muted"> · {resultado.enquete.timecreated
+                                    ? dataHora(resultado.enquete.timecreated)
+                                    : SEM_DATA}</span>
+                            </dd>
+                        </dl>
                         {#if resultado.texto}
                             <p class="gs-relatorio-texto">{resultado.texto}</p>
                         {/if}

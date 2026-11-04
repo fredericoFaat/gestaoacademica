@@ -34,14 +34,23 @@
             : opcoes.filter((o) => normalizarBusca(o.nome).includes(normalizarBusca(filtro.trim()))),
     );
 
+    /**
+     * Os ids do PHP chegam como string no JSON: comparar por número evita a
+     * etiqueta cair no fallback do id cru (caso da subturma, que mostrava “34” no
+     * lugar do Título da turma) e o checkbox aparecer desmarcado no cadastro novo.
+     */
+    function mesmoId(a: number, b: number): boolean {
+        return Number(a) === Number(b);
+    }
+
     function alternar(id: number): void {
-        selecionados = selecionados.includes(id)
-            ? selecionados.filter((x) => x !== id)
-            : [...selecionados, id];
+        selecionados = selecionados.some((x) => mesmoId(x, id))
+            ? selecionados.filter((x) => !mesmoId(x, id))
+            : [...selecionados, Number(id)];
     }
 
     function nomeDe(id: number): string {
-        return opcoes.find((o) => o.id === id)?.nome ?? nomes[id] ?? String(id);
+        return opcoes.find((o) => mesmoId(o.id, id))?.nome ?? nomes[id] ?? String(id);
     }
 </script>
 
@@ -64,7 +73,7 @@
             {#each opcoesFiltradas as opcao (opcao.id)}
                 <li>
                     <label>
-                        <input type="checkbox" checked={selecionados.includes(opcao.id)}
+                        <input type="checkbox" checked={selecionados.some((x) => mesmoId(x, opcao.id))}
                             onchange={() => alternar(opcao.id)} />
                         {opcao.nome}
                     </label>

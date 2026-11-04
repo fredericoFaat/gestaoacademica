@@ -758,11 +758,12 @@ class caixas {
             $registros
         )));
 
-        // Card de acompanhamento: o registro que o usuário encaminhou aparece na
-        // entrada enquanto o fluxo corre e na saída depois do arquivamento. Ele
-        // não existe para quem tem linha na caixa daquele registro — com tarefa
-        // de análise/arquivamento, o card da tarefa é que vale (§11).
-        $acompanhamentos = self::acompanhamentos($userid, $caixa === self::SAIDA);
+        // Card de acompanhamento: o registro que o usuário encaminhou fica
+        // **sempre na saída**, inclusive enquanto o fluxo corre — ele não espera o
+        // arquivamento para sair da entrada. Não existe para quem tem linha na
+        // caixa daquele registro: com tarefa de análise/arquivamento, o card da
+        // tarefa é que vale (§11).
+        $acompanhamentos = $caixa === self::SAIDA ? self::acompanhamentos($userid) : [];
         if (count($acompanhamentos) > 0) {
             $enqueteids = array_values(array_unique(array_merge(
                 $enqueteids,
@@ -913,6 +914,11 @@ class caixas {
                 'analise' => $analise,
                 'respondida' => $grupo['respondida'],
                 'concluida' => $grupo['concluida'],
+                // Quem encaminhou continua acompanhando o registro na saída: o selo
+                // Acompanhamento entra no próprio card (sem duplicá-lo) mesmo quando
+                // ele também respondeu ou concluiu uma tarefa ali.
+                'acompanhando' => $caixa === self::SAIDA
+                    && (int) ($registro->usermodified ?? 0) === $userid,
                 'destinatario' => $destinatario,
                 'paraAnalisar' => $paraAnalisar,
                 // Lista de presença: só o responsável pela primeira tarefa grava os motivos.
@@ -1192,13 +1198,16 @@ class caixas {
             self::entregar_etapa($proxima, $enqueteid, $userid);
         } else {
             // Sem próxima etapa, o fluxo termina aqui: última análise ou arquivamento.
+            // `usermodified` é quem **encaminhou** (origem do fluxo, "Enviado por" no
+            // detalhe e dono do card de acompanhamento da Caixa): o arquivamento não
+            // pode substituí-lo pelo arquivador, senão o criador perde a linha na saída
+            // e o registro passa a apontar para quem arquivou (§11).
             $agora = time();
             $DB->update_record(enquetes::TABELA_ENQUETE, (object) [
                 'id' => $enqueteid,
                 'arquivadaem' => $agora,
                 'arquivadapor' => $userid,
                 'timemodified' => $agora,
-                'usermodified' => $userid,
             ]);
             // Aviso aprovado: o post entra nos Avisos de todos os usuários pela
             // própria caixa (origem = publicacao, origemid = post).
@@ -1475,34 +1484,37 @@ class caixas {
     /**
      * Registros que o usuário encaminhou e apenas acompanha (§11).
      *
-     * O card de acompanhamento não é tarefa nem resposta: mora na entrada
-     * enquanto o fluxo corre e migra para a saída depois do arquivamento. Só
-     * existe quando o usuário não tem linha na caixa daquele registro — quem tem
-     * tarefa (ou resposta) vê o card da tarefa, que substitui este. As linhas do
-     * boletim não contam: elas existem para todo mundo e não são trabalho.
+     * O card de acompanhamento não é tarefa nem resposta: fica sempre na caixa
+     * de **saída**, do encaminhamento ao arquivamento (antes ele começava na
+     * entrada e só migrava ao ser arquivado). A **tarefa na entrada não o
+     * remove**: quem encaminhou e também é o responsável pela primeira tarefa
+     * (o docente da lista de presença, por exemplo) continua acompanhando o
+     * registro na saída, onde o card da tarefa não aparece. Só o que já está na
+     * própria saída substitui o card — a resposta do usuário e a tarefa que ele
+     * concluiu, que é a mesma linha com outro estado. As linhas do boletim não
+     * contam: elas existem para todo mundo e não são trabalho.
      *
      * @param int $userid quem encaminhou
-     * @param bool $arquivado true para os já arquivados (saída)
      * @return array
      */
-    private static function acompanhamentos(int $userid, bool $arquivado): array {
+    private static function acompanhamentos(int $userid): array {
         global $DB;
 
         $sql = "SELECT e.id, e.title, e.modalidadeid, e.datainicio, e.datafim, e.arquivadaem,
                        e.modalidade, e.informemodalidadetextoid, e.usermodified
                   FROM {" . enquetes::TABELA_ENQUETE . "} e
                  WHERE e.usermodified = :userid
-                   AND e.arquivadaem " . ($arquivado ? '>' : '=') . " 0
                    AND NOT EXISTS (SELECT 1
                                      FROM {" . self::TABELA_CAIXA . "} c
                                     WHERE c.enqueteid = e.id
                                       AND c.userid = :userid2
-                                      AND c.caixa <> :boletim)
+                                      AND c.caixa IN (:saida, :arquivamento))
               ORDER BY e.title";
         return array_values($DB->get_records_sql($sql, [
             'userid' => $userid,
             'userid2' => $userid,
-            'boletim' => self::BOLETIM,
+            'saida' => self::SAIDA,
+            'arquivamento' => self::ARQUIVAMENTO,
         ]));
     }
 

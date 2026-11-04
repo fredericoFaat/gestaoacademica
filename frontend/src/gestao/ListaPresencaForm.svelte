@@ -11,6 +11,7 @@
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import ListaPresencas from './ListaPresencas.svelte';
+    import MultiSelect from './MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
@@ -64,7 +65,9 @@
     // Título da lista: gerado como Lista_de_presença_ + 4 números e editável.
     let titulo = $state('');
     let tipoid = $state(0);
-    let agendaid = $state(0);
+    // Mais de uma agenda pode compor a lista: o encontro pode ter eventos de
+    // agendas diferentes (a seleção vira multiseleção de agendas).
+    let agendaids = $state<number[]>([]);
     let observacoes = $state('');
     let referencia = $state<Date>(inicioDoMes(new Date()));
     let eventos = $state<ListaPresencaEventoMoodle[]>([]);
@@ -82,6 +85,9 @@
     // Acesso irregular: declara que a lista está sendo montada depois da janela de
     // 20 minutos. Libera a seleção do evento e fica gravado na lista.
     let acessoirregular = $state(false);
+    // Presença de turma: libera os eventos das unidades em que o usuário está na
+    // turma do vínculo do curso, mesmo sem ser estudante da subturma do evento.
+    let presencadeturma = $state(false);
     // Filtro da lista de discentes: presentes, ausentes ou ambos. A marcação
     // padrão já nasce 'P' (ver carregarEstudantes).
     let filtroPresenca = $state<'todos' | 'P' | 'A'>('todos');
@@ -106,7 +112,9 @@
     // O servidor já filtra por agenda; a tela reforça o filtro para a troca de
     // agenda não deixar no calendário um evento da agenda anterior.
     let eventosDaAgenda = $derived(
-        agendaid > 0 ? eventos.filter((evento) => evento.agendaid === agendaid) : eventos,
+        agendaids.length > 0
+            ? eventos.filter((evento) => agendaids.includes(evento.agendaid))
+            : eventos,
     );
     let discentesFiltrados = $derived(
         filtroPresenca === 'todos'
@@ -130,10 +138,15 @@
         }
         return [...ids];
     });
+    // Unidades da lista: as da designação em vigor e, no caminho da "Presença de
+    // turma", as unidades em que o usuário está na turma do vínculo do curso.
     let unidadesSelecionadas = $derived.by(() => {
         const ids = new Set<number>();
         for (const evento of selecionados) {
-            for (const id of evento.unidadesdocente) ids.add(id);
+            const unidades = evento.unidadesdocente.length > 0
+                ? evento.unidadesdocente
+                : (evento.unidadesturma ?? []);
+            for (const id of unidades) ids.add(id);
         }
         return [...ids];
     });
@@ -225,7 +238,7 @@
         carregandoEventos = true;
         erro = '';
         const r = await operationApi<{ eventos: ListaPresencaEventoMoodle[] }>(
-            config.apiUrl, config.sesskey, 'lista_presenca_eventos', { agendaid, inicio, fim },
+            config.apiUrl, config.sesskey, 'lista_presenca_eventos', { agendaids, inicio, fim },
         );
         if (requisicao !== requisicaoEventos) return;
         carregandoEventos = false;
@@ -298,10 +311,7 @@
     function podeSelecionar(evento: ListaPresencaEventoMoodle): boolean {
         const usado = selecionados.find((item) => item.id === evento.id);
         if (usado) return true;
-        // Só entra no fluxo o evento com unidade didática onde o usuário tem
-        // designação em vigor **ou** de cuja subturma ele é estudante (§11); os
-        // demais só aparecem.
-        if (evento.unidadesdocente.length === 0 && !evento.souestudante) return false;
+        if (!temPermissaoEvento(evento)) return false;
         if (!tipoSelecionado) return false;
         const lista = [...selecionados, evento];
         let cursos = [...lista[0].courseids];
@@ -319,6 +329,16 @@
         return Date.now() / 1000 < primeiro + tempoLimite * 60;
     }
 
+    /**
+     * Permissão de montar a lista com o evento: designação em vigor na unidade
+     * didática, estudante da subturma do evento (§11) ou — com **Presença de
+     * turma** marcada — a turma do vínculo do curso da unidade.
+     */
+    function temPermissaoEvento(evento: ListaPresencaEventoMoodle): boolean {
+        if (evento.unidadesdocente.length > 0 || evento.souestudante) return true;
+        return presencadeturma && (evento.unidadesturma?.length ?? 0) > 0;
+    }
+
     async function alternarEvento(evento: ListaPresencaEventoMoodle): Promise<void> {
         erro = '';
         aviso = '';
@@ -328,8 +348,8 @@
             return;
         }
         if (!podeSelecionar(evento)) {
-            erro = evento.unidadesdocente.length === 0 && !evento.souestudante
-                ? 'Este evento não tem unidade didática com designação sua em vigor e você não é estudante da subturma dele.'
+            erro = !temPermissaoEvento(evento)
+                ? 'Este evento não tem unidade didática com designação sua em vigor, turma sua sem “Presença de turma” marcado nem subturma sua.'
                 : 'Os eventos precisam ser do mesmo curso do Moodle e o tempo limite do primeiro evento já passou.';
             return;
         }
@@ -416,6 +436,7 @@
             docenteid,
             docenteausente: docenteausente ? 1 : 0,
             acessoirregular: acessoirregular ? 1 : 0,
+            presencadeturma: presencadeturma ? 1 : 0,
             observacoes,
             eventos: selecionados.map((evento) => evento.id),
             alunos: discentes.map((discente) => ({
@@ -452,6 +473,7 @@
         docenteid = 0;
         docenteausente = false;
         acessoirregular = false;
+        presencadeturma = false;
         await carregarProximoTitulo();
         await carregarEventos();
     }
@@ -499,7 +521,7 @@
     $effect(() => {
         // Recarrega o calendário ao trocar mês ou agenda.
         referencia;
-        agendaid;
+        agendaids.join(',');
         void carregarEventos();
     });
 
@@ -510,9 +532,10 @@
     });
 
     $effect(() => {
-        // Trocar a agenda remove da seleção os eventos da agenda anterior.
-        agendaid;
-        const mantidos = selecionados.filter((evento) => agendaid === 0 || evento.agendaid === agendaid);
+        // Trocar as agendas remove da seleção os eventos que saíram delas.
+        agendaids.join(',');
+        const mantidos = selecionados.filter((evento) => agendaids.length === 0
+            || agendaids.includes(evento.agendaid));
         if (mantidos.length !== selecionados.length) {
             selecionados = mantidos;
         }
@@ -572,17 +595,13 @@
             {/snippet}
 
             {#snippet blocoEventos()}
-                <label class="sys-label" for="gs-lp-agenda">Agenda</label>
-                <select id="gs-lp-agenda" class="sys-selecao" bind:value={agendaid}>
-                    <option value={0}>Selecione a agenda…</option>
-                    {#each agendas as agenda (agenda.id)}
-                        <option value={agenda.id}>{agenda.name}</option>
-                    {/each}
-                </select>
+                <MultiSelect rotulo="Agendas"
+                    opcoes={agendas.map((agenda) => ({ id: agenda.id, nome: agenda.title || agenda.name }))}
+                    bind:selecionados={agendaids} textoVazio="Nenhuma agenda cadastrada." />
 
-                {#if agendaid === 0}
+                {#if agendaids.length === 0}
                     <p class="sys-muted" role="status">
-                        Selecione a agenda para ver o calendário da programação.
+                        Selecione ao menos uma agenda para ver o calendário da programação.
                     </p>
                 {:else}
                 {#if carregandoEventos}
@@ -594,7 +613,7 @@
                     contagem={(data: number) => (eventosPorDia.get(data) ?? []).length} />
 
                 <p class="sys-muted">
-                    O calendário mostra todos os eventos da agenda. Só é possível selecionar os que têm
+                    O calendário mostra todos os eventos das agendas selecionadas. Só é possível selecionar os que têm
                     unidade didática com designação sua em vigor — cadastrada em Designação com o usuário,
                     as unidades didáticas e o período de início e término.
                 </p>
@@ -619,17 +638,10 @@
                                 </li>
                             {/each}
                         </ul>
-                        <label class="gs-acesso-opcao">
-                            <input type="checkbox" bind:checked={acessoirregular} />
-                            Acesso irregular
-                        </label>
                         <p class="sys-muted">
                             Tempo limite: até {tempoLimite} minuto(s) depois do início do primeiro evento.
-                            Com <strong>Acesso irregular</strong> marcado a janela não é conferida e a marcação
-                            fica registrada na lista.
-                            {#if !dentroDoPrazo}
-                                <strong>O prazo terminou; marque “Acesso irregular” ou remova eventos.</strong>
-                            {/if}
+                            A opção <strong>Acesso irregular</strong> fica no modal do dia, junto da seleção
+                            dos eventos.
                         </p>
                     </fieldset>
                 {/if}
@@ -833,8 +845,14 @@
                                 {evento.unidades?.length ? ` · ${evento.unidades.join(', ')}` : ''}
                             </span>
                         </div>
+                        <!-- Quantas listas de presença já registram este evento. -->
+                        <Selo tom="neutro" tamanho="sm">{evento.listas ?? 0} lista(s)</Selo>
                         {#if !marcado && evento.unidadesdocente.length === 0}
                             <Selo tom="aviso">Sem designação</Selo>
+                        {/if}
+                        <!-- O usuário logado não está em nenhuma turma das unidades do evento. -->
+                        {#if !evento.souturma}
+                            <Selo tom="aviso">Sem turma nas unidades</Selo>
                         {/if}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                             disabled={!marcado && !podeSelecionar(evento)}
@@ -845,6 +863,32 @@
                 {/each}
             </ul>
         {/if}
+
+        <!-- Acesso irregular e presença de turma moram no modal do dia: é onde o
+             evento é escolhido e onde o botão Selecionar fica bloqueado.
+             Mesma fonte de estado do formulário, gravada em `acessoirregular`. -->
+        <div class="gs-acesso-opcoes">
+            <label class="gs-acesso-opcao">
+                <input type="checkbox" bind:checked={acessoirregular} />
+                Acesso irregular
+            </label>
+            <!-- Presença de turma: os eventos das unidades em que o usuário está na
+                 turma do vínculo do curso ficam selecionáveis, mesmo sem ele ser
+                 estudante da subturma do evento. -->
+            <label class="gs-acesso-opcao">
+                <input type="checkbox" bind:checked={presencadeturma} />
+                Presença de turma
+            </label>
+        </div>
+        <p class="sys-muted">
+            Tempo limite: até {tempoLimite} minuto(s) depois do início do primeiro evento.
+            Com <strong>Acesso irregular</strong> marcado a janela não é conferida e a marcação fica
+            registrada na lista. Com <strong>Presença de turma</strong>, os eventos das unidades da sua
+            turma ficam selecionáveis mesmo que você não pertença à subturma do evento.
+            {#if !dentroDoPrazo}
+                <strong>O prazo terminou; marque “Acesso irregular” ou remova eventos.</strong>
+            {/if}
+        </p>
     </div>
 </dialog>
 
@@ -867,6 +911,12 @@
 <style>
     /* Calendário, eventos escolhidos e discentes vêm de `gestao/app.css`: as
        mesmas classes são usadas pelo diário de instrução. */
+    /* As duas opções de liberação ficam lado a lado no rodapé do modal do dia. */
+    .gs-acesso-opcoes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1.5rem;
+    }
     .gs-presenca {
         display: inline-flex;
         gap: 0.35rem;

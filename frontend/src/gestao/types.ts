@@ -103,6 +103,9 @@ export interface DetalheRegistro extends Registro {
     cohortids?: number[];
     groupids?: number[];
     turmaids?: number[];
+    /** Títulos dos grupos e das turmas do vínculo (o id fica só no CSV). */
+    grupos?: string[];
+    turmas?: string[];
     coortes?: DetalheCoorte[];
     usuarios?: { id: number; nome: string; email: string }[];
 }
@@ -799,6 +802,12 @@ export interface ListaPresencaEventoMoodle {
     unidadesdocente: number[];
     /** O usuário é estudante da subturma do evento: também habilita a seleção. */
     souestudante?: boolean;
+    /** O usuário está em alguma turma das unidades didáticas do evento. */
+    souturma?: boolean;
+    /** Unidades do evento em que o usuário está na turma do vínculo do curso. */
+    unidadesturma?: number[];
+    /** Quantidade de listas de presença que já registram o evento. */
+    listas?: number;
     /** Nome das unidades didáticas do evento (o que a tela mostra). */
     unidades?: string[];
     courseids: number[];

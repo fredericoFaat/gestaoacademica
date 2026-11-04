@@ -181,9 +181,10 @@
                     onchange={(evento) => trocarModalidadeTexto(Number((evento.currentTarget as HTMLSelectElement).value))}>
                     <option value="" disabled>Selecione a modalidade…</option>
                     {#each modalidadesTexto as modalidade (modalidade.id)}
-                        <option value={modalidade.id}>
-                            {modalidade.name} · {modalidade.title}{modalidade.tiponome ? ` · ${modalidade.tiponome}` : ''}
-                        </option>
+                        <!-- Um único Título da modalidade de informe: `name` e `title`
+                             chegam com o mesmo valor e a modalidade de fluxo aparece
+                             na prévia logo abaixo. -->
+                        <option value={modalidade.id}>{modalidade.title}</option>
                     {/each}
                 </select>
                 {#if modalidadeTextoSelecionado && !modalidadeTextoSelecionado.tipoid}
@@ -193,8 +194,11 @@
                     </Alerta>
                 {/if}
                 {#if fluxoHerdado.length > 0}
+                    <!-- Um único Título da modalidade de fluxo: só o nome do fluxo
+                         herdado, sem repetir a frase "Fluxo da modalidade de fluxo"
+                         nem o código no seletor acima. -->
                     <FluxoTipo tarefas={fluxoHerdado}
-                        rotulo={`Fluxo da modalidade de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`}
+                        rotulo={nomeFluxo || 'Fluxo da modalidade de fluxo'}
                         nota="O informe entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas até o arquivamento." />
                 {/if}
             </fieldset>
@@ -212,9 +216,9 @@
                     <span class="gs-acesso-numero" aria-hidden="true">3</span> Informações do informe
                 </legend>
                 {#if campos.length > 0}
-                    <p class="gs-acesso-fluxo-titulo">
-                        Campos do informe da modalidade {modalidadeTextoSelecionado?.name ?? ''}
-                    </p>
+                    <!-- O Título da modalidade já está no seletor do bloco 1: aqui
+                         só os campos, para o mesmo Título não aparecer duas vezes. -->
+                    <p class="gs-acesso-fluxo-titulo">Campos do informe</p>
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-acesso-area-${indice}`}>{campo.nome}</label>
                         {#if campo.tipo === 'input'}

@@ -7,6 +7,7 @@
     import type { ConfigApp } from '../lib/mount';
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import DialogoConfirmacao from './DialogoConfirmacao.svelte';
+    import MultiSelect from './MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Agenda,
@@ -35,6 +36,12 @@
         projetoid: number;
         /** Subturmas da turma herdada que continuam valendo no evento. */
         subturmaids: number[];
+        /**
+         * Agendas em que o evento está gravado. O rascunho é a união das agendas
+         * selecionadas; o mesmo evento em mais de uma soma os ids aqui, e é o que
+         * o modal do evento mostra ("Agenda(s) do evento").
+         */
+        agendas?: number[];
     }
 
     interface DiaRascunho {
@@ -106,11 +113,24 @@
     let nomesProjetos = $derived(new Map(projetos.map((projeto) => [projeto.id, projeto.title])));
     let nomesSubturmas = $derived(new Map(projetos.flatMap((projeto) =>
         projeto.subturmas.map((subturma) => [subturma.id, subturma.title] as [number, string]))));
+
+    /**
+     * Nome da agenda pela lista carregada.
+     *
+     * O evento guarda os ids das agendas de origem: o modal e a lista do dia
+     * mostram o Título da agenda, nunca o id.
+     */
+    function nomeAgenda(agendaid: number): string {
+        const agenda = agendas.find((item) => item.id === agendaid);
+        return agenda ? (agenda.title || agenda.name) : `#${agendaid}`;
+    }
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
     let aviso = $state('');
-    let agendaid = $state(0);
+    // Uma ou mais agendas: o que é montado no rascunho é gravado em todas as
+    // agendas selecionadas (cada agenda tem a sua programação).
+    let agendaids = $state<number[]>([]);
     let modalidadeid = $state(0);
     let dias = $state<DiaRascunho[]>([]);
     // Eventos dos dias desmarcados: remarcar o dia devolve o rascunho como estava.
@@ -148,6 +168,19 @@
     let dialogoEvento: HTMLDialogElement | undefined = $state();
     let paraExcluir = $state<{ dia: number; indice: number; nome: string } | null>(null);
 
+    // Estudantes das subturmas marcadas no evento: o modal mostra quem participa do
+    // encontro (o snapshot `userids` de cada subturma é resolvido no servidor).
+    let usuariosSubturmas = $state<{ id: number; nome: string; email: string }[]>([]);
+    let carregandoUsuarios = $state(false);
+    let requisicaoUsuarios = 0;
+
+    // Docentes com designação em vigor na unidade didática do evento: o modal
+    // mostra quem está habilitado no encontro (a designação é editada no atalho
+    // próprio da Gestão, não aqui).
+    let docentesUnidade = $state<{ id: number; nome: string; username: string }[]>([]);
+    let carregandoDocentesUnidade = $state(false);
+    let requisicaoDocentes = 0;
+
     let modalidadeEscolhido = $derived(modalidades.find((modalidade) => modalidade.id === modalidadeid) ?? null);
     let diaDetalhe = $derived(dias.find((dia) => dia.data === diaAberto) ?? null);
     let celulas = $derived(montarCalendario(referencia));
@@ -182,11 +215,11 @@
      * com a modalidade de horários.
      */
     async function carregarProgramacaoAgenda(): Promise<void> {
-        const agenda = agendaid;
+        const pedidas = [...agendaids];
         const requisicao = ++requisicaoProgramacao;
         erro = '';
         aviso = '';
-        if (agenda <= 0) {
+        if (pedidas.length === 0) {
             carregandoProgramacao = false;
             modalidadeid = 0;
             dias = [];
@@ -194,44 +227,80 @@
         }
 
         carregandoProgramacao = true;
-        const r = await operationApi<{ registro: DetalheProgramacao | null }>(
-            config.apiUrl, config.sesskey, 'programacao_por_agenda', { agendaid: agenda },
-        );
-        // Resposta atrasada de uma agenda já trocada não pode sobrescrever a tela.
+        // Uma consulta por agenda selecionada: o rascunho é a união dos dias e dos
+        // eventos, sem duplicar o que é idêntico (mesmo nome e horário).
+        const respostas = await Promise.all(pedidas.map((agenda) =>
+            operationApi<{ registro: DetalheProgramacao | null }>(
+                config.apiUrl, config.sesskey, 'programacao_por_agenda', { agendaid: agenda },
+            )));
+        // Resposta atrasada de uma seleção já trocada não pode sobrescrever a tela.
         if (requisicao !== requisicaoProgramacao) {
             return;
         }
         carregandoProgramacao = false;
-        if (!r.ok) {
-            erro = r.error;
+        const falha = respostas.find((resposta) => !resposta.ok);
+        if (falha) {
+            erro = falha.error;
             dias = [];
             modalidadeid = 0;
             return;
         }
 
-        modalidadeid = Number(r.registro?.modalidadeid ?? 0);
+        // A modalidade é a da primeira agenda que já tem programação gravada.
+        const registros = respostas.map((resposta) => (resposta.ok ? resposta.registro : null));
+        modalidadeid = registros
+            .map((registroAtual) => Number(registroAtual?.modalidadeid ?? 0))
+            .find((id) => id > 0) ?? 0;
         // A carga é a fonte da verdade: nada de restaurar eventos de um estado anterior.
         eventosGuardados = new Map();
-        dias = (r.registro?.dias ?? []).map((dia) => ({
-            data: dia.data,
-            eventos: dia.eventos.map((evento: ProgramacaoEvento) => ({
-                name: evento.name,
-                starttime: evento.starttime,
-                endtime: evento.endtime,
-                unidadeids: [...evento.unidadeids],
-                projetoid: Number(evento.projetoid ?? 0),
-                subturmaids: [...(evento.subturmaids ?? [])],
-            })),
-        }));
-        if (dias.length > 0) {
-            referencia = inicioDoMes(new Date(dias[0].data * 1000));
+        const porData = new Map<number, EventoRascunho[]>();
+        for (const [indice, registroAtual] of registros.entries()) {
+            const origem = pedidas[indice];
+            for (const dia of registroAtual?.dias ?? []) {
+                const eventos = porData.get(dia.data) ?? [];
+                for (const evento of dia.eventos as ProgramacaoEvento[]) {
+                    const repetido = eventos.find((item) => item.name === evento.name
+                        && item.starttime === evento.starttime && item.endtime === evento.endtime);
+                    if (repetido) {
+                        // O mesmo evento veio de outra agenda: a linha guarda onde ele está.
+                        repetido.agendas = [...(repetido.agendas ?? []), origem];
+                        continue;
+                    }
+                    eventos.push({
+                        name: evento.name,
+                        starttime: evento.starttime,
+                        endtime: evento.endtime,
+                        unidadeids: [...evento.unidadeids],
+                        projetoid: Number(evento.projetoid ?? 0),
+                        subturmaids: [...(evento.subturmaids ?? [])],
+                        agendas: [origem],
+                    });
+                }
+                porData.set(dia.data, eventos);
+            }
         }
+        dias = [...porData.entries()]
+            .map(([data, eventos]) => ({ data, eventos }))
+            .sort((a, b) => a.data - b.data);
+        // O calendário abre sempre no mês atual, mesmo quando a agenda tem
+        // programação gravada em outro mês: trocar de mês é ação do usuário.
+        referencia = inicioDoMes(new Date());
     }
 
     $effect(() => {
-        // Trocar a agenda carrega a programação dela para o rascunho.
-        agendaid;
+        // Trocar as agendas carrega a programação delas para o rascunho.
+        agendaids.join(',');
         void carregarProgramacaoAgenda();
+    });
+
+    $effect(() => {
+        // Trocar as subturmas marcadas no evento recarrega os estudantes do modal.
+        const ids = formEvento.subturmaids;
+        if (ids.length === 0) {
+            usuariosSubturmas = [];
+            return;
+        }
+        void carregarUsuariosSubturmas(ids);
     });
 
     /**
@@ -300,7 +369,7 @@
 
     /** Abre o diálogo de importação: os eventos entram na agenda escolhida. */
     async function abrirIcal(): Promise<void> {
-        if (agendaid <= 0) return;
+        if (agendaids.length === 0) return;
         erroIcal = '';
         previaIcal = null;
         await tick();
@@ -409,11 +478,17 @@
      * não o rascunho da tela (as alterações pendentes entram depois do Salvar).
      */
     async function exportarIcal(): Promise<void> {
-        if (agendaid <= 0 || exportandoIcal) return;
-        exportandoIcal = true;
+        if (exportandoIcal) return;
         erro = '';
+        // A exportação é de uma programação gravada: com mais de uma agenda escolhida,
+        // o usuário escolhe qual delas baixar.
+        if (agendaids.length !== 1) {
+            erro = 'Selecione uma única agenda para exportar o .ics dela.';
+            return;
+        }
+        exportandoIcal = true;
         const r = await operationApi<{ nome: string; conteudo: string; eventos: number }>(
-            config.apiUrl, config.sesskey, 'programacao_exportar_ics', { agendaid },
+            config.apiUrl, config.sesskey, 'programacao_exportar_ics', { agendaid: agendaids[0] },
         );
         exportandoIcal = false;
         if (!r.ok) {
@@ -450,6 +525,9 @@
                 unidadeids: [],
                 projetoid: 0,
                 subturmaids: [],
+                // Evento novo: ainda não está em nenhuma agenda; o rodapé do modal
+                // mostra em quais agendas selecionadas ele será criado.
+                agendas: [],
             };
         } else {
             const evento = diaDetalhe.eventos[indice];
@@ -460,6 +538,7 @@
                 unidadeids: [...evento.unidadeids],
                 projetoid: Number(evento.projetoid ?? 0),
                 subturmaids: [...(evento.subturmaids ?? [])],
+                agendas: [...(evento.agendas ?? [])],
             };
         }
         // Evento anterior ao projeto no evento: a unidade gravada indica o projeto
@@ -512,6 +591,20 @@
             .filter((id) => atuais.has(id));
     }
 
+    /** Estudantes das subturmas marcadas no evento (nomes resolvidos na API). */
+    async function carregarUsuariosSubturmas(ids: number[]): Promise<void> {
+        const requisicao = ++requisicaoUsuarios;
+        carregandoUsuarios = true;
+        const r = await operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
+            config.apiUrl, config.sesskey, 'usuarios_subturmas', { ids },
+        );
+        if (requisicao !== requisicaoUsuarios) {
+            return;
+        }
+        carregandoUsuarios = false;
+        usuariosSubturmas = r.ok ? r.usuarios : [];
+    }
+
     /** Unidade didática do evento: uma só, escolhida depois do projeto. */
     function escolherUnidadeEvento(unidadeid: number): void {
         formEvento.unidadeids = unidadeid > 0 ? [unidadeid] : [];
@@ -553,6 +646,7 @@
             unidadeids: [...formEvento.unidadeids],
             projetoid: formEvento.projetoid,
             subturmaids: [...formEvento.subturmaids],
+            agendas: [...(formEvento.agendas ?? [])],
         };
         dias = dias.map((dia) => {
             if (dia.data !== diaDetalhe.data) return dia;
@@ -588,8 +682,8 @@
         if (salvando) {
             return false;
         }
-        if (agendaid <= 0) {
-            erro = 'Selecione a agenda.';
+        if (agendaids.length === 0) {
+            erro = 'Selecione ao menos uma agenda.';
             return false;
         }
         if (modalidadeid <= 0) {
@@ -615,33 +709,72 @@
         confirmar = false;
         salvando = true;
         erro = '';
-        const r = await operationApi<{ id: number }>(
-            config.apiUrl, config.sesskey, 'programacao_salvar', {
-                entidade: 'programacao',
-                agendaid,
-                modalidadeid,
-                dias: dias.map((dia) => ({
-                    data: dia.data,
-                    eventos: dia.eventos.map((evento, indice) => ({
-                        name: evento.name,
-                        starttime: evento.starttime,
-                        endtime: evento.endtime,
-                        unidadeids: evento.unidadeids,
-                        projetoid: evento.projetoid,
-                        subturmaids: evento.subturmaids,
-                        sortorder: indice,
-                    })),
-                })),
-            },
-        );
-        salvando = false;
-        if (!r.ok) {
-            erro = r.error;
-            return;
+        const diasPayload = dias.map((dia) => ({
+            data: dia.data,
+            eventos: dia.eventos.map((evento, indice) => ({
+                name: evento.name,
+                starttime: evento.starttime,
+                endtime: evento.endtime,
+                unidadeids: evento.unidadeids,
+                projetoid: evento.projetoid,
+                subturmaids: evento.subturmaids,
+                sortorder: indice,
+            })),
+        }));
+        // Uma gravação por agenda: o evento criado no rascunho é gravado em todas as
+        // agendas selecionadas (cada agenda tem a sua programação, §16).
+        for (const agenda of agendaids) {
+            const r = await operationApi<{ id: number }>(
+                config.apiUrl, config.sesskey, 'programacao_salvar', {
+                    entidade: 'programacao',
+                    agendaid: agenda,
+                    modalidadeid,
+                    dias: diasPayload,
+                },
+            );
+            if (!r.ok) {
+                salvando = false;
+                erro = r.error;
+                return;
+            }
         }
-        aoSalvo('Programação da agenda atualizada.');
+        salvando = false;
+        aoSalvo(agendaids.length > 1
+            ? `Programação atualizada em ${agendaids.length} agendas.`
+            : 'Programação da agenda atualizada.');
         await carregarProgramacaoAgenda();
     }
+
+    /**
+     * Carrega os docentes designados das unidades do evento.
+     *
+     * O `pedido` descarta a resposta atrasada de uma unidade que já saiu da
+     * seleção — a lista do modal é sempre a da unidade atual.
+     */
+    async function carregarDocentesUnidade(unidades: number[], pedido: number): Promise<void> {
+        const r = await operationApi<{ docentes: { id: number; nome: string; username: string }[] }>(
+            config.apiUrl, config.sesskey, 'programacao_docentes', { unidadeids: unidades },
+        );
+        if (pedido !== requisicaoDocentes) {
+            return;
+        }
+        carregandoDocentesUnidade = false;
+        docentesUnidade = r.ok ? r.docentes : [];
+    }
+
+    // A lista acompanha a unidade escolhida no evento (e só com o modal aberto).
+    $effect(() => {
+        const unidades = [...formEvento.unidadeids];
+        const aberto = eventoEmEdicao !== undefined;
+        const pedido = ++requisicaoDocentes;
+        if (!aberto || unidades.length === 0) {
+            docentesUnidade = [];
+            carregandoDocentesUnidade = false;
+            return;
+        }
+        carregandoDocentesUnidade = true;
+        void carregarDocentesUnidade(unidades, pedido);
+    });
 
     onMount(() => {
         void carregar();
@@ -681,7 +814,7 @@
         // Ao abrir pelo Editar da lista, a etapa já começa na agenda daquela
         // programação; a carga dos dias é feita pela API por agenda.
         if (registro?.agendaid) {
-            agendaid = Number(registro.agendaid);
+            agendaids = [Number(registro.agendaid)];
         }
         carregando = false;
     }
@@ -707,21 +840,18 @@
         {/if}
 
         <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-programacao-agenda">Agenda</label>
-            <select id="gs-programacao-agenda" class="sys-campo" bind:value={agendaid} disabled={agendas.length === 0}>
-                <option value={0}>Selecione…</option>
-                {#each agendas as agenda (agenda.id)}
-                    <option value={agenda.id}>{agenda.title || agenda.name}</option>
-                {/each}
-            </select>
+            <MultiSelect rotulo="Agendas"
+                opcoes={agendas.map((agenda) => ({ id: agenda.id, nome: agenda.title || agenda.name }))}
+                bind:selecionados={agendaids} textoVazio="Nenhuma agenda cadastrada." />
 
-            {#if agendaid <= 0}
-                <p class="sys-vazio">Selecione a agenda para carregar a programação dela.</p>
+            {#if agendaids.length === 0}
+                <p class="sys-vazio">Selecione ao menos uma agenda para carregar a programação dela.</p>
             {:else if carregandoProgramacao}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando a programação da agenda…</p>
+                <p class="sys-muted" role="status" aria-busy="true">Carregando a programação das agendas…</p>
             {:else}
             <p class="sys-muted">
-                Os eventos já gravados nesta agenda estão carregados abaixo e podem ser editados.
+                Os eventos já gravados nas agendas selecionadas estão carregados abaixo e podem ser
+                editados; salvar grava o mesmo rascunho em todas elas.
             </p>
 
             <label class="sys-label" for="gs-programacao-modalidade">Modalidade de horários</label>
@@ -813,6 +943,11 @@
                                     ? evento.unidadeids.map((id) => unidades.find((u) => u.id === id)?.nome ?? `#${id}`).join(', ')
                                     : 'Sem unidade didática'}
                             </span>
+                            {#if (evento.agendas ?? []).length > 0}
+                                <span class="gs-evento-unidades">
+                                    Agenda: {(evento.agendas ?? []).map(nomeAgenda).join(' · ')}
+                                </span>
+                            {/if}
                             {#if evento.projetoid > 0}
                                 <span class="gs-evento-unidades">
                                     {nomesProjetos.get(evento.projetoid) ?? 'Projeto pedagógico'} ·
@@ -864,6 +999,23 @@
         <label class="sys-label" for="gs-evento-nome">Nome do evento</label>
         <input id="gs-evento-nome" class="sys-campo" type="text" maxlength="255" bind:value={formEvento.name} />
 
+        <!-- Agenda do evento: o rascunho reúne as agendas selecionadas, e salvar grava
+             o mesmo evento em todas elas — a linha diz onde ele já está hoje. -->
+        {#if eventoEmEdicao === null || eventoEmEdicao === undefined}
+            <p class="sys-muted gs-evento-agendas">
+                Será criado nas agendas selecionadas: {agendaids.map(nomeAgenda).join(', ')
+                    || 'nenhuma agenda selecionada'}.
+            </p>
+        {:else}
+            <p class="sys-muted gs-evento-agendas">
+                Agenda(s) do evento: {(formEvento.agendas ?? []).map(nomeAgenda).join(', ')
+                    || (agendaids.length > 1 ? 'nenhuma agenda selecionada' : nomeAgenda(agendaids[0]))}.
+                {#if agendaids.length > 1}
+                    Ao salvar, o evento é gravado nas {agendaids.length} agendas selecionadas.
+                {/if}
+            </p>
+        {/if}
+
         <div class="gs-evento-horarios">
             <div>
                 <label class="sys-label" for="gs-evento-inicio">Início</label>
@@ -911,6 +1063,23 @@
                         {formEvento.subturmaids.length} de {subturmasDoProjeto.length} subturma(s)
                         mantida(s) no evento. Desmarque a subturma que não participa deste encontro.
                     </p>
+
+                    {#if formEvento.subturmaids.length > 0}
+                        <span class="sys-label" id="gs-evento-estudantes">
+                            Estudantes das subturmas ({usuariosSubturmas.length})
+                        </span>
+                        {#if carregandoUsuarios}
+                            <p class="sys-muted" role="status" aria-busy="true">Carregando os estudantes…</p>
+                        {:else if usuariosSubturmas.length === 0}
+                            <p class="sys-muted">Nenhum estudante nas subturmas selecionadas.</p>
+                        {:else}
+                            <ul class="gs-evento-estudantes" aria-labelledby="gs-evento-estudantes">
+                                {#each usuariosSubturmas as usuario (usuario.id)}
+                                    <li>{usuario.nome} <span class="sys-muted">{usuario.email}</span></li>
+                                {/each}
+                            </ul>
+                        {/if}
+                    {/if}
                 {:else}
                     <p class="sys-muted">Nenhuma subturma cadastrada nas turmas deste projeto.</p>
                 {/if}
@@ -928,6 +1097,23 @@
                 <option value={unidade.id}>{unidade.nome}</option>
             {/each}
         </select>
+
+        <!-- Docentes designados: a designação em vigor da unidade didática do
+             evento, em leitura (o cadastro é do atalho Designação). -->
+        <span class="sys-label" id="gs-evento-docentes">Docentes designados</span>
+        {#if formEvento.unidadeids.length === 0}
+            <p class="sys-muted">Escolha a unidade didática para ver os docentes designados.</p>
+        {:else if carregandoDocentesUnidade}
+            <p class="sys-muted" role="status" aria-busy="true">Carregando os docentes…</p>
+        {:else if docentesUnidade.length === 0}
+            <p class="sys-muted">Nenhuma designação em vigor para a unidade didática do evento.</p>
+        {:else}
+            <ul class="gs-evento-estudantes" aria-labelledby="gs-evento-docentes">
+                {#each docentesUnidade as docente (docente.id)}
+                    <li>{docente.nome} <span class="sys-muted">{docente.username}</span></li>
+                {/each}
+            </ul>
+        {/if}
 
         <div class="sys-dialogo-rodape">
             <button type="button" class="sys-botao sys-botao-contorno" onclick={fecharEvento}>Cancelar</button>
@@ -1114,6 +1300,17 @@
         display: flex;
         align-items: center;
         gap: 0.4rem;
+        font-size: 0.9rem;
+    }
+    /* Estudantes das subturmas marcadas no evento: lista curta e rolável. */
+    .gs-evento-estudantes {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.15rem;
+        max-height: 12rem;
+        overflow: auto;
         font-size: 0.9rem;
     }
     .gs-ical {
