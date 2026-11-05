@@ -8,8 +8,8 @@
      * campos são copiados para o informe no encaminhamento (snapshot), então
      * editar a modalidade depois não muda os informes já enviados.
      *
-     * As modalidades já cadastrados ficam no fim desta mesma etapa (a seção Cadastrados
-     * não existe para ela), com exportação, edição e exclusão.
+     * As modalidades já cadastradas ficam na seção **Cadastrados** do drawer, com
+     * exportação, edição e exclusão.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -18,7 +18,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaModalidadesInforme from './ListaModalidadesInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     type TipoInforme = { id: number; name: string; title: string; tarefas: TarefaEnquete[] };
@@ -248,15 +247,6 @@
                 </button>
             </div>
         </form>
-
-        <!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da
-             etapa, com exportação, edição e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Modalidades de informe cadastrados">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Modalidades de informe cadastrados</h4>
-            <ListaModalidadesInforme {config} versao={versaoModalidades} {aoEditar} {aoErro}
-                aoSucesso={excluiu} />
-        </section>
     {/if}
 </div>
 

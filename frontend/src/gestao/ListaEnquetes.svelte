@@ -4,6 +4,8 @@
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { DadosDetalhe } from '../lib/types';
     import { dataCurta as data } from '../lib/datas';
 
@@ -29,6 +31,8 @@
     let carregando = $state(true);
     // Exclusão só depois da confirmação; o registro guardado também nomeia o diálogo.
     let paraExcluir = $state<Linha | null>(null);
+    // Seleção em lote (§16): caixas, movimentos e respostas de cada enquete saem junto.
+    let selecionados = $state<number[]>([]);
 
     /** Carrega as enquetes encaminhadas. */
     async function carregar(): Promise<void> {
@@ -60,6 +64,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="enquete" {aoErro} />
+    <SelecaoLote {config} entidade="enquete" itens={enquetes} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if enquetes.length === 0}
@@ -69,6 +74,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Enquete">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Abertura</th>
@@ -80,6 +86,7 @@
                 <tbody>
                     {#each enquetes as e (e.id)}
                         <tr>
+                            <td><SelecaoCaixa id={e.id} rotulo={e.title} bind:selecionados /></td>
                             <td>{e.id}</td>
                             <td>{e.title}</td>
                             <td>{data(e.datainicio)}</td>

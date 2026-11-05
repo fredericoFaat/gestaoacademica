@@ -21,7 +21,7 @@ defined('MOODLE_INTERNAL') || die();
 /**
  * Leitura das tentativas de questionário do Moodle.
  *
- * Os relatórios de neuroaprendizagem e de questionários mostram os mesmos dados
+ * Os perfis cognitivos e de questionários mostram os mesmos dados
  * de base (estudantes, tentativas finalizadas e questões efetivamente usadas);
  * esta classe é a implementação única dessas consultas, para as duas telas não
  * divergirem na regra de "tentativa concluída" nem na nota do último passo.
@@ -226,6 +226,38 @@ class tentativas {
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Cursos em que um estudante respondeu a questão.
+     *
+     * A questão vem por id do cliente no drill-down do item; este é o vínculo
+     * que prova que ela pertence ao relatório daquele estudante. Sem tentativa
+     * finalizada com a questão, não há o que mostrar (§14).
+     *
+     * @param int $userid estudante do relatório
+     * @param int $questionid questão do banco do Moodle
+     * @return int[] ids dos cursos das tentativas finalizadas com a questão
+     */
+    public static function cursos_da_questao(int $userid, int $questionid): array {
+        global $DB;
+
+        if ($userid <= 0 || $questionid <= 0) {
+            return [];
+        }
+        $sql = "SELECT DISTINCT q.course
+                  FROM {question_attempts} qat
+                  JOIN {quiz_attempts} qa ON qa.uniqueid = qat.questionusageid
+                  JOIN {quiz} q ON q.id = qa.quiz
+                 WHERE qat.questionid = :questionid
+                   AND qa.userid = :userid
+                   AND qa.state = :estado";
+        $courseids = $DB->get_fieldset_sql($sql, [
+            'questionid' => $questionid,
+            'userid' => $userid,
+            'estado' => 'finished',
+        ]);
+        return array_map('intval', $courseids);
     }
 
     /**

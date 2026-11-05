@@ -11,6 +11,8 @@
     import { rotuloTipoEtapa } from '../lib/fluxo';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { DiarioResumo } from '../lib/types';
 
     let {
@@ -30,6 +32,8 @@
     let diarios = $state<DiarioResumo[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<DiarioResumo | null>(null);
+    // Seleção em lote (§16).
+    let selecionados = $state<number[]>([]);
 
     /** Carrega os diários encaminhados, do mais recente para o mais antigo. */
     async function carregar(): Promise<void> {
@@ -66,6 +70,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="diario" {aoErro} />
+    <SelecaoLote {config} entidade="diario" itens={diarios} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if diarios.length === 0}
@@ -75,6 +80,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Diário de instrução">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Curso</th>
@@ -87,6 +93,7 @@
                 <tbody>
                     {#each diarios as diario (diario.id)}
                         <tr>
+                            <td><SelecaoCaixa id={diario.id} rotulo={diario.title || diario.name} bind:selecionados /></td>
                             <td>{diario.id}</td>
                             <td>{diario.title || diario.name}</td>
                             <td>{diario.cursonome || SEM_DATA}</td>

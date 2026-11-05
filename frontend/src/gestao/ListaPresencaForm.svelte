@@ -10,7 +10,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaPresencas from './ListaPresencas.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -805,17 +804,6 @@
                 </div>
             {/if}
         </form>
-
-        {#if !ehAcesso}
-            <!-- Listas cadastradas: a tabela da antiga seção Cadastrados, no fim da
-                 etapa, para consultar, exportar, abrir o detalhe e excluir. -->
-            <section class="gs-cadastrados-embutidos" aria-label="Listas de presença cadastradas">
-                <hr class="gs-divisor" />
-                <h4 class="gs-passo-subtitulo">Listas de presença cadastradas</h4>
-                <ListaPresencas {config} versao={versaoListas} aoErro={aoErro} aoSucesso={excluiu}
-                    {aoDetalhar} />
-            </section>
-        {/if}
     {/if}
 </div>
 

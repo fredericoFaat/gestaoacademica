@@ -387,7 +387,7 @@ class cognitivo {
             $funcoes[$fid]['residuo'] = $residuogeral[$fid]
                 ?? ['media' => null, 'n' => 0, 'erropadrao' => null];
             // Traço × estado por função: o snapshot do parecer cognitivo precisa do
-            // mesmo modelo que o relatório de neuroaprendizagem exibe.
+            // mesmo modelo que o perfil cognitivo exibe.
             $funcoes[$fid]['traco'] = self::traco_da_serie($funcao['serie'], $marcadores);
         }
 
@@ -632,7 +632,7 @@ class cognitivo {
      * diário não diz nada sobre sono, então não transforma "sem registro" em
      * "sem condição".
      *
-     * Pública porque o relatório de neuroaprendizagem mostra as mesmas
+     * Pública porque o perfil cognitivo mostra as mesmas
      * condições contextuais: o pareamento tentativa ↔ diário fica em um lugar só.
      *
      * @param int $userid estudante
@@ -1030,7 +1030,7 @@ class cognitivo {
      * que o painel tem. Com menos de três pontos a inclinação não é exibida
      * como válida, mas o delta entre a primeira e a última continua saindo.
      *
-     * Pública porque o relatório de neuroaprendizagem lê a mesma tendência: a
+     * Pública porque o perfil cognitivo lê a mesma tendência: a
      * conta da inclinação (mínimos quadrados) fica em um lugar só.
      *
      * @param array $serie pontos da função

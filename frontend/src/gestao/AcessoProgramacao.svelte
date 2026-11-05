@@ -21,7 +21,8 @@
     let agendaid = $state(0);
 
     onMount(async () => {
-        const r = await operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[] }>(
+        const r = await operationApi<{ agendas: Agenda[]; modalidades: HorarioModalidade[];
+            agendaseditaveis: number[] }>(
             config.apiUrl, config.sesskey, 'programacao_listar',
         );
         carregando = false;
@@ -29,7 +30,10 @@
             erro = r.error;
             return;
         }
-        agendas = r.agendas;
+        // O Acesso só oferece a agenda que ele pode preencher: substituir uma
+        // programação já gravada é ato de gestão (§14).
+        const permitidas = new Set(r.agendaseditaveis ?? []);
+        agendas = r.agendas.filter((agenda) => permitidas.has(agenda.id));
     });
 
     /** Escolher a agenda entra na edição da programação dela. */
@@ -62,8 +66,8 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if agendas.length === 0}
         <p class="sys-vazio">
-            Cadastre ao menos uma agenda na etapa <strong>Agenda</strong> para poder abrir a
-            programação.
+            Nenhuma agenda disponível para preencher. A programação de uma agenda que já tem
+            dias e eventos é alterada pela gestão.
         </p>
     {:else}
         <div class="gs-acesso-form">

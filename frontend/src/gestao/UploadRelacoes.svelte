@@ -12,8 +12,8 @@
      * (AGENTS.md §1/§16).
      *
      * O arquivo é o mesmo que o Exportar CSV devolve: uma linha por questão da
-     * categoria, com as funções cognitivas e os conteúdos curriculares. Cada
-     * linha substitui as duas listas daquela questão, como o Salvar da tela.
+     * categoria, com as funções cognitivas. Cada linha substitui a lista daquela
+     * questão, como o Salvar da tela.
      */
     let { config, aoErro, aoImportado }: {
         config: ConfigApp;
@@ -220,10 +220,9 @@
     </div>
 
     <p class="sys-muted">
-        Colunas: <code>questao;pergunta;tipo;situacao;funcoes;conteudos</code> — a questão pelo
-        <strong>id</strong> (ou nome) da categoria; funções pela sigla, código ou nome e conteúdos
-        pelo nome ou código, separados por <code>|</code>. Cada linha substitui as duas listas
-        daquela questão.
+        Colunas: <code>questao;pergunta;tipo;situacao;funcoes</code> — a questão pelo
+        <strong>id</strong> (ou nome) da categoria e funções pela sigla, código ou nome,
+        separadas por <code>|</code>. Cada linha substitui a lista daquela questão.
     </p>
 
     {#if erro}

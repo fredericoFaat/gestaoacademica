@@ -7,6 +7,8 @@
     import { rotuloTipoEtapa } from '../lib/fluxo';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { InformeResumo } from '../lib/types';
 
     let {
@@ -28,6 +30,8 @@
     let carregando = $state(true);
     // Exclusão só depois da confirmação; o registro guardado também nomeia o diálogo.
     let paraExcluir = $state<InformeResumo | null>(null);
+    // Seleção em lote (§16): o anexo e o fluxo de cada informe marcado saem junto.
+    let selecionados = $state<number[]>([]);
 
     /** Carrega os informes encaminhados. */
     async function carregar(): Promise<void> {
@@ -62,6 +66,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="informe" {aoErro} />
+    <SelecaoLote {config} entidade="informe" itens={informes} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if informes.length === 0}
@@ -71,6 +76,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Informe">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Tipo</th>
@@ -83,6 +89,7 @@
                 <tbody>
                     {#each informes as informe (informe.id)}
                         <tr>
+                            <td><SelecaoCaixa id={informe.id} rotulo={informe.title} bind:selecionados /></td>
                             <td>{informe.id}</td>
                             <td>{informe.title}</td>
                             <td>{informe.tipo}</td>

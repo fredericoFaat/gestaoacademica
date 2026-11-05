@@ -70,7 +70,11 @@ export interface RegistroNeuroAtividade {
 export interface Usuario {
     id: number;
     nome: string;
-    email: string;
+    /**
+     * Só vem no detalhe da gestão: a busca de pessoas dos seletores não devolve
+     * e-mail (GA-03).
+     */
+    email?: string;
 }
 
 export interface Coorte {
@@ -95,10 +99,15 @@ export interface Registro {
     title: string;
     /** Sigla do cadastro, opcional e com até 8 caracteres. */
     sigla?: string;
+    /** Relações do cadastro resolvidas pelo backend: usuários e o vínculo do tipo. */
+    usuarios?: string[];
+    coortes?: string[];
+    grupos?: string[];
+    turmas?: string[];
 }
 
 /** Registro completo para edição, com os vínculos decodificados pelo backend. */
-export interface DetalheRegistro extends Registro {
+export interface DetalheRegistro extends Omit<Registro, 'usuarios' | 'coortes'> {
     userids?: number[];
     cohortids?: number[];
     groupids?: number[];

@@ -1112,6 +1112,22 @@ class listas_presenca {
      * @param int $cursoid
      * @return array
      */
+    public static function pode_ver_estudantes(int $userid): bool
+    {
+        if (\local_gestaoacademica\local\capabilities::can_view()) {
+            return true;
+        }
+        if ($userid <= 0) {
+            return false;
+        }
+        // A lista carrega nome, e-mail e username dos inscritos: o id do curso
+        // sozinho não autoriza (GA-03). Só pede quem participa do meio acadêmico
+        // da unidade — docente designado, discente de turma ou de subturma.
+        return (bool) docencias::unidades_em_vigor($userid)
+            || (bool) self::turmas_do_usuario($userid)
+            || (bool) self::subturmas_do_usuario($userid);
+    }
+
     public static function estudantes_do_curso(int $cursoid): array {
         global $DB;
         $curso = $DB->get_record('course', ['id' => $cursoid], 'id', MUST_EXIST);

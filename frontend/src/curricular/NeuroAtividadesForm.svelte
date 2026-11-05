@@ -176,7 +176,7 @@
     </h3>
     <p class="sys-muted">
         Escolha a unidade didática e o curso do Moodle vinculado a ela; depois marque os
-        quizzes e as lessons do curso que alimentam o relatório de neuroaprendizagem.
+        quizzes e as lessons do curso que alimentam o perfil cognitivo.
     </p>
 
     <form class="gs-campos na-campos" onsubmit={(evento) => { evento.preventDefault(); confirmar = true; }}>

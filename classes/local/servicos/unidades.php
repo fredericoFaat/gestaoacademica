@@ -443,17 +443,7 @@ class unidades {
             return;
         }
         if ($campo === self::ELEMENTO) {
-            // O classificador de itens avaliativos (Corpo docente) relaciona o
-            // conteúdo às questões: sem esta limpeza a questão guardaria um id órfão.
-            $transacao = $DB->start_delegated_transaction();
-            try {
-                classificador::remover_relacao(classificador::CONTEUDO, $id);
-                $DB->delete_records($tabela, ['id' => $id]);
-                $transacao->allow_commit();
-            } catch (\Throwable $e) {
-                $transacao->rollback($e);
-                throw $e;
-            }
+            $DB->delete_records($tabela, ['id' => $id]);
             return;
         }
         // Moodle não tem $DB->transaction(): abre a transação delegada e fecha no fim.
@@ -481,8 +471,7 @@ class unidades {
      * Exclui conteúdos curriculares em lote: todos ou só os selecionados.
      *
      * Chamado pela ação `unidade_excluir_elementos` (§16). Cada linha passa por
-     * `excluir()`, então a relação com as questões do classificador é limpa junto e o
-     * lote inteiro roda em uma transação: ou some tudo, ou nada.
+     * `excluir()` e o lote inteiro roda em uma transação: ou some tudo, ou nada.
      *
      * @param int $userid
      * @param int[] $ids ids marcados na lista; vazio exclui todos os conteúdos curriculares

@@ -7,6 +7,8 @@
     import { rotuloTipoEtapa } from '../lib/fluxo';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { DadosDetalhe, ListaPresencaResumo } from '../lib/types';
 
     let {
@@ -26,6 +28,13 @@
     let listas = $state<ListaPresencaResumo[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<ListaPresencaResumo | null>(null);
+    // Seleção em lote (§16): a lista é identificada pelo `enqueteid`, que é o id
+    // que a exclusão do serviço recebe.
+    let selecionados = $state<number[]>([]);
+    let itensSelecao = $derived(listas.map((lista) => ({
+        id: lista.enqueteid,
+        title: lista.name || lista.title,
+    })));
 
     async function carregar(): Promise<void> {
         carregando = true;
@@ -63,6 +72,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="lista_presenca" {aoErro} />
+    <SelecaoLote {config} entidade="lista_presenca" itens={itensSelecao} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if listas.length === 0}
@@ -72,6 +82,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Lista de presença">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Projeto</th>
@@ -85,6 +96,7 @@
                 <tbody>
                     {#each listas as lista (lista.enqueteid)}
                         <tr>
+                            <td><SelecaoCaixa id={lista.enqueteid} rotulo={lista.name || lista.title} bind:selecionados /></td>
                             <td>{lista.id}</td>
                             <td>{lista.name || lista.title}</td>
                             <td>{lista.projetonome || SEM_DATA}</td>

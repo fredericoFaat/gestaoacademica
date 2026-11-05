@@ -16,6 +16,8 @@
 
 namespace local_gestaoacademica\local\servicos;
 
+use local_gestaoacademica\local\capabilities;
+
 defined('MOODLE_INTERNAL') || die();
 
 /**
@@ -93,7 +95,7 @@ class historico_discente {
      * @param int $limite máximo de estudantes
      * @return array lista de ['id' => int, 'nome' => string, 'username' => string]
      */
-    public static function usuarios(int $limite = self::LIMITE_USUARIOS): array {
+    public static function usuarios(int $limite = self::LIMITE_USUARIOS, int $solicitante = 0): array {
         global $DB;
 
         $ids = [];
@@ -109,13 +111,179 @@ class historico_discente {
             return [];
         }
 
+        // O seletor mostra o **escopo** de quem consulta (GA-05): gestão vê todos,
+        // o docente vê os alunos das suas unidades e o usuário comum só o próprio.
+        if ($solicitante > 0 && !capabilities::can_manage()) {
+            $permitidos = [];
+            foreach ($ids as $userid) {
+                if (self::pode_ver($userid, $solicitante)) {
+                    $permitidos[$userid] = $userid;
+                }
+            }
+            $permitidos[$solicitante] = $solicitante;
+            $ids = $permitidos;
+        }
+
         // usuarios::por_ids() já resolve o nome completo em uma consulta e
         // descarta usuário excluído; o teto é aplicado aqui, depois da ordem.
         $lista = usuarios::por_ids(array_values($ids));
+        // O seletor do histórico exibe nome e username (contrato da tela): uma
+        // consulta para todos, não uma por estudante.
+        $usernames = $DB->get_records_list('user', 'id', array_values($ids), '', 'id, username');
+        foreach ($lista as $indice => $item) {
+            $lista[$indice]['username'] = (string) ($usernames[(int) $item['id']]->username ?? '');
+        }
         if ($limite > 0) {
             $lista = array_slice($lista, 0, $limite);
         }
         return $lista;
+    }
+
+    /** Turmas do escopo de um solicitante, por requisição. */
+    private static array $turmasNoEscopo = [];
+
+    /** Turmas de cada estudante consultado, por requisição. */
+    private static array $turmasDoAluno = [];
+
+    /**
+     * Autorização por aluno (GA-05).
+     *
+     * A capability geral não basta: o histórico consolida notas, presenças e
+     * diários de uma pessoa. Abre para a gestão (`manage`), para o próprio
+     * estudante e para o docente das unidades didáticas em que o aluno estuda. O
+     * vínculo é o acadêmico: turma/subturma do aluno → vínculo do curso →
+     * currículo → unidade didática da designação em vigor do solicitante.
+     *
+     * @param int $alvo estudante consultado
+     * @param int $solicitante usuário da sessão
+     * @return bool
+     */
+    public static function pode_ver(int $alvo, int $solicitante = 0): bool {
+        global $USER;
+
+        $solicitante = $solicitante ?: (int) $USER->id;
+        if ($alvo <= 0 || $solicitante <= 0) {
+            return false;
+        }
+        if ($alvo === $solicitante || capabilities::can_manage()) {
+            return true;
+        }
+        $unidades = docencias::unidades_em_vigor($solicitante);
+        if (!$unidades) {
+            return false;
+        }
+        $turmasAluno = self::turmas_do_aluno($alvo);
+        if (!$turmasAluno) {
+            return false;
+        }
+        return (bool) array_intersect($turmasAluno, self::turmas_no_escopo($solicitante, $unidades));
+    }
+
+    /**
+     * Turmas do estudante: as turmas em que ele aparece e as das suas subturmas.
+     *
+     * @param int $alvo estudante
+     * @return int[]
+     */
+    private static function turmas_do_aluno(int $alvo): array {
+        global $DB;
+
+        if (isset(self::$turmasDoAluno[$alvo])) {
+            return self::$turmasDoAluno[$alvo];
+        }
+        $turmas = [];
+        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids') as $turma) {
+            if (in_array($alvo, comum::ids_array($turma->userids), true)) {
+                $turmas[(int) $turma->id] = (int) $turma->id;
+            }
+        }
+        foreach ($DB->get_records('local_gestaoacademica_subturma', null, '', 'id, turmaids, userids') as $subturma) {
+            if (!in_array($alvo, comum::ids_array($subturma->userids), true)) {
+                continue;
+            }
+            foreach (comum::ids_array($subturma->turmaids) as $turmaid) {
+                $turmas[$turmaid] = $turmaid;
+            }
+        }
+        return self::$turmasDoAluno[$alvo] = array_values($turmas);
+    }
+
+    /**
+     * Turmas das unidades didáticas em vigor do solicitante.
+     *
+     * Cadeia: unidade → vínculo do currículo → vínculo do curso (`turmaids`).
+     * Resolvida uma vez por requisição, não uma por estudante da lista.
+     *
+     * @param int $solicitante usuário da sessão
+     * @param int[] $unidades unidades didáticas da designação em vigor
+     * @return int[]
+     */
+    private static function turmas_no_escopo(int $solicitante, array $unidades): array {
+        global $DB;
+
+        if (isset(self::$turmasNoEscopo[$solicitante])) {
+            return self::$turmasNoEscopo[$solicitante];
+        }
+        $curriculoids = [];
+        if ($unidades) {
+            [$insql, $params] = $DB->get_in_or_equal(array_values($unidades), SQL_PARAMS_NAMED, 'uni');
+            $curriculos = $DB->get_fieldset_select('local_gestaoacademica_curriculo_vinculo',
+                'DISTINCT curriculoid', "unidadecurricularid $insql", $params);
+            foreach ($curriculos as $curriculoid) {
+                $curriculoids[(int) $curriculoid] = (int) $curriculoid;
+            }
+        }
+        $turmas = [];
+        if ($curriculoids) {
+            [$insql, $params] = $DB->get_in_or_equal(array_values($curriculoids), SQL_PARAMS_NAMED, 'cur');
+            $vinculos = $DB->get_records_select('local_gestaoacademica_curso_vinculo',
+                "curriculoid $insql", $params, '', 'id, turmaids');
+            foreach ($vinculos as $vinculo) {
+                foreach (comum::ids_array($vinculo->turmaids) as $turmaid) {
+                    $turmas[$turmaid] = $turmaid;
+                }
+            }
+        }
+        // Segunda leitura do vínculo: os **eventos** das unidades em vigor. O
+        // evento guarda as subturmas herdadas do projeto e o projeto do encontro,
+        // então o aluno de uma aula do docente aparece mesmo quando o currículo
+        // da unidade não tem vínculo de curso cadastrado.
+        $projetoids = [];
+        $subturmaids = [];
+        $eventos = $DB->get_records('local_gestaoacademica_programacao_evento', null, 'id',
+            'id, projetoid, subturmaids, unidadeids');
+        foreach ($eventos as $evento) {
+            if (!array_intersect(comum::ids_array($evento->unidadeids), array_values($unidades))) {
+                continue;
+            }
+            if ((int) $evento->projetoid > 0) {
+                $projetoids[(int) $evento->projetoid] = (int) $evento->projetoid;
+            }
+            foreach (comum::ids_array($evento->subturmaids) as $subturmaid) {
+                $subturmaids[$subturmaid] = $subturmaid;
+            }
+        }
+        if ($projetoids) {
+            [$insql, $params] = $DB->get_in_or_equal(array_values($projetoids), SQL_PARAMS_NAMED, 'prj');
+            $vinculos = $DB->get_records_select('local_gestaoacademica_curso_vinculo',
+                "projetoid $insql", $params, '', 'id, turmaids');
+            foreach ($vinculos as $vinculo) {
+                foreach (comum::ids_array($vinculo->turmaids) as $turmaid) {
+                    $turmas[$turmaid] = $turmaid;
+                }
+            }
+        }
+        if ($subturmaids) {
+            [$insql, $params] = $DB->get_in_or_equal(array_values($subturmaids), SQL_PARAMS_NAMED, 'sub');
+            $subt = $DB->get_records_select('local_gestaoacademica_subturma',
+                "id $insql", $params, '', 'id, turmaids');
+            foreach ($subt as $subturma) {
+                foreach (comum::ids_array($subturma->turmaids) as $turmaid) {
+                    $turmas[$turmaid] = $turmaid;
+                }
+            }
+        }
+        return self::$turmasNoEscopo[$solicitante] = array_values($turmas);
     }
 
     /**

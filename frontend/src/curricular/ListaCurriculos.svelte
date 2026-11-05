@@ -4,6 +4,8 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import { CSV_CURRICULO } from './types';
     import type {
         AvaliacaoCurriculo,
@@ -44,6 +46,27 @@
     let avaliacaotipos = $state<TipoAvaliacaoCurriculo[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroCurriculo | null>(null);
+    // Seleção em lote (§16): as etapas com tabela própria, na chave do serviço de
+    // exclusão, e o pré-requisito (a linha é o vínculo e o lote esvazia a lista dele).
+    const LOTE: EntidadeCurriculo[] = ['modulo', 'periodo', 'curriculo', 'avaliacao_tipo', 'avaliacao', 'prerequisito'];
+    let selecionados = $state<number[]>([]);
+    let itensLote = $derived(entidade === 'modulo' ? modulos
+        : entidade === 'periodo' ? periodos
+            : entidade === 'curriculo' ? curriculos
+                : entidade === 'avaliacao_tipo' ? avaliacaotipos
+                    // Só os vínculos que têm pré-requisitos: excluir os demais não faria nada.
+                    : entidade === 'prerequisito'
+                        ? vinculos.filter((vinculo) => vinculo.prerequisitos.length > 0)
+                        : avaliacoes);
+    // A seleção é da lista visível: trocar de etapa limpa a marcação, porque os ids
+    // marcados são de outra tabela.
+    let etapaAnterior = '';
+
+    $effect(() => {
+        if (etapaAnterior === entidade) return;
+        etapaAnterior = entidade;
+        selecionados = [];
+    });
     // O pré-requisito não é um cadastro próprio: excluir esvazia a lista do vínculo.
     let prerequisitoExcluir = $state<VinculoCurriculo | null>(null);
     let geracao = 0;
@@ -137,6 +160,11 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={CSV_CURRICULO[entidade]} {aoErro} />
+    {#if LOTE.includes(entidade)}
+        <!-- O vínculo segue com Editar/Excluir individuais: a linha é o par currículo +
+             unidade didática, não um cadastro próprio. -->
+        <SelecaoLote {config} {entidade} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
+    {/if}
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'modulo'}
@@ -147,6 +175,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Módulo">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
@@ -156,6 +185,7 @@
                     <tbody>
                         {#each modulos as modulo (modulo.id)}
                             <tr>
+                                <td><SelecaoCaixa id={modulo.id} rotulo={modulo.title} bind:selecionados /></td>
                                 <td>{modulo.id}</td>
                                 <td>{modulo.title}</td>
                                 <td class="gs-acoes">
@@ -188,6 +218,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Período">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
@@ -197,6 +228,7 @@
                     <tbody>
                         {#each periodos as periodo (periodo.id)}
                             <tr>
+                                <td><SelecaoCaixa id={periodo.id} rotulo={periodo.title} bind:selecionados /></td>
                                 <td>{periodo.id}</td>
                                 <td>{periodo.title}</td>
                                 <td class="gs-acoes">
@@ -229,6 +261,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Currículo">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Data de início</th>
@@ -238,6 +271,7 @@
                     <tbody>
                         {#each curriculos as curriculo (curriculo.id)}
                             <tr>
+                                <td><SelecaoCaixa id={curriculo.id} rotulo={curriculo.title} bind:selecionados /></td>
                                 <td>{curriculo.id}</td>
                                 <td>{curriculo.title}</td>
                                 <td>{data(curriculo.datainicio)}</td>
@@ -321,6 +355,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Pré-requisitos da unidade didática">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Currículo</th>
                             <th scope="col">Unidade didática</th>
@@ -331,6 +366,13 @@
                     <tbody>
                         {#each vinculos as vinculo (vinculo.id)}
                             <tr>
+                                <!-- Só o vínculo que tem pré-requisitos entra na seleção em lote. -->
+                                {#if vinculo.prerequisitos.length > 0}
+                                    <td><SelecaoCaixa id={vinculo.id} rotulo={vinculo.unidadecurricularnome}
+                                        bind:selecionados /></td>
+                                {:else}
+                                    <td></td>
+                                {/if}
                                 <td>{vinculo.id}</td>
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>
                                 <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
@@ -366,6 +408,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Modalidade de avaliação">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
@@ -375,6 +418,7 @@
                     <tbody>
                         {#each avaliacaotipos as tipo (tipo.id)}
                             <tr>
+                                <td><SelecaoCaixa id={tipo.id} rotulo={tipo.title} bind:selecionados /></td>
                                 <td>{tipo.id}</td>
                                 <td>{tipo.title}</td>
                                 <td class="gs-acoes">
@@ -407,6 +451,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Avaliação">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
@@ -419,6 +464,7 @@
                     <tbody>
                         {#each avaliacoes as avaliacao (avaliacao.id)}
                             <tr>
+                                <td><SelecaoCaixa id={avaliacao.id} rotulo={avaliacao.title} bind:selecionados /></td>
                                 <td>{avaliacao.id}</td>
                                 <td>{avaliacao.title}</td>
                                 <td>{avaliacao.sigla || SEM_DATA}</td>

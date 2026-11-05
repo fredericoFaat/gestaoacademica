@@ -13,10 +13,8 @@
     import { MAX_SIGLA, validarSigla } from '../lib/sigla';
     import type { ConfigApp } from '../lib/mount';
     import type { Metodologia } from '../lib/types';
-    import BotaoExportar from '../lib/BotaoExportar.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import ListaMetodologias from './ListaMetodologias.svelte';
     import { sanitizarHtml } from './htmlSeguro';
     import Alerta from '../lib/ui/Alerta.svelte';
 
@@ -185,16 +183,6 @@
                 </button>
             </div>
         </form>
-
-        <!-- Cadastrados da etapa: a lista fica no fim do próprio formulário, com
-             exportação, edição e exclusão confirmada, como nas demais etapas simples. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Metodologias didáticas cadastradas">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Metodologias didáticas cadastradas</h4>
-            <BotaoExportar {config} entidade="metodologia" {aoErro} />
-            <ListaMetodologias {config} versao={versaoListas} {aoDetalhar} {aoEditar} {aoErro}
-                aoSucesso={excluiu} />
-        </section>
     {/if}
 </div>
 

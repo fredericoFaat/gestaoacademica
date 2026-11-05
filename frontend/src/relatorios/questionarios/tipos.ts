@@ -7,23 +7,13 @@
  * `questionarios::resultados()`.
  */
 
-/** Questão de uma tentativa, com o acerto e os conteúdos do Classificador. */
+/** Questão de uma tentativa, com o acerto. */
 export interface QuestaoQuestionario {
     id: number;
     nome: string;
     percentual: number;
     nota: number;
     maximo: number;
-    conteudos: string[];
-}
-
-/** Conteúdo curricular e as competências dele ligadas às questões. */
-export interface ConteudoQuestionario {
-    id: number;
-    nome: string;
-    percentual: number;
-    questoes: number;
-    competencias: string[];
 }
 
 /** Tentativa finalizada de um questionário. */
@@ -34,7 +24,6 @@ export interface TentativaQuestionario {
     inicio: number;
     fim: number;
     questoes: QuestaoQuestionario[];
-    conteudos: ConteudoQuestionario[];
 }
 
 /** Questionário com as tentativas do estudante. */
@@ -52,26 +41,8 @@ export interface CursoQuestionario {
     concluidos: number;
 }
 
-/** Ponto da evolução diária do acerto de um conteúdo. */
-export interface PontoEvolucaoQuestionario {
-    data: number;
-    percentual: number;
-    questoes: number;
-}
-
-/** Série de um conteúdo na evolução diária. */
-export interface SerieEvolucaoQuestionario {
-    id: number;
-    nome: string;
-    pontos: PontoEvolucaoQuestionario[];
-}
-
 /** Payload de `questionarios_relatorio`. */
 export interface RelatorioQuestionarios {
     usuario: { id: number; nome: string; username: string };
     cursos: CursoQuestionario[];
-    /** Acerto por conteúdo curricular em todas as tentativas do discente. */
-    conteudos: ConteudoQuestionario[];
-    /** Evolução diária do acerto por conteúdo, na data dos resultados. */
-    evolucao: { dias: number[]; series: SerieEvolucaoQuestionario[] };
 }

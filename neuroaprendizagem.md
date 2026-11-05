@@ -1,4 +1,4 @@
-# Relatório de neuroaprendizagem
+# Perfil cognitivo
 
 Documento de referência do relatório por estudante do plugin
 `local_gestaoacademica`. Descreve de onde vêm os dados, como a TRI (Rasch) entra
@@ -18,7 +18,7 @@ drill-down de evidências e os pareceres, e quais são os limites de leitura.
 - É uma **seção da página do Relatório detalhado** (`relatorio.php`), o **último
   item da sidebar**, depois do divisor que fecha o bloco dos relatórios por
   estudante: Dashboard → modalidades → histórico/diagnóstico/painel cognitivo/
-  explorador → **Relatório de neuroaprendizagem**.
+  explorador → **Perfil cognitivo**.
 - Abre **no painel da página** (`naPagina`), sem drawer, sem URL própria e sem
   trocar de endereço. O componente
   `frontend/src/relatorios/NeuroRelatorio.svelte` é montado por

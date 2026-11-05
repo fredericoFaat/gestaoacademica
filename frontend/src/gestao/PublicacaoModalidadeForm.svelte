@@ -6,7 +6,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaModalidadesPublicacao from './ListaModalidadesPublicacao.svelte';
     import type { DadosDetalhe } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
@@ -69,7 +68,7 @@
     /** Carrega as modalidades de fluxo e, na criação, o próximo código da modalidade. */
     onMount(async () => {
         const [t, c] = await Promise.all([
-            operationApi<{ tipos: TipoPublicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_listar'),
+            operationApi<{ tipos: TipoPublicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_catalogo'),
             registro
                 ? Promise.resolve(null)
                 : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'publicacao_proximo_codigo', { campo: 'modalidade' }),
@@ -281,15 +280,6 @@
             ajuda="Gerado automaticamente como Modalidade_de_aviso_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
-
-<!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da etapa,
-     com Exportar CSV, Detalhes, Editar e Excluir. -->
-<section class="gs-cadastrados-embutidos" aria-label="Modalidades de aviso cadastrados">
-    <hr class="gs-divisor" />
-    <h4 class="gs-passo-subtitulo">Modalidades de aviso cadastrados</h4>
-    <ListaModalidadesPublicacao {config} versao={versaoListas}
-        {aoEditar} {aoErro} aoSucesso={sucessoLista} {aoDetalhar} />
-</section>
 
 <style>
     .gs-template {

@@ -6,7 +6,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
-    import ListaCurriculos from './ListaCurriculos.svelte';
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -52,16 +51,6 @@
         curriculo: 'Currículo_',
         avaliacao_tipo: 'Modalidade_de_avaliação_',
         avaliacao: 'Avaliação_',
-    };
-    // Etapas que levam a lista de cadastrados no fim do próprio formulário Novo.
-    const LISTA_EMBUTIDA: Partial<Record<EntidadeCurriculo, string>> = {
-        modulo: 'Módulos cadastrados',
-        periodo: 'Períodos cadastrados',
-        curriculo: 'Currículos cadastrados',
-        vinculo: 'Vínculos do currículo cadastrados',
-        prerequisito: 'Pré-requisitos cadastrados',
-        avaliacao: 'Avaliações cadastradas',
-        avaliacao_tipo: 'Modalidades de avaliação cadastradas',
     };
     const ROTULO: Record<EntidadeCurriculo, string> = {
         modulo: 'Módulo',
@@ -699,15 +688,6 @@
         </form>
     {/if}
 
-    <!-- Todas as etapas do currículo levam a lista no fim do próprio formulário
-         Novo (§13): o currículo não usa a seção Cadastrados. -->
-    {#if !carregando && LISTA_EMBUTIDA[entidade]}
-        <section class="gs-cadastrados-embutidos" aria-label={LISTA_EMBUTIDA[entidade]}>
-            <h4 class="gs-passo-subtitulo">{LISTA_EMBUTIDA[entidade]}</h4>
-            <ListaCurriculos {config} {entidade} {versao} aoEditar={aoEditar} aoErro={aoErro}
-                aoSucesso={aoSalvo} aoDetalhar={aoDetalhar} />
-        </section>
-    {/if}
 </div>
 
 <DialogoConfirmacao

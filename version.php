@@ -26,6 +26,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_gestaoacademica';
+// Perfil cognitivo: os cards (paineis/Cartao) viram accordion —
+// o título é o resumo e o conteúdo abre/fecha; as demais telas seguem iguais.
+// Relatório de enquetes: filtros, indicadores e gráficos passam a morar no mesmo
+// card, recolhível pelo accordion (o restante da tela não muda).
 // Análise e Detalhes da enquete anônima: as respostas aparecem (resposta a
 // resposta) sem identificar o respondente, no lugar de esconder a lista
 // inteira (analise_resultado passa a devolver as respostas da anônima).
@@ -785,7 +789,7 @@ $plugin->component = 'local_gestaoacademica';
 // usam o adaptador `Selo`.
 // Correção da renomeação: o contêiner da página usa `sys-conteudo` (e não
 // `sys-painel`, que é o drawer fixo) e o `<dialog>` fechado volta a ficar oculto.
-// Relatório de neuroaprendizagem e classificador: as consultas usam as colunas
+// Perfil cognitivo e classificador: as consultas usam as colunas
 // reais do cadastro de função cognitiva e do conteúdo curricular (`title`/`sigla`),
 // que não têm `name`/`code`.
 // Diário de instrução: conteúdos curriculares das unidades didáticas dos eventos escolhidos.
@@ -797,7 +801,7 @@ $plugin->component = 'local_gestaoacademica';
 // Classificador: a lista de funções cognitivas ocupa a altura do cartão.
 // Classificador: a lista de questões mostra o nome da questão (coluna `name`).
 // Relatório de questionários: gráfico de acerto por conteúdo curricular.
-// Relatório de neuroaprendizagem: seção da página do Relatório (botão do Dashboard).
+// Perfil cognitivo: seção da página do Relatório (botão do Dashboard).
 // Relatório: questionários, explorador e histórico também viram seções da página; o tooltip da sidebar não repete o rótulo.
 // Kit: a faixa escura (.sys-faixa-escura) fica mais baixa, com menos padding vertical.
 // Relatório: saem os atalhos quadrados das telas por estudante (ficam só nos botões do Dashboard).
@@ -823,7 +827,7 @@ $plugin->component = 'local_gestaoacademica';
 // Gestão: os atalhos de Serviços ganham quadrado e rótulo maiores.
 // Itens avaliativos: o card de conteúdos mostra o Título uma única vez.
 // Itens avaliativos: a lista de questões estica até o fim dos cards de seleção.
-// Relatório de neuroaprendizagem: gráfico de linhas do acerto por conteúdo curricular ao longo do tempo.
+// Perfil cognitivo: gráfico de linhas do acerto por conteúdo curricular ao longo do tempo.
 // Gráficos do plugin passam a usar o Apache ECharts (casco único em lib/graficos).
 // Programação: importar iCal (.ics) no calendário da agenda (leitura em ajax/ical.php,
 // mescla no rascunho e gravação pela própria programação).
@@ -971,26 +975,26 @@ $plugin->component = 'local_gestaoacademica';
 // da subturma dele (além da designação de docente); o CSV da unidade didática leva
 // a **sigla**; e o diário de instrução mostra a assinatura da 1.ª etapa no relatório
 // e na impressão.
-// Relatório de neuroaprendizagem em três camadas (desenvolvimento, desempenho e
+// Perfil cognitivo em três camadas (desenvolvimento, desempenho e
 // contexto), com filtro por curso/questionário, tendência por função, lista das
 // questões ainda sem função cognitiva e as condições contextuais das ocasiões.
-// Série longitudinal do relatório de neuroaprendizagem ajustada pela dificuldade
+// Série longitudinal do perfil cognitivo ajustada pela dificuldade
 // dos itens (Rasch): resíduo acerto − esperado para a habilidade da tentativa,
 // com b da TRI, para uma sequência de provas fáceis não virar falsa evolução.
-// Série ajustada do relatório de neuroaprendizagem: erro-padrão do resíduo de
+// Série ajustada do perfil cognitivo: erro-padrão do resíduo de
 // cada tentativa no gráfico (linha tracejada) e no tooltip, para separar mudança
 // real de oscilação dentro do ruído; o eixo passa a aceitar resíduo negativo.
-// Relatório de neuroaprendizagem: drill-down de evidências por função cognitiva
+// Perfil cognitivo: drill-down de evidências por função cognitiva
 // (ação `neuro_evidencias`), item a item, com θ da tentativa, dificuldade b,
 // contexto da aula e diário de instrução, para investigar o indício sem virar
 // diagnóstico.
 // Drill-down de evidências ligado ao card de indício do Painel cognitivo (o
-// botão abre o Relatório de neuroaprendizagem já na função) e detalhe do item
+// botão abre o Perfil cognitivo já na função) e detalhe do item
 // sob demanda (`neuro_item`: enunciado e alternativas com o gabarito).
 // Painel cognitivo: o botão **Evidências** também na linha de cada função
 // (além do card de indício); fixtures do painel geram questões de múltipla
 // escolha com quatro alternativas para validar o detalhe do item.
-// Relatório de neuroaprendizagem: covariáveis contextuais na TRI pela via do
+// Perfil cognitivo: covariáveis contextuais na TRI pela via do
 // resíduo (`neuro::relatorio()['residuos']`, por marcador e por função, com EP e
 // banda de 95%) e resíduo item a item no drill-down — sem recalibrar o Rasch.
 // Painel cognitivo: efeito residual no card de indício, resíduo médio por função
@@ -998,11 +1002,11 @@ $plugin->component = 'local_gestaoacademica';
 // covariável residual), no drill-down e no painel.
 // Painel cognitivo: pontos com efeito contextual negativo destacados no gráfico
 // da função; ridge calibrado por marcador e erro-padrão/banda de 95% nos β; os
-// mesmos β expostos no relatório de neuroaprendizagem.
+// mesmos β expostos no perfil cognitivo.
 // Painel cognitivo: ridge do modelo contextual escolhido por validação cruzada
 // agrupada por ocasião (5 dobras, log-loss), com o valor e a perda expostos no
-// painel e no relatório de neuroaprendizagem.
-// Relatório de neuroaprendizagem: modelo formal de estado-traço/crescimento por
+// painel e no perfil cognitivo.
+// Perfil cognitivo: modelo formal de estado-traço/crescimento por
 // função (τ + γ·t + Σβ·marcador sobre o resíduo Rasch, com EP, banda e ridge por
 // validação cruzada), separando desenvolvimento estável de mobilização momentânea.
 // Parecer cognitivo orientado por evidência: tabelas próprias (parecer + revisões),
@@ -1024,12 +1028,12 @@ $plugin->component = 'local_gestaoacademica';
 // encaminhou), então o card de acompanhamento do criador segue na entrada e vai
 // para a saída quando o registro é arquivado; o upgrade restaura o valor das
 // listas de presença a partir de `_lista_presenca.encaminhadorid`.
-// Relatório de neuroaprendizagem: sai tudo o que era de **conteúdo curricular**
+// Perfil cognitivo: sai tudo o que era de **conteúdo curricular**
 // (gráfico de evolução, `serie[].conteudos` e o `evolucao` do payload); a leitura
 // fica só por **função cognitiva**. O Relatório de questionários mantém os
 // conteúdos. Sem mudança de schema.
 // Relatório: a seção **Análise de itens (TRI)** saiu da sidebar e virou bloco do
-// **Relatório de neuroaprendizagem** (o ajuste Rasch do relatório usa os b
+// **Perfil cognitivo** (o ajuste Rasch do relatório usa os b
 // calibrados); a leitura `tri_*` passa a seguir a chave `rel_neuro`.
 // Caixa: o card de acompanhamento do envio passa a ficar **sempre na saída**,
 // inclusive enquanto o fluxo corre (antes começava na entrada e só migrava no
@@ -1130,9 +1134,94 @@ $plugin->component = 'local_gestaoacademica';
 // referência) e o card Alertas da Caixa avisa os discentes com presença até 5
 // pontos acima dela em cada unidade didática, pela lista de presença.
 // O **Diagnóstico discente** (presença, metodologias, avaliações e o bloco
-// Questionários) foi mesclado ao **Relatório de neuroaprendizagem**: um item de
+// Questionários) foi mesclado ao **Perfil cognitivo**: um item de
 // sidebar, o mesmo seletor de discente e a leitura pela chave `rel_neuro`.
-$plugin->version   = 2026110424;
+// O classificador de itens avaliativos deixa de relacionar a questão com
+// conteúdos curriculares: saem o catálogo/filtros de conteúdo, a coluna do CSV e
+// a classificação por conteúdo; o acerto por conteúdo dos relatórios (bloco
+// Questionários e Diagnóstico discente) também sai. O upgrade apaga as linhas
+// `tiporelacao = 'conteudo'` da tabela da relação.
+// Relatórios de informes, avisos, listas de presença, diários de instrução,
+// programação e cursos: filtros, KPIs e gráficos passam a morar no mesmo card,
+// recolhível pelo accordion (como o de enquetes), e a barra de filtros ganha
+// `gs-barra-ampla` também no diário.
+// Histórico acadêmico discente e docente: os cards passam a usar o accordion do
+// `Cartao`, como os do Perfil cognitivo.
+// O **Perfil cognitivo** (antes neuroaprendizagem) substitui o nome antigo em
+// todas as telas, na sidebar, na matriz de autorizações e nas strings.
+// Grupos: Cadastrados mostra Usuários e Coortes/Grupos/Turmas, o CSV de exemplo
+// traz o token da relação e a exportação/importação seguem os campos da tela —
+// sem Nome, Sigla ou Descrição (que saíram do cadastro). A importação de turma e
+// subturma com `usuarios` vazio passa a carregar os usuários do vínculo, como a
+// tela faz ao escolher os grupos/turmas. A lista de subturmas ganhou seleção por
+// linha, **Selecionar todas** e exclusão em lote (`excluir_lote`, uma transação e
+// uma linha de auditoria). A seleção em lote passou a valer também para grupos e
+// turmas (mesma ação `excluir_lote`, mesma transação). Sem mudança de schema.
+// Exclusão em lote nas demais listas de Cadastrados da Gestão: programação
+// (agenda, modalidade de horário e programação), diários, enquetes, contextos,
+// competências/perfis/funções, quadros/especialidades/certificações, designação,
+// unidades e ementas, currículo, cursos, projetos pedagógicos e atividades
+// especializadas usam o mesmo `excluir_lote` (uma transação e uma linha de
+// auditoria), com o componente compartilhado `lib/SelecaoLote`. O conteúdo
+// curricular e os vínculos mantêm a seleção própria. Sem mudança de schema.
+// Exclusão em lote nas listas de Cadastrados de **competência**, **função
+// cognitiva** e **pré-requisitos**, com o componente `lib/SelecaoLote` e a mesma
+// ação `excluir_lote`: o pré-requisito não tem tabela própria, então o lote
+// esvazia a lista de pré-requisitos de cada vínculo pela gravação da etapa. O
+// botão **Exportar CSV** das etapas Ementa e Conteúdo curricular passa a ficar
+// sozinho no topo da lista, como em Módulos. Sem mudança de schema.
+// CSV e Cadastrados alinhados aos campos atuais: setor, quadro e especialidade
+// exportam e importam a Sigla, e a designação leva as ocupações e os setores
+// (lista, exportação, arquivo de exemplo e upload em massa). Sem mudança de schema.
+// Edição de programação: a etapa passa a ter a seção Cadastrados com a lista das
+// programações gravadas (exclusão em lote, Editar e Detalhes). Sem mudança de schema.
+// As etapas Agenda e Modalidade de horário ganham a mesma seção Cadastrados (lista
+// da etapa aberta, com lote, Editar e Detalhes) e o formulário deixa de repetir a
+// lista no fim do Novo. Sem mudança de schema.
+// A seção Cadastrados passa a valer para todos os fluxos de etapa única (enquete,
+// informe, aviso e as modalidades, lista de presença, diário, metodologia,
+// designação, unidades, currículo e cursos/projetos): a lista saiu do fim do
+// formulário Novo e ganhou a seção própria, com exportação, lote, Editar,
+// Detalhes e Exclusão. A designação ganhou a lista em `ListaDocencias`.
+// Sem mudança de schema.
+// Segurança (GA-03/GA-04): a busca de pessoas para os seletores virou
+// `usuarios_buscar`, sem e-mail e escopada para quem não é gestão; o catálogo
+// de formulário do aviso saiu da listagem (`publicacao_catalogo`) e
+// `publicacao_listar`/`publicacao_detalhar` passaram a conferir registro a
+// registro (`publicacoes::pode_ver()`). Sem mudança de schema.
+// Segurança (revisão dos endpoints sem capability): `listar` só entrega
+// subturmas sem `view`, `enquete_listar`/`lista_presenca_listar` só levam os
+// Cadastrados com `view`, `programacao_listar` esconde as programações gravadas
+// e `programacao_por_agenda`/`programacao_exportar_ics` exigem `view` ou agenda
+// editável; `lista_presenca_estudantes`/`diario_estudantes` passam pela guarda
+// `listas_presenca::pode_ver_estudantes()`. Sem mudança de schema.
+// Segurança (GA-05/GA-06): os históricos acadêmicos passam a autorizar por
+// registro (`historico_discente::pode_ver()` — gestão, o próprio ou docente das
+// unidades em que o aluno estuda — e `historico_docente::pode_ver()` — unidades
+// em comum), e as leituras por estudante (neuro, diagnóstico, questionários e
+// painel cognitivo) usam o mesmo escopo. Cada bloco do Relatório detalhado exige
+// a chave da **sua** modalidade na matriz, no detalhe, no registro e na
+// exportação. Sem mudança de schema.
+// Segurança (GA-07/GA-08): o upgrade que descarta estruturas legadas — projetos e
+// vínculos da modalidade anterior do curso e as relações questão → conteúdo do
+// classificador — arquiva os registros em moodledata/local_gestaoacademica/migracao
+// antes de removê-los, imprime as contagens e mantém os projetos pedagógicos no
+// cadastro. O envio da enquete ganhou o catálogo público `enquete_catalogo` (só
+// modalidades de fluxo, modalidades e tipos de pergunta) e `enquete_listar` passou
+// a exigir `view`, devolvendo para quem não é gestão só as enquetes de que
+// participa, sem os atributos internos. Sem mudança de schema.
+// Segurança (GA-09/GA-10): a trilha de auditoria ganhou a coluna `versao` — a
+// descrição passa a entrar na cadeia (versão 2), com HMAC opcional pela chave do
+// config.php (versão 3) —, a auditoria da programação entra na mesma transação da
+// gravação e o CLI `cli/auditoria_validar.php` confere a cadeia. A importação do
+// ODT passou a limitar o `content.xml` descompactado, a estrutura e o tempo de
+// leitura do documento.
+// Segurança (GA-09, cont.): a cadeia de auditoria ganhou a tarefa agendada
+// `\local_gestaoacademica\task\auditoria_validar` (`db/tasks.php`, diária às
+// 03:20), que valida a trilha, grava o resumo na configuração do plugin e falha
+// quando há quebra; a Gestão mostra o aviso a quem tem `manage` a partir desse
+// resultado, sem varrer a tabela na página. Sem mudança de schema.
+$plugin->version   = 2026110446;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

@@ -343,6 +343,103 @@ class enquetes {
     }
 
     /**
+     * Catálogo público da enquete, para os formulários de envio (§14, GA-08).
+     *
+     * Devolve só o que os seletores e a prévia do fluxo precisam: as modalidades
+     * de fluxo de **Enquete** (com a fila de tarefas), as modalidades e o **tipo**
+     * de cada pergunta — sem enunciados, alternativas, destinatários ou qualquer
+     * registro encaminhado. É a leitura que o Acesso usa, sem `view`.
+     *
+     * @return array{tipos: array, modalidades: array}
+     */
+    public static function catalogo(): array {
+        $tipos = [];
+        foreach (self::listar_tipos('enquete') as $tipo) {
+            $tipos[] = [
+                'id' => (int) $tipo->id,
+                'name' => (string) ($tipo->name ?? $tipo->title ?? ''),
+                'title' => (string) ($tipo->title ?? ''),
+                'tarefas' => array_map(static function ($tarefa): array {
+                    return [
+                        'tipo' => (string) ($tarefa->tipo ?? ''),
+                        'userid' => (int) ($tarefa->userid ?? 0),
+                    ];
+                }, array_values((array) ($tipo->tarefas ?? []))),
+            ];
+        }
+
+        $modalidades = [];
+        foreach (self::listar_modalidades() as $modalidade) {
+            $perguntas = array_values(array_filter((array) ($modalidade->perguntas ?? []), 'is_array'));
+            $modalidades[] = [
+                'id' => (int) $modalidade->id,
+                'name' => (string) ($modalidade->name ?? $modalidade->title ?? ''),
+                'title' => (string) ($modalidade->title ?? ''),
+                'tipoid' => (int) ($modalidade->tipoid ?? 0),
+                // Só o tipo de cada pergunta: a tela conta as respondíveis
+                // (`contarPerguntas`) e não precisa do texto do questionário.
+                'perguntas' => array_map(static function (array $pergunta): array {
+                    return ['tipo' => (string) ($pergunta['tipo'] ?? '')];
+                }, $perguntas),
+            ];
+        }
+
+        return ['tipos' => $tipos, 'modalidades' => $modalidades];
+    }
+
+    /**
+     * Enquetes encaminhadas que o usuário vê na lista de Cadastrados (§14, GA-08).
+     *
+     * A gestão (`manage`) vê todas; os demais veem só as enquetes em que tomam
+     * parte — destinatário do snapshot, respondente, responsável por alguma etapa
+     * do fluxo ou quem encaminhou. O retorno é a projeção da lista: identificação e
+     * janela de resposta, sem destinatários, modalidade ou etapa.
+     *
+     * @param int $userid usuário da sessão
+     * @param bool $tudo verdadeiro para a gestão
+     * @return array
+     */
+    public static function listar_enquetes_visiveis(int $userid, bool $tudo = false): array {
+        global $DB;
+
+        $registros = $DB->get_records(self::TABELA_ENQUETE, ['modalidade' => 'enquete'], 'title',
+            'id, title, datainicio, datafim, anonima, userids, usermodified');
+        if (!$registros) {
+            return [];
+        }
+
+        $participa = [];
+        if (!$tudo && $userid > 0) {
+            $respostas = $DB->get_fieldset_select(self::TABELA_RESPOSTA, 'DISTINCT enqueteid',
+                'userid = :userid', ['userid' => $userid]);
+            $etapas = $DB->get_fieldset_select('local_gestaoacademica_enquete_etapa', 'DISTINCT enqueteid',
+                'userid = :userid', ['userid' => $userid]);
+            foreach (array_merge($respostas ?: [], $etapas ?: []) as $enqueteid) {
+                $participa[(int) $enqueteid] = true;
+            }
+        }
+
+        $saida = [];
+        foreach ($registros as $registro) {
+            $id = (int) $registro->id;
+            if (!$tudo && !isset($participa[$id])
+                    && (int) $registro->usermodified !== $userid
+                    && !in_array($userid, comum::ids_array($registro->userids ?? ''), true)) {
+                continue;
+            }
+            $saida[] = [
+                'id' => $id,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
+                'datainicio' => (int) $registro->datainicio,
+                'datafim' => (int) $registro->datafim,
+                'anonima' => (int) $registro->anonima,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
      * Detalhe de tipo, modalidade ou enquete para o drawer somente leitura (§12).
      *
      * @param string $entidade tipo, modalidade ou enquete

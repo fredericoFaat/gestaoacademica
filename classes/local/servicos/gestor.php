@@ -59,7 +59,70 @@ class gestor {
     public static function listar(string $tipo): array {
         global $DB;
         self::validar_tipo($tipo);
-        return comum::com_nomes($DB->get_records('local_gestaoacademica_' . $tipo, null, 'title', '*'));
+        $registros = array_values($DB->get_records('local_gestaoacademica_' . $tipo, null, 'title', '*'));
+        // Cadastrados, CSV e upload em massa usam os mesmos campos da tela: o Título
+        // e as relações do cadastro (Usuários e Coortes/Grupos/Turmas). Os rótulos
+        // são resolvidos aqui, uma consulta por tipo de vínculo, para a lista não
+        // fazer uma consulta por linha.
+        $campoVinculo = $tipo === self::TIPO_GRUPO ? 'cohortids'
+            : ($tipo === self::TIPO_TURMA ? 'groupids' : 'turmaids');
+        $userids = [];
+        $vinculoids = [];
+        foreach ($registros as $registro) {
+            $userids = array_merge($userids, comum::ids_array($registro->userids ?? ''));
+            $vinculoids = array_merge($vinculoids, comum::ids_array($registro->{$campoVinculo} ?? ''));
+        }
+        $nomesUsuarios = [];
+        foreach (usuarios::por_ids($userids) as $usuario) {
+            $nomesUsuarios[(int) $usuario['id']] = (string) $usuario['nome'];
+        }
+        $nomesVinculos = [];
+        $vinculoids = array_values(array_unique($vinculoids));
+        if ($vinculoids) {
+            [$insql, $params] = $DB->get_in_or_equal($vinculoids, SQL_PARAMS_NAMED);
+            if ($tipo === self::TIPO_GRUPO) {
+                // Coorte é do Moodle: o rótulo da lista é o nome (o idnumber é o token do CSV).
+                $coortes = $DB->get_records_select('cohort', "id $insql", $params, 'name', 'id, name');
+                foreach ($coortes as $coorte) {
+                    $nomesVinculos[(int) $coorte->id] = (string) $coorte->name;
+                }
+            } else {
+                // Grupo e turma são cadastros do plugin: o rótulo é o Título.
+                $tabela = $tipo === self::TIPO_TURMA ? self::TIPO_GRUPO : self::TIPO_TURMA;
+                $vinculos = $DB->get_records_select('local_gestaoacademica_' . $tabela, "id $insql", $params,
+                    'title', 'id, title');
+                foreach ($vinculos as $vinculo) {
+                    $nomesVinculos[(int) $vinculo->id] = (string) $vinculo->title;
+                }
+            }
+        }
+        foreach ($registros as $registro) {
+            $registro->usuarios = self::rotulos_dos_ids(comum::ids_array($registro->userids ?? ''), $nomesUsuarios);
+            $chave = $tipo === self::TIPO_GRUPO ? 'coortes' : ($tipo === self::TIPO_TURMA ? 'grupos' : 'turmas');
+            $registro->{$chave} = self::rotulos_dos_ids(
+                comum::ids_array($registro->{$campoVinculo} ?? ''), $nomesVinculos);
+        }
+        return comum::com_nomes($registros);
+    }
+
+    /**
+     * Rótulos dos ids de um vínculo, na ordem gravada e sem repetir.
+     *
+     * A lista de Cadastrados mostra o nome e não o id, como o detalhe (§12):
+     * a resolução é feita em lote pelo `listar()`, não pelo frontend.
+     *
+     * @param int[] $ids
+     * @param array $rotulos id => rótulo
+     * @return string[]
+     */
+    private static function rotulos_dos_ids(array $ids, array $rotulos): array {
+        $lista = [];
+        foreach ($ids as $id) {
+            if (!empty($rotulos[$id])) {
+                $lista[] = $rotulos[$id];
+            }
+        }
+        return array_values(array_unique($lista));
     }
 
     /**
@@ -271,7 +334,8 @@ class gestor {
             return [];
         }
         $coortes = $DB->get_records_list('cohort', 'id', $cohortids, 'name', 'id, name, idnumber');
-        $membros = usuarios::membros_por_coortes($cohortids);
+        $membros = usuarios::membros_por_coortes($cohortids,
+            \local_gestaoacademica\local\capabilities::can_manage());
         $saida = [];
         foreach ($coortes as $c) {
             $lista = $membros[(int) $c->id] ?? [];
@@ -309,8 +373,11 @@ class gestor {
             }
         }
         // Nomes dos usuários do registro (§12), resolvidos numa única consulta.
+        // O e-mail só acompanha o detalhe da gestão (GA-03): o seletor de pessoas
+        // nunca o devolve.
         if (isset($detalhe['userids'])) {
-            $detalhe['usuarios'] = usuarios::por_ids($detalhe['userids']);
+            $detalhe['usuarios'] = usuarios::por_ids($detalhe['userids'],
+                \local_gestaoacademica\local\capabilities::can_manage());
         }
         // Coortes do grupo com nome e membros (§12): a seção só existe em grupo.
         if ($tipo === self::TIPO_GRUPO) {

@@ -28,7 +28,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaDiarios from './ListaDiarios.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -685,17 +684,6 @@
                 </div>
             {/if}
         </form>
-    {/if}
-
-    <!-- Diários encaminhados: a lista da seção Cadastrados fica no fim do próprio
-         formulário Novo, como nas demais etapas sem seção própria (§13). O Acesso
-         é envio avulso e não lista os cadastrados. -->
-    {#if !ehAcesso && aoDetalhar}
-        <section class="gs-cadastrados-embutidos" aria-label="Diários de instrução cadastrados">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Diários de instrução cadastrados</h4>
-            <ListaDiarios {config} {versao} aoErro={aoErro} aoSucesso={aoSalvo} {aoDetalhar} />
-        </section>
     {/if}
 </div>
 

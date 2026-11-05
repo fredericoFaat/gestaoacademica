@@ -14,6 +14,8 @@
     import Paginacao from '../lib/Paginacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { ModalidadeInforme } from '../lib/types';
 
     let {
@@ -34,6 +36,8 @@
     let modalidades = $state<ModalidadeInforme[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<ModalidadeInforme | null>(null);
+    // Seleção em lote (§16): modalidade em uso continua recusada pela exclusão.
+    let selecionados = $state<number[]>([]);
 
     /** Paginação da lista: 5 modalidades por página, como o Avisos da Caixa. */
     const POR_PAGINA = 5;
@@ -77,6 +81,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="informe_modalidade_texto" {aoErro} />
+    <SelecaoLote {config} entidade="informe_modalidade_texto" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if modalidades.length === 0}
@@ -86,6 +91,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Modalidade de informe">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade de fluxo</th>
@@ -96,6 +102,7 @@
                 <tbody>
                     {#each visiveis as modalidade (modalidade.id)}
                         <tr>
+                            <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title} bind:selecionados /></td>
                             <td>{modalidade.id}</td>
                             <td>{modalidade.title}</td>
                             <td>{modalidade.tiponome || SEM_DATA}</td>

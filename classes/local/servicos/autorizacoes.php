@@ -167,7 +167,7 @@ class autorizacoes {
             ['chave' => 'rel_historico', 'rotulo' => 'Histórico acadêmico discente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_docente', 'rotulo' => 'Histórico acadêmico docente', 'grupo' => 'Relatórios'],
             ['chave' => 'rel_explorador', 'rotulo' => 'Explorador de formação', 'grupo' => 'Relatórios'],
-            ['chave' => 'rel_neuro', 'rotulo' => 'Relatório de neuroaprendizagem', 'grupo' => 'Relatórios'],
+            ['chave' => 'rel_neuro', 'rotulo' => 'Perfil cognitivo', 'grupo' => 'Relatórios'],
 
             // Caixa: os botões da linha e o card Avisos.
             ['chave' => 'cx_responder', 'rotulo' => 'Responder', 'grupo' => 'Caixa'],
@@ -372,18 +372,19 @@ class autorizacoes {
         'dashboard_resumo' => ['rel_dashboard'],
         'relatorio_listar' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
             'rel_diario', 'rel_programacao', 'rel_curso'],
-        'relatorio_detalhar' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
-            'rel_diario', 'rel_programacao', 'rel_curso'],
+        // Detalhe e exportação são de **uma** modalidade: a chave é a dela, não a
+        // união de todas (GA-06). O `relatorio_registro` confere a modalidade do
+        // registro no `switch`; as chaves aqui são só as que ele pode atender.
+        'relatorio_detalhar' => ['rel_enquete'],
         'relatorio_registro' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
-            'rel_diario', 'rel_programacao', 'rel_curso'],
-        'relatorio_respostas' => ['rel_enquete', 'rel_informe', 'rel_publicacao', 'rel_lista_presenca',
-            'rel_diario', 'rel_programacao', 'rel_curso'],
+            'rel_diario'],
+        'relatorio_respostas' => ['rel_enquete'],
         'relatorio_programacao' => ['rel_programacao'],
         'relatorio_curso' => ['rel_curso'],
         'neuro_usuarios' => ['rel_neuro'],
         'neuro_relatorio' => ['rel_neuro'],
         // O Relatório de questionários virou o bloco Questionários do Diagnóstico
-        // discente, que foi mesclado ao Relatório de neuroaprendizagem: a leitura
+        // discente, que foi mesclado ao Perfil cognitivo: a leitura
         // segue a chave do relatório que a mostra (§15/§16).
         'questionarios_usuarios' => ['rel_neuro'],
         'questionarios_relatorio' => ['rel_neuro'],
@@ -404,7 +405,7 @@ class autorizacoes {
         'explorador_iniciar' => ['rel_explorador'],
         'explorador_expandir' => ['rel_explorador'],
         'explorador_buscar' => ['rel_explorador'],
-        // A Análise de itens (TRI) vive dentro do Relatório de neuroaprendizagem:
+        // A Análise de itens (TRI) vive dentro do Perfil cognitivo:
         // a leitura segue a chave do próprio relatório.
         'tri_questionarios' => ['rel_neuro'],
         'tri_matriz' => ['rel_neuro'],
@@ -419,6 +420,32 @@ class autorizacoes {
      * @param int $userid 0 usa o usuário da sessão
      * @return bool
      */
+    /**
+     * Chave da matriz que cada modalidade do Relatório detalhado exige.
+     *
+     * Cada bloco (lista, detalhe, exportação e impressão) é liberado pela chave
+     * da **sua** modalidade: uma permissão não abre as demais (GA-06).
+     *
+     * @var array<string, string>
+     */
+    public const CHAVES_MODALIDADE = [
+        'enquete' => 'rel_enquete',
+        'informe' => 'rel_informe',
+        'publicacao' => 'rel_publicacao',
+        'lista_presenca' => 'rel_lista_presenca',
+        'diario' => 'rel_diario',
+    ];
+
+    /**
+     * Chave da matriz de uma modalidade do Relatório (`_enquete.modalidade`).
+     *
+     * @param string $modalidade enquete, informe, publicacao, lista_presenca ou diario
+     * @return string
+     */
+    public static function chave_modalidade(string $modalidade): string {
+        return self::CHAVES_MODALIDADE[$modalidade] ?? 'rel_enquete';
+    }
+
     public static function permite_operacao(string $operacao, int $userid = 0): bool {
         $chaves = self::OPERACOES[$operacao] ?? [];
         if (!$chaves) {

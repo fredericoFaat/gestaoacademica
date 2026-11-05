@@ -4,6 +4,8 @@
     import type { ConfigApp } from '../lib/mount';
     import { SEM_DATA } from '../lib/datas';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import type {
         DadosDetalhe,
@@ -44,6 +46,10 @@
     let certificacoes = $state<ItemCertificacao[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<{ id: number; name: string } | null>(null);
+    // Seleção em lote (§16): a etapa ativa escolhe a entidade e a lista.
+    let selecionados = $state<number[]>([]);
+    let itensLote = $derived(entidade === 'quadro' ? quadros
+        : entidade === 'certificacao' ? certificacoes : especialidades);
     let geracao = 0;
 
     /** Carrega quadros, especialidades e certificações; a etapa ativa escolhe a lista. */
@@ -96,6 +102,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={entidade} {aoErro} />
+    <SelecaoLote {config} {entidade} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'certificacao'}
@@ -106,6 +113,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Certificação">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
@@ -115,6 +123,7 @@
                     <tbody>
                         {#each certificacoes as certificacao (certificacao.id)}
                             <tr>
+                                <td><SelecaoCaixa id={certificacao.id} rotulo={certificacao.title} bind:selecionados /></td>
                                 <td>{certificacao.id}</td>
                                 <td>{certificacao.title}</td>
                                 <td>{certificacao.sigla || SEM_DATA}</td>
@@ -151,6 +160,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Quadro">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
@@ -160,6 +170,7 @@
                     <tbody>
                         {#each quadros as quadro (quadro.id)}
                             <tr>
+                                <td><SelecaoCaixa id={quadro.id} rotulo={quadro.title} bind:selecionados /></td>
                                 <td>{quadro.id}</td>
                                 <td>{quadro.title}</td>
                                 <td>{quadro.sigla || SEM_DATA}</td>
@@ -196,6 +207,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Especialidade">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
@@ -206,6 +218,7 @@
                     <tbody>
                         {#each especialidades as especialidade (especialidade.id)}
                             <tr>
+                                <td><SelecaoCaixa id={especialidade.id} rotulo={especialidade.title} bind:selecionados /></td>
                                 <td>{especialidade.id}</td>
                                 <td>{especialidade.title}</td>
                                 <td>{especialidade.sigla || SEM_DATA}</td>

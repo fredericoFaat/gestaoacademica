@@ -7,8 +7,8 @@
      * A tela só mostra o fluxo do tipo da modalidade, para conferência — o servidor
      * deriva o tipo da modalidade na gravação.
      *
-     * Os informes já encaminhados ficam no fim desta mesma etapa (a seção
-     * Cadastrados não existe para ela), com exportação, edição e exclusão.
+     * Os informes já encaminhados ficam na seção **Cadastrados** do drawer, com
+     * exportação, edição e exclusão.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -17,7 +17,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaInformes from './ListaInformes.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -291,15 +290,6 @@
                 </button>
             </div>
         </form>
-
-        <!-- Informes cadastrados: a tabela da antiga seção Cadastrados, no fim da
-             etapa, com exportação, edição e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Informes cadastrados">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Informes cadastrados</h4>
-            <ListaInformes {config} versao={versaoInformes} {aoEditar} {aoErro}
-                aoSucesso={excluiu} />
-        </section>
     {/if}
 </div>
 

@@ -471,7 +471,7 @@
                 </div>
             </section>
 
-            <Cartao titulo="Situação Moodle" id="gs-historico-moodle">
+            <Cartao acordeao titulo="Situação Moodle" id="gs-historico-moodle">
                 <p class="sys-muted gs-historico-nota">
                     Andamento nos cursos do Moodle, pela conclusão do próprio curso (somente leitura).
                 </p>
@@ -506,7 +506,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Situação acadêmica" id="gs-historico-academica">
+            <Cartao acordeao titulo="Situação acadêmica" id="gs-historico-academica">
                 <p class="sys-muted gs-historico-nota">
                     Curso acadêmico, unidade didática e conteúdo curricular.
                     {#if podeGerir}
@@ -695,7 +695,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Listas de presença" id="gs-historico-listas">
+            <Cartao acordeao titulo="Listas de presença" id="gs-historico-listas">
                 <p class="sys-muted gs-historico-nota">
                     Presença, motivo da ausência, eventos e observações das listas em que o discente aparece.
                 </p>
@@ -750,7 +750,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Diários de instrução" id="gs-historico-diarios">
+            <Cartao acordeao titulo="Diários de instrução" id="gs-historico-diarios">
                 <p class="sys-muted gs-historico-nota">
                     Observação, fatos observados, eventos, ementas, conteúdos e metodologias dos diários do discente.
                 </p>
@@ -788,7 +788,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Resultados das avaliações" id="gs-historico-avaliacoes">
+            <Cartao acordeao titulo="Resultados das avaliações" id="gs-historico-avaliacoes">
                 {#if relatorio.avaliacoes.length === 0}
                     <p class="sys-vazio">Nenhuma nota lançada para este discente.</p>
                 {:else}

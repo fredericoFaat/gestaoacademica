@@ -5,6 +5,8 @@
     import { SEM_DATA } from '../lib/datas';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type {
         Ementa,
         ElementoCurricular,
@@ -47,6 +49,8 @@
     // A etapa do tipo de unidade saiu do fluxo: a lista só exclui as quatro
     // entidades restantes.
     let paraExcluir = $state<Exclude<RegistroUnidade, TipoUnidadeCurricular> | null>(null);
+    // Seleção em lote (§16) de unidades e ementas; o conteúdo curricular tem a sua.
+    let selecionadosLote = $state<number[]>([]);
     let geracao = 0;
     // Exclusão em massa dos conteúdos curriculares: confirmada no diálogo do §8.
     let confirmarExclusaoMassa = $state(false);
@@ -180,7 +184,8 @@
 </script>
 
 <style>
-    /* Botão de exportação e exclusão em massa lado a lado, acima da lista. */
+    /* Ações de exclusão em massa dos conteúdos curriculares, abaixo do botão de
+       exportação (que fica sozinho no topo, como nas demais listas do plugin). */
     .gs-lista-acoes {
         display: flex;
         flex-wrap: wrap;
@@ -191,9 +196,14 @@
 </style>
 
 <div aria-busy={carregando}>
-    <div class="gs-lista-acoes">
-        <BotaoExportar {config} entidade={entidade} arquivo={ARQUIVO_CSV[entidade]} {aoErro} />
-        {#if entidade === 'elemento' && config.podeGerir === true && elementos.length > 0}
+    <BotaoExportar {config} entidade={entidade} arquivo={ARQUIVO_CSV[entidade]} {aoErro} />
+    {#if entidade !== 'elemento'}
+        <!-- O conteúdo curricular tem a exclusão em lote própria (seleção por ementa). -->
+        <SelecaoLote {config} {entidade} itens={entidade === 'unidade' ? unidades : ementas}
+            bind:selecionados={selecionadosLote} {aoErro} {aoSucesso} />
+    {/if}
+    {#if entidade === 'elemento' && config.podeGerir === true && elementos.length > 0}
+        <div class="gs-lista-acoes">
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
                 onclick={() => (confirmarExclusaoSelecionados = true)}
                 disabled={selecionados.length === 0 || excluindoSelecionados}>
@@ -203,8 +213,8 @@
                 onclick={() => (confirmarExclusaoMassa = true)} disabled={excluindoTodos || excluindoSelecionados}>
                 Excluir todos os conteúdos curriculares
             </button>
-        {/if}
-    </div>
+        </div>
+    {/if}
 
     <DialogoConfirmacao
         aberto={confirmarExclusaoSelecionados}
@@ -234,6 +244,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Unidade didática">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
@@ -244,6 +255,7 @@
                     <tbody>
                         {#each unidades as unidade (unidade.id)}
                             <tr>
+                                <td><SelecaoCaixa id={unidade.id} rotulo={unidade.title} bind:selecionados={selecionadosLote} /></td>
                                 <td>{unidade.id}</td>
                                 <td>{unidade.title}</td>
                                 <td>{unidade.sigla || SEM_DATA}</td>
@@ -278,6 +290,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Ementa">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Unidades didáticas</th>
@@ -288,6 +301,7 @@
                     <tbody>
                         {#each ementas as ementa (ementa.id)}
                             <tr>
+                                <td><SelecaoCaixa id={ementa.id} rotulo={ementa.title} bind:selecionados={selecionadosLote} /></td>
                                 <td>{ementa.id}</td>
                                 <td>{ementa.title}</td>
                                 <td>{ementa.unidades.length > 0 ? ementa.unidades.join(', ') : SEM_DATA}</td>

@@ -5,6 +5,8 @@
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { DadosDetalhe, ItemEstrutura } from '../lib/types';
 
     let {
@@ -43,6 +45,8 @@
     let itens = $state<ItemEstrutura[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<ItemEstrutura | null>(null);
+    // Seleção em lote (§16): a entidade é a etapa ativa (setor, ocupação ou ação).
+    let selecionados = $state<number[]>([]);
     let geracao = 0;
 
     async function carregar(): Promise<void> {
@@ -87,6 +91,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} {entidade} {aoErro} />
+    <SelecaoLote {config} {entidade} itens={itens} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if itens.length === 0}
@@ -96,6 +101,7 @@
             <table class="sys-tabela" aria-label={`Cadastrados: ${rotulo}`}>
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         {#if entidade === 'setor'}
@@ -111,6 +117,7 @@
                 <tbody>
                     {#each itens as item (item.id)}
                         <tr>
+                            <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
                             <td><code title="Use Nome#id no CSV para desambiguar">{item.id}</code></td>
                             <td>{item.title}</td>
                             {#if entidade === 'setor'}

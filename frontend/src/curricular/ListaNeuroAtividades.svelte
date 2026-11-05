@@ -6,6 +6,8 @@
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { RegistroNeuroAtividade } from '../lib/types';
 
     let {
@@ -25,6 +27,8 @@
     let atividades = $state<RegistroNeuroAtividade[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroNeuroAtividade | null>(null);
+    // Seleção em lote (§16) limitada ao filtro de área: só o que está na tela.
+    let selecionados = $state<number[]>([]);
     let geracao = 0;
 
     /** Filtro por área: vazio mostra as atividades de todas as áreas. */
@@ -98,9 +102,12 @@
             <p class="sys-vazio">Nenhuma atividade especializada cadastrada para esta área.</p>
         {:else}
         <div class="overflow-x-auto">
+            <SelecaoLote {config} entidade="neuro_atividade" itens={atividadesVisiveis}
+                bind:selecionados {aoErro} {aoSucesso} />
             <table class="sys-tabela" aria-label="Atividades especializadas cadastradas">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Área</th>
                         <th scope="col">Unidade didática</th>
@@ -113,6 +120,7 @@
                 <tbody>
                     {#each atividadesVisiveis as atividade (atividade.id)}
                         <tr>
+                            <td><SelecaoCaixa id={atividade.id} rotulo={atividade.unidadenome} bind:selecionados /></td>
                             <td><code title="Use Nome#id no CSV para desambiguar">{atividade.id}</code></td>
                             <td>{atividade.areanome || SEM_DATA}</td>
                             <td>{atividade.unidadenome || SEM_DATA}</td>

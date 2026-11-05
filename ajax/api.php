@@ -170,7 +170,7 @@ $operacoes = [
     // a capability de escrita.
     'listar' => null,
     'detalhar' => capabilities::VIEW,
-    'usuarios' => null,
+    'usuarios_buscar' => null,
     'coortes' => capabilities::VIEW,
     'proximo_codigo' => capabilities::VIEW,
     'usuarios_grupos' => capabilities::VIEW,
@@ -178,6 +178,9 @@ $operacoes = [
     'usuarios_subturmas' => capabilities::VIEW,
     'salvar' => capabilities::MANAGE,
     'excluir' => capabilities::MANAGE,
+    // Exclusão em lote da lista de Cadastrados (subturma): os ids marcados vão
+    // na mesma transação, com uma linha de auditoria para o lote.
+    'excluir_lote' => capabilities::MANAGE,
     'previa' => capabilities::MANAGE,
     'exportar' => capabilities::VIEW,
     'modalidade' => capabilities::MANAGE,
@@ -211,16 +214,18 @@ $operacoes = [
     'classificador_questoes' => capabilities::VIEW,
     'classificador_questao' => capabilities::VIEW,
     'classificador_funcoes' => capabilities::VIEW,
-    'classificador_conteudos' => capabilities::VIEW,
-    'classificador_unidades' => capabilities::VIEW,
-    'classificador_ementas' => capabilities::VIEW,
     'classificador_relacoes' => capabilities::VIEW,
     'classificador_exportar' => capabilities::VIEW,
     'classificador_modelo' => capabilities::VIEW,
     'classificador_previa' => capabilities::MANAGE,
     'classificador_importar' => capabilities::MANAGE,
     'classificador_relacionar' => capabilities::MANAGE,
-    'enquete_listar' => null,
+    // Catálogo público do envio (GA-08): só as modalidades de fluxo de enquete, as
+    // modalidades e o tipo de cada pergunta — sem registros nem destinatários.
+    'enquete_catalogo' => null,
+    // Lista de Cadastrados de enquete: leitura do plugin, com o resultado
+    // filtrado por usuário e sem os atributos internos (§14).
+    'enquete_listar' => capabilities::VIEW,
     'enquete_detalhar' => capabilities::VIEW,
     'enquete_salvar' => null,
     'enquete_excluir' => capabilities::MANAGE,
@@ -309,7 +314,10 @@ $operacoes = [
     'programacao_proximo_codigo' => capabilities::VIEW,
     'programacao_salvar' => null,
     'programacao_excluir' => capabilities::MANAGE,
-    'publicacao_listar' => null,
+    'publicacao_listar' => capabilities::VIEW,
+    // Catálogo de formulário (modalidades de fluxo e modalidades de aviso): o
+    // Acesso precisa dele sem view e não recebe nenhum post (GA-04, §15).
+    'publicacao_catalogo' => null,
     'publicacao_detalhar' => capabilities::VIEW,
     // Leitura do Acesso: sugere o Título (Aviso_) e o código da modalidade sem view.
     'publicacao_proximo_codigo' => null,
@@ -465,9 +473,21 @@ $entidadeCsv = (string) ($payload['entidade'] ?? '');
 try {
     switch ($action) {
         case 'listar':
+            // Grupo e turma são cadastros da gestão: sem a leitura do plugin o
+            // Acesso pede apenas as subturmas que vai oferecer como destino (§15).
+            if (!capabilities::can_view() && $tipo !== gestor::TIPO_SUBTURMA) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'registros' => gestor::listar($tipo)]);
-        case 'usuarios':
-            gestaoacademica_api_responder(['ok' => true, 'usuarios' => usuarios::listar()]);
+        case 'usuarios_buscar':
+            // Busca escopada (GA-03): sem e-mail e, para quem não é gestão, só o
+            // próprio escopo. `limite` 0 devolve todos (gestão); o escopo tem teto.
+            gestaoacademica_api_responder(['ok' => true, 'usuarios' => usuarios::buscar(
+                (string) ($payload['termo'] ?? ''),
+                (int) ($payload['limite'] ?? 0),
+                (int) ($payload['pagina'] ?? 1),
+                (int) $USER->id
+            )]);
         case 'coortes':
             gestaoacademica_api_responder(['ok' => true, 'coortes' => usuarios::coortes()]);
         case 'proximo_codigo':
@@ -488,6 +508,12 @@ try {
             gestaoacademica_api_responder(['ok' => true, 'csv' => csv::modalidade($entidadeCsv, (int) $USER->id)]);
         case 'exportar':
             // Exporta só a entidade pedida, no mesmo formato que a importação aceita (§16).
+            // GA-08: o CSV da enquete leva destinatários e subturmas de **todas** as
+            // enquetes, então acompanha a listagem completa — é da gestão.
+            if ($entidadeCsv === 'enquete' && !capabilities::can_manage()) {
+                gestaoacademica_api_responder(['ok' => false,
+                    'error' => 'Sem permissão para exportar enquetes.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'csv' => csv::exportar($entidadeCsv)]);
         case 'previa':
             $csv = (string) ($payload['csv'] ?? '');
@@ -513,6 +539,15 @@ try {
             gestor::excluir($tipo, $idExcluido);
             gestaoacademica_api_auditar('excluir', $tipo, $idExcluido, 'Exclusão de ' . $tipo . ' #' . $idExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
+        case 'excluir_lote':
+            // Exclusão em lote: uma transação e **uma** linha de auditoria, com a
+            // contagem, como a importação de CSV (§10).
+            $idsLote = is_array($payload['ids'] ?? null) ? $payload['ids'] : [];
+            $excluidosLote = exclusao::lote($tipo, $idsLote, (int) $USER->id);
+            gestaoacademica_api_auditar('excluir_lote', $tipo, 0,
+                'Exclusão em lote de ' . $excluidosLote . ' ' . $tipo . '(s).',
+                ['excluidos' => $excluidosLote]);
+            gestaoacademica_api_responder(['ok' => true, 'excluidos' => $excluidosLote]);
         case 'fluxo_tipo_listar':
             // Sem `modalidade` a resposta é a lista de Cadastrados (todos os tipos);
             // com ela, só os tipos que aquele fluxo pode escolher.
@@ -646,48 +681,44 @@ try {
                 ]);
             gestaoacademica_api_responder(['ok' => true, 'checklist' => $checklistAtualizada]);
         case 'classificador_categorias':
-            gestaoacademica_api_responder(['ok' => true, 'categorias' => classificador::categorias()]);
+            gestaoacademica_api_responder(['ok' => true, 'categorias' => classificador::categorias(
+                (int) $USER->id
+            )]);
         case 'classificador_questoes':
             gestaoacademica_api_responder(['ok' => true, 'questoes' => classificador::questoes(
-                (int) ($payload['categoriaid'] ?? 0)
+                (int) ($payload['categoriaid'] ?? 0),
+                true,
+                (int) $USER->id
             )]);
         case 'classificador_questao':
             gestaoacademica_api_responder(['ok' => true, 'questao' => classificador::questao(
-                (int) ($payload['questionid'] ?? 0)
+                (int) ($payload['questionid'] ?? 0),
+                (int) $USER->id
             )]);
         case 'classificador_funcoes':
             gestaoacademica_api_responder(['ok' => true, 'funcoes' => classificador::funcoes(),
                 'max' => classificador::MAX_FUNCOES]);
-        case 'classificador_conteudos':
-            // O catálogo aceita o filtro por unidade didática e por ementa.
-            gestaoacademica_api_responder(['ok' => true, 'conteudos' => classificador::conteudos(
-                (int) ($payload['unidadeid'] ?? 0),
-                (int) ($payload['ementaid'] ?? 0)
-            ), 'max' => classificador::MAX_CONTEUDOS]);
-        case 'classificador_unidades':
-            gestaoacademica_api_responder(['ok' => true, 'unidades' => classificador::unidades_filtro()]);
-        case 'classificador_ementas':
-            gestaoacademica_api_responder(['ok' => true, 'ementas' => classificador::ementas_filtro(
-                (int) ($payload['unidadeid'] ?? 0)
-            )]);
         case 'classificador_relacoes':
             gestaoacademica_api_responder(['ok' => true] + classificador::relacoes(
                 (int) ($payload['questionid'] ?? 0)
             ));
         case 'classificador_exportar':
-            // Exportação de leitura: questões da categoria com as relações de função
-            // cognitiva e conteúdo curricular. Não é entidade de `csv::ENTIDADES`.
+            // Exportação de leitura: questões da categoria com as funções cognitivas
+            // relacionadas. Não é entidade de `csv::ENTIDADES`.
             gestaoacademica_api_responder(['ok' => true, 'csv' => classificador::csv(
-                (int) ($payload['categoriaid'] ?? 0)
+                (int) ($payload['categoriaid'] ?? 0),
+                (int) $USER->id
             )]);
         case 'classificador_modelo':
             gestaoacademica_api_responder(['ok' => true, 'csv' => classificador::modelo_csv(
-                (int) ($payload['categoriaid'] ?? 0)
+                (int) ($payload['categoriaid'] ?? 0),
+                (int) $USER->id
             )]);
         case 'classificador_previa':
             gestaoacademica_api_responder(['ok' => true] + classificador::previa_csv(
                 (int) ($payload['categoriaid'] ?? 0),
-                (string) ($payload['csv'] ?? '')
+                (string) ($payload['csv'] ?? ''),
+                (int) $USER->id
             ));
         case 'classificador_importar':
             $categoriaImportada = (int) ($payload['categoriaid'] ?? 0);
@@ -709,66 +740,126 @@ try {
             $relacoesClassificadas = classificador::salvar_relacoes(
                 $questaoClassificada,
                 is_array($payload['funcaoids'] ?? null) ? $payload['funcaoids'] : [],
-                is_array($payload['conteudoids'] ?? null) ? $payload['conteudoids'] : [],
                 (int) $USER->id
             );
             gestaoacademica_api_auditar('classificador_relacionar', 'classificador_relacao', $questaoClassificada,
                 'Classificação da questão #' . $questaoClassificada . ' atualizada.', [
                     'questionid' => $questaoClassificada,
                     'funcaoids' => $relacoesClassificadas['funcaoids'],
-                    'conteudoids' => $relacoesClassificadas['conteudoids'],
                 ]);
             gestaoacademica_api_responder(['ok' => true] + $relacoesClassificadas);
+        case 'enquete_catalogo':
+            // Catálogo público do envio (§14, GA-08): modalidades de fluxo de
+            // enquete, modalidades e só o tipo de cada pergunta. Nenhum registro,
+            // destinatário, enunciado ou alternativa.
+            gestaoacademica_api_responder(['ok' => true] + enquetes::catalogo());
         case 'enquete_listar':
-            // As **modalidades de fluxo** e as modalidades alimentam os dropdowns (a modalidade escolhe
-            // a modalidade de fluxo); enquetes, a lista de Cadastrados de enquete. Só os tipos
-            // marcados para **Enquete**: cada Nova modalidade oferece apenas a sua modalidade.
+            // As **modalidades de fluxo** e as modalidades alimentam os dropdowns da
+            // gestão (a modalidade escolhe a modalidade de fluxo); enquetes, a lista
+            // de Cadastrados de enquete. Só os tipos marcados para **Enquete**.
             gestaoacademica_api_responder(['ok' => true, 'tipos' => enquetes::listar_tipos('enquete'),
-                'modalidades' => enquetes::listar_modalidades(), 'enquetes' => enquetes::listar_enquetes()]);
+                'modalidades' => enquetes::listar_modalidades(),
+                // GA-08: a listagem completa é da gestão (`manage`); quem tem só a
+                // leitura recebe as enquetes de que participa, na projeção da lista
+                // (sem destinatários, modalidade ou etapa).
+                'enquetes' => enquetes::listar_enquetes_visiveis((int) $USER->id,
+                    capabilities::can_manage())]);
         case 'dashboard_resumo':
             // KPIs, séries e alertas das áreas: uma resposta só para a página abrir de uma vez.
             gestaoacademica_api_responder(['ok' => true] + dashboard::resumo((int) ($payload['dias'] ?? dashboard::DIAS_PADRAO)));
         case 'relatorio_listar':
             // Relatório: somente leitura, não entra na trilha de auditoria (§10).
-            $pareceres = relatorios::pareceres_por_enquete();
-            $permitidas = array_flip(caixas::enquetes_com_parecer_permitido((int) $USER->id));
-            $resumo = relatorios::resumo_enquetes();
-            foreach ($resumo as $indice => $item) {
-                // Pareceres por etapa: a tela lista todos, na ordem das etapas.
-                $resumo[$indice]['pareceres'] = $pareceres[$item['id']] ?? [];
-                $resumo[$indice]['podeparecer'] = isset($permitidas[$item['id']]);
+            // Cada bloco exige a chave da **sua** modalidade na matriz (GA-06):
+            // liberar um relatório não devolve os dados dos demais.
+            $idRelatorio = (int) $USER->id;
+            $dadosRelatorio = [
+                'respostas' => [],
+                'enquetes' => [],
+                'informes' => [],
+                'listas' => [],
+                'diarios' => [],
+                'publicacoes' => [],
+                'programacoes' => [],
+                'cursos' => [],
+            ];
+            if (autorizacoes::pode('rel_enquete', $idRelatorio)) {
+                $pareceres = relatorios::pareceres_por_enquete();
+                $permitidas = array_flip(caixas::enquetes_com_parecer_permitido($idRelatorio));
+                $resumo = relatorios::resumo_enquetes();
+                foreach ($resumo as $indice => $item) {
+                    // Pareceres por etapa: a tela lista todos, na ordem das etapas.
+                    $resumo[$indice]['pareceres'] = $pareceres[$item['id']] ?? [];
+                    $resumo[$indice]['podeparecer'] = isset($permitidas[$item['id']]);
+                }
+                $dadosRelatorio['respostas'] = relatorios::listar();
+                $dadosRelatorio['enquetes'] = $resumo;
             }
-            gestaoacademica_api_responder(['ok' => true, 'respostas' => relatorios::listar(), 'enquetes' => $resumo,
-                'informes' => relatorios::resumo_informes(),
-                'listas' => relatorios::resumo_listas(),
-                // Diário de instrução tem modalidade e tabelas próprias: o
-                // relatório detalhado tem a lista dele, como as demais (§1).
-                'diarios' => relatorios::resumo_diarios(),
-                'publicacoes' => relatorios::resumo_publicacoes(),
-                'programacoes' => relatorios::resumo_programacao(),
-                'cursos' => relatorios::resumo_cursos()]);
+            if (autorizacoes::pode('rel_informe', $idRelatorio)) {
+                $dadosRelatorio['informes'] = relatorios::resumo_informes();
+            }
+            if (autorizacoes::pode('rel_publicacao', $idRelatorio)) {
+                $dadosRelatorio['publicacoes'] = relatorios::resumo_publicacoes();
+            }
+            if (autorizacoes::pode('rel_lista_presenca', $idRelatorio)) {
+                $dadosRelatorio['listas'] = relatorios::resumo_listas();
+            }
+            // Diário de instrução tem modalidade e tabelas próprias: o
+            // relatório detalhado tem a lista dele, como as demais (§1).
+            if (autorizacoes::pode('rel_diario', $idRelatorio)) {
+                $dadosRelatorio['diarios'] = relatorios::resumo_diarios();
+            }
+            if (autorizacoes::pode('rel_programacao', $idRelatorio)) {
+                $dadosRelatorio['programacoes'] = relatorios::resumo_programacao();
+            }
+            if (autorizacoes::pode('rel_curso', $idRelatorio)) {
+                $dadosRelatorio['cursos'] = relatorios::resumo_cursos();
+            }
+            gestaoacademica_api_responder(['ok' => true] + $dadosRelatorio);
         case 'relatorio_detalhar':
-            // Resultado consolidado da enquete: estatísticas, gráficos e pareceres (somente leitura).
+            // Resultado consolidado da enquete: a chave é a do relatório de
+            // enquetes, não a união de todas as modalidades (GA-06).
+            if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'relatorio' => relatorios::detalhar(
                 (int) ($payload['enqueteid'] ?? 0)
             )]);
         case 'relatorio_respostas':
-            // Exportação das enquetes escolhidas (mesma modalidade): matriz de perguntas e respostas.
+            // Exportação das enquetes escolhidas (mesma modalidade): matriz de
+            // perguntas e respostas, pela chave do relatório de enquetes (GA-06).
+            if (!autorizacoes::pode('rel_enquete', (int) $USER->id) && !capabilities::can_manage()) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'respostas' => relatorios::listar_para_exportacao(
                 (array) ($payload['enqueteids'] ?? [])
             )]);
         case 'relatorio_registro':
-            // Relatório de lista de presença e de aviso: detalhe somente leitura.
+            // Relatório de lista de presença, aviso, informe e diário: o detalhe
+            // exige a chave da modalidade do **registro**, não de qualquer
+            // relatório (GA-06).
+            $idRegistroRelatorio = (int) ($payload['enqueteid'] ?? 0);
+            $modalidadeRegistro = (string) $DB->get_field('local_gestaoacademica_enquete', 'modalidade',
+                ['id' => $idRegistroRelatorio]);
+            if (!autorizacoes::pode(autorizacoes::chave_modalidade($modalidadeRegistro), (int) $USER->id)
+                    && !capabilities::can_manage()) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'registro' => relatorios::detalhar_registro(
-                (int) ($payload['enqueteid'] ?? 0)
+                $idRegistroRelatorio
             )]);
         case 'relatorio_programacao':
-            // Programação: dias, eventos e unidades didáticas, somente leitura.
+            // Programação: a chave é a do relatório de programação (GA-06).
+            if (!autorizacoes::pode('rel_programacao', (int) $USER->id) && !capabilities::can_manage()) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'programacao' => relatorios::detalhar_programacao(
                 (int) ($payload['programacaoid'] ?? 0)
             )]);
         case 'relatorio_curso':
-            // Curso acadêmico: vínculo, PPC, currículo, unidades e avaliações, somente leitura.
+            // Curso acadêmico: a chave é a do relatório de cursos (GA-06).
+            if (!autorizacoes::pode('rel_curso', (int) $USER->id) && !capabilities::can_manage()) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'curso' => relatorios::detalhar_curso(
                 (int) ($payload['cursoid'] ?? 0)
             )]);
@@ -787,11 +878,15 @@ try {
                 (string) ($payload['termo'] ?? '')
             ));
         case 'neuro_usuarios':
-            // Seletor do relatório de neuroaprendizagem: somente leitura.
+            // Seletor do perfil cognitivo: somente leitura.
             gestaoacademica_api_responder(['ok' => true, 'usuarios' => neuro::usuarios()]);
         case 'neuro_relatorio':
             // Desenvolvimento, desempenho e contexto do estudante (somente leitura).
             // Os filtros de curso e questionário recortam as tentativas do relatório.
+            // O estudante está no escopo de quem consulta (GA-05).
+            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'relatorio' => neuro::relatorio(
                 (int) ($payload['userid'] ?? 0),
                 (int) ($payload['cursoid'] ?? 0),
@@ -799,22 +894,34 @@ try {
             )]);
         case 'neuro_evidencias':
             // Drill-down item a item de uma função cognitiva (somente leitura).
+            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'evidencias' => neuro::evidencias(
                 (int) ($payload['userid'] ?? 0),
                 (int) ($payload['funcaoid'] ?? 0)
             )]);
         case 'neuro_item':
             // Enunciado e alternativas do item, sob demanda no drill-down (leitura).
+            // A questão é conferida contra as tentativas do estudante do relatório:
+            // o id solto não abre item de outro curso (§14).
             $questionidItem = (int) ($payload['questionid'] ?? 0);
             if ($questionidItem <= 0) {
                 throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
             }
-            gestaoacademica_api_responder(['ok' => true, 'questao' => classificador::questao($questionidItem)]);
+            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
+            gestaoacademica_api_responder(['ok' => true, 'questao' => neuro::item(
+                (int) ($payload['userid'] ?? 0),
+                $questionidItem,
+                (int) $USER->id
+            )]);
         case 'neuro_parecer_salvar':
             $estudanteNeuro = (int) ($payload['userid'] ?? 0);
             $idParecerNeuro = neuro::salvar_parecer($payload, (int) $USER->id);
             gestaoacademica_api_auditar('neuro_parecer_salvar', neuro::ENTIDADE, $idParecerNeuro,
-                'Parecer de neuroaprendizagem registrado.', [
+                'Parecer do perfil cognitivo registrado.', [
                     'userid' => $estudanteNeuro,
                 ]);
             gestaoacademica_api_responder(['ok' => true, 'id' => $idParecerNeuro]);
@@ -885,7 +992,11 @@ try {
             // Seletor do relatório de questionários: somente leitura.
             gestaoacademica_api_responder(['ok' => true, 'usuarios' => questionarios::usuarios()]);
         case 'questionarios_relatorio':
-            // Cursos, questionários e tentativas do estudante (somente leitura).
+            // Cursos, questionários e tentativas do estudante (somente leitura),
+            // dentro do escopo de quem consulta (GA-05).
+            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'relatorio' => questionarios::resultados(
                 (int) ($payload['userid'] ?? 0)
             )]);
@@ -950,6 +1061,10 @@ try {
             gestaoacademica_api_responder(['ok' => true, 'usuarios' => diagnostico::usuarios()]);
         case 'diagnostico_relatorio':
             // Presença, metodologias, fatos e acerto por função/conteúdo do estudante.
+            // O estudante está no escopo de quem consulta (GA-05).
+            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'relatorio' => diagnostico::relatorio(
                 (int) ($payload['userid'] ?? 0),
                 (int) ($payload['cursoid'] ?? 0),
@@ -960,38 +1075,31 @@ try {
             // Seletor do painel cognitivo: os mesmos estudantes das subturmas.
             gestaoacademica_api_responder(['ok' => true, 'usuarios' => cognitivo::usuarios()]);
         case 'cognitivo_painel':
-            // Duas camadas (desenvolvimento e mobilização) em um payload de leitura.
+            // Duas camadas (desenvolvimento e mobilização) em um payload de leitura,
+            // dentro do escopo de quem consulta (GA-05).
+            if (!historico_discente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'painel' => cognitivo::painel(
                 (int) ($payload['userid'] ?? 0)
             )]);
         case 'historico_usuarios':
-            // Seletor do histórico acadêmico discente: estudantes das subturmas.
-            // O usuário comum (sem gestão e sem designação) só vê o próprio
-            // histórico, então a lista traz apenas ele (§15).
-            if (capabilities::is_usuario_comum()) {
-                // A lista do seletor usa `nome` + `username` (o mesmo contrato de
-                // `historico_discente::usuarios()`), não o shape de `usuarios::por_ids()`.
-                $proprioHistorico = \core_user::get_user((int) $USER->id,
-                    'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename, username',
-                    IGNORE_MISSING);
-                $usuariosHistorico = $proprioHistorico ? [[
-                    'id' => (int) $proprioHistorico->id,
-                    'nome' => fullname($proprioHistorico),
-                    'username' => (string) $proprioHistorico->username,
-                ]] : [];
-            } else {
-                $usuariosHistorico = historico_discente::usuarios();
-            }
-            gestaoacademica_api_responder(['ok' => true, 'usuarios' => $usuariosHistorico]);
+            // Seletor do histórico acadêmico discente: a lista é o **escopo** de
+            // quem consulta (GA-05) — gestão vê todos, o docente vê os alunos das
+            // suas unidades e o comum vê só o próprio.
+            gestaoacademica_api_responder(['ok' => true,
+                'usuarios' => historico_discente::usuarios(historico_discente::LIMITE_USUARIOS,
+                    (int) $USER->id)]);
         case 'historico_relatorio':
             // Situação Moodle, cursos acadêmicos, unidades, conteúdos e notas do estudante.
             $estudanteHistoricoAlvo = (int) ($payload['userid'] ?? 0);
-            // O usuário comum só abre o próprio histórico: o id do cliente não
-            // autoriza ler o de outra pessoa (§15).
-            if (capabilities::is_usuario_comum() && $estudanteHistoricoAlvo !== (int) $USER->id) {
+            // Autorização por aluno (GA-05): a designação em qualquer contexto não
+            // abre o histórico de terceiros — só a gestão, o próprio estudante e o
+            // docente das unidades didáticas em que ele estuda.
+            if (!historico_discente::pode_ver($estudanteHistoricoAlvo, (int) $USER->id)) {
                 gestaoacademica_api_responder([
                     'ok' => false,
-                    'error' => 'Você só pode ver o seu próprio histórico.',
+                    'error' => 'Você só pode ver o histórico de estudantes das suas turmas.',
                 ], 403);
             }
             gestaoacademica_api_responder(['ok' => true, 'relatorio' => historico_discente::relatorio(
@@ -1037,10 +1145,21 @@ try {
                 ]);
             gestaoacademica_api_responder(['ok' => true, 'total' => $totalLote]);
         case 'historico_docente_usuarios':
-            // Seletor do histórico acadêmico docente: quem tem designação.
-            gestaoacademica_api_responder(['ok' => true, 'usuarios' => historico_docente::usuarios()]);
+            // Seletor do histórico acadêmico docente: a lista é o escopo de quem
+            // consulta (GA-05) — gestão vê todos, o docente vê a si e a quem
+            // compartilha unidade didática em vigor.
+            gestaoacademica_api_responder(['ok' => true,
+                'usuarios' => historico_docente::usuarios(historico_docente::LIMITE_USUARIOS,
+                    (int) $USER->id)]);
         case 'historico_docente_relatorio':
             // Unidades, eventos e participação nos fluxos do docente escolhido.
+            // O id do cliente não autoriza docente sem vínculo acadêmico (GA-05).
+            if (!historico_docente::pode_ver((int) ($payload['userid'] ?? 0), (int) $USER->id)) {
+                gestaoacademica_api_responder([
+                    'ok' => false,
+                    'error' => 'Você só pode ver o histórico de docentes das suas unidades.',
+                ], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'relatorio' => historico_docente::relatorio(
                 (int) ($payload['userid'] ?? 0)
             )]);
@@ -1291,9 +1410,17 @@ try {
             gestaoacademica_api_responder(['ok' => true,
                 'docentes' => listas_presenca::docentes_das_unidades($payload['unidadeids'] ?? [])]);
         case 'programacao_listar':
-            // As três listas alimentam as etapas e a aba Cadastrados da programação.
-            gestaoacademica_api_responder(['ok' => true, 'cursos' => programacao::cursos()]
-                + programacao::listar());
+            // As três listas alimentam as etapas e a aba Cadastrados da programação;
+            // `agendaseditaveis` é o que o Acesso pode abrir (a gestão vê todas).
+            // `agendaseditaveis` e os dropdowns são a leitura do Acesso; as
+            // programações gravadas (Cadastrados) exigem a leitura do plugin (§15).
+            $dadosProgramacao = programacao::listar();
+            if (!capabilities::can_view()) {
+                $dadosProgramacao['programacoes'] = [];
+            }
+            gestaoacademica_api_responder(['ok' => true, 'cursos' => programacao::cursos(),
+                'agendaseditaveis' => programacao::agendas_editaveis((int) $USER->id)]
+                + $dadosProgramacao);
         case 'programacao_detalhar':
             $campoDetalheProgramacao = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoDetalheProgramacao, [
@@ -1311,12 +1438,26 @@ try {
         case 'programacao_por_agenda':
             // A 3.ª etapa é a edição da programação da agenda; devolve a linha
             // única com seus dias e eventos (ou null numa agenda antiga).
+            // A agenda do Acesso é uma das editáveis do usuário. A programação
+            // gravada de outra agenda é da gestão: o id sozinho não autoriza (§15).
+            $idAgendaProgramacao = (int) ($payload['agendaid'] ?? 0);
+            if (!capabilities::can_view()
+                    && !in_array($idAgendaProgramacao, programacao::agendas_editaveis((int) $USER->id), true)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true,
-                'registro' => programacao::por_agenda((int) ($payload['agendaid'] ?? 0))]);
+                'registro' => programacao::por_agenda($idAgendaProgramacao)]);
         case 'programacao_exportar_ics':
             // Exportação: devolve o conteúdo do .ics da programação gravada da
             // agenda, que a tela baixa como arquivo (nada é gravado).
-            $exportacaoIcal = programacao::exportar_ics((int) ($payload['agendaid'] ?? 0));
+            // Só a agenda que o usuário pode abrir: o .ics leva dias, eventos e
+            // unidades didáticas do registro (§15).
+            $idAgendaIcal = (int) ($payload['agendaid'] ?? 0);
+            if (!capabilities::can_view()
+                    && !in_array($idAgendaIcal, programacao::agendas_editaveis((int) $USER->id), true)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
+            $exportacaoIcal = programacao::exportar_ics($idAgendaIcal);
             gestaoacademica_api_responder(['ok' => true] + $exportacaoIcal);
         case 'programacao_proximo_codigo':
             gestaoacademica_api_responder(['ok' => true, 'codigo' => programacao::proximo_codigo(
@@ -1337,19 +1478,32 @@ try {
             ], true)) {
                 $campoProgramacao = programacao::AGENDA;
             }
-            $idProgramacao = match ($campoProgramacao) {
-                programacao::MODALIDADE => programacao::salvar_modalidade($payload, (int) $USER->id),
-                programacao::PROGRAMACAO => programacao::salvar_programacao($payload, (int) $USER->id),
-                default => programacao::salvar_agenda($payload, (int) $USER->id),
-            };
             $descricaoProgramacao = match ($campoProgramacao) {
                 programacao::AGENDA => 'Agenda salva: ' . (string) ($payload['title'] ?? ''),
                 programacao::MODALIDADE => 'Modalidade de horário salva: ' . (string) ($payload['title'] ?? ''),
                 default => 'Programação salva para a agenda #' . (int) ($payload['agendaid'] ?? 0) . '.',
             };
-            gestaoacademica_api_auditar('programacao_salvar',
-                auditoria::entidade('programacao', $campoProgramacao), $idProgramacao,
-                $descricaoProgramacao, $payload);
+            // A programação grava dentro da própria transação: a trilha vai pelo
+            // callback e entra no mesmo commit (GA-09). As demais etapas auditam aqui.
+            $auditarProgramacao = static function (int $id) use ($descricaoProgramacao, $payload): void {
+                gestaoacademica_api_auditar('programacao_salvar',
+                    auditoria::entidade('programacao', programacao::PROGRAMACAO), $id,
+                    $descricaoProgramacao, $payload);
+            };
+            $idProgramacao = match ($campoProgramacao) {
+                programacao::MODALIDADE => programacao::salvar_modalidade($payload, (int) $USER->id),
+                programacao::PROGRAMACAO => programacao::salvar_programacao(
+                    $payload,
+                    (int) $USER->id,
+                    $auditarProgramacao
+                ),
+                default => programacao::salvar_agenda($payload, (int) $USER->id),
+            };
+            if ($campoProgramacao !== programacao::PROGRAMACAO) {
+                gestaoacademica_api_auditar('programacao_salvar',
+                    auditoria::entidade('programacao', $campoProgramacao), $idProgramacao,
+                    $descricaoProgramacao, $payload);
+            }
             gestaoacademica_api_responder(['ok' => true, 'id' => $idProgramacao]);
         case 'programacao_excluir':
             $campoProgramacaoExcluido = (string) ($payload['entidade'] ?? '');
@@ -1366,22 +1520,34 @@ try {
                 auditoria::entidade('programacao', $campoProgramacaoExcluido), $idProgramacaoExcluido,
                 'Exclusão de ' . $campoProgramacaoExcluido . ' #' . $idProgramacaoExcluido . '.');
             gestaoacademica_api_responder(['ok' => true]);
+        case 'publicacao_catalogo':
+            // Só o que os formulários precisam: nenhum aviso, texto ou perfil.
+            gestaoacademica_api_responder(['ok' => true,
+                'tipos' => publicacoes::listar_tipos(),
+                'modalidades' => publicacoes::listar_modalidades()]);
         case 'publicacao_listar':
-            // As modalidades de fluxo e as modalidades alimentam os dropdowns (a modalidade escolhe
-            // a modalidade de fluxo); avisos, a lista de Cadastrados.
+            // Lista de Cadastrados: exige view e o serviço filtra registro a
+            // registro o que o usuário pode ver (GA-04).
             gestaoacademica_api_responder(['ok' => true,
                 'tipos' => publicacoes::listar_tipos(),
                 'modalidades' => publicacoes::listar_modalidades(),
-                'publicacoes' => publicacoes::listar()]);
+                'publicacoes' => publicacoes::listar((int) $USER->id)]);
         case 'publicacao_detalhar':
             $campoDetalhePublicacao = (string) ($payload['entidade'] ?? '');
             if (!in_array($campoDetalhePublicacao, ['modalidade', 'publicacao'], true)) {
                 $campoDetalhePublicacao = 'modalidade';
             }
+            $idDetalhePublicacao = (int) ($payload['id'] ?? 0);
+            // A capability de leitura não abre o aviso de outro perfil: o detalhe
+            // passa pela mesma autorização da lista (GA-04).
+            if ($campoDetalhePublicacao === 'publicacao'
+                    && !publicacoes::pode_ver($idDetalhePublicacao, (int) $USER->id)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para este registro.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true,
                 'registro' => publicacoes::detalhar_entidade(
                     $campoDetalhePublicacao,
-                    (int) ($payload['id'] ?? 0)
+                    $idDetalhePublicacao
                 )]);
         case 'publicacao_proximo_codigo':
             // O campo Título do aviso (Aviso_) é sugerido no envio e editável no
@@ -1456,8 +1622,13 @@ try {
                 'csv' => publicacoes::boletim_csv((int) $USER->id)]);
         case 'lista_presenca_listar':
             // Modalidades de fluxo, legendas de motivo de ausência e tempo limite
-            // alimentam o formulário; as listas, Cadastrados.
-            gestaoacademica_api_responder(['ok' => true] + listas_presenca::listar());
+            // alimentam o formulário; as listas encaminhadas são Cadastrados e só
+            // saem para quem tem a leitura do plugin (§15).
+            $dadosListaPresenca = listas_presenca::listar();
+            if (!capabilities::can_view()) {
+                $dadosListaPresenca['listas'] = [];
+            }
+            gestaoacademica_api_responder(['ok' => true] + $dadosListaPresenca);
         case 'lista_presenca_detalhar':
             // A etapa Motivo de ausência não tem registro próprio para detalhar.
             gestaoacademica_api_responder(['ok' => true,
@@ -1526,6 +1697,11 @@ try {
         case 'lista_presenca_estudantes':
             // Discentes das **subturmas herdadas pelos eventos** e inscritos no curso
             // do Moodle da unidade didática; sem subturma, cai na turma do projeto.
+            // Nome, e-mail e username dos inscritos: o id do curso sozinho não
+            // autoriza (GA-03) — só pede quem participa do meio acadêmico.
+            if (!listas_presenca::pode_ver_estudantes((int) $USER->id)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             $cursoLista = (int) ($payload['cursoid'] ?? 0);
             $projetoLista = (int) ($payload['projetoid'] ?? 0);
             $subturmasLista = is_array($payload['subturmaids'] ?? null) ? $payload['subturmaids'] : [];
@@ -1568,6 +1744,11 @@ try {
             gestaoacademica_api_responder(['ok' => true, 'cursos' => diarios::cursos(),
                 'tipos' => diarios::tipos_fluxo()]);
         case 'diario_estudantes':
+            // Mesma regra da lista de presença (GA-03): os inscritos do curso só
+            // saem para quem participa do meio acadêmico.
+            if (!listas_presenca::pode_ver_estudantes((int) $USER->id)) {
+                gestaoacademica_api_responder(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
             gestaoacademica_api_responder(['ok' => true, 'estudantes' => diarios::estudantes(
                 (int) ($payload['cursoid'] ?? 0)
             )]);
@@ -2067,8 +2248,17 @@ try {
     debugging($e->getMessage(), DEBUG_DEVELOPER);
     gestaoacademica_api_responder(['ok' => false, 'error' => 'Erro interno. Tente novamente.'], 500);
 } catch (\moodle_exception $e) {
-    // Exceção de domínio: a mensagem é neutra e já vem traduzida.
-    gestaoacademica_api_responder(['ok' => false, 'error' => $e->getMessage()], 400);
+    // Exceção de domínio: a mensagem é neutra e já vem traduzida. A recusa de
+    // permissão sobre o registro e a versão desatualizada têm status próprios
+    // (AGENTS.md §14).
+    $statusExcecao = 400;
+    if (in_array($e->errorcode, ['erro_programacao_sem_permissao', 'erro_questao_sem_permissao',
+            'erro_questao_fora_do_relatorio'], true)) {
+        $statusExcecao = 403;
+    } else if ($e->errorcode === 'erro_programacao_desatualizada') {
+        $statusExcecao = 409;
+    }
+    gestaoacademica_api_responder(['ok' => false, 'error' => $e->getMessage()], $statusExcecao);
 } catch (\Throwable $e) {
     // Erro inesperado: registra no log e devolve mensagem genérica (AGENTS.md §14).
     debugging($e->getMessage(), DEBUG_DEVELOPER);

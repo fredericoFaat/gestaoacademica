@@ -19,15 +19,13 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Classificador de itens avaliativos (seção Corpo docente).
  *
- * Relaciona uma questão do banco do Moodle com as funções cognitivas e os
- * conteúdos curriculares da gestão acadêmica. É a porta de escrita dessa
- * relação: a tela nunca grava direto na tabela.
+ * Relaciona uma questão do banco do Moodle com as funções cognitivas da gestão
+ * acadêmica. É a porta de escrita dessa relação: a tela nunca grava direto na
+ * tabela.
  *
- * A relação usa uma tabela única com `tiporelacao`, em vez de uma tabela por
- * entidade: as duas listas têm o mesmo limite, a mesma validação e a mesma
- * gravação transacional (substitui as relações da questão), então uma tabela só
- * evita duplicar a rotina. O padrão de tela é o mesmo das funções cognitivas:
- * lista de caixas de seleção com até quatro escolhas por questão.
+ * A tabela guarda `tiporelacao` porque o schema é compartilhado: a única
+ * relação usada hoje é a de função cognitiva, com lista de caixas de seleção e
+ * até quatro escolhas por questão.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -39,25 +37,25 @@ class classificador {
     public const TABELA = 'local_gestaoacademica_classificador_relacao';
     /** Tabela das funções cognitivas. */
     public const TABELA_FUNCAO = 'local_gestaoacademica_funcao_cognitiva';
-    /** Tabela dos conteúdos curriculares. */
-    public const TABELA_CONTEUDO = 'local_gestaoacademica_unidade_curricular_elemento';
 
     /** Tipo de relação com a função cognitiva. */
     public const FUNCAO = 'funcao';
-    /** Tipo de relação com o conteúdo curricular. */
-    public const CONTEUDO = 'conteudo';
 
     /** Limite de funções cognitivas por questão. */
     public const MAX_FUNCOES = 4;
-    /** Limite de conteúdos curriculares por questão. */
-    public const MAX_CONTEUDOS = 4;
+
+    /** Capability do Moodle para ler o banco de questões do contexto inteiro. */
+    public const CAP_VER_BANCO = 'moodle/question:viewall';
+
+    /** Capability do Moodle para ler apenas as próprias questões do banco. */
+    public const CAP_VER_PROPRIAS = 'moodle/question:viewmine';
 
     /**
      * Categorias de questões de todos os bancos, com a quantidade de questões.
      *
      * @return array
      */
-    public static function categorias(): array {
+    public static function categorias(int $userid = 0): array {
         global $DB;
 
         $sql = "SELECT qc.id, qc.name, qc.contextid, ctx.contextlevel,
@@ -78,6 +76,12 @@ class classificador {
 
         $categorias = [];
         foreach ($registros as $registro) {
+            // Só os bancos que o usuário pode ver (§14): a lista de categorias não
+            // pode revelar o banco privado de outro curso.
+            $contexto = \context::instance_by_id((int) $registro->contextid, IGNORE_MISSING);
+            if (!$contexto || !self::pode_ver_contexto($contexto, $userid)) {
+                continue;
+            }
             $categorias[] = [
                 'id' => (int) $registro->id,
                 // A categoria do banco de questões tem `name` (não `title`): ler a
@@ -112,19 +116,19 @@ class classificador {
     /**
      * Questões (versão atual) de uma categoria, com as relações já gravadas.
      *
-     * `pendente` é verdadeiro quando falta alguma das duas classificações: a
-     * questão só está classificada com função cognitiva e conteúdo escolhidos.
+     * `pendente` é verdadeiro quando a questão ainda não tem nenhuma função
+     * cognitiva relacionada.
      *
      * @param int $categoriaid categoria do banco de questões
      * @param bool $formatar falso devolve o nome cru (exportação CSV)
      * @return array
      */
-    public static function questoes(int $categoriaid, bool $formatar = true): array {
+    public static function questoes(int $categoriaid, bool $formatar = true, int $userid = 0): array {
         global $DB;
 
-        if (!$DB->record_exists('question_categories', ['id' => $categoriaid])) {
-            throw new \moodle_exception('erro_classificador_categoria_invalida', 'local_gestaoacademica');
-        }
+        // A categoria também é um id do cliente: sem o direito de ler o banco dela
+        // a lista não sai (§14).
+        self::verificar_categoria($categoriaid, $userid);
 
         $sql = "SELECT q.id, q.name, q.qtype, qv.status
                   FROM {question_bank_entries} qbe
@@ -140,8 +144,7 @@ class classificador {
         }
 
         $ids = array_map('intval', array_keys($registros));
-        $funcoes = self::relacoes_das_questoes($ids, self::FUNCAO);
-        $conteudos = self::relacoes_das_questoes($ids, self::CONTEUDO);
+        $funcoes = self::relacoes_das_questoes($ids);
 
         $questoes = [];
         foreach ($registros as $registro) {
@@ -153,9 +156,8 @@ class classificador {
                 'qtypename' => self::nome_qtype((string) $registro->qtype),
                 'status' => (string) $registro->status,
                 'funcoes' => $funcoes[(int) $registro->id] ?? [],
-                'conteudos' => $conteudos[(int) $registro->id] ?? [],
             ];
-            $questao['pendente'] = $questao['funcoes'] === [] || $questao['conteudos'] === [];
+            $questao['pendente'] = $questao['funcoes'] === [];
             $questoes[] = $questao;
         }
         return $questoes;
@@ -172,26 +174,25 @@ class classificador {
      * @param int $categoriaid categoria do banco de questões
      * @return string CSV com BOM
      */
-    public static function csv(int $categoriaid): string {
+    public static function csv(int $categoriaid, int $userid = 0): string {
         $linhas = [];
-        foreach (self::questoes($categoriaid, false) as $questao) {
+        foreach (self::questoes($categoriaid, false, $userid) as $questao) {
             $linhas[] = [
                 (string) $questao['id'],
                 $questao['name'],
                 $questao['qtypename'],
                 $questao['status'],
                 implode('|', $questao['funcoes']),
-                implode('|', $questao['conteudos']),
             ];
         }
         return csv::montar(
-            ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes', 'conteudos'],
+            ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes'],
             $linhas
         );
     }
 
     /** Colunas do arquivo de importação das relações (mesmas da exportação). */
-    public const CSV_CABECALHO = ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes', 'conteudos'];
+    public const CSV_CABECALHO = ['questao', 'pergunta', 'tipo', 'situacao', 'funcoes'];
 
     /**
      * Arquivo de exemplo da importação: cabeçalho e a primeira questão da
@@ -203,8 +204,8 @@ class classificador {
      * @param int $categoriaid categoria do banco de questões
      * @return string CSV com BOM
      */
-    public static function modelo_csv(int $categoriaid): string {
-        $questoes = self::questoes($categoriaid, false);
+    public static function modelo_csv(int $categoriaid, int $userid = 0): string {
+        $questoes = self::questoes($categoriaid, false, $userid);
         $primeira = $questoes[0] ?? null;
         $linha = [
             $primeira ? (string) $primeira['id'] : '0',
@@ -212,7 +213,6 @@ class classificador {
             $primeira ? $primeira['qtypename'] : 'Múltipla escolha',
             $primeira ? $primeira['status'] : 'ready',
             $primeira ? implode('|', $primeira['funcoes']) : '',
-            $primeira ? implode('|', $primeira['conteudos']) : '',
         ];
         return csv::montar(self::CSV_CABECALHO, [$linha]);
     }
@@ -227,7 +227,8 @@ class classificador {
      * @param string $conteudo CSV enviado
      * @return array{validas: int, erros: array, colunas: string[], amostra: array}
      */
-    public static function previa_csv(int $categoriaid, string $conteudo): array {
+    public static function previa_csv(int $categoriaid, string $conteudo, int $userid = 0): array {
+        self::verificar_categoria($categoriaid, $userid);
         $leitura = self::ler_csv($conteudo, $categoriaid);
         return [
             'validas' => count($leitura['validas']),
@@ -240,10 +241,9 @@ class classificador {
     /**
      * Importa as relações do arquivo, substituindo as listas de cada questão.
      *
-     * Cada linha é uma questão da categoria com as funções cognitivas e os
-     * conteúdos curriculares; a gravação usa `salvar_relacoes()`, então a linha
-     * vale como a tela: as duas listas são substituídas por inteiro (lista vazia
-     * limpa as relações da questão).
+     * Cada linha é uma questão da categoria com as funções cognitivas; a
+     * gravação usa `salvar_relacoes()`, então a linha vale como a tela: a lista
+     * é substituída por inteiro (lista vazia limpa as relações da questão).
      *
      * @param int $categoriaid categoria do banco de questões
      * @param string $conteudo CSV enviado
@@ -251,12 +251,13 @@ class classificador {
      * @return array{importados: int, erros: array}
      */
     public static function importar_csv(int $categoriaid, string $conteudo, int $userid): array {
+        self::verificar_categoria($categoriaid, $userid);
         $leitura = self::ler_csv($conteudo, $categoriaid);
         $importados = 0;
         $erros = $leitura['erros'];
         foreach ($leitura['validas'] as $linha) {
             try {
-                self::salvar_relacoes($linha['questionid'], $linha['funcaoids'], $linha['conteudoids'], $userid);
+                self::salvar_relacoes($linha['questionid'], $linha['funcaoids'], $userid);
                 $importados++;
             } catch (\moodle_exception $e) {
                 $erros[] = ['linha' => $linha['linha'], 'erro' => $e->getMessage()];
@@ -270,8 +271,7 @@ class classificador {
      *
      * O cabeçalho é lido por nome (qualquer ordem) e precisa ter exatamente as
      * colunas exportadas; a questão é localizada pelo **id** ou pelo nome e cada
-     * relação pelo rótulo que a tela mostra (sigla/código/nome da função, nome ou
-     * código do conteúdo, com `Nome#id` para desambiguar).
+     * relação pelo rótulo que a tela mostra (sigla/código/nome da função).
      *
      * @param string $conteudo CSV enviado
      * @param int $categoriaid categoria do banco de questões
@@ -317,8 +317,7 @@ class classificador {
             $questoes[(int) $questao['id']] = (int) $questao['id'];
             $questoes['nome:' . self::chave((string) $questao['name'])] = (int) $questao['id'];
         }
-        $funcoes = self::catalogo(self::FUNCAO);
-        $conteudos = self::catalogo(self::CONTEUDO);
+        $funcoes = self::catalogo();
 
         $validas = [];
         $erros = [];
@@ -351,31 +350,19 @@ class classificador {
                 }
                 $funcaoids[] = $id;
             }
-            $conteudoids = [];
-            foreach (self::tokens((string) ($valores['conteudos'] ?? '')) as $token) {
-                $id = (int) ($conteudos[self::chave($token)] ?? 0);
-                if ($id <= 0) {
-                    $erros[] = ['linha' => $numero, 'erro' => 'Conteúdo curricular não encontrado: ' . $token . '.'];
-                    $invalida = true;
-                    continue;
-                }
-                $conteudoids[] = $id;
-            }
             if ($invalida) {
                 continue;
             }
             $funcaoids = array_values(array_unique($funcaoids));
-            $conteudoids = array_values(array_unique($conteudoids));
-            if (count($funcaoids) > self::MAX_FUNCOES || count($conteudoids) > self::MAX_CONTEUDOS) {
+            if (count($funcaoids) > self::MAX_FUNCOES) {
                 $erros[] = ['linha' => $numero, 'erro' => 'A questão aceita no máximo '
-                    . self::MAX_FUNCOES . ' funções cognitivas e ' . self::MAX_CONTEUDOS . ' conteúdos curriculares.'];
+                    . self::MAX_FUNCOES . ' funções cognitivas.'];
                 continue;
             }
             $validas[] = [
                 'linha' => $numero,
                 'questionid' => $questionid,
                 'funcaoids' => $funcaoids,
-                'conteudoids' => $conteudoids,
             ];
         }
         return ['validas' => $validas, 'erros' => $erros, 'colunas' => $colunas, 'amostra' => $amostra];
@@ -392,37 +379,24 @@ class classificador {
     }
 
     /**
-     * Catálogo de funções ou de conteúdos indexado pelo rótulo normalizado.
+     * Catálogo de funções cognitivas indexado pelo rótulo normalizado.
      *
      * A função entra pela sigla (o que a tela mostra), pelo código e pelo nome;
-     * o conteúdo, pelo nome e pelo código. `Nome#id` também resolve.
+     * `Nome#id` também resolve.
      *
-     * @param string $tiporelacao classificador::FUNCAO ou classificador::CONTEUDO
      * @return array<string, int> rótulo normalizado => id
      */
-    private static function catalogo(string $tiporelacao): array {
+    private static function catalogo(): array {
         $saida = [];
-        if ($tiporelacao === self::FUNCAO) {
-            foreach (self::funcoes() as $funcao) {
-                foreach ([$funcao['sigla'], $funcao['title'], $funcao['name']] as $rotulo) {
-                    $chave = self::chave((string) $rotulo);
-                    if ($chave !== '') {
-                        $saida[$chave] ??= (int) $funcao['id'];
-                    }
-                }
-                // `Nome#id` e a coluna que traz só o id também resolvem.
-                $saida[(string) $funcao['id']] ??= (int) $funcao['id'];
-            }
-            return $saida;
-        }
-        foreach (self::conteudos() as $conteudo) {
-            foreach ([$conteudo['name'], $conteudo['title']] as $rotulo) {
+        foreach (self::funcoes() as $funcao) {
+            foreach ([$funcao['sigla'], $funcao['title'], $funcao['name']] as $rotulo) {
                 $chave = self::chave((string) $rotulo);
                 if ($chave !== '') {
-                    $saida[$chave] ??= (int) $conteudo['id'];
+                    $saida[$chave] ??= (int) $funcao['id'];
                 }
             }
-            $saida[(string) $conteudo['id']] ??= (int) $conteudo['id'];
+            // `Nome#id` e a coluna que traz só o id também resolvem.
+            $saida[(string) $funcao['id']] ??= (int) $funcao['id'];
         }
         return $saida;
     }
@@ -479,39 +453,27 @@ class classificador {
     }
 
     /**
-     * Códigos das funções ou nomes dos conteúdos relacionados, por questão.
-     *
-     * Uma consulta por tipo (em vez de um JOIN com as duas tabelas na lista de
-     * questões) evita multiplicar as linhas por causa das duas relações.
+     * Siglas das funções cognitivas relacionadas, por questão.
      *
      * @param int[] $questoes ids das questões
-     * @param string $tiporelacao classificador::FUNCAO ou classificador::CONTEUDO
      * @return array questionid => lista de rótulos
      */
-    private static function relacoes_das_questoes(array $questoes, string $tiporelacao): array {
+    private static function relacoes_das_questoes(array $questoes): array {
         global $DB;
 
         if (!$questoes) {
             return [];
         }
         [$sql, $params] = $DB->get_in_or_equal($questoes, SQL_PARAMS_NAMED);
-        $params['tiporelacao'] = $tiporelacao;
+        $params['tiporelacao'] = self::FUNCAO;
 
-        if ($tiporelacao === self::FUNCAO) {
-            // Função cognitiva aparece pela sigla; sem sigla, o próprio Título (a tabela
-            // não tem `name`/`code`, §16).
-            $select = "SELECT r.questionid, CASE WHEN f.sigla = '' OR f.sigla IS NULL THEN f.title ELSE f.sigla END AS rotulo
-                         FROM {" . self::TABELA . "} r
-                         JOIN {" . self::TABELA_FUNCAO . "} f ON f.id = r.relacaoid
-                        WHERE r.tiporelacao = :tiporelacao AND r.questionid {$sql}
-                     ORDER BY f.title ASC";
-        } else {
-            $select = "SELECT r.questionid, e.title AS rotulo
-                         FROM {" . self::TABELA . "} r
-                         JOIN {" . self::TABELA_CONTEUDO . "} e ON e.id = r.relacaoid
-                        WHERE r.tiporelacao = :tiporelacao AND r.questionid {$sql}
-                     ORDER BY e.title ASC";
-        }
+        // Função cognitiva aparece pela sigla; sem sigla, o próprio Título (a tabela
+        // não tem `name`/`code`, §16).
+        $select = "SELECT r.questionid, CASE WHEN f.sigla = '' OR f.sigla IS NULL THEN f.title ELSE f.sigla END AS rotulo
+                     FROM {" . self::TABELA . "} r
+                     JOIN {" . self::TABELA_FUNCAO . "} f ON f.id = r.relacaoid
+                    WHERE r.tiporelacao = :tiporelacao AND r.questionid {$sql}
+                 ORDER BY f.title ASC";
 
         $saida = [];
         $recordset = $DB->get_recordset_sql($select, $params);
@@ -581,116 +543,26 @@ class classificador {
     }
 
     /**
-     * Unidades didáticas do catálogo, para o filtro dos conteúdos.
-     *
-     * @return array
-     */
-    public static function unidades_filtro(): array {
-        $saida = [];
-        foreach (unidades::listar_unidades() as $unidade) {
-            $saida[] = [
-                'id' => (int) $unidade['id'],
-                'name' => (string) $unidade['name'],
-                'title' => (string) $unidade['title'],
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Ementas do catálogo, opcionalmente só as da unidade escolhida.
-     *
-     * @param int $unidadeid 0 = todas as ementas
-     * @return array
-     */
-    public static function ementas_filtro(int $unidadeid = 0): array {
-        $saida = [];
-        foreach (unidades::listar_ementas() as $ementa) {
-            if ($unidadeid > 0 && !in_array($unidadeid, $ementa['unidadecurricularids'], true)) {
-                continue;
-            }
-            $saida[] = [
-                'id' => (int) $ementa['id'],
-                'name' => (string) $ementa['name'],
-                'title' => (string) $ementa['title'],
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Catálogo de conteúdos curriculares para seleção.
-     *
-     * O conteúdo aponta para a **ementa** e é a ementa que aponta para a unidade
-     * didática (§16), então o filtro por unidade passa pelas ementas dela. Com os
-     * dois filtros, a ementa manda (ela pertence a uma unidade só no filtro).
-     *
-     * @param int $unidadeid 0 = todas as unidades
-     * @param int $ementaid 0 = todas as ementas
-     * @return array
-     */
-    public static function conteudos(int $unidadeid = 0, int $ementaid = 0): array {
-        global $DB;
-
-        $ementas = [];
-        if ($ementaid > 0) {
-            $ementas = [$ementaid];
-        } else if ($unidadeid > 0) {
-            foreach (unidades::listar_ementas() as $ementa) {
-                if (in_array($unidadeid, $ementa['unidadecurricularids'], true)) {
-                    $ementas[] = (int) $ementa['id'];
-                }
-            }
-        }
-
-        $saida = [];
-        $registros = $DB->get_records(self::TABELA_CONTEUDO, null, 'title ASC, id ASC',
-            'id, title, ementaids');
-        foreach ($registros as $registro) {
-            if ($ementas && !array_intersect($ementas, comum::ids_array($registro->ementaids))) {
-                continue;
-            }
-            $saida[] = [
-                'id' => (int) $registro->id,
-                'name' => format_string($registro->title),
-                'title' => (string) $registro->title,
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Relações já gravadas de uma questão.
+     * Funções cognitivas já relacionadas a uma questão.
      *
      * @param int $questao id da questão
-     * @return array{funcaoids: int[], conteudoids: int[]}
+     * @return array{funcaoids: int[]}
      */
     public static function relacoes(int $questao): array {
         global $DB;
 
-        $relacoes = [
-            self::FUNCAO => [],
-            self::CONTEUDO => [],
-        ];
-        // O primeiro campo é a chave do array em get_records(): sem o id, as duas
+        // O primeiro campo é a chave do array em get_records(): sem o id, duas
         // funções da mesma questão colapsariam em uma linha só.
         $registros = $DB->get_records(self::TABELA, ['questionid' => $questao], 'id ASC', 'id, tiporelacao, relacaoid');
+        $ids = [];
         foreach ($registros as $registro) {
-            $tipo = (string) $registro->tiporelacao;
-            if (isset($relacoes[$tipo])) {
-                $relacoes[$tipo][] = (int) $registro->relacaoid;
+            if ((string) $registro->tiporelacao === self::FUNCAO) {
+                $ids[] = (int) $registro->relacaoid;
             }
         }
         // Só devolve o que ainda existe no catálogo: a exclusão já limpa a tabela
         // (§16), mas registros antigos não podem virar id fantasma na tela.
-        foreach ($relacoes as $tipo => $ids) {
-            $tabela = $tipo === self::FUNCAO ? self::TABELA_FUNCAO : self::TABELA_CONTEUDO;
-            $relacoes[$tipo] = self::ids_existentes($tabela, $ids);
-        }
-        return [
-            'funcaoids' => $relacoes[self::FUNCAO],
-            'conteudoids' => $relacoes[self::CONTEUDO],
-        ];
+        return ['funcaoids' => self::ids_existentes(self::TABELA_FUNCAO, $ids)];
     }
 
     /**
@@ -717,31 +589,17 @@ class classificador {
      * @param int $questao id da questão
      * @return array
      */
-    public static function questao(int $questao): array {
+    public static function questao(int $questao, int $userid = 0): array {
         global $DB;
 
-        $registro = $DB->get_record('question', ['id' => $questao]);
-        if (!$registro) {
-            throw new \moodle_exception('erro_classificador_questao_invalida', 'local_gestaoacademica');
-        }
-
-        $categoria = $DB->get_record_sql(
-            "SELECT qc.id, qc.name, qc.contextid
-               FROM {question_versions} qv
-               JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
-               JOIN {question_categories} qc ON qc.id = qbe.questioncategoryid
-              WHERE qv.questionid = :questionid",
-            ['questionid' => $questao]
-        );
-        $contexto = $categoria
-            ? \context::instance_by_id((int) $categoria->contextid, IGNORE_MISSING)
-            : \context_system::instance();
+        // O id da questão é global: a autorização é a do banco dela (§14).
+        [$registro, $categoria, $contexto, $gabarito] = self::acesso_questao($questao, $userid);
 
         $respostas = array_values($DB->get_records('question_answers', ['question' => $questao], 'id ASC'));
-        $percentuais = self::percentuais(
+        $percentuais = $gabarito ? self::percentuais(
             (string) $registro->qtype,
             array_map(static fn($resposta): float => (float) $resposta->fraction, $respostas)
-        );
+        ) : [];
         $alternativas = [];
         foreach ($respostas as $indice => $resposta) {
             $alternativas[] = [
@@ -753,8 +611,10 @@ class classificador {
                     'answer',
                     (int) $resposta->id
                 ),
-                'percent' => $percentuais[$indice],
-                'correct' => $percentuais[$indice] > 0,
+                // A fração da alternativa é o gabarito: só acompanha quem lê o
+                // banco inteiro (`viewall`).
+                'percent' => $gabarito ? $percentuais[$indice] : null,
+                'correct' => $gabarito ? $percentuais[$indice] > 0 : null,
             ];
         }
 
@@ -787,35 +647,29 @@ class classificador {
      *
      * @param int $questao id da questão
      * @param array $funcaoids funções cognitivas escolhidas
-     * @param array $conteudoids conteúdos curriculares escolhidos
      * @param int $userid usuário que gravou
-     * @return array{funcaoids: int[], conteudoids: int[]}
+     * @return array{funcaoids: int[]}
      */
-    public static function salvar_relacoes(int $questao, array $funcaoids, array $conteudoids, int $userid): array {
+    public static function salvar_relacoes(int $questao, array $funcaoids, int $userid): array {
         global $DB;
 
-        if (!$DB->record_exists('question', ['id' => $questao])) {
-            throw new \moodle_exception('erro_classificador_questao_invalida', 'local_gestaoacademica');
-        }
+        // Classificar é ato sobre a questão de um banco: o id sozinho não autoriza.
+        self::acesso_questao($questao, $userid);
         $funcoes = self::limpar($funcaoids, self::MAX_FUNCOES, 'erro_classificador_limite_funcoes');
-        $conteudos = self::limpar($conteudoids, self::MAX_CONTEUDOS, 'erro_classificador_limite_conteudos');
         self::validar_ids(self::TABELA_FUNCAO, $funcoes, 'erro_classificador_funcao_invalida');
-        self::validar_ids(self::TABELA_CONTEUDO, $conteudos, 'erro_classificador_conteudo_invalido');
 
         $transacao = $DB->start_delegated_transaction();
         $DB->delete_records(self::TABELA, ['questionid' => $questao]);
         $agora = time();
-        foreach ([self::FUNCAO => $funcoes, self::CONTEUDO => $conteudos] as $tiporelacao => $ids) {
-            foreach ($ids as $relacaoid) {
-                $DB->insert_record(self::TABELA, (object) [
-                    'questionid' => $questao,
-                    'tiporelacao' => $tiporelacao,
-                    'relacaoid' => $relacaoid,
-                    'usermodified' => $userid,
-                    'timecreated' => $agora,
-                    'timemodified' => $agora,
-                ]);
-            }
+        foreach ($funcoes as $relacaoid) {
+            $DB->insert_record(self::TABELA, (object) [
+                'questionid' => $questao,
+                'tiporelacao' => self::FUNCAO,
+                'relacaoid' => $relacaoid,
+                'usermodified' => $userid,
+                'timecreated' => $agora,
+                'timemodified' => $agora,
+            ]);
         }
         $transacao->allow_commit();
 
@@ -823,23 +677,131 @@ class classificador {
     }
 
     /**
-     * Remove as relações de uma função cognitiva ou de um conteúdo excluído.
+     * Remove as relações de uma função cognitiva excluída.
      *
-     * Chamado pelas exclusões de `competencias` e `unidades` (§16), para a
-     * questão não continuar apontando para um id que não existe mais. A tela só
-     * mostraria as relações que ainda resolvem no catálogo, mas a gravação
-     * seguinte recusaria o id órfão.
+     * Chamado pela exclusão de `competencias` (§16), para a questão não
+     * continuar apontando para um id que não existe mais. A tela só mostraria as
+     * relações que ainda resolvem no catálogo, mas a gravação seguinte recusaria
+     * o id órfão.
      *
-     * @param string $tiporelacao classificador::FUNCAO ou classificador::CONTEUDO
-     * @param int $relacaoid id da função ou do conteúdo excluído
+     * @param int $funcaoid id da função cognitiva excluída
      */
-    public static function remover_relacao(string $tiporelacao, int $relacaoid): void {
+    public static function remover_relacao(int $funcaoid): void {
         global $DB;
 
-        if ($relacaoid <= 0 || !in_array($tiporelacao, [self::FUNCAO, self::CONTEUDO], true)) {
+        if ($funcaoid <= 0) {
             return;
         }
-        $DB->delete_records(self::TABELA, ['tiporelacao' => $tiporelacao, 'relacaoid' => $relacaoid]);
+        $DB->delete_records(self::TABELA, ['tiporelacao' => self::FUNCAO, 'relacaoid' => $funcaoid]);
+    }
+
+    /**
+     * Contexto do banco de questões de uma categoria.
+     *
+     * A categoria é o único caminho do banco do Moodle para o contexto: é nele
+     * que a capability de questão é concedida (curso, categoria ou sistema).
+     *
+     * @param int $categoriaid
+     * @return \context|null
+     */
+    public static function contexto_categoria(int $categoriaid): ?\context {
+        global $DB;
+
+        if ($categoriaid <= 0) {
+            return null;
+        }
+        $contextid = (int) $DB->get_field('question_categories', 'contextid', ['id' => $categoriaid]);
+        if ($contextid <= 0) {
+            return null;
+        }
+        return \context::instance_by_id($contextid, IGNORE_MISSING);
+    }
+
+    /**
+     * Indica se o usuário pode ler o banco de questões do contexto.
+     *
+     * `viewmine` vale como leitura do banco, mas só alcança as questões que o
+     * próprio usuário criou — quem filtra por questão é `acesso_questao()`.
+     *
+     * @param \context $contexto banco da questão
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    private static function pode_ver_contexto(\context $contexto, int $userid = 0): bool {
+        global $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return false;
+        }
+        return has_capability(self::CAP_VER_BANCO, $contexto, $userid)
+            || has_capability(self::CAP_VER_PROPRIAS, $contexto, $userid);
+    }
+
+    /**
+     * Contexto da categoria, recusando quem não pode ler o banco dela.
+     *
+     * @param int $categoriaid
+     * @param int $userid
+     * @return \context
+     */
+    private static function verificar_categoria(int $categoriaid, int $userid = 0): \context {
+        $contexto = self::contexto_categoria($categoriaid);
+        if (!$contexto) {
+            throw new \moodle_exception('erro_classificador_categoria_invalida', 'local_gestaoacademica');
+        }
+        if (!self::pode_ver_contexto($contexto, $userid)) {
+            throw new \moodle_exception('erro_questao_sem_permissao', 'local_gestaoacademica');
+        }
+        return $contexto;
+    }
+
+    /**
+     * Resolve a questão no banco do Moodle e confere o direito de leitura.
+     *
+     * A questão é lida pelo id **global**, então a autorização depende do banco
+     * (contexto da categoria): `moodle/question:viewall` lê o banco inteiro;
+     * `moodle/question:viewmine` só alcança a questão que o próprio usuário
+     * criou. O gabarito (fração das alternativas) acompanha apenas o `viewall`.
+     * Questão fora da versão publicada (`ready`) não é servida pela API.
+     *
+     * @param int $questao id da questão
+     * @param int $userid 0 usa o usuário da sessão
+     * @return array{0: \stdClass, 1: \stdClass, 2: \context, 3: bool} registro, categoria, contexto, pode ver o gabarito
+     */
+    private static function acesso_questao(int $questao, int $userid = 0): array {
+        global $DB, $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        $registro = $questao > 0 ? $DB->get_record('question', ['id' => $questao]) : false;
+        if (!$registro) {
+            throw new \moodle_exception('erro_classificador_questao_invalida', 'local_gestaoacademica');
+        }
+
+        $categoria = $DB->get_record_sql(
+            "SELECT qc.id, qc.name, qc.contextid, qv.status
+               FROM {question_versions} qv
+               JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
+               JOIN {question_categories} qc ON qc.id = qbe.questioncategoryid
+              WHERE qv.questionid = :questionid",
+            ['questionid' => $questao]
+        );
+        if (!$categoria || (string) $categoria->status !== 'ready') {
+            throw new \moodle_exception('erro_classificador_questao_invalida', 'local_gestaoacademica');
+        }
+        $contexto = \context::instance_by_id((int) $categoria->contextid, IGNORE_MISSING);
+        if (!$contexto) {
+            throw new \moodle_exception('erro_classificador_questao_invalida', 'local_gestaoacademica');
+        }
+
+        if (has_capability(self::CAP_VER_BANCO, $contexto, $userid)) {
+            return [$registro, $categoria, $contexto, true];
+        }
+        if ((int) $registro->createdby === $userid
+                && has_capability(self::CAP_VER_PROPRIAS, $contexto, $userid)) {
+            return [$registro, $categoria, $contexto, false];
+        }
+        throw new \moodle_exception('erro_questao_sem_permissao', 'local_gestaoacademica');
     }
 
     /**

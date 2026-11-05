@@ -69,6 +69,20 @@
     import CompetenciasForm from './CompetenciasForm.svelte';
     import ContextoForm from './ContextoForm.svelte';
     import ProgramacaoForm from './ProgramacaoForm.svelte';
+    // Listas das seções Cadastrados: a lista de cada etapa saiu do fim do
+    // formulário Novo e vive na seção do drawer (§13).
+    import ListaProgramacao from './ListaProgramacao.svelte';
+    import ListaDocencias from './ListaDocencias.svelte';
+    import ListaMetodologias from './ListaMetodologias.svelte';
+    import ListaEnquetes from './ListaEnquetes.svelte';
+    import ListaModalidadesEnquete from './ListaModalidadesEnquete.svelte';
+    import ListaInformes from './ListaInformes.svelte';
+    import ListaModalidadesInforme from './ListaModalidadesInforme.svelte';
+    import ListaPublicacoes from './ListaPublicacoes.svelte';
+    import ListaModalidadesPublicacao from './ListaModalidadesPublicacao.svelte';
+    import ListaPresencas from './ListaPresencas.svelte';
+    import ListaDiarios from './ListaDiarios.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
     import PublicacaoModalidadeForm from './PublicacaoModalidadeForm.svelte';
     import PublicacaoForm from './PublicacaoForm.svelte';
     import ListaPresencaForm from './ListaPresencaForm.svelte';
@@ -122,6 +136,8 @@ import DiarioForm from './DiarioForm.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
     import type { DadosDetalhe, DiarioResumo, EntidadeDiario, DetalheEnquete, DetalheProgramacao, DetalhePublicacao, InformeResumo, EntidadeCompetencia, EntidadeCsv, EntidadeEnquete, EntidadeEspecialidade, EntidadeEstrutura, EntidadeInforme, EntidadeListaPresenca, EntidadeProgramacao, EntidadePublicacao, Docencia, ItemEstrutura, Metodologia, ModalidadeChecklistInforme, ModalidadeInforme, Registro, RegistroCompetencia, RegistroEspecialidade, RegistroEstrutura, RegistroContexto, RegistroLegenda, RegistroProgramacao, RegistroNeuroAtividade, TipoCadastro, TipoFluxo } from '../lib/types';
     import PerfilAcesso from '../lib/PerfilAcesso.svelte';
+    import Alerta from '../lib/ui/Alerta.svelte';
+    import { dataHora } from '../lib/datas';
 
     // A etapa é compartilhada entre o formulário, a lista e o upload de cada fluxo.
     type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
@@ -222,6 +238,22 @@ import DiarioForm from './DiarioForm.svelte';
             ? (config as unknown as { perfisAcesso: string[] }).perfisAcesso
             : [perfilAcesso],
     );
+    /**
+     * Resultado da última validação da cadeia de auditoria, gravado pela tarefa
+     * agendada (ou pelo CLI). A página não varre a trilha: só quem tem `manage`
+     * recebe o resultado (GA-09).
+     */
+    type ResultadoAuditoria = {
+        ok: boolean;
+        total: number;
+        totalquebras: number;
+        semchave: boolean;
+        verificadaem: number;
+    };
+    let resultadoAuditoria = $derived(
+        ((config as unknown as { auditoria?: ResultadoAuditoria | null }).auditoria) ?? null,
+    );
+    let auditoriaQuebrada = $derived(resultadoAuditoria !== null && resultadoAuditoria.ok === false);
     // Detalhe somente leitura elevado ao App: continua aberto quando o drawer esquerdo fecha,
     // porque não é mais descendente do bloco {#if drawerAberto} (§12).
     let alvoDetalhe = $state<(DadosDetalhe & { gatilho: HTMLElement | null }) | null>(null);
@@ -315,11 +347,6 @@ import DiarioForm from './DiarioForm.svelte';
     // Fluxo curricular: um dos quatro atalhos; null quando o drawer abriu outro fluxo.
     let fluxoCurricular = $state<FluxoCurricular | null>(null);
     let etapaCurricular = $state<EtapaCurricular>('unidade');
-    // Etapas curriculares cuja lista de cadastrados fica no fim do formulário Novo.
-    const etapasEmbutidas: string[] = ['modulo', 'periodo', 'curriculo', 'vinculo', 'prerequisito', 'avaliacao',
-        'avaliacao_tipo'];
-    // Etapas de cursos com a lista no fim do formulário Novo.
-    const etapasEmbutidasCursos: string[] = ['curso_tipo', 'curso', 'projeto'];
     // Registro curricular em edição (tipo, unidade, ementa, currículo, curso...).
     let curricularEditando = $state<RegistroPedagogico | null>(null);
     // Detalhe curricular: a seção tem telas de detalhe próprias, com o foco de retorno.
@@ -379,6 +406,14 @@ import DiarioForm from './DiarioForm.svelte';
             rotulo: ROTULOS_PROGRAMACAO[etapaProgramacao] ?? 'Programação',
         },
     ]);
+    // Título da seção Cadastrados da programação: cada atalho (Agenda, Modalidade
+    // de horário e Edição de programação) tem a lista da sua etapa, e o título do
+    // drawer acompanha a etapa aberta.
+    const CADASTRADOS_PROGRAMACAO: Record<EntidadeProgramacao, string> = {
+        agenda: 'Agendas cadastradas',
+        modalidade: 'Modalidades de horário cadastradas',
+        programacao: 'Programações cadastradas',
+    };
     // O aviso não tem etapa de tipo: a modalidade escolhe uma modalidade de fluxo,
     // que define a fila de tarefas. A modalidade e o envio têm atalho próprio.
     const ROTULOS_PUBLICACAO: Record<EntidadePublicacao, string> = {
@@ -520,8 +555,40 @@ import DiarioForm from './DiarioForm.svelte';
                                             : fluxo === 'especialidade' ? 'Etapas da especialidade'
                                                 : fluxo === 'competencia' ? 'Etapas de competências, perfis e funções cognitivas' : 'Tipo de cadastro',
     );
-    // Título do cabeçalho do drawer: uma função só, para os quatorze fluxos e as
-    // suas seções (Antes era uma cadeia de ternários no markup).
+    /**
+     * Título da seção Cadastrados dos fluxos de etapa única: a lista vive na seção
+     * e o cabeçalho nomeia os cadastros da etapa aberta.
+     */
+    function tituloCadastrados(): string {
+        if (metodologiaAberta) {
+            return 'Metodologias didáticas cadastradas';
+        }
+        if (diarioAberto) {
+            return 'Diários de instrução cadastrados';
+        }
+        if (listaPresencaAberta) {
+            return 'Listas de presença cadastradas';
+        }
+        if (publicacaoAberta) {
+            return etapaPublicacao === 'modalidade'
+                ? 'Modalidades de aviso cadastradas'
+                : 'Avisos cadastrados';
+        }
+        if (informeAberto) {
+            return etapaInforme === 'modalidade'
+                ? 'Modalidades de informe cadastradas'
+                : 'Informes cadastrados';
+        }
+        if (enqueteAberta) {
+            return etapaEnquete === 'modalidade'
+                ? 'Modalidades de enquete cadastradas'
+                : 'Enquetes cadastradas';
+        }
+        return 'Cadastrados';
+    }
+
+    // Título do cabeçalho do drawer: uma função só, para os quatorzes fluxos e as
+    // suas seções (antes era uma cadeia de ternários no markup).
     let titulo: string = $derived.by(() => {
         if (classificadorAberto) {
             return 'Itens avaliativos';
@@ -530,7 +597,12 @@ import DiarioForm from './DiarioForm.svelte';
             return 'Atividades especializadas';
         }
         if (docenciaAberta) {
-            return secaoAtiva === 'upload' ? 'Upload em massa: Designação' : 'Designação';
+            return secaoAtiva === 'cadastrados' ? 'Designações cadastradas'
+                : secaoAtiva === 'upload' ? 'Upload em massa: Designação' : 'Designação';
+        }
+        // Serviços de etapa única: a lista ficou na seção Cadastrados.
+        if (secaoAtiva === 'cadastrados' && !fluxoCurricular && !programacaoAberta) {
+            return tituloCadastrados();
         }
         if (autorizacoesAberta) {
             return 'Autorizações';
@@ -584,6 +656,8 @@ import DiarioForm from './DiarioForm.svelte';
                 ? (publicacaoEditando ? 'Editar: Modalidade de aviso' : 'Modalidade de aviso')
                 : 'Aviso')
                 : programacaoAberta ? (secaoAtiva === 'acesso' ? 'Abrir programação'
+                    : secaoAtiva === 'cadastrados'
+                        ? (CADASTRADOS_PROGRAMACAO[etapaProgramacao] ?? 'Cadastrados')
                     : etapaProgramacao === 'agenda' ? 'Agenda'
                         : etapaProgramacao === 'modalidade' ? 'Modalidade de horário'
                             : 'Programação')
@@ -1269,13 +1343,6 @@ import DiarioForm from './DiarioForm.svelte';
             if (valor !== etapaCurricular) {
                 curricularEditando = null;
             }
-            // As etapas com lista embutida não têm seção Cadastrados: clicar nelas com
-            // a seção ativa (outra etapa do currículo) volta para o formulário Novo.
-            if ((etapasEmbutidas.includes(valor as string)
-                    || (fluxoCurricular === 'cursos' && etapasEmbutidasCursos.includes(valor as string)))
-                    && secaoAtiva === 'cadastrados') {
-                secaoAtiva = 'novo';
-            }
             etapaCurricular = valor as EtapaCurricular;
         } else if (fluxo === 'listapresenca') {
             etapaListaPresenca = valor as EntidadeListaPresenca;
@@ -1405,9 +1472,9 @@ import DiarioForm from './DiarioForm.svelte';
             return valor === 'acesso';
         }
         if (docenciaAberta) {
-            // A designação tem a lista no fim do formulário: sem Cadastrados, Design
-            // ou Arquivo; o CSV do cadastro fica no Upload em massa (§13/§16).
-            return valor === 'novo' || valor === 'upload';
+            // A designação tem a lista na seção Cadastrados; sem Design ou Arquivo,
+            // e o CSV do cadastro fica no Upload em massa (§13/§16).
+            return valor === 'novo' || valor === 'cadastrados' || valor === 'upload';
         }
         if (autorizacoesAberta) {
             // A matriz é a única tela do fluxo: sem etapas e sem lista.
@@ -1427,18 +1494,10 @@ import DiarioForm from './DiarioForm.svelte';
             if (valor === 'novo') {
                 return true;
             }
-            // O fluxo de unidades leva as listas no fim de cada etapa Novo (§13),
-            // como as etapas do currículo e as da modalidade/curso acadêmico com
-            // lista embutida; as demais etapas continuam com a seção Cadastrados.
+            // Todas as etapas de unidades, currículo e cursos usam a seção
+            // Cadastrados: a lista não fica mais no fim do formulário Novo.
             if (valor === 'cadastrados') {
-                if (fluxoCurricular === 'curriculos' && etapasEmbutidas.includes(etapaCurricular)) {
-                    return false;
-                }
-                // Todas as etapas de cursos levam a lista no fim do Novo.
-                if (fluxoCurricular === 'cursos') {
-                    return false;
-                }
-                return fluxoCurricular !== 'unidades';
+                return true;
             }
             // Upload em massa acompanha as etapas com entidade de CSV (unidades,
             // currículo e cursos); Arquivo (documento da unidade) só em unidades.
@@ -1466,11 +1525,15 @@ import DiarioForm from './DiarioForm.svelte';
                 || (enqueteAberta && etapaEnquete !== 'modalidade')
                 || (publicacaoAberta && etapaPublicacao !== 'modalidade');
         }
-        // Todos os fluxos de serviços e de cadastros de base levam os cadastrados no
-        // fim do próprio formulário Novo e por isso não têm seção Cadastrados: a
-        // seção só existe na gestão curricular (tratada acima).
+        // Os fluxos de etapa única (serviços, modalidade de enquete/informe/aviso,
+        // metodologia, designação e diário) também usam a seção Cadastrados: a
+        // lista saiu do fim do formulário e vive aqui, como na Programação. Os
+        // fluxos com vários cadastros no mesmo drawer (grupos, estrutura,
+        // especialidades, competências e o cadastro de apoio ao fluxo) mantêm a
+        // lista na própria etapa.
         if (valor === 'cadastrados') {
-            return false;
+            return programacaoAberta || metodologiaAberta || diarioAberto
+                || listaPresencaAberta || publicacaoAberta || informeAberto || enqueteAberta;
         }
         return true;
     }
@@ -1481,6 +1544,32 @@ import DiarioForm from './DiarioForm.svelte';
 <div class="gs-app">
     <!-- Perfil de acesso da home: o que este usuário pode fazer na Gestão e no
          Relatório (§15). -->
+    <!-- Cadeia de auditoria quebrada (GA-09): o resultado vem da tarefa agendada
+         ou do CLI e só chega a quem tem `manage`. -->
+    {#if auditoriaQuebrada && resultadoAuditoria}
+    <Alerta tom="erro" papel="alert">
+        <p>
+            <strong>Cadeia de auditoria quebrada em {resultadoAuditoria.totalquebras} registro(s).</strong>
+        </p>
+        {#if resultadoAuditoria.semchave}
+        <p>
+            A trilha foi gravada com HMAC e o <code>config.php</code> está sem a chave
+            <code>local_gestaoacademica_auditoria_secret</code>. Configure a chave para
+            conferir a cadeia — as linhas em si não foram alteradas.
+        </p>
+        {:else}
+        <p>
+            O histórico pode ter sido alterado fora do plugin. Guarde a saída de
+            <code>cli/auditoria_validar.php</code> e siga o procedimento de
+            <code>auditoria.md</code> antes de qualquer outra gravação.
+        </p>
+        {/if}
+        <p class="sys-muted">
+            Última validação: {dataHora(resultadoAuditoria.verificadaem ?? 0)} ·
+            {resultadoAuditoria.total} registro(s) na trilha.
+        </p>
+    </Alerta>
+    {/if}
     <PerfilAcesso perfis={perfisAcesso} />
     <div class="sys-cartao-atalho gs-atalhos gs-atalhos-duplo">
         {#if podeVer && !gestaoRestrita}
@@ -2134,14 +2223,56 @@ import DiarioForm from './DiarioForm.svelte';
                             aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
                                 { competencia: registro.entidade, registro }, gatilhoDetalhe)} />
                     {/key}
+                {:else if programacaoAberta && secaoAtiva === 'cadastrados'}
+                    <!-- Cadastrados da programação: a lista da etapa aberta, com exclusão
+                         em lote, Editar (na programação, abre o calendário da agenda
+                         escolhida) e Detalhes. -->
+                    <ListaProgramacao {config} entidade={etapaProgramacao} versao={versaoCadastros}
+                        aoEditar={(registro) => editarProgramacao(registro.entidade, registro.id)}
+                        aoErro={erro} aoSucesso={salvoProgramacao}
+                        aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
+                            { programacao: registro.entidade, registro }, gatilhoDetalhe)} />
+                {:else if docenciaAberta && secaoAtiva === 'cadastrados'}
+                    <ListaDocencias {config} versao={versaoCadastros} aoEditar={editarDocencia}
+                        aoErro={erro} aoSucesso={salvoDocencia} />
+                {:else if metodologiaAberta && secaoAtiva === 'cadastrados'}
+                    <BotaoExportar {config} entidade="metodologia" aoErro={erro} />
+                    <ListaMetodologias {config} versao={versaoCadastros}
+                        aoDetalhar={abrirDetalheMetodologia} aoEditar={editarMetodologia}
+                        aoErro={erro} aoSucesso={salvoMetodologia} />
+                {:else if diarioAberto && secaoAtiva === 'cadastrados'}
+                    <ListaDiarios {config} versao={versaoCadastros} aoErro={erro}
+                        aoSucesso={salvoDiario} aoDetalhar={abrirDetalheDiario} />
+                {:else if listaPresencaAberta && secaoAtiva === 'cadastrados'}
+                    <ListaPresencas {config} versao={versaoCadastros} aoErro={erro}
+                        aoSucesso={salvoListaPresenca} {aoDetalhar} />
+                {:else if publicacaoAberta && secaoAtiva === 'cadastrados' && etapaPublicacao === 'modalidade'}
+                    <ListaModalidadesPublicacao {config} versao={versaoCadastros}
+                        aoEditar={(id) => editarPublicacao('modalidade', id)} aoErro={erro}
+                        aoSucesso={salvoPublicacao} {aoDetalhar} />
+                {:else if publicacaoAberta && secaoAtiva === 'cadastrados'}
+                    <ListaPublicacoes {config} versao={versaoCadastros} aoErro={erro}
+                        aoSucesso={salvoPublicacao} {aoDetalhar}
+                        aoEditar={(item) => editarPublicacao('publicacao', item.id)} />
+                {:else if informeAberto && secaoAtiva === 'cadastrados' && etapaInforme === 'modalidade'}
+                    <ListaModalidadesInforme {config} versao={versaoCadastros}
+                        aoEditar={editarInformeModalidade} aoErro={erro} aoSucesso={salvoInforme} />
+                {:else if informeAberto && secaoAtiva === 'cadastrados'}
+                    <ListaInformes {config} versao={versaoCadastros} aoEditar={editarInforme}
+                        aoErro={erro} aoSucesso={salvoInforme} />
+                {:else if enqueteAberta && secaoAtiva === 'cadastrados' && etapaEnquete === 'modalidade'}
+                    <ListaModalidadesEnquete {config} versao={versaoCadastros}
+                        aoEditar={(id) => editarEnquete('modalidade', id)} aoErro={erro}
+                        aoSucesso={sucesso} {aoDetalhar} />
+                {:else if enqueteAberta && secaoAtiva === 'cadastrados'}
+                    <ListaEnquetes {config} versao={versaoCadastros}
+                        aoEditar={(id) => editarEnquete('enquete', id)} aoErro={erro}
+                        aoSucesso={sucesso} {aoDetalhar} />
                 {:else if programacaoAberta && secaoAtiva === 'novo'}
                     {#key `${etapaProgramacao}-${programacaoEditando?.id ?? 0}`}
                         <ProgramacaoForm {config} entidade={etapaProgramacao}
                             registro={programacaoEditando} aoSalvo={salvoProgramacao}
-                            aoCancelar={cancelarEdicaoProgramacao} aoErro={erro}
-                            aoEditar={(registro) => editarProgramacao(registro.entidade, registro.id)}
-                            aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
-                                { programacao: registro.entidade, registro }, gatilhoDetalhe)} />
+                            aoCancelar={cancelarEdicaoProgramacao} />
                     {/key}
                 {:else if docenciaAberta && secaoAtiva === 'novo'}
                     {#key docenciaEditando?.id ?? 0}

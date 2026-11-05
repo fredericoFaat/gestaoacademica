@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { onDestroy } from 'svelte';
     import Selo from './ui/Selo.svelte';
     import { normalizarBusca } from './texto';
     import type { Opcao } from './types';
@@ -10,6 +11,7 @@
         textoVazio = 'Nenhuma opção disponível.',
         desabilitado = false,
         nomes = {},
+        aoBuscar,
     }: {
         rotulo: string;
         opcoes: Opcao[];
@@ -17,6 +19,13 @@
         textoVazio?: string;
         /** Trava a seleção (usado ao editar uma enquete já encaminhada). */
         desabilitado?: boolean;
+        /**
+         * Busca remota: quando informada, o seletor pede as opções ao servidor a
+         * cada termo (com espera curta) em vez de filtrar `opcoes`. É o que
+         * mantém as bases grandes usáveis sem despejar a lista inteira na tela
+         * (GA-03, `usuarios_buscar`).
+         */
+        aoBuscar?: (termo: string) => Promise<Opcao[]>;
         /**
          * Nomes já conhecidos por id, usados quando a opção ainda não chegou da API.
          * Evita mostrar ids crus nas etiquetas ao abrir a edição de um vínculo.
@@ -26,13 +35,58 @@
 
     let aberto = $state(false);
     let filtro = $state('');
+    // Resultado da busca remota; `null` mantém a lista recebida por prop.
+    let remotas = $state<Opcao[] | null>(null);
+    let buscando = $state(false);
+    // Opções já vistas: a página devolvida pela busca pode não conter um id
+    // selecionado, e a etiqueta não pode voltar a mostrar o número cru.
+    const conhecidas = new Map<number, Opcao>();
+    let espera: ReturnType<typeof setTimeout> | undefined;
 
-    // Opções visíveis: o filtro compara sem diferenciar maiúsculas e acentos.
+    onDestroy(() => clearTimeout(espera));
+
+    // Opções visíveis: na busca remota o servidor já filtrou; sem ela o filtro
+    // compara sem diferenciar maiúsculas e acentos.
     let opcoesFiltradas = $derived(
-        filtro.trim() === ''
-            ? opcoes
-            : opcoes.filter((o) => normalizarBusca(o.nome).includes(normalizarBusca(filtro.trim()))),
+        aoBuscar
+            ? (remotas ?? opcoes)
+            : filtro.trim() === ''
+                ? opcoes
+                : opcoes.filter((o) => normalizarBusca(o.nome).includes(normalizarBusca(filtro.trim()))),
     );
+
+    /** Pede as opções ao servidor e guarda o que veio para os rótulos. */
+    async function buscarRemoto(termo: string): Promise<void> {
+        if (!aoBuscar) {
+            return;
+        }
+        buscando = true;
+        try {
+            const lista = await aoBuscar(termo);
+            remotas = lista;
+            lista.forEach((opcao) => conhecidas.set(Number(opcao.id), opcao));
+        } finally {
+            buscando = false;
+        }
+    }
+
+    /** Texto digitado: sem busca remota filtra na hora; com ela, espera 300ms. */
+    function aoFiltrar(valor: string): void {
+        filtro = valor;
+        if (!aoBuscar) {
+            return;
+        }
+        clearTimeout(espera);
+        espera = setTimeout(() => void buscarRemoto(valor.trim()), 300);
+    }
+
+    function alternarLista(): void {
+        aberto = !aberto;
+        if (aberto && aoBuscar) {
+            // Abrir já mostra a primeira página, para o campo não nascer vazio.
+            void buscarRemoto(filtro.trim());
+        }
+    }
 
     /**
      * Os ids do PHP chegam como string no JSON: comparar por número evita a
@@ -50,22 +104,27 @@
     }
 
     function nomeDe(id: number): string {
-        return opcoes.find((o) => mesmoId(o.id, id))?.nome ?? nomes[id] ?? String(id);
+        return opcoes.find((o) => mesmoId(o.id, id))?.nome
+            ?? conhecidas.get(Number(id))?.nome
+            ?? nomes[id]
+            ?? String(id);
     }
 </script>
 
 <div class="gs-multi">
     <span class="sys-label">{rotulo}</span>
     <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" aria-haspopup="listbox" aria-expanded={aberto}
-        disabled={desabilitado} onclick={() => (aberto = !aberto)}>
+        disabled={desabilitado} onclick={alternarLista}>
         {selecionados.length} selecionado(s)
     </button>
 
     {#if aberto}
         <input type="search" class="sys-campo" aria-label={`Filtrar ${rotulo}`} placeholder="Filtrar…"
-            bind:value={filtro} />
+            value={filtro} oninput={(evento) => aoFiltrar(evento.currentTarget.value)} />
         <ul class="gs-multi-lista" role="listbox" aria-label={rotulo} aria-multiselectable="true">
-            {#if opcoes.length === 0}
+            {#if buscando && opcoesFiltradas.length === 0}
+                <li class="sys-muted" role="status">Buscando…</li>
+            {:else if opcoes.length === 0}
                 <li class="sys-muted">{textoVazio}</li>
             {:else if opcoesFiltradas.length === 0}
                 <li class="sys-muted">Nenhum resultado para “{filtro}”.</li>

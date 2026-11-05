@@ -2,7 +2,7 @@
     /**
      * Linhas em Apache ECharts sobre o eixo do tempo (um ponto por dia).
      *
-     * Usado pelos relatórios de neuroaprendizagem e de questionários: cada série
+     * Usado pelos perfis cognitivos e de questionários: cada série
      * é um conteúdo curricular e o eixo X são as datas dos resultados.
      */
     import type { EChartsOption } from 'echarts';

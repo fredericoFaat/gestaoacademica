@@ -1,5 +1,6 @@
 <script lang="ts">
     import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -26,10 +27,62 @@
     } = $props();
 
     const rotulos: Record<TipoCadastro, string> = { grupo: 'Grupo', turma: 'Turma', subturma: 'Subturma' };
+    // Relação do cadastro (§16): o grupo tem coortes, a turma tem grupos e a
+    // subturma tem turmas — é o segundo campo da tela, ao lado dos usuários.
+    const rotuloRelacao: Record<TipoCadastro, string> = {
+        grupo: 'Coortes', turma: 'Grupos', subturma: 'Turmas',
+    };
+    const rotulosPlural: Record<TipoCadastro, string> = {
+        grupo: 'grupos', turma: 'turmas', subturma: 'subturmas',
+    };
+
+    /** Relação do tipo ativo, já resolvida em rótulos pelo backend. */
+    function relacoes(registro: Registro): string[] {
+        if (tipo === 'grupo') return registro.coortes ?? [];
+        if (tipo === 'turma') return registro.grupos ?? [];
+        return registro.turmas ?? [];
+    }
+
+    /** Nomes da relação ou o marcador único de ausência (§6). */
+    function lista(nomes: string[]): string {
+        return nomes.length > 0 ? nomes.join(', ') : SEM_DATA;
+    }
 
     let registros = $state<Registro[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<Registro | null>(null);
+    // Seleção em lote (§16): grupo, turma e subturma excluem várias linhas de uma
+    // vez, com confirmação e uma linha de auditoria para o lote.
+    let selecionados = $state<number[]>([]);
+    let confirmacaoLote = $state(false);
+    let todosSelecionados = $derived(registros.length > 0 && selecionados.length === registros.length);
+
+    /** Marca/desmarca todas as linhas listadas. */
+    function alternarTodas(): void {
+        selecionados = todosSelecionados ? [] : registros.map((registro) => registro.id);
+    }
+
+    /** Marca/desmarca uma linha pelo id. */
+    function alternar(id: number): void {
+        selecionados = selecionados.includes(id)
+            ? selecionados.filter((selecionado) => selecionado !== id)
+            : [...selecionados, id];
+    }
+
+    /** Exclui as linhas marcadas em uma chamada, com uma linha de auditoria. */
+    async function excluirSelecionados(): Promise<void> {
+        confirmacaoLote = false;
+        const ids = [...selecionados];
+        if (ids.length === 0) return;
+        const resposta = await operationApi<{ excluidos: number }>(config.apiUrl, config.sesskey,
+            'excluir_lote', { tipo, ids });
+        if (resposta.ok) {
+            selecionados = [];
+            aoSucesso(`${resposta.excluidos} registro(s) excluído(s).`);
+        } else {
+            aoErro(resposta.error);
+        }
+    }
 
     // Geração da última busca: resposta de uma busca antiga não sobrescreve a mais recente.
     let geracao = 0;
@@ -66,12 +119,28 @@
     $effect(() => {
         void tipo;
         void versao;
+        // A seleção é da lista visível: trocar de etapa ou salvar/excluir limpa a marcação.
+        selecionados = [];
         carregar();
     });
 </script>
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={tipo} {aoErro} />
+    {#if registros.length > 0}
+        <div class="gs-barra gs-selecao-lote" role="group" aria-label={`Seleção de ${rotulosPlural[tipo]}`}>
+            <label class="gs-selecao-todas">
+                <input type="checkbox" checked={todosSelecionados} onchange={alternarTodas} />
+                Selecionar todas
+            </label>
+            {#if selecionados.length > 0}
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                    onclick={() => (confirmacaoLote = true)}>
+                    Excluir selecionados ({selecionados.length})
+                </button>
+            {/if}
+        </div>
+    {/if}
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if registros.length === 0}
@@ -81,16 +150,26 @@
             <table class="sys-tabela" aria-label={`Cadastrados: ${rotulos[tipo]}`}>
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        <th scope="col">Usuários</th>
+                        <th scope="col">{rotuloRelacao[tipo]}</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#each registros as registro (registro.id)}
                         <tr>
+                            <td>
+                                <input type="checkbox" checked={selecionados.includes(registro.id)}
+                                    onchange={() => alternar(registro.id)}
+                                    aria-label={`Selecionar ${registro.title}`} />
+                            </td>
                             <td><code title="Use Nome#id no CSV para desambiguar">{registro.id}</code></td>
                             <td>{registro.title}</td>
+                            <td>{lista(registro.usuarios ?? [])}</td>
+                            <td>{lista(relacoes(registro))}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                     onclick={() => aoEditar(registro)}>
@@ -116,6 +195,15 @@
 </div>
 
 <DialogoConfirmacao
+    aberto={confirmacaoLote}
+    titulo="Excluir cadastros"
+    mensagem={`Excluir ${selecionados.length} registro(s) selecionado(s)? Esta ação não pode ser desfeita.`}
+    textoConfirmar="Excluir"
+    aoConfirmar={excluirSelecionados}
+    aoCancelar={() => (confirmacaoLote = false)}
+/>
+
+<DialogoConfirmacao
     aberto={paraExcluir !== null}
     titulo="Excluir cadastro"
     mensagem={paraExcluir ? `Excluir "${paraExcluir.name}"? Esta ação não pode ser desfeita.` : ''}
@@ -123,4 +211,21 @@
     aoConfirmar={excluir}
     aoCancelar={() => (paraExcluir = null)}
 />
+
+<style>
+    /* Barra da seleção em lote: a ação fica ao lado do “Selecionar todas”. */
+    .gs-selecao-lote {
+        align-items: center;
+        gap: 0.6rem;
+        margin: 0.6rem 0;
+    }
+
+    .gs-selecao-todas {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.9rem;
+        cursor: pointer;
+    }
+</style>
 

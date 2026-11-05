@@ -48,7 +48,7 @@
     /** Carrega usuários e, na criação, o próximo código da modalidade de fluxo. */
     onMount(async () => {
         const [u, c] = await Promise.all([
-            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios'),
+            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios_buscar'),
             registro
                 ? Promise.resolve(null)
                 : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'informe_proximo_codigo', { campo: 'tipo' }),

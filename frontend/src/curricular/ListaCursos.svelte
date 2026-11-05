@@ -5,6 +5,8 @@
     import { SEM_DATA } from '../lib/datas';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import { CSV_CURSOS } from './types';
     import type {
         CursoAcademico,
@@ -50,6 +52,10 @@
     let vinculos = $state<VinculoCurso[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroCursoAcademico | null>(null);
+    // Seleção em lote (§16) das etapas com tabela própria do fluxo de cursos.
+    let selecionados = $state<number[]>([]);
+    let itensLote = $derived(entidade === 'curso_tipo' ? tipos
+        : entidade === 'curso' ? cursos : vinculos);
     let geracao = 0;
 
     /** Carrega tipos, cursos e vínculos do fluxo. */
@@ -106,6 +112,10 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={CSV_CURSOS[entidade]} {aoErro} />
+    {#if entidade !== 'projeto'}
+        <!-- O projeto pedagógico tem a lista própria (ListaProjetos): aqui só as três etapas do curso. -->
+        <SelecaoLote {config} {entidade} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
+    {/if}
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'curso_tipo'}
@@ -116,6 +126,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Modalidade de curso">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
@@ -125,6 +136,7 @@
                     <tbody>
                         {#each tipos as tipo (tipo.id)}
                             <tr>
+                                <td><SelecaoCaixa id={tipo.id} rotulo={tipo.title} bind:selecionados /></td>
                                 <td>{tipo.id}</td>
                                 <td>{tipo.title}</td>
                                 <td class="gs-acoes">
@@ -157,6 +169,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Curso acadêmico">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <!-- O curso não tem Nome nem Descrição: o Título é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
@@ -168,6 +181,7 @@
                     <tbody>
                         {#each cursos as curso (curso.id)}
                             <tr>
+                                <td><SelecaoCaixa id={curso.id} rotulo={curso.title} bind:selecionados /></td>
                                 <td>{curso.id}</td>
                                 <td>{curso.title}</td>
                                 <td>{curso.sigla || SEM_DATA}</td>
@@ -202,6 +216,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Vínculo do curso">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Curso acadêmico</th>
@@ -216,6 +231,7 @@
                     <tbody>
                         {#each vinculos as vinculo (vinculo.id)}
                             <tr>
+                                <td><SelecaoCaixa id={vinculo.id} rotulo={vinculo.title} bind:selecionados /></td>
                                 <td>{vinculo.id}</td>
                                 <td>{vinculo.title || SEM_DATA}</td>
                                 <td>{vinculo.cursonome || SEM_DATA}</td>

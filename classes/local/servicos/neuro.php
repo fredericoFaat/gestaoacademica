@@ -19,7 +19,7 @@ namespace local_gestaoacademica\local\servicos;
 defined('MOODLE_INTERNAL') || die();
 
 /**
- * Relatório de neuroaprendizagem por estudante.
+ * Perfil cognitivo por estudante.
  *
  * O relatório sai das tentativas finalizadas dos questionários do Moodle
  * cruzadas com as funções cognitivas que o Classificador de itens avaliativos
@@ -57,7 +57,7 @@ defined('MOODLE_INTERNAL') || die();
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class neuro {
-    /** Parecer técnico do relatório de neuroaprendizagem de um estudante. */
+    /** Parecer técnico do perfil cognitivo de um estudante. */
     public const TABELA_PARECER = 'local_gestaoacademica_neuro_parecer';
 
     /** Entidade da trilha de auditoria do parecer. */
@@ -902,6 +902,66 @@ class neuro {
      * @param int $funcaoid função cognitiva
      * @return array
      */
+    /**
+     * Enunciado e alternativas de um item do relatório, com a procedência.
+     *
+     * O `questionid` do drill-down não autoriza nada sozinho: a questão precisa
+     * ter sido respondida **por aquele estudante** em tentativa finalizada, e o
+     * chamador precisa lecionar o curso dela (ou responder pela unidade didática
+     * vinculada a ele). Só
+     * então o detalhe é servido, sem gabarito para quem não lê o banco (§14).
+     *
+     * @param int $estudanteid estudante do relatório
+     * @param int $questionid questão do banco do Moodle
+     * @param int $userid 0 usa o usuário da sessão
+     * @return array
+     */
+    public static function item(int $estudanteid, int $questionid, int $userid = 0): array {
+        $courseids = tentativas::cursos_da_questao($estudanteid, $questionid);
+        if (!$courseids) {
+            throw new \moodle_exception('erro_questao_fora_do_relatorio', 'local_gestaoacademica');
+        }
+        if (!self::pode_ver_cursos($courseids, $userid)) {
+            throw new \moodle_exception('erro_questao_sem_permissao', 'local_gestaoacademica');
+        }
+        return classificador::questao($questionid, $userid);
+    }
+
+    /**
+     * Indica se o usuário tem vínculo com algum dos cursos da resposta.
+     *
+     * É o vínculo ao **curso ou à atividade que originou o relatório**: gestão
+     * vê tudo; docente do curso entra pelo papel de edição; e o docente
+     * designado entra pelas unidades didáticas em vigor cujos vínculos apontam
+     * para aquele curso.
+     *
+     * @param int[] $courseids cursos das tentativas com o item
+     * @param int $userid 0 usa o usuário da sessão
+     * @return bool
+     */
+    private static function pode_ver_cursos(array $courseids, int $userid = 0): bool {
+        global $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return false;
+        }
+        if (\local_gestaoacademica\local\capabilities::can_manage()) {
+            return true;
+        }
+        foreach ($courseids as $courseid) {
+            $contexto = \context_course::instance((int) $courseid, IGNORE_MISSING);
+            if ($contexto && has_capability('moodle/course:update', $contexto, $userid)) {
+                return true;
+            }
+        }
+        $unidades = docencias::unidades_em_vigor($userid);
+        if (!$unidades) {
+            return false;
+        }
+        return (bool) array_intersect($courseids, listas_presenca::cursos_das_unidades($unidades));
+    }
+
     public static function evidencias(int $userid, int $funcaoid): array {
         global $DB;
 

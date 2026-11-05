@@ -5,6 +5,8 @@
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from '../lib/types';
 
     let {
@@ -26,6 +28,8 @@
     let itens = $state<ContextoEmprego[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<ContextoEmprego | null>(null);
+    // Seleção em lote (§16).
+    let selecionados = $state<number[]>([]);
     let geracao = 0;
 
     async function carregar(): Promise<void> {
@@ -69,6 +73,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="contexto" {aoErro} />
+    <SelecaoLote {config} entidade="contexto" itens={itens} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if itens.length === 0}
@@ -78,6 +83,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Contexto ocupacional">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Ocupações</th>
@@ -88,6 +94,7 @@
                 <tbody>
                     {#each itens as item (item.id)}
                         <tr>
+                            <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
                             <td>{item.id}</td>
                             <td>{item.title}</td>
                             <td>{item.ocupacoes.length > 0 ? item.ocupacoes.join(', ') : SEM_DATA}</td>

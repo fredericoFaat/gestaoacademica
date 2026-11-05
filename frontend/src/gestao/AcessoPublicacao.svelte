@@ -85,9 +85,9 @@
     onMount(async () => {
         const [p, u, e, n, c] = await Promise.all([
             operationApi<{ modalidades: ModalidadePublicacao[]; tipos: TipoPublicacao[] }>(
-                config.apiUrl, config.sesskey, 'publicacao_listar'),
-            operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
-                config.apiUrl, config.sesskey, 'usuarios'),
+                config.apiUrl, config.sesskey, 'publicacao_catalogo'),
+            operationApi<{ usuarios: { id: number; nome: string }[] }>(
+                config.apiUrl, config.sesskey, 'usuarios_buscar'),
             operationApi<{
                 ocupacoes: { id: number; name: string; title: string }[];
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
@@ -105,7 +105,7 @@
         tipos = p.tipos;
         codigo = c.ok ? (c.codigo ?? '') : '';
         if (u.ok) {
-            usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: `${usuario.nome} · ${usuario.email}` }));
+            usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: usuario.nome }));
         }
         if (e.ok) {
             ocupacoes = e.ocupacoes.map((ocupacao) => ({ id: ocupacao.id, nome: rotuloEstrutura(ocupacao) }));

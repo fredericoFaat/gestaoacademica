@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Diagnóstico discente (bloco do Relatório de neuroaprendizagem, §1).
+     * Diagnóstico discente (bloco do Perfil cognitivo, §1).
      *
      * A seção própria saiu da sidebar: o componente é montado dentro de
      * `NeuroRelatorio.svelte` com `embutido` e `useridExterno`, e usa o discente
@@ -39,11 +39,11 @@
 
     let { config, aoInvestigar, useridExterno = 0, embutido = false }: {
         config: { section: string; sesskey: string; apiUrl: string };
-        /** Abre o drill-down de evidências no Relatório de neuroaprendizagem. */
+        /** Abre o drill-down de evidências no Perfil cognitivo. */
         aoInvestigar?: (funcaoid: number, userid: number) => void;
-        /** Discente escolhido pelo relatório de neuroaprendizagem (seção única). */
+        /** Discente escolhido pelo perfil cognitivo (seção única). */
         useridExterno?: number;
-        /** Embutido no relatório de neuroaprendizagem: sem o seletor próprio. */
+        /** Embutido no perfil cognitivo: sem o seletor próprio. */
         embutido?: boolean;
     } = $props();
 
@@ -131,7 +131,6 @@
         fatos: Fato[];
         avaliacoes: Avaliacao[];
         funcoes: Percentual[];
-        conteudos: Percentual[];
     }
 
     interface Resumo {
@@ -145,7 +144,6 @@
         quizzes: number;
         presenca: number | null;
         funcoes: number;
-        conteudos: number;
     }
 
     interface Relatorio {
@@ -156,7 +154,6 @@
         unidade: string;
         unidades: Unidade[];
         funcoes: Percentual[];
-        conteudos: Percentual[];
         resumo: Resumo;
     }
 
@@ -371,10 +368,6 @@
                 linhas.push([...base, 'Função cognitiva', rotuloItem(funcao),
                     `${funcao.ganhos ?? 0}/${funcao.maximo ?? 0}`, csvPercentual(funcao.percentual)]);
             }
-            for (const conteudo of unidade.conteudos) {
-                linhas.push([...base, 'Conteúdo curricular', conteudo.nome,
-                    `${conteudo.ganhos ?? 0}/${conteudo.maximo ?? 0}`, csvPercentual(conteudo.percentual)]);
-            }
         }
         baixarCsv(`diagnostico-discente-${relatorio.usuario.username}.csv`, linhas);
     }
@@ -384,7 +377,7 @@
     /** Só depois do primeiro carregamento o efeito reage à troca no pai. */
     let montado = false;
 
-    // Embutido no relatório de neuroaprendizagem: o seletor é o de lá, e trocar
+    // Embutido no perfil cognitivo: o seletor é o de lá, e trocar
     // de discente recarrega as duas leituras.
     $effect(() => {
         const alvo = useridExterno;
@@ -747,14 +740,12 @@
                     </div>
 
                     {@render tabelaPercentuais('Funções cognitivas', 'Nenhuma função cognitiva relacionada aos itens das avaliações.', unidade.funcoes)}
-                    {@render tabelaPercentuais('Conteúdos curriculares', 'Nenhum conteúdo curricular relacionado aos itens das avaliações.', unidade.conteudos)}
                 </div>
             </section>
         {/each}
 
         <Cartao titulo="Acerto geral" id="gs-diag-global" texto="Todas as tentativas finalizadas do estudante nos quizzes avaliados, com os filtros escolhidos.">
             {@render tabelaPercentuais('Funções cognitivas', 'Nenhuma função cognitiva relacionada aos itens.', relatorio.funcoes)}
-            {@render tabelaPercentuais('Conteúdos curriculares', 'Nenhum conteúdo curricular relacionado aos itens.', relatorio.conteudos)}
         </Cartao>
 
         <!-- Perfil cognitivo: o Painel cognitivo da sidebar antiga, com o estudante

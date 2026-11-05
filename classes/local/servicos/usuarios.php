@@ -27,24 +27,131 @@ namespace local_gestaoacademica\local\servicos;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class usuarios {
+    /** Máximo de usuários devolvidos a quem não é gestão (busca escopada). */
+    public const LIMITE_ESCOPO = 200;
+
     /**
-     * Usuários ativos do Moodle, ordenados por nome (para o dropdown).
+     * Busca de usuários para os seletores, sem e-mail.
      *
-     * @return array lista de ['id' => int, 'nome' => string, 'email' => string]
+     * A listagem global de pessoas com e-mail deixava qualquer sessão enumerar a
+     * base inteira (GA-03): a consulta agora é escopada para quem não é gestão,
+     * aceita termo e página e devolve apenas id e nome. O e-mail saiu do payload
+     * porque nenhum seletor precisa dele — só o detalhe de grupo/coorte, e ali
+     * apenas para a gestão.
+     *
+     * @param string $termo trecho do nome (vazio devolve do início)
+     * @param int $limite 0 = sem limite (só gestão); escopo tem teto em LIMITE_ESCOPO
+     * @param int $pagina página, a partir de 1
+     * @param int $userid usuário da sessão (0 usa $USER)
+     * @return array lista de ['id' => int, 'nome' => string]
      */
-    public static function listar(): array {
-        global $DB;
-        $registros = $DB->get_records_select('user', 'deleted = 0 AND suspended = 0 AND id > 1', [], 'firstname, lastname',
-            'id, firstname, lastname, email');
+    public static function buscar(string $termo = '', int $limite = 0, int $pagina = 1, int $userid = 0): array {
+        global $DB, $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return [];
+        }
+        $gestao = \local_gestaoacademica\local\capabilities::can_manage();
+        $condicoes = ['deleted = 0', 'suspended = 0', 'id > 1'];
+        $params = [];
+        $termo = trim($termo);
+        if ($termo !== '') {
+            // Só o nome é pesquisável: procurar por e-mail também exporia o dado.
+            $partes = array_slice(preg_split('/\s+/u', $termo) ?: [], 0, 2);
+            $ou = [];
+            foreach ($partes as $indice => $parte) {
+                if ($parte === '') {
+                    continue;
+                }
+                // Parâmetro próprio por coluna: o Moodle conta cada ocorrência
+                // de placeholder, e reaproveitar o nome quebra a contagem.
+                $chaveNome = 'nome' . $indice;
+                $chaveSobrenome = 'sobrenome' . $indice;
+                $params[$chaveNome] = '%' . $parte . '%';
+                $params[$chaveSobrenome] = '%' . $parte . '%';
+                $ou[] = $DB->sql_like('firstname', ':' . $chaveNome, false);
+                $ou[] = $DB->sql_like('lastname', ':' . $chaveSobrenome, false);
+            }
+            if ($ou) {
+                $condicoes[] = '(' . implode(' OR ', $ou) . ')';
+            }
+        }
+        if (!$gestao) {
+            $escopo = self::escopo_ids($userid);
+            if (!$escopo) {
+                return [];
+            }
+            [$insql, $paramsEscopo] = $DB->get_in_or_equal($escopo, SQL_PARAMS_NAMED, 'escopo');
+            $condicoes[] = "id $insql";
+            $params += $paramsEscopo;
+            $limite = $limite > 0 ? min($limite, self::LIMITE_ESCOPO) : self::LIMITE_ESCOPO;
+        }
+        $pagina = max(1, $pagina);
+        $offset = $limite > 0 ? ($pagina - 1) * $limite : 0;
+        $sql = 'SELECT id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
+            . ' FROM {user} WHERE ' . implode(' AND ', $condicoes)
+            . ' ORDER BY firstname, lastname, id';
         $lista = [];
-        foreach ($registros as $u) {
-            $lista[] = [
-                'id' => (int) $u->id,
-                'nome' => fullname($u),
-                'email' => (string) $u->email,
-            ];
+        foreach ($DB->get_records_sql($sql, $params, $offset, $limite) as $u) {
+            $lista[] = ['id' => (int) $u->id, 'nome' => fullname($u)];
         }
         return $lista;
+    }
+
+    /**
+     * Ids de usuários que o usuário pode ver sem gestão: os próprios vínculos.
+     *
+     * É o escopo autorizado da busca (GA-03): colegas de grupo, turma e subturma,
+     * docentes das unidades em que ele tem designação e ele mesmo. Nada de site
+     * inteiro para perfil comum.
+     *
+     * @param int $userid
+     * @return int[]
+     */
+    private static function escopo_ids(int $userid): array {
+        global $DB;
+
+        $ids = [$userid];
+        $grupos = [];
+        foreach ($DB->get_records('local_gestaoacademica_grupo', null, '', 'id, userids') as $grupo) {
+            $membros = comum::ids_array(json_decode((string) $grupo->userids, true));
+            if (in_array($userid, $membros, true)) {
+                $grupos[] = (int) $grupo->id;
+                $ids = array_merge($ids, $membros);
+            }
+        }
+        $turmas = [];
+        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids, groupids') as $turma) {
+            $membros = comum::ids_array(json_decode((string) $turma->userids, true));
+            $vinculos = comum::ids_array(json_decode((string) $turma->groupids, true));
+            if (in_array($userid, $membros, true) || array_intersect($grupos, $vinculos)) {
+                $turmas[] = (int) $turma->id;
+                $ids = array_merge($ids, $membros);
+            }
+        }
+        foreach ($DB->get_records('local_gestaoacademica_subturma', null, '', 'id, userids, turmaids') as $subturma) {
+            $membros = comum::ids_array(json_decode((string) $subturma->userids, true));
+            $vinculos = comum::ids_array(json_decode((string) $subturma->turmaids, true));
+            if (in_array($userid, $membros, true) || array_intersect($turmas, $vinculos)) {
+                $ids = array_merge($ids, $membros);
+            }
+        }
+        // Docentes das unidades em que ele tem designação: são as pessoas que ele
+        // cita no envio (aviso, lista) e precisa encontrar na busca.
+        $minhas = [];
+        foreach ($DB->get_records('local_gestaoacademica_docencia', ['userid' => $userid], '', 'id, unidadeids') as $docencia) {
+            $minhas = array_merge($minhas, comum::ids_array(json_decode((string) $docencia->unidadeids, true)));
+        }
+        if ($minhas) {
+            foreach ($DB->get_records('local_gestaoacademica_docencia', null, '', 'id, userid, unidadeids') as $docencia) {
+                if (array_intersect($minhas, comum::ids_array(json_decode((string) $docencia->unidadeids, true)))) {
+                    $ids[] = (int) $docencia->userid;
+                }
+            }
+        }
+        $ids = array_values(array_unique(array_filter($ids, static fn($id): bool => (int) $id > 1)));
+        return array_map('intval', $ids);
     }
 
     /**
@@ -71,10 +178,13 @@ class usuarios {
      *
      * Não faz uma consulta por coorte: um recordset em cohort_members + user, ordenado por nome.
      *
+     * O e-mail só acompanha o payload com `$comemail` (detalhe de grupo na gestão).
+     *
      * @param int[] $cohortids
+     * @param bool $comemail inclui o e-mail (só gestão)
      * @return array mapa cohortid => lista de ['id' => int, 'nome' => string, 'email' => string]
      */
-    public static function membros_por_coortes(array $cohortids): array {
+    public static function membros_por_coortes(array $cohortids, bool $comemail = false): array {
         global $DB;
         $cohortids = comum::ids_array($cohortids);
         $mapa = array_fill_keys($cohortids, []);
@@ -82,17 +192,18 @@ class usuarios {
             return $mapa;
         }
         [$insql, $params] = $DB->get_in_or_equal($cohortids, SQL_PARAMS_NAMED);
-        $sql = "SELECT cm.cohortid, u.id, u.firstname, u.lastname, u.email
+        $colunaEmail = $comemail ? ', u.email' : '';
+        $sql = "SELECT cm.cohortid, u.id, u.firstname, u.lastname$colunaEmail
                   FROM {cohort_members} cm
                   JOIN {user} u ON u.id = cm.userid
                  WHERE cm.cohortid $insql AND u.deleted = 0
               ORDER BY u.firstname, u.lastname";
         foreach ($DB->get_recordset_sql($sql, $params) as $linha) {
-            $mapa[(int) $linha->cohortid][] = [
-                'id' => (int) $linha->id,
-                'nome' => fullname($linha),
-                'email' => (string) $linha->email,
-            ];
+            $item = ['id' => (int) $linha->id, 'nome' => fullname($linha)];
+            if ($comemail) {
+                $item['email'] = (string) ($linha->email ?? '');
+            }
+            $mapa[(int) $linha->cohortid][] = $item;
         }
         return $mapa;
     }
@@ -127,20 +238,25 @@ class usuarios {
      * Nome e e-mail de um conjunto de usuários, em uma única consulta, ordenado por nome.
      *
      * @param int[] $userids
+     * @param bool $comemail inclui o e-mail (só onde a tela é da gestão)
      * @return array lista de ['id' => int, 'nome' => string, 'email' => string]
      */
-    public static function por_ids(array $userids): array {
+    public static function por_ids(array $userids, bool $comemail = false): array {
         global $DB;
         $userids = comum::ids_array($userids);
         if (!$userids) {
             return [];
         }
         [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
-        $registros = $DB->get_records_select('user', "id $insql AND deleted = 0", $params, 'firstname, lastname',
-            'id, firstname, lastname, email');
+        $campos = $comemail ? 'id, firstname, lastname, email' : 'id, firstname, lastname';
+        $registros = $DB->get_records_select('user', "id $insql AND deleted = 0", $params, 'firstname, lastname', $campos);
         $lista = [];
         foreach ($registros as $u) {
-            $lista[] = ['id' => (int) $u->id, 'nome' => fullname($u), 'email' => (string) $u->email];
+            $item = ['id' => (int) $u->id, 'nome' => fullname($u)];
+            if ($comemail) {
+                $item['email'] = (string) ($u->email ?? '');
+            }
+            $lista[] = $item;
         }
         return $lista;
     }

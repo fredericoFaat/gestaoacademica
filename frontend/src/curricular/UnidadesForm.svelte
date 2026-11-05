@@ -3,7 +3,6 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
-    import ListaUnidades from './ListaUnidades.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import type { Competencia, Opcao } from '../lib/types';
@@ -53,11 +52,6 @@
         'Projeto didático',
     ];
     // Título da lista de cadastrados embutida no fim de cada etapa Novo (§13).
-    const TITULO_LISTA: Record<EntidadeUnidade, string> = {
-        unidade: 'Unidades didáticas cadastradas',
-        ementa: 'Ementas cadastradas',
-        elemento: 'Conteúdos curriculares cadastrados',
-    };
     // Categorias fixas do conteúdo curricular (espelho de unidades::TIPOS_CONTEUDO).
     const TIPOS_CONTEUDO = ['Conceitual', 'Procedimental', 'Atitudinal'];
     const ROTULO: Record<EntidadeUnidade, string> = {
@@ -385,13 +379,6 @@
         </form>
     {/if}
 
-    {#if !carregando}
-        <section class="gs-cadastrados-embutidos" aria-label={TITULO_LISTA[entidade]}>
-            <h4 class="gs-passo-subtitulo">{TITULO_LISTA[entidade]}</h4>
-            <ListaUnidades {config} {entidade} {versao} aoEditar={aoEditar} aoErro={aoErro}
-                aoSucesso={aoSalvo} aoDetalhar={aoDetalhar} />
-        </section>
-    {/if}
 </div>
 
 <style>

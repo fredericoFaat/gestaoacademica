@@ -7,6 +7,8 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import { rotulosModalidades } from '../lib/modalidades';
     import { rotuloTipoEtapa } from '../lib/fluxo';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { DadosDetalhe, TarefaEnquete } from '../lib/types';
 
     type Tipo = { id: number; name: string; title: string; modalidades?: string[]; tarefas?: TarefaEnquete[] };
@@ -30,6 +32,8 @@
     let tipos = $state<Tipo[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<Tipo | null>(null);
+    // Seleção em lote (§16): tipo em uso continua recusado pela exclusão do serviço.
+    let selecionados = $state<number[]>([]);
 
     /** Carrega as modalidades de fluxo com a fila de tarefas. */
     async function carregar(): Promise<void> {
@@ -72,6 +76,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="fluxo_tipo" {aoErro} />
+    <SelecaoLote {config} entidade="fluxo_tipo" itens={tipos} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if tipos.length === 0}
@@ -81,6 +86,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Modalidade de fluxo">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidades</th>
@@ -91,6 +97,7 @@
                 <tbody>
                     {#each tipos as t (t.id)}
                         <tr>
+                            <td><SelecaoCaixa id={t.id} rotulo={t.title} bind:selecionados /></td>
                             <td>{t.id}</td>
                             <td>{t.title}</td>
                             <td>{rotulosModalidades(t.modalidades) || SEM_DATA}</td>

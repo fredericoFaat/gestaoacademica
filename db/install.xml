@@ -390,7 +390,8 @@
         <FIELD NAME="dados" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON canônico do payload gravado, somente ids e valores de cadastro"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Usuário que executou a ação"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="hash" TYPE="char" LENGTH="64" NOTNULL="true" SEQUENCE="false" COMMENT="SHA-256 do registro encadeado com o hash anterior"/>
+        <FIELD NAME="versao" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Formato do hash: 1 sem descrição, 2 com descrição, 3 HMAC"/>
+        <FIELD NAME="hash" TYPE="char" LENGTH="64" NOTNULL="true" SEQUENCE="false" COMMENT="Hash do registro encadeado com o hash anterior"/>
         <FIELD NAME="hashanterior" TYPE="char" LENGTH="64" NOTNULL="true" SEQUENCE="false" COMMENT="SHA-256 do registro anterior da cadeia"/>
       </FIELDS>
       <KEYS>
@@ -1121,12 +1122,12 @@
         <INDEX NAME="lista_usuario" UNIQUE="true" FIELDS="listaid, userid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_classificador_relacao" COMMENT="Relação entre uma questão do banco e uma função cognitiva ou um conteúdo curricular">
+    <TABLE NAME="local_gestaoacademica_classificador_relacao" COMMENT="Relação entre uma questão do banco e uma função cognitiva">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="questionid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Questão do banco do Moodle"/>
-        <FIELD NAME="tiporelacao" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="funcao" SEQUENCE="false" COMMENT="funcao ou conteudo"/>
-        <FIELD NAME="relacaoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id da função cognitiva ou do conteúdo curricular"/>
+        <FIELD NAME="tiporelacao" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="funcao" SEQUENCE="false" COMMENT="funcao"/>
+        <FIELD NAME="relacaoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Id da função cognitiva"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1140,7 +1141,7 @@
         <INDEX NAME="questao_tipo_relacao" UNIQUE="true" FIELDS="questionid, tiporelacao, relacaoid"/>
       </INDEXES>
     </TABLE>
-    <TABLE NAME="local_gestaoacademica_neuro_parecer" COMMENT="Parecer do relatório de neuroaprendizagem de um estudante">
+    <TABLE NAME="local_gestaoacademica_neuro_parecer" COMMENT="Parecer do perfil cognitivo de um estudante">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Estudante avaliado"/>

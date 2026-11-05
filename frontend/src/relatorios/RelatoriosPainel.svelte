@@ -89,7 +89,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let { config }: { config: ConfigApp } = $props();
 
     // A Análise de itens (TRI) não tem painel nem item de sidebar: o modelo Rasch
-    // é o motor do Relatório de neuroaprendizagem, onde o ajuste depende dos b.
+    // é o motor do Perfil cognitivo, onde o ajuste depende dos b.
     type Secao = 'relatorios' | 'neuro' | 'explorador' | 'historico'
         | 'docente';
     type Filtro = 'todas' | 'ativas' | 'arquivadas';
@@ -426,7 +426,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     );
     /**
      * Estudante + função que o card de indício do Painel cognitivo mandou
-     * investigar: o Relatório de neuroaprendizagem monta já neles e abre o
+     * investigar: o Perfil cognitivo monta já neles e abre o
      * drill-down de evidências.
      */
     // Página do Relatório: duas vistas no mesmo endereço — o Dashboard (padrão) e
@@ -610,7 +610,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         { secao: 'historico', rotulo: 'Histórico acadêmico discente', separador: true },
         { secao: 'docente', rotulo: 'Histórico acadêmico docente' },
         { secao: 'explorador', rotulo: 'Explorador de formação' },
-        { secao: 'neuro', rotulo: 'Relatório de neuroaprendizagem', separador: true },
+        { secao: 'neuro', rotulo: 'Perfil cognitivo', separador: true },
     ];
 
     // Contas de período e de tempo decorrido vêm de `relatorios/comum.ts`, as
@@ -2630,7 +2630,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /**
-     * Relatório de neuroaprendizagem na página: seção própria do Relatório
+     * Perfil cognitivo na página: seção própria do Relatório
      * detalhado, aberta pelo botão do Dashboard — sem drawer (§1).
      */
     function abrirNeuroPagina(evento?: MouseEvent): void {
@@ -3778,10 +3778,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             {/if}
                         </div>
                     {/if}
+                    <!-- A barra de filtros é a mesma em todas as modalidades e entra
+                         dentro do card do accordion, junto dos KPIs e dos gráficos
+                         (§1). -->
+                    {#snippet barraFiltros()}
                     <div class="gs-barra"
                         class:gs-barra-ampla={modo === 'informe' || modo === 'enquete'
                             || modo === 'publicacao' || modo === 'lista_presenca'
-                            || modo === 'programacao' || modo === 'curso'}>
+                            || modo === 'diario' || modo === 'programacao'
+                            || modo === 'curso'}>
                         {#if modo !== 'programacao'}
                             <label class="gs-filtro">
                                 <span>{modo === 'curso' ? 'Modalidade de curso' : 'Tipo'}</span>
@@ -4058,29 +4063,41 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             </label>
                         {/if}
                     </div>
+                    {/snippet}
 
-                    {#if erro}
-                        <Alerta tom="erro" papel="alert">{erro}</Alerta>
-                    {/if}
-
-                        <!-- Cada relatório de modalidade mostra só os indicadores e os
-                             gráficos da própria modalidade: os painéis das demais não
-                             são montados (não ficam ocultos no meio da página). -->
-                        {#if modo === 'enquete'}
-                            <KpisEnquetes kpis={kpisEnquete} taxa={taxaPorEnquete} fatiasTipo={fatiasTipoEnquete} fatiasSituacao={fatiasSituacaoEnquete} volume={volumeRespostas} aoDetalhe={abrirDetalheGrafico} />
-                        {:else if modo === 'informe'}
-                            <KpisInformes kpis={kpisInforme} fatiasTipo={fatiasPorTipo} fatiasSituacao={fatiasPorSituacao} volume={volumeMensal} progresso={progressoPorTipo} aoDetalhe={abrirDetalheGrafico} />
-                        {:else if modo === 'publicacao'}
-                            <KpisPublicacoes kpis={kpisPublicacao} fatiasTipo={fatiasTipoPublicacao} fatiasSituacao={fatiasSituacaoPublicacao} volume={volumePublicacoes} tempo={tempoPorTipoPublicacao} aoDetalhe={abrirDetalheGrafico} />
-                        {:else if modo === 'lista_presenca'}
-                            <KpisListas kpis={kpisLista} fatiasTipo={fatiasTipoLista} fatiasSituacao={fatiasSituacaoLista} volume={volumeListas} progresso={progressoPorTipoLista} aoDetalhe={abrirDetalheGrafico} />
-                        {:else if modo === 'diario'}
-                            <KpisDiarios kpis={kpisDiario} fatiasTipo={fatiasTipoDiario} fatiasSituacao={fatiasSituacaoDiario} volume={volumeDiarios} progresso={progressoPorTipoDiario} aoDetalhe={abrirDetalheGrafico} />
-                        {:else if modo === 'programacao'}
-                            <KpisProgramacao kpis={kpisProgramacao} volume={volumeProgramacao} diaSemana={eventosPorDiaSemana} unidades={unidadesMaisProgramadas} aoDetalhe={abrirDetalheGrafico} />
-                        {:else if modo === 'curso'}
-                            <KpisCursos kpis={kpisCurso} fatiasTipo={fatiasTipoCurso} fatiasVinculo={fatiasVinculoCurso} carga={cargaPorCurso} aoDetalhe={abrirDetalheGrafico} />
-                        {/if}
+                    <!-- Filtros, indicadores e gráficos da modalidade no mesmo card,
+                         recolhível pelo accordion (§1). Cada relatório mostra só os
+                         indicadores e os gráficos da própria modalidade: os painéis
+                         das demais não são montados (não ficam ocultos na página). -->
+                    <section class="sys-cartao"
+                        aria-label="Filtros, indicadores e gráficos do relatório">
+                        <details class="gs-acordeao" open>
+                            <summary class="gs-acordeao-resumo">
+                                Filtros, indicadores e gráficos
+                            </summary>
+                            <div class="sys-cartao-corpo gs-acordeao-corpo">
+                                {@render barraFiltros()}
+                                {#if erro}
+                                    <Alerta tom="erro" papel="alert">{erro}</Alerta>
+                                {/if}
+                                {#if modo === 'enquete'}
+                                    <KpisEnquetes kpis={kpisEnquete} taxa={taxaPorEnquete} fatiasTipo={fatiasTipoEnquete} fatiasSituacao={fatiasSituacaoEnquete} volume={volumeRespostas} aoDetalhe={abrirDetalheGrafico} />
+                                {:else if modo === 'informe'}
+                                    <KpisInformes kpis={kpisInforme} fatiasTipo={fatiasPorTipo} fatiasSituacao={fatiasPorSituacao} volume={volumeMensal} progresso={progressoPorTipo} aoDetalhe={abrirDetalheGrafico} />
+                                {:else if modo === 'publicacao'}
+                                    <KpisPublicacoes kpis={kpisPublicacao} fatiasTipo={fatiasTipoPublicacao} fatiasSituacao={fatiasSituacaoPublicacao} volume={volumePublicacoes} tempo={tempoPorTipoPublicacao} aoDetalhe={abrirDetalheGrafico} />
+                                {:else if modo === 'lista_presenca'}
+                                    <KpisListas kpis={kpisLista} fatiasTipo={fatiasTipoLista} fatiasSituacao={fatiasSituacaoLista} volume={volumeListas} progresso={progressoPorTipoLista} aoDetalhe={abrirDetalheGrafico} />
+                                {:else if modo === 'diario'}
+                                    <KpisDiarios kpis={kpisDiario} fatiasTipo={fatiasTipoDiario} fatiasSituacao={fatiasSituacaoDiario} volume={volumeDiarios} progresso={progressoPorTipoDiario} aoDetalhe={abrirDetalheGrafico} />
+                                {:else if modo === 'programacao'}
+                                    <KpisProgramacao kpis={kpisProgramacao} volume={volumeProgramacao} diaSemana={eventosPorDiaSemana} unidades={unidadesMaisProgramadas} aoDetalhe={abrirDetalheGrafico} />
+                                {:else if modo === 'curso'}
+                                    <KpisCursos kpis={kpisCurso} fatiasTipo={fatiasTipoCurso} fatiasVinculo={fatiasVinculoCurso} carga={cargaPorCurso} aoDetalhe={abrirDetalheGrafico} />
+                                {/if}
+                            </div>
+                        </details>
+                    </section>
 
                     {#if registroAbertoId !== null}
                         <!-- Aviso, lista de presença e diário abrem o detalhe na própria página (§12). -->
@@ -5982,11 +5999,35 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         flex-wrap: wrap;
     }
 
-    /* Enquete, informe e aviso têm muitos filtros: alinhar à esquerda. */
+    /* As modalidades têm muitos filtros: alinhar à esquerda. */
     .gs-barra-ampla,
     /* Ações do relatório de enquetes (Análise e Arquivo) ficam à esquerda. */
     .gs-barra-acoes {
         justify-content: flex-start;
+    }
+
+    /* Accordion dos relatórios: filtros, KPIs e gráficos no mesmo card (§6).
+       O resumo é o cabeçalho do card e o corpo segue o do `.sys-cartao`. */
+    .gs-acordeao-resumo {
+        padding: 0.85rem 1.25rem;
+        font-size: 1rem;
+        font-weight: 650;
+        color: var(--sys-texto);
+        border-bottom: 1px solid var(--color-base-300);
+        cursor: pointer;
+    }
+
+    .gs-acordeao-resumo:focus-visible {
+        outline: 2px solid var(--sys-acento);
+        outline-offset: -2px;
+    }
+
+    .gs-acordeao:not([open]) > .gs-acordeao-resumo {
+        border-bottom: 0;
+    }
+
+    .gs-acordeao-corpo {
+        gap: 0.85rem;
     }
 
     .gs-barra-datas {

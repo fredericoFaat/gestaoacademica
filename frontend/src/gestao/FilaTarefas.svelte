@@ -66,7 +66,7 @@
                         bind:value={tarefa.userid}>
                         <option value={0}>Selecione o responsável…</option>
                         {#each usuarios as usuario (usuario.id)}
-                            <option value={usuario.id}>{usuario.nome} · {usuario.email}</option>
+                            <option value={usuario.id}>{usuario.nome}</option>
                         {/each}
                     </select>
                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"

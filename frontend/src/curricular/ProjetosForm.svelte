@@ -4,7 +4,6 @@
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import ListaProjetos from './ListaProjetos.svelte';
     import type { RegistroProjeto } from './types';
     import Alerta from '../lib/ui/Alerta.svelte';
 
@@ -178,13 +177,6 @@
         </form>
     {/if}
 
-    {#if !carregando}
-        <section class="gs-cadastrados-embutidos" aria-label="Projetos pedagógicos cadastrados">
-            <h4 class="gs-passo-subtitulo">Projetos pedagógicos cadastrados</h4>
-            <ListaProjetos {config} {versao} aoEditar={aoEditar} aoErro={aoErro}
-                aoSucesso={aoSalvo} aoDetalhar={aoDetalhar} />
-        </section>
-    {/if}
 </div>
 
 <DialogoConfirmacao

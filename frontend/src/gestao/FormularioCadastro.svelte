@@ -3,6 +3,7 @@
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import { buscadorUsuarios } from '../lib/usuarios';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCadastrados from './ListaCadastrados.svelte';
@@ -40,6 +41,12 @@
 
     // Recarrega a lista embutida depois de salvar ou excluir um registro.
     let versaoListas = $state(0);
+
+    // Busca remota de pessoas (§14): o seletor pede uma página por termo, em vez
+    // de receber a base inteira. A URL/sessão são lidas na chamada (o `config`
+    // chega como prop reativa).
+    const buscarUsuarios = (termo: string): Promise<Opcao[]> =>
+        buscadorUsuarios(config.apiUrl, config.sesskey)(termo);
 
     // Ao receber um registro para edição, busca o detalhe completo (com vínculos)
     // e preenche todos os campos, para salvar sem perder usuários, coortes, grupos ou turmas.
@@ -166,7 +173,7 @@
 
     onMount(async () => {
         const [u, c] = await Promise.all([
-            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios'),
+            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios_buscar'),
             operationApi<{ coortes: Coorte[] }>(config.apiUrl, config.sesskey, 'coortes'),
             carregarVinculos(),
         ]);
@@ -281,21 +288,21 @@
 
     <form class="gs-campos" onsubmit={pedirConfirmacao}>
         {#if tipoAtivo === 'grupo'}
-            <MultiSelect rotulo="Usuários" opcoes={usuarios.map((u) => ({ id: u.id, nome: u.nome }))}
-                bind:selecionados={userids} />
+            <MultiSelect rotulo="Usuários" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
+                aoBuscar={buscarUsuarios} bind:selecionados={userids} />
             <MultiSelect rotulo="Coortes" opcoes={coortes.map((c) => ({ id: c.id, nome: c.nome }))}
                 bind:selecionados={cohortids} />
         {:else if tipoAtivo === 'turma'}
             <MultiSelect rotulo="Grupos" opcoes={grupos} bind:selecionados={groupids}
                 textoVazio="Nenhum grupo cadastrado." />
             <MultiSelect rotulo="Usuários dos grupos" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
-                bind:selecionados={userids} />
+                aoBuscar={buscarUsuarios} bind:selecionados={userids} />
             <p class="sys-muted">Os usuários são carregados ao escolher os grupos; ajuste a seleção se precisar.</p>
         {:else}
             <MultiSelect rotulo="Turmas" opcoes={turmas} bind:selecionados={turmaids}
                 textoVazio="Nenhuma turma cadastrada." />
-            <MultiSelect rotulo="Usuários das turmas" opcoes={usuarios.map((u) => ({ id: u.id, nome: u.nome }))}
-                bind:selecionados={userids} />
+            <MultiSelect rotulo="Usuários das turmas" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
+                aoBuscar={buscarUsuarios} bind:selecionados={userids} />
             <p class="sys-muted">Os usuários são carregados ao escolher as turmas; ajuste a seleção se precisar.</p>
         {/if}
 

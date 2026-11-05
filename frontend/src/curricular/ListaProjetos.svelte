@@ -5,6 +5,8 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { ProjetoPedagogico, RegistroProjeto } from './types';
 
     let {
@@ -26,6 +28,8 @@
     let projetos = $state<ProjetoPedagogico[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<ProjetoPedagogico | null>(null);
+    // Seleção em lote (§16) da lista embutida no formulário.
+    let selecionados = $state<number[]>([]);
     let geracao = 0;
 
     /** Carrega os projetos pedagógicos cadastrados. */
@@ -67,6 +71,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="projeto" {aoErro} />
+    <SelecaoLote {config} entidade="projeto" itens={projetos} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if projetos.length === 0}
@@ -76,6 +81,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Projeto pedagógico de curso">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Sigla</th>
@@ -86,6 +92,7 @@
                 <tbody>
                     {#each projetos as projeto (projeto.id)}
                         <tr>
+                            <td><SelecaoCaixa id={projeto.id} rotulo={projeto.title} bind:selecionados /></td>
                             <td>{projeto.id}</td>
                             <td>{projeto.title}</td>
                             <td>{projeto.sigla || SEM_DATA}</td>

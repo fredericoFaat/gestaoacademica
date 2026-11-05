@@ -28,6 +28,7 @@
 
 require_once(__DIR__ . '/../../config.php');
 
+use local_gestaoacademica\local\auditoria;
 use local_gestaoacademica\local\capabilities;
 use local_gestaoacademica\local\menu;
 use local_gestaoacademica\local\page;
@@ -61,6 +62,9 @@ $config = [
     // Itens avaliativos e neuroaprendizagem: sem manage a tela mostra a
     // classificação atual, sem editar as relações.
     'podeGerir' => capabilities::can_manage(),
+    // GA-09: o aviso de cadeia quebrada sai do último resultado gravado pela tarefa
+    // agendada (ou pelo CLI). Validar aqui varreria a trilha a cada carga da página.
+    'auditoria' => capabilities::can_manage() ? auditoria::ultima_validacao() : null,
     // Sem view a tela mostra só a seção Acesso — nos fluxos que a matriz liberou.
     // Com um cadastro/currículo liberado na matriz, a home abre completa e cada
     // atalho continua filtrado por `podeFluxo()` (§15).

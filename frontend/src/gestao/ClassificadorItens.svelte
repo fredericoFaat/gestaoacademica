@@ -31,14 +31,14 @@
         qtypename: string;
         status: string;
         funcoes: string[];
-        conteudos: string[];
         pendente: boolean;
     }
     interface Alternativa {
         id: number;
         text: string;
-        percent: number;
-        correct: boolean;
+        /** Fração da alternativa: só vem quando o usuário lê o banco inteiro. */
+        percent: number | null;
+        correct: boolean | null;
     }
     interface Detalhe {
         id: number;
@@ -71,14 +71,6 @@
     let questoes = $state<Questao[]>([]);
     let detalhe = $state<Detalhe | null>(null);
     let funcoes = $state<Relacao[]>([]);
-    let conteudos = $state<Relacao[]>([]);
-    // Filtro do catálogo de conteúdos: por unidade didática e por ementa.
-    let unidades = $state<Relacao[]>([]);
-    let ementas = $state<Relacao[]>([]);
-    let unidadeFiltro = $state(0);
-    let ementaFiltro = $state(0);
-    // Catálogo completo (sem filtro) para rotular as relações já gravadas.
-    let catalogoConteudos = $state<Record<number, Relacao>>({});
 
     let categoriaId = $state(0);
     let questaoId = $state(0);
@@ -89,9 +81,7 @@
     let confirmando = $state(false);
 
     let funcoesSelecionadas = $state<number[]>([]);
-    let conteudosSelecionadas = $state<number[]>([]);
     let maxFuncoes = $state(4);
-    let maxConteudos = $state(4);
     let aviso = $state('');
 
     let bancos = $derived.by(() => {
@@ -112,16 +102,11 @@
     // entidade não está mais na lista carregada.
     let funcoesRelacionadas = $derived(funcoesSelecionadas.map((id) =>
         funcoes.find((funcao) => funcao.id === id) ?? { id, name: `Função #${id}`, title: '', sigla: '' }));
-    let conteudosRelacionados = $derived(conteudosSelecionadas.map((id) =>
-        catalogoConteudos[id] ?? conteudos.find((conteudo) => conteudo.id === id)
-            ?? { id, name: `Conteúdo #${id}`, title: '' }));
 
     onMount(async () => {
         await Promise.all([
             carregarCategorias(),
             carregarFuncoes(),
-            carregarUnidades(),
-            carregarConteudos(),
         ]);
     });
 
@@ -146,74 +131,12 @@
         maxFuncoes = r.max ?? 4;
     }
 
-    async function carregarConteudos(): Promise<void> {
-        const r = await operationApi<{ conteudos: Relacao[]; max: number }>(
-            config.apiUrl, config.sesskey, 'classificador_conteudos',
-            { unidadeid: unidadeFiltro, ementaid: ementaFiltro });
-        if (!r.ok) {
-            aoErro(r.error);
-            return;
-        }
-        conteudos = r.conteudos ?? [];
-        maxConteudos = r.max ?? 4;
-        // O catálogo completo rotula as relações já gravadas, mesmo as que o
-        // filtro atual esconde do seletor.
-        if (unidadeFiltro === 0 && ementaFiltro === 0) {
-            const mapa: Record<number, Relacao> = {};
-            for (const conteudo of conteudos) {
-                mapa[conteudo.id] = conteudo;
-            }
-            catalogoConteudos = { ...catalogoConteudos, ...mapa };
-        }
-    }
-
-    async function carregarUnidades(): Promise<void> {
-        const r = await operationApi<{ unidades: Relacao[] }>(
-            config.apiUrl, config.sesskey, 'classificador_unidades');
-        if (!r.ok) {
-            aoErro(r.error);
-            return;
-        }
-        unidades = r.unidades ?? [];
-    }
-
-    /** Ementas da unidade escolhida (todas quando não há filtro). */
-    async function carregarEmentas(): Promise<void> {
-        const r = await operationApi<{ ementas: Relacao[] }>(
-            config.apiUrl, config.sesskey, 'classificador_ementas', { unidadeid: unidadeFiltro });
-        if (!r.ok) {
-            aoErro(r.error);
-            return;
-        }
-        ementas = r.ementas ?? [];
-    }
-
-    /** Troca a unidade: recarrega as ementas dela e o catálogo de conteúdos. */
-    async function trocarUnidade(): Promise<void> {
-        ementaFiltro = 0;
-        await carregarEmentas();
-        await trocarFiltroConteudos();
-    }
-
-    async function trocarEmenta(): Promise<void> {
-        await trocarFiltroConteudos();
-    }
-
-    /** Recarrega o catálogo com o filtro atual e descarta a seleção que saiu dele. */
-    async function trocarFiltroConteudos(): Promise<void> {
-        await carregarConteudos();
-        const visiveis = new Set(conteudos.map((conteudo) => conteudo.id));
-        conteudosSelecionadas = conteudosSelecionadas.filter((id) => visiveis.has(id));
-        aviso = '';
-    }
-
     /** Troca a categoria: limpa a questão aberta e recarrega a lista. */
     function trocarCategoria(): void {
         detalhe = null;
         questaoId = 0;
         questoes = [];
         funcoesSelecionadas = [];
-        conteudosSelecionadas = [];
         aviso = '';
         void carregarQuestoes();
     }
@@ -249,7 +172,6 @@
         questaoId = id;
         detalhe = null;
         funcoesSelecionadas = [];
-        conteudosSelecionadas = [];
         aviso = '';
         if (id <= 0) {
             return;
@@ -258,7 +180,7 @@
         const [rDetalhe, rRelacoes] = await Promise.all([
             operationApi<{ questao: Detalhe }>(
                 config.apiUrl, config.sesskey, 'classificador_questao', { questionid: id }),
-            operationApi<{ funcaoids: number[]; conteudoids: number[] }>(
+            operationApi<{ funcaoids: number[] }>(
                 config.apiUrl, config.sesskey, 'classificador_relacoes', { questionid: id }),
         ]);
         carregandoQuestao = false;
@@ -269,7 +191,6 @@
         detalhe = rDetalhe.questao;
         if (rRelacoes.ok) {
             funcoesSelecionadas = rRelacoes.funcaoids ?? [];
-            conteudosSelecionadas = rRelacoes.conteudoids ?? [];
         } else {
             aoErro(rRelacoes.error);
         }
@@ -288,20 +209,7 @@
         funcoesSelecionadas = [...funcoesSelecionadas, id];
     }
 
-    function alternarConteudo(id: number): void {
-        aviso = '';
-        if (conteudosSelecionadas.includes(id)) {
-            conteudosSelecionadas = conteudosSelecionadas.filter((item) => item !== id);
-            return;
-        }
-        if (conteudosSelecionadas.length >= maxConteudos) {
-            aviso = `É permitido relacionar no máximo ${maxConteudos} conteúdos curriculares por questão.`;
-            return;
-        }
-        conteudosSelecionadas = [...conteudosSelecionadas, id];
-    }
-
-    /** Grava as duas relações na mesma chamada (a tela confirma antes, §9). */
+    /** Grava as relações da questão (a tela confirma antes, §9). */
     async function salvarRelacoes(): Promise<void> {
         confirmando = false;
         if (!detalhe) {
@@ -309,11 +217,10 @@
         }
         salvando = true;
         aviso = '';
-        const r = await operationApi<{ funcaoids: number[]; conteudoids: number[] }>(
+        const r = await operationApi<{ funcaoids: number[] }>(
             config.apiUrl, config.sesskey, 'classificador_relacionar', {
                 questionid: detalhe.id,
                 funcaoids: funcoesSelecionadas,
-                conteudoids: conteudosSelecionadas,
             });
         salvando = false;
         if (!r.ok) {
@@ -321,7 +228,6 @@
             return;
         }
         funcoesSelecionadas = r.funcaoids ?? [];
-        conteudosSelecionadas = r.conteudoids ?? [];
         await recarregarQuestoes();
         aoSucesso('Relações salvas.');
     }
@@ -354,7 +260,7 @@
                         <p class="gs-classificador-item-meta">
                             Banco: <strong>{categoriaAtual.bank || SEM_DATA}</strong> · {categoriaAtual.questioncount} questão(ões).
                         </p>
-                        <!-- Exportação de leitura: questões da categoria e as duas relações. -->
+                        <!-- Exportação de leitura: questões da categoria e as funções relacionadas. -->
                         <BotaoExportar {config} acao="classificador_exportar"
                             payload={{ categoriaid: categoriaId }}
                             arquivo="itens-avaliativos.csv" {aoErro} />
@@ -405,7 +311,6 @@
                                                 {#each questao.funcoes as sigla (sigla)}
                                                     <Selo tom="neutro">{sigla}</Selo>
                                                 {/each}
-                                                <Selo tom="neutro">{questao.conteudos.length} conteúdo(s)</Selo>
                                             </span>
                                         </button>
                                     </li>
@@ -444,21 +349,6 @@
                         </fieldset>
 
                         <fieldset class="gs-fluxo">
-                            <legend>Conteúdos curriculares relacionados</legend>
-                            {#if conteudosRelacionados.length === 0}
-                                <p class="gs-classificador-item-meta">Nenhum conteúdo curricular relacionado.</p>
-                            {:else}
-                                <ul class="gs-classificador-lista-badges">
-                                    {#each conteudosRelacionados as conteudo (conteudo.id)}
-                                        <li class="gs-classificador-badge">
-                                            <code>{conteudo.title || SEM_DATA}</code>{conteudo.name}
-                                        </li>
-                                    {/each}
-                                </ul>
-                            {/if}
-                        </fieldset>
-
-                        <fieldset class="gs-fluxo">
                             <legend>Enunciado</legend>
                             <div class="gs-classificador-conteudo">{@html detalhe.questiontext}</div>
                         </fieldset>
@@ -471,11 +361,13 @@
                                 <ul class="gs-classificador-alternativas">
                                     {#each detalhe.answers as alternativa (alternativa.id)}
                                         <li class="gs-classificador-alternativa">
-                                            <span class="gs-classificador-percentual"
-                                                class:positivo={alternativa.percent > 0}
-                                                class:negativo={alternativa.percent < 0}>
-                                                {formatarPercentual(alternativa.percent)}
-                                            </span>
+                                            {#if alternativa.percent !== null}
+                                                <span class="gs-classificador-percentual"
+                                                    class:positivo={alternativa.percent > 0}
+                                                    class:negativo={alternativa.percent < 0}>
+                                                    {formatarPercentual(alternativa.percent)}
+                                                </span>
+                                            {/if}
                                             <span class="gs-classificador-alternativa-texto">{@html alternativa.text}</span>
                                             {#if alternativa.correct}
                                                 <span class="gs-classificador-gabarito">gabarito</span>
@@ -529,77 +421,13 @@
                                     {/if}
                                 </div>
                             </section>
-
-                            <section class="sys-cartao">
-                                <div class="sys-cartao-corpo">
-                                    <div class="gs-classificador-cabecalho">
-                                        <h4 class="sys-cartao-titulo">Conteúdos curriculares</h4>
-                                        <span class="gs-classificador-item-meta">
-                                            {conteudosSelecionadas.length}/{maxConteudos} selecionado(s)
-                                        </span>
-                                    </div>
-                                    {#if podeGerir && (unidades.length > 0 || ementas.length > 0)}
-                                        <div class="gs-classificador-filtros-conteudo">
-                                            <div class="gs-classificador-campo">
-                                                <label class="sys-label" for="gs-conteudo-unidade">Unidade curricular</label>
-                                                <select id="gs-conteudo-unidade" class="sys-selecao"
-                                                    bind:value={unidadeFiltro} onchange={trocarUnidade}>
-                                                    <option value={0}>Todas as unidades</option>
-                                                    {#each unidades as unidade (unidade.id)}
-                                                        <option value={unidade.id}>{unidade.title || unidade.name}</option>
-                                                    {/each}
-                                                </select>
-                                            </div>
-                                            <div class="gs-classificador-campo">
-                                                <label class="sys-label" for="gs-conteudo-ementa">Ementa</label>
-                                                <select id="gs-conteudo-ementa" class="sys-selecao"
-                                                    bind:value={ementaFiltro} onchange={trocarEmenta}>
-                                                    <option value={0}>Todas as ementas</option>
-                                                    {#each ementas as ementa (ementa.id)}
-                                                        <option value={ementa.id}>{ementa.title || ementa.name}</option>
-                                                    {/each}
-                                                </select>
-                                            </div>
-                                        </div>
-                                    {/if}
-                                    {#if !podeGerir}
-                                        <p class="sys-muted">Você não tem permissão para alterar as relações desta questão.</p>
-                                    {:else if conteudos.length === 0}
-                                        <p class="sys-muted">
-                                            Nenhum conteúdo curricular cadastrado. Cadastre em Gestão curricular ›
-                                            Unidade didática › Conteúdo curricular.
-                                        </p>
-                                    {:else}
-                                        <p class="gs-classificador-item-meta">
-                                            Selecione até {maxConteudos} conteúdos curriculares.
-                                        </p>
-                                        <ul class="gs-classificador-opcoes">
-                                            {#each conteudos as conteudo (conteudo.id)}
-                                                {@const marcada = conteudosSelecionadas.includes(conteudo.id)}
-                                                {@const bloqueada = !marcada && conteudosSelecionadas.length >= maxConteudos}
-                                                <li>
-                                                    <label class="gs-classificador-opcao" class:bloqueada>
-                                                        <input type="checkbox" class="sys-caixa-selecao"
-                                                            checked={marcada} disabled={bloqueada}
-                                                            onchange={() => alternarConteudo(conteudo.id)} />
-                                                        <!-- O Título (código) é o rótulo do conteúdo curricular; o
-                                                             `name` nasce igual a ele, então repetir aqui duplicaria
-                                                             o mesmo texto (§6). -->
-                                                        <span class="gs-classificador-codigo">{conteudo.title || conteudo.name || SEM_DATA}</span>
-                                                    </label>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                    {/if}
-                                </div>
-                            </section>
                         </div>
 
                         {#if podeGerir && aviso}
                             <Alerta tom="aviso" papel="status">{aviso}</Alerta>
                         {/if}
 
-                        {#if podeGerir && (funcoes.length > 0 || conteudos.length > 0)}
+                        {#if podeGerir && funcoes.length > 0}
                             <div class="gs-classificador-acoes">
                                 <button type="button" class="sys-botao sys-botao-primario"
                                     disabled={salvando} onclick={() => (confirmando = true)}>
@@ -620,7 +448,7 @@
 
 <DialogoConfirmacao aberto={confirmando}
     titulo="Salvar relações"
-    mensagem={`Relacionar ${funcoesSelecionadas.length} função(ões) cognitiva(s) e ${conteudosSelecionadas.length} conteúdo(s) curricular(es) à questão “${detalhe?.name ?? ''}”?`}
+    mensagem={`Relacionar ${funcoesSelecionadas.length} função(ões) cognitiva(s) à questão “${detalhe?.name ?? ''}”?`}
     textoConfirmar="Salvar relações"
     aoConfirmar={salvarRelacoes}
     aoCancelar={() => (confirmando = false)} />
@@ -878,10 +706,9 @@
         background: var(--sys-superficie);
     }
 
-    /* Funções cognitivas: a lista cresce até o fim do cartão. A grade dos
-       editores iguala a altura dos dois cartões, então o cartão curto acompanha
-       o de conteúdos e a lista ocupa o espaço que sobra. O limite maior evita
-       uma lista sem fim quando há muitas funções cadastradas. */
+    /* Funções cognitivas: a lista cresce até o fim do cartão e ocupa o espaço
+       que sobra da coluna do detalhe. O limite maior evita uma lista sem fim
+       quando há muitas funções cadastradas. */
     .gs-classificador-card-funcoes > .sys-cartao-corpo {
         flex: 1;
         min-height: 0;

@@ -135,6 +135,9 @@
     let dias = $state<DiaRascunho[]>([]);
     // Eventos dos dias desmarcados: remarcar o dia devolve o rascunho como estava.
     let eventosGuardados = $state<Map<number, EventoRascunho[]>>(new Map());
+    // Versão carregada de cada agenda: o salvamento recusa (409) quando outra
+    // pessoa gravou a programação no meio do caminho.
+    const versoes = new Map<number, number>();
     let referencia = $state<Date>(inicioDoMes(new Date()));
     let confirmar = $state(false);
 
@@ -170,7 +173,7 @@
 
     // Estudantes das subturmas marcadas no evento: o modal mostra quem participa do
     // encontro (o snapshot `userids` de cada subturma é resolvido no servidor).
-    let usuariosSubturmas = $state<{ id: number; nome: string; email: string }[]>([]);
+    let usuariosSubturmas = $state<{ id: number; nome: string; email?: string }[]>([]);
     let carregandoUsuarios = $state(false);
     let requisicaoUsuarios = 0;
 
@@ -248,6 +251,14 @@
 
         // A modalidade é a da primeira agenda que já tem programação gravada.
         const registros = respostas.map((resposta) => (resposta.ok ? resposta.registro : null));
+        // Só sobrescreve a versão das agendas recarregadas: limpar o mapa
+        // inteiro faria uma agenda já carregada salvar com versão 0 (sem 409).
+        registros.forEach((registroAtual, indice) => {
+            const versaoAtual = Number((registroAtual as { timemodified?: number } | null)?.timemodified ?? 0);
+            if (versaoAtual > 0) {
+                versoes.set(pedidas[indice], versaoAtual);
+            }
+        });
         modalidadeid = registros
             .map((registroAtual) => Number(registroAtual?.modalidadeid ?? 0))
             .find((id) => id > 0) ?? 0;
@@ -590,7 +601,7 @@
     async function carregarUsuariosSubturmas(ids: number[]): Promise<void> {
         const requisicao = ++requisicaoUsuarios;
         carregandoUsuarios = true;
-        const r = await operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
+        const r = await operationApi<{ usuarios: { id: number; nome: string; email?: string }[] }>(
             config.apiUrl, config.sesskey, 'usuarios_subturmas', { ids },
         );
         if (requisicao !== requisicaoUsuarios) {
@@ -724,6 +735,8 @@
                     entidade: 'programacao',
                     agendaid: agenda,
                     modalidadeid,
+                    // Versão carregada da agenda: evita sobrescrever edição alheia.
+                    versao: versoes.get(agenda) ?? 0,
                     dias: diasPayload,
                 },
             );
@@ -1070,7 +1083,7 @@
                         {:else}
                             <ul class="gs-evento-estudantes" aria-labelledby="gs-evento-estudantes">
                                 {#each usuariosSubturmas as usuario (usuario.id)}
-                                    <li>{usuario.nome} <span class="sys-muted">{usuario.email}</span></li>
+                                    <li>{usuario.nome}</li>
                                 {/each}
                             </ul>
                         {/if}

@@ -187,7 +187,7 @@
                 </div>
             </section>
 
-            <Cartao titulo="Unidades didáticas em que é docente" id="gs-docente-unidades">
+            <Cartao acordeao titulo="Unidades didáticas em que é docente" id="gs-docente-unidades">
                 <p class="sys-muted gs-historico-nota">Designações cadastradas, com a vigência de cada uma.</p>
                 {#if relatorio.unidades.length === 0}
                     <p class="sys-vazio">Nenhuma unidade didática em designação.</p>
@@ -216,7 +216,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Eventos com as suas unidades didáticas" id="gs-docente-eventos">
+            <Cartao acordeao titulo="Eventos com as suas unidades didáticas" id="gs-docente-eventos">
                 <p class="sys-muted gs-historico-nota">
                     Eventos da programação que citam alguma unidade didática em que ele é docente.
                 </p>
@@ -293,7 +293,7 @@
                 </section>
             {/each}
 
-            <Cartao titulo="Avisos em que é citado" id="gs-docente-avisos">
+            <Cartao acordeao titulo="Avisos em que é citado" id="gs-docente-avisos">
                 {#if relatorio.publicacoes.itens.length === 0}
                     <p class="sys-vazio">Nenhum aviso cita este docente.</p>
                 {:else}

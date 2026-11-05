@@ -12,6 +12,8 @@
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { RegistroLegenda } from '../lib/types';
 
     let {
@@ -31,6 +33,9 @@
     let registros = $state<RegistroLegenda[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroLegenda | null>(null);
+    // Seleção em lote (§16): a exclusão dos marcados vai em uma chamada e uma
+    // linha de auditoria.
+    let selecionados = $state<number[]>([]);
 
     /** Carrega as legendas cadastradas. */
     async function carregar(): Promise<void> {
@@ -78,6 +83,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <SelecaoLote {config} entidade="legenda" itens={registros} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if registros.length === 0}
@@ -87,6 +93,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Legenda">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Sigla</th>
@@ -97,6 +104,7 @@
                 <tbody>
                     {#each registros as registro (registro.id)}
                         <tr>
+                            <td><SelecaoCaixa id={registro.id} rotulo={registro.title} bind:selecionados /></td>
                             <td>{registro.id}</td>
                             <td>{registro.title}</td>
                             <td>{registro.sigla || SEM_DATA}</td>

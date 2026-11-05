@@ -375,11 +375,16 @@ class programacao {
     /**
      * Salva a programação com os dias e eventos escolhidos.
      *
+     * O callback `$auditar` (quando informado) roda dentro da mesma transação, logo
+     * antes do commit: a alteração e o registro da trilha ficam juntos — se a
+     * auditoria falhar, nada é confirmado (GA-09).
+     *
      * @param array $dados
      * @param int $userid
+     * @param callable|null $auditar recebe o id da programação gravada
      * @return int
      */
-    public static function salvar_programacao(array $dados, int $userid): int {
+    public static function salvar_programacao(array $dados, int $userid, ?callable $auditar = null): int {
         global $DB;
 
         $agendaid = (int) ($dados['agendaid'] ?? 0);
@@ -403,13 +408,39 @@ class programacao {
             throw new \moodle_exception('erro_programacao_dias_obrigatorios', 'local_gestaoacademica');
         }
 
+        // O direito sobre a agenda é conferido antes de qualquer gravação: o id
+        // do cliente não autoriza nada (§14).
+        if (!self::pode_editar($agendaid, $dias, $userid)) {
+            throw new \moodle_exception('erro_programacao_sem_permissao', 'local_gestaoacademica');
+        }
+
+        $versao = (int) ($dados['versao'] ?? 0);
         $agora = time();
+        // Duas edições da mesma agenda não podem se sobrescrever: a leitura da
+        // versão e a substituição dos dias ficam no mesmo lock.
+        $fabrica = \core\lock\lock_config::get_lock_factory('local_gestaoacademica');
+        $lock = $fabrica->get_lock(self::LOCK_PREFIXO . $agendaid, self::LOCK_ESPERA);
+        if (!$lock) {
+            throw new \moodle_exception('erro_programacao_ocupada', 'local_gestaoacademica');
+        }
+
         // Moodle não tem $DB->transaction(): abre a transação delegada e fecha no fim.
         $transacao = $DB->start_delegated_transaction();
         try {
             // A gravação é sempre na programação da agenda: o cliente não
             // escolhe nem cria uma segunda linha.
             $id = self::garantir_programacao($agendaid, $userid);
+            // Reconfere dentro do lock: outra pessoa pode ter preenchido a
+            // programação entre a primeira checagem e a espera pelo lock.
+            if (!self::pode_editar($agendaid, $dias, $userid)) {
+                throw new \moodle_exception('erro_programacao_sem_permissao', 'local_gestaoacademica');
+            }
+            $atual = (int) $DB->get_field(self::TABELA_PROGRAMACAO, 'timemodified', ['id' => $id]);
+            // A tela envia a versão que carregou; versão diferente significa que
+            // outra pessoa gravou no meio do caminho.
+            if ($versao > 0 && $versao !== $atual) {
+                throw new \moodle_exception('erro_programacao_desatualizada', 'local_gestaoacademica');
+            }
             $registro = (object) [
                 'id' => $id,
                 'agendaid' => $agendaid,
@@ -444,13 +475,134 @@ class programacao {
                 }
             }
 
+            // A trilha entra na mesma transação da gravação: erro na auditoria
+            // desfaz a programação em vez de deixar a alteração sem registro
+            // (AGENTS.md §10).
+            if ($auditar !== null) {
+                $auditar($id);
+            }
+
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);
             throw $e;
+        } finally {
+            $lock->release();
         }
 
         return $id;
+    }
+
+    /** Recurso do lock por agenda na edição da programação. */
+    private const LOCK_PREFIXO = 'programacao_';
+
+    /** Espera (em segundos) pelo lock da agenda. */
+    private const LOCK_ESPERA = 10;
+
+    /**
+     * Indica se o usuário pode gravar a programação da agenda.
+     *
+     * A escrita não pode depender de um `agendaid` do cliente (§14): a gestão
+     * (`manage`) edita qualquer agenda; quem não é gestão só preenche a
+     * programação **ainda vazia** de uma agenda que criou, ou cujos eventos
+     * caem todos em unidades didáticas da sua designação em vigor. Sobrescrever
+     * uma programação existente é ato de gestão.
+     *
+     * @param int $agendaid agenda alvo
+     * @param array $dias dias normalizados que serão gravados
+     * @param int $userid usuário da sessão
+     * @return bool
+     */
+    public static function pode_editar(int $agendaid, array $dias = [], int $userid = 0): bool {
+        global $DB, $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($agendaid <= 0 || $userid <= 0) {
+            return false;
+        }
+        if (\local_gestaoacademica\local\capabilities::can_manage()) {
+            return true;
+        }
+        // Programação já preenchida só a gestão substitui: o Acesso cria, a
+        // Gestão edita.
+        if (self::tem_dias($agendaid)) {
+            return false;
+        }
+        if ((int) $DB->get_field(self::TABELA_AGENDA, 'usermodified', ['id' => $agendaid]) === $userid) {
+            return true;
+        }
+        $unidades = self::unidades_dos_dias($dias);
+        if (!$unidades) {
+            return false;
+        }
+        return !array_diff($unidades, docencias::unidades_em_vigor($userid));
+    }
+
+    /**
+     * Agendas que o usuário pode preencher pela seção Acesso.
+     *
+     * Só as que ainda não têm dias: a lista do Acesso não oferece agenda que a
+     * gravação recusaria depois.
+     *
+     * @param int $userid 0 usa o usuário da sessão
+     * @return int[]
+     */
+    public static function agendas_editaveis(int $userid = 0): array {
+        global $DB, $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return [];
+        }
+        $todas = $DB->get_records(self::TABELA_AGENDA, null, 'id ASC', 'id, usermodified');
+        if (\local_gestaoacademica\local\capabilities::can_manage()) {
+            return array_map('intval', array_keys($todas));
+        }
+        $temdocencia = (bool) docencias::unidades_em_vigor($userid);
+        $ids = [];
+        foreach ($todas as $agenda) {
+            if (self::tem_dias((int) $agenda->id)) {
+                continue;
+            }
+            if ((int) $agenda->usermodified === $userid || $temdocencia) {
+                $ids[] = (int) $agenda->id;
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * Indica se a programação da agenda já tem dias gravados.
+     *
+     * @param int $agendaid
+     * @return bool
+     */
+    private static function tem_dias(int $agendaid): bool {
+        global $DB;
+
+        $id = (int) $DB->get_field(self::TABELA_PROGRAMACAO, 'id', ['agendaid' => $agendaid]);
+        if ($id <= 0) {
+            return false;
+        }
+        return $DB->record_exists(self::TABELA_DIA, ['programacaoid' => $id]);
+    }
+
+    /**
+     * Unidades didáticas citadas pelos eventos que serão gravados.
+     *
+     * @param array $dias dias normalizados (data => eventos)
+     * @return int[]
+     */
+    private static function unidades_dos_dias(array $dias): array {
+        $ids = [];
+        foreach ($dias as $eventos) {
+            foreach ($eventos as $evento) {
+                $ids = array_merge($ids, comum::ids_array(
+                    json_decode((string) ($evento->unidadeids ?? '[]'), true)
+                ));
+            }
+        }
+        return array_values(array_unique($ids));
     }
 
     /**

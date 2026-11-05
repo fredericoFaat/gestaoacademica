@@ -7,13 +7,21 @@
      * neuroaprendizagem, exploração), e a casca divergia sem querer. Aqui a seção
      * recebe o `aria-labelledby` do próprio título, então a tela só passa o texto e
      * o id — o resto (corpo, título e o texto de apoio opcional) vem do componente.
+     *
+     * Com `acordeao`, o mesmo cartão vira um `<details>` aberto: o título é o
+     * `summary` (com a seta que gira) e o conteúdo abre/fecha no clique do
+     * cabeçalho, como os cards da Caixa. O Perfil cognitivo e os históricos
+     * discente e docente têm muitos cards e usam o modo recolhível; as demais
+     * telas seguem iguais.
      */
     import type { Snippet } from 'svelte';
+    import { ChevronDownOutline } from 'flowbite-svelte-icons';
 
     let {
         titulo,
         id,
         texto = '',
+        acordeao = false,
         children,
     }: {
         titulo: string;
@@ -21,16 +29,70 @@
         id: string;
         /** Texto de apoio abaixo do título (`p.sys-cartao-texto`), quando houver. */
         texto?: string;
+        /** Card recolhível: o cabeçalho é o `summary` e o conteúdo começa aberto. */
+        acordeao?: boolean;
         children: Snippet;
     } = $props();
 </script>
 
-<section class="sys-cartao" aria-labelledby={id}>
-    <div class="sys-cartao-corpo">
-        <h3 class="sys-cartao-titulo" id={id}>{titulo}</h3>
-        {#if texto}
-            <p class="sys-cartao-texto">{texto}</p>
-        {/if}
-        {@render children()}
-    </div>
-</section>
+{#if acordeao}
+    <section class="sys-cartao" aria-labelledby={id}>
+        <details class="gs-cartao-acordeao" open>
+            <summary class="sys-cartao-corpo gs-cartao-resumo">
+                <h3 class="sys-cartao-titulo" id={id}>{titulo}</h3>
+                <ChevronDownOutline />
+            </summary>
+            <div class="sys-cartao-corpo gs-cartao-corpo">
+                {#if texto}
+                    <p class="sys-cartao-texto">{texto}</p>
+                {/if}
+                {@render children()}
+            </div>
+        </details>
+    </section>
+{:else}
+    <section class="sys-cartao" aria-labelledby={id}>
+        <div class="sys-cartao-corpo">
+            <h3 class="sys-cartao-titulo" id={id}>{titulo}</h3>
+            {#if texto}
+                <p class="sys-cartao-texto">{texto}</p>
+            {/if}
+            {@render children()}
+        </div>
+    </section>
+{/if}
+
+<style>
+    /* Acordeão do cartão: o resumo é o cabeçalho (título + seta) e o corpo é o
+       mesmo `.sys-cartao-corpo`, sem a folga de cima que o resumo já dá. */
+    .gs-cartao-resumo {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding-bottom: 0.5rem;
+        cursor: pointer;
+    }
+
+    .gs-cartao-resumo :global(svg) {
+        flex: none;
+        width: 1.1rem;
+        height: 1.1rem;
+        color: var(--sys-muted);
+        transition: transform 0.15s ease;
+    }
+
+    .gs-cartao-acordeao[open] > .gs-cartao-resumo :global(svg) {
+        transform: rotate(180deg);
+    }
+
+    .gs-cartao-corpo {
+        padding-top: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .gs-cartao-resumo :global(svg) {
+            transition: none;
+        }
+    }
+</style>

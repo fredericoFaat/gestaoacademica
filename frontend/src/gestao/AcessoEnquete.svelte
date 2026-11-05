@@ -100,7 +100,7 @@
             operationApi<{ tipos: TipoEnquete[]; modalidades: ModalidadeEnquete[] }>(
                 config.apiUrl,
                 config.sesskey,
-                'enquete_listar',
+                'enquete_catalogo',
             ),
             operationApi<{ registros: { id: number; name: string; userids?: string }[] }>(
                 config.apiUrl,
@@ -108,7 +108,7 @@
                 'listar',
                 { tipo: 'subturma' },
             ),
-            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios'),
+            operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios_buscar'),
         ]);
         carregando = false;
         if (!en.ok) {

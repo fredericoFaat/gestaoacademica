@@ -5,7 +5,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
-    import ListaCursos from './ListaCursos.svelte';
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -44,12 +43,6 @@
         curso_tipo: 'Modalidade_de_curso_',
         curso: 'Curso_',
         curso_vinculo: 'Vínculo_de_curso_',
-    };
-    // Etapas cuja lista de cadastrados fica no fim do próprio formulário Novo (§13).
-    const LISTA_EMBUTIDA: Partial<Record<EntidadeCursoAcademico, string>> = {
-        curso_tipo: 'Modalidades de curso cadastradas',
-        curso: 'Cursos cadastrados',
-        curso_vinculo: 'Vínculos do curso cadastrados',
     };
     const ROTULO: Record<EntidadeCursoAcademico, string> = {
         curso_tipo: 'Modalidade de curso',
@@ -467,13 +460,6 @@
         </form>
     {/if}
 
-    {#if !carregando && LISTA_EMBUTIDA[entidade]}
-        <section class="gs-cadastrados-embutidos" aria-label={LISTA_EMBUTIDA[entidade]}>
-            <h4 class="gs-passo-subtitulo">{LISTA_EMBUTIDA[entidade]}</h4>
-            <ListaCursos {config} {entidade} {versao} aoEditar={aoEditar} aoErro={aoErro}
-                aoSucesso={aoSalvo} aoDetalhar={aoDetalhar} />
-        </section>
-    {/if}
 </div>
 
 <DialogoConfirmacao

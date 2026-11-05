@@ -12,6 +12,8 @@
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { Metodologia } from '../lib/types';
 
     let {
@@ -34,6 +36,8 @@
     let registros = $state<Metodologia[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<Metodologia | null>(null);
+    // Seleção em lote (§16).
+    let selecionados = $state<number[]>([]);
 
     /** Carrega as metodologias cadastradas. */
     async function carregar(): Promise<void> {
@@ -68,6 +72,7 @@
 </script>
 
 <div aria-busy={carregando}>
+    <SelecaoLote {config} entidade="metodologia" itens={registros} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if registros.length === 0}
@@ -77,6 +82,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Metodologia didática">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Sigla</th>
@@ -86,6 +92,7 @@
                 <tbody>
                     {#each registros as registro (registro.id)}
                         <tr>
+                            <td><SelecaoCaixa id={registro.id} rotulo={registro.title} bind:selecionados /></td>
                             <td>{registro.id}</td>
                             <td>{registro.title}</td>
                             <td>{registro.sigla || SEM_DATA}</td>

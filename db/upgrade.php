@@ -332,25 +332,88 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
             $dbman->create_table($tabelaVinculoCurso);
         }
 
-        // O projeto pedagógico agora é criado sem vínculos, na etapa Projeto do
-        // fluxo de cursos; os registros da modalidade antigo (com currículos e perfis
-        // em JSON) não têm equivalente e saem junto com as colunas.
-        $DB->delete_records('local_gestaoacademica_projeto_pedagogico');
-
+        // GA-07: nenhum dado é descartado sem arquivo histórico. Os projetos
+        // pedagógicos da modalidade antiga continuam no cadastro — nome, Título e
+        // sigla seguem válidos nele — e só as colunas JSON saem, depois de o
+        // conteúdo delas (e o dos cursos, que também deixam de ser lista) ser
+        // gravado em moodledata/local_gestaoacademica/migracao. O arquivo é a
+        // fonte para recriar o vínculo novo, na etapa Vínculo do curso (§16).
         $tabelaProjeto = new \xmldb_table('local_gestaoacademica_projeto_pedagogico');
-        foreach (['curriculoids', 'perfilids'] as $campoProjeto) {
-            $campo = new \xmldb_field($campoProjeto);
-            if ($dbman->field_exists($tabelaProjeto, $campo)) {
-                $dbman->drop_field($tabelaProjeto, $campo);
+        $tabelaCurso = new \xmldb_table('local_gestaoacademica_curso');
+        $camposProjeto = ['curriculoids', 'perfilids'];
+        $camposCurso = ['projetoids', 'turmaids', 'especialidadeids'];
+
+        $preservado = true;
+        try {
+            if ($dbman->table_exists($tabelaProjeto)) {
+                $projetos = array_values($DB->get_records('local_gestaoacademica_projeto_pedagogico'));
+                if ($projetos) {
+                    $arquivoProjetos = \local_gestaoacademica\local\arquivo_migracao::arquivar('2026102603',
+                        'projeto_pedagogico', $projetos, [
+                            'motivo' => 'Projetos pedagógicos e vínculos da modalidade anterior do curso acadêmico.',
+                            'preservacao' => 'Os projetos continuam no cadastro; só as colunas JSON saem.',
+                            'camposremovidos' => $camposProjeto,
+                        ]);
+                    mtrace('    Projetos pedagógicos mantidos: ' . count($projetos)
+                        . '; vínculos arquivados em '
+                        . \local_gestaoacademica\local\arquivo_migracao::caminho_relativo($arquivoProjetos));
+                }
             }
+
+            if ($dbman->table_exists($tabelaCurso)) {
+                $cursosLegados = [];
+                foreach ($DB->get_records('local_gestaoacademica_curso') as $cursoLegado) {
+                    $linha = ['id' => (int) $cursoLegado->id, 'title' => (string) ($cursoLegado->title ?? '')];
+                    $temVinculo = false;
+                    foreach ($camposCurso as $campoCurso) {
+                        if (property_exists($cursoLegado, $campoCurso) && (string) $cursoLegado->$campoCurso !== '') {
+                            $linha[$campoCurso] = (string) $cursoLegado->$campoCurso;
+                            $temVinculo = true;
+                        }
+                    }
+                    if ($temVinculo) {
+                        $cursosLegados[] = $linha;
+                    }
+                }
+                if ($cursosLegados) {
+                    $arquivoCursos = \local_gestaoacademica\local\arquivo_migracao::arquivar('2026102603',
+                        'curso_vinculos', $cursosLegados, [
+                            'motivo' => 'Projetos, turmas e especialidades que o curso acadêmico guardava em JSON.',
+                            'camposremovidos' => $camposCurso,
+                        ]);
+                    mtrace('    Cursos com vínculos legados arquivados: ' . count($cursosLegados)
+                        . ' em ' . \local_gestaoacademica\local\arquivo_migracao::caminho_relativo($arquivoCursos));
+                }
+            }
+        } catch (\Throwable $e) {
+            // Sem arquivo conferido nada é descartado: as colunas antigas ficam e o
+            // upgrade segue, para o administrador corrigir moodledata e reexecutar.
+            $preservado = false;
+            mtrace('    AVISO: não foi possível arquivar os vínculos legados: ' . $e->getMessage());
         }
 
-        $tabelaCurso = new \xmldb_table('local_gestaoacademica_curso');
-        foreach (['projetoids', 'turmaids', 'especialidadeids'] as $campoCurso) {
-            $campo = new \xmldb_field($campoCurso);
-            if ($dbman->field_exists($tabelaCurso, $campo)) {
-                $dbman->drop_field($tabelaCurso, $campo);
+        if ($preservado) {
+            // Só mexe nas colunas quando a tabela existe: uma instalação que nunca
+            // teve o cadastro antigo não pode quebrar aqui.
+            if ($dbman->table_exists($tabelaProjeto)) {
+                foreach ($camposProjeto as $campoProjeto) {
+                    $campo = new \xmldb_field($campoProjeto);
+                    if ($dbman->field_exists($tabelaProjeto, $campo)) {
+                        $dbman->drop_field($tabelaProjeto, $campo);
+                    }
+                }
             }
+            if ($dbman->table_exists($tabelaCurso)) {
+                foreach ($camposCurso as $campoCurso) {
+                    $campo = new \xmldb_field($campoCurso);
+                    if ($dbman->field_exists($tabelaCurso, $campo)) {
+                        $dbman->drop_field($tabelaCurso, $campo);
+                    }
+                }
+            }
+        } else {
+            mtrace('    AVISO: as colunas legadas foram mantidas para não perder dados. Corrija a escrita em '
+                . \local_gestaoacademica\local\arquivo_migracao::pasta() . ' e rode o upgrade novamente.');
         }
 
         upgrade_plugin_savepoint(true, 2026102603, 'local', 'gestaoacademica');
@@ -811,7 +874,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026102678) {
-        // Parecer do relatório de neuroaprendizagem: o estudante avaliado em
+        // Parecer do perfil cognitivo: o estudante avaliado em
         // `userid` e o autor em `usermodified`, como no parecer do fluxo — sem
         // papel "specialist" nem capability própria (a escrita usa manage).
         // Só cria o que falta; o install.xml continua sendo a fonte do schema.
@@ -2564,7 +2627,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026110315) {
-        // Relatório de neuroaprendizagem: a leitura por conteúdo curricular saiu
+        // Perfil cognitivo: a leitura por conteúdo curricular saiu
         // do serviço `neuro` e da tela (a leitura por conteúdo é do Relatório de
         // questionários). Só o payload mudou; sem mudança de schema.
         upgrade_plugin_savepoint(true, 2026110315, 'local', 'gestaoacademica');
@@ -2572,7 +2635,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
 
     if ($oldversion < 2026110316) {
         // Relatório: a Análise de itens (TRI) deixou de ser seção da sidebar e
-        // passou a ser um bloco do Relatório de neuroaprendizagem. Só a tela e a
+        // passou a ser um bloco do Perfil cognitivo. Só a tela e a
         // matriz de autorizações mudaram; sem mudança de schema.
         upgrade_plugin_savepoint(true, 2026110316, 'local', 'gestaoacademica');
     }
@@ -2657,7 +2720,7 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026110328) {
-        // Relatório de neuroaprendizagem: o painel "Análise de itens (TRI)"
+        // Perfil cognitivo: o painel "Análise de itens (TRI)"
         // (PainelTri) saiu da tela. A TRI continua sendo o motor Rasch do
         // relatório, pelo serviço `tri`; sem mudança de schema.
         upgrade_plugin_savepoint(true, 2026110328, 'local', 'gestaoacademica');
@@ -2713,6 +2776,67 @@ function xmldb_local_gestaoacademica_upgrade($oldversion) {
             $dbman->add_field($tabela, $campo);
         }
         upgrade_plugin_savepoint(true, 2026110423, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110427) {
+        // O classificador de itens avaliativos deixou de relacionar a questão com
+        // conteúdos curriculares: a relação (tiporelacao = 'conteudo') sai da
+        // tabela, que segue guardando só as funções cognitivas.
+        $tabela = new xmldb_table('local_gestaoacademica_classificador_relacao');
+        if ($dbman->table_exists($tabela)) {
+            // GA-07: as linhas saem depois de arquivadas (§16). O classificador só
+            // lê `funcao`, então uma falha no arquivo mantém as linhas sem afetar
+            // as telas.
+            $relacoesConteudo = array_values($DB->get_records('local_gestaoacademica_classificador_relacao',
+                ['tiporelacao' => 'conteudo']));
+            $arquivado = true;
+            if ($relacoesConteudo) {
+                try {
+                    $arquivoRelacoes = \local_gestaoacademica\local\arquivo_migracao::arquivar('2026110427',
+                        'classificador_relacao_conteudo', $relacoesConteudo, [
+                            'motivo' => 'Relações questão → conteúdo curricular retiradas do classificador.',
+                        ]);
+                    mtrace('    Relações questão → conteúdo arquivadas: ' . count($relacoesConteudo)
+                        . ' em ' . \local_gestaoacademica\local\arquivo_migracao::caminho_relativo($arquivoRelacoes));
+                } catch (\Throwable $e) {
+                    $arquivado = false;
+                    mtrace('    AVISO: não foi possível arquivar as relações questão → conteúdo: '
+                        . $e->getMessage() . ' As linhas foram mantidas.');
+                }
+            }
+            if ($arquivado) {
+                $DB->delete_records('local_gestaoacademica_classificador_relacao', ['tiporelacao' => 'conteudo']);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026110427, 'local', 'gestaoacademica');
+    }
+
+    if ($oldversion < 2026110445) {
+        // GA-09: a trilha de auditoria ganha a coluna `versao`, que diz como o hash
+        // de cada linha foi calculado. As linhas antigas ficam na versão 1 (a
+        // descrição não entrava no hash e recalcular apagaria essa evidência); as
+        // novas nascem na 2, com a descrição na cadeia, ou na 3, com HMAC quando o
+        // site define `$CFG->local_gestaoacademica_auditoria_secret`.
+        //
+        // A `description` estava no install.xml desde o começo, mas não chegou ao
+        // banco nas instalações antigas: o insert descartava a coluna inexistente e
+        // a descrição nunca era gravada. Sem ela a cadeia não tem o que conferir.
+        $tabelaAuditoria = new \xmldb_table('local_gestaoacademica_auditoria');
+        if ($dbman->table_exists($tabelaAuditoria)) {
+            $campoDescricao = new \xmldb_field('description', XMLDB_TYPE_TEXT, null, null,
+                null, null, null, 'itemid');
+            if (!$dbman->field_exists($tabelaAuditoria, $campoDescricao)) {
+                $dbman->add_field($tabelaAuditoria, $campoDescricao);
+                mtrace('    Trilha de auditoria: coluna description criada.');
+            }
+            $campoVersao = new \xmldb_field('versao', XMLDB_TYPE_INTEGER, '4', null,
+                XMLDB_NOTNULL, null, '1', 'timecreated');
+            if (!$dbman->field_exists($tabelaAuditoria, $campoVersao)) {
+                $dbman->add_field($tabelaAuditoria, $campoVersao);
+                mtrace('    Trilha de auditoria: coluna versao criada (linhas existentes na versão 1).');
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026110445, 'local', 'gestaoacademica');
     }
 
     return true;

@@ -1,6 +1,6 @@
 <script lang="ts">
     /**
-     * Relatório de neuroaprendizagem (atalho do cartão de Relatório), no drawer
+     * Perfil cognitivo (atalho do cartão de Relatório), no drawer
      * do assistente, aberto pelo canto esquerdo (§12).
      *
      * O relatório tem **três camadas**, na ordem em que a leitura precisa ser
@@ -449,8 +449,9 @@
     interface AlternativaItem {
         id: number;
         text: string;
-        percent: number;
-        correct: boolean;
+        /** Fração da alternativa: nula quando o usuário não lê o banco inteiro. */
+        percent: number | null;
+        correct: boolean | null;
     }
 
     /** Enunciado e alternativas do item, carregados sob demanda (`neuro_item`). */
@@ -1328,7 +1329,7 @@
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando o relatório…</p>
         {:else if relatorio}
-            <Cartao titulo="Filtros do relatório" id="gs-neuro-filtros">
+            <Cartao acordeao titulo="Filtros do relatório" id="gs-neuro-filtros">
                 <p class="sys-muted gs-neuro-nota">
                     O recorte vale para as três camadas: desenvolvimento, desempenho e condições contextuais.
                 </p>
@@ -1362,7 +1363,7 @@
             </Cartao>
 
             {#if podeGerir}
-                <Cartao titulo="Calibração dos itens (TRI)" id="gs-neuro-calibracao">
+                <Cartao acordeao titulo="Calibração dos itens (TRI)" id="gs-neuro-calibracao">
                     <p class="sys-muted gs-neuro-nota">
                         O ajuste pela dificuldade lê o <em>b</em> de cada item já gravado pela TRI —
                         o do questionário da tentativa, com o conjunto global como reserva. Sem item
@@ -1434,7 +1435,7 @@
                 </Cartao>
             {/if}
 
-            <Cartao titulo="1. Desenvolvimento cognitivo" id="gs-neuro-desenvolvimento">
+            <Cartao acordeao titulo="1. Desenvolvimento cognitivo" id="gs-neuro-desenvolvimento">
                 <p class="sys-muted gs-neuro-nota">
                     Acerto acumulado e tendência por tentativa de cada função cognitiva.
                     A tendência precisa de ao menos {relatorio.tendencia.minpontos} tentativas com a
@@ -1776,8 +1777,9 @@
                                                                                     {@html alternativa.text}
                                                                                 </span>
                                                                                 <span class="sys-muted gs-neuro-alternativa-peso">
-                                                                                    {alternativa.percent}%
-                                                                                    {#if alternativa.correct}· gabarito{/if}
+                                                                                    {#if alternativa.percent !== null}
+                                                                                        {alternativa.percent}%{#if alternativa.correct} · gabarito{/if}
+                                                                                    {/if}
                                                                                 </span>
                                                                             </li>
                                                                         {/each}
@@ -1805,7 +1807,7 @@
                 </section>
             {/if}
 
-            <Cartao titulo="2. Desempenho nas avaliações" id="gs-neuro-desempenho">
+            <Cartao acordeao titulo="2. Desempenho nas avaliações" id="gs-neuro-desempenho">
                 <p class="sys-muted gs-neuro-nota">
                     {relatorio.usuario.nome} ({relatorio.usuario.username}) · {relatorio.tentativas.length} tentativa(s)
                     · {totalQuestoes} questão(ões) classificada(s)
@@ -1831,7 +1833,7 @@
             </Cartao>
 
             {#if temRadarFuncoes}
-                <Cartao titulo="Funções cognitivas em teia de aranha" id="gs-neuro-radar">
+                <Cartao acordeao titulo="Funções cognitivas em teia de aranha" id="gs-neuro-radar">
                     <p class="sys-muted gs-neuro-nota">
                         Acerto acumulado de cada função cognitiva calculada nas tentativas do discente.
                     </p>
@@ -1842,7 +1844,7 @@
                 </Cartao>
             {/if}
 
-            <Cartao titulo="Acerto por função cognitiva ao longo do tempo" id="gs-neuro-evolucao-funcoes">
+            <Cartao acordeao titulo="Acerto por função cognitiva ao longo do tempo" id="gs-neuro-evolucao-funcoes">
                 <p class="sys-muted gs-neuro-nota">
                     Percentual de acerto de cada função cognitiva na data de término das                                        tentativas, dia a dia.
                 </p>
@@ -1858,7 +1860,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Desempenho ao longo do tempo" id="gs-neuro-serie">
+            <Cartao acordeao titulo="Desempenho ao longo do tempo" id="gs-neuro-serie">
                 {#if relatorio.serie.length === 0}
                     <p class="sys-vazio">Não há tentativas com questões classificadas para montar a série.</p>
                 {:else}
@@ -1888,7 +1890,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Questões ainda não classificadas por função cognitiva" id="gs-neuro-sem-funcao">
+            <Cartao acordeao titulo="Questões ainda não classificadas por função cognitiva" id="gs-neuro-sem-funcao">
                 <p class="sys-muted gs-neuro-nota">
                     Estas questões foram respondidas, mas ainda não têm função cognitiva no
                     Classificador. Elas <strong>não</strong> entram nos percentuais por função —
@@ -1917,7 +1919,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Tentativas e questões" id="gs-neuro-tentativas">
+            <Cartao acordeao titulo="Tentativas e questões" id="gs-neuro-tentativas">
                 {#if relatorio.tentativas.length === 0}
                     <p class="sys-vazio">Nenhuma tentativa finalizada para este discente no recorte.</p>
                 {:else}
@@ -1973,7 +1975,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Camada estável × camada momentânea: modelo de estado-traço" id="gs-neuro-traco">
+            <Cartao acordeao titulo="Camada estável × camada momentânea: modelo de estado-traço" id="gs-neuro-traco">
                 <p class="sys-muted gs-neuro-nota">
                     O resíduo Rasch da função (em p.p.) é ajustado por
                     <strong>τ + γ·t + Σβ·marcador</strong>, ponderado pelo EP de cada
@@ -2102,7 +2104,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="3. Condições contextuais" id="gs-neuro-contexto">
+            <Cartao acordeao titulo="3. Condições contextuais" id="gs-neuro-contexto">
                 <p class="sys-muted gs-neuro-nota">
                     Fatos observados e metodologias didáticas registrados nos diários de instrução
                     das ocasiões. A tentativa conta com o diário do próprio dia ou do dia anterior
@@ -2147,7 +2149,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="4. Camada momentânea: covariáveis contextuais (resíduo Rasch)" id="gs-neuro-residuos">
+            <Cartao acordeao titulo="4. Camada momentânea: covariáveis contextuais (resíduo Rasch)" id="gs-neuro-residuos">
                 <p class="sys-muted gs-neuro-nota">
                     O resíduo é o acerto observado menos o que o modelo previa para o θ da
                     tentativa e o b do item: controla a dificuldade da prova e a habilidade do
@@ -2229,7 +2231,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="5. Modelo com o contexto dentro (β por marcador)" id="gs-neuro-modelo">
+            <Cartao acordeao titulo="5. Modelo com o contexto dentro (β por marcador)" id="gs-neuro-modelo">
                 <p class="sys-muted gs-neuro-nota">
                     Rasch com a tendência do aluno na série (γ) e um deslocamento por marcador
                     (Σβ): o efeito de cada condição da aula em logits, com o <code>b</code> do
@@ -2317,7 +2319,7 @@
                 {/if}
             </Cartao>
 
-            <Cartao titulo="Parecer cognitivo (indício + leitura do professor)" id="gs-neuro-parecer-cognitivo">
+            <Cartao acordeao titulo="Parecer cognitivo (indício + leitura do professor)" id="gs-neuro-parecer-cognitivo">
                 <p class="sys-muted gs-neuro-nota">
                     O sistema preenche as evidências e o tipo de indício; a interpretação é
                     sempre do professor. Isto é um indício para investigação — não constitui
@@ -2589,7 +2591,7 @@
             <DiagnosticoDiscente {config} useridExterno={usuarioId} embutido
                 aoInvestigar={(funcaoid) => void abrirEvidencias(funcaoid)} />
 
-            <Cartao titulo="Pareceres" id="gs-neuro-pareceres">
+            <Cartao acordeao titulo="Pareceres" id="gs-neuro-pareceres">
                 <p class="sys-muted gs-neuro-nota">
                     O parecer fica a cargo do usuário da sessão e entra na trilha de auditoria do plugin.
                 </p>
@@ -2599,7 +2601,7 @@
                         <label class="gs-campo">
                             <span class="sys-label">Parecer</span>
                             <textarea class="sys-area-texto" rows="6" bind:value={textoParecer}
-                                placeholder="Descreva a leitura do relatório de neuroaprendizagem."></textarea>
+                                placeholder="Descreva a leitura do perfil cognitivo."></textarea>
                         </label>
                         <label class="gs-campo">
                             <span class="sys-label">Data do parecer</span>
@@ -2647,7 +2649,7 @@
          drawer e sem camada (§1). -->
     <section class="gs-painel-relatorio" aria-labelledby="gs-neuro-titulo">
         <div class="sys-faixa-escura">
-            <h2 id="gs-neuro-titulo">Relatório de neuroaprendizagem</h2>
+            <h2 id="gs-neuro-titulo">Perfil cognitivo</h2>
             <p class="sys-muted">Desenvolvimento cognitivo, desempenho nas avaliações e condições contextuais.</p>
         </div>
         <div class="gs-conteudo gs-relatorio">
@@ -2659,7 +2661,7 @@
     <div class="sys-painel" role="dialog" aria-modal="true" aria-labelledby="gs-neuro-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
-                <h2 id="gs-neuro-titulo">Relatório de neuroaprendizagem</h2>
+                <h2 id="gs-neuro-titulo">Perfil cognitivo</h2>
                 <p class="sys-muted">Desenvolvimento cognitivo, desempenho nas avaliações e condições contextuais.</p>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>

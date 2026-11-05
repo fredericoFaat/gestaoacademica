@@ -5,6 +5,8 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { Agenda, EntidadeCsv, EntidadeProgramacao, HorarioModalidade, Programacao, RegistroProgramacao } from '../lib/types';
 
     let {
@@ -43,6 +45,16 @@
     let programacoes = $state<Programacao[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroProgramacao | null>(null);
+    // Seleção em lote (§16): a chave da entidade é a mesma do serviço de exclusão
+    // (`horario_modalidade` na etapa "modalidade").
+    let selecionados = $state<number[]>([]);
+    const LOTE: Record<EntidadeProgramacao, string> = {
+        agenda: 'agenda',
+        modalidade: 'horario_modalidade',
+        programacao: 'programacao',
+    };
+    let itensLote = $derived(entidade === 'agenda' ? agendas
+        : entidade === 'modalidade' ? modalidades : programacoes);
     let geracao = 0;
 
     async function carregar(): Promise<void> {
@@ -89,6 +101,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={CSV[entidade]} {aoErro} />
+    <SelecaoLote {config} entidade={LOTE[entidade]} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'agenda'}
@@ -99,6 +112,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Agenda">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Curso</th>
@@ -108,6 +122,7 @@
                     <tbody>
                         {#each agendas as agenda (agenda.id)}
                             <tr>
+                                <td><SelecaoCaixa id={agenda.id} rotulo={agenda.title || agenda.name} bind:selecionados /></td>
                                 <td>{agenda.id}</td>
                                 <td>{agenda.title}</td>
                                 <td>{agenda.cursonome || SEM_DATA}</td>
@@ -141,6 +156,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Modalidade de horário">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Eventos</th>
@@ -150,6 +166,7 @@
                     <tbody>
                         {#each modalidades as modalidade (modalidade.id)}
                             <tr>
+                                <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title || modalidade.name} bind:selecionados /></td>
                                 <td>{modalidade.id}</td>
                                 <td>{modalidade.title}</td>
                                 <td>{modalidade.eventos.length > 0
@@ -185,6 +202,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Programação">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Agenda</th>
                             <th scope="col">Modalidade de horários</th>
@@ -195,6 +213,7 @@
                     <tbody>
                         {#each programacoes as programacao (programacao.id)}
                             <tr>
+                                <td><SelecaoCaixa id={programacao.id} rotulo={programacao.agendacode || String(programacao.id)} bind:selecionados /></td>
                                 <td>{programacao.id}</td>
                                 <td>{programacao.agendacode || programacao.agendanome || SEM_DATA}</td>
                                 <td>{programacao.modalidadecode || programacao.modalidadenome || SEM_DATA}</td>

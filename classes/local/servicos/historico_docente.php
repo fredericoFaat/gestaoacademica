@@ -16,6 +16,8 @@
 
 namespace local_gestaoacademica\local\servicos;
 
+use local_gestaoacademica\local\capabilities;
+
 defined('MOODLE_INTERNAL') || die();
 
 /**
@@ -55,11 +57,17 @@ class historico_docente {
      * @param int $limite máximo de docentes
      * @return array lista de ['id' => int, 'nome' => string, 'username' => string]
      */
-    public static function usuarios(int $limite = self::LIMITE_USUARIOS): array {
+    public static function usuarios(int $limite = self::LIMITE_USUARIOS, int $solicitante = 0): array {
         global $DB;
 
         $userids = $DB->get_fieldset_select(docencias::TABELA, 'userid', 'userid > 0');
         $userids = array_values(array_unique(array_map('intval', $userids)));
+        // O seletor mostra o **escopo** de quem consulta (GA-05): a gestão vê todos
+        // e o docente vê a si mesmo e quem compartilha unidade didática com ele.
+        if ($solicitante > 0 && !capabilities::can_manage()) {
+            $userids = array_values(array_filter($userids,
+                static fn(int $userid): bool => self::pode_ver($userid, $solicitante)));
+        }
         if (!$userids) {
             return [];
         }
@@ -71,6 +79,35 @@ class historico_docente {
             $lista = array_slice($lista, 0, $limite);
         }
         return $lista;
+    }
+
+    /**
+     * Autorização por docente (GA-05).
+     *
+     * A capability geral não basta: o relatório mostra eventos, participação nos
+     * fluxos e avisos em que a pessoa é citada. Abre para a gestão (`manage`),
+     * para o próprio docente e para quem compartilha ao menos uma unidade
+     * didática em vigor com ele — o vínculo acadêmico do docente.
+     *
+     * @param int $alvo docente consultado
+     * @param int $solicitante usuário da sessão
+     * @return bool
+     */
+    public static function pode_ver(int $alvo, int $solicitante = 0): bool {
+        global $USER;
+
+        $solicitante = $solicitante ?: (int) $USER->id;
+        if ($alvo <= 0 || $solicitante <= 0) {
+            return false;
+        }
+        if ($alvo === $solicitante || capabilities::can_manage()) {
+            return true;
+        }
+        $minhas = docencias::unidades_em_vigor($solicitante);
+        if (!$minhas) {
+            return false;
+        }
+        return (bool) array_intersect($minhas, docencias::unidades_em_vigor($alvo));
     }
 
     /**

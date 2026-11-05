@@ -265,7 +265,7 @@ class competencias {
             // função às questões: sem esta limpeza a questão guardaria um id órfão.
             $transacao = $DB->start_delegated_transaction();
             try {
-                classificador::remover_relacao(classificador::FUNCAO, $id);
+                classificador::remover_relacao($id);
                 $DB->delete_records($tabela, ['id' => $id]);
                 $transacao->allow_commit();
             } catch (\Throwable $e) {

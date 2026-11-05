@@ -10,8 +10,6 @@
     import FluxoTipo from './FluxoTipo.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import ListaEnquetes from './ListaEnquetes.svelte';
-    import ListaModalidadesEnquete from './ListaModalidadesEnquete.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     // A etapa fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
@@ -108,7 +106,7 @@
     let confirmacaoModalidade = $state(false);
 
     onMount(async () => {
-        const u = await operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios');
+        const u = await operationApi<{ usuarios: Usuario[] }>(config.apiUrl, config.sesskey, 'usuarios_buscar');
         if (u.ok) {
             // Sem esta lista os selects de responsável pelas tarefas ficariam vazios.
             usuarios = u.usuarios.map((x) => ({ ...x, id: Number(x.id) }));
@@ -607,15 +605,6 @@
                 </button>
             </div>
         </form>
-
-        <!-- Enquetes cadastradas: a tabela da antiga seção Cadastrados, no fim da
-             etapa, com exportação, detalhe, edição e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Enquetes cadastradas">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Enquetes cadastradas</h4>
-            <ListaEnquetes {config} versao={versaoListas}
-                aoEditar={(id) => aoEditar('enquete', id)} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
-        </section>
     {/if}
 
     {#if entidade === 'modalidade'}
@@ -667,15 +656,6 @@
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando || perguntas.length === 0} aria-busy={salvando}>Salvar</button>
             </div>
         </form>
-
-        <!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da
-             etapa, com exportação, detalhe, edição e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Modalidades de enquete cadastrados">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Modalidades de enquete cadastrados</h4>
-            <ListaModalidadesEnquete {config} versao={versaoListas}
-                aoEditar={(id) => aoEditar('modalidade', id)} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
-        </section>
     {/if}
 
 </div>

@@ -865,10 +865,21 @@ class publicacoes {
     /**
      * Avisos do fluxo, com modalidade, tipo, texto e situação.
      *
+     * A listagem é autorizada **registro a registro** (GA-04): a gestão vê todos;
+     * os demais veem o que criaram, o que passou por uma etapa deles, o que está
+     * na caixa deles e o aviso arquivado visível ao seu perfil — a mesma regra do
+     * boletim. A capability de leitura sozinha não abre aviso de outro perfil.
+     *
+     * @param int $userid usuário da sessão (0 usa $USER)
      * @return array
      */
-    public static function listar(): array {
-        global $DB;
+    public static function listar(int $userid = 0): array {
+        global $DB, $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($userid <= 0) {
+            return [];
+        }
         $registros = $DB->get_records(enquetes::TABELA_ENQUETE, ['modalidade' => self::MODALIDADE],
             'timecreated DESC, id DESC');
         if (!$registros) {
@@ -878,11 +889,17 @@ class publicacoes {
         $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
         $posts = $DB->get_records_list(self::TABELA_POST, 'publicacaoid', array_keys($registros), '',
             'id, publicacaoid, texto, perfis');
-        $textos = [];
         $perfis = [];
+        $textos = [];
         foreach ($posts as $post) {
             $textos[(int) $post->publicacaoid] = (string) $post->texto;
             $perfis[(int) $post->publicacaoid] = self::decode_perfis($post->perfis ?? null);
+        }
+        if (!\local_gestaoacademica\local\capabilities::can_manage()) {
+            $registros = self::filtrar_visiveis($registros, $perfis, $userid);
+            if (!$registros) {
+                return [];
+            }
         }
         $fluxos = tarefas::fluxo_por_enquetes(array_map(static fn($item): int => (int) $item->id, $registros));
         $saida = [];
@@ -910,6 +927,88 @@ class publicacoes {
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Filtra os avisos que o usuário pode ver, sem consulta por linha.
+     *
+     * @param array $registros avisos de `_enquete`
+     * @param array $perfisVisiveis publicacaoid => perfis do post
+     * @param int $userid
+     * @return array
+     */
+    private static function filtrar_visiveis(array $registros, array $perfisVisiveis, int $userid): array {
+        global $DB;
+
+        $permitidos = [];
+        $etapas = $DB->get_fieldset_select(tarefas::TABELA_ETAPA, 'enqueteid', 'userid = ?', [$userid]);
+        foreach ($etapas as $enqueteid) {
+            $permitidos[(int) $enqueteid] = true;
+        }
+        $sql = "SELECT p.publicacaoid
+                  FROM {" . caixas::TABELA_CAIXA . "} c
+                  JOIN {" . self::TABELA_POST . "} p ON p.id = c.origemid
+                 WHERE c.userid = :userid AND c.origem = :origem";
+        foreach ($DB->get_fieldset_sql($sql, ['userid' => $userid,
+                'origem' => caixas::ORIGEM_PUBLICACAO]) as $publicacaoid) {
+            $permitidos[(int) $publicacaoid] = true;
+        }
+        $perfil = self::perfil_do_usuario($userid);
+        $saida = [];
+        foreach ($registros as $registro) {
+            $id = (int) $registro->id;
+            if ((int) $registro->usermodified === $userid || isset($permitidos[$id])) {
+                $saida[$id] = $registro;
+                continue;
+            }
+            // Aviso arquivado e visível ao perfil é acervo legítimo do usuário.
+            $perfis = $perfisVisiveis[$id] ?? [];
+            if ((int) $registro->arquivadaem > 0 && (!$perfis || in_array($perfil, $perfis, true))) {
+                $saida[$id] = $registro;
+            }
+        }
+        return $saida;
+    }
+
+    /**
+     * Indica se o usuário pode ver um aviso (lista, detalhe e CSV).
+     *
+     * @param int $publicacaoid
+     * @param int $userid usuário da sessão (0 usa $USER)
+     * @return bool
+     */
+    public static function pode_ver(int $publicacaoid, int $userid = 0): bool {
+        global $DB, $USER;
+
+        $userid = $userid ?: (int) $USER->id;
+        if ($publicacaoid <= 0 || $userid <= 0) {
+            return false;
+        }
+        if (\local_gestaoacademica\local\capabilities::can_manage()) {
+            return true;
+        }
+        $registro = $DB->get_record(enquetes::TABELA_ENQUETE,
+            ['id' => $publicacaoid, 'modalidade' => self::MODALIDADE],
+            'id, usermodified, arquivadaem', IGNORE_MISSING);
+        if (!$registro) {
+            return false;
+        }
+        if ((int) $registro->usermodified === $userid) {
+            return true;
+        }
+        if ($DB->record_exists(tarefas::TABELA_ETAPA, ['enqueteid' => $publicacaoid, 'userid' => $userid])) {
+            return true;
+        }
+        $post = self::post($publicacaoid);
+        if ($post && $DB->record_exists(caixas::TABELA_CAIXA, ['userid' => $userid,
+                'origem' => caixas::ORIGEM_PUBLICACAO, 'origemid' => (int) $post->id])) {
+            return true;
+        }
+        if ((int) $registro->arquivadaem > 0) {
+            $perfis = self::perfis_do_post($publicacaoid);
+            return !$perfis || in_array(self::perfil_do_usuario($userid), $perfis, true);
+        }
+        return false;
     }
 
     /**
@@ -973,6 +1072,7 @@ class publicacoes {
                  WHERE c.userid = :userid
                    AND c.caixa = :caixa
                    AND c.origem = :origem
+                   AND e.arquivadaem > 0
               ORDER BY e.arquivadaem DESC, p.id DESC";
         $registros = [];
         foreach ($DB->get_records_sql($sql, [

@@ -68,10 +68,24 @@ class unidade_arquivo {
     /** Tamanho máximo do documento, em bytes. */
     public const MAXBYTES = 10485760;
 
+    /** Tamanho máximo do XML descompactado (`content.xml`), em bytes (GA-10). */
+    public const MAXXMLBYTES = 8388608;
+
+    /** Limites de tabelas, linhas e células lidas do documento (GA-10). */
+    public const MAXTABELAS = 200;
+    public const MAXLINHAS = 2000;
+    public const MAXCELULAS = 20000;
+
+    /** Tempo máximo, em segundos, de leitura de um documento (GA-10). */
+    public const MAXSEGUNDOS = 10;
+
     /** Namespaces OpenDocument usados ao percorrer o documento. */
     private const NS_TABLE = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
     private const NS_TEXT = 'urn:oasis:names:tc:opendocument:xmlns:text:1.0';
     private const NS_OFFICE = 'urn:oasis:names:tc:opendocument:xmlns:office:1.0';
+
+    /** Prazo (microtime) da leitura em curso, ou null quando não há leitura. */
+    private static ?float $prazo = null;
 
     /**
      * Lê o documento e devolve os planos encontrados (sem tocar no banco).
@@ -81,6 +95,9 @@ class unidade_arquivo {
      * @throws \moodle_exception quando o arquivo não é legível ou não tem o padrão
      */
     public static function ler(string $caminho): array {
+        // Relógio da leitura: documento patológico é interrompido em vez de
+        // consumir CPU até o limite do PHP (GA-10).
+        self::$prazo = microtime(true) + self::MAXSEGUNDOS;
         $xml = self::xml_do_arquivo($caminho);
 
         $doc = new \DOMDocument();
@@ -96,10 +113,12 @@ class unidade_arquivo {
         $xpath->registerNamespace('table', self::NS_TABLE);
         $xpath->registerNamespace('text', self::NS_TEXT);
         $xpath->registerNamespace('office', self::NS_OFFICE);
+        self::checar_estrutura($xpath);
 
         $planos = [];
         $atual = null;
         foreach ($xpath->query('//office:body/office:text/table:table') as $tabela) {
+            self::checar_prazo();
             $linhas = self::linhas_da_tabela($tabela, $xpath);
             if (!self::tem_texto($linhas)) {
                 continue;
@@ -490,7 +509,15 @@ class unidade_arquivo {
             throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
         }
         $extensao = \core_text::strtolower(pathinfo($caminho, PATHINFO_EXTENSION));
+        if (!in_array($extensao, self::EXTENSOES, true)) {
+            throw new \moodle_exception('erro_arquivo_tipo', 'local_gestaoacademica', '',
+                implode(', ', self::EXTENSOES));
+        }
         if ($extensao === 'fodt') {
+            // O FODT é o XML puro: o limite é conferido antes de ler o arquivo.
+            if ((int) filesize($caminho) > self::MAXXMLBYTES) {
+                throw new \moodle_exception('arquivo_erro_grande', 'local_gestaoacademica');
+            }
             $xml = file_get_contents($caminho);
             if ($xml === false || $xml === '') {
                 throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
@@ -504,12 +531,59 @@ class unidade_arquivo {
         if ($zip->open($caminho) !== true) {
             throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
         }
-        $xml = $zip->getFromName('content.xml');
-        $zip->close();
+        try {
+            $entrada = $zip->statName('content.xml');
+            if ($entrada === false) {
+                throw new \moodle_exception('arquivo_erro_vazio', 'local_gestaoacademica');
+            }
+            // O tamanho declarado vem do cabeçalho do próprio ZIP: é conferido e a
+            // leitura ainda pede um byte a mais, então nenhum `content.xml` acima do
+            // limite é carregado inteiro em memória, mesmo com tamanho mentido.
+            if ((int) ($entrada['size'] ?? 0) > self::MAXXMLBYTES) {
+                throw new \moodle_exception('arquivo_erro_grande', 'local_gestaoacademica');
+            }
+            $xml = $zip->getFromName('content.xml', self::MAXXMLBYTES + 1);
+            if (is_string($xml) && strlen($xml) > self::MAXXMLBYTES) {
+                throw new \moodle_exception('arquivo_erro_grande', 'local_gestaoacademica');
+            }
+        } finally {
+            $zip->close();
+        }
         if ($xml === false || $xml === '') {
             throw new \moodle_exception('arquivo_erro_vazio', 'local_gestaoacademica');
         }
         return $xml;
+    }
+
+    /**
+     * Recusa o documento que passa dos limites de estrutura (GA-10).
+     *
+     * Um ODT pequeno pode descompactar para um XML enorme: antes de montar o
+     * plano, o parser confere tabelas, linhas e células e interrompe o que não
+     * cabe no que a importação precisa ler.
+     *
+     * @param \DOMXPath $xpath
+     */
+    private static function checar_estrutura(\DOMXPath $xpath): void {
+        if ($xpath->query('//office:body/office:text/table:table')->length > self::MAXTABELAS) {
+            throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
+        }
+        if ($xpath->query('//table:table-row')->length > self::MAXLINHAS) {
+            throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
+        }
+        $celulas = $xpath->query('//table:table-cell | //table:covered-table-cell');
+        if ($celulas->length > self::MAXCELULAS) {
+            throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
+        }
+    }
+
+    /**
+     * Interrompe a leitura quando o prazo do documento acabou (GA-10).
+     */
+    private static function checar_prazo(): void {
+        if (self::$prazo !== null && microtime(true) > self::$prazo) {
+            throw new \moodle_exception('arquivo_erro_tempo', 'local_gestaoacademica');
+        }
     }
 
     /**
@@ -530,6 +604,7 @@ class unidade_arquivo {
             . ' | ./table:table-rows/table:table-row'
             . ' | ./table:table-row-group/table:table-row';
         foreach ($xpath->query($seletorLinha, $tabela) as $linha) {
+            self::checar_prazo();
             $celulas = [];
             foreach ($xpath->query('./table:table-cell | ./table:covered-table-cell', $linha) as $celula) {
                 $paragrafos = self::paragrafos($celula, $xpath);

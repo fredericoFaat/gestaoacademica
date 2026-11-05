@@ -228,7 +228,6 @@ class diagnostico {
             'unidade' => $filtrounidade > 0 ? (string) ($unidades[$filtrounidade]['nome'] ?? '') : '',
             'unidades' => $saida,
             'funcoes' => $desempenho['funcoes'],
-            'conteudos' => $desempenho['conteudos'],
             'resumo' => self::resumo($saida, $desempenho),
         ];
     }
@@ -629,21 +628,21 @@ class diagnostico {
     }
 
     /**
-     * Acerto por função cognitiva e por conteúdo curricular, por unidade.
+     * Acerto por função cognitiva, por unidade.
      *
      * As tentativas seguem a regra única de `tentativas::lote()` (só as
-     * finalizadas do estudante) e cada questão entra nas funções e nos
-     * conteúdos do classificador; o percentual é a soma dos pontos ganhos sobre
-     * a soma das notas máximas dos itens.
+     * finalizadas do estudante) e cada questão entra nas funções do
+     * classificador; o percentual é a soma dos pontos ganhos sobre a soma das
+     * notas máximas dos itens.
      *
      * @param int $userid
      * @param int[] $quizids quizzes das avaliações das unidades
-     * @return array{unidades: array, funcoes: array, conteudos: array}
+     * @return array{unidades: array, funcoes: array}
      */
     private static function desempenho(int $userid, array $quizids): array {
         global $DB;
 
-        $vazio = ['unidades' => [], 'funcoes' => [], 'conteudos' => []];
+        $vazio = ['unidades' => [], 'funcoes' => []];
         if (!$quizids) {
             return $vazio;
         }
@@ -678,41 +677,35 @@ class diagnostico {
 
         $relacoes = self::relacoes(array_values(array_unique(array_column($questoes, 'questionid'))));
         $nomesfuncoes = self::funcoes();
-        $nomesconteudos = self::conteudos();
 
         // Acumuladores: pontos ganhos e notas máximas por item, por unidade.
         $acumulado = [];
         $globalfuncoes = [];
-        $globalconteudos = [];
         foreach ($questoes as $questao) {
-            $relacao = $relacoes[(int) $questao['questionid']] ?? ['funcao' => [], 'conteudo' => []];
-            if (!$relacao['funcao'] && !$relacao['conteudo']) {
+            $funcao = $relacoes[(int) $questao['questionid']] ?? [];
+            if (!$funcao) {
                 continue;
             }
             $ganhos = (float) $questao['ganhos'];
             $maximo = (float) $questao['maxmark'];
             $quizid = $quizdautilizacao[(int) $questao['uid']] ?? 0;
             foreach ($quizunidades[$quizid] ?? [] as $unidadeid) {
-                $acumulado[$unidadeid] ??= ['funcoes' => [], 'conteudos' => []];
-                self::somar($acumulado[$unidadeid]['funcoes'], $relacao['funcao'], $ganhos, $maximo);
-                self::somar($acumulado[$unidadeid]['conteudos'], $relacao['conteudo'], $ganhos, $maximo);
+                $acumulado[$unidadeid] ??= [];
+                self::somar($acumulado[$unidadeid], $funcao, $ganhos, $maximo);
             }
-            self::somar($globalfuncoes, $relacao['funcao'], $ganhos, $maximo);
-            self::somar($globalconteudos, $relacao['conteudo'], $ganhos, $maximo);
+            self::somar($globalfuncoes, $funcao, $ganhos, $maximo);
         }
 
         $unidades = [];
         foreach ($acumulado as $unidadeid => $dados) {
             $unidades[$unidadeid] = [
-                'funcoes' => self::formatar($dados['funcoes'], $nomesfuncoes),
-                'conteudos' => self::formatar($dados['conteudos'], $nomesconteudos),
+                'funcoes' => self::formatar($dados, $nomesfuncoes),
             ];
         }
 
         return [
             'unidades' => $unidades,
             'funcoes' => self::formatar($globalfuncoes, $nomesfuncoes),
-            'conteudos' => self::formatar($globalconteudos, $nomesconteudos),
         ];
     }
 
@@ -720,7 +713,7 @@ class diagnostico {
      * Soma os pontos ganhos e a nota máxima de uma questão nas relações.
      *
      * @param array $acumulador referência do acumulador (id => [ganhos, máximo])
-     * @param int[] $ids funções ou conteúdos da questão
+     * @param int[] $ids funções cognitivas da questão
      * @param float $ganhos
      * @param float $maximo
      */
@@ -757,10 +750,10 @@ class diagnostico {
     }
 
     /**
-     * Relações de cada questão com funções cognitivas e conteúdos curriculares.
+     * Funções cognitivas de cada questão.
      *
      * @param int[] $questionids
-     * @return array questionid => ['funcao' => int[], 'conteudo' => int[]]
+     * @return array questionid => int[]
      */
     private static function relacoes(array $questionids): array {
         global $DB;
@@ -769,24 +762,14 @@ class diagnostico {
             return [];
         }
         [$insql, $params] = $DB->get_in_or_equal($questionids, SQL_PARAMS_NAMED, 'questao');
+        $params['tiporelacao'] = classificador::FUNCAO;
         $saida = [];
-        $sql = "SELECT id, questionid, tiporelacao, relacaoid
+        $sql = "SELECT id, questionid, relacaoid
                   FROM {local_gestaoacademica_classificador_relacao}
-                 WHERE questionid $insql
+                 WHERE tiporelacao = :tiporelacao AND questionid $insql
               ORDER BY id ASC";
         foreach ($DB->get_records_sql($sql, $params) as $relacao) {
-            $tipo = (string) $relacao->tiporelacao;
-            if (!in_array($tipo, [classificador::FUNCAO, classificador::CONTEUDO], true)) {
-                continue;
-            }
-            $questionid = (int) $relacao->questionid;
-            // As duas listas existem sempre. A questão pode ter só função ou só
-            // conteúdo (as competências do conteúdo e o próprio conteúdo são
-            // opcionais), e quem consome soma as duas sem checar a chave — sem
-            // esta inicialização, `$relacao['conteudo']` vinha null e
-            // `somar()` estourava com TypeError.
-            $saida[$questionid] ??= [classificador::FUNCAO => [], classificador::CONTEUDO => []];
-            $saida[$questionid][$tipo][] = (int) $relacao->relacaoid;
+            $saida[(int) $relacao->questionid][] = (int) $relacao->relacaoid;
         }
         return $saida;
     }
@@ -802,22 +785,6 @@ class diagnostico {
             $saida[(int) $funcao['id']] = [
                 'nome' => (string) $funcao['title'],
                 'sigla' => (string) $funcao['sigla'],
-            ];
-        }
-        return $saida;
-    }
-
-    /**
-     * Catálogo de conteúdos curriculares com o título.
-     *
-     * @return array<int, array{nome: string, sigla: string}>
-     */
-    private static function conteudos(): array {
-        $saida = [];
-        foreach (classificador::conteudos() as $conteudo) {
-            $saida[(int) $conteudo['id']] = [
-                'nome' => (string) $conteudo['title'],
-                'sigla' => '',
             ];
         }
         return $saida;
@@ -849,7 +816,7 @@ class diagnostico {
      * @param array|null $presenca presença agregada
      * @param array|null $diario diários agregados
      * @param array $avaliacoes avaliações da unidade
-     * @param array $desempenho acerto por função e conteúdo
+     * @param array $desempenho acerto por função cognitiva
      * @return array
      */
     private static function unidade(array $unidade, array $eventos, ?array $presenca, ?array $diario,
@@ -870,7 +837,6 @@ class diagnostico {
             'fatos' => $diario['fatos'] ?? [],
             'avaliacoes' => $avaliacoes,
             'funcoes' => $desempenho['funcoes'] ?? [],
-            'conteudos' => $desempenho['conteudos'] ?? [],
         ];
     }
 
@@ -878,7 +844,7 @@ class diagnostico {
      * Números do topo do diagnóstico.
      *
      * @param array $unidades linhas das unidades
-     * @param array $desempenho acerto global por função e conteúdo
+     * @param array $desempenho acerto global por função cognitiva
      * @return array
      */
     private static function resumo(array $unidades, array $desempenho): array {
@@ -910,7 +876,6 @@ class diagnostico {
         }
         $resumo['presenca'] = self::percentual($resumo['presentes'], $resumo['listas']);
         $resumo['funcoes'] = count($desempenho['funcoes']);
-        $resumo['conteudos'] = count($desempenho['conteudos']);
         return $resumo;
     }
 

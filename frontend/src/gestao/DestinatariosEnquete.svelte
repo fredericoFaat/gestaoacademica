@@ -105,7 +105,7 @@
                 <select id="gs-dest-novo" class="sys-selecao" bind:value={paraAdicionar} disabled={desabilitado}>
                     <option value={0}>Escolha um usuário…</option>
                     {#each disponiveis as usuario (usuario.id)}
-                        <option value={usuario.id}>{usuario.nome} — {usuario.email}</option>
+                        <option value={usuario.id}>{usuario.nome}</option>
                     {/each}
                 </select>
                 <button type="button" class="sys-botao sys-botao-contorno"

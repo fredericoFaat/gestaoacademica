@@ -79,7 +79,9 @@ class csv {
         // Ocupação: além do código, as certificações e os perfis por competências dela
         // (campos do cadastro, como os quadros da especialidade).
         'ocupacao' => ['tipo', 'id', 'codigo', 'certificacoes', 'perfis'],
-        'setor' => ['tipo', 'id', 'codigo'],
+        // Setor, quadro e especialidade pedem a Sigla na tela: a coluna entra no
+        // arquivo como as demais etapas que têm o campo.
+        'setor' => ['tipo', 'id', 'codigo', 'sigla'],
         // Ação tem a sigla no CSV: é um campo do cadastro, como nos demais itens.
         'acao' => ['tipo', 'id', 'codigo', 'sigla'],
         'vinculo' => ['tipo', 'id', 'usuario', 'ocupacoes', 'setores'],
@@ -105,8 +107,8 @@ class csv {
         'informe_modalidade_texto' => ['tipo', 'id', 'codigo', 'tipocodigo', 'campos'],
         'informe' => ['tipo', 'id', 'codigo', 'tipocodigo', 'modalidadecodigo', 'checklist'],
         // Especialidades, competências, funções e programação.
-        'quadro' => ['tipo', 'id', 'codigo'],
-        'especialidade' => ['tipo', 'id', 'codigo', 'quadros'],
+        'quadro' => ['tipo', 'id', 'codigo', 'sigla'],
+        'especialidade' => ['tipo', 'id', 'codigo', 'sigla', 'quadros'],
         // Certificação leva a sigla, como a ação: é campo do cadastro.
         'certificacao' => ['tipo', 'id', 'codigo', 'sigla'],
         // A competência não tem mais tipo: o próprio código a identifica.
@@ -171,7 +173,8 @@ class csv {
         'metodologia' => ['tipo', 'id', 'codigo', 'sigla', 'passos'],
         // Designação: o docente entra pelo username, as unidades pelo Título e a
         // vigência em dd/mm/aaaa; a coluna do código é só referência.
-        'docencia' => ['tipo', 'id', 'codigo', 'docente', 'unidades', 'unidadesemvigor', 'datainicio', 'datafim'],
+        'docencia' => ['tipo', 'id', 'codigo', 'docente', 'unidades', 'unidadesemvigor',
+            'ocupacoes', 'setores', 'datainicio', 'datafim'],
     ];
 
     /** Prefixo do código de exemplo por entidade com código próprio. */
@@ -686,7 +689,8 @@ class csv {
 
         if ($entidade === 'quadro') {
             foreach (especialidades::listar_quadros() as $quadro) {
-                $linhas[] = [$entidade, $quadro['id'], $quadro['title']];
+                $linhas[] = [$entidade, $quadro['id'], $quadro['title'],
+                    (string) ($quadro['sigla'] ?? '')];
             }
             return $linhas;
         }
@@ -709,6 +713,7 @@ class csv {
                     $entidade,
                     $especialidade['id'],
                     $especialidade['title'],
+                    (string) ($especialidade['sigla'] ?? ''),
                     implode('|', array_filter($quadros, 'strlen')),
                 ];
             }
@@ -1176,6 +1181,15 @@ class csv {
                 foreach ($docencia['unidadeids'] as $unidadeid) {
                     $unidades[] = self::token_registro('local_gestaoacademica_unidade_curricular', $unidadeid);
                 }
+                // Ocupações e setores da designação, como tokens (Título ou Título#id).
+                $ocupacoes = array_map(
+                    static fn(int $id): string => self::token_registro(estrutura::TABELA_OCUPACAO, $id),
+                    comum::ids_array($docencia['ocupacaoids'] ?? '')
+                );
+                $setores = array_map(
+                    static fn(int $id): string => self::token_registro(estrutura::TABELA_SETOR, $id),
+                    comum::ids_array($docencia['setorids'] ?? '')
+                );
                 $linhas[] = [
                     $entidade,
                     $docencia['id'],
@@ -1183,6 +1197,8 @@ class csv {
                     (string) $DB->get_field('user', 'username', ['id' => (int) $docencia['userid']]),
                     implode('|', array_filter($unidades, 'strlen')),
                     (string) (int) ($docencia['unidadesemvigor'] ?? 0),
+                    implode('|', array_filter($ocupacoes, 'strlen')),
+                    implode('|', array_filter($setores, 'strlen')),
                     date('d/m/Y', (int) $docencia['datainicio']),
                     date('d/m/Y', (int) $docencia['datafim']),
                 ];
@@ -1213,12 +1229,9 @@ class csv {
             return $linhas;
         }
 
-        // Setor e ação têm a mesma forma: nome, código e descrição. A ação leva
-        // também a sigla, que é campo do cadastro dela.
+        // Setor e ação têm a mesma forma: código e sigla (campo do cadastro dos dois).
         foreach (estrutura::listar($entidade === 'acao' ? estrutura::TABELA_ACAO : estrutura::TABELA_SETOR) as $item) {
-            $linhas[] = $entidade === 'acao'
-                ? [$entidade, $item->id, $item->title, (string) ($item->sigla ?? '')]
-                : [$entidade, $item->id, $item->title];
+            $linhas[] = [$entidade, $item->id, $item->title, (string) ($item->sigla ?? '')];
         }
         return $linhas;
     }
@@ -1324,10 +1337,23 @@ class csv {
             ? self::token_registro('local_gestaoacademica_subturma', $subturmaid)
             : 'Subturma9001';
 
+        // Grupo, turma e subturma: o exemplo traz as colunas atuais do cadastro —
+        // usuários e a relação do tipo (coortes/grupos/turmas) — com um token que a
+        // importação consegue resolver, para o arquivo baixado ser reimportável.
+        $coorteExemplo = '';
+        $coorteid = (int) $DB->get_field_select('cohort', 'id', '1 = 1', [], IGNORE_MULTIPLE);
+        if ($coorteid > 0) {
+            $coorte = $DB->get_record('cohort', ['id' => $coorteid], 'id, idnumber', IGNORE_MISSING);
+            $coorteExemplo = $coorte && (string) $coorte->idnumber !== ''
+                ? (string) $coorte->idnumber : (string) $coorteid;
+        }
+
         return match ($entidade) {
-            'grupo' => [$entidade, '0', $codigo, $eu, ''],
-            'turma' => [$entidade, '0', $codigo, $eu, ''],
-            'subturma' => [$entidade, '0', $codigo, $eu, ''],
+            'grupo' => [$entidade, '0', $codigo, $eu, $coorteExemplo],
+            'turma' => [$entidade, '0', $codigo, $eu,
+                self::token_ou_exemplo('local_gestaoacademica_grupo', 'Grupo9001')],
+            'subturma' => [$entidade, '0', $codigo, $eu,
+                self::token_ou_exemplo('local_gestaoacademica_turma', 'Turma9001')],
             'modalidade' => [
                 $entidade,
                 '0',
@@ -1350,7 +1376,7 @@ class csv {
             'ocupacao' => [$entidade, '0', $codigo,
                 self::codigo_ou_exemplo(especialidades::TABELA_CERTIFICACAO, 'Certificação_9001'),
                 self::codigo_ou_exemplo(competencias::TABELA_PERFIL, 'Perfil_de_egresso_9001')],
-            'setor' => [$entidade, '0', $codigo],
+            'setor' => [$entidade, '0', $codigo, 'SET'],
             'acao' => [$entidade, '0', $codigo, 'Ação_'],
             'publicacao_modalidade' => [
                 $entidade,
@@ -1458,6 +1484,8 @@ class csv {
                 (string) ($DB->get_field_select('local_gestaoacademica_unidade_curricular', 'title',
                     '1 = 1', [], IGNORE_MULTIPLE) ?: 'Unidade_didática_9001'),
                 '1',
+                self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação9001'),
+                self::token_ou_exemplo(estrutura::TABELA_SETOR, 'Setor9001'),
                 date('d/m/Y'),
                 date('d/m/Y', time() + 365 * DAYSECS),
             ],
@@ -1523,12 +1551,13 @@ class csv {
                 '',
                 '',
             ],
-            'quadro' => [$entidade, '0', $codigo],
+            'quadro' => [$entidade, '0', $codigo, 'QDR'],
             'certificacao' => [$entidade, '0', $codigo, 'Certificação_'],
             'especialidade' => [
                 $entidade,
                 '0',
                 $codigo,
+                'ESP',
                 self::token_ou_exemplo(especialidades::TABELA_QUADRO, 'Quadro_9001'),
             ],
             'competencia' => [
@@ -1745,6 +1774,7 @@ class csv {
             'enquete' => self::preparar_enquete($linha),
             'setor' => ['dados' => [
                 'title' => $linha['codigo'],
+                'sigla' => (string) ($linha['sigla'] ?? ''),
             ], 'erros' => []],
             'ocupacao' => self::preparar_ocupacao($linha),
             // A ação tem sigla própria no cadastro (o cabeçalho dela traz a coluna),
@@ -1806,6 +1836,17 @@ class csv {
         $erros = [];
         foreach ($resolucao['nao_encontrados'] as $token) {
             $erros[] = 'Vínculo não encontrado: ' . $token;
+        }
+        // A tela carrega os usuários do vínculo assim que ele é escolhido: a turma
+        // traz os usuários dos grupos e a subturma os das turmas. O arquivo pode
+        // deixar `usuarios` vazio (a coluna é o snapshot do multiselect), então a
+        // importação aplica a mesma regra — sem isso a turma importada nasceria sem
+        // usuários enquanto o mesmo cadastro feito na tela viria preenchido.
+        if (in_array($entidade, ['turma', 'subturma'], true)
+                && empty($resolucao['vinculos']['userids'])) {
+            $resolucao['vinculos']['userids'] = $entidade === 'turma'
+                ? gestor::usuarios_de_grupos($resolucao['vinculos']['groupids'] ?? [])
+                : gestor::usuarios_de_turmas($resolucao['vinculos']['turmaids'] ?? []);
         }
         return ['dados' => [
             'title' => $linha['codigo'],
@@ -2527,6 +2568,7 @@ class csv {
         }
         return ['dados' => [
             'title' => $linha['codigo'],
+            'sigla' => (string) ($linha['sigla'] ?? ''),
             'quadroids' => $quadros['ids'],
         ], 'erros' => $erros];
     }
@@ -3341,6 +3383,16 @@ class csv {
         if (!$unidades['ids']) {
             $erros[] = 'Informe ao menos uma unidade didática.';
         }
+        // Ocupações e setores são opcionais no cadastro: vazios, a designação
+        // continua valendo só pela unidade didática.
+        $ocupacoes = self::resolver_ids((string) ($linha['ocupacoes'] ?? ''), estrutura::TABELA_OCUPACAO, 'title');
+        foreach ($ocupacoes['nao_encontrados'] as $token) {
+            $erros[] = 'Ocupação não encontrada: ' . $token;
+        }
+        $setores = self::resolver_ids((string) ($linha['setores'] ?? ''), estrutura::TABELA_SETOR, 'title');
+        foreach ($setores['nao_encontrados'] as $token) {
+            $erros[] = 'Setor não encontrado: ' . $token;
+        }
         $inicio = trim((string) ($linha['datainicio'] ?? ''));
         $fim = trim((string) ($linha['datafim'] ?? ''));
         if (self::timestamp_data($inicio) === null || self::timestamp_data($fim) === null) {
@@ -3356,6 +3408,8 @@ class csv {
             'title' => (string) ($linha['codigo'] ?? ''),
             'userid' => $userid,
             'unidadeids' => $unidades['ids'],
+            'ocupacaoids' => $ocupacoes['ids'],
+            'setorids' => $setores['ids'],
             'datainicio' => $inicio,
             'datafim' => $fim,
         ], 'erros' => []];

@@ -5,6 +5,8 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type {
         Competencia,
         EntidadeCompetencia,
@@ -44,7 +46,20 @@
     let funcoescognitivas = $state<FuncaoCognitiva[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<RegistroCompetencia | null>(null);
+    // Seleção em lote (§16): a etapa ativa escolhe a entidade e a lista.
+    let selecionados = $state<number[]>([]);
+    let itensLote = $derived(entidade === 'perfil' ? perfis
+        : entidade === 'funcao_cognitiva' ? funcoescognitivas : competencias);
     let geracao = 0;
+    // A seleção é da lista visível: trocar de etapa limpa a marcação, porque os ids
+    // marcados são de outra tabela.
+    let etapaAnterior = '';
+
+    $effect(() => {
+        if (etapaAnterior === entidade) return;
+        etapaAnterior = entidade;
+        selecionados = [];
+    });
 
     /** Carrega as listas; a etapa ativa escolhe qual tabela aparece. */
     async function carregar(): Promise<void> {
@@ -94,6 +109,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={CSV[entidade]} {aoErro} />
+    <SelecaoLote {config} {entidade} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'perfil'}
@@ -104,6 +120,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Perfil por competências">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Competências</th>
@@ -113,6 +130,7 @@
                     <tbody>
                         {#each perfis as perfil (perfil.id)}
                             <tr>
+                                <td><SelecaoCaixa id={perfil.id} rotulo={perfil.title} bind:selecionados /></td>
                                 <td>{perfil.id}</td>
                                 <td>{perfil.title}</td>
                                 <td>{perfil.competencias.length > 0 ? perfil.competencias.join(', ') : SEM_DATA}</td>
@@ -146,6 +164,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Função cognitiva">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Sigla</th>
                             <th scope="col">Título</th>
@@ -155,6 +174,7 @@
                     <tbody>
                         {#each funcoescognitivas as funcao (funcao.id)}
                             <tr>
+                                <td><SelecaoCaixa id={funcao.id} rotulo={funcao.title} bind:selecionados /></td>
                                 <td>{funcao.id}</td>
                                 <td>{funcao.sigla || SEM_DATA}</td>
                                 <td>{funcao.title}</td>
@@ -188,6 +208,7 @@
                 <table class="sys-tabela" aria-label="Cadastrados: Competência">
                     <thead>
                         <tr>
+                            <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -196,6 +217,7 @@
                     <tbody>
                         {#each competencias as competencia (competencia.id)}
                             <tr>
+                                <td><SelecaoCaixa id={competencia.id} rotulo={competencia.title} bind:selecionados /></td>
                                 <td>{competencia.id}</td>
                                 <td>{competencia.title}</td>
                                 <td class="gs-acoes">

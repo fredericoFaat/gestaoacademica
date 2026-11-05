@@ -165,7 +165,7 @@ class neuro_atividades {
     /**
      * Área das atividades especializadas de cada questionário.
      *
-     * O relatório de neuroaprendizagem mostra a área da atividade especializada
+     * O perfil cognitivo mostra a área da atividade especializada
      * em que o questionário foi escolhido. O mesmo questionário pode estar em
      * mais de uma seleção; vale a primeira gravada (ordem do id).
      *

@@ -26,7 +26,6 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
-    import ListaPublicacoes from './ListaPublicacoes.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import type { DadosDetalhe } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -165,9 +164,9 @@
     onMount(async () => {
         const [p, u, e, n, c] = await Promise.all([
             operationApi<{ modalidades: ModalidadePublicacao[]; tipos: TipoPublicacao[] }>(
-                config.apiUrl, config.sesskey, 'publicacao_listar'),
-            operationApi<{ usuarios: { id: number; nome: string; email: string }[] }>(
-                config.apiUrl, config.sesskey, 'usuarios'),
+                config.apiUrl, config.sesskey, 'publicacao_catalogo'),
+            operationApi<{ usuarios: { id: number; nome: string }[] }>(
+                config.apiUrl, config.sesskey, 'usuarios_buscar'),
             operationApi<{
                 ocupacoes: { id: number; name: string; title: string }[];
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
@@ -190,7 +189,7 @@
             prepararPreenchimento();
         }
         if (u.ok) {
-            usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: `${usuario.nome} · ${usuario.email}` }));
+            usuarios = u.usuarios.map((usuario) => ({ id: usuario.id, nome: usuario.nome }));
         }
         if (e.ok) {
             ocupacoes = e.ocupacoes.map((ocupacao) => ({ id: ocupacao.id, nome: rotuloEstrutura(ocupacao) }));
@@ -470,12 +469,4 @@
     {/snippet}
 </DialogoConfirmacao>
 
-<!-- Avisos cadastrados: a tabela da antiga seção Cadastrados, no fim da
-     etapa, com Exportar CSV, Detalhes e Excluir. -->
-<section class="gs-cadastrados-embutidos" aria-label="Avisos cadastrados">
-    <hr class="gs-divisor" />
-    <h4 class="gs-passo-subtitulo">Avisos cadastrados</h4>
-    <ListaPublicacoes {config} versao={versaoListas} {aoErro} aoSucesso={sucessoLista} {aoDetalhar}
-        aoEditar={aoEditar} />
-</section>
 

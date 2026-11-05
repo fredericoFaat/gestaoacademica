@@ -28,7 +28,7 @@ neuroaprendizagem), **dificuldade dos itens** (TRI/Rasch) e **condições da aul
 - O painel **não tem tabela própria**: é composição de leitura sobre o
   classificador, as tentativas do Moodle, a TRI gravada e os diários de
   instrução. Nada é gravado nem auditado aqui.
-- **Ponte com o relatório de neuroaprendizagem**: o botão **Evidências** (da
+- **Ponte com o perfil cognitivo**: o botão **Evidências** (da
   linha da função e do card de indício) troca a seção para o **Relatório de
   neuroaprendizagem** já no estudante e na função escolhidos, com o drill-down
   de evidências aberto. O `RelatoriosPainel` guarda `evidenciaAlvo = { userid,
@@ -119,7 +119,7 @@ tentativa sem registro fica fora dos dois lados.
 
 ## 6. Desenvolvimento cognitivo (o que persiste)
 
-A primeira camada é a mesma leitura do relatório de neuroaprendizagem, agora
+A primeira camada é a mesma leitura do perfil cognitivo, agora
 resumida por função.
 
 ### 6.1 Tabela de funções
@@ -132,12 +132,12 @@ Colunas: **Função** (sigla · nome), **Respostas**, **Acerto**, **Tendência**
 - **Tendência**: delta entre a primeira e a última tentativa com a função, com o
   número de pontos entre parênteses. O detalhe (inclinação por tentativa, mínimos
   de 3 pontos) é o de `cognitivo::tendencia()`, a mesma função usada pelo
-  relatório de neuroaprendizagem — os dois não divergem.
+  perfil cognitivo — os dois não divergem.
 - **Indício**: selo de `classificar()` — **Indício persistente** (`erro`),
   **Indício contextual** (`aviso`), **Sem dados** (`neutro`) ou **Sem indício**
   (`sucesso`).
 - **Ações**: **Ver** seleciona a função no gráfico (desabilitado sem série) e
-  **Evidências** abre o drill-down do relatório de neuroaprendizagem (só aparece
+  **Evidências** abre o drill-down do perfil cognitivo (só aparece
   com `aoInvestigar`, estudante escolhido e `respostas > 0`).
 
 ### 6.2 Gráfico da função escolhida
@@ -189,7 +189,7 @@ Tabela com **cada questão respondida** pelo estudante:
 Sem questão respondida com pontuação, o bloco mostra o estado vazio. As funções
 listadas aqui são as mesmas que alimentam a agregação da camada 1 e o drill-down
 de evidências; questão **sem função** no classificador aparece sem funções —
-e, no relatório de neuroaprendizagem, entra no cartão de questões não
+e, no perfil cognitivo, entra no cartão de questões não
 classificadas.
 
 ---
@@ -349,7 +349,7 @@ resíduo (p.p.) = τ + γ·t + Σ β_m·z_m + ε
 **No painel cognitivo esse bloco não é desenhado**: o `traco` viaja no payload
 porque o **parecer cognitivo orientado por evidência**
 (`cognitivo_parecer::evidencias()`) reusa `cognitivo::painel()` e congela o
-snapshot do que o professor viu. No relatório de neuroaprendizagem o mesmo
+snapshot do que o professor viu. No perfil cognitivo o mesmo
 modelo aparece em cartão próprio.
 
 ---
@@ -423,7 +423,7 @@ de gravação, nem auditoria, nem entidade de trilha.
 6. **Um item mobiliza mais de uma função**: as respostas entram em cada função
    relacionada, então os totais por função não somam o total de respostas.
 7. **O painel não calibra.** `b` e θ vêm do que a TRI gravou; calibrar é ação do
-   relatório de neuroaprendizagem (com `manage`). Sem calibração, as colunas de
+   perfil cognitivo (com `manage`). Sem calibração, as colunas de
    dificuldade e θ ficam em `SEM_DATA` e a classificação contextual perde a
    referência de resíduo — resta o acerto bruto.
 8. **Função sem resposta continua na tabela** (catálogo inteiro), com “Sem
@@ -454,6 +454,6 @@ Verificação de interface é pendência do usuário (o agente valida só códig
 - [ ] Modelo contextual: alerta de não identificável / sem convergência / ridge
       na borda, e a tabela de β quando estável.
 - [ ] Cartões de indício com o botão **Investigar evidências** levando ao
-      drill-down do relatório de neuroaprendizagem na função certa.
+      drill-down do perfil cognitivo na função certa.
 - [ ] **Exportar CSV** baixando as 11 colunas por função.
 - [ ] Teclado e foco: seletores, botões e o retorno da seção de neuro ao painel.

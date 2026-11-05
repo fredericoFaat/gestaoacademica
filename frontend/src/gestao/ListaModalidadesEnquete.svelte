@@ -5,6 +5,8 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import type { DadosDetalhe, PerguntaModalidade } from '../lib/types';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import { SEM_DATA } from '../lib/datas';
     import { contarPerguntas } from '../lib/enquetes';
 
@@ -34,6 +36,8 @@
     let modalidades = $state<Linha[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<{ id: number; name: string } | null>(null);
+    // Seleção em lote (§16): modalidade em uso continua recusada pela exclusão.
+    let selecionados = $state<number[]>([]);
 
     /** Carrega as modalidades; o backend já devolve as perguntas decodificadas. */
     async function carregar(): Promise<void> {
@@ -68,6 +72,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="modalidade" {aoErro} />
+    <SelecaoLote {config} entidade="modalidade" itens={modalidades} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if modalidades.length === 0}
@@ -77,6 +82,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Modalidade de enquete">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade de fluxo</th>
@@ -87,6 +93,7 @@
                 <tbody>
                     {#each modalidades as m (m.id)}
                         <tr>
+                            <td><SelecaoCaixa id={m.id} rotulo={m.title} bind:selecionados /></td>
                             <td>{m.id}</td>
                             <td>{m.title}</td>
                             <td>{m.tiponome || SEM_DATA}</td>

@@ -5,6 +5,9 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
     import { SEM_DATA, dataCurta as data } from '../lib/datas';
     import type { DadosDetalhe, Publicacao } from '../lib/types';
     import { rotuloPerfis } from '../lib/publicacao';
@@ -30,6 +33,17 @@
     let publicacoes = $state<Publicacao[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<Publicacao | null>(null);
+    // Seleção em lote (§16): o post e o fluxo de cada aviso marcado saem junto.
+    let selecionados = $state<number[]>([]);
+
+    // Paginação: 5 avisos por página, como o Avisos da Caixa e a lista de
+    // modalidades de informe (§13). A seleção em lote enxerga só a página visível.
+    const POR_PAGINA = 5;
+    let pagina = $state(1);
+    let totalPaginas = $derived(Math.max(1, Math.ceil(publicacoes.length / POR_PAGINA)));
+    // A página guardada pode passar do total depois de excluir um aviso.
+    let paginaAtual = $derived(Math.min(pagina, totalPaginas));
+    let visiveis = $derived(publicacoes.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA));
 
     /** Carrega os avisos encaminhados, com modalidade, tipo e etapa atual. */
     async function carregar(): Promise<void> {
@@ -75,6 +89,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="publicacao" {aoErro} />
+    <SelecaoLote {config} entidade="publicacao" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if publicacoes.length === 0}
@@ -84,6 +99,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Aviso">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade</th>
@@ -99,8 +115,9 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each publicacoes as item (item.id)}
+                    {#each visiveis as item (item.id)}
                         <tr>
+                            <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
                             <td>{item.id}</td>
                             <td>{item.title}</td>
                             <td>{item.modalidadenome || item.name}</td>
@@ -152,6 +169,8 @@
                 </tbody>
             </table>
         </div>
+        <Paginacao pagina={paginaAtual} paginas={totalPaginas} rotulo="avisos"
+            aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 

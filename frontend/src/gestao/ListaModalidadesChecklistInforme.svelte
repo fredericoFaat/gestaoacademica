@@ -11,6 +11,8 @@
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { ModalidadeChecklistInforme } from '../lib/types';
 
     let {
@@ -31,6 +33,8 @@
     let modalidades = $state<ModalidadeChecklistInforme[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<ModalidadeChecklistInforme | null>(null);
+    // Seleção em lote (§16): modalidade em uso continua recusada pela exclusão.
+    let selecionados = $state<number[]>([]);
 
     /** Carrega as modalidades de check-list com os itens. */
     async function carregar(): Promise<void> {
@@ -66,6 +70,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="informe_modalidade" {aoErro} />
+    <SelecaoLote {config} entidade="informe_modalidade" itens={modalidades} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if modalidades.length === 0}
@@ -75,6 +80,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Modalidade de check-list">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Itens</th>
@@ -84,6 +90,7 @@
                 <tbody>
                     {#each modalidades as modalidade (modalidade.id)}
                         <tr>
+                            <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title} bind:selecionados /></td>
                             <td>{modalidade.id}</td>
                             <td>{modalidade.title}</td>
                             <td>{modalidade.itens.map((item) => item.texto).join(' · ')}</td>

@@ -31,7 +31,7 @@
  *
  * As questões são de **múltipla escolha com quatro alternativas** cada (gabarito
  * determinístico na posição `questão % 4`): é o que permite conferir o detalhe
- * do item no drill-down de evidências do Relatório de neuroaprendizagem —
+ * do item no drill-down de evidências do Perfil cognitivo —
  * enunciado, alternativas, peso e gabarito (`classificador::questao()`).
  *
  * Os acertos são desenhados para produzir os dois indícios que o painel

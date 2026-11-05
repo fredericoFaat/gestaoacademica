@@ -5,6 +5,8 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import SelecaoLote from '../lib/SelecaoLote.svelte';
+    import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import type { DadosDetalhe, ModalidadePublicacao, SlotPublicacao } from '../lib/types';
 
     let {
@@ -26,11 +28,13 @@
     let modalidades = $state<ModalidadePublicacao[]>([]);
     let carregando = $state(true);
     let paraExcluir = $state<ModalidadePublicacao | null>(null);
+    // Seleção em lote (§16): modalidade em uso continua recusada pela exclusão.
+    let selecionados = $state<number[]>([]);
 
     /** Carrega as modalidades de aviso com os campos de cada um. */
     async function carregar(): Promise<void> {
         carregando = true;
-        const r = await operationApi<{ modalidades: ModalidadePublicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_listar');
+        const r = await operationApi<{ modalidades: ModalidadePublicacao[] }>(config.apiUrl, config.sesskey, 'publicacao_catalogo');
         carregando = false;
         if (r.ok) {
             modalidades = r.modalidades;
@@ -80,6 +84,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="publicacao_modalidade" {aoErro} />
+    <SelecaoLote {config} entidade="publicacao_modalidade" itens={modalidades} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if modalidades.length === 0}
@@ -89,6 +94,7 @@
             <table class="sys-tabela" aria-label="Cadastrados: Modalidade de aviso">
                 <thead>
                     <tr>
+                        <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
                         <th scope="col">Modalidade de fluxo</th>
@@ -100,6 +106,7 @@
                 <tbody>
                     {#each modalidades as m (m.id)}
                         <tr>
+                            <td><SelecaoCaixa id={m.id} rotulo={m.title} bind:selecionados /></td>
                             <td>{m.id}</td>
                             <td>{m.title}</td>
                             <td>{m.tiponome || SEM_DATA}</td>
