@@ -7,6 +7,9 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    // O enunciado e as alternativas trazem TeX do banco de questões: a fórmula
+    // vira MathML antes de entrar na tela (AGENTS.md §1, itens avaliativos).
+    import { renderizarTex } from '../lib/tex';
 
     /**
      * Classificador de itens avaliativos (AGENTS.md §1).
@@ -350,7 +353,7 @@
 
                         <fieldset class="gs-fluxo">
                             <legend>Enunciado</legend>
-                            <div class="gs-classificador-conteudo">{@html detalhe.questiontext}</div>
+                            <div class="gs-classificador-conteudo">{@html renderizarTex(detalhe.questiontext)}</div>
                         </fieldset>
 
                         <fieldset class="gs-fluxo">
@@ -368,7 +371,7 @@
                                                     {formatarPercentual(alternativa.percent)}
                                                 </span>
                                             {/if}
-                                            <span class="gs-classificador-alternativa-texto">{@html alternativa.text}</span>
+                                            <span class="gs-classificador-alternativa-texto">{@html renderizarTex(alternativa.text)}</span>
                                             {#if alternativa.correct}
                                                 <span class="gs-classificador-gabarito">gabarito</span>
                                             {/if}
@@ -634,6 +637,19 @@
     .gs-classificador-conteudo :global(img) {
         max-width: 100%;
         height: auto;
+    }
+
+    /* Fórmulas do TeX: bloco rola na horizontal em vez de estourar a coluna. */
+    .gs-classificador-conteudo :global(.gs-tex-bloco),
+    .gs-classificador-alternativa-texto :global(.gs-tex-bloco) {
+        display: block;
+        margin: 0.35rem 0;
+        overflow-x: auto;
+    }
+
+    .gs-classificador-conteudo :global(math),
+    .gs-classificador-alternativa-texto :global(math) {
+        font-size: 1.05em;
     }
 
     .gs-classificador-alternativas {

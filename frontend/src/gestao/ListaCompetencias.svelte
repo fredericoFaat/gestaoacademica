@@ -7,6 +7,8 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type {
         Competencia,
         EntidadeCompetencia,
@@ -51,6 +53,15 @@
     let itensLote = $derived(entidade === 'perfil' ? perfis
         : entidade === 'funcao_cognitiva' ? funcoescognitivas : competencias);
     let geracao = 0;
+    // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(itensLote));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    // O tipo explícito é a união das etapas: sem ele o TS fixa a primeira lista.
+    let itensLotePagina = $derived(paginar<RegistroCompetencia>(itensLote, pagina));
+    let perfisPagina = $derived(paginar(perfis, pagina));
+    let funcoesPagina = $derived(paginar(funcoescognitivas, pagina));
+    let competenciasPagina = $derived(paginar(competencias, pagina));
     // A seleção é da lista visível: trocar de etapa limpa a marcação, porque os ids
     // marcados são de outra tabela.
     let etapaAnterior = '';
@@ -59,6 +70,8 @@
         if (etapaAnterior === entidade) return;
         etapaAnterior = entidade;
         selecionados = [];
+        // Trocar de etapa começa na primeira página daquela lista.
+        pagina = 1;
     });
 
     /** Carrega as listas; a etapa ativa escolhe qual tabela aparece. */
@@ -109,7 +122,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={CSV[entidade]} {aoErro} />
-    <SelecaoLote {config} {entidade} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
+    <SelecaoLote {config} {entidade} itens={itensLotePagina} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'perfil'}
@@ -128,7 +141,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each perfis as perfil (perfil.id)}
+                        {#each perfisPagina as perfil (perfil.id)}
                             <tr>
                                 <td><SelecaoCaixa id={perfil.id} rotulo={perfil.title} bind:selecionados /></td>
                                 <td>{perfil.id}</td>
@@ -155,6 +168,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="perfis por competências"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'funcao_cognitiva'}
         {#if funcoescognitivas.length === 0}
@@ -172,7 +187,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each funcoescognitivas as funcao (funcao.id)}
+                        {#each funcoesPagina as funcao (funcao.id)}
                             <tr>
                                 <td><SelecaoCaixa id={funcao.id} rotulo={funcao.title} bind:selecionados /></td>
                                 <td>{funcao.id}</td>
@@ -199,6 +214,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="funções cognitivas"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else}
         {#if competencias.length === 0}
@@ -211,15 +228,19 @@
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Modalidades</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
-                        {#each competencias as competencia (competencia.id)}
+                        {#each competenciasPagina as competencia (competencia.id)}
                             <tr>
                                 <td><SelecaoCaixa id={competencia.id} rotulo={competencia.title} bind:selecionados /></td>
                                 <td>{competencia.id}</td>
                                 <td>{competencia.title}</td>
+                                <td>{(competencia.modalidades ?? []).length > 0
+                                    ? (competencia.modalidades ?? []).join(', ')
+                                    : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(competencia)}>
@@ -241,6 +262,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="competências"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {/if}
 </div>

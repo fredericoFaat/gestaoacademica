@@ -6,6 +6,8 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import { CSV_CURRICULO } from './types';
     import type {
         AvaliacaoCurriculo,
@@ -58,6 +60,18 @@
                     : entidade === 'prerequisito'
                         ? vinculos.filter((vinculo) => vinculo.prerequisitos.length > 0)
                         : avaliacoes);
+    // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(itensLote));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    // O tipo explícito é a união das etapas: sem ele o TS fixa a primeira lista.
+    let itensLotePagina = $derived(paginar<RegistroCurriculo>(itensLote, pagina));
+    let modulosPagina = $derived(paginar(modulos, pagina));
+    let periodosPagina = $derived(paginar(periodos, pagina));
+    let curriculosPagina = $derived(paginar(curriculos, pagina));
+    let vinculosPagina = $derived(paginar(vinculos, pagina));
+    let avaliacoesPagina = $derived(paginar(avaliacoes, pagina));
+    let avaliacaotiposPagina = $derived(paginar(avaliacaotipos, pagina));
     // A seleção é da lista visível: trocar de etapa limpa a marcação, porque os ids
     // marcados são de outra tabela.
     let etapaAnterior = '';
@@ -66,6 +80,8 @@
         if (etapaAnterior === entidade) return;
         etapaAnterior = entidade;
         selecionados = [];
+        // Trocar de etapa começa na primeira página daquela lista.
+        pagina = 1;
     });
     // O pré-requisito não é um cadastro próprio: excluir esvazia a lista do vínculo.
     let prerequisitoExcluir = $state<VinculoCurriculo | null>(null);
@@ -163,7 +179,7 @@
     {#if LOTE.includes(entidade)}
         <!-- O vínculo segue com Editar/Excluir individuais: a linha é o par currículo +
              unidade didática, não um cadastro próprio. -->
-        <SelecaoLote {config} {entidade} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
+        <SelecaoLote {config} {entidade} itens={itensLotePagina} bind:selecionados {aoErro} {aoSucesso} />
     {/if}
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
@@ -183,7 +199,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each modulos as modulo (modulo.id)}
+                        {#each modulosPagina as modulo (modulo.id)}
                             <tr>
                                 <td><SelecaoCaixa id={modulo.id} rotulo={modulo.title} bind:selecionados /></td>
                                 <td>{modulo.id}</td>
@@ -226,7 +242,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each periodos as periodo (periodo.id)}
+                        {#each periodosPagina as periodo (periodo.id)}
                             <tr>
                                 <td><SelecaoCaixa id={periodo.id} rotulo={periodo.title} bind:selecionados /></td>
                                 <td>{periodo.id}</td>
@@ -269,7 +285,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each curriculos as curriculo (curriculo.id)}
+                        {#each curriculosPagina as curriculo (curriculo.id)}
                             <tr>
                                 <td><SelecaoCaixa id={curriculo.id} rotulo={curriculo.title} bind:selecionados /></td>
                                 <td>{curriculo.id}</td>
@@ -316,7 +332,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each vinculos as vinculo (vinculo.id)}
+                        {#each vinculosPagina as vinculo (vinculo.id)}
                             <tr>
                                 <td>{vinculo.id}</td>
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>
@@ -364,7 +380,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each vinculos as vinculo (vinculo.id)}
+                        {#each vinculosPagina as vinculo (vinculo.id)}
                             <tr>
                                 <!-- Só o vínculo que tem pré-requisitos entra na seleção em lote. -->
                                 {#if vinculo.prerequisitos.length > 0}
@@ -416,7 +432,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each avaliacaotipos as tipo (tipo.id)}
+                        {#each avaliacaotiposPagina as tipo (tipo.id)}
                             <tr>
                                 <td><SelecaoCaixa id={tipo.id} rotulo={tipo.title} bind:selecionados /></td>
                                 <td>{tipo.id}</td>
@@ -462,7 +478,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each avaliacoes as avaliacao (avaliacao.id)}
+                        {#each avaliacoesPagina as avaliacao (avaliacao.id)}
                             <tr>
                                 <td><SelecaoCaixa id={avaliacao.id} rotulo={avaliacao.title} bind:selecionados /></td>
                                 <td>{avaliacao.id}</td>

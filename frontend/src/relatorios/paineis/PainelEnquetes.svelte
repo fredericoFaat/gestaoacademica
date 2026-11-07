@@ -74,10 +74,7 @@
                     <th scope="col">Enquete</th>
                     <th scope="col">Período</th>
                     <th scope="col">Respostas</th>
-                    <th scope="col" class="gs-numero">Enviados</th>
-                    <th scope="col" class="gs-numero">Respondidos</th>
                     <th scope="col" class="gs-numero">Pendentes</th>
-                    <th scope="col" class="gs-numero">Taxa</th>
                     <th scope="col">Progresso do fluxo</th>
                     <th scope="col">Tempo na etapa</th>
                     <th scope="col">Situação</th>
@@ -101,7 +98,6 @@
                         <td>
                             <strong>{enquete.name}</strong>
                             <div class="gs-relatorio-meta">
-                                <span>{enquete.title}</span>
                                 <span>{enquete.tipo}</span>
                                 <span>{enquete.modalidade}</span>
                                 <span>{enquete.perguntas} pergunta(s)</span>
@@ -138,12 +134,7 @@
                                 </span>
                             </div>
                         </td>
-                        <td class="gs-numero">{enquete.enviados}</td>
-                        <td class="gs-numero">{enquete.respondidos}</td>
                         <td class="gs-numero">{enquete.pendentes}</td>
-                        <td class="gs-numero">
-                            <span class={classeTaxa(enquete.taxa)}>{enquete.taxa}%</span>
-                        </td>
                         <td>
                             <div class="gs-progresso">
                                 <div class="gs-progresso-topo">

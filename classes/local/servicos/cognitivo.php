@@ -103,8 +103,9 @@ class cognitivo {
      * @param int $limite máximo de estudantes
      * @return array lista de ['id','nome','username']
      */
-    public static function usuarios(int $limite = tentativas::LIMITE_USUARIOS): array {
-        return historico_discente::usuarios($limite);
+    public static function usuarios(int $limite = tentativas::LIMITE_USUARIOS, int $solicitante = 0): array {
+        // Mesmo escopo do painel (GA-05).
+        return historico_discente::usuarios($limite, $solicitante);
     }
 
     /**

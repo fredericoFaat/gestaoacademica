@@ -52,8 +52,10 @@ class diagnostico {
      * @param int $limite máximo de estudantes
      * @return array lista de ['id','nome','username']
      */
-    public static function usuarios(int $limite = self::LIMITE_USUARIOS): array {
-        return historico_discente::usuarios($limite);
+    public static function usuarios(int $limite = self::LIMITE_USUARIOS, int $solicitante = 0): array {
+        // O seletor é o mesmo escopo do relatório (GA-05): não adianta negar o
+        // relatório de um aluno e ainda listá-lo para quem não o acompanha.
+        return historico_discente::usuarios($limite, $solicitante);
     }
 
     /**

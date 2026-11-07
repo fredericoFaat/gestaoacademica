@@ -82,7 +82,6 @@
                         <td>
                             <strong>{informe.name}</strong>
                             <div class="gs-relatorio-meta">
-                                <span>{informe.title}</span>
                                 <span>{informe.tipo}</span>
                                 {#if informe.modalidade}
                                     <span>Modalidade de informe: {informe.modalidade}</span>

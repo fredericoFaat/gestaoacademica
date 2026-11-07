@@ -26,6 +26,9 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_gestaoacademica';
+// Modalidade de competência (Modalidade_de_competência_): novo cadastro do grupo
+// Cadastros, com Título editável, sigla/descrição opcionais, CSV e exclusão em lote.
+// A competência passa a escolher as suas modalidades no próprio cadastro.
 // Perfil cognitivo: os cards (paineis/Cartao) viram accordion —
 // o título é o resumo e o conteúdo abre/fecha; as demais telas seguem iguais.
 // Relatório de enquetes: filtros, indicadores e gráficos passam a morar no mesmo
@@ -1221,7 +1224,60 @@ $plugin->component = 'local_gestaoacademica';
 // 03:20), que valida a trilha, grava o resumo na configuração do plugin e falha
 // quando há quebra; a Gestão mostra o aviso a quem tem `manage` a partir desse
 // resultado, sem varrer a tabela na página. Sem mudança de schema.
-$plugin->version   = 2026110446;
+// Segurança (GA-09, cont.): a trilha passa a entrar na mesma transação de todas
+// as gravações da programação (agenda, modalidade e exclusão), como já acontecia
+// com a programação, e também da importação do ODT da unidade didática — falha
+// na auditoria desfaz a alteração em vez de deixar o registro sem histórico.
+// Sem mudança de schema.
+// GA-11: a participação na turma ganha o índice `_turma_usuario` (turmaid, userid),
+// derivado do snapshot `userids` e mantido por `gestor::salvar()`/`excluir()` —
+// `em_turma()` e `usuarios_em_turmas()` deixam de varrer o JSON de todas as turmas.
+// GA-12: o relatório de respostas lê o Título da enquete do campo selecionado
+// (`enquetename`); `enquetecode` não existia na linha e vinha nulo.
+// GA-13: API e upgrade divididos em handlers e arquivos cronológicos, com
+// testes PHPUnit/Behat. A versão sobe para reconstruir o cache de classes.
+// Relatório: o Perfil de acesso passa para dentro da coluna de conteúdo também
+// no Dashboard, para a sidebar ficar no mesmo ponto em todas as vistas.
+// Currículo: os atalhos de etapa única (Módulo, Período etc.) embutem a lista
+// de cadastrados no fim do formulário, como os grupos; a seção Cadastrados
+// permanece só no fluxo completo do currículo.
+// Informe: a lista de informes passa para o fim do formulário Novo; a seção
+// Cadastrados fica só na etapa Modalidade de informe.
+// Perfil cognitivo: a leitura por função, os KPIs e o modelo β não se repetem
+// no Painel cognitivo — a tabela e a tendência ficam na camada 1, os marcadores
+// na camada 3 e o β na camada 5; o painel fica com a leitura por tentativa, a
+// comparação de acerto com e sem marcador, as exigências dos itens e os indícios.
+// Perfil cognitivo: os blocos do Painel cognitivo (desenvolvimento por
+// tentativa, exigências dos itens, acerto com e sem marcador e indícios) viram
+// cards recolhíveis fechados por padrão, no mesmo Cartao acordeão das camadas.
+// Relatórios: os painéis de modalidade deixam de repetir o Título da linha
+// (name e title são o mesmo valor) e a coluna Respostas da enquete absorve
+// Enviados/Respondidos/Taxa, que eram os mesmos números da barra.
+// Detalhe do fluxo: a identificação de usuários e a lista de participantes saem;
+// o mapa do fluxo já traz criador, data, etapa atual e responsáveis. Dashboard:
+// o radar, que só repetia os KPIs normalizados, também sai.
+// Caixa e Relatório: os imports de mapa/participantes/usuários que sobraram do
+// detalhe inline saem — o detalhe é o DetalheFluxo, e os dois bundles são
+// recompilados com o mesmo conteúdo.
+// Relatórios por estudante: Histórico e Diagnóstico deixam de repetir no topo a
+// contagem das linhas que as tabelas do próprio cartão já mostram (notas, listas,
+// diários, eventos, avaliações e quizzes) e o Perfil cognitivo perde o radar, que
+// só replotava o percentual por função da camada 1.
+// Detalhe do fluxo: o card de Título só aparece quando o cabeçalho não mostra o
+// mesmo valor — no drawer da Caixa, da Análise e do Arquivo ele repetia o h2.
+// Itens avaliativos: o enunciado e as alternativas renderizam as fórmulas do
+// banco de questões escritas em TeX (LaTeX) — \(...\), \[...\] e
+// `$$...$$` — em MathML no navegador (lib/tex, KaTeX na saída MathML, sem CSS
+// nem fontes no bundle), no classificador e no drill-down de evidências do
+// perfil cognitivo. A faixa escura do cabeçalho deixa de empilhar o
+// conteúdo em coluna e mantém o título à esquerda.
+// Relatórios de modalidade: o cabeçalho, os botões de Análise e de Arquivo da
+// modalidade e o card do accordion (filtros, KPIs e gráficos) passam a ficar
+// dentro do mesmo card.
+// Remoção do editor de livro digital: a página própria, o bundle `editor`, o
+// serviço e as ações da API saem do plugin, e o passo 2026110602 apaga a tabela
+// _livro_pagina da instalação.
+$plugin->version   = 2026110602;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

@@ -386,10 +386,11 @@ class unidade_arquivo {
      *
      * @param int $draftitemid rascunho devolvido pela análise
      * @param int $userid
+     * @param callable|null $auditar roda dentro da transação, antes do commit (GA-09)
      * @return array ['arquivo' => string, 'unidades' => array, 'ementas' => int, 'conteudos' => int, 'ignorados' => int]
      * @throws \moodle_exception quando o rascunho não existe mais
      */
-    public static function importar_rascunho(int $draftitemid, int $userid): array {
+    public static function importar_rascunho(int $draftitemid, int $userid, ?callable $auditar = null): array {
         $contexto = \context_user::instance($userid);
         $fs = get_file_storage();
         $arquivos = $draftitemid > 0
@@ -399,11 +400,20 @@ class unidade_arquivo {
             throw new \moodle_exception('arquivo_erro_arquivo', 'local_gestaoacademica');
         }
         $documento = reset($arquivos);
-        $caminho = make_request_directory() . '/' . $documento->get_filename();
+        $nomearquivo = $documento->get_filename();
+        $caminho = make_request_directory() . '/' . $nomearquivo;
         $documento->copy_content_to($caminho);
-        $criados = self::importar($caminho, $userid);
+        // A trilha da importação roda dentro da transação de `importar()`; o nome
+        // do arquivo é acrescentado ao resultado para a linha da auditoria.
+        $auditarcomnome = $auditar === null ? null : static function (array $resultado) use (
+            $auditar,
+            $nomearquivo
+        ): void {
+            $auditar(['arquivo' => $nomearquivo] + $resultado);
+        };
+        $criados = self::importar($caminho, $userid, $auditarcomnome);
         $fs->delete_area_files($contexto->id, 'user', 'draft', $draftitemid);
-        return ['arquivo' => $documento->get_filename()] + $criados;
+        return ['arquivo' => $nomearquivo] + $criados;
     }
 
     /**
@@ -413,12 +423,16 @@ class unidade_arquivo {
      * prévia. Tudo roda em uma transação: uma pendência de erro aborta antes de
      * qualquer gravação, e uma falha no meio desfaz o conjunto.
      *
+     * O callback `$auditar` (quando informado) roda na mesma transação, antes do
+     * commit: a importação e o registro da trilha ficam juntos (GA-09).
+     *
      * @param string $caminho caminho absoluto do .odt/.fodt
      * @param int $userid
+     * @param callable|null $auditar recebe o resumo do que foi importado
      * @return array ['unidades' => array, 'ementas' => int, 'conteudos' => int, 'ignorados' => int]
      * @throws \moodle_exception quando o documento tem pendências de erro
      */
-    public static function importar(string $caminho, int $userid): array {
+    public static function importar(string $caminho, int $userid, ?callable $auditar = null): array {
         global $DB;
 
         $resolvido = self::resolver(self::ler($caminho)['planos']);
@@ -489,6 +503,11 @@ class unidade_arquivo {
                     }
                 }
             }
+            // A trilha entra na transação da importação: erro na auditoria desfaz
+            // a gravação em vez de deixar a unidade sem histórico (GA-09).
+            if ($auditar !== null) {
+                $auditar($criados);
+            }
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);
@@ -526,6 +545,12 @@ class unidade_arquivo {
         }
         if (!class_exists('\ZipArchive')) {
             throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+        }
+        // O ZIP compactado também tem limite de tamanho: o rascunho pode ter sido
+        // gravado por outro caminho que não o ajax/arquivo.php (GA-10).
+        if ((int) @filesize($caminho) > self::MAXBYTES) {
+            throw new \moodle_exception('erro_arquivo_tamanho', 'local_gestaoacademica', '',
+                (int) (self::MAXBYTES / 1048576));
         }
         $zip = new \ZipArchive();
         if ($zip->open($caminho) !== true) {

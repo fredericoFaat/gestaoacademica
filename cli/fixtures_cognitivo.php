@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Fixtures isoladas do painel cognitivo (AGENTS.md §20).
+ * Fixtures isoladas do painel e do perfil cognitivos (AGENTS.md §20).
  *
  * Monta, com dados sintéticos e determinísticos, toda a cadeia que o painel
  * lê: estudantes em subturma → turma → vínculo do curso → currículo → unidade
@@ -45,6 +45,16 @@
  * - **persistente**: a função `Memória de trabalho` fica fraca em todas as
  *   aulas, inclusive nas sem marcador — o erro não acompanha a condição.
  *
+ * Ao final, o script imprime o **painel** (`cognitivo::painel()`) e o **Perfil
+ * cognitivo** (`neuro::relatorio()` + `neuro::evidencias()`): as três camadas da
+ * tela, o modelo contextual (β por marcador), o modelo de estado-traço por
+ * função, as medidas por tentativa e o drill-down de evidências. É a mesma
+ * leitura que a página do Relatório faz, sem depender do navegador.
+ *
+ * As listas de presença (uma por aula, com P/A e motivo de ausência) dão dados
+ * ao **Diagnóstico discente** embutido no perfil, e os pareceres do perfil
+ * (`_neuro_parecer`) fazem o bloco de parecer sair preenchido.
+ *
  * Uso:
  *
  *     php local/gestaoacademica/cli/fixtures_cognitivo.php
@@ -66,7 +76,10 @@ require_once($CFG->dirroot . '/user/lib.php');
 
 use local_gestaoacademica\local\servicos\classificador;
 use local_gestaoacademica\local\servicos\cognitivo;
+use local_gestaoacademica\local\servicos\diagnostico;
 use local_gestaoacademica\local\servicos\diarios;
+use local_gestaoacademica\local\servicos\listas_presenca;
+use local_gestaoacademica\local\servicos\neuro;
 use local_gestaoacademica\local\servicos\tentativas;
 use local_gestaoacademica\local\servicos\tri;
 
@@ -83,6 +96,9 @@ const GFC_CURSO = 'GFIXCOG';
 
 /** Sigla padrão do fato observado que marca a condição da aula. */
 const GFC_FATO = 'SONO';
+
+/** Sigla da legenda usada como motivo de ausência nas listas de presença. */
+const GFC_MOTIVO = 'AUSENTE';
 
 /**
  * Insere um registro completando as colunas obrigatórias que o schema exige.
@@ -155,6 +171,21 @@ function gfc_limpar(): array {
         }
         $DB->delete_records_select('local_gestaoacademica_enquete', "id $insql", $params);
         $removidos['diarios'] = count($diarios);
+    }
+
+    // Listas de presença: as linhas filhas saem pela lista que referencia a
+    // enquete do fixture (a `_enquete` só é apagada depois, no bloco acima).
+    if ($enquetes) {
+        [$linsql, $lparams] = $DB->get_in_or_equal($enquetes, SQL_PARAMS_NAMED, 'lenq');
+        $listas = $DB->get_records_select_menu('local_gestaoacademica_lista_presenca',
+            "enqueteid $linsql", $lparams, '', 'id, id');
+        if ($listas) {
+            [$plinsql, $plparams] = $DB->get_in_or_equal(array_keys($listas), SQL_PARAMS_NAMED, 'lis');
+            $DB->delete_records_select('local_gestaoacademica_lista_presenca_aluno', "listaid $plinsql", $plparams);
+            $DB->delete_records_select('local_gestaoacademica_lista_presenca_evento', "listaid $plinsql", $plparams);
+            $DB->delete_records_select('local_gestaoacademica_lista_presenca', "id $plinsql", $plparams);
+        }
+        $removidos['listas_presenca'] = count($listas);
     }
 
     // Programação da agenda.
@@ -276,6 +307,7 @@ function gfc_limpar(): array {
     if ($usuarios) {
         [$uinsql, $uparams] = $DB->get_in_or_equal(array_keys($usuarios), SQL_PARAMS_NAMED, 'usu');
         $DB->delete_records_select('local_gestaoacademica_tri_medida', "userid $uinsql", $uparams);
+        $DB->delete_records_select('local_gestaoacademica_neuro_parecer', "userid $uinsql", $uparams);
         $DB->delete_records_select('user_preferences', "userid $uinsql", $uparams);
         $DB->delete_records_select('user', "id $uinsql", $uparams);
         $removidos['usuarios'] = count($usuarios);
@@ -315,7 +347,7 @@ function gfc_limpar(): array {
  * @return array
  */
 function gfc_criar(int $alunos, int $aulas): array {
-    global $DB;
+    global $DB, $USER;
 
     $agora = time();
 
@@ -376,6 +408,16 @@ function gfc_criar(int $alunos, int $aulas): array {
             'timemodified' => $agora,
         ]);
     }
+    // A falta da lista de presença precisa de uma legenda marcada como motivo
+    // de ausência: é ela que o Diagnóstico mostra ao lado da ausência.
+    $motivoausencia = gfc_inserir('local_gestaoacademica_legenda', [
+        'title' => GFC_PREFIXO . 'Ausência justificada',
+        'sigla' => GFC_MOTIVO,
+        'fatoobservado' => 0,
+        'motivoausencia' => 1,
+        'timecreated' => $agora,
+        'timemodified' => $agora,
+    ]);
 
     // 4. Curso do Moodle e a categoria isolada.
     $categoria = gfc_inserir('course_categories', [
@@ -679,6 +721,64 @@ function gfc_criar(int $alunos, int $aulas): array {
         }
     }
 
+    // 10b. Listas de presença por aula: são a base do bloco Diagnóstico
+    //      discente (presença por unidade) embutido no Perfil cognitivo. Cada
+    //      aula é uma lista com o evento dela e um P/A por estudante; a falta
+    //      leva o motivo de ausência da legenda própria.
+    $listas = 0;
+    $faltas = 0;
+    foreach ($eventos as $a => $evento) {
+        $enquete = gfc_inserir('local_gestaoacademica_enquete', [
+            'title' => GFC_PREFIXO . 'Lista de presença da aula ' . ($a + 1),
+            'tipoid' => 0,
+            'modalidadeid' => 0,
+            'modalidade' => listas_presenca::MODALIDADE,
+            'datainicio' => $evento['data'],
+            'datafim' => $evento['data'] + DAYSECS,
+            'timecreated' => $agora,
+            'timemodified' => $agora,
+        ]);
+        $lista = gfc_inserir('local_gestaoacademica_lista_presenca', [
+            'enqueteid' => $enquete,
+            'projetoid' => $projeto,
+            'cursoid' => $courseid,
+            // Sem docente designado na fixture: a lista não abre a etapa dele
+            // (a fixture não cria fluxo) e o Diagnóstico só lê as presenças.
+            'docenteausente' => 1,
+            'timecreated' => $agora,
+            'timemodified' => $agora,
+        ]);
+        gfc_inserir('local_gestaoacademica_lista_presenca_evento', [
+            'listaid' => $lista,
+            'eventoid' => $evento['id'],
+            'data' => $evento['data'],
+            'name' => GFC_PREFIXO . 'Aula ' . ($a + 1),
+            'starttime' => '08:00',
+            'endtime' => '08:50',
+            'unidadeids' => json_encode([$unidade]),
+            'courseids' => json_encode([$courseid]),
+            'sortorder' => 1,
+            'timecreated' => $agora,
+            'timemodified' => $agora,
+        ]);
+        foreach ($userids as $indice => $userid) {
+            // Um ausente a cada sete posições, alternando com a aula: a
+            // porcentagem da unidade fica abaixo de 100% e uma parte das
+            // faltas tem motivo — as duas leituras do Diagnóstico.
+            $falta = ($indice + $a) % 7 === 0;
+            gfc_inserir('local_gestaoacademica_lista_presenca_aluno', [
+                'listaid' => $lista,
+                'userid' => $userid,
+                'presenca' => $falta ? 'A' : 'P',
+                'motivolegendaid' => $falta ? $motivoausencia : 0,
+                'timecreated' => $agora,
+                'timemodified' => $agora,
+            ]);
+            $faltas += $falta ? 1 : 0;
+        }
+        $listas++;
+    }
+
     // 11. Tentativas: uma por estudante e aula, com o padrão determinístico
     //     descrito no topo do arquivo.
     $total = 0;
@@ -754,12 +854,34 @@ function gfc_criar(int $alunos, int $aulas): array {
         }
     }
 
+    // 12. Pareceres do perfil: o bloco de parecer da tela lê `_neuro_parecer`.
+    //     O autor é o usuário do CLI; o aluno é o avaliado.
+    $pareceres = 0;
+    foreach ($userids as $indice => $userid) {
+        gfc_inserir('local_gestaoacademica_neuro_parecer', [
+            'userid' => $userid,
+            'parecer' => 'Acompanhamento do fixture: leitura de indícios do estudante '
+                . str_pad((string) ($indice + 1), 2, '0', STR_PAD_LEFT) . '.',
+            'data' => strtotime('-7 days 00:00'),
+            // O CLI pode rodar sem usuário de sessão: o autor cai no admin para
+            // o parecer não aparecer como "usuário removido" na tela.
+            'usermodified' => (int) ($USER->id ?? 0) ?: (int) get_admin()->id,
+            'timecreated' => $agora,
+            'timemodified' => $agora,
+        ]);
+        $pareceres++;
+    }
+
     return [
         'courseid' => $courseid,
         'quizid' => (int) $quiz,
         'unidade' => $unidade,
         'funcoes' => [$funcaoatencao, $funcaomemoria, $funcaoraciocinio],
         'legenda' => $legenda,
+        'motivoausencia' => $motivoausencia,
+        'listas' => $listas,
+        'faltas' => $faltas,
+        'pareceres' => $pareceres,
         'userids' => $userids,
         'tentativas' => $total,
         'alternativas' => 4 * count($questoes),
@@ -769,7 +891,24 @@ function gfc_criar(int $alunos, int $aulas): array {
 }
 
 /**
- * Imprime o painel de um estudante em texto, para conferir a regra.
+ * Formata um número do painel, com `—` para o que não foi medido.
+ *
+ * @param mixed $valor número ou null
+ * @param int $casas casas decimais
+ * @return string
+ */
+function gfc_numero($valor, int $casas = 2): string {
+    return $valor === null ? '—' : sprintf('%.' . $casas . 'f', (float) $valor);
+}
+
+/**
+ * Imprime o painel de um estudante em texto, na ordem dos blocos consolidados.
+ *
+ * A saída acompanha a tela: resumo em linha, desenvolvimento por tentativa
+ * (θ e θ ajustado), exigências dos itens, acerto com e sem cada marcador e
+ * indícios. A consolidação tirou a tabela/gráfico por função e a lista de
+ * marcadores repetida, então a fixture confere exatamente o que o Perfil
+ * cognitivo mostra — e as linhas que provam que não sobrou duplicação.
  *
  * @param int $userid estudante
  */
@@ -780,56 +919,321 @@ function gfc_imprimir_painel(int $userid): void {
     echo "\n=== Painel: {$painel['usuario']['nome']} ===\n";
     echo "tentativas={$resumo['tentativas']} com contexto={$resumo['tentativascomcontexto']}"
         . " sem contexto={$resumo['tentativassemcontexto']} respostas={$resumo['respostas']}"
-        . " acerto geral=" . ($resumo['percentual'] ?? '—') . "%\n";
+        . " acerto geral=" . gfc_numero($resumo['percentual'], 1) . "%\n";
     echo "funções medidas={$resumo['funcoesmedidas']}/{$resumo['funcoes']}"
-        . " itens={$resumo['itens']} calibrados={$resumo['itenscalibrados']}\n";
+        . " itens={$resumo['itens']} calibrados={$resumo['itenscalibrados']}"
+        . " indícios={$resumo['indicios']}\n";
 
+    // Bloco 1 do painel consolidado: a série por tentativa, com o θ ajustado
+    // pelo contexto. Substituiu a tabela por função e o gráfico (que repetiam a
+    // camada 1 do relatório e o radar).
+    echo "\n1. Desenvolvimento por tentativa (θ ajustado)\n";
     foreach ($painel['funcoes'] as $funcao) {
         if ((int) $funcao['respostas'] === 0) {
             continue;
         }
+        $tendencia = $funcao['tendencia'];
         printf("  %-28s acerto=%5.1f%%  n=%3d  ocasiões=%2d  tendência=%s  indício=%s\n",
             $funcao['nome'],
             (float) ($funcao['percentual'] ?? 0),
             (int) $funcao['respostas'],
             (int) $funcao['ocasioes'],
-            $funcao['tendencia']['delta'] === null ? '—' : sprintf('%+.1f', $funcao['tendencia']['delta']),
+            $tendencia['delta'] === null ? '—' : sprintf('%+.1f p.p.', $tendencia['delta']),
             $funcao['indicio']);
-    }
-
-    echo "\nMarcadores contextuais:\n";
-    foreach ($painel['contexto']['marcadores'] as $marcador) {
-        printf("  [%s] %s — ocasiões=%d\n", $marcador['tipo'], $marcador['rotulo'], $marcador['ocasioes']);
-        foreach ($marcador['funcoes'] as $comparacao) {
-            if (!$comparacao['valido']) {
-                continue;
-            }
-            printf("    %-28s com=%5.1f%% (n=%d)  sem=%5.1f%% (n=%d)  delta=%+.1f\n",
-                $comparacao['nome'],
-                (float) ($comparacao['com'] ?? 0),
-                (int) $comparacao['ncom'],
-                (float) ($comparacao['sem'] ?? 0),
-                (int) $comparacao['nsem'],
-                (float) ($comparacao['delta'] ?? 0));
+        foreach ($funcao['serie'] as $ponto) {
+            printf("    #%-2d %-24s %s  acerto=%5.1f%%  itens=%d  θ=%s  θajustado=%s"
+                . "  efeito=%s  resíduo=%s  contexto=%s\n",
+                (int) $ponto['tentativa'],
+                mb_strimwidth((string) $ponto['quiz'], 0, 24, '…'),
+                date('d/m/Y', (int) $ponto['time']),
+                (float) ($ponto['percentual'] ?? 0),
+                (int) $ponto['respostas'],
+                gfc_numero($ponto['theta']),
+                gfc_numero($ponto['thetaajustado']),
+                gfc_numero($ponto['efeito']),
+                $ponto['residuo'] === null ? '—' : sprintf('%+.1f p.p. (±%s)', $ponto['residuo'],
+                    gfc_numero($ponto['residuoep'], 1)),
+                $ponto['comcontexto']
+                    ? ($ponto['marcadores'] ? implode(', ', $ponto['marcadores']) : 'aula sem marcador')
+                    : 'sem diário');
         }
     }
 
-    echo "\nIndícios (não é diagnóstico):\n";
+    // Bloco 2: o que cada item exige — funções, dificuldade calibrada e acerto.
+    echo "\n2. Exigências dos itens\n";
+    if (!$painel['itens']) {
+        echo "  nenhum item respondido com pontuação.\n";
+    }
+    foreach ($painel['itens'] as $item) {
+        $funcoes = array_map(static fn(array $funcao): string => $funcao['sigla'] ?: $funcao['nome'],
+            $item['funcoes']);
+        printf("  %-26s b=%8s  acerto=%6s  respostas=%3d  funções=%s\n",
+            mb_strimwidth($item['nome'], 0, 26, '…'),
+            $item['b'] === null ? '—' : sprintf('%+.3f', $item['b']),
+            $item['percentual'] === null ? '—' : sprintf('%.1f%%', $item['percentual']),
+            (int) $item['respostas'],
+            $funcoes ? implode(' · ', $funcoes) : '—');
+    }
+
+    // Bloco 3: a comparação que ficou no painel. A lista de marcadores com as
+    // datas e o modelo β por marcador continuam nas camadas 3 e 5 do relatório.
+    echo "\n3. Acerto com e sem cada marcador\n";
+    foreach ($painel['contexto']['marcadores'] as $marcador) {
+        printf("  [%s] %s — ocasiões=%d\n", $marcador['tipo'], $marcador['rotulo'],
+            (int) $marcador['ocasioes']);
+        foreach ($marcador['funcoes'] as $comparacao) {
+            if (!$comparacao['valido']) {
+                printf("    %-28s amostra insuficiente (com=%d, sem=%d; mínimo %d por lado)\n",
+                    $comparacao['nome'], (int) $comparacao['ncom'], (int) $comparacao['nsem'],
+                    (int) $resumo['minrespostas']);
+                continue;
+            }
+            printf("    %-28s com=%5.1f%% (n=%d)  sem=%5.1f%% (n=%d)  delta=%+.1f p.p."
+                . "  EP=%s  banda=%s  %s\n",
+                $comparacao['nome'],
+                (float) ($comparacao['com'] ?? 0), (int) $comparacao['ncom'],
+                (float) ($comparacao['sem'] ?? 0), (int) $comparacao['nsem'],
+                (float) ($comparacao['delta'] ?? 0),
+                gfc_numero($comparacao['erropadrao'], 1),
+                gfc_numero($comparacao['banda'], 1),
+                $comparacao['significativo'] ? 'fora do ruído' : 'dentro do ruído');
+        }
+    }
+
+    echo "\n4. Indícios (não é diagnóstico)\n";
     if (!$painel['indicios']) {
         echo "  nenhum — amostra abaixo dos mínimos ou nenhuma diferença relevante.\n";
+        return;
     }
     foreach ($painel['indicios'] as $indicio) {
         if ($indicio['tipo'] === 'situacional') {
-            printf("  situacional  %-28s com \"%s\": %.1f%% (n=%d) x sem: %.1f%% (n=%d), delta %+.1f p.p.\n",
+            // O indício só existe quando a diferença passou da banda: o payload
+            // traz o EP da diferença e a leitura ajustada em `residual`, não uma
+            // cópia de `banda`/`significativo` no topo.
+            printf("  situacional  %-28s com \"%s\": %.1f%% (n=%d) x sem: %.1f%% (n=%d),"
+                . " delta %+.1f p.p.  EP=%s\n",
                 $indicio['nome'], $indicio['marcador'],
                 (float) ($indicio['com'] ?? 0), (int) $indicio['ncom'],
                 (float) ($indicio['sem'] ?? 0), (int) $indicio['nsem'],
-                (float) ($indicio['delta'] ?? 0));
+                (float) ($indicio['delta'] ?? 0),
+                gfc_numero($indicio['erropadrao'] ?? null, 1));
+            if (!empty($indicio['residual'])) {
+                printf("    resíduo ajustado (item + θ): delta %+.1f p.p.  EP=%s  banda=%s  %s\n",
+                    (float) ($indicio['residual']['delta'] ?? 0),
+                    gfc_numero($indicio['residual']['erropadrao'] ?? null, 1),
+                    gfc_numero($indicio['residual']['banda'] ?? null, 1),
+                    !empty($indicio['residual']['significativo']) ? 'fora do ruído' : 'dentro do ruído');
+            }
             continue;
         }
         printf("  persistente  %-28s geral: %.1f%% (n=%d) contra %.1f%% do conjunto\n",
             $indicio['nome'], (float) ($indicio['sem'] ?? 0), (int) $indicio['nsem'],
             (float) ($indicio['referencia'] ?? 0));
+    }
+}
+
+/**
+ * Imprime o Perfil cognitivo de um estudante, na ordem das camadas da tela.
+ *
+ * A saída cobre o que `neuro::relatorio()` devolve — resumo, ajuste Rasch,
+ * desenvolvimento por função (tendência e estado-traço), desempenho nas
+ * avaliações, condições contextuais, resíduo com e sem cada marcador e o modelo
+ * contextual — e, por fim, as medidas gravadas em `_tri_medida` e o drill-down
+ * de `neuro::evidencias()` da função com mais itens respondidos. É a
+ * conferência de código do Perfil cognitivo sem abrir o navegador.
+ *
+ * @param int $userid estudante
+ */
+function gfc_imprimir_perfil(int $userid): void {
+    $relatorio = neuro::relatorio($userid);
+    $resumo = $relatorio['resumo'];
+    $ajuste = $relatorio['ajuste'];
+
+    echo "\n=== Perfil cognitivo: {$relatorio['usuario']['nome']} ===\n";
+    echo "tentativas={$resumo['tentativas']} dias={$resumo['dias']}"
+        . " funções={$resumo['funcoes']} medidas={$resumo['funcoesmedidas']}"
+        . " itens classificados={$resumo['questoesclassificadas']}"
+        . " sem função={$resumo['questoesnaoclassificadas']}\n";
+    echo "ajuste={$ajuste['modelo']} itens calibrados={$ajuste['itenscalibrados']}"
+        . " tentativas ajustadas={$ajuste['tentativasajustadas']}/{$resumo['tentativas']}"
+        . ' corte=' . gfc_numero($ajuste['corte'], 2) . "\n";
+
+    echo "\n1. Desenvolvimento cognitivo (catálogo, tendência e estado-traço)\n";
+    foreach ($relatorio['funcoes'] as $funcao) {
+        $tendencia = $funcao['tendencia'];
+        $traco = $funcao['traco'];
+        printf("  %-28s acerto=%5.1f%%  itens=%3d  ajustados=%2d  medida=%s\n",
+            mb_strimwidth($funcao['nome'], 0, 28, '…'),
+            (float) $funcao['percentual'],
+            (int) $funcao['questoes'],
+            (int) $funcao['ajustados'],
+            $funcao['medida'] ? 'sim' : 'não');
+        printf("    tendência=%-13s delta=%s  inclinação=%s  base=%s\n",
+            $tendencia['rotulo'],
+            $tendencia['delta'] === null ? '—' : sprintf('%+.1f p.p.', $tendencia['delta']),
+            $tendencia['inclinacao'] === null ? '—' : sprintf('%+.2f p.p./tentativa', $tendencia['inclinacao']),
+            $tendencia['base']);
+        if (empty($traco['valido'])) {
+            printf("    traço: sem modelo (%s) — ocasiões=%d, mínimo=%d\n",
+                ($traco['motivo'] ?? '') !== '' ? $traco['motivo'] : '—',
+                (int) $traco['ocasioes'], (int) $traco['minocasioes']);
+        } else {
+            printf("    traço τ=%s±%s  γ=%s±%s  R²=%s  ocasiões=%d  ridge=%s\n",
+                gfc_numero($traco['tau']),
+                gfc_numero($traco['tau_banda']),
+                gfc_numero($traco['tendencia']),
+                gfc_numero($traco['tendencia_banda']),
+                gfc_numero($traco['r2'], 3),
+                (int) $traco['ocasioes'],
+                gfc_numero($traco['ridge'], 2));
+            foreach ($traco['marcadores'] as $marcador) {
+                printf("      β[%s]=%s±%s (%+.1f p.p.) %s\n",
+                    $marcador['rotulo'] ?? $marcador['chave'] ?? '—',
+                    gfc_numero($marcador['beta'] ?? null, 3),
+                    gfc_numero($marcador['banda'] ?? null, 3),
+                    (float) ($marcador['efeitopp'] ?? 0),
+                    !empty($marcador['significativo']) ? 'fora da banda' : 'dentro do ruído');
+            }
+        }
+        foreach ($funcao['residuos'] as $comparacao) {
+            printf("    resíduo [%s] com=%5.1f%% (n=%d)  sem=%5.1f%% (n=%d)  delta=%+.1f p.p."
+                . "  EP=%s  banda=%s  %s\n",
+                $comparacao['rotulo'],
+                (float) ($comparacao['com'] ?? 0), (int) $comparacao['ncom'],
+                (float) ($comparacao['sem'] ?? 0), (int) $comparacao['nsem'],
+                (float) ($comparacao['delta'] ?? 0),
+                gfc_numero($comparacao['erropadrao'], 1),
+                gfc_numero($comparacao['banda'], 1),
+                !empty($comparacao['significativo']) ? 'fora do ruído' : 'dentro do ruído');
+        }
+    }
+
+    echo "\n2. Desempenho nas avaliações\n";
+    printf("  série=%d tentativa(s)  evolução: %d dia(s), %d função(ões)\n",
+        count($relatorio['serie']),
+        count($relatorio['evolucaoFuncoes']['dias']),
+        count($relatorio['evolucaoFuncoes']['series']));
+    foreach ($relatorio['tentativas'] as $tentativa) {
+        $semfuncao = is_array($tentativa['naoclassificadas'])
+            ? count($tentativa['naoclassificadas']) : (int) $tentativa['naoclassificadas'];
+        printf("  #%-3d %s  %-24s  nota=%s  sem função=%d\n",
+            (int) $tentativa['id'],
+            date('d/m/Y', (int) $tentativa['fim']),
+            mb_strimwidth($tentativa['quiz'], 0, 24, '…'),
+            $tentativa['nota'] === null ? '—' : gfc_numero($tentativa['nota'], 2),
+            $semfuncao);
+    }
+
+    echo "\n3. Condições contextuais (diário do dia ou do dia anterior)\n";
+    echo "  ocasiões com contexto={$resumo['ocasioescomcontexto']}"
+        . " marcadores={$resumo['marcadores']}\n";
+    foreach ($relatorio['contexto']['marcadores'] as $marcador) {
+        printf("  [%s] %-30s ocasiões=%d  dias=%d\n",
+            $marcador['tipo'], mb_strimwidth($marcador['rotulo'], 0, 30, '…'),
+            (int) $marcador['ocasioes'], count($marcador['dias']));
+    }
+
+    echo "\n4. Modelo contextual (β por marcador, sem recalibrar a TRI)\n";
+    $modelo = $relatorio['modelo'];
+    $validacao = $modelo['validacao'] ?? [];
+    printf("  %s/%s identificável=%s  ocasiões=%d  respostas=%d  nível=%s  tendência=%s\n",
+        $modelo['nome'], $modelo['estimacao'], $modelo['identificavel'] ? 'sim' : 'não',
+        (int) $modelo['ocasioes'], (int) $modelo['respostas'],
+        gfc_numero($modelo['nivel'], 3), gfc_numero($modelo['tendencia'], 3));
+    printf("  validação cruzada: ridge=%s  dobras=%d  perda=%s  noborda=%s  %s\n",
+        gfc_numero($validacao['ridge'] ?? null, 2), (int) ($validacao['dobras'] ?? 0),
+        gfc_numero($validacao['perda'] ?? null, 4),
+        !empty($validacao['noborda']) ? 'sim' : 'não',
+        ($validacao['motivo'] ?? '') !== '' ? $validacao['motivo'] : 'ok');
+    foreach ($modelo['marcadores'] as $marcador) {
+        printf("  β[%s]=%s±%s  efeito=%+.1f p.p.  ocasiões=%d  ridge=%s  %s\n",
+            $marcador['rotulo'], gfc_numero($marcador['beta'], 3),
+            gfc_numero($marcador['banda'] ?? null, 3), (float) $marcador['efeitopp'],
+            (int) $marcador['ocasioes'], gfc_numero($marcador['ridge'] ?? null, 2),
+            !empty($marcador['significativo']) ? 'fora da banda' : 'dentro do ruído');
+    }
+
+    echo "\n5. Pareceres do perfil\n";
+    if (!$relatorio['pareceres']) {
+        echo "  nenhum parecer gravado.\n";
+    }
+    foreach ($relatorio['pareceres'] as $parecer) {
+        printf("  %s  %-16s  %s\n",
+            date('d/m/Y', (int) $parecer['data']),
+            mb_strimwidth($parecer['autor'], 0, 16, '…'),
+            mb_strimwidth($parecer['parecer'], 0, 70, '…'));
+    }
+
+    echo "\n6. Medidas por tentativa (_tri_medida)\n";
+    $medidas = tri::medidas($userid, (int) $relatorio['filtros']['quizid']);
+    if (!$medidas) {
+        echo "  nenhuma medida gravada para o estudante.\n";
+    }
+    foreach ($medidas as $medida) {
+        printf("  tentativa=%-4d %s  θ=%s±%s  itens=%d  acertos=%d\n",
+            (int) $medida['attemptid'],
+            date('d/m/Y', (int) $medida['timeconcluida']),
+            gfc_numero($medida['theta'], 3), gfc_numero($medida['erropadrao'], 3),
+            (int) $medida['nitens'], (int) $medida['acertos']);
+    }
+
+    echo "\n7. Drill-down de evidências (função com mais itens respondidos)\n";
+    $alvo = null;
+    foreach ($relatorio['funcoes'] as $funcao) {
+        if (!$funcao['medida']) {
+            continue;
+        }
+        if ($alvo === null || $funcao['questoes'] > $alvo['questoes']) {
+            $alvo = $funcao;
+        }
+    }
+    if ($alvo === null) {
+        echo "  nenhuma função com item respondido.\n";
+        return;
+    }
+    $evidencias = neuro::evidencias($userid, (int) $alvo['id']);
+    $resumoev = $evidencias['resumo'];
+    printf("  função=%s  acerto=%d%%  respostas=%d  tentativas=%d  erros=%d  acertos=%d\n",
+        $evidencias['funcao']['nome'], (int) $evidencias['funcao']['percentual'],
+        (int) $resumoev['respostas'], (int) $resumoev['tentativas'],
+        (int) $resumoev['erros'], (int) $resumoev['acertos']);
+    printf("  ocasiões com diário=%d  marcadores=%d  janela=%d dia(s)  linhas=%d\n",
+        (int) $resumoev['ocasioescomdiario'], count($resumoev['marcadores']),
+        (int) $resumoev['janela'], count($evidencias['evidencias']));
+    $limite = 12;
+    foreach (array_slice($evidencias['evidencias'], 0, $limite) as $linha) {
+        $contexto = !$linha['temcontexto'] ? 'sem diário'
+            : ($linha['marcadores'] ? implode(', ', $linha['marcadores']) : 'sem marcador');
+        printf("  %s  %-18s %-20s acerto=%3d%%  θ=%s  b=%s  resíduo=%s  %s%s\n",
+            date('d/m/Y', (int) $linha['time']),
+            mb_strimwidth($linha['quiz'], 0, 18, '…'),
+            mb_strimwidth($linha['nome'], 0, 20, '…'),
+            (int) $linha['acerto'], gfc_numero($linha['theta'], 3),
+            gfc_numero($linha['dificuldade'], 3), gfc_numero($linha['residual'], 1),
+            $linha['nafuncao'] ? '' : 'fora da função; ', $contexto);
+    }
+    if (count($evidencias['evidencias']) > $limite) {
+        echo '  … ' . (count($evidencias['evidencias']) - $limite) . " linha(s) restantes\n";
+    }
+
+    // O Diagnóstico discente é o bloco do perfil que lê as listas de presença:
+    // sem elas a presença por unidade sai vazia e o bloco não tem o que mostrar.
+    echo "\n8. Diagnóstico discente (presença por unidade)\n";
+    $diag = diagnostico::relatorio($userid);
+    $rdiag = $diag['resumo'];
+    printf("  unidades=%d  eventos=%d  listas=%d  presentes=%d  ausentes=%d"
+        . "  diários=%d  avaliações=%d  quizzes=%d\n",
+        count($diag['unidades']), (int) $rdiag['eventos'], (int) $rdiag['listas'],
+        (int) $rdiag['presentes'], (int) $rdiag['ausentes'], (int) $rdiag['diarios'],
+        (int) $rdiag['avaliacoes'], (int) $rdiag['quizzes']);
+    foreach ($diag['unidades'] as $unidade) {
+        $presenca = $unidade['presenca'];
+        printf("  %-30s presenças=%d/%d (%s%%)  faltas com motivo=%d  eventos=%d  diários=%d\n",
+            mb_strimwidth($unidade['nome'], 0, 30, '…'),
+            (int) $presenca['presentes'], (int) $presenca['listas'],
+            gfc_numero($presenca['percentual'], 0),
+            (int) $presenca['com_motivo'], count($unidade['eventos']),
+            (int) $unidade['diarios']);
     }
 }
 
@@ -845,7 +1249,7 @@ $opcoes = [
 ]);
 
 if ($opcoes['help']) {
-    echo "Fixtures isoladas do painel cognitivo (local_gestaoacademica).\n\n";
+    echo "Fixtures isoladas do painel e do perfil cognitivos (local_gestaoacademica).\n\n";
     echo "  --limpar        remove tudo o que o script criou\n";
     echo "  --alunos=N      estudantes gerados (padrão 12)\n";
     echo "  --aulas=N       aulas e tentativas por estudante (padrão 12)\n";
@@ -875,6 +1279,8 @@ echo "  curso do Moodle: {$manifesto['courseid']}\n";
 echo "  quiz: {$manifesto['quizid']}  tentativas: {$manifesto['tentativas']}\n";
 echo "  alternativas: {$manifesto['alternativas']} (4 por questão, gabarito determinístico)\n";
 echo "  unidade didática: {$manifesto['unidade']}  fato observado: {$manifesto['legenda']}\n";
+echo "  listas de presença: {$manifesto['listas']} (faltas: {$manifesto['faltas']},"
+    . " motivo: {$manifesto['motivoausencia']})  pareceres: {$manifesto['pareceres']}\n";
 
 echo "\n=== TRI: calibrando os itens do fixture ===\n";
 $matriz = tri::matriz([$manifesto['quizid']]);
@@ -896,7 +1302,11 @@ echo "  tentativas={$medidas['tentativas']} medidas={$medidas['medidas']}"
 
 // Um estudante do fixture é suficiente para conferir a regra: o padrão de
 // acertos é o mesmo para todos (só muda o deslocamento determinístico).
-gfc_imprimir_painel((int) reset($manifesto['userids']));
+$estudante = (int) reset($manifesto['userids']);
+gfc_imprimir_painel($estudante);
+// O Perfil cognitivo é a outra tela que lê o mesmo dataset: as três camadas do
+// relatório, os dois modelos e o drill-down de evidências.
+gfc_imprimir_perfil($estudante);
 
 echo "\nFixtures mantidas no banco. Para remover: "
     . "php local/gestaoacademica/cli/fixtures_cognitivo.php --limpar\n";

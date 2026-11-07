@@ -56,7 +56,7 @@ class gestor {
      * @param string $tipo
      * @return array
      */
-    public static function listar(string $tipo): array {
+    public static function listar(string $tipo, bool $comusuarios = true): array {
         global $DB;
         self::validar_tipo($tipo);
         $registros = array_values($DB->get_records('local_gestaoacademica_' . $tipo, null, 'title', '*'));
@@ -73,8 +73,12 @@ class gestor {
             $vinculoids = array_merge($vinculoids, comum::ids_array($registro->{$campoVinculo} ?? ''));
         }
         $nomesUsuarios = [];
-        foreach (usuarios::por_ids($userids) as $usuario) {
-            $nomesUsuarios[(int) $usuario['id']] = (string) $usuario['nome'];
+        // O Acesso lista subturmas para qualquer usuário logado; sem `view` a
+        // resposta fica só com os ids, sem os nomes dos participantes (GA-03).
+        if ($comusuarios) {
+            foreach (usuarios::por_ids($userids) as $usuario) {
+                $nomesUsuarios[(int) $usuario['id']] = (string) $usuario['nome'];
+            }
         }
         $nomesVinculos = [];
         $vinculoids = array_values(array_unique($vinculoids));
@@ -97,7 +101,9 @@ class gestor {
             }
         }
         foreach ($registros as $registro) {
-            $registro->usuarios = self::rotulos_dos_ids(comum::ids_array($registro->userids ?? ''), $nomesUsuarios);
+            $registro->usuarios = $comusuarios
+                ? self::rotulos_dos_ids(comum::ids_array($registro->userids ?? ''), $nomesUsuarios)
+                : [];
             $chave = $tipo === self::TIPO_GRUPO ? 'coortes' : ($tipo === self::TIPO_TURMA ? 'grupos' : 'turmas');
             $registro->{$chave} = self::rotulos_dos_ids(
                 comum::ids_array($registro->{$campoVinculo} ?? ''), $nomesVinculos);
@@ -168,7 +174,19 @@ class gestor {
         if ($id > 0) {
             $registro->id = $id;
             if ($tipo !== self::TIPO_GRUPO) {
-                $DB->update_record($tabela, $registro);
+                if ($tipo !== self::TIPO_TURMA) {
+                    $DB->update_record($tabela, $registro);
+                    return $id;
+                }
+                // Turma: o snapshot e o índice de participantes mudam juntos.
+                $transacaoParticipantes = $DB->start_delegated_transaction();
+                try {
+                    $DB->update_record($tabela, $registro);
+                    self::sincronizar_participantes($id, comum::ids_array($registro->userids));
+                    $transacaoParticipantes->allow_commit();
+                } catch (\Throwable $e) {
+                    $transacaoParticipantes->rollback($e);
+                }
                 return $id;
             }
             // Quem entra no grupo depois do encaminhamento também recebe as enquetes em
@@ -196,14 +214,49 @@ class gestor {
         }
 
         $registro->timecreated = time();
-        return (int) $DB->insert_record($tabela, $registro);
+        if ($tipo !== self::TIPO_TURMA) {
+            return (int) $DB->insert_record($tabela, $registro);
+        }
+        // Turma nova: o registro e o índice de participantes entram na mesma transação.
+        $novoId = 0;
+        $transacaoParticipantes = $DB->start_delegated_transaction();
+        try {
+            $novoId = (int) $DB->insert_record($tabela, $registro);
+            self::sincronizar_participantes($novoId, comum::ids_array($registro->userids));
+            $transacaoParticipantes->allow_commit();
+        } catch (\Throwable $e) {
+            $transacaoParticipantes->rollback($e);
+        }
+        return $novoId;
     }
+
+    /**
+     * Respostas de `em_turma()` já calculadas nesta requisição.
+     *
+     * O perfil de acesso é montado em toda página do plugin e a mesma checagem
+     * se repete nos menus e nas guardas de rota: guardar o resultado da
+     * requisição evita uma consulta por chamada (§15, GA-11).
+     *
+     * @var array<int, bool>
+     */
+    private static array $emTurma = [];
+
+    /**
+     * Turmas de cada usuário já lidas do índice nesta requisição (GA-11).
+     *
+     * @var array<int, int[]>
+     */
+    private static array $turmasDoUsuario = [];
 
     /**
      * Indica se o usuário está cadastrado em alguma turma.
      *
      * É a regra do perfil de acesso **comum** (§15): a turma é o vínculo
      * acadêmico base do usuário e não depende da designação.
+     *
+     * A leitura é da tabela índice `_turma_usuario` (GA-11): antes a checagem
+     * carregava o JSON `userids` de **todas** as turmas, com custo proporcional
+     * ao total de participantes do site a cada chamada.
      *
      * @param int $userid id do usuário
      * @return bool
@@ -213,13 +266,52 @@ class gestor {
         if ($userid <= 0) {
             return false;
         }
-        $turmas = $DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids');
-        foreach ($turmas as $turma) {
-            if (in_array($userid, comum::ids_array($turma->userids), true)) {
-                return true;
-            }
+        if (!array_key_exists($userid, self::$emTurma)) {
+            self::$emTurma[$userid] = $DB->record_exists('local_gestaoacademica_turma_usuario',
+                ['userid' => $userid]);
         }
-        return false;
+        return self::$emTurma[$userid];
+    }
+
+    /**
+     * Turmas em que o usuário participa, lidas do índice `_turma_usuario` (GA-11).
+     *
+     * Substitui a varredura do JSON `userids` de todas as turmas nas telas que
+     * perguntam "de quais turmas este usuário é?" (lista de presença, histórico
+     * acadêmico discente e busca de usuários). O resultado fica na requisição.
+     *
+     * @param int $userid id do usuário
+     * @return int[] ids das turmas
+     */
+    public static function turmas_do_usuario(int $userid): array {
+        global $DB;
+        if ($userid <= 0) {
+            return [];
+        }
+        if (!array_key_exists($userid, self::$turmasDoUsuario)) {
+            $turmas = $DB->get_fieldset_select('local_gestaoacademica_turma_usuario',
+                'turmaid', 'userid = ?', [$userid]);
+            self::$turmasDoUsuario[$userid] = array_map('intval', $turmas);
+        }
+        return self::$turmasDoUsuario[$userid];
+    }
+
+    /**
+     * Participantes (união) das turmas informadas, pelo índice `_turma_usuario` (GA-11).
+     *
+     * @param mixed $ids ids das turmas
+     * @return int[] ids dos usuários, sem repetição
+     */
+    public static function participantes_das_turmas($ids): array {
+        global $DB;
+        $turmaids = comum::ids_array($ids);
+        if (!$turmaids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($turmaids, SQL_PARAMS_NAMED, 'turma_par');
+        $userids = $DB->get_fieldset_select('local_gestaoacademica_turma_usuario',
+            'DISTINCT userid', "turmaid $insql", $params);
+        return array_map('intval', $userids);
     }
 
     /**
@@ -240,8 +332,8 @@ class gestor {
      * @return int[]
      */
     public static function usuarios_de_turmas($ids): array {
-        global $DB;
-        return self::uniao_campo('local_gestaoacademica_turma', 'userids', $ids, $DB);
+        // O índice substitui a decodificação do JSON de cada turma (GA-11).
+        return self::participantes_das_turmas($ids);
     }
 
     /**
@@ -266,13 +358,50 @@ class gestor {
     public static function usuarios_em_turmas(): array {
         global $DB;
 
-        $uniao = [];
-        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids') as $registro) {
-            foreach (comum::ids_array($registro->userids) as $userid) {
-                $uniao[$userid] = $userid;
-            }
+        // Uma leitura da tabela índice (GA-11) substitui a varredura do JSON de
+        // todas as turmas; o DISTINCT já entrega cada usuário uma vez.
+        $ids = $DB->get_fieldset_sql('SELECT DISTINCT userid FROM {local_gestaoacademica_turma_usuario}');
+        return array_map('intval', $ids);
+    }
+
+    /**
+     * Mantém o índice `_turma_usuario` igual ao snapshot `userids` da turma.
+     *
+     * Chamado dentro da transação da gravação: o índice e o JSON entram juntos,
+     * senão uma falha no meio deixaria participação sobrando ou faltando.
+     *
+     * @param int $turmaid
+     * @param int[] $userids participantes do snapshot
+     */
+    private static function sincronizar_participantes(int $turmaid, array $userids): void {
+        global $DB;
+        $tabela = 'local_gestaoacademica_turma_usuario';
+        $userids = comum::ids_array($userids);
+
+        $atuais = array_map('intval',
+            $DB->get_fieldset_select($tabela, 'userid', 'turmaid = ?', [$turmaid]));
+        $remover = array_values(array_diff($atuais, $userids));
+        $novos = array_values(array_diff($userids, $atuais));
+
+        if ($remover) {
+            [$insql, $params] = $DB->get_in_or_equal($remover, SQL_PARAMS_NAMED, 'turma_usu');
+            $params['turmaid'] = $turmaid;
+            $DB->delete_records_select($tabela, "turmaid = :turmaid AND userid $insql", $params);
         }
-        return array_values($uniao);
+        if ($novos) {
+            $agora = time();
+            $DB->insert_records($tabela, array_map(
+                static fn(int $userid): object => (object) [
+                    'turmaid' => $turmaid,
+                    'userid' => $userid,
+                    'timecreated' => $agora,
+                ],
+                $novos
+            ));
+        }
+        // A participação mudou: as leituras desta requisição releem.
+        self::$emTurma = [];
+        self::$turmasDoUsuario = [];
     }
 
     /**
@@ -315,6 +444,10 @@ class gestor {
         if ($tipo === self::TIPO_GRUPO) {
             comum::remover_id_json('local_gestaoacademica_turma', 'groupids', $id);
         } elseif ($tipo === self::TIPO_TURMA) {
+            // O índice de participantes é da turma: sai com ela (GA-11).
+            $DB->delete_records('local_gestaoacademica_turma_usuario', ['turmaid' => $id]);
+            self::$emTurma = [];
+            self::$turmasDoUsuario = [];
             comum::remover_id_json('local_gestaoacademica_subturma', 'turmaids', $id);
             // O curso acadêmico guarda turmas em JSON: limpa a referência (§16).
             cursos::remover_turma($id);

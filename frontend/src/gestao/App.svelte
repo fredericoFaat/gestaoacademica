@@ -55,6 +55,10 @@
     import LegendaForm from './LegendaForm.svelte';
     // Metodologia didática: cadastro com o passo a passo em HTML.
     import MetodologiaForm from './MetodologiaForm.svelte';
+    // Modalidade de competência: cadastro de apoio das competências (§16).
+    import CompetenciaModalidadeForm from './CompetenciaModalidadeForm.svelte';
+    import type { CompetenciaModalidade } from '../lib/types';
+    import { ShapesOutline } from 'flowbite-svelte-icons';
     // Designação: usuário docente, unidades didáticas e período de vigência.
     import DocenciaForm from './DocenciaForm.svelte';
     import InformeForm from './InformeForm.svelte';
@@ -74,6 +78,7 @@
     import ListaProgramacao from './ListaProgramacao.svelte';
     import ListaDocencias from './ListaDocencias.svelte';
     import ListaMetodologias from './ListaMetodologias.svelte';
+    import ListaModalidadesCompetencia from './ListaModalidadesCompetencia.svelte';
     import ListaEnquetes from './ListaEnquetes.svelte';
     import ListaModalidadesEnquete from './ListaModalidadesEnquete.svelte';
     import ListaInformes from './ListaInformes.svelte';
@@ -91,6 +96,7 @@
 import DiarioForm from './DiarioForm.svelte';
     import DetalheDiario from './DetalheDiario.svelte';
     import DetalheMetodologia from './DetalheMetodologia.svelte';
+    import DetalheCompetenciaModalidade from './DetalheCompetenciaModalidade.svelte';
     import ClassificadorItens from './ClassificadorItens.svelte';
     import UploadRelacoes from './UploadRelacoes.svelte';
     // Itens avaliativos e neuroaprendizagem ficam na pasta curricular, junto das
@@ -143,7 +149,7 @@ import DiarioForm from './DiarioForm.svelte';
     type PassoFluxo = TipoCadastro | Passo | EntidadeEnquete | EntidadeInforme | EntidadeEspecialidade
         | EntidadeCompetencia | EntidadeProgramacao | EntidadePublicacao
         | EntidadeListaPresenca | EntidadeDiario | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico
-        | EntidadeUnidade | PassoLegenda | 'metodologia' | 'docencia';
+        | EntidadeUnidade | PassoLegenda | 'metodologia' | 'competencia_modalidade' | 'docencia';
     /**
      * Etapa da legenda no atalho da modalidade de fluxo, separada da modalidade de fluxo
      * (`tipo`) e da modalidade de check-list.
@@ -156,6 +162,7 @@ import DiarioForm from './DiarioForm.svelte';
     /** Fluxo aberto no drawer: um por atalho da tela. */
     type Fluxo = 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'informefluxo' | 'especialidade'
         | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'metodologia' | 'itens'
+        | 'competencia_modalidade'
         | 'docencia'
         | FluxoCurricular;
     // Grupos, turmas e subturmas têm um atalho próprio cada um: o drawer abre já
@@ -335,13 +342,17 @@ import DiarioForm from './DiarioForm.svelte';
     let metodologiaEditando = $state<Metodologia | null>(null);
     // Metodologia no detalhe somente leitura, elevada ao App como o diário.
     let detalheMetodologia = $state<{ registro: Metodologia; gatilho: HTMLElement | null } | null>(null);
+    // Modalidade de competência: cadastro de apoio das competências, etapa única.
+    let competenciaModalidadeAberta = $state(false);
+    let competenciaModalidadeEditando = $state<CompetenciaModalidade | null>(null);
+    let detalheCompetenciaModalidade = $state<{ registro: CompetenciaModalidade; gatilho: HTMLElement | null } | null>(null);
     // Fluxo de itens avaliativos e neuroaprendizagem: a sidebar tem duas seções —
     // o classificador de itens (como estava) e as atividades especializadas.
     // Os itens avaliativos têm atalho e drawer próprios: o classificador não se
     // mistura com as atividades especializadas (§12).
     let classificadorAberto = $state(false);
     let itensAberto = $state(false);
-    let itensSecao = $state<'classificador' | 'upload' | 'novo' | 'cadastrados'>('classificador');
+    let itensSecao = $state<'classificador' | 'upload' | 'upload_neuro' | 'novo' | 'cadastrados'>('classificador');
     // Atividade especializada em edição, vinda da lista.
     let neuroEditando = $state<RegistroNeuroAtividade | null>(null);
     // Fluxo curricular: um dos quatro atalhos; null quando o drawer abriu outro fluxo.
@@ -357,7 +368,8 @@ import DiarioForm from './DiarioForm.svelte';
     let secaoAtiva = $state<Secao>('novo');
     const itensMenu: { valor: Secao; rotulo: string }[] = [
         { valor: 'novo', rotulo: 'Novo' },
-        { valor: 'cadastrados', rotulo: 'Cadastrados' },
+        // A lista de cadastrados é embutida no fim do Novo (§13): o menu não tem
+        // item próprio e a seção Cadastrados não existe em nenhum fluxo.
         { valor: 'upload', rotulo: 'Upload em massa' },
         // Seções da gestão curricular: o mapa (Design) e a importação do ODT da
         // unidade didática (Arquivo) existem só no fluxo de unidades.
@@ -495,6 +507,7 @@ import DiarioForm from './DiarioForm.svelte';
         itensAberto ? 'itens'
             : fluxoCurricular ?? (
             docenciaAberta ? 'docencia'
+                : competenciaModalidadeAberta ? 'competencia_modalidade'
                 : metodologiaAberta ? 'metodologia'
                 : diarioAberto ? 'diario'
                     : listaPresencaAberta ? 'listapresenca'
@@ -526,6 +539,7 @@ import DiarioForm from './DiarioForm.svelte';
     let passoAtual: PassoFluxo = $derived(
         fluxo === 'docencia' ? 'docencia'
             : fluxo === 'metodologia' ? 'metodologia'
+            : fluxo === 'competencia_modalidade' ? 'competencia_modalidade'
             : fluxo === 'diario' ? 'diario'
             : fluxoCurricular ? etapaCurricular
             : fluxo === 'listapresenca' ? etapaListaPresenca
@@ -541,6 +555,7 @@ import DiarioForm from './DiarioForm.svelte';
     let indicePasso = $derived(passos.findIndex((p) => p.valor === passoAtual));
     let rotuloEtapas = $derived(
         fluxo === 'metodologia' ? 'Etapa da metodologia didática'
+            : fluxo === 'competencia_modalidade' ? 'Etapa da modalidade de competência'
             : fluxo === 'diario' ? 'Etapas do diário de instrução'
             : fluxoCurricular === 'unidades' ? 'Etapas da unidade didática'
             : fluxoCurricular === 'curriculos' ? 'Etapas do currículo'
@@ -556,9 +571,79 @@ import DiarioForm from './DiarioForm.svelte';
                                                 : fluxo === 'competencia' ? 'Etapas de competências, perfis e funções cognitivas' : 'Tipo de cadastro',
     );
     /**
-     * Título da seção Cadastrados dos fluxos de etapa única: a lista vive na seção
-     * e o cabeçalho nomeia os cadastros da etapa aberta.
+     * Indica se o fluxo imprime a lista de cadastrados no fim do formulário Novo
+     * (padrão do Novo grupo, §13) em vez de manter a seção Cadastrados.
      */
+    function cadastradosEmbutidos(): boolean {
+        if (!podeVer || gestaoRestrita) {
+            return false;
+        }
+        return competenciaModalidadeAberta || docenciaAberta || metodologiaAberta
+            || programacaoAberta || diarioAberto || listaPresencaAberta || enqueteAberta
+            || (informeAberto && etapaInforme === 'modalidade') || publicacaoAberta
+            || fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos'
+            || fluxoCurricular === 'cursos';
+    }
+
+    /** Título da lista embutida no fim do Novo, pela etapa aberta. */
+    function rotuloListaEmbutida(): string {
+        if (competenciaModalidadeAberta) {
+            return 'Modalidades de competência cadastradas';
+        }
+        if (docenciaAberta) {
+            return 'Designações cadastradas';
+        }
+        if (metodologiaAberta) {
+            return 'Metodologias didáticas cadastradas';
+        }
+        if (programacaoAberta) {
+            return etapaProgramacao === 'agenda' ? 'Agendas cadastradas'
+                : etapaProgramacao === 'modalidade' ? 'Modalidades de horário cadastradas'
+                    : 'Programações cadastradas';
+        }
+        if (diarioAberto) {
+            return 'Diários de instrução cadastrados';
+        }
+        if (listaPresencaAberta) {
+            return 'Listas de presença cadastradas';
+        }
+        if (enqueteAberta) {
+            return etapaEnquete === 'modalidade'
+                ? 'Modalidades de enquete cadastradas' : 'Enquetes cadastradas';
+        }
+        if (informeAberto) {
+            return 'Modalidades de informe cadastradas';
+        }
+        if (publicacaoAberta) {
+            return etapaPublicacao === 'modalidade'
+                ? 'Modalidades de aviso cadastradas' : 'Avisos cadastrados';
+        }
+        if (fluxoCurricular === 'unidades') {
+            return etapaCurricular === 'unidade' ? 'Unidades didáticas cadastradas'
+                : etapaCurricular === 'ementa' ? 'Ementas cadastradas'
+                    : 'Conteúdos curriculares cadastrados';
+        }
+        if (fluxoCurricular === 'curriculos') {
+            const rotulos: Record<string, string> = {
+                modulo: 'Módulos cadastrados',
+                periodo: 'Períodos cadastrados',
+                curriculo: 'Currículos cadastrados',
+                vinculo: 'Vínculos do currículo cadastrados',
+                prerequisito: 'Pré-requisitos cadastrados',
+                avaliacao_tipo: 'Modalidades de avaliação cadastradas',
+                avaliacao: 'Avaliações cadastradas',
+            };
+            return rotulos[etapaCurricular] ?? 'Cadastrados';
+        }
+        const rotulosCursos: Record<string, string> = {
+            curso_tipo: 'Modalidades de curso cadastradas',
+            curso: 'Cursos acadêmicos cadastrados',
+            projeto: 'Projetos pedagógicos cadastrados',
+            curso_vinculo: 'Vínculos de curso cadastrados',
+        };
+        return rotulosCursos[etapaCurricular] ?? 'Cadastrados';
+    }
+
     function tituloCadastrados(): string {
         if (metodologiaAberta) {
             return 'Metodologias didáticas cadastradas';
@@ -646,7 +731,8 @@ import DiarioForm from './DiarioForm.svelte';
                 ? (CADASTRADOS_UNIDADES[chave] ?? '')
                 : (NOVO_UNIDADES[chave] ?? '');
         }
-        return metodologiaAberta ? 'Metodologia didática'
+        return competenciaModalidadeAberta ? 'Modalidade de competência'
+            : metodologiaAberta ? 'Metodologia didática'
             : diarioAberto ? (secaoAtiva === 'acesso' ? 'Acesso ao diário de instrução'
                 : 'Diário de instrução')
             : listaPresencaAberta ? 'Lista de presença'
@@ -779,6 +865,8 @@ import DiarioForm from './DiarioForm.svelte';
         listaPresencaAberta = modo === 'listapresenca';
         diarioAberto = modo === 'diario';
         metodologiaAberta = modo === 'metodologia';
+        // Modalidade de competência: cadastro de apoio das competências.
+        competenciaModalidadeAberta = modo === 'competencia_modalidade';
         // Designação: usuário docente, unidades didáticas e período de vigência.
         docenciaAberta = modo === 'docencia';
         autorizacoesAberta = modo === 'autorizacoes';
@@ -808,6 +896,7 @@ import DiarioForm from './DiarioForm.svelte';
         publicacaoEditando = null;
         neuroEditando = null;
         metodologiaEditando = null;
+        competenciaModalidadeEditando = null;
         docenciaEditando = null;
         curricularEditando = null;
         if (fluxoCurricular !== null) {
@@ -870,6 +959,7 @@ import DiarioForm from './DiarioForm.svelte';
         listaPresencaAberta = false;
         diarioAberto = false;
         metodologiaAberta = false;
+        competenciaModalidadeAberta = false;
         docenciaAberta = false;
         autorizacoesAberta = false;
         unidadeSomente = false;
@@ -891,6 +981,7 @@ import DiarioForm from './DiarioForm.svelte';
         publicacaoEditando = null;
         neuroEditando = null;
         metodologiaEditando = null;
+        competenciaModalidadeEditando = null;
         docenciaEditando = null;
         curricularEditando = null;
         await tick();
@@ -965,6 +1056,23 @@ import DiarioForm from './DiarioForm.svelte';
         }
     }
 
+    /** Abre o detalhe somente leitura da modalidade de competência, guardando o gatilho. */
+    function abrirDetalheCompetenciaModalidade(registro: CompetenciaModalidade, gatilhoDetalhe: HTMLElement): void {
+        detalheCompetenciaModalidade = { registro, gatilho: gatilhoDetalhe };
+    }
+
+    /** Fecha o detalhe da modalidade de competência e devolve o foco ao gatilho. */
+    async function fecharDetalheCompetenciaModalidade(): Promise<void> {
+        const alvo = detalheCompetenciaModalidade?.gatilho ?? null;
+        detalheCompetenciaModalidade = null;
+        await tick();
+        if (alvo?.isConnected) {
+            alvo.focus();
+        } else {
+            gatilho?.focus();
+        }
+    }
+
     /**
      * Abre, a partir do detalhe da ementa, o detalhe de um conteúdo curricular.
      * O foco de retorno continua sendo o gatilho que abriu a ementa.
@@ -994,6 +1102,10 @@ import DiarioForm from './DiarioForm.svelte';
         }
         if (evento.key !== 'Escape' || !drawerAberto) return;
         // O detalhe da direita sai antes do drawer esquerdo (Esc em camadas, §12).
+        if (detalheCompetenciaModalidade !== null) {
+            void fecharDetalheCompetenciaModalidade();
+            return;
+        }
         if (detalheMetodologia !== null) {
             void fecharDetalheMetodologia();
             return;
@@ -1116,6 +1228,16 @@ import DiarioForm from './DiarioForm.svelte';
 
     function cancelarEdicaoMetodologia(): void {
         metodologiaEditando = null;
+    }
+
+    /** Abre a modalidade de competência escolhida na lista, já preenchida para edição. */
+    function editarCompetenciaModalidade(registro: CompetenciaModalidade): void {
+        competenciaModalidadeEditando = registro;
+        secaoAtiva = 'novo';
+    }
+
+    function cancelarEdicaoCompetenciaModalidade(): void {
+        competenciaModalidadeEditando = null;
     }
 
     /** Abre a modalidade de informe (áreas de texto) na etapa Modalidade, já preenchido. */
@@ -1335,8 +1457,8 @@ import DiarioForm from './DiarioForm.svelte';
 
     /** Troca a etapa ativa sem mudar a seção (Novo, Cadastrados ou Upload). */
     function irParaPasso(valor: PassoFluxo): void {
-        if (fluxo === 'metodologia') {
-            // A metodologia didática tem uma etapa só: clicar nela não troca nada.
+        if (fluxo === 'metodologia' || fluxo === 'competencia_modalidade') {
+            // Os cadastros de etapa única não trocam de etapa: clicar nela não faz nada.
             return;
         }
         if (fluxoCurricular !== null) {
@@ -1433,6 +1555,13 @@ import DiarioForm from './DiarioForm.svelte';
         toasts?.mostrar('success', mensagem);
     }
 
+    /** Salvar a modalidade de competência: o toast avisa e a lista de Cadastrados recarrega. */
+    function salvoCompetenciaModalidade(mensagem: string): void {
+        competenciaModalidadeEditando = null;
+        versaoCadastros++;
+        toasts?.mostrar('success', mensagem);
+    }
+
     /** Salvar a designação avisa pelo toast: a lista embutida recarrega sozinha. */
     function salvoDocencia(mensagem: string): void {
         toasts?.mostrar('success', mensagem);
@@ -1472,9 +1601,9 @@ import DiarioForm from './DiarioForm.svelte';
             return valor === 'acesso';
         }
         if (docenciaAberta) {
-            // A designação tem a lista na seção Cadastrados; sem Design ou Arquivo,
-            // e o CSV do cadastro fica no Upload em massa (§13/§16).
-            return valor === 'novo' || valor === 'cadastrados' || valor === 'upload';
+            // A lista da designação é embutida no fim do Novo; sobram Novo e Upload
+            // em massa (sem Design ou Arquivo, §13/§16).
+            return valor === 'novo' || valor === 'upload';
         }
         if (autorizacoesAberta) {
             // A matriz é a única tela do fluxo: sem etapas e sem lista.
@@ -1487,17 +1616,22 @@ import DiarioForm from './DiarioForm.svelte';
             // Currículo...): o mapa é do currículo inteiro, não da etapa.
             if (valor === 'design') {
                 if (fluxoCurricular === 'curriculos') {
-                    return true;
+                    // Os atalhos de etapa única (Módulo, Período, Currículo,
+                    // Pré-requisito, Modalidade de avaliação e Avaliação) abrem
+                    // só o cadastro: o mapa é do currículo inteiro e não entra
+                    // nesse caminho (§1).
+                    return !curriculoSomente;
                 }
-                return fluxoCurricular === 'unidades';
+                // Ementa e conteúdo curricular não têm mapa: o Design é da unidade.
+                return fluxoCurricular === 'unidades' && !ementaSomente && !conteudoSomente;
             }
             if (valor === 'novo') {
                 return true;
             }
-            // Todas as etapas de unidades, currículo e cursos usam a seção
-            // Cadastrados: a lista não fica mais no fim do formulário Novo.
+            // Unidades, currículo e cursos embutem a lista no fim do formulário Novo,
+            // como o Novo grupo (§13): não há mais seção Cadastrados nesses fluxos.
             if (valor === 'cadastrados') {
-                return true;
+                return false;
             }
             // Upload em massa acompanha as etapas com entidade de CSV (unidades,
             // currículo e cursos); Arquivo (documento da unidade) só em unidades.
@@ -1505,7 +1639,10 @@ import DiarioForm from './DiarioForm.svelte';
                 return fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos'
                     || fluxoCurricular === 'cursos';
             }
-            return valor === 'arquivo' && fluxoCurricular === 'unidades';
+            // O Arquivo (documento .odt) é da unidade didática: nos atalhos de
+            // Ementa e de Conteúdo curricular a seção sai do sidebar.
+            return valor === 'arquivo' && fluxoCurricular === 'unidades'
+                && !ementaSomente && !conteudoSomente;
         }
         if (valor === 'design' || valor === 'arquivo') {
             return false;
@@ -1530,10 +1667,13 @@ import DiarioForm from './DiarioForm.svelte';
         // lista saiu do fim do formulário e vive aqui, como na Programação. Os
         // fluxos com vários cadastros no mesmo drawer (grupos, estrutura,
         // especialidades, competências e o cadastro de apoio ao fluxo) mantêm a
-        // lista na própria etapa.
+        // lista na própria etapa. O Informe é a exceção: a lista de informes fica
+        // no fim do formulário e só a etapa Modalidade de informe usa Cadastrados.
         if (valor === 'cadastrados') {
-            return programacaoAberta || metodologiaAberta || diarioAberto
-                || listaPresencaAberta || publicacaoAberta || informeAberto || enqueteAberta;
+            // Padrão do plugin: a lista de cadastrados é sempre embutida no fim do
+            // formulário Novo, em todos os serviços, cadastros e currículo. A seção
+            // Cadastrados não aparece em nenhum fluxo.
+            return false;
         }
         return true;
     }
@@ -1687,6 +1827,11 @@ import DiarioForm from './DiarioForm.svelte';
         {#if podeFluxo('metodologia')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Metodologia didática', aoAbrir: (elemento) => abrir(elemento, 'metodologia') }} aria-label="Metodologia didática">
             <LightbulbOutline />
+        </button>
+        {/if}
+        {#if podeFluxo('competencia_modalidade')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de competência', aoAbrir: (elemento) => abrir(elemento, 'competencia_modalidade') }} aria-label="Modalidade de competência">
+            <ShapesOutline />
         </button>
         {/if}
         </div>
@@ -1906,9 +2051,9 @@ import DiarioForm from './DiarioForm.svelte';
 {#if drawerAberto}
     <!-- O detalhe abre por cima do drawer esquerdo (§12) e não impede o fechamento dele. -->
     <div class="sys-painel-fundo" onclick={fechar} aria-hidden="true"></div>
-    <!-- Itens avaliativos, Design e Avaliação da aprendizagem usam o drawer largo:
-         as grades deles não cabem na largura padrão. -->
-    <div class="sys-painel" class:gs-drawer-design={itensAberto || secaoAtiva === 'design' || fluxoCurricular === 'avaliacao'}
+    <!-- Só o Design do mapa usa o drawer largo: as demais telas — inclusive a
+         avaliação da aprendizagem — seguem a largura padrão do canto esquerdo. -->
+    <div class="sys-painel" class:gs-drawer-design={secaoAtiva === 'design'}
         role="dialog" aria-modal="true" aria-labelledby="gs-drawer-titulo" tabindex="-1" bind:this={painel}>
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
@@ -1950,11 +2095,11 @@ import DiarioForm from './DiarioForm.svelte';
                             <PlusOutline />
                         </button>
                         <button type="button" class="sys-botao sys-btn-quadrado gs-menu-item" use:dica
-                            class:gs-menu-ativo={itensSecao === 'cadastrados'}
-                            aria-label="Atividades especializadas cadastradas" data-dica="Cadastradas"
-                            aria-current={itensSecao === 'cadastrados' ? 'page' : undefined}
-                            onclick={() => (itensSecao = 'cadastrados')}>
-                            <ListOutline />
+                            class:gs-menu-ativo={itensSecao === 'upload_neuro'}
+                            aria-label="Upload em massa das atividades especializadas" data-dica="Upload em massa"
+                            aria-current={itensSecao === 'upload_neuro' ? 'page' : undefined}
+                            onclick={() => (itensSecao = 'upload_neuro')}>
+                            <UploadOutline />
                         </button>
                     </div>
                     {/if}
@@ -2023,14 +2168,21 @@ import DiarioForm from './DiarioForm.svelte';
                         <ClassificadorItens {config} aoErro={erro} aoSucesso={salvoClassificador} />
                     {:else if itensSecao === 'upload'}
                         <UploadRelacoes {config} aoErro={erro} aoImportado={salvoClassificador} />
-                    {:else if itensSecao === 'novo'}
+                    {:else if itensSecao === 'upload_neuro'}
+                        <UploadMassa {config} entidade="neuro_atividade" aoImportado={salvoNeuro} />
+                    {:else}
                         {#key neuroEditando?.id ?? 0}
                             <NeuroAtividadesForm {config} registro={neuroEditando}
                                 aoSalvo={salvoNeuro} aoErro={erro} aoCancelar={cancelarEdicaoNeuro} />
                         {/key}
-                    {:else}
-                        <ListaNeuroAtividades {config} versao={versaoCadastros} aoEditar={editarNeuro}
-                            aoErro={erro} aoSucesso={salvoNeuro} />
+                        <!-- A lista da atividade especializada vem abaixo do formulário,
+                             como no Novo grupo: o fluxo não tem seção Cadastradas. -->
+                        <section class="gs-cadastrados-embutidos" aria-label="Atividades especializadas cadastradas">
+                            <hr class="gs-divisor" />
+                            <h4 class="gs-passo-subtitulo">Atividades especializadas cadastradas</h4>
+                            <ListaNeuroAtividades {config} versao={versaoCadastros} aoEditar={editarNeuro}
+                                aoErro={erro} aoSucesso={salvoNeuro} />
+                        </section>
                     {/if}
                 {:else if fluxoCurricular !== null}
                     <!-- Gestão curricular: as telas de unidades, currículo e cursos, com
@@ -2076,6 +2228,7 @@ import DiarioForm from './DiarioForm.svelte';
                                 <CurriculosForm {config} entidade={etapaCurricular as EntidadeCurriculo}
                                     registro={curricularEditando as RegistroCurriculo | null}
                                     versao={versaoCadastros}
+                                    embutirLista={false}
                                     aoSalvo={salvoCurricular} aoCancelar={cancelarEdicaoCurricular}
                                     aoEditar={editarCurricular} aoDetalhar={abrirDetalheCurricular}
                                     aoErro={erro} />
@@ -2133,6 +2286,12 @@ import DiarioForm from './DiarioForm.svelte';
                         <MetodologiaForm {config} aoSalvo={salvoMetodologia} aoErro={erro}
                             registro={metodologiaEditando} aoCancelar={cancelarEdicaoMetodologia}
                             aoEditar={editarMetodologia} aoDetalhar={abrirDetalheMetodologia} />
+                    {/key}
+                {:else if competenciaModalidadeAberta && secaoAtiva === 'novo'}
+                    {#key competenciaModalidadeEditando?.id ?? 0}
+                        <CompetenciaModalidadeForm {config} aoSalvo={salvoCompetenciaModalidade}
+                            aoErro={erro} registro={competenciaModalidadeEditando}
+                            aoCancelar={cancelarEdicaoCompetenciaModalidade} />
                     {/key}
                 {:else if diarioAberto && secaoAtiva === 'acesso'}
                     <DiarioForm {config} aoSalvo={salvoDiario} variante="acesso" />
@@ -2287,6 +2446,82 @@ import DiarioForm from './DiarioForm.svelte';
                 {:else}
                     <UploadMassa {config} entidade={passoUpload} aoImportado={sucesso} />
                 {/if}
+
+                <!-- Padrão do Novo grupo (§13): a lista de cadastrados do fluxo vem
+                     logo abaixo do formulário, no lugar da seção Cadastrados. -->
+                {#if secaoAtiva === 'novo' && cadastradosEmbutidos()}
+                    <section class="gs-cadastrados-embutidos" aria-label={rotuloListaEmbutida()}>
+                        <hr class="gs-divisor" />
+                        <h4 class="gs-passo-subtitulo">{rotuloListaEmbutida()}</h4>
+                        {#if competenciaModalidadeAberta}
+                            <BotaoExportar {config} entidade="competencia_modalidade" aoErro={erro} />
+                            <ListaModalidadesCompetencia {config} versao={versaoCadastros}
+                                aoDetalhar={abrirDetalheCompetenciaModalidade}
+                                aoEditar={editarCompetenciaModalidade}
+                                aoErro={erro} aoSucesso={salvoCompetenciaModalidade} />
+                        {:else if docenciaAberta}
+                            <ListaDocencias {config} versao={versaoCadastros} aoEditar={editarDocencia}
+                                aoErro={erro} aoSucesso={salvoDocencia} />
+                        {:else if metodologiaAberta}
+                            <BotaoExportar {config} entidade="metodologia" aoErro={erro} />
+                            <ListaMetodologias {config} versao={versaoCadastros}
+                                aoDetalhar={abrirDetalheMetodologia} aoEditar={editarMetodologia}
+                                aoErro={erro} aoSucesso={salvoMetodologia} />
+                        {:else if programacaoAberta}
+                            <ListaProgramacao {config} entidade={etapaProgramacao} versao={versaoCadastros}
+                                aoEditar={(registro) => editarProgramacao(registro.entidade, registro.id)}
+                                aoErro={erro} aoSucesso={salvoProgramacao}
+                                aoDetalhar={(registro, gatilhoDetalhe) => aoDetalhar(
+                                    { programacao: registro.entidade, registro }, gatilhoDetalhe)} />
+                        {:else if enqueteAberta}
+                            {#if etapaEnquete === 'modalidade'}
+                                <ListaModalidadesEnquete {config} versao={versaoCadastros}
+                                    aoEditar={(id) => editarEnquete('modalidade', id)} aoErro={erro}
+                                    aoSucesso={sucesso} {aoDetalhar} />
+                            {:else}
+                                <ListaEnquetes {config} versao={versaoCadastros}
+                                    aoEditar={(id) => editarEnquete('enquete', id)} aoErro={erro}
+                                    aoSucesso={sucesso} {aoDetalhar} />
+                            {/if}
+                        {:else if informeAberto}
+                            <ListaModalidadesInforme {config} versao={versaoCadastros}
+                                aoEditar={editarInformeModalidade} aoErro={erro} aoSucesso={salvoInforme} />
+                        {:else if publicacaoAberta}
+                            {#if etapaPublicacao === 'modalidade'}
+                                <ListaModalidadesPublicacao {config} versao={versaoCadastros}
+                                    aoEditar={(id) => editarPublicacao('modalidade', id)} aoErro={erro}
+                                    aoSucesso={salvoPublicacao} {aoDetalhar} />
+                            {:else}
+                                <ListaPublicacoes {config} versao={versaoCadastros} aoErro={erro}
+                                    aoSucesso={salvoPublicacao} {aoDetalhar} />
+                            {/if}
+                        {:else if diarioAberto}
+                            <ListaDiarios {config} versao={versaoCadastros} aoErro={erro}
+                                aoSucesso={salvoDiario} aoDetalhar={abrirDetalheDiario} />
+                        {:else if listaPresencaAberta}
+                            <ListaPresencas {config} versao={versaoCadastros} aoErro={erro}
+                                aoSucesso={salvoListaPresenca} {aoDetalhar} />
+                        {:else if fluxoCurricular === 'curriculos'}
+                            <ListaCurriculos {config} entidade={etapaCurricular as EntidadeCurriculo}
+                                versao={versaoCadastros} aoEditar={editarCurricular} aoErro={erro}
+                                aoSucesso={salvoCurricular} aoDetalhar={abrirDetalheCurricular} />
+                        {:else if fluxoCurricular === 'cursos'}
+                            {#if etapaCurricular === 'projeto'}
+                                <ListaProjetos {config} versao={versaoCadastros}
+                                    aoEditar={editarCurricular} aoErro={erro}
+                                    aoSucesso={salvoCurricular} aoDetalhar={abrirDetalheCurricular} />
+                            {:else}
+                                <ListaCursos {config} entidade={etapaCurricular as EntidadeCursoAcademico}
+                                    versao={versaoCadastros} aoEditar={editarCurricular} aoErro={erro}
+                                    aoSucesso={salvoCurricular} aoDetalhar={abrirDetalheCurricular} />
+                            {/if}
+                        {:else if fluxoCurricular === 'unidades'}
+                            <ListaUnidades {config} entidade={etapaCurricular as EntidadeUnidade}
+                                versao={versaoCadastros} aoEditar={editarCurricular} aoErro={erro}
+                                aoSucesso={salvoCurricular} aoDetalhar={abrirDetalheCurricular} />
+                        {/if}
+                    </section>
+                {/if}
             </div>
         </div>
     </div>
@@ -2310,6 +2545,12 @@ import DiarioForm from './DiarioForm.svelte';
 {#if detalheMetodologia}
     <DetalheMetodologia {config} registro={detalheMetodologia.registro}
         aoFechar={fecharDetalheMetodologia} />
+{/if}
+
+<!-- Detalhe somente leitura da modalidade de competência, com a auditoria. -->
+{#if detalheCompetenciaModalidade}
+    <DetalheCompetenciaModalidade {config} registro={detalheCompetenciaModalidade.registro}
+        aoFechar={fecharDetalheCompetenciaModalidade} />
 {/if}
 
 <!-- Detalhe somente leitura da gestão curricular, elevado ao App como o da gestão. -->

@@ -113,7 +113,7 @@ class historico_discente {
 
         // O seletor mostra o **escopo** de quem consulta (GA-05): gestão vê todos,
         // o docente vê os alunos das suas unidades e o usuário comum só o próprio.
-        if ($solicitante > 0 && !capabilities::can_manage()) {
+        if ($solicitante > 0 && !capabilities::can_for(capabilities::MANAGE, $solicitante)) {
             $permitidos = [];
             foreach ($ids as $userid) {
                 if (self::pode_ver($userid, $solicitante)) {
@@ -165,7 +165,10 @@ class historico_discente {
         if ($alvo <= 0 || $solicitante <= 0) {
             return false;
         }
-        if ($alvo === $solicitante || capabilities::can_manage()) {
+        // `can_for` pelo solicitante, não pela sessão: o serviço também é
+        // chamado por testes e por outras rotinas com um usuário explícito
+        // (GA-05).
+        if ($alvo === $solicitante || capabilities::can_for(capabilities::MANAGE, $solicitante)) {
             return true;
         }
         $unidades = docencias::unidades_em_vigor($solicitante);
@@ -191,11 +194,12 @@ class historico_discente {
         if (isset(self::$turmasDoAluno[$alvo])) {
             return self::$turmasDoAluno[$alvo];
         }
+        // Índice de participação (GA-11): as turmas do estudante saem de uma
+        // consulta por `userid`, sem decodificar o `userids` de todas as turmas.
+        // A chave e o valor são o id (o mapa é usado como conjunto depois).
         $turmas = [];
-        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids') as $turma) {
-            if (in_array($alvo, comum::ids_array($turma->userids), true)) {
-                $turmas[(int) $turma->id] = (int) $turma->id;
-            }
+        foreach (\local_gestaoacademica\local\servicos\gestor::turmas_do_usuario($alvo) as $turmaid) {
+            $turmas[$turmaid] = $turmaid;
         }
         foreach ($DB->get_records('local_gestaoacademica_subturma', null, '', 'id, turmaids, userids') as $subturma) {
             if (!in_array($alvo, comum::ids_array($subturma->userids), true)) {

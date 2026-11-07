@@ -10,6 +10,7 @@
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
         Competencia,
+        CompetenciaModalidade,
         EntidadeCompetencia,
         Opcao,
         RegistroCompetencia,
@@ -64,6 +65,9 @@
     let sigla = $state('');
     let competenciaids = $state<number[]>([]);
     let competencias = $state<Competencia[]>([]);
+    // Modalidades de competência: multiselect do cadastro de competência.
+    let modalidadeids = $state<number[]>([]);
+    let modalidades = $state<CompetenciaModalidade[]>([]);
     let carregando = $state(true);
     let erro = $state('');
     let salvando = $state(false);
@@ -80,20 +84,29 @@
     let opcoesCompetencias = $derived<Opcao[]>(
         competencias.map((competencia) => ({ id: competencia.id, nome: competencia.title })),
     );
+    // O cadastro de competência escolhe as modalidades cadastradas no atalho próprio.
+    let opcoesModalidades = $derived<Opcao[]>(
+        modalidades.map((modalidade) => ({ id: modalidade.id, nome: modalidade.title })),
+    );
     // Sem a base da etapa não há como cadastrar: o perfil exige competência.
     let semBase = $derived(ehPerfil && competencias.length === 0);
 
     /** Carrega as competências do perfil e prepara o código do registro. */
     onMount(async () => {
-        const lista = await operationApi<{
-            competencias: Competencia[];
-        }>(config.apiUrl, config.sesskey, 'competencia_listar');
+        const [lista, listaModalidades] = await Promise.all([
+            operationApi<{ competencias: Competencia[] }>(config.apiUrl, config.sesskey, 'competencia_listar'),
+            operationApi<{ registros: CompetenciaModalidade[] }>(config.apiUrl, config.sesskey,
+                'competencia_modalidade_listar'),
+        ]);
         carregando = false;
         if (!lista.ok) {
             erro = lista.error;
             return;
         }
         competencias = lista.competencias;
+        if (listaModalidades.ok) {
+            modalidades = listaModalidades.registros;
+        }
 
         if (registro && registro.entidade === entidade) {
             codigo = registro.title;
@@ -101,6 +114,9 @@
             if (registro.entidade === 'perfil') {
                 // O perfil não pede Descrição na tela; a gravada é preservada.
                 competenciaids = [...registro.competenciaids];
+            }
+            if (registro.entidade === 'competencia') {
+                modalidadeids = [...(registro.modalidadeids ?? [])];
             }
             return;
         }
@@ -174,6 +190,10 @@
             // preservado (o estado vem do registro) e no cadastro novo entra vazio.
             dados.competenciaids = competenciaids;
         }
+        if (ehCompetencia) {
+            // Modalidades de competência: opcionais, como no cadastro.
+            dados.modalidadeids = modalidadeids;
+        }
         if (registro?.entidade === entidade) {
             dados.id = registro.id;
         }
@@ -190,6 +210,7 @@
         if (!eraEdicao) {
             sigla = '';
             competenciaids = [];
+            modalidadeids = [];
             await atualizarCodigo();
         }
     }
@@ -199,6 +220,7 @@
         codigo = '';
         sigla = '';
         competenciaids = [];
+        modalidadeids = [];
         erro = '';
         void atualizarCodigo();
         aoCancelar?.();
@@ -238,6 +260,13 @@
                 <label class="sys-label" for="ped-sigla">Sigla</label>
                 <input id="ped-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
                     bind:value={sigla} placeholder="Até 8 caracteres" />
+            {/if}
+
+            {#if ehCompetencia}
+                <!-- Modalidades de competência cadastradas no atalho próprio (§16). -->
+                <MultiSelect rotulo="Modalidades de competência" opcoes={opcoesModalidades}
+                    bind:selecionados={modalidadeids}
+                    textoVazio="Nenhuma modalidade de competência cadastrada." />
             {/if}
 
 

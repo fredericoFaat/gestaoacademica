@@ -14,6 +14,8 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type { Docencia } from '../lib/types';
 
     let {
@@ -36,6 +38,11 @@
     // Seleção em lote (§16) das designações.
     let selecionados = $state<number[]>([]);
     let geracao = 0;
+    // Cadastrados paginados de 5 em 5 (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(registros));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(registros, pagina));
 
     async function carregar(): Promise<void> {
         const minha = ++geracao;
@@ -71,7 +78,7 @@
 </script>
 
 <BotaoExportar {config} entidade="docencia" {aoErro} />
-<SelecaoLote {config} entidade="docencia" itens={registros} bind:selecionados {aoErro}
+<SelecaoLote {config} entidade="docencia" itens={visiveis} bind:selecionados {aoErro}
     aoSucesso={aoSucesso} />
 <div aria-busy={carregando}>
     {#if carregando}
@@ -97,7 +104,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each registros as item (item.id)}
+                    {#each visiveis as item (item.id)}
                         <tr>
                             <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
                             <td>{item.id}</td>
@@ -132,6 +139,8 @@
                 </tbody>
             </table>
         </div>
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="designações"
+            aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 

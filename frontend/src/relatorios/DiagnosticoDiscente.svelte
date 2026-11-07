@@ -484,8 +484,8 @@
 <div class="gs-app gs-diagnostico">
     <section class="sys-cartao" aria-labelledby="gs-diag-titulo">
         <div class="sys-cartao-corpo gs-campos">
-            <div class="gs-diag-cabecalho">
-                <h2 class="sys-cartao-titulo" id="gs-diag-titulo">Diagnóstico discente</h2>
+            <div class="sys-faixa-escura gs-diag-cabecalho">
+                <h2 id="gs-diag-titulo">Diagnóstico discente</h2>
                 <Botao variante="contorno" tamanho="sm" onclick={exportarCsv} disabled={!relatorio}>
                     Exportar CSV
                 </Botao>
@@ -563,20 +563,20 @@
     {#if relatorio && !carregando}
         <section class="sys-cartao" aria-labelledby="gs-diag-resumo">
             <div class="sys-cartao-corpo">
-                <h3 class="sys-cartao-titulo" id="gs-diag-resumo">{relatorio.usuario.nome}</h3>
+                <div class="sys-faixa-escura">
+                    <h3 id="gs-diag-resumo">{relatorio.usuario.nome}</h3>
+                </div>
                 <p class="sys-cartao-texto">
                     {relatorio.curso || 'Todos os cursos'}
                     · {relatorio.projeto || 'Todos os projetos pedagógicos'}
                     · {relatorio.unidade || 'Todas as unidades didáticas'}
                 </p>
+                <!-- Presença é o único número agregado que não aparece em outro lugar;
+                     eventos, listas, diários, avaliações e quizzes são as linhas dos
+                     cartões por unidade logo abaixo. -->
                 <div class="gs-kpis gs-diag-kpis">
                     <Kpi rotulo="Presença">{textoPercentual(relatorio.resumo.presenca)}</Kpi>
                     <Kpi rotulo="Unidades didáticas">{relatorio.resumo.unidades}</Kpi>
-                    <Kpi rotulo="Eventos">{relatorio.resumo.eventos}</Kpi>
-                    <Kpi rotulo="Listas de presença">{relatorio.resumo.listas}</Kpi>
-                    <Kpi rotulo="Diários de instrução">{relatorio.resumo.diarios}</Kpi>
-                    <Kpi rotulo="Avaliações">{relatorio.resumo.avaliacoes}</Kpi>
-                    <Kpi rotulo="Quizzes">{relatorio.resumo.quizzes}</Kpi>
                 </div>
             </div>
         </section>
@@ -587,14 +587,19 @@
                     <h4 class="gs-passo-subtitulo">Presença por unidade didática</h4>
                     <BarChart barras={barrasPresenca} ariaLabel="Presença por unidade didática" sufixo="%" />
                 </div>
-                <div class="gs-diag-grafico">
-                    <h4 class="gs-passo-subtitulo">Acerto por função cognitiva</h4>
-                    <BarChart barras={barrasFuncoes} ariaLabel="Acerto por função cognitiva" sufixo="%" />
-                </div>
-                <div class="gs-diag-grafico">
-                    <h4 class="gs-passo-subtitulo">Teia das funções cognitivas</h4>
-                    <RadarChart series={radarFuncoes} ariaLabel="Acerto por função cognitiva do discente" />
-                </div>
+                <!-- Embutido no Perfil cognitivo, o acerto por função já está na camada 1
+                     e na teia do relatório: aqui fica só a presença por unidade, que é a
+                     leitura exclusiva do diagnóstico. -->
+                {#if !embutido}
+                    <div class="gs-diag-grafico">
+                        <h4 class="gs-passo-subtitulo">Acerto por função cognitiva</h4>
+                        <BarChart barras={barrasFuncoes} ariaLabel="Acerto por função cognitiva" sufixo="%" />
+                    </div>
+                    <div class="gs-diag-grafico">
+                        <h4 class="gs-passo-subtitulo">Teia das funções cognitivas</h4>
+                        <RadarChart series={radarFuncoes} ariaLabel="Acerto por função cognitiva do discente" />
+                    </div>
+                {/if}
             </div>
         </Cartao>
 
@@ -620,7 +625,9 @@
         {#each relatorio.unidades as unidade (unidade.id)}
             <section class="sys-cartao" aria-labelledby={`gs-diag-unidade-${unidade.id}`}>
                 <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id={`gs-diag-unidade-${unidade.id}`}>{unidade.nome}</h3>
+                    <div class="sys-faixa-escura">
+                        <h3 id={`gs-diag-unidade-${unidade.id}`}>{unidade.nome}</h3>
+                    </div>
                     <p class="sys-cartao-texto">
                         {unidade.cursonome}
                         {#if unidade.projetonome}
@@ -634,8 +641,8 @@
                             {textoPercentual(unidade.presenca.percentual)}</Kpi>
                         <Kpi rotulo="Ausências">{unidade.presenca.ausentes}</Kpi>
                         <Kpi rotulo="Ausências com motivo">{unidade.presenca.com_motivo}</Kpi>
-                        <Kpi rotulo="Eventos">{unidade.eventos.length}</Kpi>
-                        <Kpi rotulo="Avaliações">{unidade.avaliacoes.length}</Kpi>
+                        <!-- Eventos e avaliações são listados nos blocos deste mesmo
+                             cartão: o KPI só repetia o tamanho das listas. -->
                     </div>
 
                     <div class="gs-diag-bloco">

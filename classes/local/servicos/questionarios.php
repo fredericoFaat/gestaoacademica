@@ -40,8 +40,20 @@ class questionarios {
      * @param int $limite máximo de linhas
      * @return array
      */
-    public static function usuarios(int $limite = tentativas::LIMITE_USUARIOS): array {
-        return tentativas::usuarios($limite, gestor::usuarios_em_turmas());
+    public static function usuarios(int $limite = tentativas::LIMITE_USUARIOS, int $solicitante = 0): array {
+        // O escopo é aplicado **antes** do teto e na consulta (GA-05): filtrar
+        // a lista já cortada esconderia estudantes permitidos por causa do
+        // limite, e carregar todos os respondentes para depois descartar a
+        // maioria pesaria sem necessidade.
+        $turmaids = gestor::usuarios_em_turmas();
+        if ($solicitante > 0) {
+            $turmaids = array_values(array_filter($turmaids,
+                static fn(int $userid): bool => historico_discente::pode_ver($userid, $solicitante)));
+            if (!$turmaids) {
+                return [];
+            }
+        }
+        return tentativas::usuarios($limite, $turmaids);
     }
 
     /**

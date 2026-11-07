@@ -64,7 +64,7 @@ class historico_docente {
         $userids = array_values(array_unique(array_map('intval', $userids)));
         // O seletor mostra o **escopo** de quem consulta (GA-05): a gestão vê todos
         // e o docente vê a si mesmo e quem compartilha unidade didática com ele.
-        if ($solicitante > 0 && !capabilities::can_manage()) {
+        if ($solicitante > 0 && !capabilities::can_for(capabilities::MANAGE, $solicitante)) {
             $userids = array_values(array_filter($userids,
                 static fn(int $userid): bool => self::pode_ver($userid, $solicitante)));
         }
@@ -100,7 +100,7 @@ class historico_docente {
         if ($alvo <= 0 || $solicitante <= 0) {
             return false;
         }
-        if ($alvo === $solicitante || capabilities::can_manage()) {
+        if ($alvo === $solicitante || capabilities::can_for(capabilities::MANAGE, $solicitante)) {
             return true;
         }
         $minhas = docencias::unidades_em_vigor($solicitante);

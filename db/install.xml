@@ -37,6 +37,21 @@
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
       </INDEXES>
     </TABLE>
+    <TABLE NAME="local_gestaoacademica_turma_usuario" COMMENT="Índice participante → turma, derivado do snapshot userids da turma">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="turmaid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="turma_usuario" UNIQUE="true" FIELDS="turmaid, userid"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
+      </INDEXES>
+    </TABLE>
     <TABLE NAME="local_gestaoacademica_subturma" COMMENT="Subturmas de serviços acadêmicos">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
@@ -515,6 +530,7 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="" SEQUENCE="false" COMMENT="Sigla da competência, com até 8 caracteres"/>
+        <FIELD NAME="modalidadeids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das modalidades de competência escolhidas, em JSON"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1207,6 +1223,24 @@
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false" COMMENT="Sigla da metodologia, com até 8 caracteres"/>
         <FIELD NAME="passos" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Passo a passo da metodologia, em HTML"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
+        <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_gestaoacademica_competencia_modalidade" COMMENT="Modalidade de competência (Modalidade_de_competência_): título, sigla e descrição">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false" COMMENT="Título (código) da modalidade de competência"/>
+        <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false" COMMENT="Sigla da modalidade, com até 8 caracteres"/>
+        <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição da modalidade de competência"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>

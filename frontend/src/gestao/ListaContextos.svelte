@@ -7,6 +7,8 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from '../lib/types';
 
     let {
@@ -31,6 +33,11 @@
     // Seleção em lote (§16).
     let selecionados = $state<number[]>([]);
     let geracao = 0;
+    // Cadastrados paginados de 5 em 5 (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(itens));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(itens, pagina));
 
     async function carregar(): Promise<void> {
         const minha = ++geracao;
@@ -73,7 +80,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="contexto" {aoErro} />
-    <SelecaoLote {config} entidade="contexto" itens={itens} bind:selecionados {aoErro} {aoSucesso} />
+    <SelecaoLote {config} entidade="contexto" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if itens.length === 0}
@@ -92,7 +99,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each itens as item (item.id)}
+                    {#each visiveis as item (item.id)}
                         <tr>
                             <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
                             <td>{item.id}</td>
@@ -120,6 +127,8 @@
                 </tbody>
             </table>
         </div>
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="contextos ocupacionais"
+            aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 

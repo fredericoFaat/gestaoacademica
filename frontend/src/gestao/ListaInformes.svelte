@@ -9,6 +9,8 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type { InformeResumo } from '../lib/types';
 
     let {
@@ -32,6 +34,11 @@
     let paraExcluir = $state<InformeResumo | null>(null);
     // Seleção em lote (§16): o anexo e o fluxo de cada informe marcado saem junto.
     let selecionados = $state<number[]>([]);
+    // Cadastrados paginados de 5 em 5 (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(informes));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(informes, pagina));
 
     /** Carrega os informes encaminhados. */
     async function carregar(): Promise<void> {
@@ -66,7 +73,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="informe" {aoErro} />
-    <SelecaoLote {config} entidade="informe" itens={informes} bind:selecionados {aoErro} {aoSucesso} />
+    <SelecaoLote {config} entidade="informe" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if informes.length === 0}
@@ -87,7 +94,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each informes as informe (informe.id)}
+                    {#each visiveis as informe (informe.id)}
                         <tr>
                             <td><SelecaoCaixa id={informe.id} rotulo={informe.title} bind:selecionados /></td>
                             <td>{informe.id}</td>
@@ -136,6 +143,8 @@
                 </tbody>
             </table>
         </div>
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="informes"
+            aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 

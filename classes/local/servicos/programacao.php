@@ -330,11 +330,17 @@ class programacao {
     /**
      * Salva uma agenda ("Agenda" + 4 números).
      *
+     * O callback `$auditar` (quando informado) roda dentro da mesma transação,
+     * logo antes do commit: a agenda (e a programação que nasce com ela) e o
+     * registro da trilha ficam juntos — se a auditoria falhar, nada é confirmado
+     * (GA-09).
+     *
      * @param array $dados
      * @param int $userid
+     * @param callable|null $auditar recebe o id da agenda gravada
      * @return int
      */
-    public static function salvar_agenda(array $dados, int $userid): int {
+    public static function salvar_agenda(array $dados, int $userid, ?callable $auditar = null): int {
         global $DB;
 
         // O curso saiu da etapa Agenda: só é validado quando vier no payload
@@ -350,6 +356,10 @@ class programacao {
             // Toda agenda nasce com a sua única programação; a etapa 4 apenas
             // edita essa linha. A agenda antiga também é completada aqui.
             self::garantir_programacao($id, $userid);
+            // A trilha entra na mesma transação da gravação (AGENTS.md §10, GA-09).
+            if ($auditar !== null) {
+                $auditar($id);
+            }
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);
@@ -361,14 +371,31 @@ class programacao {
     /**
      * Salva uma modalidade de horário ("Modalidade de horário" + 4 números) com os eventos escolhidos.
      *
+     * A modalidade e os eventos entram na mesma transação, e o callback
+     * `$auditar` (quando informado) roda nela antes do commit: sem o registro na
+     * trilha a alteração não é confirmada (GA-09).
+     *
      * @param array $dados
      * @param int $userid
+     * @param callable|null $auditar recebe o id da modalidade gravada
      * @return int
      */
-    public static function salvar_modalidade(array $dados, int $userid): int {
+    public static function salvar_modalidade(array $dados, int $userid, ?callable $auditar = null): int {
+        global $DB;
+
         $eventos = self::normalizar_eventos($dados['eventos'] ?? []);
-        $id = self::salvar_registro(self::MODALIDADE, $dados, $userid);
-        self::substituir_eventos_modalidade($id, $eventos);
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            $id = self::salvar_registro(self::MODALIDADE, $dados, $userid);
+            self::substituir_eventos_modalidade($id, $eventos);
+            if ($auditar !== null) {
+                $auditar($id);
+            }
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+            throw $e;
+        }
         return $id;
     }
 
@@ -520,7 +547,11 @@ class programacao {
         if ($agendaid <= 0 || $userid <= 0) {
             return false;
         }
-        if (\local_gestaoacademica\local\capabilities::can_manage()) {
+        // A permissão é conferida para o usuário da gravação, não para a sessão:
+        // o helper é usado também com outro usuário (matriz de autorizações) e
+        // não pode responder pela capability de quem chamou.
+        if (\local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
             return true;
         }
         // Programação já preenchida só a gestão substitui: o Acesso cria, a
@@ -555,7 +586,8 @@ class programacao {
             return [];
         }
         $todas = $DB->get_records(self::TABELA_AGENDA, null, 'id ASC', 'id, usermodified');
-        if (\local_gestaoacademica\local\capabilities::can_manage()) {
+        if (\local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
             return array_map('intval', array_keys($todas));
         }
         $temdocencia = (bool) docencias::unidades_em_vigor($userid);
@@ -691,11 +723,15 @@ class programacao {
     /**
      * Exclui uma etapa do fluxo, com as cascatas que ela exige.
      *
+     * O callback `$auditar` (quando informado) roda dentro da transação da
+     * exclusão, antes do commit: a exclusão e a trilha ficam atômicas (GA-09).
+     *
      * @param string $campo agenda, modalidade ou programacao
      * @param int $id
      * @param int $userid
+     * @param callable|null $auditar recebe o id excluído
      */
-    public static function excluir(string $campo, int $id, int $userid): void {
+    public static function excluir(string $campo, int $id, int $userid, ?callable $auditar = null): void {
         global $DB;
 
         $tabela = self::tabela($campo);
@@ -724,6 +760,9 @@ class programacao {
                 self::remover_dias($id);
             }
             $DB->delete_records($tabela, ['id' => $id]);
+            if ($auditar !== null) {
+                $auditar($id);
+            }
             $transacao->allow_commit();
         } catch (\Throwable $e) {
             $transacao->rollback($e);

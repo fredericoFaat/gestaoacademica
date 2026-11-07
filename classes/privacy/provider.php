@@ -66,6 +66,7 @@ class provider implements
         'local_gestaoacademica_informe_modalidade_texto',
         'local_gestaoacademica_legenda',
         'local_gestaoacademica_metodologia_didatica',
+        'local_gestaoacademica_competencia_modalidade',
         'local_gestaoacademica_docencia',
         'local_gestaoacademica_publicacao_post',
         'local_gestaoacademica_enquete',
@@ -147,6 +148,7 @@ class provider implements
         'local_gestaoacademica_informe_reenvio',
         'local_gestaoacademica_informe_reenvio_visto',
         'local_gestaoacademica_aviso_visto',
+        'local_gestaoacademica_turma_usuario',
     ];
 
     /**
@@ -200,6 +202,18 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_turma'
+        );
+
+        // Índice participante → turma (GA-11): a mesma referência do snapshot
+        // `_turma.userids`, guardada em linha para a checagem de perfil ser
+        // indexada. A exportação sai do próprio snapshot, que é a fonte.
+        $collection->add_database_table(
+            'local_gestaoacademica_turma_usuario',
+            [
+                'turmaid' => 'privacy:metadata:local_gestaoacademica:turmaid',
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+            ],
+            'privacy:metadata:local_gestaoacademica_turma_usuario'
         );
 
         $collection->add_database_table(
@@ -286,6 +300,15 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_metodologia_didatica'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_competencia_modalidade',
+            [
+                'name' => 'privacy:metadata:local_gestaoacademica_competencia_modalidade',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_competencia_modalidade'
         );
 
         $collection->add_database_table(

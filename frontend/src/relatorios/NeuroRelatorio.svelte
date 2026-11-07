@@ -25,10 +25,12 @@
     import Alerta from '../lib/ui/Alerta.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import LineChart from '../lib/graficos/LineChart.svelte';
+    // O drill-down mostra o mesmo item do classificador: as fórmulas em TeX do
+    // banco de questões viram MathML antes de entrar na tela (lib/tex).
+    import { renderizarTex } from '../lib/tex';
     // Calibração dos itens (Rasch): era uma seção própria da sidebar do Relatório;
     // agora mora só aqui, porque o ajuste deste relatório usa os b calibrados.
-    import RadarChart from '../lib/graficos/RadarChart.svelte';
-    import type { SerieLinha, SerieRadar } from '../lib/graficos/types';
+    import type { SerieLinha } from '../lib/graficos/types';
     import Cartao from './paineis/Cartao.svelte';
     // Diagnóstico discente: a seção foi mesclada a este relatório e usa o mesmo
     // seletor de discente (§1/§16).
@@ -954,29 +956,6 @@
     );
     let temEvolucaoFuncoes = $derived(seriesEvolucaoFuncoes.length > 0);
 
-    /** Radar do acerto acumulado de cada função cognitiva medida. */
-    let serieRadarFuncoes = $derived<SerieRadar[]>(
-        medidas.length
-            ? [
-                  {
-                      id: 'funcoes',
-                      rotulo: 'Funções cognitivas',
-                      pontos: medidas.map((funcao) => ({
-                          eixo: funcao.codigo,
-                          valor: funcao.percentual,
-                          max: 100,
-                          detalhe: {
-                              Função: funcao.nome,
-                              Acerto: `${funcao.percentual}%`,
-                              Questões: funcao.questoes,
-                          },
-                      })),
-                  },
-              ]
-            : [],
-    );
-    let temRadarFuncoes = $derived(medidas.length >= 3);
-
     async function carregarUsuarios(): Promise<void> {
         carregandoUsuarios = true;
         const [resposta, diagnostico] = await Promise.all([
@@ -1580,9 +1559,11 @@
                 <section class="sys-cartao" aria-labelledby="gs-neuro-evidencias" tabindex="-1"
                     bind:this={secaoEvidencias}>
                     <div class="sys-cartao-corpo">
-                        <h3 class="sys-cartao-titulo" id="gs-neuro-evidencias">
-                            Evidências{evidencias ? ` — ${evidencias.funcao.codigo}` : ''}
-                        </h3>
+                        <div class="sys-faixa-escura">
+                            <h3 id="gs-neuro-evidencias">
+                                Evidências{evidencias ? ` — ${evidencias.funcao.codigo}` : ''}
+                            </h3>
+                        </div>
                         {#if carregandoEvidencias}
                             <p class="sys-muted" role="status" aria-busy="true">Carregando as evidências…</p>
                         {:else if erroEvidencias}
@@ -1767,14 +1748,14 @@
                                                                     {#if detalheItem.categoryname}· {detalheItem.categoryname}{/if}
                                                                 </p>
                                                                 <div class="gs-neuro-enunciado">
-                                                                    {@html detalheItem.questiontext}
+                                                                    {@html renderizarTex(detalheItem.questiontext)}
                                                                 </div>
                                                                 {#if detalheItem.answers.length > 0}
                                                                     <ul class="gs-neuro-alternativas">
                                                                         {#each detalheItem.answers as alternativa (alternativa.id)}
                                                                             <li class:gs-neuro-alternativa-correta={alternativa.correct}>
                                                                                 <span class="gs-neuro-alternativa-texto">
-                                                                                    {@html alternativa.text}
+                                                                                    {@html renderizarTex(alternativa.text)}
                                                                                 </span>
                                                                                 <span class="sys-muted gs-neuro-alternativa-peso">
                                                                                     {#if alternativa.percent !== null}
@@ -1831,18 +1812,6 @@
                     </ul>
                 {/if}
             </Cartao>
-
-            {#if temRadarFuncoes}
-                <Cartao acordeao titulo="Funções cognitivas em teia de aranha" id="gs-neuro-radar">
-                    <p class="sys-muted gs-neuro-nota">
-                        Acerto acumulado de cada função cognitiva calculada nas tentativas do discente.
-                    </p>
-                    <RadarChart
-                        series={serieRadarFuncoes}
-                        ariaLabel="Acerto por função cognitiva do discente"
-                    />
-                </Cartao>
-            {/if}
 
             <Cartao acordeao titulo="Acerto por função cognitiva ao longo do tempo" id="gs-neuro-evolucao-funcoes">
                 <p class="sys-muted gs-neuro-nota">
@@ -2142,9 +2111,9 @@
                     </div>
                     <p class="sys-muted gs-neuro-nota">
                     A comparação de acerto com e sem cada marcador, com o tamanho da amostra e a
-                    banda de 95%, fica no <strong>Painel cognitivo integrado</strong> e, no
-                    resíduo ajustado, na camada 4 abaixo: aqui a leitura é só das condições em
-                    que a ocasião aconteceu.
+                    banda de 95%, fica no bloco <strong>Acerto com e sem cada marcador</strong>
+                    do Painel cognitivo e, no resíduo ajustado, na camada 4 abaixo: aqui a
+                    leitura é só das condições em que a ocasião aconteceu.
                     </p>
                 {/if}
             </Cartao>
@@ -2749,6 +2718,19 @@
 
     .gs-neuro-enunciado :global(p) {
         margin: 0 0 0.35rem;
+    }
+
+    /* Fórmulas do TeX: bloco rola na horizontal em vez de estourar a tabela. */
+    .gs-neuro-enunciado :global(.gs-tex-bloco),
+    .gs-neuro-alternativa-texto :global(.gs-tex-bloco) {
+        display: block;
+        margin: 0.3rem 0;
+        overflow-x: auto;
+    }
+
+    .gs-neuro-enunciado :global(math),
+    .gs-neuro-alternativa-texto :global(math) {
+        font-size: 1.05em;
     }
 
     .gs-neuro-alternativas {

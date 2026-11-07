@@ -454,9 +454,11 @@
         {:else if relatorio}
             <section class="sys-cartao" aria-labelledby="gs-historico-resumo">
                 <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-historico-resumo">
-                        {relatorio.usuario.nome} <span class="sys-muted">({relatorio.usuario.username})</span>
-                    </h3>
+                    <div class="sys-faixa-escura">
+                        <h3 id="gs-historico-resumo">
+                            {relatorio.usuario.nome} <span class="sys-muted">({relatorio.usuario.username})</span>
+                        </h3>
+                    </div>
                     <div class="gs-kpis gs-historico-kpis">
                         <Kpi rotulo="Cursos acadêmicos">{relatorio.resumo.cursos}</Kpi>
                         <Kpi rotulo="Unidades didáticas">{relatorio.resumo.unidades}</Kpi>
@@ -464,9 +466,8 @@
                         <Kpi rotulo="Conteúdos curriculares">{relatorio.resumo.conteudos}</Kpi>
                         <Kpi rotulo="Concluídos">{relatorio.resumo.concluidos}</Kpi>
                         <Kpi rotulo="Em andamento">{relatorio.resumo.em_andamento}</Kpi>
-                        <Kpi rotulo="Notas lançadas">{relatorio.resumo.avaliacoes}</Kpi>
-                        <Kpi rotulo="Listas de presença">{relatorio.listas_presenca.length}</Kpi>
-                        <Kpi rotulo="Diários de instrução">{relatorio.diarios.length}</Kpi>
+                        <!-- Notas, listas e diários são as próprias linhas das tabelas
+                             abaixo: repetir a contagem no topo não dizia nada novo. -->
                     </div>
                 </div>
             </section>

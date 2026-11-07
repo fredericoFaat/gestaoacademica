@@ -205,6 +205,8 @@ $string['empty_relatorios'] = 'No report available.';
 // Privacy (§16): metadata for tables that store user references.
 $string['privacy:metadata:local_gestaoacademica_grupo'] = 'Academic service groups and their links to users and cohorts.';
 $string['privacy:metadata:local_gestaoacademica_turma'] = 'Academic service classes and their links to users and groups.';
+$string['privacy:metadata:local_gestaoacademica_turma_usuario'] = 'Index of user membership in classes, derived from the class participant snapshot.';
+$string['privacy:metadata:local_gestaoacademica:turmaid'] = 'Class id.';
 $string['privacy:metadata:local_gestaoacademica_subturma'] = 'Academic service subclasses and their links to users and classes.';
 $string['privacy:metadata:local_gestaoacademica_fluxo_tipo'] = 'Survey types and the user who created or changed them.';
 $string['privacy:metadata:local_gestaoacademica_enquete_tarefa'] = 'Task queue of each survey type, with the user responsible for each step.';
@@ -439,6 +441,7 @@ $string['privacy:metadata:local_gestaoacademica_legenda:descricao'] = 'Legends: 
 $string['privacy:metadata:local_gestaoacademica_metodologia_didatica'] = 'Didactic methodologies: title, short name, code, description and the step-by-step in HTML.';
 $string['privacy:metadata:local_gestaoacademica_metodologia_didatica:descricao'] = 'Didactic methodologies: description of the methodology.';
 $string['privacy:metadata:local_gestaoacademica_metodologia_didatica:passos'] = 'Didactic methodologies: step-by-step of the methodology, in HTML.';
+$string['privacy:metadata:local_gestaoacademica_competencia_modalidade'] = 'Competency modalities: title, short name and description.';
 $string['privacy:metadata:local_gestaoacademica_docencia'] = 'Designations: title, designated user and validity period.';
 $string['privacy:metadata:local_gestaoacademica_docencia:unidades'] = 'Designations: didactic units in which the user is designated.';
 $string['privacy:metadata:local_gestaoacademica_agenda'] = 'Agendas and the user who created or changed them.';

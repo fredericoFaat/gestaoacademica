@@ -895,7 +895,8 @@ class publicacoes {
             $textos[(int) $post->publicacaoid] = (string) $post->texto;
             $perfis[(int) $post->publicacaoid] = self::decode_perfis($post->perfis ?? null);
         }
-        if (!\local_gestaoacademica\local\capabilities::can_manage()) {
+        if (!\local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
             $registros = self::filtrar_visiveis($registros, $perfis, $userid);
             if (!$registros) {
                 return [];
@@ -945,12 +946,15 @@ class publicacoes {
         foreach ($etapas as $enqueteid) {
             $permitidos[(int) $enqueteid] = true;
         }
+        // Só a caixa do **fluxo** autoriza: o Avisos entrega o post arquivado a
+        // todos (`caixa = boletim`), e usar essa linha como permissão abria o
+        // aviso de outro perfil na lista da gestão (GA-04).
         $sql = "SELECT p.publicacaoid
                   FROM {" . caixas::TABELA_CAIXA . "} c
                   JOIN {" . self::TABELA_POST . "} p ON p.id = c.origemid
-                 WHERE c.userid = :userid AND c.origem = :origem";
+                 WHERE c.userid = :userid AND c.origem = :origem AND c.caixa <> :boletim";
         foreach ($DB->get_fieldset_sql($sql, ['userid' => $userid,
-                'origem' => caixas::ORIGEM_PUBLICACAO]) as $publicacaoid) {
+                'origem' => caixas::ORIGEM_PUBLICACAO, 'boletim' => caixas::BOLETIM]) as $publicacaoid) {
             $permitidos[(int) $publicacaoid] = true;
         }
         $perfil = self::perfil_do_usuario($userid);
@@ -984,7 +988,8 @@ class publicacoes {
         if ($publicacaoid <= 0 || $userid <= 0) {
             return false;
         }
-        if (\local_gestaoacademica\local\capabilities::can_manage()) {
+        if (\local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
             return true;
         }
         $registro = $DB->get_record(enquetes::TABELA_ENQUETE,
@@ -1000,8 +1005,12 @@ class publicacoes {
             return true;
         }
         $post = self::post($publicacaoid);
-        if ($post && $DB->record_exists(caixas::TABELA_CAIXA, ['userid' => $userid,
-                'origem' => caixas::ORIGEM_PUBLICACAO, 'origemid' => (int) $post->id])) {
+        // O post do Avisos é entregue a todos (`boletim`): essa linha não é
+        // permissão de leitura do aviso — a visibilidade dele é por perfil
+        // (GA-04). Só a caixa do fluxo autoriza.
+        if ($post && $DB->record_exists_select(caixas::TABELA_CAIXA,
+                'userid = ? AND origem = ? AND origemid = ? AND caixa <> ?',
+                [$userid, caixas::ORIGEM_PUBLICACAO, (int) $post->id, caixas::BOLETIM])) {
             return true;
         }
         if ((int) $registro->arquivadaem > 0) {
@@ -1179,7 +1188,8 @@ class publicacoes {
      * @return string
      */
     public static function perfil_do_usuario(int $userid): string {
-        if (is_siteadmin($userid) || \local_gestaoacademica\local\capabilities::can_manage()) {
+        if (is_siteadmin($userid) || \local_gestaoacademica\local\capabilities::can_for(
+                \local_gestaoacademica\local\capabilities::MANAGE, $userid)) {
             return self::PERFIL_GESTOR;
         }
         if (\local_gestaoacademica\local\capabilities::has_docencia($userid)) {

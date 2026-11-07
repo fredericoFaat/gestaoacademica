@@ -7,6 +7,8 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type {
         Ementa,
         ElementoCurricular,
@@ -60,6 +62,21 @@
     let confirmarExclusaoSelecionados = $state(false);
     let excluindoSelecionados = $state(false);
     let todosSelecionados = $derived(elementos.length > 0 && selecionados.length === elementos.length);
+    // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(entidade === 'unidade' ? unidades
+        : entidade === 'ementa' ? ementas : elementos));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let unidadesPagina = $derived(paginar(unidades, pagina));
+    let ementasPagina = $derived(paginar(ementas, pagina));
+    let elementosPagina = $derived(paginar(elementos, pagina));
+    let etapaAnterior = '';
+    $effect(() => {
+        // Trocar de etapa começa na primeira página daquela lista.
+        if (etapaAnterior === entidade) return;
+        etapaAnterior = entidade;
+        pagina = 1;
+    });
 
     const TITULO_EXCLUSAO: Record<EntidadeUnidade, string> = {
         unidade: 'Excluir unidade didática',
@@ -199,7 +216,7 @@
     <BotaoExportar {config} entidade={entidade} arquivo={ARQUIVO_CSV[entidade]} {aoErro} />
     {#if entidade !== 'elemento'}
         <!-- O conteúdo curricular tem a exclusão em lote própria (seleção por ementa). -->
-        <SelecaoLote {config} {entidade} itens={entidade === 'unidade' ? unidades : ementas}
+        <SelecaoLote {config} {entidade} itens={entidade === 'unidade' ? unidadesPagina : ementasPagina}
             bind:selecionados={selecionadosLote} {aoErro} {aoSucesso} />
     {/if}
     {#if entidade === 'elemento' && config.podeGerir === true && elementos.length > 0}
@@ -253,7 +270,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each unidades as unidade (unidade.id)}
+                        {#each unidadesPagina as unidade (unidade.id)}
                             <tr>
                                 <td><SelecaoCaixa id={unidade.id} rotulo={unidade.title} bind:selecionados={selecionadosLote} /></td>
                                 <td>{unidade.id}</td>
@@ -281,6 +298,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="unidades didáticas"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'ementa'}
         {#if ementas.length === 0}
@@ -299,7 +318,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each ementas as ementa (ementa.id)}
+                        {#each ementasPagina as ementa (ementa.id)}
                             <tr>
                                 <td><SelecaoCaixa id={ementa.id} rotulo={ementa.title} bind:selecionados={selecionadosLote} /></td>
                                 <td>{ementa.id}</td>
@@ -327,6 +346,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="ementas"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else}
         {#if elementos.length === 0}
@@ -353,7 +374,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each elementos as elemento (elemento.id)}
+                        {#each elementosPagina as elemento (elemento.id)}
                             <tr>
                                 {#if config.podeGerir === true}
                                     <td>
@@ -390,6 +411,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="conteúdos curriculares"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {/if}
 </div>

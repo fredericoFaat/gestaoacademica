@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { ChevronDownOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     /**
      * Alertas do painel, agora na Caixa.
@@ -73,11 +74,22 @@
 </script>
 
 <section class="sys-cartao" aria-labelledby="gs-alertas-titulo">
-    <div class="sys-cartao-corpo">
-        <h2 id="gs-alertas-titulo" class="sys-cartao-titulo">Alertas</h2>
-        <p class="sys-cartao-texto">
-            Indicadores fora do esperado nos fluxos, nas listas e nos cursos.
-        </p>
+    <!-- Acordeão: o mesmo desenho do card Avisos da Caixa — o título (com a
+         contagem de alertas) é o resumo e o conteúdo abre/fecha no próprio card. -->
+    <details class="gs-alertas-acordeao">
+        <summary class="sys-cartao-corpo gs-alertas-resumo">
+            <h2 id="gs-alertas-titulo" class="sys-cartao-titulo">
+                Alertas
+                {#if alertas.length}
+                    <Selo tom="aviso" tamanho="sm">{alertas.length}</Selo>
+                {/if}
+            </h2>
+            <ChevronDownOutline />
+        </summary>
+        <div class="sys-cartao-corpo gs-alertas-corpo">
+            <p class="sys-cartao-texto">
+                Indicadores fora do esperado nos fluxos, nas listas e nos cursos.
+            </p>
         {#if alertas.length}
             <ul class="gs-alertas">
                 {#each alertas as alerta (alerta.chave)}
@@ -124,10 +136,48 @@
                 </ul>
             </div>
         {/if}
-    </div>
+        </div>
+    </details>
 </section>
 
 <style>
+    .gs-alertas-resumo {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        list-style: none;
+        cursor: pointer;
+    }
+
+    .gs-alertas-resumo::-webkit-details-marker {
+        display: none;
+    }
+
+    .gs-alertas-resumo .sys-cartao-titulo {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0;
+    }
+
+    .gs-alertas-resumo :global(svg) {
+        flex: none;
+        width: 1.1rem;
+        height: 1.1rem;
+        color: var(--sys-muted);
+        transition: transform 0.15s ease;
+    }
+
+    .gs-alertas-acordeao[open] > .gs-alertas-resumo :global(svg) {
+        transform: rotate(180deg);
+    }
+
+    .gs-alertas-corpo {
+        padding-top: 0;
+    }
+
     .gs-alertas {
         display: flex;
         flex-direction: column;

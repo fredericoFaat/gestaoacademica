@@ -171,10 +171,12 @@
         {:else if relatorio}
             <section class="sys-cartao" aria-labelledby="gs-docente-resumo">
                 <div class="sys-cartao-corpo">
-                    <h3 class="sys-cartao-titulo" id="gs-docente-resumo">
-                        {relatorio.usuario.nome}
-                        <span class="sys-muted">({relatorio.usuario.username})</span>
-                    </h3>
+                    <div class="sys-faixa-escura">
+                        <h3 id="gs-docente-resumo">
+                            {relatorio.usuario.nome}
+                            <span class="sys-muted">({relatorio.usuario.username})</span>
+                        </h3>
+                    </div>
                     <div class="gs-kpis gs-historico-kpis">
                         <Kpi rotulo="Unidades didáticas">{relatorio.unidades.length}</Kpi>
                         <Kpi rotulo="Eventos">{relatorio.eventos.length}</Kpi>
@@ -252,7 +254,9 @@
             ] as fluxo (fluxo.chave)}
                 <section class="sys-cartao" aria-labelledby={`gs-docente-${fluxo.chave}`}>
                     <div class="sys-cartao-corpo">
-                        <h3 class="sys-cartao-titulo" id={`gs-docente-${fluxo.chave}`}>{fluxo.titulo}</h3>
+                        <div class="sys-faixa-escura">
+                            <h3 id={`gs-docente-${fluxo.chave}`}>{fluxo.titulo}</h3>
+                        </div>
                         <div class="gs-kpis gs-historico-kpis">
                             <Kpi rotulo="Encaminhados">{fluxo.grupo.resumo.encaminhados}</Kpi>
                             {#if fluxo.chave === 'enquetes'}

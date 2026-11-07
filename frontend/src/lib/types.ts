@@ -25,6 +25,11 @@ export type EntidadeCsv =
     | 'legenda' | 'diario'
     // Metodologia didática: cadastro único, com o passo a passo em HTML.
     | 'metodologia'
+    // Modalidade de competência: cadastro de apoio das competências.
+    | 'competencia_modalidade'
+    // Atividades especializadas: unidade didática + curso do Moodle e as
+    // atividades escolhidas nele.
+    | 'neuro_atividade'
     // Designação: a designação do docente por unidade didática, com a vigência.
     | 'docencia';
 
@@ -294,6 +299,9 @@ export interface Competencia {
     title: string;
     /** Sigla da competência (até 8 caracteres), opcional. */
     sigla: string;
+    /** Modalidades de competência ligadas à competência (cadastro de apoio). */
+    modalidadeids?: number[];
+    modalidades?: string[];
     timecreated: number;
     timemodified: number;
 }
@@ -339,6 +347,8 @@ export interface DetalheCompetencia {
     sigla?: string;
     competenciaids?: number[];
     competencias?: string[];
+    /** Modalidades de competência da competência (títulos, resolvidos no detalhe). */
+    modalidades?: string[];
     timecreated?: number;
     timemodified?: number;
 }
@@ -951,6 +961,20 @@ export interface Metodologia {
     sigla: string;
     /** Passo a passo da metodologia, em HTML (mostrado com prévia na tela). */
     passos: string;
+    timecreated?: number;
+    timemodified?: number;
+}
+
+/**
+ * Modalidade de competência (Modalidade_de_competência_): cadastro de apoio das
+ * competências, com o Título (código editável), sigla e descrição opcionais.
+ */
+export interface CompetenciaModalidade {
+    id: number;
+    name: string;
+    title: string;
+    sigla: string;
+    description: string;
     timecreated?: number;
     timemodified?: number;
 }

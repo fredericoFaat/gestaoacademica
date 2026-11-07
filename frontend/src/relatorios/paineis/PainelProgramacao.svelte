@@ -77,13 +77,17 @@
                         </td>
                         <td>
                             <strong>{programacao.agendanome}</strong>
-                            <div class="gs-relatorio-meta">
-                                <span>{programacao.agendacode}</span>
-                            </div>
+                            {#if programacao.agendacode && programacao.agendacode !== programacao.agendanome}
+                                <div class="gs-relatorio-meta">
+                                    <span>{programacao.agendacode}</span>
+                                </div>
+                            {/if}
                         </td>
                         <td>
                             {programacao.modalidadenome}
-                            <div class="gs-relatorio-meta">{programacao.modalidadecode}</div>
+                            {#if programacao.modalidadecode && programacao.modalidadecode !== programacao.modalidadenome}
+                                <div class="gs-relatorio-meta">{programacao.modalidadecode}</div>
+                            {/if}
                         </td>
                         <td class="gs-numero">{programacao.totaldias}</td>
                         <td class="gs-numero">{programacao.totaleventos}</td>

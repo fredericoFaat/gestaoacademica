@@ -67,6 +67,64 @@ class relatorios {
     }
 
     /**
+     * Blocos do Relatório detalhado que a matriz libera para o usuário (GA-06).
+     *
+     * `relatorio_listar` é uma operação só, mas cada bloco tem a sua chave em
+     * `autorizacoes::CHAVES_MODALIDADE`. A união em `autorizacoes::OPERACOES`
+     * serve apenas para a guarda da operação; aqui o JSON é montado bloco a
+     * bloco e a consulta de cada um fica **dentro** do seu `if` — quem tem
+     * `rel_programacao` não recebe respostas de enquete, informes, avisos,
+     * listas, diários nem cursos.
+     *
+     * @param int $userid usuário da sessão
+     * @return array
+     */
+    public static function resumo_por_permissao(int $userid): array {
+        $dados = [
+            'respostas' => [],
+            'enquetes' => [],
+            'informes' => [],
+            'listas' => [],
+            'diarios' => [],
+            'publicacoes' => [],
+            'programacoes' => [],
+            'cursos' => [],
+        ];
+
+        if (autorizacoes::pode('rel_enquete', $userid)) {
+            $pareceres = self::pareceres_por_enquete();
+            $permitidas = array_flip(caixas::enquetes_com_parecer_permitido($userid));
+            $resumo = self::resumo_enquetes();
+            foreach ($resumo as $indice => $item) {
+                // Pareceres por etapa: a tela lista todos, na ordem das etapas.
+                $resumo[$indice]['pareceres'] = $pareceres[$item['id']] ?? [];
+                $resumo[$indice]['podeparecer'] = isset($permitidas[$item['id']]);
+            }
+            $dados['respostas'] = self::listar();
+            $dados['enquetes'] = $resumo;
+        }
+        if (autorizacoes::pode('rel_informe', $userid)) {
+            $dados['informes'] = self::resumo_informes();
+        }
+        if (autorizacoes::pode('rel_publicacao', $userid)) {
+            $dados['publicacoes'] = self::resumo_publicacoes();
+        }
+        if (autorizacoes::pode('rel_lista_presenca', $userid)) {
+            $dados['listas'] = self::resumo_listas();
+        }
+        if (autorizacoes::pode('rel_diario', $userid)) {
+            $dados['diarios'] = self::resumo_diarios();
+        }
+        if (autorizacoes::pode('rel_programacao', $userid)) {
+            $dados['programacoes'] = self::resumo_programacao();
+        }
+        if (autorizacoes::pode('rel_curso', $userid)) {
+            $dados['cursos'] = self::resumo_cursos();
+        }
+        return $dados;
+    }
+
+    /**
      * Respostas filtradas por enquete(s), no formato público da API.
      *
      * @param int $limite
@@ -129,7 +187,10 @@ class relatorios {
                 'enquete' => [
                     'id' => (int) $registro->enqueteid,
                     'name' => $registro->enquetename,
-                    'title' => $registro->enquetecode,
+                    // GA-12: o select traz `e.title` como `enquetename`; não existe
+                    // `enquetecode` na linha e a leitura devolvia null com aviso de
+                    // propriedade indefinida. O Título **é** o código da enquete (§6).
+                    'title' => $registro->enquetename,
                 ],
                 'tipo' => $registro->tiponame,
                 'modalidade' => $registro->modalidadename,

@@ -79,8 +79,11 @@
                         <td>
                             <strong>{publicacao.tipo || publicacao.name}</strong>
                             <div class="gs-relatorio-meta">
-                                <span>{publicacao.title}</span>
-                                <span>{publicacao.name}</span>
+                                <!-- Título (Aviso_) e tipo são o mesmo valor quando não há
+                                     modalidade de fluxo; o cabeçalho já mostra um dos dois. -->
+                                {#if publicacao.name !== (publicacao.tipo || '')}
+                                    <span>{publicacao.name}</span>
+                                {/if}
                                 {#if publicacao.modalidade}
                                     <span>{publicacao.modalidade}</span>
                                 {/if}

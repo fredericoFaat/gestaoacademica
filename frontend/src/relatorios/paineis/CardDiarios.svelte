@@ -24,7 +24,9 @@
 
 <section class="sys-cartao gs-diarios" aria-labelledby="gs-diarios-titulo">
     <div class="sys-cartao-corpo">
-        <h3 id="gs-diarios-titulo" class="sys-cartao-titulo">Diários de instrução</h3>
+        <div class="sys-faixa-escura">
+            <h3 id="gs-diarios-titulo">Diários de instrução</h3>
+        </div>
 
         <p class="sys-cartao-texto sys-muted">
             Observações e fatos observados registrados por encontro, separados da lista de presença.

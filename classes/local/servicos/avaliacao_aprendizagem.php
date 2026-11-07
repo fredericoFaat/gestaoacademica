@@ -169,12 +169,11 @@ class avaliacao_aprendizagem {
         if (!$turmaids) {
             return [];
         }
-        $permitidos = [];
-        foreach ($DB->get_records_list('local_gestaoacademica_turma', 'id', $turmaids, '', 'id, userids') as $turma) {
-            foreach (comum::ids_array($turma->userids) as $userid) {
-                $permitidos[$userid] = true;
-            }
-        }
+        // Índice de participação (GA-11): os estudantes das turmas do vínculo
+        // saem de uma consulta indexada, sem decodificar o JSON de cada turma.
+        $permitidos = array_fill_keys(
+            \local_gestaoacademica\local\servicos\gestor::participantes_das_turmas($turmaids), true
+        );
         if (!$permitidos) {
             return [];
         }

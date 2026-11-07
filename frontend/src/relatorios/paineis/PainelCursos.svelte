@@ -57,7 +57,6 @@
                         <td>
                             <strong>{curso.name}</strong>
                             <div class="gs-relatorio-meta">
-                                <span>{curso.title}</span>
                                 <span>{curso.sigla || 'Sem sigla'}</span>
                                 <span>{curso.tiponome || 'Sem tipo'}</span>
                                 {#if curso.perfilnome}

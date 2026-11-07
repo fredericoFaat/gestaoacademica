@@ -6,6 +6,7 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import ListaCurriculos from './ListaCurriculos.svelte';
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -31,6 +32,7 @@
         aoEditar,
         aoDetalhar,
         aoErro,
+        embutirLista = false,
     }: {
         config: ConfigApp;
         entidade: EntidadeCurriculo;
@@ -43,6 +45,8 @@
         aoEditar: (registro: RegistroCurriculo, etapa?: EntidadeCurriculo) => void;
         aoDetalhar: (registro: RegistroCurriculo, gatilho: HTMLElement) => void;
         aoErro: (mensagem: string) => void;
+        /** Atalhos de etapa única: a lista fica no fim do formulário, como nos grupos. */
+        embutirLista?: boolean;
     } = $props();
 
     const PREFIXO: Record<string, string> = {
@@ -69,6 +73,16 @@
         prerequisito: 'os pré-requisitos do currículo',
         avaliacao_tipo: 'a modalidade de avaliação',
         avaliacao: 'a avaliação',
+    };
+    // Título da lista embutida nos atalhos de etapa única (Módulo, Período...).
+    const LISTA: Record<EntidadeCurriculo, string> = {
+        modulo: 'Módulos cadastrados',
+        periodo: 'Períodos cadastrados',
+        curriculo: 'Currículos cadastrados',
+        vinculo: 'Vínculos do currículo cadastrados',
+        prerequisito: 'Pré-requisitos cadastrados',
+        avaliacao_tipo: 'Modalidades de avaliação cadastradas',
+        avaliacao: 'Avaliações cadastradas',
     };
 
     /** Linha do editor de vínculos; `chave` só identifica a linha na tela. */
@@ -686,6 +700,17 @@
                 </button>
             </div>
         </form>
+    {/if}
+
+    <!-- Atalhos de etapa única: a lista da etapa fica no fim do próprio
+         formulário, como no Novo grupo (§13). -->
+    {#if embutirLista}
+        <section class="gs-cadastrados-embutidos" aria-label={LISTA[entidade]}>
+            <hr class="gs-divisor" />
+            <h4 class="gs-passo-subtitulo">{LISTA[entidade]}</h4>
+            <ListaCurriculos {config} {entidade} {versao}
+                aoEditar={aoEditar} aoErro={aoErro} aoSucesso={aoSalvo} {aoDetalhar} />
+        </section>
     {/if}
 
 </div>

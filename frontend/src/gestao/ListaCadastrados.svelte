@@ -4,6 +4,8 @@
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type { DadosDetalhe, Registro, TipoCadastro } from '../lib/types';
 
     let {
@@ -55,11 +57,19 @@
     // vez, com confirmação e uma linha de auditoria para o lote.
     let selecionados = $state<number[]>([]);
     let confirmacaoLote = $state(false);
-    let todosSelecionados = $derived(registros.length > 0 && selecionados.length === registros.length);
+    // Cadastrados paginados de 5 em 5 (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(registros));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(registros, pagina));
+    // “Selecionar todas” marca a página aberta, que é a lista visível.
+    let todosSelecionados = $derived(
+        visiveis.length > 0 && visiveis.every((registro) => selecionados.includes(registro.id)),
+    );
 
-    /** Marca/desmarca todas as linhas listadas. */
+    /** Marca/desmarca todas as linhas da página aberta. */
     function alternarTodas(): void {
-        selecionados = todosSelecionados ? [] : registros.map((registro) => registro.id);
+        selecionados = todosSelecionados ? [] : visiveis.map((registro) => registro.id);
     }
 
     /** Marca/desmarca uma linha pelo id. */
@@ -118,6 +128,8 @@
     // Recarrega ao montar, ao trocar de tipo e sempre que 'versao' muda (salvar, editar ou excluir).
     $effect(() => {
         void tipo;
+        // Trocar de cadastro começa na primeira página daquela lista.
+        pagina = 1;
         void versao;
         // A seleção é da lista visível: trocar de etapa ou salvar/excluir limpa a marcação.
         selecionados = [];
@@ -159,7 +171,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each registros as registro (registro.id)}
+                    {#each visiveis as registro (registro.id)}
                         <tr>
                             <td>
                                 <input type="checkbox" checked={selecionados.includes(registro.id)}
@@ -191,6 +203,8 @@
                 </tbody>
             </table>
         </div>
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo={rotulosPlural[tipo]}
+            aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 

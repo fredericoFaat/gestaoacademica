@@ -7,8 +7,8 @@
      * A tela só mostra o fluxo do tipo da modalidade, para conferência — o servidor
      * deriva o tipo da modalidade na gravação.
      *
-     * Os informes já encaminhados ficam na seção **Cadastrados** do drawer, com
-     * exportação, edição e exclusão.
+     * Os informes já encaminhados ficam no fim deste formulário, com edição e
+     * exclusão (§13); a etapa Modalidade de informe mantém a seção Cadastrados.
      */
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -19,6 +19,7 @@
     import FluxoTipo from './FluxoTipo.svelte';
     import SeletorAnexo from './SeletorAnexo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
+    import ListaInformes from './ListaInformes.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     type TipoInforme = { id: number; name: string; title: string; tarefas: TarefaEnquete[] };
@@ -291,6 +292,15 @@
             </div>
         </form>
     {/if}
+
+    <!-- A lista da etapa fica no fim do próprio formulário, como no Novo grupo
+         (§13); a seção Cadastrados da etapa Informe deixa de existir. -->
+    <section class="gs-cadastrados-embutidos" aria-label="Informes cadastrados">
+        <hr class="gs-divisor" />
+        <h4 class="gs-passo-subtitulo">Informes cadastrados</h4>
+        <ListaInformes {config} versao={versaoInformes}
+            aoEditar={aoEditar} aoErro={aoErro} aoSucesso={excluiu} />
+    </section>
 </div>
 
 <DialogoConfirmacao

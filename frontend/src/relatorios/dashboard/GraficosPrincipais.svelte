@@ -16,11 +16,10 @@
     import { MESES_CURTOS } from '../comum';
     import PieChart from '../../lib/graficos/PieChart.svelte';
     import BarChart from '../../lib/graficos/BarChart.svelte';
-    import RadarChart from '../../lib/graficos/RadarChart.svelte';
     import EChart from '../../lib/graficos/EChart.svelte';
     import DetalheGrafico from '../../lib/graficos/DetalheGrafico.svelte';
     import { comAlfa, tema } from '../../lib/graficos/tema';
-    import type { Fatia, Barra, SerieRadar, CliqueGrafico } from '../../lib/graficos/types';
+    import type { Fatia, Barra, CliqueGrafico } from '../../lib/graficos/types';
     import type { Modalidade, ResumoDashboard } from './types';
 
     let { resumo }: { resumo: ResumoDashboard } = $props();
@@ -219,47 +218,6 @@
             : 0,
     );
 
-    // --- Teia de aranha: indicadores normalizados do período ---
-    let serieRadar = $derived.by((): SerieRadar[] => {
-        const k = resumo.kpis;
-        const maxFluxo = Math.max(1, k.fluxosPendentes, 10);
-        const maxEnquetes = Math.max(1, k.enquetesAtivas, 10);
-        return [
-            {
-                id: 'periodo',
-                rotulo: 'Indicadores do período',
-                pontos: [
-                    { eixo: 'Taxa enquete', valor: k.taxaMediaEnquete, max: 100, detalhe: { Taxa: `${k.taxaMediaEnquete}%` } },
-                    { eixo: 'Presença', valor: k.taxaPresenca, max: 100, detalhe: { Taxa: `${k.taxaPresenca}%` } },
-                    {
-                        eixo: 'Enquetes ativas',
-                        valor: Math.min(100, Math.round((k.enquetesAtivas / maxEnquetes) * 100)),
-                        max: 100,
-                        detalhe: { Total: k.enquetesAtivas },
-                    },
-                    {
-                        eixo: 'Fluxos pend.',
-                        valor: Math.min(100, Math.round((k.fluxosPendentes / maxFluxo) * 100)),
-                        max: 100,
-                        detalhe: { Total: k.fluxosPendentes },
-                    },
-                    {
-                        eixo: 'Informes and.',
-                        valor: Math.min(100, Math.round((k.informesAndamento / Math.max(1, k.informesAndamento + 5)) * 100)),
-                        max: 100,
-                        detalhe: { Total: k.informesAndamento },
-                    },
-                    {
-                        eixo: 'Cursos vinc.',
-                        valor: Math.min(100, Math.round((k.cursosVinculados / Math.max(1, k.cursosVinculados + 3)) * 100)),
-                        max: 100,
-                        detalhe: { Total: k.cursosVinculados },
-                    },
-                ],
-            },
-        ];
-    });
-
     // --- Estado do detalhe ---
     type DetalheEstado = {
         titulo: string;
@@ -383,7 +341,8 @@
         <p class="sys-muted dash-nota">Eventos dos dias programados no período.</p>
     </CartaoGrafico>
 
-    <!-- Presença (pizza) -->
+    <!-- Presença (pizza). O radar que vinha depois saiu: ele replotava, normalizados,
+         os seis números que os cards de KPI acima já mostram. -->
     <CartaoGrafico titulo="Distribuição de presença">
         <PieChart
             fatias={fatiasPresenca}
@@ -395,19 +354,6 @@
         <p class="sys-muted dash-nota">Discentes das listas do período.</p>
     </CartaoGrafico>
 
-    <!-- Teia de aranha (radar) -->
-    <CartaoGrafico titulo="Visão em teia de aranha" rotulo="Visão radar dos indicadores">
-        <RadarChart
-            series={serieRadar}
-            ariaLabel="Indicadores normalizados do período"
-            onselect={({ serie, ponto }) =>
-                abrirDetalhe(
-                    ponto ? `${serie.rotulo} · ${ponto.eixo}` : serie.rotulo,
-                    ponto?.detalhe ?? serie.detalhe,
-                )}
-        />
-        <p class="sys-muted dash-nota">Indicadores normalizados (0–100) do período selecionado.</p>
-    </CartaoGrafico>
 </div>
 
 {#if detalhe}

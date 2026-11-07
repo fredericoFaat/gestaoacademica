@@ -349,7 +349,9 @@
                 <aside class="sys-cartao gs-explorador-painel" aria-label="Detalhes do nó selecionado">
                     <div class="sys-cartao-corpo">
                         {#if noSelecionado}
-                            <h3 class="sys-cartao-titulo">{noSelecionado.nome || 'Sem nome'}</h3>
+                            <div class="sys-faixa-escura">
+                                <h3>{noSelecionado.nome || 'Sem nome'}</h3>
+                            </div>
                             <p class="sys-muted gs-explorador-painel-tipo">{noSelecionado.rotulo}</p>
                             <dl class="gs-explorador-detalhes">
                                 <dt>Título</dt>
@@ -376,7 +378,9 @@
                                 <p class="sys-muted gs-explorador-painel-nota">Vizinhos já carregados no grafo.</p>
                             {/if}
                         {:else}
-                            <h3 class="sys-cartao-titulo">Como usar</h3>
+                            <div class="sys-faixa-escura">
+                                <h3>Como usar</h3>
+                            </div>
                             <p class="sys-muted gs-explorador-painel-nota">
                                 Clique em um nó para ver os detalhes e em <strong>Expandir</strong> para
                                 carregar o próximo nível da formação. O mapa abre nos cursos acadêmicos;

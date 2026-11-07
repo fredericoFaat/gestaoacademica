@@ -6,7 +6,6 @@
     // `embutido` monta só o conteúdo: o Relatório já tem o painel dele aberto e
     // coloca o detalhe dentro. Os demais abrem o drawer inteiro.
     import type { Snippet } from 'svelte';
-    import { rotuloTipoEtapa } from '../fluxo';
     import ChecklistInforme from '../ChecklistInforme.svelte';
     import type { ItemChecklistInforme } from '../types';
     import type { AuditoriaLinha } from '../auditoria';
@@ -22,9 +21,7 @@
     import HistoricoMovimentos from '../HistoricoMovimentos.svelte';
     import MapaFluxo from '../MapaFluxo.svelte';
     import DetalheCards from './DetalheCards.svelte';
-    import DetalheUsuarios from './DetalheUsuarios.svelte';
     import PareceresFluxo from './PareceresFluxo.svelte';
-    import ParticipantesFluxo from './ParticipantesFluxo.svelte';
 
     type Modalidade = 'enquete' | 'informe' | 'publicacao' | 'lista_presenca' | 'diario';
     type Parecer = { usuario: string; parecer: string; timemodified: number };
@@ -181,6 +178,14 @@
             : modalidade === 'informe' ? 'Informe'
                 : modalidade === 'publicacao' ? 'Aviso' : 'Enquete');
     let titulo = $derived(tituloCustom || historico?.enquete.name || resultado?.enquete.name || 'Detalhes');
+    /** Título do registro como as telas o mostram (o mesmo do cabeçalho). */
+    let tituloRegistro = $derived(resultado?.enquete.title || resultado?.enquete.name || '');
+    /**
+     * O card de Título só entra quando o cabeçalho não repete o mesmo valor.
+     * No drawer da Caixa, da Análise e do Arquivo o h2 já é o título; no
+     * Relatório embutido não há cabeçalho aqui, então o card continua.
+     */
+    let mostrarTituloCard = $derived(embutido || tituloRegistro !== titulo);
     let arquivadapor = $derived(resultado?.arquivadapor || resultado?.enquete.arquivadapor || '');
     let etapas = $derived(resultado?.etapas ?? []);
     let etapaatual = $derived(resultado?.etapaatual ?? null);
@@ -246,9 +251,14 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else if resultado}
-        <!-- Identificação e usuários no padrão único de todos os detalhes (§12). -->
+        <!-- Identificação no padrão único de todos os detalhes (§12). O criador, a
+             data de envio, a etapa atual e os participantes ficam só no mapa do
+             fluxo logo abaixo: a lista de usuários e a de participantes repetiam
+             cada um desses campos. -->
         <DetalheCards cards={[
-            { rotulo: 'Título', valor: resultado.enquete.title || resultado.enquete.name },
+            ...(mostrarTituloCard
+                ? [{ rotulo: 'Título', valor: tituloRegistro }]
+                : []),
             { rotulo: 'Tipo', valor: rotuloTipo },
             { rotulo: 'Situação', valor: situacao || SEM_DATA },
             ...(resultado.enquete.arquivadaem
@@ -256,18 +266,6 @@
                     rotulo: 'Arquivada por',
                     valor: arquivadapor || SEM_DATA,
                     nota: dataHora(resultado.enquete.arquivadaem),
-                }]
-                : []),
-        ]} />
-
-        <DetalheUsuarios id="gs-detalhe-usuarios" linhas={[
-            { rotulo: 'Enviado por', valor: resultado.enquete.criadopor || SEM_DATA },
-            { rotulo: 'Enviado em', valor: dataHora(resultado.enquete.timecreated ?? 0) },
-            ...(etapaatual
-                ? [{
-                    rotulo: 'Etapa atual',
-                    valor: `${rotuloTipoEtapa(etapaatual.tipo)}`
-                        + ` com ${etapaatual.usuario || (nomesvisiveis ? `Usuário #${etapaatual.userid}` : 'Responsável interno')}`,
                 }]
                 : []),
         ]} />
@@ -499,8 +497,6 @@
             })}
             descricao="Da criação às etapas de análise e arquivamento, com o responsável de cada uma."
             vazio="A enquete ainda não foi encaminhada: as etapas nascem das tarefas do tipo de enquete." />
-
-        <ParticipantesFluxo id="gs-detalhe-participantes" etapas={etapas} {nomesvisiveis} />
 
         <!-- Conteúdo da modalidade que o fluxo carrega junto do registro. -->
         {#if modalidade === 'informe' || modalidade === 'publicacao'}

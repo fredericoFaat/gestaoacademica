@@ -19,14 +19,11 @@
     import { operationApi } from '../../lib/api';
     import type { ConfigApp } from '../../lib/mount';
     import { baixarCsv } from '../../lib/csv';
-    import { SEM_DATA, dataCurta, dataHora } from '../../lib/datas';
+    import { SEM_DATA, dataHora } from '../../lib/datas';
     import Alerta from '../../lib/ui/Alerta.svelte';
     import Botao from '../../lib/ui/Botao.svelte';
-    import Kpi from './Kpi.svelte';
     import Selo from '../../lib/ui/Selo.svelte';
-    import EChart from '../../lib/graficos/EChart.svelte';
-    import { comAlfa, paletaSeries, tema } from '../../lib/graficos/tema';
-    import type { EChartsOption } from 'echarts';
+    import Cartao from './Cartao.svelte';
 
     /** Estudante do seletor. */
     type Estudante = { id: number; nome: string; username: string };
@@ -140,9 +137,6 @@
         painel?.funcoes.find((funcao) => funcao.id === funcaoSelecionadaId) ?? null,
     );
 
-    /** Título do estudante escolhido (o seletor manda no cabeçalho do bloco). */
-    const estudante = $derived(usuarios.find((usuario) => usuario.id === userid) ?? null);
-
     /** Número com uma casa e vírgula, ou o marcador de ausência. */
     function formatar(valor: number | null | undefined): string {
         if (valor === null || valor === undefined) {
@@ -187,142 +181,6 @@
                 return { texto: 'Sem indício', tom: 'sucesso' };
         }
     }
-
-    /**
-     * Tooltip do eixo: percentual da função, θ ajustado e o contexto da ocasião.
-     *
-     * As duas séries vivem em eixos diferentes (percentual × logits), então o
-     * sufixo "%" não pode ser fixo: cada linha é formatada pelo que ela é.
-     */
-    function formatarTooltip(parametros: unknown): string {
-        const lista = (Array.isArray(parametros) ? parametros : [parametros]) as {
-            marker?: string;
-            seriesName?: string;
-            value?: unknown;
-            dataIndex?: unknown;
-        }[];
-        const indice = Number(lista[0]?.dataIndex ?? -1);
-        const ponto = funcaoSelecionada?.serie[indice];
-        if (!ponto) {
-            return '';
-        }
-        const linhas = lista
-            .map((item) => {
-                const valor = Number(item.value);
-                if (!Number.isFinite(valor)) {
-                    return '';
-                }
-                const rotulo = item.seriesName === 'θ ajustado'
-                    ? formatar(valor)
-                    : `${formatar(valor)}%`;
-                return `<li>${item.marker ?? ''}${item.seriesName ?? ''}: <strong>${rotulo}</strong></li>`;
-            })
-            .filter(Boolean)
-            .join('');
-        const contexto = ponto.marcadores.length
-            ? ponto.marcadores.join(' · ')
-            : (ponto.comcontexto ? 'Sem marcador' : 'Sem registro no dia');
-        const efeito = ponto.efeito === null ? '' : `<br>Efeito contextual: ${delta(ponto.efeito)} logits`;
-        const residuo = ponto.residuo === null ? '' : `<br>Resíduo da função: ${delta(ponto.residuo)}`;
-        return `<div class="gc-tooltip"><strong>${ponto.quiz} · ${dataCurta(ponto.time)}</strong>`
-            + `<ul>${linhas}</ul><span class="gc-tooltip-nota">${contexto}${efeito}${residuo}</span></div>`;
-    }
-
-    /**
-     * Opção do gráfico da função: acerto por tentativa, na ordem das tentativas.
-     *
-     * A linha é o percentual ponderado da função naquela tentativa; o ponto com
-     * contexto registrado é o único que entra nas comparações do bloco 3.
-     */
-    let opcaoSerie = $derived.by((): EChartsOption => {
-        const funcao = funcaoSelecionada;
-        if (!funcao || funcao.serie.length === 0) {
-            return {};
-        }
-        const t = tema();
-        return {
-            animation: false,
-            grid: { left: 8, right: 20, top: 28, bottom: 8, containLabel: true },
-            tooltip: { trigger: 'axis', confine: true, formatter: formatarTooltip },
-            xAxis: {
-                type: 'category',
-                data: funcao.serie.map((ponto) => dataCurta(ponto.time)),
-                axisLabel: { color: t.muted },
-                axisLine: { lineStyle: { color: t.borda } },
-            },
-            yAxis: [
-                {
-                    type: 'value',
-                    min: 0,
-                    max: 100,
-                    axisLabel: { color: t.muted, formatter: '{value}%' },
-                    splitLine: { lineStyle: { color: t.grade } },
-                },
-                {
-                    // θ ajustado (logits): eixo próprio, senão a escala de 0–100
-                    // achata a série e ela some do gráfico.
-                    type: 'value',
-                    scale: true,
-                    position: 'right',
-                    axisLabel: { color: t.muted },
-                    splitLine: { show: false },
-                },
-            ],
-            series: [{
-                type: 'line',
-                name: funcao.sigla || funcao.nome,
-                // Três leituras por ponto: efeito contextual negativo (vermelho cheio),
-                // ocasião **sem diário registrado** (círculo vazado — não há contexto
-                // para comparar) e o ponto normal (azul do tema).
-                data: funcao.serie.map((ponto) => {
-                    if (ponto.efeito !== null && ponto.efeito < 0) {
-                        return {
-                            value: ponto.percentual,
-                            symbolSize: 10,
-                            itemStyle: {
-                                color: paletaSeries()[3],
-                                borderColor: t.superficie,
-                                borderWidth: 2,
-                            },
-                        };
-                    }
-                    if (!ponto.comcontexto) {
-                        return {
-                            value: ponto.percentual,
-                            symbol: 'emptyCircle',
-                            symbolSize: 9,
-                            itemStyle: {
-                                color: t.superficie,
-                                borderColor: t.muted,
-                                borderWidth: 2,
-                            },
-                        };
-                    }
-                    return { value: ponto.percentual, symbolSize: 7, itemStyle: { color: t.brand } };
-                }),
-                symbolSize: 7,
-                lineStyle: { color: t.brand, width: 2 },
-                itemStyle: { color: t.brand },
-                areaStyle: { color: comAlfa(t.brand, 0.1) },
-            },
-            // θ ajustado pelo contexto, no eixo da direita (logits). O tracejado
-            // distingue da medida bruta, que é a série principal.
-            ...(funcao.serie.some((ponto) => ponto.thetaajustado !== null)
-                ? [{
-                    type: 'line' as const,
-                    name: 'θ ajustado',
-                    yAxisIndex: 1,
-                    symbol: 'diamond',
-                    symbolSize: 6,
-                    connectNulls: false,
-                    lineStyle: { color: paletaSeries()[1], width: 1.5, type: 'dashed' as const },
-                    itemStyle: { color: paletaSeries()[1] },
-                    data: funcao.serie.map((ponto) => ponto.thetaajustado),
-                }]
-                : []),
-            ],
-        };
-    });
 
     /** Carrega o seletor de estudantes (mesma lista do Diagnóstico discente). */
     async function carregar(): Promise<void> {
@@ -478,110 +336,37 @@
         {/if}
 
         {#if painel}
-            <section class="gs-kpis" aria-label="Resumo do painel">
-                <Kpi rotulo="Tentativas" nota={`${painel.resumo.tentativascomcontexto} com contexto registrado`}>
-                    {painel.resumo.tentativas}</Kpi>
-                <Kpi rotulo="Acerto ponderado" nota={`${painel.resumo.respostas} respostas de item`}>
-                    {pct(painel.resumo.percentual)}</Kpi>
-                <Kpi rotulo="Funções medidas" nota="Funções do catálogo com item respondido">
-                    {painel.resumo.funcoesmedidas}/{painel.resumo.funcoes}</Kpi>
-                <Kpi rotulo="Itens calibrados" nota="Com dificuldade (b) na TRI">
-                    {painel.resumo.itenscalibrados}/{painel.resumo.itens}</Kpi>
-            </section>
+            <p class="sys-muted gs-cognitivo-resumo" role="status">
+                {painel.resumo.tentativas} tentativa(s) no recorte
+                ({painel.resumo.tentativascomcontexto} com contexto registrado) ·
+                acerto ponderado {pct(painel.resumo.percentual)} em {painel.resumo.respostas}
+                resposta(s) · {painel.resumo.funcoesmedidas} de {painel.resumo.funcoes}
+                função(ões) medida(s) · {painel.resumo.itenscalibrados} de {painel.resumo.itens}
+                item(ns) calibrado(s).
+            </p>
 
-            <Alerta tom="info" papel="status">
-                A comparação contextual só usa tentativas com diário de instrução no dia (ou no dia
-                anterior, janela de {painel.resumo.janela} dia). Tentativa sem registro fica fora
-                dos dois lados: ausência de registro não é ausência da condição.
-            </Alerta>
-
-            <!-- 1. Desenvolvimento cognitivo: o que persiste entre tentativas. -->
-            <section class="gs-bloco" aria-labelledby="gs-cognitivo-desenvolvimento">
-                <h4 id="gs-cognitivo-desenvolvimento">Desenvolvimento cognitivo</h4>
+            <!-- 1. Desenvolvimento por tentativa: o θ ajustado de cada ocasião. A tabela
+                 de funções, a tendência e o histórico ficam na camada 1 do Perfil
+                 cognitivo e não se repetem aqui. -->
+            <Cartao acordeao aberto={false} titulo="Desenvolvimento por tentativa (θ ajustado)"
+                id="gs-cognitivo-desenvolvimento">
                 <p class="sys-muted">
-                    Acerto ponderado pela nota máxima de cada item, por função do catálogo.
-                    A tendência é o delta entre a primeira e a última tentativa com a função.
+                    Acerto ponderado da função em cada tentativa, com o θ da TRI, o θ ajustado
+                    pelo contexto (τ + γ·t), o resíduo da função e as condições registradas
+                    naquela aula. A tendência e o histórico da função ficam na camada 1 do
+                    relatório — aqui a leitura é ocasião a ocasião.
                 </p>
-
-                <div class="gs-relatorio-tabela">
-                    <table class="sys-tabela">
-                        <thead>
-                            <tr>
-                                <th scope="col">Função</th>
-                                <th scope="col" class="gs-numero">Respostas</th>
-                                <th scope="col" class="gs-numero">Acerto</th>
-                                <th scope="col" class="gs-numero">Tendência</th>
-                                <th scope="col">Indício</th>
-                                <th scope="col">Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {#each painel.funcoes as funcao (funcao.id)}
-                                <tr>
-                                    <td>
-                                        {#if funcao.sigla}
-                                            <strong>{funcao.sigla}</strong> · {funcao.nome}
-                                        {:else}
-                                            {funcao.nome}
-                                        {/if}
-                                    </td>
-                                    <td class="gs-numero">{funcao.respostas}</td>
-                                    <td class="gs-numero">{pct(funcao.percentual)}</td>
-                                    <td class="gs-numero">
-                                        {delta(funcao.tendencia.delta)}
-                                        {#if funcao.tendencia.pontos > 0}
-                                            <span class="sys-muted">({funcao.tendencia.pontos})</span>
-                                        {/if}
-                                    </td>
-                                    <td>
-                                        <Selo tom={seloIndicio(funcao.indicio).tom}
-                                            tamanho="sm">{seloIndicio(funcao.indicio).texto}</Selo>
-                                    </td>
-                                    <td>
-                                        <div class="gs-cognitivo-acoes">
-                                            <button type="button"
-                                                class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                aria-pressed={funcaoSelecionadaId === funcao.id}
-                                                disabled={funcao.serie.length === 0}
-                                                onclick={() => (funcaoSelecionadaId = funcao.id)}>
-                                                Ver
-                                            </button>
-                                            {#if aoInvestigar && userid > 0 && funcao.respostas > 0}
-                                                <button type="button"
-                                                    class="sys-botao sys-botao-contorno sys-botao-xs"
-                                                    onclick={() => aoInvestigar?.(funcao.id, userid)}>
-                                                    Evidências
-                                                </button>
-                                            {/if}
-                                        </div>
-                                    </td>
-                                </tr>
-                            {/each}
-                        </tbody>
-                    </table>
-                </div>
-
+                <label class="gs-filtro">
+                    <span>Função cognitiva</span>
+                    <select class="sys-selecao sys-selecao-sm" bind:value={funcaoSelecionadaId}>
+                        {#each painel.funcoes as funcao (funcao.id)}
+                            <option value={funcao.id} disabled={funcao.serie.length === 0}>
+                                {funcao.sigla ? `${funcao.sigla} · ` : ''}{funcao.nome}
+                            </option>
+                        {/each}
+                    </select>
+                </label>
                 {#if funcaoSelecionada && funcaoSelecionada.serie.length > 0}
-                    <h4 class="gs-passo-subtitulo">
-                        {funcaoSelecionada.sigla || funcaoSelecionada.nome} por tentativa
-                    </h4>
-                    <div class="gs-cognitivo-grafico">
-                        <EChart option={opcaoSerie} altura="14rem"
-                            ariaLabel={`Acerto da função ${funcaoSelecionada.nome} em cada tentativa do discente.`} />
-                    </div>
-                    <p class="sys-muted gs-grafico-nota">
-                        Inclinação estimada: {delta(funcaoSelecionada.tendencia.inclinacao)} por
-                        tentativa{funcaoSelecionada.tendencia.valido ? '' : ' (amostra curta: leia como indício)'}.
-                        Ponto <strong>em vermelho</strong>: ocasião com efeito contextual negativo
-                        (Σβ &lt; 0) — a condição da aula deslocou o desempenho para baixo.
-                        Ponto <strong>vazado</strong>: ocasião sem diário de instrução no dia (ou no
-                        anterior), então sem contexto para comparar — ausência de registro não é
-                        ausência de condição.
-                        Linha <strong>tracejada (eixo da direita)</strong>: θ ajustado pelo contexto,
-                        em logits — a camada estável estimada pelo modelo, sem o efeito da condição
-                        daquela aula.
-                    </p>
-
                     <div class="gs-relatorio-tabela">
                         <table class="sys-tabela">
                             <thead>
@@ -634,12 +419,15 @@
                             </tbody>
                         </table>
                     </div>
+                {:else}
+                    <p class="sys-vazio">
+                        A função escolhida ainda não tem tentativa com item respondido no recorte.
+                    </p>
                 {/if}
-            </section>
+            </Cartao>
 
             <!-- 2. Exigências dos itens: o que a questão mobiliza e o quanto ela cobra. -->
-            <section class="gs-bloco" aria-labelledby="gs-cognitivo-itens">
-                <h4 id="gs-cognitivo-itens">Exigências dos itens</h4>
+            <Cartao acordeao aberto={false} titulo="Exigências dos itens" id="gs-cognitivo-itens">
                 <p class="sys-muted">
                     Cada questão respondida pelo discente, com as funções cognitivas que mobiliza
                     e a dificuldade calibrada (b) no conjunto do questionário ou global.
@@ -678,52 +466,34 @@
                         </table>
                     </div>
                 {/if}
-            </section>
+            </Cartao>
 
-            <!-- 3. Condições contextuais: fatos observados e metodologia da aula. -->
-            <section class="gs-bloco" aria-labelledby="gs-cognitivo-contexto">
-                <h4 id="gs-cognitivo-contexto">Condições contextuais</h4>
+            <!-- 3. Acerto com e sem cada marcador: a comparação contextual com o N dos
+                 dois lados e o EP da diferença. A lista de marcadores (origem, ocasiões
+                 e datas) fica na camada 3 e o modelo com o contexto dentro, na camada 5
+                 do Perfil cognitivo — não se repetem aqui. -->
+            <Cartao acordeao aberto={false} titulo="Acerto com e sem cada marcador"
+                id="gs-cognitivo-contexto">
                 <p class="sys-muted">
-                    Fatos observados e metodologias registrados no diário de instrução das aulas
-                    em que o discente respondeu. A diferença é "sem o marcador" menos "com o
-                    marcador": positiva significa pior desempenho quando ele aparece.
+                    Cada linha é uma função comparada em um marcador. A diferença é “sem o
+                    marcador” menos “com o marcador”: positiva significa pior desempenho quando
+                    ele aparece. O erro-padrão é o da diferença entre as duas proporções — a
+                    diferença só passa do ruído quando fica fora da banda de 95% (±1,96 EP) — e
+                    o indício contextual exige as duas condições: acima do limiar e da banda.
                 </p>
+
+                <Alerta tom="info" papel="status">
+                    A comparação contextual só usa tentativas com diário de instrução no dia (ou no dia
+                    anterior, janela de {painel.resumo.janela} dia). Tentativa sem registro fica fora
+                    dos dois lados: ausência de registro não é ausência da condição.
+                </Alerta>
+
                 {#if painel.contexto.marcadores.length === 0}
                     <p class="sys-vazio">
                         Nenhum marcador contextual nas tentativas do discente. O diário de instrução
                         é a origem dos fatos observados e da metodologia.
                     </p>
                 {:else}
-                    <div class="gs-relatorio-tabela">
-                        <table class="sys-tabela">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Marcador</th>
-                                    <th scope="col">Origem</th>
-                                    <th scope="col" class="gs-numero">Ocasiões</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {#each painel.contexto.marcadores as marcador (marcador.chave)}
-                                    <tr>
-                                        <td>{marcador.rotulo}</td>
-                                        <td>
-                                            {marcador.tipo === 'metodologia' ? 'Metodologia didática' : 'Fato observado'}
-                                        </td>
-                                        <td class="gs-numero">{marcador.ocasioes}</td>
-                                    </tr>
-                                {/each}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <h4 class="gs-passo-subtitulo">Ns e erro-padrão por comparação</h4>
-                    <p class="sys-muted">
-                        Cada linha é uma função comparada em um marcador. O erro-padrão é o da
-                        diferença entre as duas proporções: a diferença só passa do ruído quando
-                        fica fora da banda de 95% (±1,96 EP). O indício contextual exige as duas
-                        condições — diferença acima do limiar **e** acima da banda.
-                    </p>
                     <div class="gs-relatorio-tabela">
                         <table class="sys-tabela">
                             <thead>
@@ -774,106 +544,12 @@
                             </tbody>
                         </table>
                     </div>
-
-                    <h4 class="gs-passo-subtitulo">θ ajustado pelo contexto (covariável no modelo)</h4>
-                    <p class="sys-muted">
-                        O modelo mantém o Rasch e acrescenta dois termos: a tendência do aluno ao
-                        longo da série (γ·t) e o deslocamento de cada marcador presente na
-                        ocasião (Σβ). O <strong>θ ajustado</strong> é τ + γ·t — o que o aluno
-                        rende naquela altura sem o efeito da condição da aula — e o
-                        <strong>efeito</strong> é o deslocamento daquela aula. O θ ajustado é uma
-                        estimativa do modelo (escala dos logits com o b como offset): compare-o
-                        com ele mesmo ao longo do tempo, não com o θ da TRI.
-                    </p>
-                    {#if !painel.modelo.identificavel}
-                        <Alerta tom="aviso" papel="status">
-                            Sem variação na composição dos marcadores entre as
-                            {painel.modelo.ocasioes} ocasião(ões): o efeito de cada marcador fica
-                            confundido com o θ da tentativa e não é identificável. Mantenha a
-                            leitura pelas comparações de resíduo e de acerto.
-                        </Alerta>
-                    {:else if !painel.modelo.convergiu}
-                        <Alerta tom="aviso" papel="status">
-                            O modelo não estimou o θ de ocasião suficiente
-                            ({painel.modelo.ocasioescomtheta} de {painel.modelo.ocasioes}):
-                            tentativa com acerto total ou nulo não identifica habilidade. Leia o
-                            efeito pelos resíduos e pelas comparações de acerto.
-                        </Alerta>
-                    {:else}
-                        <p class="sys-muted">
-                            {painel.modelo.ciclos} ciclo(s)
-                            {painel.modelo.convergiu ? ', convergiu' : ', sem convergência'} ·
-                            nível τ {formatar(painel.modelo.nivel)} · tendência
-                            {formatar(painel.modelo.tendencia)} por série ·
-                            {painel.modelo.respostas} resposta(s) no ajuste.
-                        </p>
-                        <p class="sys-muted">
-                            Ridge {formatar(painel.modelo.validacao.ridge)}
-                            {#if painel.modelo.validacao.dobras > 0}
-                                escolhido por {painel.modelo.validacao.dobras} dobra(s) de
-                                validação cruzada sobre as ocasiões
-                                {#if painel.modelo.validacao.perda !== null}
-                                    (log-loss {formatar(painel.modelo.validacao.perda)})
-                                {/if}
-                            {:else}
-                                padrão: poucas ocasiões para validar em dobras
-                            {/if}. A mesma pena vale para todos os marcadores; nível e
-                            tendência continuam livres.
-                        </p>
-                        {#if painel.modelo.validacao.noborda}
-                            <Alerta tom="aviso" papel="status">
-                                O ridge vencedor está na ponta da grade testada: com estas
-                                ocasiões o efeito de cada marcador ainda não é estável. Leia β
-                                como direção, não como tamanho.
-                            </Alerta>
-                        {/if}
-                        <div class="gs-relatorio-tabela">
-                            <table class="sys-tabela">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Marcador</th>
-                                        <th scope="col">Origem</th>
-                                        <th scope="col" class="gs-numero">β (logits)</th>
-                                        <th scope="col" class="gs-numero">EP</th>
-                                        <th scope="col" class="gs-numero">Banda 95%</th>
-                                        <th scope="col" class="gs-numero">Efeito</th>
-                                        <th scope="col" class="gs-numero">Ocasiões</th>
-                                        <th scope="col">Leitura</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {#each painel.modelo.marcadores as marcador (marcador.chave)}
-                                        <tr>
-                                            <td>{marcador.rotulo}</td>
-                                            <td>
-                                                {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato observado'}
-                                            </td>
-                                            <td class="gs-numero">{formatar(marcador.beta)}</td>
-                                            <td class="gs-numero">{formatar(marcador.erropadrao)}</td>
-                                            <td class="gs-numero">{formatar(marcador.banda)}</td>
-                                            <td class="gs-numero">{delta(marcador.efeitopp)}</td>
-                                            <td class="gs-numero">{marcador.ocasioes}</td>
-                                            <td>
-                                                {#if marcador.erropadrao === null}
-                                                    <span class="sys-muted">Sem EP</span>
-                                                {:else if marcador.significativo}
-                                                    <Selo tom="aviso" tamanho="sm">fora da banda</Selo>
-                                                {:else}
-                                                    <span class="sys-muted">dentro do ruído</span>
-                                                {/if}
-                                            </td>
-                                        </tr>
-                                    {/each}
-                                </tbody>
-                            </table>
-                        </div>
-                    {/if}
                 {/if}
-            </section>
+            </Cartao>
 
             <!-- 4. Indícios: o que investigar, com o N de cada lado. -->
-            <section class="gs-bloco" aria-labelledby="gs-cognitivo-indicios">
-                <h4 id="gs-cognitivo-indicios">Indícios para investigar</h4>
+            <Cartao acordeao aberto={false} titulo="Indícios para investigar"
+                id="gs-cognitivo-indicios">
                 <p class="sys-muted">
                     Mínimos aplicados: {painel.resumo.minrespostas} respostas em cada lado da
                     comparação, {painel.resumo.minfuncao} na função e
@@ -960,7 +636,7 @@
                         {/each}
                     </ul>
                 {/if}
-            </section>
+            </Cartao>
 
             <p class="sys-muted gs-grafico-nota">
                 Painel de leitura: não é diagnóstico nem avaliação fechada da função. O erro em um
@@ -973,12 +649,8 @@
 </section>
 
 <style>
-    /* Moldura do gráfico: o desenho é do ECharts. */
-    .gs-cognitivo-grafico {
-        margin-top: 0.5rem;
-        background: var(--sys-superficie);
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio-card);
+    .gs-cognitivo-resumo {
+        margin: 0;
     }
 
     .gs-cognitivo-indicios {
@@ -999,12 +671,6 @@
     .gs-cognitivo-indicio-acoes {
         display: flex;
         justify-content: flex-end;
-    }
-
-    .gs-cognitivo-acoes {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.25rem;
     }
 
     .gs-cognitivo-nota {

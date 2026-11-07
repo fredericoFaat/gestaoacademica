@@ -7,6 +7,8 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type { ProjetoPedagogico, RegistroProjeto } from './types';
 
     let {
@@ -31,6 +33,11 @@
     // Seleção em lote (§16) da lista embutida no formulário.
     let selecionados = $state<number[]>([]);
     let geracao = 0;
+    // Cadastrados paginados de 5 em 5 (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(projetos));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(projetos, pagina));
 
     /** Carrega os projetos pedagógicos cadastrados. */
     async function carregar(): Promise<void> {
@@ -71,7 +78,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="projeto" {aoErro} />
-    <SelecaoLote {config} entidade="projeto" itens={projetos} bind:selecionados {aoErro} {aoSucesso} />
+    <SelecaoLote {config} entidade="projeto" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if projetos.length === 0}
@@ -90,7 +97,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each projetos as projeto (projeto.id)}
+                    {#each visiveis as projeto (projeto.id)}
                         <tr>
                             <td><SelecaoCaixa id={projeto.id} rotulo={projeto.title} bind:selecionados /></td>
                             <td>{projeto.id}</td>
@@ -118,6 +125,8 @@
                 </tbody>
             </table>
         </div>
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="projetos pedagógicos"
+            aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 

@@ -1,0 +1,325 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace local_gestaoacademica\local\api\acoes;
+
+defined('MOODLE_INTERNAL') || die();
+
+use local_gestaoacademica\local\auditoria;
+use local_gestaoacademica\local\capabilities;
+use local_gestaoacademica\local\servicos\avaliacao_aprendizagem;
+use local_gestaoacademica\local\servicos\caixas;
+use local_gestaoacademica\local\servicos\classificador;
+use local_gestaoacademica\local\servicos\cognitivo;
+use local_gestaoacademica\local\servicos\tentativas;
+use local_gestaoacademica\local\servicos\competencias;
+use local_gestaoacademica\local\servicos\csv;
+use local_gestaoacademica\local\servicos\cursos;
+use local_gestaoacademica\local\servicos\dashboard;
+use local_gestaoacademica\local\servicos\diagnostico;
+use local_gestaoacademica\local\servicos\curriculos;
+use local_gestaoacademica\local\servicos\diarios;
+use local_gestaoacademica\local\servicos\docencias;
+use local_gestaoacademica\local\servicos\enquetes;
+use local_gestaoacademica\local\servicos\especialidades;
+use local_gestaoacademica\local\servicos\estrutura;
+use local_gestaoacademica\local\servicos\explorador;
+use local_gestaoacademica\local\servicos\gestor;
+use local_gestaoacademica\local\servicos\historico_discente;
+use local_gestaoacademica\local\servicos\historico_docente;
+use local_gestaoacademica\local\servicos\informes;
+use local_gestaoacademica\local\servicos\legendas;
+use local_gestaoacademica\local\servicos\listas_presenca;
+use local_gestaoacademica\local\servicos\metodologias;
+use local_gestaoacademica\local\servicos\neuro;
+use local_gestaoacademica\local\servicos\neuro_atividades;
+use local_gestaoacademica\local\servicos\programacao;
+use local_gestaoacademica\local\servicos\projetos;
+use local_gestaoacademica\local\servicos\publicacoes;
+use local_gestaoacademica\local\servicos\questionarios;
+use local_gestaoacademica\local\servicos\relatorios;
+use local_gestaoacademica\local\servicos\tarefas;
+use local_gestaoacademica\local\servicos\tri;
+use local_gestaoacademica\local\servicos\autorizacoes;
+use local_gestaoacademica\local\servicos\unidade_arquivo;
+use local_gestaoacademica\local\servicos\unidades;
+use local_gestaoacademica\local\servicos\usuarios;
+use local_gestaoacademica\local\api\resposta;
+use local_gestaoacademica\local\servicos\exclusao;
+
+/**
+ * Ações de API do domínio listas.
+ *
+ * A classe recebe o envelope já validado pelo roteador e só executa a ação.
+ * Cada case encerra a resposta por `resposta::enviar()`; o `return true` final
+ * documenta que a ação foi tratada.
+ *
+ * @package    local_gestaoacademica
+ * @copyright  2026
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+final class acoes_listas {
+    /**
+     * Executa uma ação do domínio.
+     *
+     * @param string $action ação da API
+     * @param array $payload payload já validado
+     * @return bool verdadeiro quando a ação pertence a este domínio
+     */
+    public static function executar(string $action, array $payload): bool {
+        global $DB, $USER, $CFG;
+        $tipo = (string) ($payload['tipo'] ?? '');
+        $entidadeCsv = (string) ($payload['entidade'] ?? '');
+
+        switch ($action) {
+        case 'lista_presenca_listar':
+            // Modalidades de fluxo, legendas de motivo de ausência e tempo limite
+            // alimentam o formulário; as listas encaminhadas são Cadastrados e só
+            // saem para quem tem a leitura do plugin (§15).
+            $dadosListaPresenca = listas_presenca::listar();
+            if (!capabilities::can_view()) {
+                $dadosListaPresenca['listas'] = [];
+            }
+            resposta::enviar(['ok' => true] + $dadosListaPresenca);
+            return true;
+
+        case 'lista_presenca_detalhar':
+            // A etapa Motivo de ausência não tem registro próprio para detalhar.
+            resposta::enviar(['ok' => true,
+                'registro' => listas_presenca::detalhar_lista((int) ($payload['id'] ?? 0))]);
+            return true;
+
+        case 'lista_presenca_proximo_codigo':
+            // `codigo` (Lista_de_presença_) é interno; a tela mostra e edita o `titulo`,
+            // que sai do projeto e do primeiro evento escolhidos (§16).
+            resposta::enviar(['ok' => true,
+                'codigo' => listas_presenca::proximo_codigo(),
+                'titulo' => listas_presenca::proximo_titulo(
+                    (int) ($payload['projetoid'] ?? 0),
+                    is_array($payload['eventos'] ?? null) ? $payload['eventos'] : []
+                )]);
+            return true;
+
+        case 'lista_presenca_salvar':
+            // Acesso: sem manage só a lista nova; a edição é da gestão.
+            if (!capabilities::can_manage()
+                    && ((int) ($payload['id'] ?? 0) > 0 || (string) ($payload['entidade'] ?? '') !== listas_presenca::LISTA)) {
+                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
+            $entidadeListaSalva = (string) ($payload['entidade'] ?? '');
+            if ($entidadeListaSalva === listas_presenca::MOTIVO) {
+                // A etapa Motivo de ausência não grava: os motivos são as legendas
+                // marcadas como motivo de ausência (lidas do cadastro de legendas)
+                // e o tempo limite da lista é fixo em 20 minutos.
+                resposta::enviar(['ok' => true, 'id' => 0]);
+            }
+            $idListaSalva = listas_presenca::salvar_lista($payload, (int) $USER->id);
+            // A lista carrega presenças individuais: a trilha guarda só o resumo.
+            $dadosAuditoriaLista = $entidadeListaSalva === listas_presenca::LISTA
+                ? [
+                    'tipoid' => (int) ($payload['tipoid'] ?? 0),
+                    'projetoid' => (int) ($payload['projetoid'] ?? 0),
+                    'eventos' => count(is_array($payload['eventos'] ?? null) ? $payload['eventos'] : []),
+                    'alunos' => count(is_array($payload['alunos'] ?? null) ? $payload['alunos'] : []),
+                ]
+                : $payload;
+            resposta::auditar('lista_presenca_salvar',
+                auditoria::entidade('lista_presenca', $entidadeListaSalva), $idListaSalva,
+                'Lista de presença: ' . $entidadeListaSalva . ' salvo: ' . (string) ($payload['title'] ?? ''),
+                $dadosAuditoriaLista);
+            resposta::enviar(['ok' => true, 'id' => $idListaSalva]);
+            return true;
+
+        case 'lista_presenca_excluir':
+            $entidadeListaExcluida = (string) ($payload['entidade'] ?? '');
+            $idListaExcluida = (int) ($payload['id'] ?? 0);
+            listas_presenca::excluir_lista($idListaExcluida);
+            resposta::auditar('lista_presenca_excluir',
+                auditoria::entidade('lista_presenca', $entidadeListaExcluida), $idListaExcluida,
+                'Exclusão de ' . $entidadeListaExcluida . ' da lista de presença #' . $idListaExcluida . '.');
+            resposta::enviar(['ok' => true]);
+            return true;
+
+        case 'lista_presenca_eventos':
+            // Calendário da lista: eventos da programação nas unidades em que o
+            // usuário tem designação em vigor.
+            $inicioLista = (int) ($payload['inicio'] ?? 0);
+            $fimLista = (int) ($payload['fim'] ?? 0);
+            if ($inicioLista <= 0 || $fimLista <= $inicioLista) {
+                throw new \moodle_exception('erro_data_invalida', 'local_gestaoacademica');
+            }
+            // Uma ou mais agendas: o formulário da lista manda `agendaids`; o diário
+            // e as chamadas antigas continuam mandando `agendaid`.
+            $agendasLista = is_array($payload['agendaids'] ?? null)
+                ? $payload['agendaids']
+                : (int) ($payload['agendaid'] ?? 0);
+            resposta::enviar(['ok' => true, 'eventos' => listas_presenca::eventos_do_mes(
+                $agendasLista, $inicioLista, $fimLista, (int) $USER->id
+            )]);
+            return true;
+
+        case 'lista_presenca_estudantes':
+            // Discentes das **subturmas herdadas pelos eventos** e inscritos no curso
+            // do Moodle da unidade didática; sem subturma, cai na turma do projeto.
+            // Nome, e-mail e username dos inscritos: o id do curso sozinho não
+            // autoriza (GA-03) — só pede quem participa do meio acadêmico.
+            if (!listas_presenca::pode_ver_estudantes((int) $USER->id)) {
+                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
+            $cursoLista = (int) ($payload['cursoid'] ?? 0);
+            $projetoLista = (int) ($payload['projetoid'] ?? 0);
+            $subturmasLista = is_array($payload['subturmaids'] ?? null) ? $payload['subturmaids'] : [];
+            if ($subturmasLista) {
+                $estudantesLista = listas_presenca::estudantes_das_subturmas($cursoLista, $subturmasLista);
+            } else {
+                $estudantesLista = $projetoLista > 0
+                    ? listas_presenca::estudantes_do_projeto($cursoLista, $projetoLista,
+                        is_array($payload['unidadeids'] ?? null) ? $payload['unidadeids'] : [])
+                    : listas_presenca::estudantes_do_curso($cursoLista);
+            }
+            resposta::enviar(['ok' => true, 'estudantes' => $estudantesLista]);
+            return true;
+
+        case 'lista_presenca_docentes':
+            // Só docentes com designação em vigor e ocupação Docente na unidade.
+            resposta::enviar(['ok' => true, 'docentes' => listas_presenca::docentes_das_unidades(
+                is_array($payload['unidadeids'] ?? null) ? $payload['unidadeids'] : []
+            )]);
+            return true;
+
+        case 'lista_presenca_obter':
+            // Caixa: a autorização é a linha da caixa e a primeira etapa do usuário.
+            resposta::enviar(['ok' => true,
+                'registro' => listas_presenca::obter_para_caixa(
+                    (int) ($payload['enqueteid'] ?? 0), (int) $USER->id
+                )]);
+            return true;
+
+        case 'lista_presenca_motivos_salvar':
+            // Etapa do **docente designado**: ele registra o parecer (opcional) e
+            // encaminha. A marcação P/A e os motivos já vieram da criação e não são
+            // alterados aqui. O nome do action é mantido para os bundles em cache.
+            $enqueteListaMotivos = (int) ($payload['enqueteid'] ?? 0);
+            $parecerLista = trim((string) ($payload['parecer'] ?? ''));
+            $resultadoLista = listas_presenca::concluir_docente(
+                $enqueteListaMotivos, (int) $USER->id, $parecerLista
+            );
+            resposta::auditar('lista_presenca_docente', 'lista_presenca', $enqueteListaMotivos,
+                'Docente encaminhou a lista de presença #' . $enqueteListaMotivos
+                . ($parecerLista === '' ? ' sem parecer.' : ' com parecer.'));
+            resposta::enviar(['ok' => true] + $resultadoLista);
+            return true;
+
+        case 'diario_cursos':
+            // O formulário recebe os cursos do Moodle, as modalidades de fluxo da fila
+            // (os fatos observados são as legendas marcadas como fato observado).
+            resposta::enviar(['ok' => true, 'cursos' => diarios::cursos(),
+                'tipos' => diarios::tipos_fluxo()]);
+            return true;
+
+        case 'diario_estudantes':
+            // Mesma regra da lista de presença (GA-03): os inscritos do curso só
+            // saem para quem participa do meio acadêmico.
+            if (!listas_presenca::pode_ver_estudantes((int) $USER->id)) {
+                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
+            resposta::enviar(['ok' => true, 'estudantes' => diarios::estudantes(
+                (int) ($payload['cursoid'] ?? 0)
+            )]);
+            return true;
+
+        case 'diario_ementas':
+            // Ementas das unidades didáticas dos eventos escolhidos: a primeira
+            // escolha do diário, antes dos conteúdos curriculares.
+            resposta::enviar(['ok' => true, 'ementas' => diarios::ementas(
+                is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
+                (int) $USER->id
+            )]);
+            return true;
+
+        case 'diario_metodologias':
+            // Metodologias didáticas do cadastro, para a multiseleção do diário.
+            $metodologiasDiario = [];
+            foreach (metodologias::listar() as $metodologia) {
+                $metodologiasDiario[] = [
+                    'id' => (int) $metodologia['id'],
+                    'nome' => (string) $metodologia['title'],
+                    'sigla' => (string) ($metodologia['sigla'] ?? ''),
+                ];
+            }
+            resposta::enviar(['ok' => true, 'metodologias' => $metodologiasDiario]);
+            return true;
+
+        case 'diario_conteudos':
+            // Conteúdos das ementas escolhidas (só as unidades com aviso do
+            // usuário como docente em vigor).
+            resposta::enviar(['ok' => true, 'conteudos' => diarios::conteudos(
+                is_array($payload['eventos'] ?? null) ? $payload['eventos'] : [],
+                (int) $USER->id,
+                is_array($payload['ementaids'] ?? null) ? $payload['ementaids'] : []
+            )]);
+            return true;
+
+        case 'diario_proximo_codigo':
+            // O Título usa o projeto do curso dos eventos: a tela manda o curso e
+            // os eventos escolhidos, e sem eles a sugestão cai no prefixo interno.
+            resposta::enviar(['ok' => true, 'codigo' => diarios::proximo_titulo(
+                (int) ($payload['cursoid'] ?? 0),
+                $payload['eventos'] ?? []
+            )]);
+            return true;
+
+        case 'diario_listar':
+            resposta::enviar(['ok' => true, 'registros' => diarios::listar()]);
+            return true;
+
+        case 'diario_detalhar':
+            resposta::enviar(['ok' => true, 'registro' => diarios::detalhar(
+                (int) ($payload['id'] ?? 0)
+            )]);
+            return true;
+
+        case 'diario_salvar':
+            // O diário não tem edição: sem manage só o registro novo é aceito.
+            if (!capabilities::can_manage() && (int) ($payload['id'] ?? 0) > 0) {
+                resposta::enviar(['ok' => false, 'error' => 'Sem permissão para esta operação.'], 403);
+            }
+            $idDiarioSalvo = diarios::salvar($payload, (int) $USER->id);
+            // O diário carrega observações individuais: a trilha guarda só o resumo.
+            resposta::auditar('diario_salvar', 'diario', $idDiarioSalvo,
+                'Diário de instrução montado: ' . count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : [])
+                    . ' fato(s) observado(s) e ' . count(is_array($payload['alunos'] ?? null) ? $payload['alunos'] : [])
+                    . ' estudante(s).',
+                ['tipoid' => (int) ($payload['tipoid'] ?? 0),
+                    'cursoid' => (int) ($payload['cursoid'] ?? 0),
+                    'fatos' => count(is_array($payload['legendaids'] ?? null) ? $payload['legendaids'] : []),
+                    'alunos' => count(is_array($payload['alunos'] ?? null) ? $payload['alunos'] : [])]);
+            resposta::enviar(['ok' => true, 'id' => $idDiarioSalvo]);
+            return true;
+
+        case 'diario_excluir':
+            $idDiarioExcluido = (int) ($payload['id'] ?? 0);
+            diarios::excluir($idDiarioExcluido);
+            resposta::auditar('diario_excluir', 'diario', $idDiarioExcluido,
+                'Exclusão do diário de instrução #' . $idDiarioExcluido . '.');
+            resposta::enviar(['ok' => true]);
+            return true;
+
+        }
+
+        return false;
+    }
+}

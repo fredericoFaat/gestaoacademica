@@ -7,6 +7,8 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type {
         DadosDetalhe,
         EntidadeEspecialidade,
@@ -51,6 +53,23 @@
     let itensLote = $derived(entidade === 'quadro' ? quadros
         : entidade === 'certificacao' ? certificacoes : especialidades);
     let geracao = 0;
+    // Cadastrados paginados de 5 em 5 (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(itensLote));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let itensLotePagina = $derived(
+        paginar<ItemQuadro | ItemEspecialidade | ItemCertificacao>(itensLote, pagina),
+    );
+    let quadrosPagina = $derived(paginar(quadros, pagina));
+    let especialidadesPagina = $derived(paginar(especialidades, pagina));
+    let certificacoesPagina = $derived(paginar(certificacoes, pagina));
+    let entidadeAnterior = '';
+    $effect(() => {
+        // Trocar de etapa começa na primeira página daquela lista.
+        if (entidadeAnterior === entidade) return;
+        entidadeAnterior = entidade;
+        pagina = 1;
+    });
 
     /** Carrega quadros, especialidades e certificações; a etapa ativa escolhe a lista. */
     async function carregar(): Promise<void> {
@@ -102,7 +121,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={entidade} {aoErro} />
-    <SelecaoLote {config} {entidade} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
+    <SelecaoLote {config} {entidade} itens={itensLotePagina} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'certificacao'}
@@ -121,7 +140,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each certificacoes as certificacao (certificacao.id)}
+                        {#each certificacoesPagina as certificacao (certificacao.id)}
                             <tr>
                                 <td><SelecaoCaixa id={certificacao.id} rotulo={certificacao.title} bind:selecionados /></td>
                                 <td>{certificacao.id}</td>
@@ -151,6 +170,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="certificações"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'quadro'}
         {#if quadros.length === 0}
@@ -168,7 +189,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each quadros as quadro (quadro.id)}
+                        {#each quadrosPagina as quadro (quadro.id)}
                             <tr>
                                 <td><SelecaoCaixa id={quadro.id} rotulo={quadro.title} bind:selecionados /></td>
                                 <td>{quadro.id}</td>
@@ -198,6 +219,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="quadros"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else}
         {#if especialidades.length === 0}
@@ -216,7 +239,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each especialidades as especialidade (especialidade.id)}
+                        {#each especialidadesPagina as especialidade (especialidade.id)}
                             <tr>
                                 <td><SelecaoCaixa id={especialidade.id} rotulo={especialidade.title} bind:selecionados /></td>
                                 <td>{especialidade.id}</td>
@@ -247,6 +270,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="especialidades"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {/if}
 </div>

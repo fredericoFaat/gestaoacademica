@@ -135,11 +135,10 @@
 .sys-faixa-escura {
     background: var(--sys-dark);
     color: #fff;
-    /* Faixa baixa com o título centralizado: o padding é simétrico e a barra
-       de 4px fica fora do conteúdo, então a linha do título não "sobe". */
+    /* Faixa baixa com o título alinhado à esquerda: o padding é simétrico e a
+       barra de 4px fica fora do conteúdo, então a linha do título não "sobe". */
     display: flex;
-    flex-direction: column;
-    justify-content: center;
+    justify-content: flex-start;
     padding: 0.7rem 1.5rem;
     border-radius: var(--sys-raio-card);
     box-shadow: var(--sys-sombra-card);
@@ -149,7 +148,8 @@
 }
 
 .sys-faixa-escura h1,
-.sys-faixa-escura h2 {
+.sys-faixa-escura h2,
+.sys-faixa-escura h3 {
     color: #fff;
     margin: 0;
     /* Mesma linha de base em faixas de página, drawer e painel. */

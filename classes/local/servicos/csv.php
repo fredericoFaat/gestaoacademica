@@ -61,8 +61,13 @@ class csv {
         // Metodologia didática: cadastro único (nome, sigla, código, descrição e o
         // passo a passo em HTML).
         'metodologia',
+        // Modalidade de competência: cadastro de apoio das competências.
+        'competencia_modalidade',
         // Designação: a designação do docente por unidade didática, com a vigência.
         'docencia',
+        // Atividades especializadas: o par unidade didática + curso do Moodle e as
+        // atividades (quizzes e lessons) escolhidas nele.
+        'neuro_atividade',
     ];
 
     /** Cabeçalho de cada entidade (nomes normalizados: sem acento, espaço ou sublinhado). */
@@ -171,6 +176,12 @@ class csv {
         // Metodologia didática: o código é editável no cadastro, então a coluna
         // carrega o código do registro; vazia, o serviço gera o próximo Metodologia_.
         'metodologia' => ['tipo', 'id', 'codigo', 'sigla', 'passos'],
+        // Modalidade de competência: o Título (editável) é o rótulo, com sigla e
+        // descrição opcionais.
+        'competencia_modalidade' => ['tipo', 'id', 'codigo', 'sigla', 'descricao'],
+        // Atividade especializada: o par unidade + curso do Moodle e as atividades
+        // do curso, pelos nomes que a tela mostra (a área é o rótulo do seletor).
+        'neuro_atividade' => ['tipo', 'id', 'unidade', 'curso', 'area', 'quizzes', 'lessons'],
         // Designação: o docente entra pelo username, as unidades pelo Título e a
         // vigência em dd/mm/aaaa; a coluna do código é só referência.
         'docencia' => ['tipo', 'id', 'codigo', 'docente', 'unidades', 'unidadesemvigor',
@@ -217,6 +228,7 @@ class csv {
         'legenda' => 'Legenda_',
         'diario' => diarios::PREFIXO,
         'metodologia' => 'Metodologia_',
+        'competencia_modalidade' => competencia_modalidades::PREFIXO,
         'docencia' => docencias::PREFIXO,
     ];
 
@@ -226,7 +238,7 @@ class csv {
         'fluxo_tipo', 'informe_modalidade', 'informe_modalidade_texto', 'quadro', 'especialidade',
         'certificacao', 'competencia',
         'perfil', 'funcao_cognitiva', 'contexto',
-        'agenda', 'horario_modalidade', 'publicacao_modalidade',
+        'agenda', 'horario_modalidade', 'publicacao_modalidade', 'competencia_modalidade',
         'publicacao',
         // As etapas novas: quando a célula do código vem vazia, quem gera é o
         // serviço (prefixo + 4 dígitos), então a coluna é só referência.
@@ -384,7 +396,9 @@ class csv {
                     'legenda' => legendas::salvar($linha, $userid),
                     'diario' => diarios::salvar($linha, $userid),
                     'metodologia' => metodologias::salvar($linha, $userid),
+                    'competencia_modalidade' => competencia_modalidades::salvar($linha, $userid),
                     'docencia' => docencias::salvar($linha, $userid),
+                    'neuro_atividade' => neuro_atividades::salvar($linha, $userid),
                 };
                 $importados++;
             } catch (\moodle_exception $e) {
@@ -498,6 +512,22 @@ class csv {
     private static function linhas_exportacao(string $entidade): array {
         global $DB;
         $linhas = [];
+        // Atividades especializadas: a tela mostra unidade, curso, área e as
+        // atividades pelo nome; o arquivo repete essas mesmas colunas.
+        if ($entidade === 'neuro_atividade') {
+            foreach (neuro_atividades::listar() as $registro) {
+                $linhas[] = [
+                    $entidade,
+                    $registro['id'],
+                    $registro['unidadenome'],
+                    $registro['cursonome'],
+                    $registro['areanome'],
+                    implode('|', array_column($registro['quizzes'], 'nome')),
+                    implode('|', array_column($registro['lessons'], 'nome')),
+                ];
+            }
+            return $linhas;
+        }
         if (in_array($entidade, ['grupo', 'turma', 'subturma'], true)) {
             foreach (gestor::listar($entidade) as $registro) {
                 $vinculos = self::vinculos_exportados($registro, $entidade);
@@ -1173,6 +1203,19 @@ class csv {
             return $linhas;
         }
 
+        if ($entidade === 'competencia_modalidade') {
+            foreach (competencia_modalidades::listar() as $modalidade) {
+                $linhas[] = [
+                    $entidade,
+                    $modalidade['id'],
+                    $modalidade['title'],
+                    (string) ($modalidade['sigla'] ?? ''),
+                    (string) ($modalidade['description'] ?? ''),
+                ];
+            }
+            return $linhas;
+        }
+
         if ($entidade === 'docencia') {
             // O docente sai pelo username (o que a importação espera) e as
             // unidades pelo Título, com `Nome#id` quando o título se repete.
@@ -1476,6 +1519,13 @@ class csv {
                 'MTD',
                 '<ol><li>Primeiro passo</li><li>Segundo passo</li></ol>',
             ],
+            'competencia_modalidade' => [
+                $entidade,
+                '0',
+                $codigo,
+                'MDC',
+                'Competência comportamental',
+            ],
             'docencia' => [
                 $entidade,
                 '0',
@@ -1607,6 +1657,16 @@ class csv {
                     'eventos' => [['name' => 'Aula', 'starttime' => '08:00', 'endtime' => '10:00',
                         'unidadeids' => []]],
                 ]], JSON_UNESCAPED_UNICODE),
+            ],
+            'neuro_atividade' => [
+                $entidade,
+                '0',
+                self::token_ou_exemplo('local_gestaoacademica_unidade_curricular', 'Unidade_didática_9001'),
+                (string) ($DB->get_field_select('course', 'fullname', 'id > 1', [], IGNORE_MULTIPLE)
+                    ?: 'Curso exemplo'),
+                neuro_atividades::AREAS[neuro_atividades::AREA_PADRAO],
+                '',
+                '',
             ],
         };
     }
@@ -1764,7 +1824,8 @@ class csv {
         // A metodologia didática também não exige: vazia, o serviço gera o próximo Metodologia_
         // (preenchida, o código digitado é o que fica — o campo é editável na tela).
         if ($entidade !== 'metodologia' && !in_array($entidade, self::CODIGO_AUTOMATICO, true)
-                && $entidade !== 'programacao' && $linha['codigo'] === '') {
+                && !in_array($entidade, ['programacao', 'neuro_atividade'], true)
+                && $linha['codigo'] === '') {
             return ['dados' => [], 'erros' => ['Informe o código.']];
         }
 
@@ -1817,7 +1878,9 @@ class csv {
             'legenda' => self::preparar_legenda($linha),
             'diario' => self::preparar_diario($linha),
             'metodologia' => self::preparar_metodologia($linha),
+            'competencia_modalidade' => self::preparar_competencia_modalidade($linha),
             'docencia' => self::preparar_docencia($linha),
+            'neuro_atividade' => self::preparar_neuro_atividade($linha),
             default => $entidade === 'programacao'
                 ? self::preparar_programacao($linha)
                 : self::preparar_vinculo($linha),
@@ -3360,6 +3423,23 @@ class csv {
     }
 
     /**
+     * Modalidade de competência: código (Título) editável, sigla e descrição.
+     *
+     * A coluna do código é só referência: vazia, o serviço gera o próximo
+     * `Modalidade_de_competência_`; preenchida, é o valor gravado.
+     *
+     * @param array $linha
+     * @return array
+     */
+    private static function preparar_competencia_modalidade(array $linha): array {
+        return ['dados' => [
+            'title' => (string) ($linha['codigo'] ?? ''),
+            'sigla' => (string) ($linha['sigla'] ?? ''),
+            'description' => (string) ($linha['descricao'] ?? ''),
+        ], 'erros' => []];
+    }
+
+    /**
      * Designação: docente pela username, unidades pelo Título e vigência em dd/mm/aaaa.
      *
      * As datas seguem como texto porque o serviço as converte com a mesma regra
@@ -3507,6 +3587,107 @@ class csv {
      * @param int $id
      * @return string
      */
+    private static function preparar_neuro_atividade(array $linha): array {
+        $erros = [];
+        $unidade = self::resolver_ids((string) ($linha['unidade'] ?? ''),
+            'local_gestaoacademica_unidade_curricular', 'title');
+        foreach ($unidade['nao_encontrados'] as $token) {
+            $erros[] = 'Unidade didática não encontrada: ' . $token;
+        }
+        $curso = self::resolver_ids((string) ($linha['curso'] ?? ''), 'course', 'fullname');
+        foreach ($curso['nao_encontrados'] as $token) {
+            $erros[] = 'Curso do Moodle não encontrado: ' . $token;
+        }
+        $unidadeid = (int) ($unidade['ids'][0] ?? 0);
+        $courseid = (int) ($curso['ids'][0] ?? 0);
+        if ($unidadeid <= 0 && !$erros) {
+            $erros[] = 'Informe a unidade didática.';
+        }
+        if ($courseid <= 0 && !$erros) {
+            $erros[] = 'Informe o curso do Moodle.';
+        }
+        // A área aceita a chave gravada ou o rótulo da tela; vazia cai na padrão.
+        $area = self::area_neuro_atividade((string) ($linha['area'] ?? ''));
+        if ($area === '') {
+            $erros[] = 'Área inválida: use neuroaprendizagem, psicopedagogia ou coordenação pedagógica.';
+        }
+        // Quizzes e lessons só valem dentro do curso escolhido, como no serviço.
+        $quizzes = self::resolver_atividades_neuro($courseid, (string) ($linha['quizzes'] ?? ''),
+            $courseid > 0 ? neuro_atividades::quizzes($courseid) : []);
+        $lessons = self::resolver_atividades_neuro($courseid, (string) ($linha['lessons'] ?? ''),
+            $courseid > 0 ? neuro_atividades::lessons($courseid) : []);
+        $erros = array_merge($erros, $quizzes['erros'], $lessons['erros']);
+        return ['dados' => [
+            'unidadecurricularid' => $unidadeid,
+            'courseid' => $courseid,
+            'area' => $area,
+            'quizids' => $quizzes['ids'],
+            'lessonids' => $lessons['ids'],
+        ], 'erros' => $erros];
+    }
+
+    /**
+     * Área da atividade especializada: chave gravada, rótulo da tela ou vazio.
+     *
+     * @param string $valor
+     * @return string chave de `neuro_atividades::AREAS`, vazio quando desconhecido
+     */
+    private static function area_neuro_atividade(string $valor): string {
+        $valor = \core_text::strtolower(trim($valor));
+        if ($valor === '') {
+            return neuro_atividades::AREA_PADRAO;
+        }
+        $mapa = [];
+        foreach (neuro_atividades::AREAS as $chave => $rotulo) {
+            $mapa[$chave] = $chave;
+            $mapa[\core_text::strtolower($rotulo)] = $chave;
+        }
+        return $mapa[$valor] ?? '';
+    }
+
+    /**
+     * Resolve quizzes ou lessons do curso escolhido: id numérico, nome ou Nome#id.
+     *
+     * Nome repetido no mesmo curso é ambíguo e recusa a linha (use o id);
+     * atividade de outro curso também é recusada, como no serviço.
+     *
+     * @param int $courseid
+     * @param string $valor tokens separados por |
+     * @param array $validos id e name das atividades do curso
+     * @return array ['ids' => int[], 'erros' => string[]]
+     */
+    private static function resolver_atividades_neuro(int $courseid, string $valor, array $validos): array {
+        $ids = [];
+        $erros = [];
+        $porNome = [];
+        foreach ($validos as $item) {
+            $porNome[\core_text::strtolower(trim((string) $item['name']))][] = (int) $item['id'];
+        }
+        $permitidos = array_column($validos, 'id');
+        foreach (array_filter(array_map('trim', explode('|', $valor)), 'strlen') as $token) {
+            if (str_contains($token, '#')) {
+                $token = trim(substr($token, strrpos($token, '#') + 1));
+            }
+            if (ctype_digit($token)) {
+                if (in_array((int) $token, $permitidos, true)) {
+                    $ids[] = (int) $token;
+                } else {
+                    $erros[] = 'Atividade fora do curso: ' . $token . '.';
+                }
+                continue;
+            }
+            $encontrados = $porNome[\core_text::strtolower($token)] ?? [];
+            if (count($encontrados) === 1) {
+                $ids[] = $encontrados[0];
+            } else if (count($encontrados) > 1) {
+                $erros[] = 'Atividade ambígua no curso: ' . $token . ' (use o id).';
+            } else {
+                $erros[] = 'Atividade não encontrada no curso: ' . $token . '.';
+            }
+        }
+        return ['ids' => array_values(array_unique($ids)), 'erros' => $erros];
+    }
+
     private static function codigo_registro(string $tabela, int $id): string {
         global $DB;
         return $id > 0 ? (string) $DB->get_field($tabela, 'title', ['id' => $id]) : '';

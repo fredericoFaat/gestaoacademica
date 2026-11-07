@@ -7,6 +7,8 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type { Agenda, EntidadeCsv, EntidadeProgramacao, HorarioModalidade, Programacao, RegistroProgramacao } from '../lib/types';
 
     let {
@@ -56,6 +58,22 @@
     let itensLote = $derived(entidade === 'agenda' ? agendas
         : entidade === 'modalidade' ? modalidades : programacoes);
     let geracao = 0;
+    // Cadastrados paginados de 5 em 5, por etapa aberta (§6).
+    let pagina = $state(1);
+    let entidadeAnterior: EntidadeProgramacao | null = null;
+    let paginas = $derived(totalPaginas(itensLote));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let agendasPagina = $derived(paginar(agendas, pagina));
+    let modalidadesPagina = $derived(paginar(modalidades, pagina));
+    let programacoesPagina = $derived(paginar(programacoes, pagina));
+    // O tipo explícito é a união das etapas: sem ele o TS fixa a primeira lista.
+    let itensLotePagina = $derived(paginar<RegistroProgramacao>(itensLote, pagina));
+    $effect(() => {
+        // Trocar de etapa começa na primeira página daquela lista.
+        if (entidadeAnterior === entidade) return;
+        entidadeAnterior = entidade;
+        pagina = 1;
+    });
 
     async function carregar(): Promise<void> {
         const minha = ++geracao;
@@ -101,7 +119,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade={CSV[entidade]} {aoErro} />
-    <SelecaoLote {config} entidade={LOTE[entidade]} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
+    <SelecaoLote {config} entidade={LOTE[entidade]} itens={itensLotePagina} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if entidade === 'agenda'}
@@ -120,7 +138,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each agendas as agenda (agenda.id)}
+                        {#each agendasPagina as agenda (agenda.id)}
                             <tr>
                                 <td><SelecaoCaixa id={agenda.id} rotulo={agenda.title || agenda.name} bind:selecionados /></td>
                                 <td>{agenda.id}</td>
@@ -147,6 +165,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="agendas"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'modalidade'}
         {#if modalidades.length === 0}
@@ -164,7 +184,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each modalidades as modalidade (modalidade.id)}
+                        {#each modalidadesPagina as modalidade (modalidade.id)}
                             <tr>
                                 <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title || modalidade.name} bind:selecionados /></td>
                                 <td>{modalidade.id}</td>
@@ -193,6 +213,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="modalidades de horário"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else}
         {#if programacoes.length === 0}
@@ -211,7 +233,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each programacoes as programacao (programacao.id)}
+                        {#each programacoesPagina as programacao (programacao.id)}
                             <tr>
                                 <td><SelecaoCaixa id={programacao.id} rotulo={programacao.agendacode || String(programacao.id)} bind:selecionados /></td>
                                 <td>{programacao.id}</td>
@@ -239,6 +261,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="programações"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {/if}
 </div>

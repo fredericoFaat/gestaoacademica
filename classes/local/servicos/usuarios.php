@@ -52,7 +52,12 @@ class usuarios {
         if ($userid <= 0) {
             return [];
         }
-        $gestao = \local_gestaoacademica\local\capabilities::can_manage();
+        // A permissão é do usuário que pediu a busca, não da sessão: o helper
+        // recebe `$userid` e a decisão precisa acompanhar (GA-01/GA-03).
+        $gestao = \local_gestaoacademica\local\capabilities::can_for(
+            \local_gestaoacademica\local\capabilities::MANAGE,
+            $userid
+        );
         $condicoes = ['deleted = 0', 'suspended = 0', 'id > 1'];
         $params = [];
         $termo = trim($termo);
@@ -121,15 +126,20 @@ class usuarios {
                 $ids = array_merge($ids, $membros);
             }
         }
-        $turmas = [];
-        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids, groupids') as $turma) {
-            $membros = comum::ids_array(json_decode((string) $turma->userids, true));
-            $vinculos = comum::ids_array(json_decode((string) $turma->groupids, true));
-            if (in_array($userid, $membros, true) || array_intersect($grupos, $vinculos)) {
+        // Índice de participação (GA-11): as turmas do usuário e os colegas saem
+        // do índice; a coluna `groupids` (pequena) só resolve as turmas ligadas
+        // aos grupos dele.
+        $minhasTurmas = gestor::turmas_do_usuario($userid);
+        $turmas = $minhasTurmas;
+        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, groupids') as $turma) {
+            if (in_array((int) $turma->id, $minhasTurmas, true)) {
+                continue;
+            }
+            if (array_intersect($grupos, comum::ids_array(json_decode((string) $turma->groupids, true)))) {
                 $turmas[] = (int) $turma->id;
-                $ids = array_merge($ids, $membros);
             }
         }
+        $ids = array_merge($ids, gestor::participantes_das_turmas($turmas));
         foreach ($DB->get_records('local_gestaoacademica_subturma', null, '', 'id, userids, turmaids') as $subturma) {
             $membros = comum::ids_array(json_decode((string) $subturma->userids, true));
             $vinculos = comum::ids_array(json_decode((string) $subturma->turmaids, true));

@@ -7,6 +7,8 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import { CSV_CURSOS } from './types';
     import type {
         CursoAcademico,
@@ -57,6 +59,22 @@
     let itensLote = $derived(entidade === 'curso_tipo' ? tipos
         : entidade === 'curso' ? cursos : vinculos);
     let geracao = 0;
+    // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(itensLote));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    // O tipo explícito é a união das etapas: sem ele o TS fixa a primeira lista.
+    let itensLotePagina = $derived(paginar<RegistroCursoAcademico>(itensLote, pagina));
+    let tiposPagina = $derived(paginar(tipos, pagina));
+    let cursosPagina = $derived(paginar(cursos, pagina));
+    let vinculosPagina = $derived(paginar(vinculos, pagina));
+    let etapaAnterior = '';
+    $effect(() => {
+        // Trocar de etapa começa na primeira página daquela lista.
+        if (etapaAnterior === entidade) return;
+        etapaAnterior = entidade;
+        pagina = 1;
+    });
 
     /** Carrega tipos, cursos e vínculos do fluxo. */
     async function carregar(): Promise<void> {
@@ -114,7 +132,7 @@
     <BotaoExportar {config} entidade={CSV_CURSOS[entidade]} {aoErro} />
     {#if entidade !== 'projeto'}
         <!-- O projeto pedagógico tem a lista própria (ListaProjetos): aqui só as três etapas do curso. -->
-        <SelecaoLote {config} {entidade} itens={itensLote} bind:selecionados {aoErro} {aoSucesso} />
+        <SelecaoLote {config} {entidade} itens={itensLotePagina} bind:selecionados {aoErro} {aoSucesso} />
     {/if}
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
@@ -134,7 +152,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each tipos as tipo (tipo.id)}
+                        {#each tiposPagina as tipo (tipo.id)}
                             <tr>
                                 <td><SelecaoCaixa id={tipo.id} rotulo={tipo.title} bind:selecionados /></td>
                                 <td>{tipo.id}</td>
@@ -160,6 +178,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="modalidades de curso"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'curso'}
         {#if cursos.length === 0}
@@ -179,7 +199,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each cursos as curso (curso.id)}
+                        {#each cursosPagina as curso (curso.id)}
                             <tr>
                                 <td><SelecaoCaixa id={curso.id} rotulo={curso.title} bind:selecionados /></td>
                                 <td>{curso.id}</td>
@@ -207,6 +227,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="cursos acadêmicos"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else}
         {#if vinculos.length === 0}
@@ -229,7 +251,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each vinculos as vinculo (vinculo.id)}
+                        {#each vinculosPagina as vinculo (vinculo.id)}
                             <tr>
                                 <td><SelecaoCaixa id={vinculo.id} rotulo={vinculo.title} bind:selecionados /></td>
                                 <td>{vinculo.id}</td>
@@ -261,6 +283,8 @@
                     </tbody>
                 </table>
             </div>
+            <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="vínculos de curso"
+                aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {/if}
 </div>

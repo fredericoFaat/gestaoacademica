@@ -12,14 +12,11 @@
     // Exportação do boletim: mesmo botão (e mesmo formato CSV) das listas de cadastro.
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import HistoricoMovimentos from '../lib/HistoricoMovimentos.svelte';
-    import MapaFluxo from '../lib/MapaFluxo.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
     import { rotuloCaixa, rotuloSituacao, type Situacao } from '../lib/fluxo';
     import { numerosDasPerguntas } from '../lib/enquetes';
     import DetalheCards from '../lib/detalhe/DetalheCards.svelte';
-    import DetalheUsuarios from '../lib/detalhe/DetalheUsuarios.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
-    import ParticipantesFluxo from '../lib/detalhe/ParticipantesFluxo.svelte';
     import AuditoriaLista from '../lib/AuditoriaLista.svelte';
     import type { EtapaFluxo } from '../lib/fluxo';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';

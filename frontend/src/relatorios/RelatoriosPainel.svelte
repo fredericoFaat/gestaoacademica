@@ -16,7 +16,6 @@
     import { dica } from '../lib/dica';
     import IconeInforme from '../lib/IconeInforme.svelte';
     import IconePublicacao from '../lib/IconePublicacao.svelte';
-    import MapaFluxo from '../lib/MapaFluxo.svelte';
     import { passosDoFluxo, rotuloSituacaoEtapa, rotuloTipoEtapa } from '../lib/fluxo';
     import ToastStack from '../lib/ToastStack.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -58,7 +57,6 @@
     import KpisProgramacao from './paineis/KpisProgramacao.svelte';
     import KpisCursos from './paineis/KpisCursos.svelte';
     import Kpi from './paineis/Kpi.svelte';
-    import ParticipantesFluxo from '../lib/detalhe/ParticipantesFluxo.svelte';
     import PareceresFluxo from '../lib/detalhe/PareceresFluxo.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     // O Painel cognitivo agora é embutido pelo Diagnóstico discente (um só item).
@@ -3541,7 +3539,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
 {#if vista === 'dashboard' && podeChaveReport('rel_dashboard')}
 <section class="gs-app">
-    <PerfilAcesso perfis={perfisAcesso} />
     <!-- Sem view não há Dashboard: os atalhos das telas por estudante saíram do
          cartão (abrem pelos botões do Dashboard) e sobram os quatro de Análise
          e os quatro de Arquivo, separados por divisor (§6). -->
@@ -3606,10 +3603,14 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         <div class="gs-detalhado">
             {@render menuRelatorios()}
             <div class="gs-detalhado-corpo">
+        <PerfilAcesso perfis={perfisAcesso} />
         <section class="sys-cartao" aria-labelledby="gs-dashboard-titulo">
             <div class="sys-cartao-corpo">
-                <h2 class="sys-cartao-titulo" id="gs-dashboard-titulo">Dashboard</h2>
-                <p class="sys-cartao-texto">Painel executivo com indicadores, gráficos, atalhos, fluxos pendentes e alertas.</p>
+                <!-- Mesmo cabeçalho do kit dos painéis do Relatório e das páginas (§6):
+                     faixa escura com o título, sem parágrafo de apoio. -->
+                <div class="sys-faixa-escura">
+                    <h2 id="gs-dashboard-titulo">Dashboard</h2>
+                </div>
                 <!-- As telas por estudante e o Relatório detalhado abrem pela
                      sidebar; o card não repete os botões (§1). -->
                 <DashboardPainel config={{
@@ -3674,34 +3675,43 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                 <HistoricoDocente
                     config={{ section: config.section, sesskey: config.sesskey, apiUrl: config.apiUrl }} />
             {:else}
-                <div class="gs-painel-relatorio">
+                <!-- Cabeçalho da modalidade (§6). No Relatório de enquetes ele é
+                     impresso dentro do card dos filtros, junto dos botões de
+                     Análise/Arquivo de enquete. -->
+                {#snippet cabecalhoRelatorio()}
                     <div class="sys-faixa-escura">
                         <h2 id="gs-relatorio-titulo">{tituloDoModo}</h2>
                         <p class="sys-muted">{descricaoDoModo}</p>
                     </div>
-
+                {/snippet}
+                <div class="gs-painel-relatorio">
                     <div class="gs-conteudo gs-relatorio">
                 {#if secaoAtiva === 'relatorios'}
-                    {#if modo === 'enquete' && (podeAnalisar || podeArquivar)}
-                        <!-- Análise e arquivo de enquete moram no Relatório de enquetes:
-                             logo abaixo do cabeçalho e antes dos filtros (§1). -->
-                        <div class="gs-barra gs-barra-acoes" role="group" aria-label="Análise e arquivo de enquetes">
-                            {#if podeAnalisar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={(evento) => abrirAnalise(evento, 'enquete')}>
-                                    <ClipboardListOutline />
-                                    Análise de enquete
-                                </button>
+                    <!-- Cabeçalho da modalidade, botões de Análise/Arquivo e o
+                         accordion de filtros, KPIs e gráficos no mesmo card (§1). -->
+                    <section class="sys-cartao" aria-labelledby="gs-relatorio-titulo">
+                        <div class="sys-cartao-corpo gs-cartao-cabecalho">
+                            {@render cabecalhoRelatorio()}
+                            {#if modo === 'enquete' && (podeAnalisar || podeArquivar)}
+                                <!-- Análise e arquivo de enquete no topo do card do
+                                     relatório, antes dos filtros (§1). -->
+                                <div class="gs-barra gs-barra-acoes" role="group" aria-label="Análise e arquivo de enquetes">
+                                    {#if podeAnalisar}
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                            onclick={(evento) => abrirAnalise(evento, 'enquete')}>
+                                            <ClipboardListOutline />
+                                            Análise de enquete
+                                        </button>
+                                    {/if}
+                                    {#if podeArquivar}
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                                            onclick={(evento) => abrirArquivo(evento, 'enquete')}>
+                                            <ClipboardListOutline />
+                                            Arquivo de enquete
+                                        </button>
+                                    {/if}
+                                </div>
                             {/if}
-                            {#if podeArquivar}
-                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                    onclick={(evento) => abrirArquivo(evento, 'enquete')}>
-                                    <ClipboardListOutline />
-                                    Arquivo de enquete
-                                </button>
-                            {/if}
-                        </div>
-                    {/if}
                     {#if modo === 'informe' && (podeAnalisar || podeArquivar)}
                         <!-- Análise e arquivo de informe moram no Relatório de informes,
                              logo abaixo do cabeçalho e antes dos filtros (§1). -->
@@ -3778,10 +3788,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                             {/if}
                         </div>
                     {/if}
-                    <!-- A barra de filtros é a mesma em todas as modalidades e entra
-                         dentro do card do accordion, junto dos KPIs e dos gráficos
-                         (§1). -->
-                    {#snippet barraFiltros()}
+                        </div>
+
+                        <!-- A barra de filtros é a mesma em todas as modalidades e entra
+                             dentro do card do accordion, junto dos KPIs e dos gráficos
+                             (§1). -->
+                        {#snippet barraFiltros()}
                     <div class="gs-barra"
                         class:gs-barra-ampla={modo === 'informe' || modo === 'enquete'
                             || modo === 'publicacao' || modo === 'lista_presenca'
@@ -4069,8 +4081,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                          recolhível pelo accordion (§1). Cada relatório mostra só os
                          indicadores e os gráficos da própria modalidade: os painéis
                          das demais não são montados (não ficam ocultos na página). -->
-                    <section class="sys-cartao"
-                        aria-label="Filtros, indicadores e gráficos do relatório">
                         <details class="gs-acordeao" open>
                             <summary class="gs-acordeao-resumo">
                                 Filtros, indicadores e gráficos
@@ -6008,6 +6018,13 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     /* Accordion dos relatórios: filtros, KPIs e gráficos no mesmo card (§6).
        O resumo é o cabeçalho do card e o corpo segue o do `.sys-cartao`. */
+    /* Relatórios de modalidade: o título e os botões de Análise/Arquivo ocupam
+       o topo do card do accordion, separados da barra de filtros (§1). */
+    .gs-cartao-cabecalho {
+        padding-bottom: 0.85rem;
+        border-bottom: 1px solid var(--color-base-300);
+    }
+
     .gs-acordeao-resumo {
         padding: 0.85rem 1.25rem;
         font-size: 1rem;

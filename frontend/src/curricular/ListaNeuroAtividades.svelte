@@ -6,8 +6,11 @@
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import BotaoExportar from '../lib/BotaoExportar.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type { RegistroNeuroAtividade } from '../lib/types';
 
     let {
@@ -41,6 +44,18 @@
     let atividadesVisiveis = $derived(
         areaFiltro ? atividades.filter((atividade) => atividade.area === areaFiltro) : atividades,
     );
+    // Cadastrados paginados de 5 em 5 (§6), sobre a lista do filtro de área.
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(atividadesVisiveis));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(atividadesVisiveis, pagina));
+    let filtroAnterior = '';
+    $effect(() => {
+        // Trocar de área começa na primeira página daquela lista.
+        if (filtroAnterior === areaFiltro) return;
+        filtroAnterior = areaFiltro;
+        pagina = 1;
+    });
 
     /** Carrega as atividades cadastradas, com os nomes resolvidos pelo backend. */
     async function carregar(): Promise<void> {
@@ -89,6 +104,7 @@
     {:else if atividades.length === 0}
         <p class="sys-vazio">Nenhuma atividade especializada cadastrada.</p>
     {:else}
+        <BotaoExportar {config} entidade="neuro_atividade" {aoErro} />
         <div class="gs-neuro-filtro">
             <label class="sys-label" for="gs-neuro-area-filtro">Área</label>
             <select id="gs-neuro-area-filtro" class="sys-selecao" bind:value={areaFiltro}>
@@ -102,7 +118,7 @@
             <p class="sys-vazio">Nenhuma atividade especializada cadastrada para esta área.</p>
         {:else}
         <div class="overflow-x-auto">
-            <SelecaoLote {config} entidade="neuro_atividade" itens={atividadesVisiveis}
+            <SelecaoLote {config} entidade="neuro_atividade" itens={visiveis}
                 bind:selecionados {aoErro} {aoSucesso} />
             <table class="sys-tabela" aria-label="Atividades especializadas cadastradas">
                 <thead>
@@ -118,7 +134,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each atividadesVisiveis as atividade (atividade.id)}
+                    {#each visiveis as atividade (atividade.id)}
                         <tr>
                             <td><SelecaoCaixa id={atividade.id} rotulo={atividade.unidadenome} bind:selecionados /></td>
                             <td><code title="Use Nome#id no CSV para desambiguar">{atividade.id}</code></td>
@@ -142,6 +158,8 @@
                 </tbody>
             </table>
         </div>
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="atividades especializadas"
+            aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {/if}
 </div>

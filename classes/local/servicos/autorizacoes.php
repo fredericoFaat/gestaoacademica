@@ -134,6 +134,7 @@ class autorizacoes {
             ['chave' => 'horariomodalidade', 'rotulo' => 'Modalidade de horário', 'grupo' => 'Cadastros'],
             ['chave' => 'docencia', 'rotulo' => 'Designação', 'grupo' => 'Cadastros'],
             ['chave' => 'metodologia', 'rotulo' => 'Metodologia didática', 'grupo' => 'Cadastros'],
+            ['chave' => 'competencia_modalidade', 'rotulo' => 'Modalidade de competência', 'grupo' => 'Cadastros'],
             ['chave' => 'itens', 'rotulo' => 'Atividades especializadas', 'grupo' => 'Cadastros'],
             ['chave' => 'tipo', 'rotulo' => 'Modalidade de fluxo', 'grupo' => 'Cadastros'],
             ['chave' => 'informemodalidade', 'rotulo' => 'Modalidade de informe', 'grupo' => 'Cadastros'],

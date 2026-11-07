@@ -23,9 +23,9 @@
 
 <section class="sys-cartao" aria-labelledby="dash-pendentes-titulo">
     <div class="sys-cartao-corpo">
-        <div class="dash-painel-cabecalho">
+        <div class="sys-faixa-escura dash-painel-cabecalho">
             <h3 id="dash-pendentes-titulo" class="dash-secao-titulo">Fluxos pendentes</h3>
-            <a class="sys-botao sys-botao-fantasma sys-botao-xs" href={relatoriosUrl}>Ver todos</a>
+            <a class="sys-botao sys-botao-fantasma sys-botao-sm" href={relatoriosUrl}>Ver todos</a>
         </div>
         {#if fluxos.length}
             <div class="overflow-x-auto">
@@ -67,14 +67,18 @@
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
-        margin-bottom: 0.6rem;
+        margin-bottom: 0;
+    }
+
+    .dash-painel-cabecalho a {
+        color: #fff;
     }
 
     .dash-secao-titulo {
         margin: 0;
         font-size: 0.95rem;
         font-weight: 650;
-        color: var(--sys-texto);
+        color: inherit;
     }
 
     .dash-meta {

@@ -85,9 +85,12 @@ class competencias {
      */
     public static function listar_competencias(): array {
         global $DB;
+        $modalidades = $DB->get_records_menu(competencia_modalidades::TABELA, null, '', 'id, title');
         $saida = [];
         foreach ($DB->get_records(self::TABELA_COMPETENCIA, null, 'title ASC, id ASC') as $registro) {
-            $saida[] = self::formatar($registro, self::COMPETENCIA);
+            $item = self::formatar($registro, self::COMPETENCIA);
+            $item['modalidades'] = self::nomes_competencias($item['modalidadeids'], $modalidades);
+            $saida[] = $item;
         }
         return $saida;
     }
@@ -141,6 +144,10 @@ class competencias {
             $competencias = $DB->get_records_menu(self::TABELA_COMPETENCIA, null, '', 'id, title');
             $saida['competencias'] = self::nomes_competencias($saida['competenciaids'], $competencias);
         }
+        if ($campo === self::COMPETENCIA) {
+            $modalidades = $DB->get_records_menu(competencia_modalidades::TABELA, null, '', 'id, title');
+            $saida['modalidades'] = self::nomes_competencias($saida['modalidadeids'], $modalidades);
+        }
         return $saida;
     }
 
@@ -156,10 +163,19 @@ class competencias {
      * @return int
      */
     public static function salvar_competencia(array $dados, int $userid): int {
+        $extras = ['sigla' => comum::sigla($dados['sigla'] ?? '')];
+        // Modalidades de competência escolhidas no multiselect (§16): lista JSON de
+        // ids, opcional. Sem a chave no envio (CSV), o gravado é preservado.
+        if (array_key_exists('modalidadeids', $dados)) {
+            $modalidadeids = comum::ids_array($dados['modalidadeids']);
+            comum::validar_ids($modalidadeids, competencia_modalidades::TABELA,
+                'erro_referencia_invalida');
+            $extras['modalidadeids'] = json_encode($modalidadeids);
+        }
         return comum::salvar_cadastro(self::TABELA_COMPETENCIA,
             self::preservar_descricao(self::TABELA_COMPETENCIA, $dados), $userid, self::PREFIXO_COMPETENCIA, [
                 'nome_do_codigo' => true,
-                'extras' => ['sigla' => comum::sigla($dados['sigla'] ?? '')],
+                'extras' => $extras,
             ]);
     }
 
@@ -312,6 +328,9 @@ class competencias {
         ];
         if ($campo === self::COMPETENCIA) {
             $saida['sigla'] = (string) ($registro->sigla ?? '');
+            // Modalidades de competência ligadas à competência (cadastro de apoio).
+            $saida['modalidadeids'] = comum::ids_array($registro->modalidadeids ?? '');
+            $saida['modalidades'] = [];
         }
         if ($campo === self::PERFIL) {
             $saida['competenciaids'] = comum::ids_array($registro->competenciaids);

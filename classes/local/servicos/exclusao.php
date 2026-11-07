@@ -43,7 +43,7 @@ class exclusao {
         'quadro', 'especialidade', 'certificacao',
         competencias::COMPETENCIA, competencias::PERFIL, competencias::FUNCAO_COGNITIVA,
         'fluxo_tipo', 'informe_modalidade', 'informe_modalidade_texto', 'informe',
-        'legenda', 'metodologia', 'docencia',
+        'legenda', 'metodologia', 'competencia_modalidade', 'docencia',
         'agenda', 'horario_modalidade', 'programacao',
         'publicacao_modalidade', 'publicacao',
         'lista_presenca', 'diario',
@@ -137,6 +137,9 @@ class exclusao {
                 return;
             case 'metodologia':
                 metodologias::excluir($id, $userid);
+                return;
+            case 'competencia_modalidade':
+                competencia_modalidades::excluir($id, $userid);
                 return;
             case 'docencia':
                 docencias::excluir($id);

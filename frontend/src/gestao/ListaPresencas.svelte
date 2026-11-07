@@ -9,6 +9,8 @@
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type { DadosDetalhe, ListaPresencaResumo } from '../lib/types';
 
     let {
@@ -35,6 +37,12 @@
         id: lista.enqueteid,
         title: lista.name || lista.title,
     })));
+    // Cadastrados paginados de 5 em 5 (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(listas));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(listas, pagina));
+    let visiveisSelecao = $derived(paginar(itensSelecao, pagina));
 
     async function carregar(): Promise<void> {
         carregando = true;
@@ -72,7 +80,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="lista_presenca" {aoErro} />
-    <SelecaoLote {config} entidade="lista_presenca" itens={itensSelecao} bind:selecionados {aoErro} {aoSucesso} />
+    <SelecaoLote {config} entidade="lista_presenca" itens={visiveisSelecao} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if listas.length === 0}
@@ -94,7 +102,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each listas as lista (lista.enqueteid)}
+                    {#each visiveis as lista (lista.enqueteid)}
                         <tr>
                             <td><SelecaoCaixa id={lista.enqueteid} rotulo={lista.name || lista.title} bind:selecionados /></td>
                             <td>{lista.id}</td>
@@ -134,6 +142,8 @@
                 </tbody>
             </table>
         </div>
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="listas de presença"
+            aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 

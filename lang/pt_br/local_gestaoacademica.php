@@ -205,6 +205,8 @@ $string['empty_relatorios'] = 'Nenhum relatório disponível.';
 // Privacidade (§16): metadados das tabelas que guardam referências a usuários.
 $string['privacy:metadata:local_gestaoacademica_grupo'] = 'Grupos de serviços acadêmicos e os vínculos com usuários e coortes.';
 $string['privacy:metadata:local_gestaoacademica_turma'] = 'Turmas de serviços acadêmicos e os vínculos com usuários e grupos.';
+$string['privacy:metadata:local_gestaoacademica_turma_usuario'] = 'Índice de participação do usuário nas turmas, derivado do snapshot de participantes da turma.';
+$string['privacy:metadata:local_gestaoacademica:turmaid'] = 'Id da turma.';
 $string['privacy:metadata:local_gestaoacademica_subturma'] = 'Subturmas de serviços acadêmicos e os vínculos com usuários e turmas.';
 $string['privacy:metadata:local_gestaoacademica_fluxo_tipo'] = 'Tipos de enquete e o usuário que os criou ou alterou.';
 $string['privacy:metadata:local_gestaoacademica_enquete_tarefa'] = 'Fila de tarefas de cada tipo de enquete, com o usuário responsável por cada etapa.';
@@ -439,6 +441,7 @@ $string['privacy:metadata:local_gestaoacademica_legenda:descricao'] = 'Legendas:
 $string['privacy:metadata:local_gestaoacademica_metodologia_didatica'] = 'Metodologias didáticas: título, sigla, código, descrição e o passo a passo em HTML.';
 $string['privacy:metadata:local_gestaoacademica_metodologia_didatica:descricao'] = 'Metodologias didáticas: descrição da metodologia.';
 $string['privacy:metadata:local_gestaoacademica_metodologia_didatica:passos'] = 'Metodologias didáticas: passo a passo da metodologia, em HTML.';
+$string['privacy:metadata:local_gestaoacademica_competencia_modalidade'] = 'Modalidades de competência: título, sigla e descrição.';
 $string['privacy:metadata:local_gestaoacademica_docencia'] = 'Designações: título, usuário docente e período de vigência.';
 $string['privacy:metadata:local_gestaoacademica_docencia:unidades'] = 'Designações: unidades didáticas em que o usuário é docente.';
 $string['privacy:metadata:local_gestaoacademica_agenda'] = 'Agendas e o usuário que as criou ou alterou.';

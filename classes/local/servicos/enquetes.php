@@ -360,9 +360,11 @@ class enquetes {
                 'name' => (string) ($tipo->name ?? $tipo->title ?? ''),
                 'title' => (string) ($tipo->title ?? ''),
                 'tarefas' => array_map(static function ($tarefa): array {
+                    // `listar_tarefas()` devolve arrays; o acesso por objeto
+                    // deixava a prévia do Acesso com a fila vazia.
                     return [
-                        'tipo' => (string) ($tarefa->tipo ?? ''),
-                        'userid' => (int) ($tarefa->userid ?? 0),
+                        'tipo' => (string) ($tarefa['tipo'] ?? ''),
+                        'userid' => (int) ($tarefa['userid'] ?? 0),
                     ];
                 }, array_values((array) ($tipo->tarefas ?? []))),
             ];

@@ -9,6 +9,8 @@
     import { rotuloTipoEtapa } from '../lib/fluxo';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import type { DadosDetalhe, TarefaEnquete } from '../lib/types';
 
     type Tipo = { id: number; name: string; title: string; modalidades?: string[]; tarefas?: TarefaEnquete[] };
@@ -34,6 +36,11 @@
     let paraExcluir = $state<Tipo | null>(null);
     // Seleção em lote (§16): tipo em uso continua recusado pela exclusão do serviço.
     let selecionados = $state<number[]>([]);
+    // Cadastrados paginados de 5 em 5 (§6).
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(tipos));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(tipos, pagina));
 
     /** Carrega as modalidades de fluxo com a fila de tarefas. */
     async function carregar(): Promise<void> {
@@ -76,7 +83,7 @@
 
 <div aria-busy={carregando}>
     <BotaoExportar {config} entidade="fluxo_tipo" {aoErro} />
-    <SelecaoLote {config} entidade="fluxo_tipo" itens={tipos} bind:selecionados {aoErro} {aoSucesso} />
+    <SelecaoLote {config} entidade="fluxo_tipo" itens={visiveis} bind:selecionados {aoErro} {aoSucesso} />
     {#if carregando}
         <p class="sys-muted" role="status">Carregando…</p>
     {:else if tipos.length === 0}
@@ -95,7 +102,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {#each tipos as t (t.id)}
+                    {#each visiveis as t (t.id)}
                         <tr>
                             <td><SelecaoCaixa id={t.id} rotulo={t.title} bind:selecionados /></td>
                             <td>{t.id}</td>
@@ -123,6 +130,8 @@
                 </tbody>
             </table>
         </div>
+        <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="modalidades de fluxo"
+            aoMudar={(nova) => (pagina = nova)} />
     {/if}
 </div>
 

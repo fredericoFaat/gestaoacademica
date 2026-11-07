@@ -602,6 +602,11 @@
                     <dd>{(itemCompetencia.competencias ?? []).length > 0
                         ? (itemCompetencia.competencias ?? []).join(', ') : SEM_DATA}</dd>
                 {/if}
+                {#if itemCompetencia.entidade === 'competencia'}
+                    <dt>Modalidades de competência</dt>
+                    <dd>{(itemCompetencia.modalidades ?? []).length > 0
+                        ? (itemCompetencia.modalidades ?? []).join(', ') : SEM_DATA}</dd>
+                {/if}
                 <dt>Criado em</dt>
                 <dd>{data(itemCompetencia.timecreated)}</dd>
                 <dt>Atualizado em</dt>

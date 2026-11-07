@@ -740,14 +740,9 @@ class listas_presenca {
      */
     public static function turmas_do_usuario(int $userid): array
     {
-        global $DB;
-        $saida = [];
-        foreach ($DB->get_records('local_gestaoacademica_turma', null, '', 'id, userids') as $turma) {
-            if (in_array($userid, comum::ids_array(json_decode((string) $turma->userids, true)), true)) {
-                $saida[(int) $turma->id] = (int) $turma->id;
-            }
-        }
-        return array_values($saida);
+        // Índice de participação (GA-11): antes esta leitura decodificava o
+        // `userids` de todas as turmas a cada evento da tela.
+        return \local_gestaoacademica\local\servicos\gestor::turmas_do_usuario($userid);
     }
 
     /**
@@ -895,11 +890,11 @@ class listas_presenca {
         if (!$turmaids) {
             return [];
         }
-        $porTurma = [];
-        foreach ($DB->get_records_list('local_gestaoacademica_turma', 'id', $turmaids, '', 'id, userids') as $turma) {
-            $porTurma = array_merge($porTurma, comum::ids_array(json_decode((string) $turma->userids, true)));
-        }
-        $permitidos = array_flip(array_values(array_unique($porTurma)));
+        // Índice de participação (GA-11): a união das turmas do projeto sai de
+        // uma consulta indexada, sem decodificar o JSON de cada turma.
+        $permitidos = array_flip(
+            \local_gestaoacademica\local\servicos\gestor::participantes_das_turmas($turmaids)
+        );
         $contexto = \context_course::instance((int) $curso->id);
         $inscritos = \get_enrolled_users($contexto, '', 0,
             'u.id, u.firstname, u.lastname, u.email, u.username', 'u.lastname ASC, u.firstname ASC');

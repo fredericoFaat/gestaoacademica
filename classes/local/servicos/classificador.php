@@ -548,8 +548,16 @@ class classificador {
      * @param int $questao id da questão
      * @return array{funcaoids: int[]}
      */
-    public static function relacoes(int $questao): array {
+    public static function relacoes(int $questao, int $userid = 0): array {
         global $DB;
+
+        // A rota da API recebe o id solto: as relações também são dado do banco
+        // da questão e não podem ser lidas fora do contexto dele (§14). As
+        // chamadas internas, depois de `acesso_questao()`, não repetem a
+        // checagem e passam `userid = 0`.
+        if ($userid > 0) {
+            self::verificar_leitura_questao($questao, $userid);
+        }
 
         // O primeiro campo é a chave do array em get_records(): sem o id, duas
         // funções da mesma questão colapsariam em uma linha só.
@@ -754,6 +762,53 @@ class classificador {
             throw new \moodle_exception('erro_questao_sem_permissao', 'local_gestaoacademica');
         }
         return $contexto;
+    }
+
+    /**
+     * Resolve a questão no banco do Moodle e confere o direito de leitura.
+     *
+     * A questão é lida pelo id **global**, então a autorização depende do banco
+     * (contexto da categoria): `moodle/question:viewall` lê o banco inteiro;
+     * `moodle/question:viewmine` só alcança a questão que o próprio usuário
+     * criou. O gabarito (fração das alternativas) acompanha apenas o `viewall`.
+     * Questão fora da versão publicada (`ready`) não é servida pela API.
+     *
+     * @param int $questao id da questão
+     * @param int $userid 0 usa o usuário da sessão
+     * @return array{0: \stdClass, 1: \stdClass, 2: \context, 3: bool} registro, categoria, contexto, pode ver o gabarito
+     */
+    private static function verificar_leitura_questao(int $questao, int $userid): void {
+        global $DB;
+
+        // A leitura das relações acompanha a lista da categoria, que mostra
+        // rascunhos: por isso aqui não se exige a versão publicada (`ready`),
+        // ao contrário de `acesso_questao()`, que serve enunciado e gabarito.
+        $registro = $questao > 0
+            ? $DB->get_record('question', ['id' => $questao], 'id, createdby')
+            : false;
+        if (!$registro) {
+            throw new \moodle_exception('erro_classificador_questao_invalida', 'local_gestaoacademica');
+        }
+        $categoria = $DB->get_record_sql(
+            "SELECT qc.contextid
+               FROM {question_versions} qv
+               JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
+               JOIN {question_categories} qc ON qc.id = qbe.questioncategoryid
+              WHERE qv.questionid = :questionid",
+            ['questionid' => $questao]
+        );
+        $contexto = $categoria ? \context::instance_by_id((int) $categoria->contextid, IGNORE_MISSING) : null;
+        if (!$contexto) {
+            throw new \moodle_exception('erro_classificador_questao_invalida', 'local_gestaoacademica');
+        }
+        if (has_capability(self::CAP_VER_BANCO, $contexto, $userid)) {
+            return;
+        }
+        if ((int) $registro->createdby === $userid
+                && has_capability(self::CAP_VER_PROPRIAS, $contexto, $userid)) {
+            return;
+        }
+        throw new \moodle_exception('erro_questao_sem_permissao', 'local_gestaoacademica');
     }
 
     /**

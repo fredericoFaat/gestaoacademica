@@ -36,6 +36,8 @@
         lista_presenca_motivos: 'Motivos dos ausentes informados',
         metodologia_salvar: 'Metodologia didática salva',
         metodologia_excluir: 'Metodologia didática excluída',
+        competencia_modalidade_salvar: 'Modalidade de competência salva',
+        competencia_modalidade_excluir: 'Modalidade de competência excluída',
     };
 </script>
 

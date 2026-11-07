@@ -58,7 +58,9 @@
         legenda: 'Legenda',
         diario: 'Diário de instrução',
         metodologia: 'Metodologia didática',
+        competencia_modalidade: 'Modalidade de competência',
         docencia: 'Designação',
+        neuro_atividade: 'Atividade especializada',
     };
 
     type Erro = { linha: number; erro: string };
