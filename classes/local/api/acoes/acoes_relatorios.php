@@ -310,13 +310,6 @@ final class acoes_relatorios {
                 \local_gestaoacademica\local\servicos\cognitivo_parecer::listar((int) $parecerExcluir->userid)]);
             return true;
 
-        case 'questionarios_usuarios':
-            // Seletor do relatório de questionários: somente leitura, no escopo
-            // de quem consulta (GA-05).
-            resposta::enviar(['ok' => true, 'usuarios' => questionarios::usuarios(
-                tentativas::LIMITE_USUARIOS, (int) $USER->id)]);
-            return true;
-
         case 'questionarios_relatorio':
             // Cursos, questionários e tentativas do estudante (somente leitura),
             // dentro do escopo de quem consulta (GA-05).

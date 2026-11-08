@@ -937,20 +937,23 @@
                             <Selo tom="aviso" classe="gs-selo"
                                 titulo={`Informação nova por ${item.informacaoautor || SEM_DATA} em ${item.informacaodata ? dataHora(item.informacaodata) : SEM_DATA}: ${item.informacaotitulo || SEM_DATA}`}>
                                 {@render iconeSelo('informe')}{novasInformacoes === 1
-                                    ? 'Nova informação'
-                                    : `${novasInformacoes} novas informações`}
+                                    ? 'Recebido por reenvio'
+                                    : `${novasInformacoes} recebidos por reenvio`}
                             </Selo>
                         {/if}
                     </div>
                     {#if item.acompanhamento}
                         <!-- Acompanhamento: o usuário encaminhou e só segue o fluxo. Não há
                              Responder, Analisar nem Arquivar — só os selos do andamento e o
-                             Detalhes, como nas demais linhas (§11). -->
+                             Detalhes, como nas demais linhas (§11). Aviso concluído
+                             (analisado e arquivado) vira Acompanhada, no verde. -->
+                        {@const acompanhada = item.modalidade === 'publicacao'
+                            && item.status === 'arquivado' && Boolean(item.arquivamento)}
                         <span class="gs-etapas"
-                            aria-label={`Acompanhamento: ${item.status === 'arquivado'
+                            aria-label={`${acompanhada ? 'Acompanhada' : 'Acompanhamento'}: ${item.status === 'arquivado'
                                 ? 'arquivada'
                                 : (item.arquivamento ? 'analisada, para arquivo' : 'em análise')}`}>
-                            <Selo tom="neutro" classe="gs-selo">{@render iconeSelo('relogio')}Acompanhamento</Selo>
+                            <Selo tom={acompanhada ? 'sucesso' : 'neutro'} classe="gs-selo">{@render iconeSelo(acompanhada ? 'check' : 'relogio')}{acompanhada ? 'Acompanhada' : 'Acompanhamento'}</Selo>
                             <Selo tom={item.arquivamento ? 'sucesso' : 'aviso'} classe="gs-selo">
                                 {@render iconeSelo(item.arquivamento ? 'check' : 'relogio')}{item.arquivamento
                                     ? 'Analisada'
@@ -1032,9 +1035,14 @@
                                 <!-- O registro que o usuário encaminhou é acompanhado por
                                      ele na saída: o selo fica no próprio card, que também
                                      mostra o que ele respondeu/concluiu — sem um
-                                     segundo card do mesmo registro (§11). -->
-                                <Selo tom="neutro" classe="gs-selo"
-                                    titulo="Você encaminhou este registro: o acompanhamento fica na saída.">{@render iconeSelo('relogio')}Acompanhamento</Selo>
+                                     segundo card do mesmo registro (§11). Aviso
+                                     concluído (analisado e arquivado) vira Acompanhada. -->
+                                {@const acompanhada = item.modalidade === 'publicacao'
+                                    && item.status === 'arquivado' && Boolean(item.arquivamento)}
+                                <Selo tom={acompanhada ? 'sucesso' : 'neutro'} classe="gs-selo"
+                                    titulo={acompanhada
+                                        ? 'Aviso concluído: analisado e arquivado.'
+                                        : 'Você encaminhou este registro: o acompanhamento fica na saída.'}>{@render iconeSelo(acompanhada ? 'check' : 'relogio')}{acompanhada ? 'Acompanhada' : 'Acompanhamento'}</Selo>
                             {/if}
                             {#if item.respondida}
                                 <Selo tom="sucesso" classe="gs-selo">{@render iconeSelo('check')}Respondida</Selo>

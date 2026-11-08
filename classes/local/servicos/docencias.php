@@ -178,6 +178,7 @@ class docencias {
         $agora = time();
         $registro = (object) [
             'title' => $codigo,
+            'description' => trim((string) ($dados['description'] ?? '')),
             'userid' => $alvo,
             'unidadeids' => comum::ids_json($unidadeids),
             'ocupacaoids' => comum::ids_json($ocupacaoids),
@@ -503,6 +504,7 @@ class docencias {
             'id' => (int) $registro->id,
             'title' => (string) $registro->title,
             'name' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'userid' => $userid,
             'usuario' => (string) ($usuarios[$userid]['usuario'] ?? ('#' . $userid)),
             'email' => (string) ($usuarios[$userid]['email'] ?? ''),

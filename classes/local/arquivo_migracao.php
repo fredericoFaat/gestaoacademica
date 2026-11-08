@@ -41,6 +41,33 @@ class arquivo_migracao {
     public const PASTA = 'migracao';
 
     /**
+     * Arquiva todos os conjuntos e só então executa a operação destrutiva.
+     *
+     * Se qualquer arquivo falhar, a exceção sobe e `$descartar` não roda. O
+     * chamador deve deixar a exceção abortar o upgrade antes do savepoint para
+     * que a correção do moodledata permita repetir a migração.
+     *
+     * Cada item de `$arquivos` tem `passo`, `tabela`, `registros` e `meta`.
+     *
+     * @param array $arquivos conjuntos a preservar
+     * @param callable $descartar executado somente após todos os arquivos conferidos
+     * @return string[] caminhos absolutos dos arquivos gravados
+     */
+    public static function arquivar_antes_de_descartar(array $arquivos, callable $descartar): array {
+        $caminhos = [];
+        foreach ($arquivos as $arquivo) {
+            $caminhos[] = self::arquivar(
+                (string) $arquivo['passo'],
+                (string) $arquivo['tabela'],
+                (array) $arquivo['registros'],
+                (array) ($arquivo['meta'] ?? [])
+            );
+        }
+        $descartar();
+        return $caminhos;
+    }
+
+    /**
      * Pasta absoluta do arquivo histórico, dentro de moodledata.
      *
      * @return string

@@ -102,6 +102,8 @@ export interface Registro {
     id: number;
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     /** Sigla do cadastro, opcional e com até 8 caracteres. */
     sigla?: string;
     /** Relações do cadastro resolvidas pelo backend: usuários e o vínculo do tipo. */
@@ -141,6 +143,8 @@ export interface ItemEstrutura {
     id: number;
     name: string;
     title: string;
+    /** Descrição opcional do setor ou da ocupação. */
+    description?: string;
     /** Sigla do setor, ocupação ou ação, opcional e com até 8 caracteres. */
     sigla?: string;
     /** Ocupação: certificações e perfis por competências escolhidos. */
@@ -226,6 +230,8 @@ export interface RegistroLegenda {
     entidade: EntidadeLegenda;
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     /** Sigla opcional, usada como rótulo curto no diário. */
     sigla: string;
     /** Marcações de uso: motivo de ausência e fato observado. */
@@ -282,6 +288,8 @@ export interface ModalidadeChecklistInforme {
     entidade: 'modalidade';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     itens: ItemChecklistModalidade[];
     timecreated?: number;
     timemodified?: number;
@@ -297,6 +305,8 @@ export interface Competencia {
     entidade: 'competencia';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     /** Sigla da competência (até 8 caracteres), opcional. */
     sigla: string;
     /** Modalidades de competência ligadas à competência (cadastro de apoio). */
@@ -312,6 +322,8 @@ export interface Perfil {
     entidade: 'perfil';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     /** Sigla do perfil (até 8 caracteres), opcional. */
     sigla: string;
     competenciaids: number[];
@@ -326,6 +338,8 @@ export interface FuncaoCognitiva {
     entidade: 'funcao_cognitiva';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     /** Sigla curta da função (até 8 caracteres), opcional. */
     sigla: string;
     timecreated: number;
@@ -359,6 +373,8 @@ export interface ContextoEmprego {
     entidade: 'contexto';
     name: string;
     title: string;
+    /** Descrição opcional do contexto ocupacional. */
+    description?: string;
     /** Sigla do contexto ocupacional (até 8 caracteres), opcional. */
     sigla: string;
     ocupacaoids: number[];
@@ -380,6 +396,8 @@ export interface ItemQuadro {
     id: number;
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     /** Sigla do quadro, opcional e com até 8 caracteres. */
     sigla?: string;
     timecreated?: number;
@@ -498,6 +516,8 @@ export interface DetalheEnquete {
     campos?: CampoInforme[];
     /** Informe: quantas informações foram acrescentadas durante a análise. */
     informacoes?: number;
+    /** Informe: quantos reenvios foram endereçados a quem abriu o detalhe. */
+    recebidas?: number;
     /** Snapshot do fluxo da enquete, na ordem das etapas (mapa do fluxo). */
     etapas?: EtapaEnquete[];
     /** Etapa pendente de menor ordem: a que está com a vez. */
@@ -528,6 +548,9 @@ export interface InformeResumo {
     campos?: CampoInforme[];
     /** Snapshot dos itens da modalidade, com o estado marcado em cada um. */
     checklist: ItemChecklistInforme[];
+    /** Reenvios do informe durante a análise: total e o que chegou para o usuário. */
+    informacoes?: number;
+    recebidas?: number;
     arquivado: boolean;
     timecreated: number;
     etapaatual: { ordem: number; tipo: 'analise' | 'arquivamento'; usuario: string } | null;
@@ -564,6 +587,8 @@ export interface Agenda {
     entidade: 'agenda';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     /** Curso do Moodle da agenda (0 = sem curso). */
     courseid: number;
     cursonome: string;
@@ -932,6 +957,8 @@ export interface Docencia {
     id: number;
     title: string;
     name: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     userid: number;
     usuario: string;
     email: string;
@@ -958,6 +985,8 @@ export interface Metodologia {
     id: number;
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     sigla: string;
     /** Passo a passo da metodologia, em HTML (mostrado com prévia na tela). */
     passos: string;

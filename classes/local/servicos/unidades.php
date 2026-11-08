@@ -367,7 +367,7 @@ class unidades {
             throw new \moodle_exception('erro_ementa_unidade_obrigatoria', 'local_gestaoacademica');
         }
         comum::validar_ids($ids, self::TABELA_UNIDADE, 'erro_ementa_unidade_invalida');
-        // A ementa não pede Nome nem Descrição: o Título (código) é o rótulo.
+        // A ementa não pede Nome: o Título (código) é o rótulo e a descrição é opcional.
         return comum::salvar_cadastro(self::TABELA_EMENTA, $dados, $userid, self::PREFIXO_EMENTA, [
             'nome_do_codigo' => true,
             'extras' => ['unidadecurricularids' => json_encode($ids)],
@@ -443,6 +443,9 @@ class unidades {
             return;
         }
         if ($campo === self::ELEMENTO) {
+            // A gestão de conteúdo relaciona capítulos a conteúdos curriculares; sem
+            // esta limpeza a relação ficaria apontando para um id inexistente.
+            livro_digital::remover_conteudo($id);
             $DB->delete_records($tabela, ['id' => $id]);
             return;
         }
@@ -454,9 +457,13 @@ class unidades {
                 // O currículo da gestão curricular aponta para a mesma unidade:
                 // sem esta limpeza sobram vínculos e pré-requisitos órfãos (§16).
                 curriculos::remover_unidade($id, $userid);
+                // A gestão de conteúdo relaciona capítulos à unidade didática.
+                livro_digital::remover_unidade($id);
                 // A modalidade de enquete escolhe unidades no próprio formulário.
                 comum::remover_id_json(enquetes::TABELA_MODALIDADE, 'unidadeids', $id, $userid);
             } else {
+                // A ementa também pode estar relacionada a um capítulo.
+                livro_digital::remover_ementa($id);
                 self::remover_da_elemento($id, $userid);
             }
             $DB->delete_records($tabela, ['id' => $id]);
@@ -603,6 +610,7 @@ class unidades {
             'entidade' => $campo,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];

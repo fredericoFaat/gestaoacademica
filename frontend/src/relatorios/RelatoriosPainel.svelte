@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { ArchiveOutline, BookOutline, BrainOutline, BullhornOutline, CalendarWeekOutline, ClipboardCheckOutline, ClipboardListOutline, FileLinesOutline, GraduationCapOutline, GridOutline, SchoolOutline, ShareNodesOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     /**
      * Relatório da gestão acadêmica (somente leitura).
@@ -32,7 +33,7 @@
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     // Cálculos de período e de tempo decorrido dos relatórios (compartilhados
     // com os painéis por modalidade).
-    import { DIA_SEGUNDOS, MESES_CURTOS, classeTaxa, diasEntre, fimDoDia, inicioDoDia,
+    import { DIA_SEGUNDOS, MESES_CURTOS, diasEntre, fimDoDia, inicioDoDia,
         media, nomeEtapa, percentualConcluido, rotuloDias, rotuloVinculo, textoSemTags,
         tomVinculo } from './comum';
     // Tipo das linhas e os painéis por modalidade (§1): a lista de cada
@@ -46,6 +47,9 @@
     import PainelPublicacoes from './paineis/PainelPublicacoes.svelte';
     import PainelListas from './paineis/PainelListas.svelte';
     import PainelDiarios from './paineis/PainelDiarios.svelte';
+    // Casca do cartão do Relatório: as listas de cada modalidade usam o mesmo
+    // card com accordion dos demais cartões da página (§6).
+    import Cartao from './paineis/Cartao.svelte';
     // KPIs e gráficos de cada modalidade (extraídos do bloco inline da vista
     // detalhada): o pai passa as contagens do filtro e recebe o clique do
     // gráfico pelo `abrirDetalheGrafico`.
@@ -59,6 +63,7 @@
     import Kpi from './paineis/Kpi.svelte';
     import PareceresFluxo from '../lib/detalhe/PareceresFluxo.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
+    import DetalheEnquete from './paineis/DetalheEnquete.svelte';
     // O Painel cognitivo agora é embutido pelo Diagnóstico discente (um só item).
     // desempenho por função (neuro), a dificuldade dos itens (TRI) e o contexto
     // registrado no diário de instrução — AGENTS.md §16.
@@ -103,7 +108,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         tipo: string;
         enunciado: string;
         resposta: string;
-        /** Peso do rótulo no Likert (5 = discordo totalmente). */
+        /** Peso do rótulo no Likert (5 = concordo totalmente). */
         peso?: number;
     }
 
@@ -121,7 +126,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     interface Distribuicao {
         rotulo: string;
         total: number;
-        /** Peso do rótulo no Likert (5 = discordo totalmente, 1 = concordo totalmente). */
+        /** Peso do rótulo no Likert (5 = concordo totalmente, 1 = discordo totalmente). */
         peso?: number;
     }
 
@@ -174,11 +179,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         arquivadapor?: string;
         /** Trilha de movimentações: o mesmo bloco da Análise, do Arquivo e da Caixa. */
         movimentos?: { id: number; origem: string | null; destino: string; timecreated: number }[];
-    }
-
-    /** Situação do fluxo no detalhe compartilhado (§12). */
-    function situacaoFluxo(arquivada: boolean): 'aberta' | 'encerrada' {
-        return arquivada ? 'encerrada' : 'aberta';
     }
 
     /** Detalhe somente leitura da lista de presença ou do aviso. */
@@ -568,7 +568,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let detalheId = $state<number | null>(null);
     let painelDetalhe = $state<HTMLElement>();
     /** Detalhes abertos na própria página (o Relatório não usa o drawer para eles). */
-    let painelEnqueteDetalhe = $state<HTMLElement>();
+    // O componente declara `elemento` com fallback null e é bindável: iniciar
+    // em undefined causa `props_invalid_value` ao montar o detalhe em Svelte 5.
+    let painelEnqueteDetalhe = $state<HTMLElement | null>(null);
     let painelInformeDetalhe = $state<HTMLElement>();
     let painelRegistroDetalhe = $state<HTMLElement>();
     let gatilho = $state<HTMLElement>();
@@ -4354,7 +4356,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         {#if dados.alunos.length === 0}
                                             <p class="sys-muted">Nenhum discente no diário.</p>
                                         {:else}
-                                            <table class="sys-tabela">
+                                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                                 <thead>
                                                     <tr>
                                                         <th scope="col">Discente</th>
@@ -4364,7 +4366,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                 </thead>
                                                 <tbody>
                                                     {#each dados.alunos as aluno (aluno.userid)}
-                                                        <tr>
+                                                        <TableBodyRow>
                                                             <td>{aluno.nome}</td>
                                                             <td>{aluno.observacao || SEM_DATA}</td>
                                                             <td>
@@ -4374,10 +4376,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                         : fato)
                                                                     .join(' · ') || SEM_DATA}
                                                             </td>
-                                                        </tr>
+                                                        </TableBodyRow>
                                                     {/each}
                                                 </tbody>
-                                            </table>
+                                            </Table>
                                         {/if}
 
                                         <h4>Pareceres</h4>
@@ -4413,35 +4415,12 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                         {#if enqueteAbertaId !== null}
                             <!-- O detalhe da enquete abre na própria página (§12), acima da
                                  lista, sem o drawer da direita dos outros registros. -->
-                            <section class="sys-cartao gs-detalhe-pagina"
-                                aria-labelledby="gs-relatorio-enquete-detalhe-titulo"
-                                tabindex="-1" bind:this={painelEnqueteDetalhe}>
-                                <div class="sys-cartao-corpo">
-                                    <div class="gs-detalhe-pagina-cabecalho">
-                                        <h3 id="gs-relatorio-enquete-detalhe-titulo">
-                                            Detalhes da enquete
-                                        </h3>
-                                        <button type="button"
-                                            class="sys-botao sys-botao-contorno sys-botao-sm"
-                                            onclick={fecharDetalhe}>Fechar</button>
-                                    </div>
-                                    <DetalheFluxo {config} resultado={relatorio}
-                                        situacao={relatorio?.enquete.arquivada ? 'Arquivado' : 'Em andamento'}
-                                        carregando={carregandoRelatorio}
-                                        historico={relatorio ? {
-                                            enquete: {
-                                                name: relatorio.enquete.name,
-                                                title: relatorio.enquete.title,
-                                                datainicio: relatorio.enquete.datainicio,
-                                                datafim: relatorio.enquete.datafim,
-                                                anonima: relatorio.enquete.anonima,
-                                                situacao: situacaoFluxo(relatorio.enquete.arquivada),
-                                            },
-                                            movimentos: relatorio.movimentos ?? [],
-                                        } : null}
-                                        auditoria={auditoria} carregandoAuditoria={carregandoAuditoria}
-                                        acoes={acoesEnquete} extras={extrasEnquete}
-                                        rodape={parecerEnquete} embutido />
+                            <DetalheEnquete {config} relatorio={relatorio}
+                                carregando={carregandoRelatorio}
+                                auditoria={auditoria} {carregandoAuditoria}
+                                acoes={acoesEnquete} rodape={parecerEnquete}
+                                aoFechar={fecharDetalhe}
+                                bind:elemento={painelEnqueteDetalhe}>
                                     {#if relatorio}
                                         {@const enquete = relatorio.enquete}
                                         {@const estatisticas = relatorio.estatisticas}
@@ -4592,18 +4571,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             {/if}
                                         </section>
                                     {/if}
-                                </div>
-                            </section>
+                            </DetalheEnquete>
                         {/if}
-                        <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
-                            textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
-                            todasMarcadas={todasEnquetesMarcadas}
-                            marcaTodas={enquetesMarcaTodas.length} modalidadeSelecao={modalidadeDaSelecao}
-                            contagemExportacao={enquetesDaExportacao.length}
-                            aoAlternarTodas={alternarTodasEnquetes} aoAlternar={alternarEnquete}
-                            aoExportar={exportarEnquetesCsv} aoDetalhar={abrirResultados}
-                            aoAnalisar={(id, evento) => abrirAnalise(evento, 'enquete', id)}
-                            aoArquivar={(id, evento) => abrirArquivo(evento, 'enquete', id)} />
+                        <Cartao acordeao titulo="Enquetes cadastradas" id="gs-lista-enquetes">
+                            <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
+                                textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
+                                todasMarcadas={todasEnquetesMarcadas}
+                                marcaTodas={enquetesMarcaTodas.length} modalidadeSelecao={modalidadeDaSelecao}
+                                contagemExportacao={enquetesDaExportacao.length}
+                                aoAlternarTodas={alternarTodasEnquetes} aoAlternar={alternarEnquete}
+                                aoExportar={exportarEnquetesCsv} aoDetalhar={abrirResultados}
+                                aoAnalisar={(id, evento) => abrirAnalise(evento, 'enquete', id)}
+                                aoArquivar={(id, evento) => abrirArquivo(evento, 'enquete', id)} />
+                        </Cartao>
                     {:else if modo === 'informe'}
                         {#if informeAbertoId !== null}
                             <!-- O detalhe do informe abre na própria página (§12), acima da
@@ -4702,7 +4682,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             {#if informe.etapas.length === 0}
                                                 <p class="sys-muted">Nenhuma etapa no fluxo.</p>
                                             {:else}
-                                                <table class="sys-tabela">
+                                                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                                     <thead>
                                                         <tr>
                                                             <th scope="col">Ordem</th>
@@ -4714,17 +4694,17 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                     </thead>
                                                     <tbody>
                                                         {#each informe.etapas as etapa (etapa.id)}
-                                                            <tr>
+                                                            <TableBodyRow>
                                                                 <td>{etapa.ordem}</td>
                                                                 <td>{rotuloTipoEtapa(etapa.tipo)}</td>
                                                                 <td>{etapa.usuario || SEM_DATA}</td>                                                                 <td>{rotuloSituacaoEtapa(etapa.situacao)}</td>
                                                                 <td>{etapa.timeconcluida
                                                                     ? data(etapa.timeconcluida)
                                                                     : SEM_DATA}</td>
-                                                            </tr>
+                                                            </TableBodyRow>
                                                         {/each}
                                                     </tbody>
-                                                </table>
+                                                </Table>
                                             {/if}
 
                                             <h4>Pareceres</h4>
@@ -4747,13 +4727,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
                         {/if}
-                        <PainelInformes informes={filtradasInformes} abertaId={informeAbertoId}
-                            textoVazio={textoVazioInformes} selecionadas={informesSelecionados}
-                            todasMarcadas={todosInformesMarcados}
-                            contagemExportacao={informesDaExportacao.length}
-                            aoAlternarTodas={alternarTodosInformes}
-                            aoAlternar={alternarInformeSelecionado}
-                            aoExportar={exportarInformesCsv} aoDetalhar={abrirInforme} />
+                        <Cartao acordeao titulo="Informes cadastrados" id="gs-lista-informes">
+                            <PainelInformes informes={filtradasInformes} abertaId={informeAbertoId}
+                                textoVazio={textoVazioInformes} selecionadas={informesSelecionados}
+                                todasMarcadas={todosInformesMarcados}
+                                contagemExportacao={informesDaExportacao.length}
+                                aoAlternarTodas={alternarTodosInformes}
+                                aoAlternar={alternarInformeSelecionado}
+                                aoExportar={exportarInformesCsv} aoDetalhar={abrirInforme} />
+                        </Cartao>
                     {:else if modo === 'lista_presenca'}
                         {#if erroImpressao}
                             <Alerta tom="erro" papel="alert">{erroImpressao}</Alerta>
@@ -4774,7 +4756,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </header>
 
                                 <h4>Listas incluídas</h4>
-                                <table class="sys-tabela">
+                                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                     <thead>
                                         <tr>
                                             <th scope="col">Lista de presença</th>
@@ -4789,7 +4771,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     </thead>
                                     <tbody>
                                         {#each listasImpressao as impressao (impressao.enquete.id)}
-                                            <tr>
+                                            <TableBodyRow>
                                                 <td>{impressao.enquete.title || impressao.enquete.name}</td>
                                                 <td>{data(impressao.enquete.timecreated)}</td>
                                                 <td>{impressao.lista?.lista?.projetonome || SEM_DATA}</td>
@@ -4800,10 +4782,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                 <td class="gs-numero">{impressao.lista?.eventos.length ?? 0}</td>
                                                 <td class="gs-numero">{impressao.lista?.alunos.length ?? 0}</td>
                                                 <td>{impressao.enquete.arquivada ? 'Arquivada' : 'Em andamento'}</td>
-                                            </tr>
+                                            </TableBodyRow>
                                         {/each}
                                     </tbody>
-                                </table>
+                                </Table>
 
                                 <h4>Discentes</h4>
                                 <p class="sys-muted">
@@ -4814,7 +4796,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 {#if discentesConsolidados.length === 0}
                                     <p class="sys-muted">Nenhum discente nas listas selecionadas.</p>
                                 {:else}
-                                    <table class="sys-tabela">
+                                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                         <thead>
                                             <tr>
                                                 <th scope="col">Discente</th>
@@ -4826,7 +4808,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         </thead>
                                         <tbody>
                                             {#each discentesConsolidados as discente (discente.userid)}
-                                                <tr>
+                                                <TableBodyRow>
                                                     <td>{discente.nome}</td>
                                                     <td class="gs-numero">{discente.ocorrencias.length}</td>
                                                     <td class="gs-numero">{discente.presentes}</td>
@@ -4845,10 +4827,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                             {/each}
                                                         </ul>
                                                     </td>
-                                                </tr>
+                                                </TableBodyRow>
                                             {/each}
                                         </tbody>
-                                    </table>
+                                    </Table>
                                 {/if}
 
                                 {#each listasImpressao as impressao (impressao.enquete.id)}
@@ -4858,45 +4840,55 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 {/each}
                             </section>
                         {/if}
-                        <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
-                            textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
-                            todasMarcadas={todasListasMarcadas}
-                            contagemExportacao={listasDaExportacao.length}
-                            aoAlternarTodas={alternarTodasListas}
-                            aoAlternar={alternarListaSelecionada}
-                            aoExportar={exportarListasCsv} aoImprimir={imprimirListas}
-                            imprimindo={preparandoImpressao} aoDetalhar={abrirRegistro} />
+                        <Cartao acordeao titulo="Listas de presença cadastradas" id="gs-lista-listas">
+                            <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
+                                textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
+                                todasMarcadas={todasListasMarcadas}
+                                contagemExportacao={listasDaExportacao.length}
+                                aoAlternarTodas={alternarTodasListas}
+                                aoAlternar={alternarListaSelecionada}
+                                aoExportar={exportarListasCsv} aoImprimir={imprimirListas}
+                                imprimindo={preparandoImpressao} aoDetalhar={abrirRegistro} />
+                        </Cartao>
                     {:else if modo === 'diario'}
-                        <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
-                            textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
-                            todasMarcadas={todosDiariosMarcados}
-                            contagemExportacao={diariosDaExportacao.length}
-                            aoAlternarTodas={alternarTodosDiarios}
-                            aoAlternar={alternarDiarioSelecionado}
-                            aoExportar={exportarDiariosCsv} aoDetalhar={abrirRegistro} />
+                        <Cartao acordeao titulo="Diários de instrução cadastrados" id="gs-lista-diarios">
+                            <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
+                                textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
+                                todasMarcadas={todosDiariosMarcados}
+                                contagemExportacao={diariosDaExportacao.length}
+                                aoAlternarTodas={alternarTodosDiarios}
+                                aoAlternar={alternarDiarioSelecionado}
+                                aoExportar={exportarDiariosCsv} aoDetalhar={abrirRegistro} />
+                        </Cartao>
                     {:else if modo === 'programacao'}
-                        <PainelProgramacao programacoes={filtradasProgramacoes}
-                            abertaId={programacaoAbertaId} podeGerir={config.podeGerir === true}
-                            textoVazio={textoVazioProgramacao}
-                            selecionadas={programacoesSelecionadas}
-                            todasMarcadas={todasProgramacoesMarcadas}
-                            contagemExportacao={programacoesDaExportacao.length}
-                            aoAlternarTodas={alternarTodasProgramacoes}
-                            aoAlternar={alternarProgramacaoSelecionada}
-                            aoExportar={exportarProgramacoesCsv} aoDetalhar={abrirProgramacao} />
+                        <Cartao acordeao titulo="Programações cadastradas" id="gs-lista-programacao">
+                            <PainelProgramacao programacoes={filtradasProgramacoes}
+                                abertaId={programacaoAbertaId} podeGerir={config.podeGerir === true}
+                                textoVazio={textoVazioProgramacao}
+                                selecionadas={programacoesSelecionadas}
+                                todasMarcadas={todasProgramacoesMarcadas}
+                                contagemExportacao={programacoesDaExportacao.length}
+                                aoAlternarTodas={alternarTodasProgramacoes}
+                                aoAlternar={alternarProgramacaoSelecionada}
+                                aoExportar={exportarProgramacoesCsv} aoDetalhar={abrirProgramacao} />
+                        </Cartao>
                     {:else if modo === 'curso'}
-                        <PainelCursos cursos={filtradasCursos} abertaId={cursoAbertoId}
-                            podeGerir={config.podeGerir === true} textoVazio={textoVazioCurso}
-                            aoExportar={exportarCursosCsv} aoDetalhar={abrirCurso} />
+                        <Cartao acordeao titulo="Cursos cadastrados" id="gs-lista-cursos">
+                            <PainelCursos cursos={filtradasCursos} abertaId={cursoAbertoId}
+                                podeGerir={config.podeGerir === true} textoVazio={textoVazioCurso}
+                                aoExportar={exportarCursosCsv} aoDetalhar={abrirCurso} />
+                        </Cartao>
                     {:else}
-                        <PainelPublicacoes publicacoes={filtradasPublicacoes}
-                            abertaId={registroAbertoId} textoVazio={textoVazioPublicacoes}
-                            selecionadas={publicacoesSelecionadas}
-                            todasMarcadas={todasPublicacoesMarcadas}
-                            contagemExportacao={publicacoesDaExportacao.length}
-                            aoAlternarTodas={alternarTodasPublicacoes}
-                            aoAlternar={alternarPublicacaoSelecionada}
-                            aoExportar={exportarPublicacoesCsv} aoDetalhar={abrirRegistro} />
+                        <Cartao acordeao titulo="Avisos cadastrados" id="gs-lista-publicacoes">
+                            <PainelPublicacoes publicacoes={filtradasPublicacoes}
+                                abertaId={registroAbertoId} textoVazio={textoVazioPublicacoes}
+                                selecionadas={publicacoesSelecionadas}
+                                todasMarcadas={todasPublicacoesMarcadas}
+                                contagemExportacao={publicacoesDaExportacao.length}
+                                aoAlternarTodas={alternarTodasPublicacoes}
+                                aoAlternar={alternarPublicacaoSelecionada}
+                                aoExportar={exportarPublicacoesCsv} aoDetalhar={abrirRegistro} />
+                        </Cartao>
                     {/if}
                 {:else}
                     {#if erro}
@@ -4906,8 +4898,8 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     {#if !respostas.length}
                         <p class="sys-vazio">{textoVazio}</p>
                     {:else}
-                        <div class="gs-relatorio-tabela">
-                            <table class="sys-tabela">
+                        <div class="gs-lista-tabela">
+                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                 <thead>
                                     <tr>
                                         <th scope="col">Enquete</th>
@@ -4919,10 +4911,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </thead>
                                 <tbody>
                                     {#each respostas as resposta (resposta.id)}
-                                        <tr>
+                                        <TableBodyRow>
                                             <td>
-                                                <strong>{resposta.enquete.name}</strong>
-                                                <div class="gs-relatorio-meta">
+                                                <strong class="gs-lista-nome">{resposta.enquete.name}</strong>
+                                                <div class="gs-lista-meta">
                                                     <span>{resposta.enquete.title}</span>
                                                     <span>{resposta.tipo}</span>
                                                     <span>{resposta.modalidade}</span>
@@ -4944,10 +4936,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                         ? 'enquete anônima' : resposta.usuario}</span>
                                                 </button>
                                             </td>
-                                        </tr>
+                                        </TableBodyRow>
                                     {/each}
                                 </tbody>
-                            </table>
+                            </Table>
                         </div>
                     {/if}
                 {/if}
@@ -4967,29 +4959,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             Imprimir/PDF
         </button>
     </div>
-{/snippet}
-
-{#snippet extrasEnquete()}
-    {#if relatorio}
-        <p class="sys-muted gs-detalhe-enquete">
-            Criada em {data(relatorio.enquete.timecreated)}
-            {#if relatorio.enquete.datainicio || relatorio.enquete.datafim}
-                · Janela {dataCurta(relatorio.enquete.datainicio)} a
-                {dataCurta(relatorio.enquete.datafim)}
-            {/if}
-            {#if relatorio.enquete.arquivadaem}
-                · Arquivada em {data(relatorio.enquete.arquivadaem)}
-            {/if}
-        </p>
-
-        <section class="gs-kpis gs-kpis-enquete" aria-label="Indicadores da enquete">
-            <Kpi rotulo="Encaminhados" nota="Destinatários dos grupos">{relatorio.estatisticas.enviados}</Kpi>
-            <Kpi rotulo="Respondidos" nota="Respostas registradas">{relatorio.estatisticas.respondidos}</Kpi>
-            <Kpi rotulo="Pendentes" nota="Ainda não responderam">{relatorio.estatisticas.pendentes}</Kpi>
-            <Kpi rotulo="Taxa de resposta" classeValor={classeTaxa(relatorio.estatisticas.taxa)}
-                nota="Respondidos ÷ encaminhados">{relatorio.estatisticas.taxa}%</Kpi>
-        </section>
-    {/if}
 {/snippet}
 
 {#snippet parecerEnquete()}
@@ -5120,7 +5089,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             {#if dados.eventos.length === 0}
                 <p class="sys-muted">Nenhum evento na lista.</p>
             {:else}
-                <table class="sys-tabela">
+                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                     <thead>
                         <tr>
                             <th scope="col">Data</th>
@@ -5132,7 +5101,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     </thead>
                     <tbody>
                         {#each dados.eventos as evento (evento.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td>{dataCurta(evento.data)}</td>
                                 <td>{evento.starttime}</td>
                                 <td>{evento.endtime}</td>
@@ -5142,10 +5111,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                         .map((id) => unidadesPorId.get(id) ?? SEM_DATA)
                                         .join(' · ') || SEM_DATA}
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             {/if}
 
             <h4>Presenças</h4>
@@ -5156,7 +5125,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
             {#if dados.alunos.length === 0}
                 <p class="sys-muted">Nenhum discente na lista.</p>
             {:else}
-                <table class="sys-tabela">
+                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                     <thead>
                         <tr>
                             <th scope="col">Discente</th>
@@ -5166,7 +5135,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                     </thead>
                     <tbody>
                         {#each dados.alunos as aluno (aluno.userid)}
-                            <tr>
+                            <TableBodyRow>
                                 <td>{aluno.nome}</td>
                                 <td>
                                     {aluno.presenca === 'P'
@@ -5175,10 +5144,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </td>
                                 <!-- Só a sigla do motivo, como nas demais telas da lista. -->
                                 <td>{aluno.motivosigla || aluno.motivo || SEM_DATA}</td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             {/if}
 
             <h4>Pareceres</h4>
@@ -5698,7 +5667,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                             <p class="sys-vazio">Nenhuma unidade didática no currículo.</p>
                                         {:else}
                                             <div class="gs-relatorio-tabela">
-                                                <table class="sys-tabela">
+                                                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                                     <thead>
                                                         <tr>
                                                             <th scope="col">Unidade didática</th>
@@ -5711,7 +5680,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                     </thead>
                                                     <tbody>
                                                         {#each cursoDetalhe.vinculosuc as unidade (unidade.id)}
-                                                            <tr>
+                                                            <TableBodyRow>
                                                                 <td>
                                                                     <strong>{unidade.unidadecurricularnome}</strong>
                                                                     <div class="gs-relatorio-meta">
@@ -5743,9 +5712,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                         {unidadeCursoAberta === unidade.id ? 'Ocultar' : 'Detalhes'}
                                                                     </button>
                                                                 </td>
-                                                            </tr>
+                                                            </TableBodyRow>
                                                             {#if unidadeCursoAberta === unidade.id}
-                                                                <tr>
+                                                                <TableBodyRow>
                                                                     <td colspan="6">
                                                                         <div class="gs-curso-unidade">
                                                                             <h5>Detalhes da unidade</h5>
@@ -5779,11 +5748,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                                             {/if}
                                                                         </div>
                                                                     </td>
-                                                                </tr>
+                                                                </TableBodyRow>
                                                             {/if}
                                                         {/each}
                                                     </tbody>
-                                                </table>
+                                                </Table>
                                             </div>
                                         {/if}
                                     </section>
@@ -6124,11 +6093,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
 
     /* A faixa semafórica da taxa de resposta mora em `styles/theme.css`: a
        mesma classe colore a tabela (PainelEnquetes) e os KPIs daqui. */
-
-    .gs-detalhe-enquete {
-        margin: 0 0 0.75rem;
-        font-size: 0.82rem;
-    }
 
     /* Indicadores da enquete: cards um pouco mais compactos. As classes são as
        do `Kpi` (filho), então a regra é global como as demais dos KPIs. */

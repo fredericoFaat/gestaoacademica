@@ -10,6 +10,7 @@
     import FluxoTipo from './FluxoTipo.svelte';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import { ChevronDownOutline, ClipboardListOutline, OrderedListOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     // A etapa fica no App (bindable) para a sidebar Cadastrados saber qual lista mostrar.
@@ -264,6 +265,20 @@
     });
 
     /** Cancela a edição: limpa a etapa, volta ao modo Novo e devolve o registro ao App. */
+    /** Limpa a etapa da enquete para encaminhar outra. */
+    function limparEnquete(): void {
+        modalidadeId = 0;
+        unidadeEnqueteId = 0;
+        subturmaids = [];
+        removidos = [];
+        adicionados = [];
+        dataInicio = '';
+        dataFim = '';
+        anonima = false;
+        idAplicado = 0;
+        void atualizarCodigoEnquete();
+    }
+
     function cancelar(): void {
         erro = '';
         idAplicado = 0;
@@ -287,6 +302,18 @@
             void atualizarCodigoEnquete();
         }
         aoCancelar?.();
+    }
+
+    /** Limpa a modalidade de enquete sem fechar o drawer. */
+    function limparModalidade(): void {
+        nomeModalidade = '';
+        tipoFluxoModalidadeId = 0;
+        perguntas = [];
+        totalPaginas = 0;
+        paginaAtual = 0;
+        perguntasAbertas = false;
+        erro = '';
+        void atualizarCodigoModalidade();
     }
 
     /** Modalidade de fluxo da modalidade de enquete em edição ou sendo criado. */
@@ -536,69 +563,109 @@
 
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {#if entidade === 'enquete'}
-            {registro ? 'Editar: Enquete' : 'Enquete'}
-        {:else}
-            {registro ? 'Editar: Modalidade de enquete' : 'Modalidade de enquete'}
-        {/if}
-    </h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+    {#if entidade === 'modalidade'}
+        <span class="gs-acesso-icone" aria-hidden="true"><OrderedListOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-enq-modalidade-titulo">
+                {registro ? 'Editar modalidade de enquete' : 'Nova modalidade de enquete'}
+            </h3>
+            <p class="sys-muted">
+                {registro ? 'Ajuste o fluxo e as perguntas da modalidade.' : 'Escolha o fluxo, crie as páginas e insira as perguntas da enquete.'}
+            </p>
+        </div>
+    {:else}
+        <span class="gs-acesso-icone" aria-hidden="true"><ClipboardListOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-enq-titulo">{registro ? 'Editar enquete' : 'Nova enquete'}</h3>
+            <p class="sys-muted">
+                Escolha a modalidade, os destinatários e o período de resposta. O fluxo vem da
+                modalidade escolhida.
+            </p>
+        </div>
+    {/if}
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
     {#if entidade === 'enquete'}
-        <form class="gs-campos" onsubmit={pedirAssinatura}>
-            <label class="sys-label" for="enq-modalidade-sel">Modalidade</label>
-            <select id="enq-modalidade-sel" class="sys-selecao" required bind:value={modalidadeId}>
-                <option value={0} disabled>Escolha uma modalidade</option>
-                {#each modalidadesLista as m (m.id)}
-                    <option value={m.id}>{m.title || m.name}</option>
-                {/each}
-            </select>
-            <p class="sys-muted">
-                A <strong>modalidade de fluxo</strong> da enquete vem da modalidade de enquete escolhida — é ela que
-                define quem analisa e quem arquiva.
-            </p>
-
-            {#if fluxoSelecionado.length}
-                <FluxoTipo tarefas={fluxoSelecionado} rotulo="Fluxo da modalidade de fluxo"
-                    nomeUsuario={nomeUsuario} />
-            {/if}
-
-            {#if registro}
+        <form class="gs-acesso-form" aria-labelledby="gs-enq-titulo" onsubmit={pedirAssinatura}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade e fluxo
+                </legend>
+                <label class="sys-label" for="enq-modalidade-sel">Modalidade</label>
+                <select id="enq-modalidade-sel" class="sys-selecao" required bind:value={modalidadeId}>
+                    <option value={0} disabled>Escolha uma modalidade</option>
+                    {#each modalidadesLista as m (m.id)}
+                        <option value={m.id}>{m.title || m.name}</option>
+                    {/each}
+                </select>
                 <p class="sys-muted">
-                    O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
+                    A <strong>modalidade de fluxo</strong> da enquete vem da modalidade de enquete escolhida — é ela que
+                    define quem analisa e quem arquiva.
                 </p>
-            {/if}
 
-            <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
-            <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
-                <option value={0}>Sem unidade didática</option>
-                {#each unidadesOpcoes as unidade (unidade.id)}
-                    <option value={unidade.id}>{unidade.nome}</option>
-                {/each}
-            </select>
-            <p class="sys-muted">
-                A unidade didática é opcional e acompanha a enquete na lista, no detalhe e no CSV.
-            </p>
+                {#if fluxoSelecionado.length}
+                    <FluxoTipo tarefas={fluxoSelecionado} rotulo="Fluxo da modalidade de fluxo"
+                        nomeUsuario={nomeUsuario} />
+                {/if}
 
-            <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
-                bind:subturmaids bind:removidos bind:adicionados />
+                {#if registro}
+                    <p class="sys-muted">
+                        O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
+                    </p>
+                {/if}
+            </fieldset>
 
-            <label class="sys-label" for="enq-inicio">Data de abertura</label>
-            <input id="enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidade didática
+                </legend>
+                <label class="sys-label" for="enq-unidade">Unidade didática (opcional)</label>
+                <select id="enq-unidade" class="sys-selecao" bind:value={unidadeEnqueteId}>
+                    <option value={0}>Sem unidade didática</option>
+                    {#each unidadesOpcoes as unidade (unidade.id)}
+                        <option value={unidade.id}>{unidade.nome}</option>
+                    {/each}
+                </select>
+                <p class="sys-muted">
+                    A unidade didática é opcional e acompanha a enquete na lista, no detalhe e no CSV.
+                </p>
+            </fieldset>
 
-            <label class="sys-label" for="enq-fim">Data de encerramento</label>
-            <input id="enq-fim" class="sys-campo" type="date" required bind:value={dataFim} />
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Destinatários
+                </legend>
+                <DestinatariosEnquete subturmas={subturmasLista} {usuarios}
+                    bind:subturmaids bind:removidos bind:adicionados />
+            </fieldset>
 
-            <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">4</span> Período de resposta
+                </legend>
+                <label class="sys-label" for="enq-inicio">Data de abertura</label>
+                <input id="enq-inicio" class="sys-campo" type="date" required bind:value={dataInicio} />
 
-            <div class="gs-rodape">
+                <label class="sys-label" for="enq-fim">Data de encerramento</label>
+                <input id="enq-fim" class="sys-campo" type="date" required bind:value={dataFim} />
+
+                <label class="sys-label"><input type="checkbox" bind:checked={anonima} /> Anônima</label>
+            </fieldset>
+
+            <div class="gs-acesso-acoes">
                 {#if registro}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limparEnquete}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     {registro ? 'Salvar' : 'Encaminhar'}
@@ -608,56 +675,68 @@
     {/if}
 
     {#if entidade === 'modalidade'}
-        <form class="gs-campos" onsubmit={pedirConfirmacaoModalidade}>
+        <form class="gs-acesso-form" aria-labelledby="gs-enq-modalidade-titulo" onsubmit={pedirConfirmacaoModalidade}>
             <!-- A modalidade não pede nome: o código gerado é o rótulo. -->
-            <label class="sys-label" for="enq-modalidade-tipo">Modalidade de fluxo</label>
-            <select id="enq-modalidade-tipo" class="sys-selecao" required bind:value={tipoFluxoModalidadeId}>
-                <option value={0} disabled>Escolha a modalidade de fluxo</option>
-                {#each tiposLista as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.title}</option>
-                {/each}
-            </select>
-            {#if tiposLista.length === 0}
-                <p class="sys-vazio">
-                    Nenhuma modalidade de fluxo marcado para Enquete. Cadastre um em
-                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
+                </legend>
+                <p class="sys-muted">
+                    A modalidade de fluxo define as tarefas da enquete e é cadastrada em
+                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong>. Só aparecem aqui as modalidades marcadas para
+                    <strong>Enquete</strong>.
                 </p>
-            {/if}
-            <p class="sys-muted">
-                A modalidade de fluxo define as tarefas da enquete e é cadastrada em
-                <strong>Modalidade de fluxo, check-list, legenda e ações</strong>. Só aparecem aqui as modalidades marcados para
-                <strong>Enquete</strong>.
-            </p>
-            {#if tipoFluxoDoModalidade}
-                <FluxoTipo tarefas={tipoFluxoDoModalidade.tarefas ?? []}
-                    rotulo={`Fluxo da modalidade de fluxo “${tipoFluxoDoModalidade.title}”`}
-                    nomeUsuario={nomeUsuario} />
-            {/if}
-
-            <section class="gs-perguntas-resumo" aria-label="Perguntas da modalidade">
-                <p class="sys-label">Perguntas</p>
-                {#if totalPaginas === 0}
-                    <p class="sys-muted">Nenhuma página criada. Crie a primeira página para inserir perguntas.</p>
-                {:else}
-                    <p class="sys-muted">
-                        {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'} ·
-                        {contarPerguntas(perguntas)} {contarPerguntas(perguntas) === 1 ? 'pergunta' : 'perguntas'}
+                <label class="sys-label" for="enq-modalidade-tipo">Modalidade de fluxo</label>
+                <select id="enq-modalidade-tipo" class="sys-selecao" required bind:value={tipoFluxoModalidadeId}>
+                    <option value={0} disabled>Escolha a modalidade de fluxo</option>
+                    {#each tiposLista as tipo (tipo.id)}
+                        <option value={tipo.id}>{tipo.title}</option>
+                    {/each}
+                </select>
+                {#if tiposLista.length === 0}
+                    <p class="sys-vazio">
+                        Nenhuma modalidade de fluxo marcada para Enquete. Cadastre uma em
+                        <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
                     </p>
                 {/if}
-                <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={abrirPerguntas}>
-                    {totalPaginas === 0 ? 'Criar páginas e perguntas' : 'Gerenciar perguntas'}
-                </button>
-            </section>
+                {#if tipoFluxoDoModalidade}
+                    <FluxoTipo tarefas={tipoFluxoDoModalidade.tarefas ?? []}
+                        rotulo={`Fluxo da modalidade de fluxo “${tipoFluxoDoModalidade.title}”`}
+                        nomeUsuario={nomeUsuario} />
+                {/if}
+            </fieldset>
 
-            <div class="gs-rodape">
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Perguntas da modalidade
+                </legend>
+                <section class="gs-perguntas-resumo" aria-label="Perguntas da modalidade">
+                    {#if totalPaginas === 0}
+                        <p class="sys-muted">Nenhuma página criada. Crie a primeira página para inserir perguntas.</p>
+                    {:else}
+                        <p class="sys-muted">
+                            {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'} ·
+                            {contarPerguntas(perguntas)} {contarPerguntas(perguntas) === 1 ? 'pergunta' : 'perguntas'}
+                        </p>
+                    {/if}
+                    <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={abrirPerguntas}>
+                        {totalPaginas === 0 ? 'Criar páginas e perguntas' : 'Gerenciar perguntas'}
+                    </button>
+                </section>
+            </fieldset>
+
+            <div class="gs-acesso-acoes">
                 {#if registro}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limparModalidade}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando || perguntas.length === 0} aria-busy={salvando}>Salvar</button>
             </div>
         </form>
     {/if}
-
+    </div>
+    </details>
 </div>
 
 <!-- Perguntas da modalidade em modal central: a página é criada primeiro e as
@@ -733,7 +812,7 @@
                             <p class="sys-muted">
                                 Alternativas (escolha única, com os pesos do relatório): Concordo totalmente (peso 5) ·
                                 Concordo parcialmente (peso 4) · Nem concordo nem discordo (peso 3) ·
-                                Discordo totalmente (peso 2) · Discordo parcialmente (peso 1).
+                                Discordo parcialmente (peso 2) · Discordo totalmente (peso 1).
                             </p>
                         {/if}
                         <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
@@ -795,10 +874,6 @@
 </DialogoConfirmacao>
 
 <style>
-    .gs-form {
-        display: grid;
-        gap: 1rem;
-    }
     /* Resumo das perguntas no formulário: o trabalho acontece no modal. */
     .gs-perguntas-resumo {
         display: grid;
@@ -839,12 +914,6 @@
     .gs-pergunta legend {
         font-weight: 650;
         padding: 0 0.35rem;
-    }
-    .gs-rodape {
-        display: flex;
-        justify-content: flex-end;
-        gap: 0.5rem;
-        flex-wrap: wrap;
     }
     /* A prévia do fluxo é o `FluxoTipo`, que traz o desenho e as regras. */
 </style>

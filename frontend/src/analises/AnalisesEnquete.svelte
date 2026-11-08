@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { CheckOutline, ClockOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
@@ -650,7 +651,7 @@
                     <p class="sys-vazio">{textoVazioSecao}</p>
                 {:else}
                     <div class="gs-relatorio-tabela">
-                        <table class="sys-tabela" aria-label={rotuloTabela}>
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label={rotuloTabela}>
                             <thead>
                                 <tr>
                                     <th scope="col">Registro</th>
@@ -666,7 +667,7 @@
                             </thead>
                             <tbody>
                                 {#each listaAtiva as item (item.enqueteid)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>
                                             {item.name}
                                             {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
@@ -728,10 +729,10 @@
                                                 Detalhes<span class="sr-only"> {item.name}</span>
                                             </button>
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </div>
@@ -997,9 +998,13 @@
                     <!-- Troca de informações durante a análise (§11): o analista e
                          quem encaminhou o informe acrescentam informações ao registro. -->
                     <section aria-labelledby="gs-reenvio-titulo">
-                        <h4 id="gs-reenvio-titulo">Informações acrescentadas</h4>
+                        <h4 id="gs-reenvio-titulo">Reenvios do informe</h4>
+                        <p class="sys-muted">
+                            Informações trocadas entre quem encaminhou e o responsável pela análise:
+                            cada uma é um reenvio do informe à outra ponta do fluxo.
+                        </p>
                         {#if (resultado.reenvios ?? []).length === 0}
-                            <p class="sys-muted">Nenhuma informação acrescentada durante a análise.</p>
+                            <p class="sys-muted">O informe não foi reenviado durante a análise.</p>
                         {:else}
                             {#each resultado.reenvios ?? [] as reenvio (reenvio.id)}
                                 <article class="gs-parecer-texto">

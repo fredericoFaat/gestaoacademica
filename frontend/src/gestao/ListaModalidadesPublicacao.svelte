@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
@@ -98,7 +99,8 @@
         <p class="sys-vazio">Nenhuma modalidade de aviso cadastrado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de aviso">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de aviso">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -112,9 +114,9 @@
                 </thead>
                 <tbody>
                     {#each visiveis as m (m.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={m.id} rotulo={m.title} bind:selecionados /></td>
-                            <td>{m.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{m.id}</code></td>
                             <td>{m.title}</td>
                             <td>{m.tiponome || SEM_DATA}</td>
                             <td class="gs-template-celula" title={m.template}>{m.template || SEM_DATA}</td>
@@ -135,10 +137,10 @@
                                     Excluir<span class="sr-only"> {m.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="modalidades de aviso"
             aoMudar={(nova) => (pagina = nova)} />

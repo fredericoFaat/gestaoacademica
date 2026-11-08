@@ -39,9 +39,6 @@
     interface Alternativa {
         id: number;
         text: string;
-        /** Fração da alternativa: só vem quando o usuário lê o banco inteiro. */
-        percent: number | null;
-        correct: boolean | null;
     }
     interface Detalhe {
         id: number;
@@ -235,10 +232,6 @@
         aoSucesso('Relações salvas.');
     }
 
-    function formatarPercentual(percent: number): string {
-        const valor = Number(percent);
-        return `${Number.isInteger(valor) ? valor : valor.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`;
-    }
 </script>
 
 <div class="gs-classificador-corpo">
@@ -364,25 +357,10 @@
                                 <ul class="gs-classificador-alternativas">
                                     {#each detalhe.answers as alternativa (alternativa.id)}
                                         <li class="gs-classificador-alternativa">
-                                            {#if alternativa.percent !== null}
-                                                <span class="gs-classificador-percentual"
-                                                    class:positivo={alternativa.percent > 0}
-                                                    class:negativo={alternativa.percent < 0}>
-                                                    {formatarPercentual(alternativa.percent)}
-                                                </span>
-                                            {/if}
                                             <span class="gs-classificador-alternativa-texto">{@html renderizarTex(alternativa.text)}</span>
-                                            {#if alternativa.correct}
-                                                <span class="gs-classificador-gabarito">gabarito</span>
-                                            {/if}
                                         </li>
                                     {/each}
                                 </ul>
-                                {#if detalhe.qtype === 'truefalse'}
-                                    <p class="gs-classificador-item-meta">
-                                        Em questões de verdadeiro/falso o gabarito vale sempre 100% e a outra alternativa 0%.
-                                    </p>
-                                {/if}
                             {/if}
                         </fieldset>
 
@@ -675,34 +653,6 @@
         min-width: 0;
         font-size: 0.9rem;
         color: var(--sys-texto);
-    }
-
-    .gs-classificador-percentual {
-        min-width: 3.5rem;
-        text-align: center;
-        font-size: 0.75rem;
-        font-weight: 650;
-        padding: 0.2rem 0.35rem;
-        border-radius: var(--sys-raio);
-        border: 1px solid var(--color-base-300);
-        color: var(--sys-muted);
-    }
-
-    .gs-classificador-percentual.positivo {
-        color: var(--color-success);
-        border-color: var(--color-success);
-    }
-
-    .gs-classificador-percentual.negativo {
-        color: var(--color-error);
-        border-color: var(--color-error);
-    }
-
-    .gs-classificador-gabarito {
-        font-size: 0.72rem;
-        font-weight: 650;
-        color: var(--color-success);
-        white-space: nowrap;
     }
 
     .gs-classificador-editores {

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { ClipboardCheckOutline } from 'flowbite-svelte-icons';
+    import { ChevronDownOutline, ClipboardCheckOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -542,26 +542,27 @@
 
 </script>
 
-<div class={ehAcesso ? 'gs-acesso' : 'gs-form'}>
-    {#if ehAcesso}
-        <!-- Formulário alternativo de envio (Acesso): uma tela só, sem etapas,
-             no mesmo desenho do Acesso do informe (AGENTS.md §12). -->
-        <header class="gs-acesso-hero">
-            <span class="gs-acesso-icone" aria-hidden="true">
-                <ClipboardCheckOutline />
-            </span>
-            <div class="gs-acesso-chamada">
-                <h3 id="gs-acesso-titulo">Enviar lista de presença</h3>
-                <p class="sys-muted">
-                    Monte a lista dos seus eventos, marque presenças e motivos e escolha o docente
-                    designado que assina a lista.
-                </p>
-            </div>
-        </header>
-    {:else}
-        <h3 class="gs-passo-titulo">Lista de presença</h3>
-    {/if}
+<div class="gs-acesso">
+    <!-- Formulário inteiro em um card com accordion (padrão do Aviso e da
+         Programação): o cabeçalho é o resumo e o corpo traz os alertas, os
+         blocos e as ações. A lista de cadastrados fica fora, no App (§13). -->
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true">
+            <ClipboardCheckOutline />
+        </span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-acesso-titulo">{ehAcesso ? 'Enviar lista de presença' : 'Lista de presença'}</h3>
+            <p class="sys-muted">
+                {ehAcesso
+                    ? 'Monte a lista dos seus eventos, marque presenças e motivos e escolha o docente designado que assina a lista.'
+                    : 'Monte a lista dos eventos, registre presenças e motivos e escolha o docente designado.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -576,8 +577,7 @@
             Cadastre um <strong>modalidade de fluxo</strong> em <strong>Modalidade de fluxo, check-list, legenda e ações</strong> antes de montar a lista.
         </p>
     {:else}
-        <form class={ehAcesso ? 'gs-acesso-form' : 'gs-campos'} onsubmit={pedirConfirmacao}
-            aria-labelledby={ehAcesso ? 'gs-acesso-titulo' : undefined}>
+        <form class="gs-acesso-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
 
             {#snippet blocoDados()}
                 <label class="sys-label" for="gs-lp-tipo">Modalidade de fluxo</label>
@@ -751,7 +751,6 @@
                 <textarea id="gs-lp-observacoes" class="sys-area-texto" rows="4" bind:value={observacoes}></textarea>
             {/snippet}
 
-            {#if ehAcesso}
                 <fieldset class="gs-acesso-bloco">
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da lista
@@ -788,23 +787,13 @@
                         Limpar
                     </button>
                     <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                        Enviar lista
+                        {ehAcesso ? 'Enviar lista' : 'Encaminhar lista'}
                     </button>
                 </div>
-            {:else}
-                {@render blocoDados()}
-                {@render blocoEventos()}
-                {@render blocoEstudantes()}
-                {@render blocoObservacoes()}
-
-                <div class="gs-rodape">
-                    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                        Encaminhar lista
-                    </button>
-                </div>
-            {/if}
         </form>
     {/if}
+    </div>
+    </details>
 </div>
 
 <dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-lp-dia-titulo"

@@ -227,20 +227,20 @@
         for (const unidade of unidades) {
             novos.push({
                 chave: chave('unidade', unidade.id), entidade: 'unidade', id: unidade.id,
-                nome: unidade.name, codigo: unidade.title, descricao: '',
+                nome: unidade.name, codigo: unidade.title, descricao: unidade.description ?? '',
                 tiponome: unidade.tiponome, x: 0, y: 0,
             });
         }
         for (const ementa of ementas) {
             novos.push({
                 chave: chave('ementa', ementa.id), entidade: 'ementa', id: ementa.id,
-                nome: ementa.name, codigo: ementa.title, descricao: '', x: 0, y: 0,
+                nome: ementa.name, codigo: ementa.title, descricao: ementa.description ?? '', x: 0, y: 0,
             });
         }
         for (const elemento of elementos) {
             novos.push({
                 chave: chave('elemento', elemento.id), entidade: 'elemento', id: elemento.id,
-                nome: elemento.name, codigo: elemento.title, descricao: '', x: 0, y: 0,
+                nome: elemento.name, codigo: elemento.title, descricao: elemento.description ?? '', x: 0, y: 0,
             });
         }
         for (const competencia of competencias) {
@@ -478,6 +478,7 @@
                 const dados: Record<string, unknown> = {
                     name: no.nome.trim(),
                     title: no.codigo.trim(),
+                    description: no.descricao.trim(),
                 };
                 if (no.id > 0) dados.id = no.id;
                 if (entidade === 'unidade') {

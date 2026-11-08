@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Painel cognitivo integrado — seção do Relatório detalhado (AGENTS.md §16).
      *
@@ -368,7 +369,7 @@
                 </label>
                 {#if funcaoSelecionada && funcaoSelecionada.serie.length > 0}
                     <div class="gs-relatorio-tabela">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr>
                                     <th scope="col">Tentativa</th>
@@ -383,7 +384,7 @@
                             </thead>
                             <tbody>
                                 {#each funcaoSelecionada.serie as ponto (ponto.tentativa)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>{dataHora(ponto.time)}</td>
                                         <td>{ponto.quiz}</td>
                                         <td class="gs-numero">{pct(ponto.percentual)}</td>
@@ -414,10 +415,10 @@
                                                 <span class="sys-muted">Sem registro no dia</span>
                                             {/if}
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {:else}
                     <p class="sys-vazio">
@@ -436,7 +437,7 @@
                     <p class="sys-vazio">O discente ainda não tem questão respondida com pontuação.</p>
                 {:else}
                     <div class="gs-relatorio-tabela">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr>
                                     <th scope="col">Questão</th>
@@ -448,7 +449,7 @@
                             </thead>
                             <tbody>
                                 {#each painel.itens as item (item.questionid)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>{item.nome}</td>
                                         <td>
                                             {#if item.funcoes.length}
@@ -460,10 +461,10 @@
                                         <td class="gs-numero">{dificuldade(item.b)}</td>
                                         <td class="gs-numero">{pct(item.percentual)}</td>
                                         <td class="gs-numero">{item.respostas}</td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </Cartao>
@@ -495,7 +496,7 @@
                     </p>
                 {:else}
                     <div class="gs-relatorio-tabela">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr>
                                     <th scope="col">Função</th>
@@ -513,7 +514,7 @@
                             <tbody>
                                 {#each painel.contexto.marcadores as marcador (marcador.chave)}
                                     {#each marcador.funcoes as comparacao (comparacao.id)}
-                                        <tr>
+                                        <TableBodyRow>
                                             <td>{comparacao.sigla || comparacao.nome}</td>
                                             <td>{marcador.rotulo}</td>
                                             <td class="gs-numero">{pct(comparacao.com)}</td>
@@ -538,11 +539,11 @@
                                                     </Selo>
                                                 {/if}
                                             </td>
-                                        </tr>
+                                        </TableBodyRow>
                                     {/each}
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </Cartao>

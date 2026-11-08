@@ -87,14 +87,15 @@ class enquetes {
     public const ESCALA_10 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
     /**
      * Pesos do Likert de 5 pontos, na ordem da tela: concordo totalmente vale 5
-     * e a escala desce até discordo parcialmente, com 1 (§1).
+     * e a escala desce até discordo totalmente, com 1 (§1). O discordo parcial
+     * fica acima do discordo totalmente, como na escala de concordância.
      */
     public const PESOS_LIKERT = [
         'Concordo totalmente' => 5,
         'Concordo parcialmente' => 4,
         'Nem concordo nem discordo' => 3,
-        'Discordo totalmente' => 2,
-        'Discordo parcialmente' => 1,
+        'Discordo parcialmente' => 2,
+        'Discordo totalmente' => 1,
     ];
 
     /** Alternativas fixas do Likert de 5 pontos, na ordem da escala (concordo → discordo). */
@@ -102,8 +103,8 @@ class enquetes {
         'Concordo totalmente',
         'Concordo parcialmente',
         'Nem concordo nem discordo',
-        'Discordo totalmente',
         'Discordo parcialmente',
+        'Discordo totalmente',
     ];
 
     /**
@@ -343,6 +344,21 @@ class enquetes {
     }
 
     /**
+     * Projeção mínima da lista gerencial de enquetes encaminhadas.
+     *
+     * @return array
+     */
+    public static function listar_enquetes_gerenciais(): array {
+        global $DB;
+        $registros = $DB->get_records(self::TABELA_ENQUETE, ['modalidade' => 'enquete'], 'title',
+            'id, title, datainicio, datafim, anonima');
+        foreach ($registros as $registro) {
+            $registro->name = (string) $registro->title;
+        }
+        return array_values($registros);
+    }
+
+    /**
      * Catálogo público da enquete, para os formulários de envio (§14, GA-08).
      *
      * Devolve só o que os seletores e a prévia do fluxo precisam: as modalidades
@@ -364,7 +380,10 @@ class enquetes {
                     // deixava a prévia do Acesso com a fila vazia.
                     return [
                         'tipo' => (string) ($tarefa['tipo'] ?? ''),
-                        'userid' => (int) ($tarefa['userid'] ?? 0),
+                        // A tela pública informa que há um responsável designado, sem
+                        // divulgar o identificador ou a identidade dessa pessoa.
+                        'userid' => 0,
+                        'usuario' => 'Responsável designado',
                     ];
                 }, array_values((array) ($tipo->tarefas ?? []))),
             ];
@@ -392,16 +411,15 @@ class enquetes {
     /**
      * Enquetes encaminhadas que o usuário vê na lista de Cadastrados (§14, GA-08).
      *
-     * A gestão (`manage`) vê todas; os demais veem só as enquetes em que tomam
-     * parte — destinatário do snapshot, respondente, responsável por alguma etapa
-     * do fluxo ou quem encaminhou. O retorno é a projeção da lista: identificação e
-     * janela de resposta, sem destinatários, modalidade ou etapa.
+     * Devolve só as enquetes em que a pessoa toma parte — destinatário do snapshot,
+     * respondente, responsável por alguma etapa do fluxo ou quem encaminhou. O
+     * retorno é a projeção da lista: identificação e janela, sem destinatários,
+     * modalidade ou etapa. A listagem gerencial usa uma operação separada.
      *
      * @param int $userid usuário da sessão
-     * @param bool $tudo verdadeiro para a gestão
      * @return array
      */
-    public static function listar_enquetes_visiveis(int $userid, bool $tudo = false): array {
+    public static function listar_enquetes_visiveis(int $userid): array {
         global $DB;
 
         $registros = $DB->get_records(self::TABELA_ENQUETE, ['modalidade' => 'enquete'], 'title',
@@ -410,23 +428,10 @@ class enquetes {
             return [];
         }
 
-        $participa = [];
-        if (!$tudo && $userid > 0) {
-            $respostas = $DB->get_fieldset_select(self::TABELA_RESPOSTA, 'DISTINCT enqueteid',
-                'userid = :userid', ['userid' => $userid]);
-            $etapas = $DB->get_fieldset_select('local_gestaoacademica_enquete_etapa', 'DISTINCT enqueteid',
-                'userid = :userid', ['userid' => $userid]);
-            foreach (array_merge($respostas ?: [], $etapas ?: []) as $enqueteid) {
-                $participa[(int) $enqueteid] = true;
-            }
-        }
-
         $saida = [];
         foreach ($registros as $registro) {
             $id = (int) $registro->id;
-            if (!$tudo && !isset($participa[$id])
-                    && (int) $registro->usermodified !== $userid
-                    && !in_array($userid, comum::ids_array($registro->userids ?? ''), true)) {
+            if (!self::usuario_participa_registro($registro, $userid)) {
                 continue;
             }
             $saida[] = [
@@ -439,6 +444,50 @@ class enquetes {
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Confirma participação do usuário em uma enquete antes de expor detalhe por ID.
+     *
+     * @param int $enqueteid
+     * @param int $userid
+     * @return bool
+     */
+    public static function usuario_participa_enquete(int $enqueteid, int $userid): bool {
+        global $DB;
+        if ($enqueteid <= 0 || $userid <= 0) {
+            return false;
+        }
+        $registro = $DB->get_record(self::TABELA_ENQUETE, ['id' => $enqueteid, 'modalidade' => 'enquete'],
+            'id, userids, usermodified');
+        return $registro && self::usuario_participa_registro($registro, $userid);
+    }
+
+    /**
+     * Regra comum de vínculo: destinatário, criador, respondente ou responsável por etapa.
+     *
+     * @param object $registro
+     * @param int $userid
+     * @return bool
+     */
+    private static function usuario_participa_registro(object $registro, int $userid): bool {
+        global $DB;
+        if ($userid <= 0) {
+            return false;
+        }
+        if ((int) ($registro->usermodified ?? 0) === $userid
+                || in_array($userid, comum::ids_array($registro->userids ?? ''), true)) {
+            return true;
+        }
+        $enqueteid = (int) ($registro->id ?? 0);
+        if ($enqueteid <= 0) {
+            return false;
+        }
+        return $DB->record_exists(self::TABELA_RESPOSTA, ['enqueteid' => $enqueteid, 'userid' => $userid])
+            || $DB->record_exists(tarefas::TABELA_ETAPA, [
+                'enqueteid' => $enqueteid,
+                'userid' => $userid,
+            ]);
     }
 
     /**

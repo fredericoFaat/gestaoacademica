@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { BookOutline } from 'flowbite-svelte-icons';
+    import { BookOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     /**
      * Etapa Diário do atalho "Diário de instrução" (§11).
@@ -457,26 +457,27 @@
     });
 </script>
 
-<div class={ehAcesso ? 'gs-acesso' : 'gs-form'}>
-    {#if ehAcesso}
-        <!-- Formulário alternativo de envio (Acesso): uma tela só, sem etapas,
-             no mesmo desenho do Acesso da lista de presença (AGENTS.md §12). -->
-        <header class="gs-acesso-hero">
-            <span class="gs-acesso-icone" aria-hidden="true">
-                <BookOutline />
-            </span>
-            <div class="gs-acesso-chamada">
-                <h3 id="gs-acesso-titulo">Enviar diário de instrução</h3>
-                <p class="sys-muted">
-                    Registre as observações e os fatos observados dos seus eventos da programação;
-                    o diário segue a fila de tarefas da modalidade de fluxo escolhida.
-                </p>
-            </div>
-        </header>
-    {:else}
-        <h3 class="gs-passo-titulo">Diário de instrução</h3>
-    {/if}
+<div class="gs-acesso">
+    <!-- Formulário inteiro em um card com accordion (padrão do Aviso e da
+         Programação): o cabeçalho é o resumo e o corpo traz os alertas, os
+         blocos e as ações. A lista de diários fica fora, no App (§13). -->
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true">
+            <BookOutline />
+        </span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-acesso-titulo">{ehAcesso ? 'Enviar diário de instrução' : 'Diário de instrução'}</h3>
+            <p class="sys-muted">
+                {ehAcesso
+                    ? 'Registre as observações e os fatos observados dos seus eventos da programação; o diário segue a fila de tarefas da modalidade de fluxo escolhida.'
+                    : 'Registre as observações e os fatos observados dos eventos da programação; o diário segue a fila de tarefas da modalidade de fluxo.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -488,8 +489,7 @@
             Cadastre um <strong>modalidade de fluxo</strong> em <strong>Modalidade de fluxo, check-list, legenda e ações</strong> antes de montar o diário.
         </p>
     {:else}
-        <form class={ehAcesso ? 'gs-acesso-form' : 'gs-campos'} onsubmit={pedirConfirmacao}
-            aria-labelledby={ehAcesso ? 'gs-acesso-titulo' : undefined}>
+        <form class="gs-acesso-form" aria-labelledby="gs-acesso-titulo" onsubmit={pedirConfirmacao}>
 
             {#snippet blocoDados()}
             <label class="sys-label" for="gs-di-tipo">Modalidade de fluxo</label>
@@ -634,7 +634,6 @@
             {/if}
             {/snippet}
 
-            {#if ehAcesso}
                 <fieldset class="gs-acesso-bloco">
                     <legend class="gs-acesso-legenda">
                         <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados do diário
@@ -659,32 +658,25 @@
                     {@render blocoEstudantes()}
                 </fieldset>
 
+                {#if !ehAcesso}
+                    <!-- Exportação da etapa (§16): os diários encaminhados. -->
+                    <div class="gs-exportar">
+                        <BotaoExportar {config} entidade="diario" {aoErro} />
+                    </div>
+                {/if}
+
                 <div class="gs-acesso-acoes">
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={() => void reiniciar()}>
                         Limpar
                     </button>
                     <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                        Enviar diário
+                        {ehAcesso ? 'Enviar diário' : 'Encaminhar diário'}
                     </button>
                 </div>
-            {:else}
-                {@render blocoDados()}
-                {@render blocoEventos()}
-                {@render blocoEstudantes()}
-
-                <!-- Exportação da etapa (§16): os diários encaminhados. -->
-                <div class="gs-exportar">
-                    <BotaoExportar {config} entidade="diario" {aoErro} />
-                </div>
-
-                <div class="gs-rodape">
-                    <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
-                        Encaminhar diário
-                    </button>
-                </div>
-            {/if}
         </form>
     {/if}
+    </div>
+    </details>
 </div>
 
 <!-- Dia do calendário: eventos do curso naquela data, com Selecionar/Remover. -->

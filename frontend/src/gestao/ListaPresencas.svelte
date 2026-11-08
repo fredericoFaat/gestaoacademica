@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -87,7 +88,8 @@
         <p class="sys-vazio">Nenhuma lista de presença encaminhada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Lista de presença">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Lista de presença">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -103,9 +105,9 @@
                 </thead>
                 <tbody>
                     {#each visiveis as lista (lista.enqueteid)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={lista.enqueteid} rotulo={lista.name || lista.title} bind:selecionados /></td>
-                            <td>{lista.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{lista.id}</code></td>
                             <td>{lista.name || lista.title}</td>
                             <td>{lista.projetonome || SEM_DATA}</td>
                             <td>{lista.cursonome || SEM_DATA}</td>
@@ -137,10 +139,10 @@
                                     Excluir<span class="sr-only"> {lista.name || lista.title}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="listas de presença"
             aoMudar={(nova) => (pagina = nova)} />

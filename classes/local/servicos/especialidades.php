@@ -75,6 +75,7 @@ class especialidades {
                 'name' => (string) $quadro->title,
                 'title' => (string) $quadro->title,
                 'sigla' => (string) ($quadro->sigla ?? ''),
+                'description' => (string) ($quadro->description ?? ''),
                 'timecreated' => (int) $quadro->timecreated,
                 'timemodified' => (int) $quadro->timemodified,
             ];
@@ -98,6 +99,7 @@ class especialidades {
                 'name' => (string) $especialidade->title,
                 'title' => (string) $especialidade->title,
                 'sigla' => (string) ($especialidade->sigla ?? ''),
+                'description' => (string) ($especialidade->description ?? ''),
                 'quadroids' => $quadroids,
                 'quadros' => array_values(array_filter(array_map(
                     static fn(int $id): ?string => $quadros[$id] ?? null,
@@ -123,6 +125,7 @@ class especialidades {
                 'id' => (int) $certificacao->id,
                 'name' => (string) $certificacao->title,
                 'title' => (string) $certificacao->title,
+                'description' => (string) ($certificacao->description ?? ''),
                 'sigla' => (string) ($certificacao->sigla ?? ''),
                 'timecreated' => (int) $certificacao->timecreated,
                 'timemodified' => (int) $certificacao->timemodified,
@@ -215,6 +218,7 @@ class especialidades {
             'entidade' => $campo,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,

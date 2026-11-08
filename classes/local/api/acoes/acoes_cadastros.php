@@ -126,10 +126,13 @@ final class acoes_cadastros {
             return true;
 
         case 'usuarios_subturmas':
-            // Estudantes das subturmas escolhidas, com nome: o modal do evento da
-            // programação mostra quem participa do encontro (§16).
-            resposta::enviar(['ok' => true, 'usuarios' => usuarios::por_ids(
-                gestor::usuarios_de_subturmas($payload['ids'] ?? []))]);
+            // O usuário só resolve participantes das subturmas de um projeto que
+            // pode acessar; projeto e subturmas são revalidados no serviço.
+            resposta::enviar(['ok' => true, 'usuarios' => programacao::participantes_subturmas_projeto(
+                (int) ($payload['projetoid'] ?? 0),
+                is_array($payload['ids'] ?? null) ? $payload['ids'] : [],
+                (int) $USER->id
+            )]);
             return true;
 
         case 'detalhar':
@@ -500,9 +503,9 @@ final class acoes_cadastros {
             return true;
 
         case 'programacao_projetos':
-            // Projeto pedagógico do evento com as unidades didáticas herdadas do
-            // currículo dele: a tela escolhe o projeto e depois a unidade (§16).
-            resposta::enviar(['ok' => true, 'projetos' => programacao::projetos_unidades()]);
+            // Projetos filtrados por gestão ou pelas unidades da designação
+            // vigente; não devolve o catálogo acadêmico global.
+            resposta::enviar(['ok' => true, 'projetos' => programacao::projetos_unidades((int) $USER->id)]);
             return true;
 
         case 'programacao_docentes':

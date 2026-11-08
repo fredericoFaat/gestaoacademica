@@ -90,8 +90,6 @@ class legendas {
         if (!$motivo && !$fato) {
             throw new \moodle_exception('erro_legenda_uso_obrigatorio', 'local_gestaoacademica');
         }
-        // A tela não pede Descrição: editando, a descrição já gravada (importada
-        // pelo CSV) é preservada em vez de ser apagada pela gravação.
         $id = (int) ($dados['id'] ?? 0);
         // A legenda não pede Nome na tela: o código Legenda_ é o rótulo e o nome já
         // gravado é preservado na edição (§6).
@@ -135,6 +133,7 @@ class legendas {
             'entidade' => 'legenda',
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
             'motivoausencia' => (bool) ($registro->motivoausencia ?? false),
             'fatoobservado' => (bool) ($registro->fatoobservado ?? false),

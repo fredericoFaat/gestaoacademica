@@ -5,6 +5,7 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import { BookOpenOutline, ChevronDownOutline, FileDocOutline, ListOutline } from 'flowbite-svelte-icons';
     import type { Competencia, Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -64,11 +65,13 @@
     let codigo = $state('');
     // Sigla opcional da unidade didática (até 8 caracteres), como nos demais cadastros.
     let sigla = $state('');
-    // Sem campo Descrição na tela: o valor antigo é carregado e devolvido na edição.
+    let descricao = $state('');
     let tiponome = $state('');
     let unidadecurricularids = $state<number[]>([]);
     let ementaids = $state<number[]>([]);
     let competenciaids = $state<number[]>([]);
+    // Filtro do multiselect de competências pela modalidade de competência (0 = todas).
+    let modalidadeFiltro = $state(0);
     let tipoconteudonome = $state('');
     // Te/Pr: a natureza do conteúdo curricular (ao menos uma marcada).
     let teoria = $state(false);
@@ -103,8 +106,29 @@
     let opcoesEmentas = $derived<Opcao[]>(
         ementas.map((ementa) => ({ id: ementa.id, nome: ementa.title })),
     );
+    // Modalidades presentes nas competências carregadas, na ordem do nome.
+    let modalidadesCompetencia = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const competencia of competencias) {
+            (competencia.modalidadeids ?? []).forEach((id, indice) => {
+                if (!mapa.has(id)) {
+                    mapa.set(id, competencia.modalidades?.[indice] ?? `Modalidade ${id}`);
+                }
+            });
+        }
+        return [...mapa.entries()]
+            .map(([id, nome]) => ({ id, nome }))
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    });
+    // Mantém o nome das competências já selecionadas mesmo quando o filtro as esconde.
+    let nomesCompetencias = $derived<Record<number, string>>(
+        Object.fromEntries(competencias.map((competencia) => [competencia.id, competencia.title])),
+    );
     let opcoesCompetencias = $derived<Opcao[]>(
-        competencias.map((competencia) => ({ id: competencia.id, nome: competencia.title })),
+        competencias
+            .filter((competencia) => modalidadeFiltro === 0
+                || (competencia.modalidadeids ?? []).includes(modalidadeFiltro))
+            .map((competencia) => ({ id: competencia.id, nome: competencia.title })),
     );
     // As três fixas; um tipo legado do registro em edição entra como opção extra,
     // para a gravação não trocar a categoria em silêncio.
@@ -146,8 +170,10 @@
         carregando = false;
 
         if (registro && registro.entidade === entidade) {
+            modalidadeFiltro = 0;
             nome = registro.name;
             codigo = registro.title;
+            descricao = registro.description ?? '';
             if (registro.entidade === 'unidade') {
                 tiponome = registro.tiponome;
                 sigla = registro.sigla ?? '';
@@ -225,7 +251,7 @@
                 ? (editando && nome.trim() !== '' ? nome.trim() : codigo.trim())
                 : (semNome ? '' : nome.trim()),
             title: codigo.trim(),
-
+            description: descricao.trim(),
         };
         if (ehUnidade) {
             dados.tiponome = tiponome;
@@ -256,9 +282,11 @@
             nome = '';
             tiponome = '';
             sigla = '';
+            descricao = '';
             unidadecurricularids = [];
             ementaids = [];
             competenciaids = [];
+            modalidadeFiltro = 0;
             tipoconteudonome = '';
             teoria = false;
             pratica = false;
@@ -266,29 +294,63 @@
         }
     }
 
-    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
-    function cancelar(): void {
+    /** Limpa a etapa e volta ao cadastro novo. */
+    function limpar(): void {
         nome = '';
         codigo = '';
         tiponome = '';
         sigla = '';
+        descricao = '';
         unidadecurricularids = [];
         ementaids = [];
         competenciaids = [];
+        modalidadeFiltro = 0;
         tipoconteudonome = '';
         teoria = false;
         pratica = false;
         erro = '';
         void atualizarCodigo();
+    }
+
+    /** Cancela a edição: limpa a etapa e devolve o controle ao App. */
+    function cancelar(): void {
+        limpar();
         aoCancelar?.();
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {editando ? `Editar: ${ROTULO[entidade]}` : `${ROTULO[entidade]}`}
-    </h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true">
+            {#if ehUnidade}
+                <BookOpenOutline />
+            {:else if ehEmenta}
+                <FileDocOutline />
+            {:else}
+                <ListOutline />
+            {/if}
+        </span>
+        <div class="gs-acesso-chamada">
+            <h3 id="ucr-titulo">
+                {editando
+                    ? `Editar ${ROTULO[entidade].toLowerCase()}`
+                    : ehElemento ? 'Novo conteúdo curricular' : `Nova ${ROTULO[entidade].toLowerCase()}`}
+            </h3>
+            <p class="sys-muted">
+                {#if ehUnidade}
+                    Defina o tipo e a sigla da unidade didática. O Título é editado na confirmação.
+                {:else if ehEmenta}
+                    Vincule a ementa às unidades didáticas. O Título é editado na confirmação.
+                {:else}
+                    Relacione o conteúdo curricular à ementa, às competências e à abordagem Te/Pr.
+                {/if}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -305,72 +367,115 @@
             {/if}
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+        <form class="gs-acesso-form" aria-labelledby="ucr-titulo" onsubmit={pedirConfirmacao}>
             {#if ehUnidade}
-                <fieldset class="gs-tipos-unidade">
-                    <legend class="sys-label">Tipo de unidade didática</legend>
-                    {#each opcoesTipoUnidade as tipo (tipo)}
-                        <label class="gs-tipo-unidade">
-                            <input type="radio" name="ucr-tipo" value={tipo} required
-                                checked={tiponome === tipo}
-                                onchange={() => (tiponome = tipo)} />
-                            <span>{tipo}</span>
-                        </label>
-                    {/each}
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da unidade didática
+                    </legend>
+                    <p class="sys-muted">Escolha a categoria e, se quiser, informe a sigla.</p>
+                    <fieldset class="gs-tipos-unidade">
+                        <legend class="sys-label">Tipo de unidade didática</legend>
+                        {#each opcoesTipoUnidade as tipo (tipo)}
+                            <label class="gs-tipo-unidade">
+                                <input type="radio" name="ucr-tipo" value={tipo} required
+                                    checked={tiponome === tipo}
+                                    onchange={() => (tiponome = tipo)} />
+                                <span>{tipo}</span>
+                            </label>
+                        {/each}
+                    </fieldset>
+                    <div class="gs-campo">
+                        <label class="sys-label" for="ucr-sigla">Sigla (opcional)</label>
+                        <input id="ucr-sigla" class="sys-campo" type="text" maxlength="8"
+                            autocomplete="off" bind:value={sigla} />
+                    </div>
                 </fieldset>
-                <div class="gs-campo">
-                    <label class="sys-label" for="ucr-sigla">Sigla (opcional)</label>
-                    <input id="ucr-sigla" class="sys-campo" type="text" maxlength="8"
-                        autocomplete="off" bind:value={sigla} />
-                </div>
             {/if}
 
             {#if ehEmenta}
-                <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
-                    bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">1</span> Unidades didáticas
+                    </legend>
+                    <p class="sys-muted">A ementa pode ser compartilhada por mais de uma unidade didática.</p>
+                    <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
+                        bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
+                </fieldset>
             {/if}
 
             {#if ehElemento}
-                <MultiSelect rotulo="Ementas" opcoes={opcoesEmentas}
-                    bind:selecionados={ementaids} textoVazio="Nenhuma ementa cadastrada." />
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">1</span> Ementa e competências
+                    </legend>
+                    <p class="sys-muted">O conteúdo curricular pertence a uma ou mais ementas.</p>
+                    <MultiSelect rotulo="Ementas" opcoes={opcoesEmentas}
+                        bind:selecionados={ementaids} textoVazio="Nenhuma ementa cadastrada." />
+                    <div class="gs-campo">
+                        <label class="sys-label" for="ucr-modalidade-competencia">Modalidade de competência</label>
+                        <select id="ucr-modalidade-competencia" class="sys-selecao" bind:value={modalidadeFiltro}>
+                            <option value={0}>Todas as modalidades</option>
+                            {#each modalidadesCompetencia as modalidade (modalidade.id)}
+                                <option value={modalidade.id}>{modalidade.nome}</option>
+                            {/each}
+                        </select>
+                    </div>
+                    <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
+                        bind:selecionados={competenciaids} nomes={nomesCompetencias}
+                        textoVazio={modalidadeFiltro === 0
+                            ? 'Nenhuma competência cadastrada.'
+                            : 'Nenhuma competência nesta modalidade.'} />
+                </fieldset>
+
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Classificação
+                    </legend>
+                    <p class="sys-muted">O tipo de conteúdo e a abordagem Te/Pr são opcionais.</p>
+                    <fieldset class="gs-tipos-unidade">
+                        <legend class="sys-label">Tipo de conteúdo curricular (opcional)</legend>
+                        {#each opcoesTipoConteudo as tipo (tipo)}
+                            <label class="gs-tipo-unidade">
+                                <input type="radio" name="ucr-tipo-conteudo" value={tipo}
+                                    checked={tipoconteudonome === tipo}
+                                    onchange={() => (tipoconteudonome = tipo)} />
+                                <span>{tipo}</span>
+                            </label>
+                        {/each}
+                    </fieldset>
+                    <fieldset class="gs-te-pr">
+                        <legend class="sys-label">Abordagem (opcional)</legend>
+                        <label class="gs-te-pr-opcao">
+                            <input type="checkbox" class="sys-caixa-selecao" bind:checked={teoria} />
+                            Te (teoria)
+                        </label>
+                        <label class="gs-te-pr-opcao">
+                            <input type="checkbox" class="sys-caixa-selecao" bind:checked={pratica} />
+                            Pr (prática)
+                        </label>
+                    </fieldset>
+                </fieldset>
             {/if}
 
             <!-- As três etapas são identificadas pelo Título (Unidade_didática_/Ementa_/
-                 Conteúdo_curricular_, no modal de confirmação): nenhuma tem Nome ou
-                 Descrição no corpo, e o valor antigo gravado é preservado na gravação. -->
+                 Conteúdo_curricular_, no modal de confirmação): nenhuma tem Nome no
+                 corpo; a descrição é opcional. -->
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">{ehElemento ? '3' : '2'}</span> Descrição
+                </legend>
+                <p class="sys-muted">Opcional: informações complementares do cadastro.</p>
+                <label class="sys-label" for="ucr-descricao">Descrição</label>
+                <textarea id="ucr-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+            </fieldset>
 
-            {#if ehElemento}
-                <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
-                    bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
-                <fieldset class="gs-tipos-unidade">
-                    <legend class="sys-label">Tipo de conteúdo curricular (opcional)</legend>
-                    {#each opcoesTipoConteudo as tipo (tipo)}
-                        <label class="gs-tipo-unidade">
-                            <input type="radio" name="ucr-tipo-conteudo" value={tipo}
-                                checked={tipoconteudonome === tipo}
-                                onchange={() => (tipoconteudonome = tipo)} />
-                            <span>{tipo}</span>
-                        </label>
-                    {/each}
-                </fieldset>
-
-                <fieldset class="gs-te-pr">
-                    <legend class="sys-label">Abordagem (opcional)</legend>
-                    <label class="gs-te-pr-opcao">
-                        <input type="checkbox" class="sys-caixa-selecao" bind:checked={teoria} />
-                        Te (teoria)
-                    </label>
-                    <label class="gs-te-pr-opcao">
-                        <input type="checkbox" class="sys-caixa-selecao" bind:checked={pratica} />
-                        Pr (prática)
-                    </label>
-                </fieldset>
-                <p class="sys-muted">Marque Te e/ou Pr quando a abordagem se aplicar ao conteúdo.</p>
-            {/if}
-
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if editando}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
@@ -378,7 +483,8 @@
             </div>
         </form>
     {/if}
-
+    </div>
+    </details>
 </div>
 
 <style>

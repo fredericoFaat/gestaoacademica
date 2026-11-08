@@ -6,6 +6,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ProgramacaoCalendario from './ProgramacaoCalendario.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { CalendarPlusOutline, ChevronDownOutline, ClockOutline } from 'flowbite-svelte-icons';
     import type {
         DetalheProgramacao,
         EntidadeProgramacao,
@@ -38,13 +39,25 @@
     // Título da etapa: a de programação é a edição do calendário da agenda, não um
     // cadastro novo chamado "Programação".
     const TITULO: Record<EntidadeProgramacao, string> = {
-        ...ROTULO,
+        agenda: 'Nova agenda',
+        modalidade: 'Nova modalidade de horário',
         programacao: 'Edição de programação',
+    };
+    const TITULO_EDICAO: Record<EntidadeProgramacao, string> = {
+        agenda: 'Editar agenda',
+        modalidade: 'Editar modalidade de horário',
+        programacao: 'Edição de programação',
+    };
+    const AJUDA: Record<EntidadeProgramacao, string> = {
+        agenda: 'Cadastre a agenda que agrupa os dias e os eventos da programação.',
+        modalidade: 'Cadastre a modalidade de horário com os eventos que serão replicados nos dias.',
+        programacao: 'Monte os dias e os eventos da programação da agenda.',
     };
 
     // Agenda e modalidade de horário não têm campo Nome: o código gerado é o rótulo
     // do registro e o servidor o grava em `name`.
     let codigo = $state('');
+    let descricao = $state('');
     let eventos = $state<HorarioModalidadeEvento[]>([]);
     let carregando = $state(false);
     let erro = $state('');
@@ -80,6 +93,7 @@
         const preencher = async (): Promise<void> => {
             if (atual && atual.entidade === entidade) {
                 codigo = atual.title;
+                descricao = atual.entidade === 'agenda' ? (atual.description ?? '') : '';
                 if (entidade === 'modalidade') {
                     eventos = (atual as HorarioModalidade).eventos.map((evento) => ({ ...evento }));
                 }
@@ -129,8 +143,8 @@
         erro = '';
         const dados: Record<string, unknown> = {
             title: codigo.trim(),
-
         };
+        if (entidade === 'agenda') dados.description = descricao.trim();
         if (editando) dados.id = (registro as { id: number }).id;
         if (ehModalidade) {
             dados.eventos = eventos.map((item, indice) => ({
@@ -151,13 +165,21 @@
         aoSalvo(`${ROTULO[entidade]} ${editando ? 'atualizado' : 'criado'}.`);
         if (!editando) {
             eventos = [];
+            descricao = '';
             await atualizarCodigo();
         }
     }
 
-    function cancelar(): void {
+    function limpar(): void {
         codigo = '';
+        descricao = '';
         eventos = [];
+        erro = '';
+        void atualizarCodigo();
+    }
+
+    function cancelar(): void {
+        limpar();
         aoCancelar?.();
     }
 </script>
@@ -166,9 +188,26 @@
     <ProgramacaoCalendario {config} registro={registro as DetalheProgramacao | null}
         aoSalvo={aoSalvo} />
 {:else}
-    <div class="gs-form">
-        <h3 class="gs-passo-titulo">{editando ? `Editar: ${TITULO[entidade]}` : `${TITULO[entidade]}`}</h3>
+    <div class="gs-acesso">
+        <details class="sys-cartao gs-novo-card" open>
+        <summary class="gs-acesso-hero gs-novo-resumo">
+            <span class="gs-acesso-icone" aria-hidden="true">
+                {#if ehModalidade}
+                    <ClockOutline />
+                {:else}
+                    <CalendarPlusOutline />
+                {/if}
+            </span>
+            <div class="gs-acesso-chamada">
+                <h3 id="gs-prog-titulo">{editando ? TITULO_EDICAO[entidade] : TITULO[entidade]}</h3>
+                <p class="sys-muted">
+                    {editando ? `Ajuste os dados de “${codigo}”.` : AJUDA[entidade]}
+                </p>
+            </div>
+            <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+        </summary>
 
+        <div class="sys-cartao-corpo gs-novo-corpo">
         {#if erro}
             <Alerta tom="erro" papel="alert">{erro}</Alerta>
         {/if}
@@ -176,11 +215,27 @@
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
         {:else}
-            <form class="gs-campos" onsubmit={pedirConfirmacao}>
+            <form class="gs-acesso-form" aria-labelledby="gs-prog-titulo" onsubmit={pedirConfirmacao}>
+                {#if entidade === 'agenda'}
+                    <fieldset class="gs-acesso-bloco">
+                        <legend class="gs-acesso-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da agenda
+                        </legend>
+                        <p class="sys-muted">A descrição é opcional e ajuda a identificar a agenda.</p>
+                        <label class="sys-label" for="gs-agenda-descricao">Descrição</label>
+                        <textarea id="gs-agenda-descricao" class="sys-area-texto" rows="4"
+                            bind:value={descricao}></textarea>
+                    </fieldset>
+                {/if}
+
                 {#if ehModalidade}
-                    <div class="gs-eventos-modalidade">
+                    <fieldset class="gs-acesso-bloco">
+                        <legend class="gs-acesso-legenda">
+                            <span class="gs-acesso-numero" aria-hidden="true">1</span> Eventos da modalidade
+                        </legend>
+                        <p class="sys-muted">Informe o nome, o início e o término de cada evento.</p>
                         <div class="gs-eventos-cabecalho">
-                            <span class="sys-label">Eventos da modalidade</span>
+                            <span class="sys-label">Eventos</span>
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
                                 onclick={adicionarEvento}>Adicionar evento</button>
                         </div>
@@ -207,18 +262,22 @@
                                 {/each}
                             </ul>
                         {/if}
-                    </div>
+                    </fieldset>
                 {/if}
 
-                <div class="gs-rodape">
+                <div class="gs-acesso-acoes">
                     {#if editando}
                         <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+                    {:else}
+                        <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                     {/if}
                     <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando}
                         aria-busy={salvando}>Salvar</button>
                 </div>
             </form>
         {/if}
+        </div>
+        </details>
     </div>
 
     <DialogoConfirmacao aberto={confirmar} titulo={`Salvar ${ROTULO[entidade].toLowerCase()}`}
@@ -234,12 +293,6 @@
 {/if}
 
 <style>
-    .gs-eventos-modalidade {
-        display: grid;
-        gap: 0.5rem;
-        border-top: 1px solid var(--color-base-300);
-        padding-top: 0.75rem;
-    }
     .gs-eventos-cabecalho {
         display: flex;
         flex-wrap: wrap;

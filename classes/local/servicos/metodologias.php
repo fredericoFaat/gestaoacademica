@@ -19,8 +19,8 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita da nova metodologia didática (Metodologia_) (AGENTS.md §16).
  *
- * É um cadastro simples — Título (o código), sigla e o **passo a passo** em
- * HTML — usado pela Gestão; a etapa não pede Nome nem Descrição. O passo a passo passa por uma **allow-list** de
+ * É um cadastro simples — Título (o código), sigla, descrição e o **passo a
+ * passo** em HTML — usado pela Gestão. O passo a passo passa por uma **allow-list** de
  * tags e atributos antes de ser gravado (`sanitizar_passos()`), e a mesma lista
  * é aplicada na prévia da tela (`frontend/src/gestao/htmlSeguro.ts`): o que se vê
  * é o que fica gravado, e conteúdo executável nunca chega ao banco.
@@ -100,10 +100,10 @@ class metodologias {
      * edição. Código em branco no cadastro novo cai no próximo número e, na
      * edição, mantém o já gravado.
      *
-     * A etapa não pede **Nome** nem **Descrição** (§6): o Título é o rótulo, o
-     * nome nasce com o código e o que já estava gravado é preservado na edição.
+     * A etapa não pede **Nome** (§6): o Título é o rótulo, o nome nasce com o
+     * código e a descrição é opcional.
      *
-     * @param array $dados id, title, sigla, passos
+     * @param array $dados id, title, sigla, description, passos
      * @param int $userid
      * @return int
      */
@@ -117,8 +117,6 @@ class metodologias {
                 : self::proximo_codigo();
         }
         $dados['title'] = $codigo;
-        // A descrição saiu do formulário: na edição, o envio sem o campo preserva o
-        // texto gravado (a importação CSV continua podendo trazê-lo).
         // O código do cliente vale também na edição (é o único cadastro com o
         // campo editável, a pedido da gestão); o prefixo vazio diz ao comum para
         // não sobrescrever o código informado.
@@ -273,6 +271,7 @@ class metodologias {
             'id' => (int) $registro->id,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
             'passos' => (string) ($registro->passos ?? ''),
             'timecreated' => (int) $registro->timecreated,

@@ -348,20 +348,21 @@ defined('MOODLE_INTERNAL') || die();
         $camposProjeto = ['curriculoids', 'perfilids'];
         $camposCurso = ['projetoids', 'turmaids', 'especialidadeids'];
 
-        $preservado = true;
+        $arquivosLegados = [];
         try {
             if ($dbman->table_exists($tabelaProjeto)) {
                 $projetos = array_values($DB->get_records('local_gestaoacademica_projeto_pedagogico'));
                 if ($projetos) {
-                    $arquivoProjetos = \local_gestaoacademica\local\arquivo_migracao::arquivar('2026102603',
-                        'projeto_pedagogico', $projetos, [
+                    $arquivosLegados[] = [
+                        'passo' => '2026102603',
+                        'tabela' => 'projeto_pedagogico',
+                        'registros' => $projetos,
+                        'meta' => [
                             'motivo' => 'Projetos pedagógicos e vínculos da modalidade anterior do curso acadêmico.',
                             'preservacao' => 'Os projetos continuam no cadastro; só as colunas JSON saem.',
                             'camposremovidos' => $camposProjeto,
-                        ]);
-                    mtrace('    Projetos pedagógicos mantidos: ' . count($projetos)
-                        . '; vínculos arquivados em '
-                        . \local_gestaoacademica\local\arquivo_migracao::caminho_relativo($arquivoProjetos));
+                        ],
+                    ];
                 }
             }
 
@@ -381,44 +382,50 @@ defined('MOODLE_INTERNAL') || die();
                     }
                 }
                 if ($cursosLegados) {
-                    $arquivoCursos = \local_gestaoacademica\local\arquivo_migracao::arquivar('2026102603',
-                        'curso_vinculos', $cursosLegados, [
+                    $arquivosLegados[] = [
+                        'passo' => '2026102603',
+                        'tabela' => 'curso_vinculos',
+                        'registros' => $cursosLegados,
+                        'meta' => [
                             'motivo' => 'Projetos, turmas e especialidades que o curso acadêmico guardava em JSON.',
                             'camposremovidos' => $camposCurso,
-                        ]);
-                    mtrace('    Cursos com vínculos legados arquivados: ' . count($cursosLegados)
-                        . ' em ' . \local_gestaoacademica\local\arquivo_migracao::caminho_relativo($arquivoCursos));
+                        ],
+                    ];
                 }
             }
+            $caminhosLegados = \local_gestaoacademica\local\arquivo_migracao::arquivar_antes_de_descartar(
+                $arquivosLegados,
+                static function () use ($dbman, $tabelaProjeto, $tabelaCurso, $camposProjeto, $camposCurso): void {
+                    if ($dbman->table_exists($tabelaProjeto)) {
+                        foreach ($camposProjeto as $campoProjeto) {
+                            $campo = new \xmldb_field($campoProjeto);
+                            if ($dbman->field_exists($tabelaProjeto, $campo)) {
+                                $dbman->drop_field($tabelaProjeto, $campo);
+                            }
+                        }
+                    }
+                    if ($dbman->table_exists($tabelaCurso)) {
+                        foreach ($camposCurso as $campoCurso) {
+                            $campo = new \xmldb_field($campoCurso);
+                            if ($dbman->field_exists($tabelaCurso, $campo)) {
+                                $dbman->drop_field($tabelaCurso, $campo);
+                            }
+                        }
+                    }
+                }
+            );
+            foreach ($arquivosLegados as $indice => $arquivoLegado) {
+                mtrace('    ' . $arquivoLegado['tabela'] . ' preservado(s): '
+                    . count($arquivoLegado['registros']) . ' em '
+                    . \local_gestaoacademica\local\arquivo_migracao::caminho_relativo($caminhosLegados[$indice]));
+            }
+            mtrace('    Projetos pedagógicos mantidos no cadastro; colunas legadas removidas após conferência.');
         } catch (\Throwable $e) {
-            // Sem arquivo conferido nada é descartado: as colunas antigas ficam e o
-            // upgrade segue, para o administrador corrigir moodledata e reexecutar.
-            $preservado = false;
-            mtrace('    AVISO: não foi possível arquivar os vínculos legados: ' . $e->getMessage());
-        }
-
-        if ($preservado) {
-            // Só mexe nas colunas quando a tabela existe: uma instalação que nunca
-            // teve o cadastro antigo não pode quebrar aqui.
-            if ($dbman->table_exists($tabelaProjeto)) {
-                foreach ($camposProjeto as $campoProjeto) {
-                    $campo = new \xmldb_field($campoProjeto);
-                    if ($dbman->field_exists($tabelaProjeto, $campo)) {
-                        $dbman->drop_field($tabelaProjeto, $campo);
-                    }
-                }
-            }
-            if ($dbman->table_exists($tabelaCurso)) {
-                foreach ($camposCurso as $campoCurso) {
-                    $campo = new \xmldb_field($campoCurso);
-                    if ($dbman->field_exists($tabelaCurso, $campo)) {
-                        $dbman->drop_field($tabelaCurso, $campo);
-                    }
-                }
-            }
-        } else {
-            mtrace('    AVISO: as colunas legadas foram mantidas para não perder dados. Corrija a escrita em '
-                . \local_gestaoacademica\local\arquivo_migracao::pasta() . ' e rode o upgrade novamente.');
+            // A exceção interrompe o upgrade antes do savepoint. As colunas de
+            // origem ficam intactas; após corrigir moodledata, a etapa é repetida.
+            mtrace('    ERRO: arquivamento falhou; upgrade interrompido sem descartar dados. '
+                . 'Corrija o acesso a moodledata e execute o upgrade novamente. ' . $e->getMessage());
+            throw $e;
         }
 
         upgrade_plugin_savepoint(true, 2026102603, 'local', 'gestaoacademica');

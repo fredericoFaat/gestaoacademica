@@ -10,6 +10,7 @@
     import SeletorUnico from '../gestao/SeletorUnico.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import { BrainOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -131,6 +132,15 @@
         void carregarAtividades(courseId);
     });
 
+    /** Limpa a seleção para cadastrar outra atividade especializada. */
+    function limpar(): void {
+        unidadeId = 0;
+        courseId = 0;
+        area = 'neuroaprendizagem';
+        quizids = [];
+        lessonids = [];
+    }
+
     async function salvar(): Promise<void> {
         const r = await operationApi<{ registro: RegistroNeuroAtividade }>(config.apiUrl, config.sesskey,
             'neuro_atividade_salvar', {
@@ -170,49 +180,74 @@
     });
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {registro ? 'Editar: atividades especializadas' : 'Atividades especializadas'}
-    </h3>
-    <p class="sys-muted">
-        Escolha a unidade didática e o curso do Moodle vinculado a ela; depois marque os
-        quizzes e as lessons do curso que alimentam o perfil cognitivo.
-    </p>
-
-    <form class="gs-campos na-campos" onsubmit={(evento) => { evento.preventDefault(); confirmar = true; }}>
-        <div class="na-campo">
-            <label class="sys-label" for="neuro-area">Área</label>
-            <select id="neuro-area" class="sys-selecao" bind:value={area}>
-                {#each AREAS as opcao (opcao.valor)}
-                    <option value={opcao.valor}>{opcao.rotulo}</option>
-                {/each}
-            </select>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><BrainOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="neuro-titulo">
+                {registro ? 'Editar atividades especializadas' : 'Novas atividades especializadas'}
+            </h3>
+            <p class="sys-muted">
+                Escolha a unidade e o curso do Moodle; depois marque os quizzes e as lessons que
+                alimentam o perfil cognitivo.
+            </p>
         </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
-        <SeletorUnico rotulo="Unidade didática" opcoes={unidades} bind:selecionado={unidadeId}
-            placeholder="Selecione a unidade didática"
-            textoVazio="Nenhuma unidade didática cadastrada." />
+    <div class="sys-cartao-corpo gs-novo-corpo">
+    <form class="gs-acesso-form" aria-labelledby="neuro-titulo"
+        onsubmit={(evento) => { evento.preventDefault(); confirmar = true; }}>
+        <fieldset class="gs-acesso-bloco">
+            <legend class="gs-acesso-legenda">
+                <span class="gs-acesso-numero" aria-hidden="true">1</span> Unidade e curso
+            </legend>
+            <p class="sys-muted">O curso precisa estar vinculado à unidade didática escolhida.</p>
+            <div class="na-campo">
+                <label class="sys-label" for="neuro-area">Área</label>
+                <select id="neuro-area" class="sys-selecao" bind:value={area}>
+                    {#each AREAS as opcao (opcao.valor)}
+                        <option value={opcao.valor}>{opcao.rotulo}</option>
+                    {/each}
+                </select>
+            </div>
 
-        <SeletorUnico rotulo="Curso do Moodle vinculado" opcoes={opcoesCursos} bind:selecionado={courseId}
-            placeholder="Selecione o curso do Moodle"
-            textoVazio="Nenhum curso do Moodle vinculado à unidade didática." />
+            <SeletorUnico rotulo="Unidade didática" opcoes={unidades} bind:selecionado={unidadeId}
+                placeholder="Selecione a unidade didática"
+                textoVazio="Nenhuma unidade didática cadastrada." />
 
-        <MultiSelect rotulo="Quizzes do curso" opcoes={quizzes} bind:selecionados={quizids}
-            textoVazio="Nenhum quiz neste curso do Moodle." />
-        <MultiSelect rotulo="Lessons do curso" opcoes={lessons} bind:selecionados={lessonids}
-            textoVazio="Nenhuma lesson neste curso do Moodle." />
+            <SeletorUnico rotulo="Curso do Moodle vinculado" opcoes={opcoesCursos} bind:selecionado={courseId}
+                placeholder="Selecione o curso do Moodle"
+                textoVazio="Nenhum curso do Moodle vinculado à unidade didática." />
+        </fieldset>
 
-        {#if carregando}
-            <p class="sys-muted" role="status" aria-busy="true">Carregando as listas do curso…</p>
-        {/if}
+        <fieldset class="gs-acesso-bloco">
+            <legend class="gs-acesso-legenda">
+                <span class="gs-acesso-numero" aria-hidden="true">2</span> Atividades do curso
+            </legend>
+            <p class="sys-muted">Marque as atividades que devem entrar no perfil cognitivo.</p>
+            <MultiSelect rotulo="Quizzes do curso" opcoes={quizzes} bind:selecionados={quizids}
+                textoVazio="Nenhum quiz neste curso do Moodle." />
+            <MultiSelect rotulo="Lessons do curso" opcoes={lessons} bind:selecionados={lessonids}
+                textoVazio="Nenhuma lesson neste curso do Moodle." />
 
-        <div class="gs-rodape">
+            {#if carregando}
+                <p class="sys-muted" role="status" aria-busy="true">Carregando as listas do curso…</p>
+            {/if}
+        </fieldset>
+
+        <div class="gs-acesso-acoes">
             {#if registro}
                 <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+            {:else}
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
             {/if}
             <button type="submit" class="sys-botao sys-botao-primario" disabled={carregando}>Salvar</button>
         </div>
     </form>
+    </div>
+    </details>
 </div>
 
 <DialogoConfirmacao aberto={confirmar}
@@ -226,15 +261,9 @@
     aoCancelar={() => (confirmar = false)} />
 
 <style>
-    .na-campos {
-        grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-    }
     .na-campo {
         display: grid;
         gap: 0.35rem;
         align-content: start;
-    }
-    .na-campos :global(.gs-rodape) {
-        grid-column: 1 / -1;
     }
 </style>

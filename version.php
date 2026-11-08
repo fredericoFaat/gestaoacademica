@@ -1274,10 +1274,102 @@ $plugin->component = 'local_gestaoacademica';
 // Relatórios de modalidade: o cabeçalho, os botões de Análise e de Arquivo da
 // modalidade e o card do accordion (filtros, KPIs e gráficos) passam a ficar
 // dentro do mesmo card.
-// Remoção do editor de livro digital: a página própria, o bundle `editor`, o
+// Remoção do editor de conteúdo: a página própria, o bundle `editor`, o
 // serviço e as ações da API saem do plugin, e o passo 2026110602 apaga a tabela
 // _livro_pagina da instalação.
-$plugin->version   = 2026110602;
+// Conteúdos curriculares: a seleção em lote usa a barra padrão do plugin
+// (Selecionar todas + Excluir selecionados) e o cadastro filtra as competências
+// pela modalidade de competência.
+// Gestão de conteúdo: cadastro no grupo Curricular da Gestão. Importa ODT com texto e imagens,
+// converte para HTML (visualização completa), extrai capítulos por títulos e permite
+// relacionar cada capítulo aos conteúdos curriculares já cadastrados.
+// Grupos, turmas, subturmas, quadro, especialidade, competência e perfil por
+// competências: campo Descrição opcional (textarea), gravado, listado e exportado;
+// a coluna description entra nas 25 tabelas de cadastro no passo 2026110622.
+// Setor, ocupação e contexto ocupacional: campo Descrição opcional (textarea),
+// gravado, listado, detalhado e exportado; a coluna entra no passo 2026110624
+// (o 2026110623 atualizou a versão sem o passo estar no encadeamento).
+// Cadastrados alinhados aos formulários Novo: Avaliação e as modalidades de
+// curso e de avaliação mostram a Descrição, e o Curso segue a ordem do
+// formulário (Título, Sigla, Modalidade de curso e Descrição). O bundle da
+// Gestão é recompilado.
+// Renomeia o cadastro de conteúdo para Gestão de conteúdo na interface, nos
+// textos de privacidade e na documentação, preservando tabelas, serviços e ações.
+// Lista de presença: o snapshot do evento preserva o nome da programação — o
+// helper de cadastro sobrescrevia `name` com `title`, que o evento não tem.
+// Informe: a lista e o detalhe indicam quando o registro foi reenviado e o que
+// chegou por reenvio; os avisos concluídos (analisados e arquivados) mostram
+// "Acompanhada" em verde; os alertas da Caixa paginam de 5 em 5, como a
+// frequência por unidade didática.
+// Likert 5 na ordem pedida: "Discordo parcialmente" (peso 2) antes de
+// "Discordo totalmente" (peso 1), na modalidade de enquete, na resposta e no
+// relatório. As modalidades antigas mantêm o snapshot de pesos já gravado.
+// Cursos: o rótulo dos Cadastrados passa de "Cursos acadêmicos cadastrados"
+// para "Cursos cadastrados", a lista reflete todos os campos do Novo e o
+// Editar do curso passa a editar também o vínculo do curso (projeto,
+// currículo, perfil, turmas e especialidades), como no cadastro novo.
+// Dashboard: o card "Cadastros da gestão" traz as contagens atuais dos
+// cadastros (estrutura, competências, currículo/cursos e serviços/fluxos).
+// Curso: o cadastro ganha "Início em" e "Término em" opcionais (datainicio e
+// datafim, 0 = sem data), com o término inclusivo no fim do dia e validado
+// contra o início; formulário, lista, detalhe e CSV mostram as duas datas.
+// Gestão de conteúdo: o vínculo do capítulo passa a aceitar, além do conteúdo
+// curricular, unidade didática, ementa e avaliação (tiporelacao + relacaoid);
+// as relações existentes são migradas para o tipo conteúdo.
+// Gestão de conteúdo: o título de cada item da relação ocupa toda a largura da
+// coluna (o label usava a classe do checkbox e ficava preso em 1rem).
+// Gestão de conteúdo: seleções de trechos do texto, com título próprio e
+// relações com conteúdos curriculares, unidades didáticas, ementas e avaliações.
+// Gestão de conteúdo: as relações seguem a cascata curso → projeto pedagógico →
+// unidades didáticas dos currículos → ementas → conteúdos curriculares, com as
+// avaliações das unidades selecionadas.
+// Curso: nova seção Grade curricular, com o curso, o projeto pedagógico e o
+// currículo herdados do vínculo do curso e as unidades organizadas por período,
+// módulo e campo, com sigla, carga horária e pré-requisitos.
+// Modalidade de fluxo: os cadastrados passam a ficar em card com accordion, como
+// as demais etapas (o conteúdo e as ações não mudam). Informe e Atividades
+// especializadas seguem o mesmo formato (a seção solta com divisor sai) e todos
+// os cards de cadastrados da Gestão abrem fechados por padrão. No Relatório, as
+// listas de cada modalidade (enquetes, informes, avisos, listas, diários,
+// programação e cursos) usam o mesmo Cartao com accordion. No Novo informe, o
+// formulário inteiro fica em um card com accordion e só os cadastrados ficam
+// fora. Só tela; sem schema.
+// Gestão: o espaço interno dos blocos dos formulários (`.gs-acesso-bloco`) sobe
+// de 0,5rem para 1rem, igual ao gap do formulário e entre os cards. Só tema.
+// Dashboard: KPIs, gráficos, o card de Presença com a taxa de presença e o anel
+// da taxa média de enquetes, e na base os fluxos pendentes e os cadastros lado
+// a lado (duas colunas no desktop, uma no mobile). Só tela; sem schema.
+// Dashboard: os cards de Presença e de taxa média de enquetes só aparecem
+// quando há registro no período (sem lista de presença e sem enquete ativa eles
+// saem, e o card restante ocupa a linha inteira). Só tela; sem schema.
+// Relatório de enquetes: a lista ganha a tabela em card arredondado, a coluna
+// Título e os selos da modalidade/anônima, e o detalhe passa a ser o card
+// próprio `paineis/DetalheEnquete` (cabeçalho com o Título, KPIs, donut de
+// respondidos × pendentes e barra da taxa), reaproveitando o DetalheFluxo.
+// Dashboard: os cabeçalhos dos cards (Fluxos pendentes, Presença, Taxa média e
+// Cadastros da gestão) usam 5px de padding na faixa escura e 5px de recuo no
+// título, com as mesmas classes. O formulário do Aviso entra inteiro em um card
+// com accordion, como o do Informe (a lista de avisos fica fora); a Edição de
+// programação também vira um card com accordion, com a lista de programações
+// fora dele. No Dashboard, o cabeçalho de Fluxos pendentes volta a ter padding
+// 0. O conteúdo do drawer da Gestão (`.gs-drawer-corpo .gs-conteudo`) vira uma
+// grade com gap 1rem, o mesmo respiro de `.gs-acesso`, para o formulário e a
+// lista de cadastrados não ficarem encostados na Agenda, na Modalidade de
+// horário, nas Atividades especializadas, nas Modalidades de
+// informe/aviso/enquete e na Programação. A Lista de presença e o Diário de
+// instrução passam a mostrar o formulário inteiro em um card com accordion
+// (a lista de cadastrados fica fora); o atalho e o título da etapa de
+// check-list da Gestão viram "Modalidade de check-list" e o Aviso perde o
+// item Acesso da sidebar — que também sai da Enquete, da Lista de presença,
+// da Programação e do Diário de instrução, sobrando só como fallback de quem
+// não tem `view`. Só tela; sem schema.
+// Relatório: informes, avisos, listas de presença, diários de instrução e
+// programação adotam o desenho do relatório de enquetes — barra de ações própria,
+// tabela em card arredondado, meta da linha com selos, barras do fluxo e realce
+// da linha com tarefa do usuário. As classes `gs-lista-*` vão para o tema, porque
+// o `<style>` de cada painel é escopado e não alcança os componentes filhos. Só
+// tela; sem schema.
+$plugin->version   = 2026110700;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.0';

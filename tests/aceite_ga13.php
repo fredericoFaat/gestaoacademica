@@ -202,6 +202,34 @@ try {
     });
 
     // ---------------------------------------------------------------------
+    // 3b. Estudante não resolve participantes de uma subturma por id global.
+    // ---------------------------------------------------------------------
+    aceite('Estudante não consulta subturma fora de projeto autorizado', function (): void {
+        global $DB;
+
+        $agora = time();
+        $subturmaid = (int) $DB->insert_record('local_gestaoacademica_subturma', (object) [
+            'title' => 'ACEITE_GA13_SUBTURMA_PRIVADA',
+            'description' => '',
+            'sigla' => 'G13PRIV',
+            'turmaids' => '[]',
+            'userids' => '[5]',
+            'timecreated' => $agora,
+            'timemodified' => $agora,
+            'usermodified' => 2,
+        ]);
+        try {
+            exigir_erro(static fn() => \local_gestaoacademica\local\servicos\programacao::participantes_subturmas_projeto(
+                PHP_INT_MAX,
+                [$subturmaid],
+                4
+            ), 'erro_programacao_sem_permissao');
+        } finally {
+            $DB->delete_records('local_gestaoacademica_subturma', ['id' => $subturmaid]);
+        }
+    });
+
+    // ---------------------------------------------------------------------
     // 4. Aviso restrito não aparece para fora do público-alvo.
     // ---------------------------------------------------------------------
     aceite('publicacao_listar não expõe aviso restrito a outro perfil', function (): void {
@@ -377,6 +405,53 @@ try {
             exigir((int) $conteudo['registros'][0]['projetoid'] === 77, 'projeto legado não foi preservado');
         } finally {
             @unlink($arquivo);
+        }
+    });
+
+    // ---------------------------------------------------------------------
+    // 7b. Falha de escrita não roda a operação destrutiva e deixa fonte intacta.
+    // ---------------------------------------------------------------------
+    aceite('Falha no arquivo histórico interrompe o descarte e preserva a origem', function (): void {
+        global $DB, $CFG;
+
+        $idRelacao = (int) $DB->insert_record('local_gestaoacademica_classificador_relacao', (object) [
+            'questionid' => 3000000000 + time() % 1000000000,
+            'tiporelacao' => 'conteudo',
+            'relacaoid' => 7654321,
+            'usermodified' => 2,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        $datarootOriginal = $CFG->dataroot;
+        // O helper tentará criar a pasta sob este arquivo e falhará em mkdir,
+        // simulando moodledata indisponível mesmo quando o processo roda como root.
+        $bloqueio = tempnam(sys_get_temp_dir(), 'ga07_dataroot_');
+        $descartou = false;
+        try {
+            $CFG->dataroot = $bloqueio;
+            $falhou = false;
+            try {
+                \local_gestaoacademica\local\arquivo_migracao::arquivar_antes_de_descartar([[
+                    'passo' => 'aceite_ga07',
+                    'tabela' => 'classificador_relacao_conteudo',
+                    'registros' => $DB->get_records('local_gestaoacademica_classificador_relacao', [
+                        'id' => $idRelacao,
+                    ]),
+                ]], static function () use ($DB, $idRelacao, &$descartou): void {
+                    $DB->delete_records('local_gestaoacademica_classificador_relacao', ['id' => $idRelacao]);
+                    $descartou = true;
+                });
+            } catch (\moodle_exception $e) {
+                $falhou = $e->errorcode === 'erro_migracao_arquivo';
+            }
+            exigir($falhou, 'a falha de escrita não interrompeu o arquivamento');
+            exigir(!$descartou, 'a operação destrutiva rodou apesar da falha do arquivo');
+            exigir($DB->record_exists('local_gestaoacademica_classificador_relacao', ['id' => $idRelacao]),
+                'a relação original foi removida');
+        } finally {
+            $CFG->dataroot = $datarootOriginal;
+            @unlink($bloqueio);
+            $DB->delete_records('local_gestaoacademica_classificador_relacao', ['id' => $idRelacao]);
         }
     });
 

@@ -1,6 +1,8 @@
 <script lang="ts">
     import { ChevronDownOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     /**
      * Alertas do painel, agora na Caixa.
      *
@@ -32,6 +34,15 @@
     }
 
     let { alertas, frequencias = [] }: { alertas: Alerta[]; frequencias?: FrequenciaAlerta[] } = $props();
+
+    // Os dois blocos do card paginam de 5 em 5, com estado próprio: a paginação
+    // dos alertas não mexe na da frequência por unidade didática (§6).
+    let paginaAlertas = $state(1);
+    let paginaFrequencias = $state(1);
+    let paginasAlertas = $derived(totalPaginas(alertas));
+    let paginasFrequencias = $derived(totalPaginas(frequencias));
+    let alertasVisiveis = $derived(paginar(alertas, paginaAlertas));
+    let frequenciasVisiveis = $derived(paginar(frequencias, paginaFrequencias));
 
     interface TextoAlerta {
         titulo: string;
@@ -92,7 +103,7 @@
             </p>
         {#if alertas.length}
             <ul class="gs-alertas">
-                {#each alertas as alerta (alerta.chave)}
+                {#each alertasVisiveis as alerta (alerta.chave)}
                     {@const textoalerta = texto(alerta)}
                     <li>
                         <Selo tom={alerta.nivel === 'alto' ? 'erro' : alerta.nivel === 'medio' ? 'aviso' : 'neutro'}
@@ -106,6 +117,8 @@
                     </li>
                 {/each}
             </ul>
+            <Paginacao pagina={Math.min(paginaAlertas, paginasAlertas)} paginas={paginasAlertas}
+                rotulo="alertas" aoMudar={(nova) => (paginaAlertas = nova)} />
         {:else if !frequencias.length}
             <p class="sys-muted gs-alertas-vazio">
                 Nenhum alerta: os indicadores estão dentro do esperado.
@@ -118,7 +131,7 @@
             <div class="gs-alertas-frequencia">
                 <h3 class="gs-alertas-subtitulo">Frequência por unidade didática</h3>
                 <ul class="gs-alertas">
-                    {#each frequencias as linha (`${linha.userid}:${linha.unidadeid}`)}
+                    {#each frequenciasVisiveis as linha (`${linha.userid}:${linha.unidadeid}`)}
                         <li>
                             <Selo tom={linha.percentual <= linha.referencia ? 'erro' : 'aviso'}
                                 classe="gs-alertas-selo">
@@ -134,6 +147,9 @@
                         </li>
                     {/each}
                 </ul>
+                <Paginacao pagina={Math.min(paginaFrequencias, paginasFrequencias)}
+                    paginas={paginasFrequencias} rotulo="frequência por unidade didática"
+                    aoMudar={(nova) => (paginaFrequencias = nova)} />
             </div>
         {/if}
         </div>

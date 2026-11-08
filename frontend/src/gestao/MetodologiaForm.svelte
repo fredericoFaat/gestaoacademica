@@ -1,8 +1,8 @@
 <script lang="ts">
     /**
      * Metodologia didática (§16): sigla, Título (código Metodologia_, editável
-     * no modal de confirmação) e o **passo a passo em HTML**, com prévia logo
-     * abaixo do campo. A etapa não pede Nome nem Descrição.
+     * no modal de confirmação), a **descrição** opcional e o **passo a passo em
+     * HTML**, com prévia logo abaixo do campo. A etapa não pede Nome.
      * * O passo a passo é autoria da própria gestão (a tela exige `manage`), mas
  * passa pela allow-list de `htmlSeguro.ts` antes da prévia — a mesma que o
  * servidor aplica na gravação —, e o que foi retirado aparece num aviso: o que
@@ -16,6 +16,7 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import { sanitizarHtml } from './htmlSeguro';
+    import { ChevronDownOutline, LightbulbOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let {
@@ -41,6 +42,7 @@
 
     let sigla = $state('');
     let codigo = $state('');
+    let descricao = $state('');
     let passos = $state('');
     let carregando = $state(true);
     let salvando = $state(false);
@@ -58,6 +60,7 @@
             // Edição: o código vem do registro e o backend aceita o valor editado.
             sigla = registro.sigla ?? '';
             codigo = registro.title;
+            descricao = registro.description ?? '';
             passos = registro.passos ?? '';
             carregando = false;
             return;
@@ -97,6 +100,7 @@
             'metodologia_salvar', {
                 id: registro?.id ?? 0,
                 title: codigo.trim(),
+                description: descricao.trim(),
                 sigla: sigla.trim(),
                 passos,
             });
@@ -115,8 +119,15 @@
         }
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo código para não tentar gravar o mesmo de novo.
+        await limpar();
+    }
+
+    /** Limpa o preenchimento e busca o próximo Título. */
+    async function limpar(): Promise<void> {
         sigla = '';
+        descricao = '';
         passos = '';
+        erro = '';
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'metodologia_proximo_codigo');
         codigo = c.ok ? c.codigo : '';
@@ -129,11 +140,22 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {registro ? 'Editar: Metodologia didática' : 'Metodologia didática'}
-    </h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><LightbulbOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-md-titulo">
+                {registro ? 'Editar metodologia didática' : 'Nova metodologia didática'}
+            </h3>
+            <p class="sys-muted">
+                {registro ? 'Ajuste a sigla e o passo a passo da metodologia.' : 'Cadastre a sigla e o passo a passo em HTML da metodologia.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -141,42 +163,57 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-md-sigla">Sigla</label>
-            <input id="gs-md-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
-                bind:value={sigla} />
-            <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
+        <form class="gs-acesso-form" aria-labelledby="gs-md-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da metodologia
+                </legend>
+                <p class="sys-muted">A descrição e a sigla são opcionais.</p>
+                <label class="sys-label" for="gs-md-descricao">Descrição</label>
+                <textarea id="gs-md-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+                <label class="sys-label" for="gs-md-sigla">Sigla</label>
+                <input id="gs-md-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
+                    bind:value={sigla} />
+            </fieldset>
 
-            <label class="sys-label" for="gs-md-passos">Passo a passo</label>
-            <textarea id="gs-md-passos" class="sys-area-texto gs-metodologia-codigo" rows="10"
-                spellcheck="false" bind:value={passos}></textarea>
-            <p class="sys-muted">
-                Recebe um código HTML (por exemplo <code>&lt;p&gt;</code>, <code>&lt;ol&gt;</code>,
-                <code>&lt;li&gt;</code>, <code>&lt;strong&gt;</code>). A prévia abaixo mostra o
-                resultado; tags e atributos fora da lista aceita são removidos.
-            </p>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Passo a passo
+                </legend>
+                <p class="sys-muted">
+                    Recebe um código HTML (por exemplo <code>&lt;p&gt;</code>, <code>&lt;ol&gt;</code>,
+                    <code>&lt;li&gt;</code>, <code>&lt;strong&gt;</code>). A prévia abaixo mostra o
+                    resultado; tags e atributos fora da lista aceita são removidos.
+                </p>
+                <label class="sys-label" for="gs-md-passos">Passo a passo</label>
+                <textarea id="gs-md-passos" class="sys-area-texto gs-metodologia-codigo" rows="10"
+                    spellcheck="false" bind:value={passos}></textarea>
 
-            <h4 class="gs-passo-subtitulo">Prévia do passo a passo</h4>
-            {#if previa.removidos.length > 0}
-                <!-- A gravação usa a mesma lista: avisar aqui evita a surpresa de um
-                     passo a passo diferente do que a tela mostrou. -->
-                <Alerta tom="aviso" papel="status">
-                    A prévia removeu {previa.removidos.join(', ')}. O passo a passo é gravado
-                    já filtrado.
-                </Alerta>
-            {/if}
-            {#if passos.trim()}
-                <div class="gs-metodologia-preview" role="region" aria-label="Prévia do passo a passo">
-                    <!-- HTML já filtrado por htmlSeguro.ts (mesma lista do servidor). -->
-                    {@html previa.html}
-                </div>
-            {:else}
-                <p class="sys-vazio">Sem passo a passo: digite o HTML acima para ver a prévia.</p>
-            {/if}
+                <h4 class="gs-passo-subtitulo">Prévia do passo a passo</h4>
+                {#if previa.removidos.length > 0}
+                    <!-- A gravação usa a mesma lista: avisar aqui evita a surpresa de um
+                         passo a passo diferente do que a tela mostrou. -->
+                    <Alerta tom="aviso" papel="status">
+                        A prévia removeu {previa.removidos.join(', ')}. O passo a passo é gravado
+                        já filtrado.
+                    </Alerta>
+                {/if}
+                {#if passos.trim()}
+                    <div class="gs-metodologia-preview" role="region" aria-label="Prévia do passo a passo">
+                        <!-- HTML já filtrado por htmlSeguro.ts (mesma lista do servidor). -->
+                        {@html previa.html}
+                    </div>
+                {:else}
+                    <p class="sys-vazio">Sem passo a passo: digite o HTML acima para ver a prévia.</p>
+                {/if}
+            </fieldset>
 
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
@@ -184,6 +221,8 @@
             </div>
         </form>
     {/if}
+    </div>
+    </details>
 </div>
 
 <DialogoConfirmacao

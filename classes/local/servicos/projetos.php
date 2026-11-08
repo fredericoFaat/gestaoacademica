@@ -75,8 +75,8 @@ class projetos {
     public static function salvar_projeto(array $dados, int $userid): int {
         global $DB;
 
-        // A tela não pede Nome nem Descrição: o Título (editável) é o rótulo e vai
-        // para `name` no cadastro novo, e a descrição já gravada é preservada na
+        // A tela não pede Nome: o Título (editável) é o rótulo e vai para `name`
+        // no cadastro novo; a descrição é opcional e a já gravada é preservada na
         // edição quando o payload não a traz (§6).
         // O código é sempre do servidor; a rotina comum preserva o gravado na
         // edição e gera o próximo Projeto_ no cadastro novo (§6).
@@ -143,6 +143,7 @@ class projetos {
             'entidade' => self::PROJETO,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
             'frequencia' => (int) ($registro->frequencia ?? 0),
             'timecreated' => (int) $registro->timecreated,

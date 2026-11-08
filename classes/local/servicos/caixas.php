@@ -459,9 +459,12 @@ class caixas {
                 'diario' => $diario,
             ],
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
-            // Informações acrescentadas ao informe durante a análise (§11): o
-            // detalhe da Caixa mostra a contagem junto das áreas do registro.
+            // Reenvios do informe durante a análise (§11): o total e o que foi
+            // endereçado a quem abriu o detalhe (recebido por reenvio).
             'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
+            'recebidas' => $informe
+                ? (int) (informes::resumo_reenvios([$enqueteid], $userid)[$enqueteid]['recebidas'] ?? 0)
+                : 0,
             // Check-list do informe e do aviso no drawer Detalhes, somente
             // leitura: quem marca é o responsável pela etapa atual, e isso
             // acontece na Análise (§12).
@@ -706,6 +709,9 @@ class caixas {
             'arquivo' => $informe ? informes::arquivo_info($enqueteid) : null,
             'informecampos' => $informe ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
             'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
+            'recebidas' => $informe
+                ? (int) (informes::resumo_reenvios([$enqueteid], $userid)[$enqueteid]['recebidas'] ?? 0)
+                : 0,
             // Check-list do informe e do aviso: só a análise marca os itens;
             // no arquivamento ela já está fechada e aparece somente leitura (§15).
             'checklist' => $temchecklist ? tarefas::checklist($enqueteid) : [],
@@ -1459,6 +1465,9 @@ class caixas {
             // informações acrescentadas durante a análise (§11).
             'informecampos' => $informe ? informes::campos_com_reenvios($enqueteid, $enquete->campos ?? '') : [],
             'informacoes' => $informe ? count(informes::reenvios($enqueteid)) : 0,
+            'recebidas' => $informe
+                ? (int) (informes::resumo_reenvios([$enqueteid], $userid)[$enqueteid]['recebidas'] ?? 0)
+                : 0,
             // Troca de informações do informe: o responsável pela análise e quem o
             // encaminhou acrescentam uma informação e reenviam ao outro.
             'reenvios' => $informe ? informes::reenvios($enqueteid) : [],

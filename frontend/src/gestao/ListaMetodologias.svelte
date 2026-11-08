@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Cadastrados da etapa Metodologia didática (§16).
      *
@@ -86,22 +87,25 @@
         <p class="sys-vazio">Nenhuma metodologia didática cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Metodologia didática">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Metodologia didática">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        <th scope="col">Descrição</th>
                         <th scope="col">Sigla</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#each visiveis as registro (registro.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={registro.id} rotulo={registro.title} bind:selecionados /></td>
-                            <td>{registro.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{registro.id}</code></td>
                             <td>{registro.title}</td>
+                            <td>{registro.description || SEM_DATA}</td>
                             <td>{registro.sigla || SEM_DATA}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -117,10 +121,10 @@
                                     Excluir<span class="sr-only"> {registro.title}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="metodologias didáticas"
             aoMudar={(nova) => (pagina = nova)} />

@@ -9,6 +9,7 @@
     import MultiSelect from '../lib/MultiSelect.svelte';
     import type { ContextoEmprego, EntidadeEstrutura, RegistroContexto } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { ChevronDownOutline, MapPinAltOutline } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -35,11 +36,16 @@
 
     const PREFIXO = 'Contexto_ocupacional_';
     const ROTULO = 'Contexto ocupacional';
+    const TITULO = 'Novo contexto ocupacional';
+    const TITULO_EDICAO = 'Editar contexto ocupacional';
+    const AJUDA = 'Defina as ocupações e as competências que compõem o contexto ocupacional.';
 
     let nome = $state('');
     let codigo = $state('');
     // Sem campo Sigla na tela: o valor gravado é preservado na edição.
     let sigla = $state('');
+    // Descrição opcional do contexto ocupacional.
+    let descricao = $state('');
     // O contexto é definido pelas ocupações; as competências são opcionais.
     let ocupacaoids = $state<number[]>([]);
     let competenciaids = $state<number[]>([]);
@@ -82,6 +88,7 @@
             nome = registro.name;
             codigo = registro.title;
             sigla = registro.sigla;
+            descricao = registro.description ?? '';
             ocupacaoids = [...registro.ocupacaoids];
             competenciaids = [...registro.competenciaids];
             return;
@@ -139,7 +146,7 @@
             name: nome.trim(),
             title: codigo.trim(),
             sigla: sigla.trim(),
-
+            description: descricao.trim(),
             ocupacaoids,
             competenciaids,
         };
@@ -158,21 +165,28 @@
         if (!eraEdicao) {
             nome = '';
             sigla = '';
+            descricao = '';
             ocupacaoids = [];
             competenciaids = [];
             await atualizarCodigo();
         }
     }
 
-    /** Cancela a edição: limpa a tela e volta ao cadastro novo. */
-    function cancelar(): void {
+    /** Limpa o formulário e volta ao código automático do contexto. */
+    function limpar(): void {
         nome = '';
         codigo = '';
         sigla = '';
+        descricao = '';
         ocupacaoids = [];
         competenciaids = [];
         erro = '';
         void atualizarCodigo();
+    }
+
+    /** Cancela a edição: limpa a tela e volta ao cadastro novo. */
+    function cancelar(): void {
+        limpar();
         aoCancelar?.();
     }
 
@@ -183,11 +197,22 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {editando ? `Editar: ${ROTULO}` : `${ROTULO}`}
-    </h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><MapPinAltOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-ctx-titulo">
+                {editando ? TITULO_EDICAO : TITULO}
+            </h3>
+            <p class="sys-muted">
+                {editando ? `Ajuste os dados de “${nome || codigo}”.` : AJUDA}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -200,31 +225,56 @@
             <strong>Ocupação</strong> para poder criar um contexto ocupacional.
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <MultiSelect rotulo="Ocupações" opcoes={opcoesOcupacoes}
-                bind:selecionados={ocupacaoids} textoVazio="Nenhuma ocupação cadastrada." />
+        <form class="gs-acesso-form" aria-labelledby="gs-ctx-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados do contexto
+                </legend>
+                <p class="sys-muted">A descrição é opcional e ajuda a identificar o contexto.</p>
+                <label class="sys-label" for="ctx-descricao">Descrição</label>
+                <textarea id="ctx-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+            </fieldset>
 
-            <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
-                bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Ocupações e competências
+                </legend>
+                <p class="sys-muted">A ocupação é obrigatória; as competências são opcionais.</p>
+                <MultiSelect rotulo="Ocupações" opcoes={opcoesOcupacoes}
+                    bind:selecionados={ocupacaoids} textoVazio="Nenhuma ocupação cadastrada." />
+                <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
+                    bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
+            </fieldset>
 
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if editando}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>
         </form>
+    {/if}
+    </div>
+    </details>
 
+    {#if !carregando && !semBase}
         <!-- Contextos cadastrados: a tabela da antiga seção Cadastrados, no fim do
              próprio formulário, com exportação, edição, detalhe e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Contextos de emprego cadastrados">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Contextos de emprego cadastrados</h4>
-            <ListaContextos {config} versao={versaoListas} {aoEditar} {aoErro}
-                aoSucesso={excluiu} {aoDetalhar} />
-        </section>
+        <details class="sys-cartao gs-novo-card">
+            <summary class="gs-novo-resumo gs-lista-resumo">
+                <h4 class="gs-passo-subtitulo">Contextos de emprego cadastrados</h4>
+                <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+            </summary>
+            <div class="sys-cartao-corpo gs-lista-corpo">
+                <ListaContextos {config} versao={versaoListas} {aoEditar} {aoErro}
+                    aoSucesso={excluiu} {aoDetalhar} />
+            </div>
+        </details>
     {/if}
 </div>
 

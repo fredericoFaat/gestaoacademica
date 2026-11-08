@@ -12,7 +12,7 @@
     import Alerta from '../lib/ui/Alerta.svelte';
 
     /** Tarefa da fila do tipo: análise (em ordem) ou arquivamento (sempre a última). */
-    type Tarefa = { tipo: 'analise' | 'arquivamento'; userid: number };
+    type Tarefa = { tipo: 'analise' | 'arquivamento'; userid: number; usuario?: string };
     type TipoEnquete = { id: number; name: string; tarefas: Tarefa[] };
     type ModalidadeEnquete = { id: number; name: string; tipoid: number; perguntas: { tipo: string; enunciado: string }[] };
 
@@ -121,6 +121,7 @@
             tarefas: (tipo.tarefas ?? []).map((tarefa) => ({
                 tipo: tarefa.tipo === 'arquivamento' ? 'arquivamento' : 'analise',
                 userid: Number(tarefa.userid),
+                usuario: tarefa.usuario,
             })),
         }));
         modalidades = en.modalidades.map((modalidade) => ({

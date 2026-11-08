@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de enquetes (AGENTS.md §1).
@@ -6,7 +7,9 @@
      * Só a lista: filtros, KPIs, gráficos e o drawer de resultados continuam no
      * `RelatoriosPainel`. A seleção de linhas existe para exportar o CSV de
      * respostas de uma mesma modalidade, então ela é controlada pelo pai e chega
-     * aqui como estado.
+     * aqui como estado. O desenho (card da tabela, meta, barras e realce da linha
+     * com tarefa) vem das classes `gs-lista-*` do tema, que são as mesmas de
+     * todas as modalidades.
      */
     import { SEM_DATA, dataCurta } from '../../lib/datas';
     import { classeTaxa, diasEntre, nomeEtapa, percentualConcluido, rotuloDias } from '../comum';
@@ -50,24 +53,27 @@
 </script>
 
 {#if enquetes.length}
-    <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
-            {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${marcaTodas})`}
-        </button>
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
-            Exportar CSV ({contagemExportacao})
-        </button>
+    <div class="gs-lista-acoes gs-acoes-impressao">
+        <div class="gs-lista-acoes-botoes">
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
+                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${marcaTodas})`}
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
+                Exportar CSV ({contagemExportacao})
+            </button>
+        </div>
+        <p class="sys-muted gs-lista-nota">
+            O CSV sai com uma coluna por pergunta e uma linha por resposta. A seleção
+            aceita apenas enquetes da mesma modalidade; sem seleção, exporta a lista filtrada.
+        </p>
     </div>
-    <p class="sys-muted gs-enquetes-nota">
-        O CSV sai com uma coluna por pergunta e uma linha por resposta. A seleção
-        aceita apenas enquetes da mesma modalidade; sem seleção, exporta a lista filtrada.
-    </p>
 {/if}
 {#if !enquetes.length}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
-    <div class="gs-relatorio-tabela">
-        <table class="sys-tabela">
+    <div class="gs-lista-tabela">
+        <Table hoverable={true} striped={true} border={false}
+            class="sys-tabela gs-cadastrados-tabela" aria-label="Relatório de enquetes">
             <thead>
                 <tr>
                     <th scope="col"><span class="gs-oculto">Selecionar</span></th>
@@ -84,8 +90,7 @@
             <tbody>
                 {#each enquetes as enquete (enquete.id)}
                     <!-- Destaque: a etapa atual é uma tarefa do usuário logado. -->
-                    <tr class:gs-linha-ativa={abertaId === enquete.id}
-                        class:gs-linha-minha={(enquete.minhaetapa ?? '') !== ''}>
+                    <TableBodyRow class={`${abertaId === enquete.id ? 'gs-linha-ativa' : ''} ${(enquete.minhaetapa ?? '') !== '' ? 'gs-lista-minha' : ''}`}>
                         <td>
                             <input type="checkbox" class="sys-caixa-selecao"
                                 aria-label={`Selecionar ${enquete.name}`}
@@ -96,15 +101,20 @@
                                 onchange={() => aoAlternar(enquete.id)} />
                         </td>
                         <td>
-                            <strong>{enquete.name}</strong>
-                            <div class="gs-relatorio-meta">
+                            <strong class="gs-lista-nome">{enquete.name}</strong>
+                            {#if enquete.title && enquete.title !== enquete.name}
+                                <div class="sys-muted gs-lista-titulo">{enquete.title}</div>
+                            {/if}
+                            <div class="gs-lista-meta">
+                                <Selo tom="neutro" tamanho="sm">{enquete.modalidade}</Selo>
+                                {#if enquete.anonima}
+                                    <Selo tom="info" tamanho="sm">Anônima</Selo>
+                                {/if}
                                 <span>{enquete.tipo}</span>
-                                <span>{enquete.modalidade}</span>
                                 <span>{enquete.perguntas} pergunta(s)</span>
                                 {#if (enquete.subturmas ?? []).length > 0}
                                     <span>{enquete.subturmas.length} subturma(s)</span>
                                 {/if}
-                                {#if enquete.anonima}<span>Anônima</span>{/if}
                             </div>
                             {#if enquete.minhaetapa === 'analise'}
                                 <Selo tom="aviso">Sua análise</Selo>
@@ -118,34 +128,34 @@
                             {:else}
                                 <span class="sys-muted">Sem janela</span>
                             {/if}
-                            <div class="gs-relatorio-meta">
+                            <div class="gs-lista-meta">
                                 <span>Criada em {dataCurta(enquete.timecreated)}</span>
                             </div>
                         </td>
                         <td>
-                            <div class="gs-progresso">
-                                <div class="gs-progresso-topo">
+                            <div class="gs-lista-progresso">
+                                <div class="gs-lista-progresso-topo">
                                     <span>{enquete.respondidos} de {enquete.enviados}</span>
                                     <span class={classeTaxa(enquete.taxa)}>{enquete.taxa}%</span>
                                 </div>
-                                <span class="gs-barra-trilho" aria-hidden="true">
-                                    <span class="gs-barra-preenchida {classeTaxa(enquete.taxa)}"
+                                <span class="gs-lista-barra" aria-hidden="true">
+                                    <span class="gs-lista-barra-preenchida {classeTaxa(enquete.taxa)}"
                                         style:width={`${Math.min(100, enquete.taxa)}%`}></span>
                                 </span>
                             </div>
                         </td>
                         <td class="gs-numero">{enquete.pendentes}</td>
                         <td>
-                            <div class="gs-progresso">
-                                <div class="gs-progresso-topo">
+                            <div class="gs-lista-progresso">
+                                <div class="gs-lista-progresso-topo">
                                     <span>{nomeEtapa(enquete.etapaatual)}</span>
                                     <span>{percentualConcluido(enquete)}%</span>
                                 </div>
-                                <span class="gs-barra-trilho" aria-hidden="true">
-                                    <span class="gs-barra-preenchida"
+                                <span class="gs-lista-barra" aria-hidden="true">
+                                    <span class="gs-lista-barra-preenchida"
                                         style:width={`${percentualConcluido(enquete)}%`}></span>
                                 </span>
-                                <span class="gs-relatorio-meta">
+                                <span class="gs-lista-meta">
                                     {enquete.etapasconcluidas} de {enquete.etapastotal} etapas concluídas
                                     {#if enquete.etapaatual}
                                         · com {enquete.etapaatual.usuario || `Usuário #${enquete.etapaatual.userid}`}
@@ -165,7 +175,7 @@
                                 {enquete.arquivada ? 'Arquivada' : 'Em andamento'}
                             </Selo>
                         </td>
-                        <td>
+                        <td class="gs-lista-acoes-celula">
                             <!-- Linha destacada: a tarefa pendente abre o app direto nela. -->
                             {#if enquete.minhaetapa === 'analise'}
                                 <button type="button" class="sys-botao sys-botao-primario sys-botao-xs"
@@ -185,22 +195,9 @@
                                 Detalhes<span class="gs-oculto"> {enquete.name}</span>
                             </button>
                         </td>
-                    </tr>
+                    </TableBodyRow>
                 {/each}
             </tbody>
-        </table>
+        </Table>
     </div>
 {/if}
-
-<style>
-    /* Linha com tarefa pendente do usuário: realce do acento do kit. */
-    tr.gs-linha-minha > td {
-        background: var(--sys-fundo-subtil, var(--sys-superficie));
-        border-left: 3px solid var(--sys-acento);
-    }
-    /* Nota da exportação: um pouco menor que o texto da página. */
-    .gs-enquetes-nota {
-        margin: 0 0 0.5rem;
-        font-size: 0.82rem;
-    }
-</style>

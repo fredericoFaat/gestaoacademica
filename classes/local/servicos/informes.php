@@ -109,6 +109,7 @@ class informes {
             'id' => (int) $modalidade->id,
             'name' => (string) $modalidade->title,
             'title' => (string) $modalidade->title,
+            'description' => (string) ($modalidade->description ?? ''),
             'itens' => self::decodificar_itens($modalidade->itens ?? ''),
             'timecreated' => (int) $modalidade->timecreated,
             'timemodified' => (int) $modalidade->timemodified,
@@ -121,7 +122,7 @@ class informes {
      * O código é gerado no servidor como Modalidade_de_check-list_ + 4 números e, na edição, o código
      * já gravado é preservado: a numeração não avança ao editar (§6).
      *
-     * @param array $dados id (0 cria), name, title, itens
+     * @param array $dados id (0 cria), name, title, description, itens
      * @param int $userid
      * @return int id da modalidade
      */
@@ -142,6 +143,7 @@ class informes {
             $DB->update_record(self::TABELA_MODALIDADE, (object) [
                 'id' => $id,
                 'title' => \core_text::substr($codigo, 0, 80),
+                'description' => trim((string) ($dados['description'] ?? '')),
                 'itens' => json_encode($itens, JSON_UNESCAPED_UNICODE),
                 'timemodified' => $agora,
                 'usermodified' => $userid,
@@ -156,6 +158,7 @@ class informes {
         comum::garantir_codigo_unico(self::TABELA_MODALIDADE, $codigo);
         return (int) $DB->insert_record(self::TABELA_MODALIDADE, (object) [
             'title' => \core_text::substr($codigo, 0, 80),
+            'description' => trim((string) ($dados['description'] ?? '')),
             'itens' => json_encode($itens, JSON_UNESCAPED_UNICODE),
             'timecreated' => $agora,
             'timemodified' => $agora,
@@ -585,9 +588,14 @@ class informes {
     /**
      * Informes encaminhados, com tipo, modalidade de check-list, situação e etapa atual.
      *
+     * `informacoes` diz que o informe foi reenviado durante a análise;
+     * `recebidas` conta o que foi endereçado ao usuário que está vendo a lista
+     * (recebido por reenvio).
+     *
+     * @param int $userid quem está vendo a lista (0 = ninguém; nenhuma recebida)
      * @return array
      */
-    public static function listar(): array {
+    public static function listar(int $userid = 0): array {
         global $DB;
         $informes = array_values($DB->get_records(enquetes::TABELA_ENQUETE, ['modalidade' => self::MODALIDADE],
             'timecreated DESC, id DESC'));
@@ -596,6 +604,10 @@ class informes {
         }
         $tipos = $DB->get_records_menu(enquetes::TABELA_TIPO, null, '', 'id, title');
         $fluxos = tarefas::fluxo_por_enquetes(array_map(static fn($item): int => (int) $item->id, $informes));
+        // Reenvios por informe: o total (o informe foi reenviado) e o que foi
+        // endereçado a quem está vendo a lista (recebido por reenvio), em uma
+        // consulta para a lista inteira (§11).
+        $reenvios = self::resumo_reenvios(array_map(static fn($item): int => (int) $item->id, $informes), $userid);
         // Nome da modalidade de informe de todas as linhas em uma consulta (nunca uma por item).
         $modalidadestextos = self::nomes_modalidades_texto(array_map(
             static fn($item): int => (int) ($item->informemodalidadetextoid ?? 0),
@@ -618,6 +630,10 @@ class informes {
                 'campos' => self::campos_com_reenvios($id, $informe->campos ?? ''),
                 'checklist' => tarefas::checklist($id),
                 'arquivado' => (int) $informe->arquivadaem > 0,
+                // Reenvio: o informe foi reenviado e o que chegou para este usuário.
+                'informacoes' => (int) ($reenvios[$id]['total'] ?? 0),
+                'informacoesnovas' => (int) ($reenvios[$id]['novas'] ?? 0),
+                'recebidas' => (int) ($reenvios[$id]['recebidas'] ?? 0),
                 'timecreated' => (int) $informe->timecreated,
                 'etapaatual' => $etapa,
                 'arquivo' => self::arquivo_info($id),
@@ -630,9 +646,10 @@ class informes {
      * Detalhe do informe: campos, tipo, fluxo, pareceres e anexo.
      *
      * @param int $id
+     * @param int $userid quem abriu o detalhe (0 = nenhuma recebida)
      * @return array
      */
-    public static function detalhar(int $id): array {
+    public static function detalhar(int $id, int $userid = 0): array {
         global $DB;
         $informe = $DB->get_record(enquetes::TABELA_ENQUETE, ['id' => $id, 'modalidade' => self::MODALIDADE]);
         if (!$informe) {
@@ -656,9 +673,10 @@ class informes {
             'informemodalidadetextoid' => (int) ($informe->informemodalidadetextoid ?? 0),
             'modalidadetextonome' => self::nome_modalidade_texto((int) ($informe->informemodalidadetextoid ?? 0)),
             'campos' => self::campos_com_reenvios($id, $informe->campos ?? ''),
-            // Quantas informações foram acrescentadas durante a análise (§11): o
-            // detalhe mostra a contagem junto das áreas do informe.
+            // Reenvios durante a análise (§11): o total (o informe foi reenviado)
+            // e o que foi endereçado a quem abriu o detalhe (recebido por reenvio).
             'informacoes' => count(self::reenvios($id)),
+            'recebidas' => (int) (self::resumo_reenvios([$id], $userid)[$id]['recebidas'] ?? 0),
             'checklist' => tarefas::checklist($id),
             'arquivado' => (int) $informe->arquivadaem > 0,
             'timecreated' => (int) $informe->timecreated,
@@ -935,7 +953,8 @@ class informes {
      *
      * @param int[] $informeids
      * @param int $userid quem está vendo a lista
-     * @return array<int, array{total: int, novas: int, autor: string, title: string, timecreated: int}>
+     * @return array<int, array{total: int, novas: int, recebidas: int, recebidasnovas: int,
+     *               autor: string, title: string, timecreated: int}>
      */
     public static function resumo_reenvios(array $informeids, int $userid): array {
         global $DB;
@@ -947,7 +966,7 @@ class informes {
         // Cada informe tem poucas informações: uma consulta traz as da lista inteira
         // e a contagem de novas sai da marca de leitura do usuário (§11).
         $registros = $DB->get_records_select(self::TABELA_REENVIO, "informeid $insql", $params, 'id',
-            'id, informeid, userid, title, timecreated');
+            'id, informeid, userid, destinatarioid, title, timecreated');
         if (!$registros) {
             return [];
         }
@@ -970,11 +989,19 @@ class informes {
             // A consulta vem ordenada por id: a última é a informação mais recente.
             $ultima = $lista[count($lista) - 1];
             $limite = $lidos[$informeid] ?? 0;
+            // Recebidas: só o que foi endereçado a este usuário conta como
+            // "recebido por reenvio" — as informações trocadas entre as outras
+            // pontas do fluxo não são dele.
+            $recebidas = array_values(array_filter($lista,
+                static fn($registro): bool => (int) $registro->destinatarioid === $userid));
             $saida[$informeid] = [
                 'total' => count($lista),
                 // Só as ainda não lidas acendem o selo da Caixa: abrir o diálogo ou
                 // os detalhes marca a leitura (§11).
                 'novas' => count(array_filter($lista,
+                    static fn($registro): bool => (int) $registro->id > $limite)),
+                'recebidas' => count($recebidas),
+                'recebidasnovas' => count(array_filter($recebidas,
                     static fn($registro): bool => (int) $registro->id > $limite)),
                 'autor' => $nomes[(int) $ultima->userid] ?? '',
                 'title' => (string) $ultima->title,

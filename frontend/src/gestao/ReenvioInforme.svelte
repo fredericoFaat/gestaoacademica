@@ -133,9 +133,13 @@
             {/if}
 
             <section aria-labelledby="gs-reenvio-lista-titulo">
-                <h4 id="gs-reenvio-lista-titulo" class="sys-cartao-titulo">Informações acrescentadas</h4>
+                <h4 id="gs-reenvio-lista-titulo" class="sys-cartao-titulo">Reenvios do informe</h4>
+                <p class="sys-muted">
+                    Cada informação acrescentada reenvia o informe à outra ponta do fluxo; a lista
+                    mostra o que foi enviado e recebido até aqui.
+                </p>
                 {#if reenvios.length === 0}
-                    <p class="sys-muted">Nenhuma informação acrescentada durante a análise.</p>
+                    <p class="sys-muted">O informe não foi reenviado durante a análise.</p>
                 {:else}
                     <ul class="gs-reenvio-lista">
                         {#each reenvios as reenvio (reenvio.id)}

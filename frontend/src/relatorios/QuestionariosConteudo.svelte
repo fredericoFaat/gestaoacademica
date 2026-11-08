@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Bloco **Questionários** do Diagnóstico discente (§16).
      *
@@ -47,19 +48,19 @@
                                 <p class="sys-vazio">Nenhuma questão registrada nesta tentativa.</p>
                             {:else}
                                 <div class="overflow-x-auto">
-                                    <table class="sys-tabela">
+                                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                         <thead>
                                             <tr><th>Questão</th><th>Acerto</th></tr>
                                         </thead>
                                         <tbody>
                                             {#each tentativa.questoes as questao (questao.id)}
-                                                <tr>
+                                                <TableBodyRow>
                                                     <td>{questao.nome}</td>
                                                     <td>{questao.percentual}%</td>
-                                                </tr>
+                                                </TableBodyRow>
                                             {/each}
                                         </tbody>
-                                    </table>
+                                    </Table>
                                 </div>
                             {/if}
                         </details>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -78,7 +79,8 @@
         <p class="sys-vazio">Nenhuma enquete encaminhada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Enquete">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Enquete">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -92,9 +94,9 @@
                 </thead>
                 <tbody>
                     {#each visiveis as e (e.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={e.id} rotulo={e.title} bind:selecionados /></td>
-                            <td>{e.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{e.id}</code></td>
                             <td>{e.title}</td>
                             <td>{data(e.datainicio)}</td>
                             <td>{data(e.datafim)}</td>
@@ -115,10 +117,10 @@
                                     Excluir<span class="sr-only"> {e.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="enquetes"
             aoMudar={(nova) => (pagina = nova)} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -29,6 +30,7 @@
     import SeletorChecklist from './SeletorChecklist.svelte';
     import type { DadosDetalhe } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { BullhornOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -254,6 +256,15 @@
     }
 
     /** Encaminha o aviso à primeira tarefa; o post só entra nos Avisos após arquivar. */
+    /** Limpa o aviso para publicar outro. */
+    function limpar(): void {
+        modalidadeid = 0;
+        informemodalidadeid = 0;
+        perfis = [];
+        prepararPreenchimento();
+        void atualizarCodigo();
+    }
+
     async function salvar(): Promise<void> {
         confirmar = false;
         if (!modalidade) return;
@@ -291,9 +302,25 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Aviso' : 'Aviso'}</h3>
+<div class="gs-acesso">
+    <!-- Todo o formulário (cabeçalho, aviso, campos e ações) fica no mesmo card
+         com accordion; só a lista de avisos cadastrados fica fora dele. -->
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><BullhornOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-pub-titulo">
+                {registro ? 'Editar aviso' : 'Novo aviso'}
+            </h3>
+            <p class="sys-muted">
+                Escolha a modalidade, defina quem vê o aviso no painel Avisos e preencha o texto
+                publicado.
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -306,7 +333,11 @@
             para poder publicar.
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+        <form class="gs-acesso-form" aria-labelledby="gs-pub-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade e visibilidade
+                </legend>
             <label class="sys-label" for="gs-pub-modalidade">Modalidade</label>
             <select id="gs-pub-modalidade" class="sys-selecao" required value={modalidadeid}
                 onchange={registro ? undefined : selecionarModalidade}
@@ -332,8 +363,13 @@
                 Perfis que veem o aviso no painel Avisos da Caixa depois do arquivamento.
                 Nenhum marcado: todos os perfis.
             </p>
+            </fieldset>
 
             {#if modalidade}
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Conteúdo do aviso
+                    </legend>
                 <p class="sys-muted">
                     {#if modalidade.tiponome}Modalidade de fluxo: {modalidade.tiponome}{/if}
                 </p>
@@ -370,7 +406,7 @@
                             aparecer em mais de uma linha.
                         </p>
                         <div class="overflow-x-auto">
-                            <table class="sys-tabela" aria-labelledby="gs-pub-linhas-rotulo">
+                            <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-labelledby="gs-pub-linhas-rotulo">
                                 <thead>
                                     <tr>
                                         <th scope="col">Linha</th>
@@ -382,7 +418,7 @@
                                 </thead>
                                 <tbody>
                                     {#each linhas as linha, indice (indice)}
-                                        <tr>
+                                        <TableBodyRow>
                                             <th scope="row">{indice + 1}</th>
                                             {#each slotsLista as slot (slot.token)}
                                                 <td>
@@ -403,10 +439,10 @@
                                                     Remover
                                                 </button>
                                             </td>
-                                        </tr>
+                                        </TableBodyRow>
                                     {/each}
                                 </tbody>
-                            </table>
+                            </Table>
                         </div>
                         {#if linhas.length === 0}
                             <p class="sys-vazio">Nenhuma linha. Adicione ao menos uma para publicar.</p>
@@ -428,21 +464,31 @@
                     {/if}
                 </div>
 
-                <!-- Check-list opcional: mesma modalidade de informe, marcado na análise
-                     pelo responsável pela etapa atual (§11). -->
-                <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="pub"
-                    aoErro={(mensagem) => (erro = mensagem)} />
+                </fieldset>
 
-                {#if tipoDoModalidade}
-                    <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
-                        rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`}
-                        nota="O aviso entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece nos Avisos de Caixas para todos os usuários." />
-                {/if}
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Check-list e fluxo
+                    </legend>
+                    <p class="sys-muted">A check-list é opcional e pode ser marcada na análise.</p>
+                    <!-- Check-list opcional: mesma modalidade de informe, marcado na análise
+                         pelo responsável pela etapa atual (§11). -->
+                    <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="pub"
+                        aoErro={(mensagem) => (erro = mensagem)} />
+
+                    {#if tipoDoModalidade}
+                        <FluxoTipo tarefas={tipoDoModalidade.tarefas ?? []}
+                            rotulo={`Fluxo da modalidade de fluxo “${tipoDoModalidade.title}”`}
+                            nota="O aviso entra na caixa de entrada do responsável pela primeira tarefa e, depois do arquivamento, o post aparece nos Avisos de Caixas para todos os usuários." />
+                    {/if}
+                </fieldset>
             {/if}
 
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario"
                     disabled={salvando || !modalidade} aria-busy={salvando}>
@@ -451,6 +497,8 @@
             </div>
         </form>
     {/if}
+    </div>
+    </details>
 </div>
 
 <DialogoConfirmacao

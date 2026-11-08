@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -188,22 +189,25 @@
             <p class="sys-vazio">Nenhum módulo cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Módulo">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Módulo">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each modulosPagina as modulo (modulo.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={modulo.id} rotulo={modulo.title} bind:selecionados /></td>
-                                <td>{modulo.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{modulo.id}</code></td>
                                 <td>{modulo.title}</td>
+                                <td>{modulo.description || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(modulo)}>
@@ -220,10 +224,10 @@
                                         Excluir<span class="sr-only"> {modulo.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
         {/if}
     {:else if entidade === 'periodo'}
@@ -231,22 +235,25 @@
             <p class="sys-vazio">Nenhum tipo de período cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Período">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Período">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each periodosPagina as periodo (periodo.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={periodo.id} rotulo={periodo.title} bind:selecionados /></td>
-                                <td>{periodo.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{periodo.id}</code></td>
                                 <td>{periodo.title}</td>
+                                <td>{periodo.description || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(periodo)}>
@@ -263,10 +270,10 @@
                                         Excluir<span class="sr-only"> {periodo.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
         {/if}
     {:else if entidade === 'curriculo'}
@@ -274,22 +281,25 @@
             <p class="sys-vazio">Nenhum currículo cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Currículo">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Currículo">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col">Data de início</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each curriculosPagina as curriculo (curriculo.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={curriculo.id} rotulo={curriculo.title} bind:selecionados /></td>
-                                <td>{curriculo.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{curriculo.id}</code></td>
                                 <td>{curriculo.title}</td>
+                                <td>{curriculo.description || SEM_DATA}</td>
                                 <td>{data(curriculo.datainicio)}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -307,10 +317,10 @@
                                         Excluir<span class="sr-only"> {curriculo.title}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
         {/if}
     {:else if entidade === 'vinculo'}
@@ -318,7 +328,7 @@
             <p class="sys-vazio">Nenhuma unidade didática vinculada a um currículo.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Vínculos do currículo">
+                <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label="Cadastrados: Vínculos do currículo">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
@@ -333,7 +343,7 @@
                     </thead>
                     <tbody>
                         {#each vinculosPagina as vinculo (vinculo.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td>{vinculo.id}</td>
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>
                                 <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
@@ -357,10 +367,10 @@
                                         Excluir<span class="sr-only"> vínculo de {vinculo.unidadecurricularnome}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
         {/if}
     {:else if entidade === 'prerequisito'}
@@ -368,7 +378,8 @@
             <p class="sys-vazio">Nenhuma unidade didática vinculada a um currículo.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Pré-requisitos da unidade didática">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Pré-requisitos da unidade didática">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -381,7 +392,7 @@
                     </thead>
                     <tbody>
                         {#each vinculosPagina as vinculo (vinculo.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <!-- Só o vínculo que tem pré-requisitos entra na seleção em lote. -->
                                 {#if vinculo.prerequisitos.length > 0}
                                     <td><SelecaoCaixa id={vinculo.id} rotulo={vinculo.unidadecurricularnome}
@@ -389,7 +400,7 @@
                                 {:else}
                                     <td></td>
                                 {/if}
-                                <td>{vinculo.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{vinculo.id}</code></td>
                                 <td>{vinculo.curriculonome || SEM_DATA}</td>
                                 <td>{vinculo.unidadecurricularnome || SEM_DATA}</td>
                                 <td>{vinculo.prerequisitos.length > 0 ? vinculo.prerequisitos.join(', ') : SEM_DATA}</td>
@@ -410,10 +421,10 @@
                                         Excluir<span class="sr-only"> pré-requisitos de {vinculo.unidadecurricularnome}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
         {/if}
     {:else if entidade === 'avaliacao_tipo'}
@@ -421,22 +432,25 @@
             <p class="sys-vazio">Nenhuma modalidade de avaliação cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Modalidade de avaliação">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de avaliação">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each avaliacaotiposPagina as tipo (tipo.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={tipo.id} rotulo={tipo.title} bind:selecionados /></td>
-                                <td>{tipo.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{tipo.id}</code></td>
                                 <td>{tipo.title}</td>
+                                <td>{tipo.description || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(tipo)}>
@@ -453,10 +467,10 @@
                                         Excluir<span class="sr-only"> {tipo.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
         {/if}
     {:else}
@@ -464,12 +478,14 @@
             <p class="sys-vazio">Nenhuma avaliação cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Avaliação">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Avaliação">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col">Sigla</th>
                             <th scope="col">Unidades didáticas</th>
                             <th scope="col">Tipos</th>
@@ -479,10 +495,11 @@
                     </thead>
                     <tbody>
                         {#each avaliacoesPagina as avaliacao (avaliacao.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={avaliacao.id} rotulo={avaliacao.title} bind:selecionados /></td>
-                                <td>{avaliacao.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{avaliacao.id}</code></td>
                                 <td>{avaliacao.title}</td>
+                                <td>{avaliacao.description || SEM_DATA}</td>
                                 <td>{avaliacao.sigla || SEM_DATA}</td>
                                 <td>{avaliacao.unidades.length > 0 ? avaliacao.unidades.join(', ') : SEM_DATA}</td>
                                 <td>{avaliacao.tipos.length > 0 ? avaliacao.tipos.join(', ') : SEM_DATA}</td>
@@ -503,10 +520,10 @@
                                         Excluir<span class="sr-only"> {avaliacao.title}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
         {/if}
     {/if}

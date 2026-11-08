@@ -154,11 +154,11 @@ class competencias {
     /**
      * Valida e grava uma competência (Competência_ + 4 dígitos).
      *
-     * A etapa não pede nome nem descrição na tela: o código Competência_ é o rótulo. Na
-     * edição, sem nome enviado, o gravado é preservado; o CSV ainda pode trazer o
-     * nome porque a etapa é importável (§16).
+     * A etapa não pede nome na tela: o código Competência_ é o rótulo. A
+     * descrição é opcional e chega no payload; sem a chave, o valor gravado é
+     * preservado.
      *
-     * @param array $dados name, title, sigla, id
+     * @param array $dados name, title, sigla, description, id
      * @param int $userid
      * @return int
      */
@@ -172,8 +172,7 @@ class competencias {
                 'erro_referencia_invalida');
             $extras['modalidadeids'] = json_encode($modalidadeids);
         }
-        return comum::salvar_cadastro(self::TABELA_COMPETENCIA,
-            self::preservar_descricao(self::TABELA_COMPETENCIA, $dados), $userid, self::PREFIXO_COMPETENCIA, [
+        return comum::salvar_cadastro(self::TABELA_COMPETENCIA, $dados, $userid, self::PREFIXO_COMPETENCIA, [
                 'nome_do_codigo' => true,
                 'extras' => $extras,
             ]);
@@ -182,11 +181,11 @@ class competencias {
     /**
      * Valida e grava um perfil, com as competências escolhidas em JSON.
      *
-     * A etapa não pede nome (o código Perfil_de_egresso_ é o rótulo) e o campo da tela é a
-     * descrição, em textarea: o valor enviado é gravado como veio, inclusive vazio
-     * (o usuário pode limpar o campo). A sigla saiu do perfil.
+     * A etapa não pede nome (o código Perfil_de_egresso_ é o rótulo) e tem os
+     * campos opcionais Título, Sigla e Descrição: o valor enviado é gravado como
+     * veio, inclusive vazio (o usuário pode limpar o campo).
      *
-     * @param array $dados name, title, competenciaids, id
+     * @param array $dados name, title, sigla, description, competenciaids, id
      * @param int $userid
      * @return int
      */
@@ -197,8 +196,8 @@ class competencias {
         }
         // As competências precisam existir: ids de outro site/registro excluído não entram.
         comum::validar_ids($competenciaids, self::TABELA_COMPETENCIA, 'erro_perfil_competencia_invalida');
-        // A descrição é campo do formulário: sem a preservação usada por competência
-        // e função cognitiva, senão não daria para limpar o texto gravado.
+        // A descrição é campo do formulário: vai como veio, senão não daria para
+        // limpar o texto gravado.
         return comum::salvar_cadastro(self::TABELA_PERFIL, $dados, $userid, self::PREFIXO_PERFIL, [
             'nome_do_codigo' => true,
             'sigla' => true,
@@ -207,30 +206,13 @@ class competencias {
     }
 
     /**
-     * Preserva a descrição gravada quando a tela não a envia (campo fora do formulário).
-     *
-     * Competência, perfil e função cognitiva deixaram de pedir Nome e Descrição: na
-     * edição, o envio vazio não pode apagar o que já estava gravado (§6, mesma regra
-     * do Nome).
-     *
-     * @param string $tabela
-     * @param array $dados payload do formulário
-     * @return array dados com a descrição preservada
-     */
-    private static function preservar_descricao(string $tabela, array $dados): array {
-        global $DB;
-        $id = (int) ($dados['id'] ?? 0);
-        return $dados;
-    }
-
-    /**
      * Valida e grava uma função cognitiva (Função_cognitiva__).
      *
-     * A etapa não escolhe mais um tipo de função e não pede nome nem descrição: o
-     * código Função_cognitiva__ identifica o registro, a sigla é opcional e o nome/descrição já
-     * gravados são preservados na edição.
+     * A etapa não escolhe mais um tipo de função e não pede nome: o código
+     * Função_cognitiva__ identifica o registro, a sigla e a descrição são
+     * opcionais.
      *
-     * @param array $dados name, title, sigla, id
+     * @param array $dados name, title, sigla, description, id
      * @param int $userid
      * @return int
      */
@@ -240,8 +222,7 @@ class competencias {
         if (\core_text::strlen($sigla) > 8) {
             throw new \moodle_exception('erro_funcao_cognitiva_sigla', 'local_gestaoacademica');
         }
-        return comum::salvar_cadastro(self::TABELA_FUNCAO_COGNITIVA,
-            self::preservar_descricao(self::TABELA_FUNCAO_COGNITIVA, $dados), $userid,
+        return comum::salvar_cadastro(self::TABELA_FUNCAO_COGNITIVA, $dados, $userid,
             self::PREFIXO_FUNCAO_COGNITIVA, ['nome_do_codigo' => true, 'extras' => ['sigla' => $sigla]]);
     }
 
@@ -326,6 +307,7 @@ class competencias {
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
+        $saida['description'] = (string) ($registro->description ?? '');
         if ($campo === self::COMPETENCIA) {
             $saida['sigla'] = (string) ($registro->sigla ?? '');
             // Modalidades de competência ligadas à competência (cadastro de apoio).

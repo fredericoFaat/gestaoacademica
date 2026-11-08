@@ -50,7 +50,7 @@
 }
 .gs-acesso-bloco {
     display: grid;
-    gap: 0.5rem;
+    gap: 1rem;
     margin: 0;
     padding: 1rem;
     border: 1px solid var(--color-base-300);
@@ -118,6 +118,68 @@
     justify-content: flex-end;
     gap: 0.6rem;
 }
+/* Card com accordion dos formulários de cadastro: o herói é o resumo do card e
+   o formulário fica no corpo. A lista de cadastrados permanece fora dele. */
+.gs-novo-card {
+    overflow: clip;
+}
+.gs-novo-resumo {
+    list-style: none;
+    cursor: pointer;
+    border: 0;
+    border-radius: 0;
+    background: var(--sys-fundo-subtil);
+}
+.gs-novo-resumo::-webkit-details-marker {
+    display: none;
+}
+.gs-novo-resumo::marker {
+    content: '';
+}
+.gs-novo-resumo .gs-acesso-chamada {
+    flex: 1;
+    min-width: 0;
+}
+.gs-novo-seta {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: var(--sys-muted);
+}
+.gs-novo-seta svg {
+    width: 1.15rem;
+    height: 1.15rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.18s ease;
+}
+.gs-novo-card[open] .gs-novo-seta svg {
+    transform: rotate(180deg);
+}
+.gs-novo-corpo {
+    padding-top: 1rem;
+}
+.gs-lista-resumo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+}
+.gs-lista-resumo .gs-passo-subtitulo {
+    margin: 0;
+}
+.gs-lista-corpo {
+    padding-top: 1rem;
+}
+@media (prefers-reduced-motion: reduce) {
+    .gs-novo-seta svg {
+        transition: none;
+    }
+}
 /* Preenchimento de aviso (Aviso e Acesso): o template, os campos
    por token, a tabela de linhas pareadas e a prévia. As classes ficam aqui
    porque as duas telas desenham o mesmo bloco. */
@@ -177,21 +239,6 @@
     display: grid;
     gap: 0.15rem;
 }
-/* Cadastrados embutidos no fim do formulário Novo: o divisor, o título da lista
-   e o espaçamento são os mesmos em todas as etapas que não têm seção Cadastrados
-   (motivo, lista de presença, modalidade e informe). */
-.gs-cadastrados-embutidos {
-    display: grid;
-    gap: 0.5rem;
-    margin-top: 1.25rem;
-}
-.gs-divisor {
-    border: 0;
-    border-top: 1px solid var(--color-base-300);
-    margin: 0;
-    width: 100%;
-}
-
 /* Modalidades do tipo de fluxo: as caixas de seleção do cadastro do tipo. */
 .gs-modalidades {
     border: 1px solid var(--color-base-300);

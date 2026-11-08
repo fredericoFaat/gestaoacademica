@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
     /**
      * Detalhe somente leitura do diário de instrução (§12).
@@ -162,7 +163,7 @@
                 <p class="sys-vazio">O diário ainda não foi encaminhado.</p>
             {:else}
                 <div class="overflow-x-auto">
-                    <table class="sys-tabela" aria-label="Etapas do fluxo do diário">
+                    <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label="Etapas do fluxo do diário">
                         <thead>
                             <tr>
                                 <th scope="col">Ordem</th>
@@ -174,16 +175,16 @@
                         </thead>
                         <tbody>
                             {#each detalhe.etapas ?? [] as etapa (etapa.id)}
-                                <tr>
+                                <TableBodyRow>
                                     <td>{etapa.ordem}</td>
                                     <td>{rotuloTipoEtapa(etapa.tipo)}</td>
                                     <td>{etapa.usuario || SEM_DATA}</td>
                                     <td>{rotuloSituacaoEtapa(etapa.situacao)}</td>
                                     <td>{etapa.timeconcluida ? dataHora(etapa.timeconcluida) : SEM_DATA}</td>
-                                </tr>
+                                </TableBodyRow>
                             {/each}
                         </tbody>
-                    </table>
+                    </Table>
                 </div>
             {/if}
 

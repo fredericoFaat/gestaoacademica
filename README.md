@@ -30,3 +30,13 @@ GNU GPL v3 ou superior — http://www.gnu.org/copyleft/gpl.html
 - `frontend/`: aplicação Svelte 5 + Tailwind/daisyUI, compilada em `amd/build/`.
 - `db/`: capabilities, schema e passos de upgrade.
 - `lang/`: strings em `pt_br` e `en`.
+
+## Qualidade e release
+
+O workflow [`.github/workflows/quality.yml`](.github/workflows/quality.yml)
+verifica frontend, sintaxe PHP, PHPUnit e Behat em Moodle 4.5 e 5.3, usando
+MariaDB e PostgreSQL. O job de cobertura publica um relatório Clover como
+artefato. Antes de publicar, siga [`RELEASE.md`](RELEASE.md): a pipeline não
+substitui o ensaio de upgrade e restauração em clone representativo. A maturidade
+declarada em `version.php` só deve avançar após os critérios de release serem
+atendidos.

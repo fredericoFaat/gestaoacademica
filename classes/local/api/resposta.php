@@ -29,6 +29,25 @@ use local_gestaoacademica\local\servicos\competencias;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class resposta {
+    /** Transação externa que une a operação da API e a respectiva auditoria. */
+    private static $transacaoapi = null;
+
+    /**
+     * Abre a transação da requisição antes do despacho da operação.
+     *
+     * As transações delegadas iniciadas pelos serviços passam a ser aninhadas
+     * nesta. Assim, a resposta de sucesso só confirma depois de a ação e sua
+     * auditoria terminarem; qualquer resposta de erro desfaz ambas.
+     */
+    public static function iniciar_transacao_api(): void {
+        global $DB;
+
+        if (self::$transacaoapi !== null) {
+            throw new \coding_exception('A transação da API já foi iniciada.');
+        }
+        self::$transacaoapi = $DB->start_delegated_transaction();
+    }
+
     /**
      * Envia a resposta JSON e encerra.
      *
@@ -36,9 +55,52 @@ final class resposta {
      * @param int $status
      */
     public static function enviar(array $dados, int $status = 200): void {
+        $json = json_encode($dados, JSON_UNESCAPED_UNICODE);
+        $sucesso = $status >= 200 && $status < 400 && ($dados['ok'] ?? true) !== false;
+        self::finalizar_transacao_api($sucesso && $json !== false);
+        if ($json === false) {
+            $status = 500;
+            $json = json_encode(['ok' => false, 'error' => 'Erro interno. Tente novamente.']);
+        }
         http_response_code($status);
-        echo json_encode($dados, JSON_UNESCAPED_UNICODE);
+        echo $json;
         exit;
+    }
+
+    /**
+     * Confirma em sucesso e desfaz em erro; o rollback delegado lança a exceção
+     * recebida por contrato do Moodle, que é consumida aqui para manter o JSON.
+     *
+     * @param bool $confirmar
+     */
+    private static function finalizar_transacao_api(bool $confirmar): void {
+        $transacao = self::$transacaoapi;
+        self::$transacaoapi = null;
+        if ($transacao === null || $transacao->is_disposed()) {
+            return;
+        }
+
+        if ($confirmar) {
+            try {
+                $transacao->allow_commit();
+            } catch (\Throwable $e) {
+                if (!$transacao->is_disposed()) {
+                    try {
+                        $transacao->rollback($e);
+                    } catch (\Throwable $ignorado) {
+                        // Propaga-se o erro original do commit ao roteador.
+                    }
+                }
+                throw $e;
+            }
+            return;
+        }
+
+        try {
+            $transacao->rollback(new \RuntimeException('A operação da API foi revertida.'));
+        } catch (\Throwable $ignorado) {
+            // O Moodle lança a exceção passada ao rollback depois de desfazer.
+        }
     }
 
     /**

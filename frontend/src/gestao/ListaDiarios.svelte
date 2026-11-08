@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     // Diários de instrução cadastrados: a seção Cadastrados da sidebar do
     // assistente (§12 e §13), com o detalhe somente leitura e a exclusão
     // confirmada (§8). O diário não tem edição: o registro novo entra pela etapa
@@ -84,7 +85,8 @@
         <p class="sys-vazio">Nenhum diário de instrução encaminhado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Diário de instrução">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Diário de instrução">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -99,9 +101,9 @@
                 </thead>
                 <tbody>
                     {#each visiveis as diario (diario.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={diario.id} rotulo={diario.title || diario.name} bind:selecionados /></td>
-                            <td>{diario.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{diario.id}</code></td>
                             <td>{diario.title || diario.name}</td>
                             <td>{diario.cursonome || SEM_DATA}</td>
                             <td>{diario.estudantes}</td>
@@ -131,10 +133,10 @@
                                     Excluir<span class="sr-only"> {diario.title || diario.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="diários de instrução"
             aoMudar={(nova) => (pagina = nova)} />

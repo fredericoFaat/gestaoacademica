@@ -6,6 +6,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import type { RegistroProjeto } from './types';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { ChevronDownOutline, FileDocOutline } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -32,6 +33,7 @@
     const ROTULO = 'Projeto pedagógico de curso';
 
     let codigo = $state('');
+    let descricao = $state('');
     let sigla = $state('');
     /** Regra de frequência em instruções: referência em % (0 = sem regra). */
     let frequencia = $state('');
@@ -45,6 +47,7 @@
     onMount(async () => {
         if (registro) {
             codigo = registro.title;
+            descricao = registro.description ?? '';
             sigla = registro.sigla ?? '';
             frequencia = registro.frequencia > 0 ? String(registro.frequencia) : '';
             carregando = false;
@@ -111,6 +114,7 @@
         const textoFrequencia = frequenciaTexto();
         const dados: Record<string, unknown> = {
             title: codigo.trim(),
+            description: descricao.trim(),
             sigla: sigla.trim(),
             frequencia: textoFrequencia === '' ? 0 : Number(textoFrequencia),
         };
@@ -125,26 +129,47 @@
         }
         aoSalvo(`${ROTULO} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
+            descricao = '';
             sigla = '';
             frequencia = '';
             await atualizarCodigo();
         }
     }
 
-    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
-    function cancelar(): void {
+    /** Limpa a etapa e volta ao cadastro novo. */
+    function limpar(): void {
         codigo = '';
+        descricao = '';
         sigla = '';
         frequencia = '';
         erro = '';
         void atualizarCodigo();
+    }
+
+    /** Cancela a edição: limpa a etapa e devolve o controle ao App. */
+    function cancelar(): void {
+        limpar();
         aoCancelar?.();
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO}` : `${ROTULO}`}</h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><FileDocOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="ppr-titulo">
+                {editando ? `Editar ${ROTULO.toLowerCase()}` : `Novo ${ROTULO.toLowerCase()}`}
+            </h3>
+            <p class="sys-muted">
+                Identifique o projeto pedagógico e, se quiser, defina a regra de frequência usada
+                nos alertas da Caixa.
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -152,23 +177,42 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="ppr-sigla">Sigla</label>
-            <input id="ppr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
-            <p class="sys-muted">Opcional, até 8 caracteres.</p>
+        <form class="gs-acesso-form" aria-labelledby="ppr-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Identificação
+                </legend>
+                <p class="sys-muted">O Título é gerado automaticamente e pode ser ajustado na confirmação.</p>
 
-            <label class="sys-label" for="ppr-frequencia">Regra de frequência em instruções</label>
-            <input id="ppr-frequencia" class="sys-campo" type="number" min="0" max="100"
-                step="1" inputmode="numeric" bind:value={frequencia} />
-            <p class="sys-muted">
-                Percentual de presença de referência das unidades didáticas deste projeto.
-                O card Alertas da Caixa avisa os discentes que ficarem até 5 pontos acima
-                desse percentual. Vazio ou 0 desliga o alerta.
-            </p>
+                <label class="sys-label" for="ppr-sigla">Sigla</label>
+                <input id="ppr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
+                <p class="sys-muted">Opcional, até 8 caracteres.</p>
 
-            <div class="gs-rodape">
+                <label class="sys-label" for="ppr-descricao">Descrição</label>
+                <textarea id="ppr-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+                <p class="sys-muted">Opcional: informações complementares do projeto pedagógico.</p>
+            </fieldset>
+
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Frequência em instruções
+                </legend>
+                <label class="sys-label" for="ppr-frequencia">Regra de frequência</label>
+                <input id="ppr-frequencia" class="sys-campo" type="number" min="0" max="100"
+                    step="1" inputmode="numeric" bind:value={frequencia} />
+                <p class="sys-muted">
+                    Percentual de presença de referência das unidades didáticas deste projeto.
+                    O card Alertas da Caixa avisa os discentes que ficarem até 5 pontos acima
+                    desse percentual. Vazio ou 0 desliga o alerta.
+                </p>
+            </fieldset>
+
+            <div class="gs-acesso-acoes">
                 {#if editando}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
@@ -176,7 +220,8 @@
             </div>
         </form>
     {/if}
-
+    </div>
+    </details>
 </div>
 
 <DialogoConfirmacao

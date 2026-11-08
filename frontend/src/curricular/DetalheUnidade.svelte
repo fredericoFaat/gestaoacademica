@@ -32,6 +32,8 @@
         <dl>
             <dt>Título</dt>
             <dd>{registro.title}</dd>
+            <dt>Descrição</dt>
+            <dd>{registro.description || SEM_DATA}</dd>
             {#if registro.entidade === 'unidade'}
                 <dt>Tipo de unidade didática</dt>
                 <dd>{registro.tiponome || SEM_DATA}</dd>

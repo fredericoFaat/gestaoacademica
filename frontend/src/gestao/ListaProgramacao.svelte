@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
@@ -127,22 +128,25 @@
             <p class="sys-vazio">Nenhuma agenda cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Agenda">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Agenda">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col">Curso</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each agendasPagina as agenda (agenda.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={agenda.id} rotulo={agenda.title || agenda.name} bind:selecionados /></td>
-                                <td>{agenda.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{agenda.id}</code></td>
                                 <td>{agenda.title}</td>
+                                <td>{agenda.description || SEM_DATA}</td>
                                 <td>{agenda.cursonome || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -160,10 +164,10 @@
                                         Excluir<span class="sr-only"> {agenda.title || agenda.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="agendas"
                 aoMudar={(nova) => (pagina = nova)} />
@@ -173,7 +177,8 @@
             <p class="sys-vazio">Nenhuma modalidade de horário cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Modalidade de horário">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de horário">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -185,9 +190,9 @@
                     </thead>
                     <tbody>
                         {#each modalidadesPagina as modalidade (modalidade.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title || modalidade.name} bind:selecionados /></td>
-                                <td>{modalidade.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{modalidade.id}</code></td>
                                 <td>{modalidade.title}</td>
                                 <td>{modalidade.eventos.length > 0
                                     ? modalidade.eventos.map((evento) => `${evento.name} (${evento.starttime}–${evento.endtime})`).join(', ')
@@ -208,10 +213,10 @@
                                         Excluir<span class="sr-only"> {modalidade.title || modalidade.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="modalidades de horário"
                 aoMudar={(nova) => (pagina = nova)} />
@@ -221,7 +226,8 @@
             <p class="sys-vazio">Nenhuma programação cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Programação">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Programação">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -234,9 +240,9 @@
                     </thead>
                     <tbody>
                         {#each programacoesPagina as programacao (programacao.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={programacao.id} rotulo={programacao.agendacode || String(programacao.id)} bind:selecionados /></td>
-                                <td>{programacao.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{programacao.id}</code></td>
                                 <td>{programacao.agendacode || programacao.agendanome || SEM_DATA}</td>
                                 <td>{programacao.modalidadecode || programacao.modalidadenome || SEM_DATA}</td>
                                 <td>{programacao.totaldias}</td>
@@ -256,10 +262,10 @@
                                         Excluir<span class="sr-only"> {programacao.agendacode}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="programações"
                 aoMudar={(nova) => (pagina = nova)} />

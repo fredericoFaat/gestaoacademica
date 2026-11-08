@@ -7,6 +7,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
     import type { DadosDetalhe } from '../lib/types';
+    import { ChevronDownOutline, RectangleListOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     const TIPOS_SLOT: { valor: TipoCampoPublicacao; rotulo: string }[] = [
@@ -142,6 +143,19 @@
         confirmar = true;
     }
 
+    /** Limpa o template e os slots, mantendo a modalidade de fluxo escolhida. */
+    async function limpar(): Promise<void> {
+        const minha = ++geracao;
+        template = '';
+        slots = [];
+        erro = '';
+        const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
+            'publicacao_proximo_codigo', { campo: 'modalidade' });
+        if (minha === geracao && c.ok) {
+            codigo = c.codigo;
+        }
+    }
+
     /** Grava a modalidade com o template e os tipos dos slots. */
     async function salvar(): Promise<void> {
         confirmar = false;
@@ -176,9 +190,20 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de aviso' : 'Modalidade de aviso'}</h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><RectangleListOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-pm-titulo">{registro ? 'Editar modalidade de aviso' : 'Nova modalidade de aviso'}</h3>
+            <p class="sys-muted">
+                {registro ? 'Ajuste a modalidade de fluxo, o template e os slots.' : 'Defina o fluxo, o template e os slots do aviso.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -186,78 +211,88 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-pm-tipo">Modalidade de fluxo</label>
-            <select id="gs-pm-tipo" class="sys-selecao" required bind:value={tipoid}>
-                <option value={0}>Selecione a modalidade de fluxo…</option>
-                {#each tipos as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.title}</option>
-                {/each}
-            </select>
-            <p class="sys-muted">
-                A modalidade de fluxo define a fila de tarefas do aviso e é cadastrado em
-                <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
-            </p>
-            {#if tipos.length === 0}
+        <form class="gs-acesso-form" aria-labelledby="gs-pm-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
+                </legend>
                 <p class="sys-muted">
-                    Nenhuma modalidade de fluxo cadastrada. Cadastre-o em
-                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong>: é ela que define as
-                    tarefas do fluxo.
+                    A modalidade de fluxo define a fila de tarefas do aviso e é cadastrada em
+                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong>.
                 </p>
-            {/if}
-
-
-
-            {#if tipoSelecionado}
-                <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
-                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`}
-                    nota="O aviso entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas. Depois do arquivamento, o post aparece nos Avisos de Caixas para todos os usuários." />
-            {/if}
-            <label class="sys-label" for="gs-pm-template">Template</label>
-            <textarea id="gs-pm-template" class="sys-area-texto gs-template" rows="4"
-                placeholder={'{{usuarios}} foi designado para {{ocupacoes}}'}
-                value={template}
-                oninput={(evento) => { template = evento.currentTarget.value; analisarTemplate(); }}></textarea>
-            <p class="sys-muted">
-                Use tokens como <code>{'{{usuarios}}'}</code>, <code>{'{{ocupacoes}}'}</code>,
-                <code>{'{{unidades}}'}</code>, <code>{'{{ações}}'}</code> e
-                <code>{'{{data}}'}</code>. O token de ações usa a lista fixa
-                designado, atuar, exercer, compor, presidir, receber, concluiu e obteve.
-                As listas são pareadas pelo índice.
-                Avisos com <code>{'{{unidades}}'}</code> e <code>{'{{data}}'}</code>
-                alimentam a lista de presença: a data é o término da vigência.
-            </p>
-
-            {#if slots.length > 0}
-                <fieldset class="gs-slots">
-                    <legend>Slots do template</legend>
-                    <ol class="gs-slots-lista">
-                        {#each slots as slot, indice (slot.token)}
-                            <li class="gs-slot">
-                                <code class="gs-slot-token">{`{{${slot.token}}}`}</code>
-                                <label class="sr-only" for={`gs-pm-slot-${indice}`}>
-                                    Tipo do slot {slot.token}
-                                </label>
-                                <select id={`gs-pm-slot-${indice}`} class="sys-selecao gs-slot-tipo"
-                                    bind:value={slot.tipo}>
-                                    {#each TIPOS_SLOT as opcao (opcao.valor)}
-                                        <option value={opcao.valor}>{opcao.rotulo}</option>
-                                    {/each}
-                                </select>
-                            </li>
-                        {/each}
-                    </ol>
+                <label class="sys-label" for="gs-pm-tipo">Modalidade de fluxo</label>
+                <select id="gs-pm-tipo" class="sys-selecao" required bind:value={tipoid}>
+                    <option value={0}>Selecione a modalidade de fluxo…</option>
+                    {#each tipos as tipo (tipo.id)}
+                        <option value={tipo.id}>{tipo.title}</option>
+                    {/each}
+                </select>
+                {#if tipos.length === 0}
                     <p class="sys-muted">
-                        Cada token vira um campo no preenchimento. Listas de usuários, de ocupações,
-                        de ações e de unidades didáticas precisam ter o mesmo número de itens
-                        para o pareamento; a data se repete em todas as frases.
+                        Nenhuma modalidade de fluxo cadastrada. Cadastre-a em
+                        <strong>Modalidade de fluxo, check-list, legenda e ações</strong>: é ela que define as
+                        tarefas do fluxo.
                     </p>
-                </fieldset>
-            {/if}
+                {/if}
+                {#if tipoSelecionado}
+                    <FluxoTipo tarefas={tipoSelecionado.tarefas ?? []}
+                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`}
+                        nota="O aviso entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas. Depois do arquivamento, o post aparece nos Avisos de Caixas para todos os usuários." />
+                {/if}
+            </fieldset>
 
-            <div class="gs-rodape">
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Template e slots
+                </legend>
+                <label class="sys-label" for="gs-pm-template">Template</label>
+                <textarea id="gs-pm-template" class="sys-area-texto gs-template" rows="4"
+                    placeholder={'{{usuarios}} foi designado para {{ocupacoes}}'}
+                    value={template}
+                    oninput={(evento) => { template = evento.currentTarget.value; analisarTemplate(); }}></textarea>
+                <p class="sys-muted">
+                    Use tokens como <code>{'{{usuarios}}'}</code>, <code>{'{{ocupacoes}}'}</code>,
+                    <code>{'{{unidades}}'}</code>, <code>{'{{ações}}'}</code> e
+                    <code>{'{{data}}'}</code>. O token de ações usa a lista fixa
+                    designado, atuar, exercer, compor, presidir, receber, concluiu e obteve.
+                    As listas são pareadas pelo índice.
+                    Avisos com <code>{'{{unidades}}'}</code> e <code>{'{{data}}'}</code>
+                    alimentam a lista de presença: a data é o término da vigência.
+                </p>
+
+                {#if slots.length > 0}
+                    <div class="gs-slots">
+                        <span class="sys-label">Slots do template</span>
+                        <ol class="gs-slots-lista">
+                            {#each slots as slot, indice (slot.token)}
+                                <li class="gs-slot">
+                                    <code class="gs-slot-token">{`{{${slot.token}}}`}</code>
+                                    <label class="sr-only" for={`gs-pm-slot-${indice}`}>
+                                        Tipo do slot {slot.token}
+                                    </label>
+                                    <select id={`gs-pm-slot-${indice}`} class="sys-selecao gs-slot-tipo"
+                                        bind:value={slot.tipo}>
+                                        {#each TIPOS_SLOT as opcao (opcao.valor)}
+                                            <option value={opcao.valor}>{opcao.rotulo}</option>
+                                        {/each}
+                                    </select>
+                                </li>
+                            {/each}
+                        </ol>
+                        <p class="sys-muted">
+                            Cada token vira um campo no preenchimento. Listas de usuários, de ocupações,
+                            de ações e de unidades didáticas precisam ter o mesmo número de itens
+                            para o pareamento; a data se repete em todas as frases.
+                        </p>
+                    </div>
+                {/if}
+            </fieldset>
+
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
@@ -265,6 +300,8 @@
             </div>
         </form>
     {/if}
+    </div>
+    </details>
 </div>
 
 <DialogoConfirmacao
@@ -288,13 +325,6 @@
     .gs-slots {
         display: grid;
         gap: 0.5rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-    }
-    .gs-slots legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
     }
     .gs-slots-lista {
         display: grid;

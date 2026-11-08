@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { operationApi, TEMPO_LIMITE_LONGO_MS } from '../lib/api';
     import { baixarArquivo, TIPO_CSV } from '../lib/arquivo';
     import type { ConfigApp } from '../lib/mount';
@@ -246,7 +247,7 @@
 
     {#if amostra.length > 0}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Primeiras linhas do arquivo">
+            <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label="Primeiras linhas do arquivo">
                 <thead>
                     <tr>
                         <th scope="col">Linha</th>
@@ -257,15 +258,15 @@
                 </thead>
                 <tbody>
                     {#each amostra as linha, i (i)}
-                        <tr>
+                        <TableBodyRow>
                             <td>{i + 2}</td>
                             {#each linha as celula, j (j)}
                                 <td>{celula}</td>
                             {/each}
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
     {/if}
 

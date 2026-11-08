@@ -1455,7 +1455,9 @@ class listas_presenca {
                   JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
                   JOIN {" . programacao::TABELA_PROGRAMACAO . "} p ON p.id = d.programacaoid
                  WHERE ev.id $insql";
-        return comum::com_nomes($DB->get_records_sql($sql, $params));
+        // O evento já tem `name`; `com_nomes()` derivaria de `title`, que não existe
+        // aqui e apagaria o nome no snapshot da lista.
+        return $DB->get_records_sql($sql, $params);
     }
 
     /**

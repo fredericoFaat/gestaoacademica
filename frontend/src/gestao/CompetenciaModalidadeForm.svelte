@@ -12,6 +12,7 @@
     import type { CompetenciaModalidade } from '../lib/types';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import { ChevronDownOutline, ShapesOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let {
@@ -102,6 +103,16 @@
         codigo = c.ok ? c.codigo : '';
     }
 
+    /** Limpa o preenchimento e busca o próximo Título. */
+    async function limpar(): Promise<void> {
+        sigla = '';
+        descricao = '';
+        erro = '';
+        const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
+            'competencia_modalidade_proximo_codigo');
+        codigo = c.ok ? c.codigo : '';
+    }
+
     /** Erros do formulário também chegam pela prop do App (toast do topo). */
     function mostrarErro(mensagem: string): void {
         erro = mensagem;
@@ -109,11 +120,22 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {registro ? 'Editar: Modalidade de competência' : 'Modalidade de competência'}
-    </h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><ShapesOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-cm-titulo">
+                {registro ? 'Editar modalidade de competência' : 'Nova modalidade de competência'}
+            </h3>
+            <p class="sys-muted">
+                {registro ? 'Ajuste a sigla e a descrição da modalidade.' : 'Cadastre uma modalidade para agrupar competências.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -121,20 +143,25 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-cm-sigla">Sigla</label>
-            <input id="gs-cm-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
-                bind:value={sigla} />
-            <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
+        <form class="gs-acesso-form" aria-labelledby="gs-cm-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da modalidade
+                </legend>
+                <p class="sys-muted">A sigla e a descrição são opcionais.</p>
+                <label class="sys-label" for="gs-cm-sigla">Sigla</label>
+                <input id="gs-cm-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
+                    bind:value={sigla} />
+                <label class="sys-label" for="gs-cm-descricao">Descrição</label>
+                <textarea id="gs-cm-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+            </fieldset>
 
-            <label class="sys-label" for="gs-cm-descricao">Descrição</label>
-            <textarea id="gs-cm-descricao" class="sys-area-texto" rows="4"
-                bind:value={descricao}></textarea>
-            <p class="sys-muted">Opcional: para que serve esta modalidade de competência.</p>
-
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
@@ -142,6 +169,8 @@
             </div>
         </form>
     {/if}
+    </div>
+    </details>
 </div>
 
 <DialogoConfirmacao

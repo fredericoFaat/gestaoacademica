@@ -20,6 +20,8 @@
     import SeletorAnexo from './SeletorAnexo.svelte';
     import SeletorChecklist from './SeletorChecklist.svelte';
     import ListaInformes from './ListaInformes.svelte';
+    import { ChevronDownOutline } from 'flowbite-svelte-icons';
+    import IconeInforme from '../lib/IconeInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     type TipoInforme = { id: number; name: string; title: string; tarefas: TarefaEnquete[] };
@@ -183,6 +185,15 @@
         aoSalvo(mensagem);
     }
 
+    /** Limpar: zera o preenchimento e volta a escolher a modalidade. */
+    function limpar(): void {
+        erro = '';
+        informemodalidadetextoid = 0;
+        informemodalidadeid = 0;
+        campos = [];
+        seletorAnexo?.limpar();
+    }
+
     /** Deixa o formulário pronto para o próximo informe. */
     async function reiniciar(): Promise<void> {
         informemodalidadetextoid = 0;
@@ -193,9 +204,24 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Informe' : 'Informe'}</h3>
+<div class="gs-acesso">
+    <!-- Todo o formulário (cabeçalho, aviso, campos e ações) fica no mesmo card
+         com accordion; só a lista de informes cadastrados fica fora dele. -->
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><IconeInforme /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-if-titulo">{registro ? 'Editar informe' : 'Novo informe'}</h3>
+            <p class="sys-muted">
+                {registro
+                    ? 'Ajuste a modalidade, os campos e o anexo do informe.'
+                    : 'Escolha a modalidade, preencha os campos e encaminhe o informe para análise.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -209,12 +235,20 @@
             (quem analisa e arquiva) e os campos do formulário.
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            {#if registro}
+        <form class="gs-acesso-form" aria-labelledby="gs-if-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de informe
+                </legend>
                 <p class="sys-muted">
-                    O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
+                    A modalidade define a <strong>modalidade de fluxo</strong> do informe — quem analisa e arquiva — e os
+                    campos do formulário.
                 </p>
-            {/if}
+                {#if registro}
+                    <p class="sys-muted">
+                        O fluxo já foi copiado no encaminhamento: mudar a modalidade agora não altera as etapas em curso.
+                    </p>
+                {/if}
                 <label class="sys-label" for="gs-if-modalidade">Modalidade de informe</label>
                 <select id="gs-if-modalidade" class="sys-selecao" required
                     value={informemodalidadetextoid}
@@ -226,10 +260,6 @@
                         <option value={modalidade.id}>{modalidade.title}</option>
                     {/each}
                 </select>
-                <p class="sys-muted">
-                    A modalidade define o <strong>modalidade de fluxo</strong> do informe — quem analisa e arquiva — e os
-                    campos do formulário.
-                </p>
                 {#if modalidadeSelecionado && !modalidadeSelecionado.tipoid}
                     <Alerta tom="erro" papel="alert">
                         A modalidade de informe escolhida não tem modalidade de fluxo. Edite-a na etapa
@@ -243,17 +273,26 @@
                         rotulo={`Fluxo da modalidade de fluxo${nomeFluxo ? ` “${nomeFluxo}”` : ' herdado'}`}
                         nota="O informe entra na caixa de entrada do responsável pela primeira análise e segue a ordem das tarefas até o arquivamento." />
                 {/if}
+            </fieldset>
 
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Check-list (opcional)
+                </legend>
                 <!-- Modalidade de check-list: componente único, compartilhado com a
                      aviso (§11). -->
                 <SeletorChecklist {config} bind:modalidadeId={informemodalidadeid} sufixoId="if"
                     aoErro={(mensagem) => (erro = mensagem)} />
+            </fieldset>
 
-            {#if campos.length > 0}
-                <fieldset class="gs-campos-modalidade">
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Informações do informe
+                </legend>
+                {#if campos.length > 0}
                     <!-- O Título da modalidade já está no seletor acima: aqui só os
                          campos, para o mesmo Título não aparecer duas vezes. -->
-                    <legend>Campos do informe</legend>
+                    <p class="gs-acesso-fluxo-titulo">Campos do informe</p>
                     {#each campos as campo, indice (campo.nome)}
                         <label class="sys-label" for={`gs-if-area-${indice}`}>{campo.nome}</label>
                         {#if campo.tipo === 'input'}
@@ -264,26 +303,34 @@
                                 bind:value={campos[indice].valor}></textarea>
                         {/if}
                     {/each}
-                </fieldset>
-            {/if}
+                {:else if modalidadeSelecionado}
+                    <p class="sys-muted">A modalidade escolhida não tem campos do informe.</p>
+                {/if}
+            </fieldset>
 
-            {#if registro?.arquivo}
-                <p class="sys-muted">
-                    Anexo atual:
-                    <a href={registro.arquivo.url}>{registro.arquivo.nome}</a>
-                </p>
-            {/if}
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">4</span> Arquivos (opcional)
+                </legend>
+                {#if registro?.arquivo}
+                    <p class="sys-muted">
+                        Anexo atual:
+                        <a href={registro.arquivo.url}>{registro.arquivo.nome}</a>
+                    </p>
+                {/if}
+                <SeletorAnexo {config} bind:this={seletorAnexo} bind:draftitemid bind:enviando={enviandoAnexo}
+                    rotulo="Anexo (opcional, até 10 MB)"
+                    dica={registro?.arquivo
+                        ? 'PDF, DOC, DOCX, ODT, JPG ou PNG. Escolher um arquivo substitui o anexo atual.'
+                        : 'PDF, DOC, DOCX, ODT, JPG ou PNG. O informe pode ser encaminhado sem anexo.'}
+                    aoErro={(mensagem) => (erro = mensagem)} aoEscolher={() => (erro = '')} />
+            </fieldset>
 
-            <SeletorAnexo {config} bind:this={seletorAnexo} bind:draftitemid bind:enviando={enviandoAnexo}
-                rotulo="Anexo (opcional, até 10 MB)"
-                dica={registro?.arquivo
-                    ? 'PDF, DOC, DOCX, ODT, JPG ou PNG. Escolher um arquivo substitui o anexo atual.'
-                    : 'PDF, DOC, DOCX, ODT, JPG ou PNG. O informe pode ser encaminhado sem anexo.'}
-                aoErro={(mensagem) => (erro = mensagem)} aoEscolher={() => (erro = '')} />
-
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario"
                     disabled={salvando || enviandoAnexo} aria-busy={salvando}>
@@ -292,15 +339,22 @@
             </div>
         </form>
     {/if}
+    </div>
+    </details>
 
     <!-- A lista da etapa fica no fim do próprio formulário, como no Novo grupo
-         (§13); a seção Cadastrados da etapa Informe deixa de existir. -->
-    <section class="gs-cadastrados-embutidos" aria-label="Informes cadastrados">
-        <hr class="gs-divisor" />
-        <h4 class="gs-passo-subtitulo">Informes cadastrados</h4>
-        <ListaInformes {config} versao={versaoInformes}
-            aoEditar={aoEditar} aoErro={aoErro} aoSucesso={excluiu} />
-    </section>
+         (§13), em card com accordion; a seção Cadastrados da etapa Informe deixa
+         de existir. -->
+    <details class="sys-cartao gs-novo-card">
+        <summary class="gs-novo-resumo gs-lista-resumo">
+            <h4 class="gs-passo-subtitulo">Informes cadastrados</h4>
+            <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+        </summary>
+        <div class="sys-cartao-corpo gs-lista-corpo">
+            <ListaInformes {config} versao={versaoInformes}
+                aoEditar={aoEditar} aoErro={aoErro} aoSucesso={excluiu} />
+        </div>
+    </details>
 </div>
 
 <DialogoConfirmacao
@@ -318,17 +372,3 @@
             ajuda="Gerado automaticamente como Informe_ + 4 números." />
     {/snippet}
 </DialogoConfirmacao>
-
-<style>
-    .gs-campos-modalidade {
-        display: grid;
-        gap: 0.5rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-    }
-    .gs-campos-modalidade legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
-    }
-</style>

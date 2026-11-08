@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Histórico acadêmico docente: seção própria do Relatório detalhado (§1),
      * aberta pela sidebar — sem drawer.
@@ -195,13 +196,13 @@
                     <p class="sys-vazio">Nenhuma unidade didática em designação.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr><th>Título</th><th>Vigência</th><th>Situação</th><th>Designação</th></tr>
                             </thead>
                             <tbody>
                                 {#each relatorio.unidades as unidade (unidade.id)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>{unidade.nome}</td>
                                         <td>{vigencia(unidade)}</td>
                                         <td>
@@ -210,10 +211,10 @@
                                             </Selo>
                                         </td>
                                         <td class="sys-muted">{unidade.designacoes.join(' · ') || SEM_DATA}</td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </Cartao>
@@ -226,22 +227,22 @@
                     <p class="sys-vazio">Nenhum evento com as unidades didáticas deste docente.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr><th>Data</th><th>Horário</th><th>Evento</th><th>Agenda</th><th>Unidades didáticas</th></tr>
                             </thead>
                             <tbody>
                                 {#each relatorio.eventos as evento (evento.id)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>{dataCurta(evento.data)}</td>
                                         <td>{evento.starttime}–{evento.endtime}</td>
                                         <td>{evento.nome}</td>
                                         <td>{evento.agenda}</td>
                                         <td>{evento.unidades.join(' · ') || SEM_DATA}</td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </Cartao>
@@ -269,13 +270,13 @@
                             <p class="sys-vazio">Nenhum registro com participação deste docente.</p>
                         {:else}
                             <div class="overflow-x-auto">
-                                <table class="sys-tabela">
+                                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                     <thead>
                                         <tr><th>Título</th><th>Data</th><th>Participação</th></tr>
                                     </thead>
                                     <tbody>
                                         {#each fluxo.grupo.itens as item (item.id)}
-                                            <tr>
+                                            <TableBodyRow>
                                                 <td>{item.titulo}</td>
                                                 <td>{item.data > 0 ? dataCurta(item.data) : SEM_DATA}</td>
                                                 <td>
@@ -287,10 +288,10 @@
                                                         {/each}
                                                     </span>
                                                 </td>
-                                            </tr>
+                                            </TableBodyRow>
                                         {/each}
                                     </tbody>
-                                </table>
+                                </Table>
                             </div>
                         {/if}
                     </div>

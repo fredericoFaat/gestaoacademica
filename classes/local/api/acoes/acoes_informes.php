@@ -158,14 +158,15 @@ final class acoes_informes {
             return true;
 
         case 'informe_listar':
-            resposta::enviar(['ok' => true, 'informes' => informes::listar()]);
+            // O usuário entra na leitura: a lista mostra o que foi recebido por reenvio.
+            resposta::enviar(['ok' => true, 'informes' => informes::listar((int) $USER->id)]);
             return true;
 
         case 'informe_detalhar':
             $idDetalheInforme = (int) ($payload['id'] ?? 0);
             // O detalhe mostra as informações acrescentadas: abri-lo conta como leitura.
             informes::marcar_reenvios_vistos($idDetalheInforme, (int) $USER->id);
-            resposta::enviar(['ok' => true, 'informe' => informes::detalhar($idDetalheInforme)]);
+            resposta::enviar(['ok' => true, 'informe' => informes::detalhar($idDetalheInforme, (int) $USER->id)]);
             return true;
 
         case 'informe_salvar':

@@ -98,6 +98,11 @@ final class roteador {
         self::autorizar($action, $operacoes[$action]);
 
         try {
+            // Transação de envelope: inclui gravações do serviço e chamadas de
+            // auditoria feitas pelo handler. As transações delegadas dos serviços
+            // ficam aninhadas; `resposta::enviar()` confirma só no JSON de sucesso
+            // e reverte qualquer resposta de erro (GA-09).
+            resposta::iniciar_transacao_api();
             foreach (self::HANDLERS as $handler) {
                 if ($handler::executar($action, $payload)) {
                     return;
@@ -141,6 +146,13 @@ final class roteador {
      */
     private static function autorizar(string $action, ?string $capacidade): void {
         global $USER;
+
+        // O serviço da operação valida o alvo e o contexto antes de gravar.
+        // Diferente de null, este marcador torna explícito que a autorização
+        // não é uma capability global nem uma permissão da matriz de botões.
+        if ($capacidade === operacoes::REGISTRO) {
+            return;
+        }
 
         if ($capacidade === capabilities::RELATORIOS_DISCENTE) {
             if (!capabilities::can_view_relatorios_discente()

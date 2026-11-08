@@ -1,8 +1,9 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
-    import { SEM_DATA } from '../lib/datas';
+    import { SEM_DATA, dataCurta } from '../lib/datas';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import SelecaoLote from '../lib/SelecaoLote.svelte';
@@ -68,6 +69,33 @@
     let tiposPagina = $derived(paginar(tipos, pagina));
     let cursosPagina = $derived(paginar(cursos, pagina));
     let vinculosPagina = $derived(paginar(vinculos, pagina));
+
+    // O Novo do curso grava o vínculo junto com o cadastro, então a lista mostra
+    // os mesmos campos da seção Vínculo do curso. Um curso pode ter mais de um
+    // vínculo: os nomes são agregados sem repetir.
+    let vinculosPorCurso = $derived.by(() => {
+        const mapa = new Map<number, VinculoCurso[]>();
+        for (const vinculo of vinculos) {
+            const lista = mapa.get(vinculo.cursoid) ?? [];
+            lista.push(vinculo);
+            mapa.set(vinculo.cursoid, lista);
+        }
+        return mapa;
+    });
+
+    /** Nomes de um campo único do vínculo (projeto, currículo ou perfil). */
+    function nomeDoVinculo(cursoid: number, campo: 'projetonome' | 'curriculonome' | 'perfilnome'): string {
+        const nomes = (vinculosPorCurso.get(cursoid) ?? [])
+            .map((vinculo) => vinculo[campo])
+            .filter((nome) => nome !== '');
+        return nomes.length > 0 ? [...new Set(nomes)].join(', ') : SEM_DATA;
+    }
+
+    /** Nomes de um campo de lista do vínculo (turmas ou especialidades). */
+    function listaDoVinculo(cursoid: number, campo: 'turmas' | 'especialidades'): string {
+        const nomes = (vinculosPorCurso.get(cursoid) ?? []).flatMap((vinculo) => vinculo[campo]);
+        return nomes.length > 0 ? [...new Set(nomes)].join(', ') : SEM_DATA;
+    }
     let etapaAnterior = '';
     $effect(() => {
         // Trocar de etapa começa na primeira página daquela lista.
@@ -141,22 +169,25 @@
             <p class="sys-vazio">Nenhuma modalidade de curso cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Modalidade de curso">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de curso">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <!-- O tipo não tem Nome: o código é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each tiposPagina as tipo (tipo.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={tipo.id} rotulo={tipo.title} bind:selecionados /></td>
-                                <td>{tipo.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{tipo.id}</code></td>
                                 <td>{tipo.title}</td>
+                                <td>{tipo.description || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(tipo)}>
@@ -173,10 +204,10 @@
                                         Excluir<span class="sr-only"> {tipo.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="modalidades de curso"
                 aoMudar={(nova) => (pagina = nova)} />
@@ -186,26 +217,42 @@
             <p class="sys-vazio">Nenhum curso acadêmico cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Curso acadêmico">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Curso acadêmico">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
-                            <!-- O curso não tem Nome nem Descrição: o Título é o rótulo. -->
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
                             <th scope="col">Modalidade de curso</th>
+                            <th scope="col">Início em</th>
+                            <th scope="col">Término em</th>
+                            <th scope="col">Descrição</th>
+                            <th scope="col">Projeto pedagógico</th>
+                            <th scope="col">Currículo</th>
+                            <th scope="col">Perfil por competências</th>
+                            <th scope="col">Turmas</th>
+                            <th scope="col">Especialidades</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each cursosPagina as curso (curso.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={curso.id} rotulo={curso.title} bind:selecionados /></td>
-                                <td>{curso.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{curso.id}</code></td>
                                 <td>{curso.title}</td>
                                 <td>{curso.sigla || SEM_DATA}</td>
                                 <td>{curso.tiponome || SEM_DATA}</td>
+                                <td>{curso.datainicio ? dataCurta(curso.datainicio) : SEM_DATA}</td>
+                                <td>{curso.datafim ? dataCurta(curso.datafim) : SEM_DATA}</td>
+                                <td>{curso.description || SEM_DATA}</td>
+                                <td>{nomeDoVinculo(curso.id, 'projetonome')}</td>
+                                <td>{nomeDoVinculo(curso.id, 'curriculonome')}</td>
+                                <td>{nomeDoVinculo(curso.id, 'perfilnome')}</td>
+                                <td>{listaDoVinculo(curso.id, 'turmas')}</td>
+                                <td>{listaDoVinculo(curso.id, 'especialidades')}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar(curso)}>
@@ -222,10 +269,10 @@
                                         Excluir<span class="sr-only"> {curso.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="cursos acadêmicos"
                 aoMudar={(nova) => (pagina = nova)} />
@@ -235,7 +282,7 @@
             <p class="sys-vazio">Nenhum vínculo de curso cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Vínculo do curso">
+                <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label="Cadastrados: Vínculo do curso">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -252,7 +299,7 @@
                     </thead>
                     <tbody>
                         {#each vinculosPagina as vinculo (vinculo.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={vinculo.id} rotulo={vinculo.title} bind:selecionados /></td>
                                 <td>{vinculo.id}</td>
                                 <td>{vinculo.title || SEM_DATA}</td>
@@ -278,10 +325,10 @@
                                         Excluir<span class="sr-only"> {nomeDe(vinculo)}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="vínculos de curso"
                 aoMudar={(nova) => (pagina = nova)} />

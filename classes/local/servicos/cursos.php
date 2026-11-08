@@ -137,6 +137,21 @@ class cursos {
             }
             $extras['tipoid'] = $tipoid;
         }
+        // Início e término do curso são opcionais (0 = sem data). O término é
+        // inclusivo até o fim do dia; no payload de edição sem as chaves, o
+        // valor gravado é preservado.
+        if (array_key_exists('datainicio', $dados) || array_key_exists('datafim', $dados) || $id <= 0) {
+            $datainicio = self::timestamp_data($dados['datainicio'] ?? '');
+            $datafim = self::timestamp_data($dados['datafim'] ?? '', true);
+            if ($datainicio === null || $datafim === null) {
+                throw new \moodle_exception('erro_curso_data', 'local_gestaoacademica');
+            }
+            if ($datainicio > 0 && $datafim > 0 && $datafim < $datainicio) {
+                throw new \moodle_exception('erro_curso_data_ordem', 'local_gestaoacademica');
+            }
+            $extras['datainicio'] = $datainicio;
+            $extras['datafim'] = $datafim;
+        }
         return comum::salvar_cadastro(self::TABELA_CURSO, $dados, $userid, self::PREFIXO_CURSO, [
             // Sem campo Nome: o Título (Curso_) é o rótulo; a sigla é opcional.
             'nome_do_codigo' => true,
@@ -396,6 +411,7 @@ class cursos {
             'entidade' => $campo,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
@@ -403,6 +419,11 @@ class cursos {
             $saida['sigla'] = (string) ($registro->sigla ?? '');
             $saida['tipoid'] = (int) ($registro->tipoid ?? 0);
             $saida['tiponome'] = '';
+            $saida['datainicio'] = (int) ($registro->datainicio ?? 0);
+            $saida['datafim'] = (int) ($registro->datafim ?? 0);
+            // Datas já no formato do input type=date, sem depender do fuso do navegador.
+            $saida['datainicioiso'] = $saida['datainicio'] > 0 ? date('Y-m-d', $saida['datainicio']) : '';
+            $saida['datafimiso'] = $saida['datafim'] > 0 ? date('Y-m-d', $saida['datafim']) : '';
         }
         return $saida;
     }
@@ -464,6 +485,256 @@ class cursos {
     }
 
     /**
+     * Grade curricular de um curso acadêmico.
+     *
+     * O projeto e o currículo são herdados do vínculo do próprio curso: o
+     * seletor nunca aceita um projeto ou currículo que não esteja ligado a ele.
+     * Sem uma escolha válida, a leitura assume a primeira opção herdada; curso
+     * sem vínculo devolve as listas vazias, para a tela explicar o que falta.
+     *
+     * A resposta é plana: os períodos, módulos e campos usados no currículo e as
+     * unidades com carga horária e pré-requisitos. A tela agrupa por módulo e
+     * campo e usa os períodos como colunas (§16).
+     *
+     * @param int $cursoid
+     * @param int $projetoid
+     * @param int $curriculoid
+     * @return array
+     */
+    public static function grade(int $cursoid = 0, int $projetoid = 0, int $curriculoid = 0): array {
+        global $DB;
+        $resposta = [
+            'cursos' => [],
+            'curso' => null,
+            'projetos' => [],
+            'projeto' => null,
+            'curriculos' => [],
+            'curriculo' => null,
+            'periodos' => [],
+            'modulos' => [],
+            'campos' => [],
+            'unidades' => [],
+        ];
+
+        foreach ($DB->get_records(self::TABELA_CURSO, null, 'title ASC, id ASC', 'id, title, sigla') as $registro) {
+            $resposta['cursos'][] = self::opcao_grade($registro, true);
+        }
+        if ($cursoid <= 0) {
+            return $resposta;
+        }
+
+        $curso = $DB->get_record(self::TABELA_CURSO, ['id' => $cursoid], 'id, title, sigla', IGNORE_MISSING);
+        if (!$curso) {
+            return $resposta;
+        }
+        $resposta['curso'] = self::opcao_grade($curso, true);
+
+        $vinculos = $DB->get_records(self::TABELA_VINCULO, ['cursoid' => $cursoid], 'id ASC',
+            'id, projetoid, curriculoid');
+        if (!$vinculos) {
+            return $resposta;
+        }
+
+        // Só os pares projeto + currículo que existem de verdade entram nos
+        // seletores. O vínculo pode apontar para um cadastro já excluído.
+        $pares = [];
+        $projetoids = [];
+        $curriculoids = [];
+        foreach ($vinculos as $vinculo) {
+            $projetoidVinculo = (int) $vinculo->projetoid;
+            $curriculoidVinculo = (int) $vinculo->curriculoid;
+            if ($projetoidVinculo <= 0 || $curriculoidVinculo <= 0) {
+                continue;
+            }
+            $pares[$projetoidVinculo][$curriculoidVinculo] = true;
+            $projetoids[$projetoidVinculo] = true;
+            $curriculoids[$curriculoidVinculo] = true;
+        }
+        if (!$pares) {
+            return $resposta;
+        }
+
+        $registrosProjetos = $DB->get_records_list(projetos::TABELA, 'id', array_keys($projetoids),
+            '', 'id, title');
+        $registrosCurriculos = $DB->get_records_list(curriculos::TABELA_CURRICULO, 'id',
+            array_keys($curriculoids), '', 'id, title');
+
+        $paresValidos = [];
+        foreach ($pares as $projetoidPar => $curriculoidsPar) {
+            if (!isset($registrosProjetos[$projetoidPar])) {
+                continue;
+            }
+            $validos = [];
+            foreach (array_keys($curriculoidsPar) as $curriculoidPar) {
+                if (isset($registrosCurriculos[$curriculoidPar])) {
+                    $validos[] = (int) $curriculoidPar;
+                }
+            }
+            if ($validos) {
+                $paresValidos[$projetoidPar] = $validos;
+                $resposta['projetos'][] = self::opcao_grade($registrosProjetos[$projetoidPar]);
+            }
+        }
+        if (!$paresValidos) {
+            return $resposta;
+        }
+        usort($resposta['projetos'], static fn(array $a, array $b): int =>
+            strnatcasecmp((string) $a['title'], (string) $b['title']));
+
+        if (!isset($paresValidos[$projetoid])) {
+            $projetoid = (int) array_key_first($paresValidos);
+        }
+        $resposta['projeto'] = self::opcao_grade($registrosProjetos[$projetoid]);
+
+        foreach ($paresValidos[$projetoid] as $curriculoidPar) {
+            $resposta['curriculos'][] = self::opcao_grade($registrosCurriculos[$curriculoidPar]);
+        }
+        usort($resposta['curriculos'], static fn(array $a, array $b): int =>
+            strnatcasecmp((string) $a['title'], (string) $b['title']));
+        if (!in_array($curriculoid, $paresValidos[$projetoid], true)) {
+            $curriculoid = (int) $resposta['curriculos'][0]['id'];
+        }
+        $resposta['curriculo'] = self::opcao_grade($registrosCurriculos[$curriculoid]);
+
+        $registros = $DB->get_records(curriculos::TABELA_VINCULO, ['curriculoid' => $curriculoid],
+            'id ASC');
+        if (!$registros) {
+            return $resposta;
+        }
+
+        // Uma consulta para todas as unidades e outra para os módulos/períodos:
+        // a listagem não pode consultar por linha.
+        $unidadeids = [];
+        $prerequisitoids = [];
+        foreach ($registros as $registro) {
+            $unidadeids[(int) $registro->unidadecurricularid] = true;
+            foreach (comum::ids_array($registro->prerequisitoids ?? null) as $prerequisitoid) {
+                $prerequisitoids[$prerequisitoid] = true;
+            }
+        }
+        $todosids = array_keys($unidadeids + $prerequisitoids);
+        if (!$todosids) {
+            return $resposta;
+        }
+        $unidades = $DB->get_records_list(unidades::TABELA_UNIDADE, 'id', $todosids, '',
+            'id, title, sigla');
+        $modulos = $DB->get_records_menu(curriculos::TABELA_MODULO, null, '', 'id, title');
+        $periodos = $DB->get_records_menu(curriculos::TABELA_PERIODO, null, '', 'id, title');
+
+        $periodosUsados = [];
+        $modulosUsados = [];
+        $camposUsados = [];
+        foreach ($registros as $registro) {
+            $unidade = $unidades[(int) $registro->unidadecurricularid] ?? null;
+            if (!$unidade) {
+                continue;
+            }
+            $campo = (string) ($registro->campo ?? 'geral');
+            if (!isset(curriculos::CAMPOS[$campo])) {
+                $campo = 'geral';
+            }
+            $moduloid = (int) $registro->modulotipoid;
+            $periodoid = (int) $registro->periodotipoid;
+            $modulonome = (string) ($modulos[$moduloid] ?? 'Sem módulo');
+            $periodonome = (string) ($periodos[$periodoid] ?? 'Sem período');
+            $periodosUsados[$periodoid] = $periodonome;
+            $modulosUsados[$moduloid] = $modulonome;
+            $camposUsados[$campo] = curriculos::CAMPOS[$campo];
+
+            $prerequisitos = [];
+            foreach (comum::ids_array($registro->prerequisitoids ?? null) as $prerequisitoid) {
+                $prerequisito = $unidades[$prerequisitoid] ?? null;
+                if ($prerequisito) {
+                    $prerequisitos[] = [
+                        'id' => (int) $prerequisito->id,
+                        'nome' => (string) $prerequisito->title,
+                        'sigla' => (string) ($prerequisito->sigla ?? ''),
+                    ];
+                }
+            }
+
+            $resposta['unidades'][] = [
+                'id' => (int) $registro->id,
+                'vinculoid' => (int) $registro->id,
+                'unidadeid' => (int) $registro->unidadecurricularid,
+                'nome' => (string) $unidade->title,
+                'sigla' => (string) ($unidade->sigla ?? ''),
+                'carga' => (int) $registro->cargahoraria,
+                'campo' => $campo,
+                'camponome' => curriculos::CAMPOS[$campo],
+                'moduloid' => $moduloid,
+                'modulonome' => $modulonome,
+                'periodoid' => $periodoid,
+                'periodonome' => $periodonome,
+                'prerequisitos' => $prerequisitos,
+            ];
+        }
+        if (!$resposta['unidades']) {
+            return $resposta;
+        }
+
+        uasort($periodosUsados, 'strnatcasecmp');
+        $resposta['periodos'] = self::opcoes_grade($periodosUsados);
+        uasort($modulosUsados, 'strnatcasecmp');
+        $resposta['modulos'] = self::opcoes_grade($modulosUsados);
+
+        $ordemCampos = array_flip(array_keys(curriculos::CAMPOS));
+        uksort($camposUsados, static fn(string $a, string $b): int =>
+            ($ordemCampos[$a] ?? 99) <=> ($ordemCampos[$b] ?? 99));
+        $resposta['campos'] = [];
+        foreach ($camposUsados as $valor => $rotulo) {
+            $resposta['campos'][] = ['valor' => (string) $valor, 'rotulo' => (string) $rotulo];
+        }
+
+        usort($resposta['unidades'], static function(array $a, array $b): int {
+            foreach (['periodonome', 'modulonome', 'camponome', 'nome'] as $campo) {
+                $comparacao = strnatcasecmp((string) $a[$campo], (string) $b[$campo]);
+                if ($comparacao !== 0) {
+                    return $comparacao;
+                }
+            }
+            return (int) $a['id'] <=> (int) $b['id'];
+        });
+
+        return $resposta;
+    }
+
+    /**
+     * Opção de seletor da grade (curso, projeto ou currículo).
+     *
+     * @param \stdClass $registro
+     * @param bool $comsigla inclui a sigla do curso
+     * @return array
+     */
+    private static function opcao_grade(\stdClass $registro, bool $comsigla = false): array {
+        $opcao = [
+            'id' => (int) $registro->id,
+            'title' => (string) $registro->title,
+        ];
+        if ($comsigla) {
+            $opcao['sigla'] = (string) ($registro->sigla ?? '');
+        }
+        return $opcao;
+    }
+
+    /**
+     * Converte um mapa id => título nos itens dos seletores da grade.
+     *
+     * @param array $mapa
+     * @return array
+     */
+    private static function opcoes_grade(array $mapa): array {
+        $saida = [];
+        foreach ($mapa as $id => $titulo) {
+            $saida[] = [
+                'id' => (int) $id,
+                'title' => (string) $titulo,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
      * Tabela do campo informado.
      *
      * @param string $campo curso_tipo|curso|curso_vinculo
@@ -481,5 +752,35 @@ class cursos {
      */
     private static function prefixo(string $campo): string {
         return comum::prefixo_do_campo(self::MAPA, $campo);
+    }
+
+    /**
+     * Converte a data do payload (`aaaa-mm-dd` ou `dd/mm/aaaa`) em timestamp.
+     *
+     * Vazio é "sem data" (0). O término vale até o fim do dia, como na
+     * designação docente, para o período incluir o último dia.
+     *
+     * @param mixed $valor
+     * @param bool $fimdodia
+     * @return int|null null quando a data informada é inválida
+     */
+    private static function timestamp_data($valor, bool $fimdodia = false): ?int {
+        $texto = trim((string) $valor);
+        if ($texto === '') {
+            return 0;
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $texto, $partes)) {
+            [$ano, $mes, $dia] = [(int) $partes[1], (int) $partes[2], (int) $partes[3]];
+        } else if (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $texto, $partes)) {
+            [$ano, $mes, $dia] = [(int) $partes[3], (int) $partes[2], (int) $partes[1]];
+        } else {
+            return null;
+        }
+        if (!checkdate($mes, $dia, $ano)) {
+            return null;
+        }
+        return $fimdodia
+            ? make_timestamp($ano, $mes, $dia, 23, 59, 59)
+            : make_timestamp($ano, $mes, $dia, 0, 0, 0);
     }
 }

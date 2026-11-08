@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -61,7 +62,6 @@
     let selecionados = $state<number[]>([]);
     let confirmarExclusaoSelecionados = $state(false);
     let excluindoSelecionados = $state(false);
-    let todosSelecionados = $derived(elementos.length > 0 && selecionados.length === elementos.length);
     // Cadastrados paginados de 5 em 5, na lista da etapa aberta (§6).
     let pagina = $state(1);
     let paginas = $derived(totalPaginas(entidade === 'unidade' ? unidades
@@ -70,6 +70,11 @@
     let unidadesPagina = $derived(paginar(unidades, pagina));
     let ementasPagina = $derived(paginar(ementas, pagina));
     let elementosPagina = $derived(paginar(elementos, pagina));
+    // “Selecionar todas” marca a página visível, como nas demais listas (§6).
+    let todosSelecionados = $derived(
+        elementosPagina.length > 0
+            && elementosPagina.every((elemento) => selecionados.includes(elemento.id)),
+    );
     let etapaAnterior = '';
     $effect(() => {
         // Trocar de etapa começa na primeira página daquela lista.
@@ -114,20 +119,9 @@
         }
     }
 
-    /** Marca/desmarca um conteúdo curricular da lista. */
-    function alternarSelecionado(id: number, marcado: boolean): void {
-        if (marcado) {
-            if (!selecionados.includes(id)) {
-                selecionados = [...selecionados, id];
-            }
-            return;
-        }
-        selecionados = selecionados.filter((item) => item !== id);
-    }
-
-    /** Marca/desmarca todos os conteúdos curriculares visíveis. */
+    /** Marca/desmarca os conteúdos curriculares da página visível. */
     function alternarTodos(marcado: boolean): void {
-        selecionados = marcado ? elementos.map((elemento) => elemento.id) : [];
+        selecionados = marcado ? elementosPagina.map((elemento) => elemento.id) : [];
     }
 
     /**
@@ -138,9 +132,13 @@
      */
     async function excluirSelecionados(): Promise<void> {
         confirmarExclusaoSelecionados = false;
+        const ids = [...selecionados];
+        // Sem ids a ação exclui todos: o botão só aparece com seleção, mas a
+        // guarda evita que um estado vazio apague o lote inteiro.
+        if (ids.length === 0) return;
         excluindoSelecionados = true;
         const r = await operationApi<{ excluidos: number }>(
-            config.apiUrl, config.sesskey, 'unidade_excluir_elementos', { ids: selecionados },
+            config.apiUrl, config.sesskey, 'unidade_excluir_elementos', { ids },
         );
         excluindoSelecionados = false;
         if (!r.ok) {
@@ -201,14 +199,19 @@
 </script>
 
 <style>
-    /* Ações de exclusão em massa dos conteúdos curriculares, abaixo do botão de
-       exportação (que fica sozinho no topo, como nas demais listas do plugin). */
-    .gs-lista-acoes {
-        display: flex;
-        flex-wrap: wrap;
+    /* Mesma barra de seleção em lote das demais listas do plugin. */
+    .gs-selecao-lote {
         align-items: center;
         gap: 0.6rem;
-        margin-bottom: 0.75rem;
+        margin: 0.6rem 0;
+    }
+
+    .gs-selecao-todas {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.9rem;
+        cursor: pointer;
     }
 </style>
 
@@ -220,13 +223,20 @@
             bind:selecionados={selecionadosLote} {aoErro} {aoSucesso} />
     {/if}
     {#if entidade === 'elemento' && config.podeGerir === true && elementos.length > 0}
-        <div class="gs-lista-acoes">
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
-                onclick={() => (confirmarExclusaoSelecionados = true)}
-                disabled={selecionados.length === 0 || excluindoSelecionados}>
-                Excluir selecionados{selecionados.length > 0 ? ` (${selecionados.length})` : ''}
-            </button>
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-sm"
+        <div class="gs-barra gs-selecao-lote" role="group"
+            aria-label="Seleção de conteúdos curriculares">
+            <label class="gs-selecao-todas">
+                <input type="checkbox" checked={todosSelecionados}
+                    onchange={(evento) => alternarTodos((evento.currentTarget as HTMLInputElement).checked)} />
+                Selecionar todas
+            </label>
+            {#if selecionados.length > 0}
+                <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                    onclick={() => (confirmarExclusaoSelecionados = true)} disabled={excluindoSelecionados}>
+                    Excluir selecionados ({selecionados.length})
+                </button>
+            {/if}
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
                 onclick={() => (confirmarExclusaoMassa = true)} disabled={excluindoTodos || excluindoSelecionados}>
                 Excluir todos os conteúdos curriculares
             </button>
@@ -258,12 +268,14 @@
             <p class="sys-vazio">Nenhuma unidade didática cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Unidade didática">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Unidade didática">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col">Sigla</th>
                             <th scope="col">Tipo</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -271,10 +283,11 @@
                     </thead>
                     <tbody>
                         {#each unidadesPagina as unidade (unidade.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={unidade.id} rotulo={unidade.title} bind:selecionados={selecionadosLote} /></td>
-                                <td>{unidade.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{unidade.id}</code></td>
                                 <td>{unidade.title}</td>
+                                <td>{unidade.description || SEM_DATA}</td>
                                 <td>{unidade.sigla || SEM_DATA}</td>
                                 <td>{unidade.tiponome || SEM_DATA}</td>
                                 <td class="gs-acoes">
@@ -293,10 +306,10 @@
                                         Excluir<span class="sr-only"> {unidade.title}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="unidades didáticas"
                 aoMudar={(nova) => (pagina = nova)} />
@@ -306,7 +319,8 @@
             <p class="sys-vazio">Nenhuma ementa cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Ementa">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Ementa">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -319,9 +333,9 @@
                     </thead>
                     <tbody>
                         {#each ementasPagina as ementa (ementa.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={ementa.id} rotulo={ementa.title} bind:selecionados={selecionadosLote} /></td>
-                                <td>{ementa.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{ementa.id}</code></td>
                                 <td>{ementa.title}</td>
                                 <td>{ementa.unidades.length > 0 ? ementa.unidades.join(', ') : SEM_DATA}</td>
                                 <td>{ementa.elementos.length > 0 ? ementa.elementos.join(', ') : SEM_DATA}</td>
@@ -341,10 +355,10 @@
                                         Excluir<span class="sr-only"> {ementa.title}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="ementas"
                 aoMudar={(nova) => (pagina = nova)} />
@@ -354,15 +368,12 @@
             <p class="sys-vazio">Nenhum conteúdo curricular cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Conteúdo curricular">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Conteúdo curricular">
                     <thead>
                         <tr>
                             {#if config.podeGerir === true}
-                                <th scope="col">
-                                    <input type="checkbox" class="sys-caixa-selecao" checked={todosSelecionados}
-                                        aria-label="Selecionar todos os conteúdos curriculares"
-                                        onchange={(evento) => alternarTodos((evento.currentTarget as HTMLInputElement).checked)} />
-                                </th>
+                                <th scope="col"><span class="sr-only">Seleção</span></th>
                             {/if}
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
@@ -375,16 +386,14 @@
                     </thead>
                     <tbody>
                         {#each elementosPagina as elemento (elemento.id)}
-                            <tr>
+                            <TableBodyRow>
                                 {#if config.podeGerir === true}
                                     <td>
-                                        <input type="checkbox" class="sys-caixa-selecao"
-                                            checked={selecionados.includes(elemento.id)}
-                                            aria-label={`Selecionar ${elemento.title}`}
-                                            onchange={(evento) => alternarSelecionado(elemento.id, (evento.currentTarget as HTMLInputElement).checked)} />
+                                        <SelecaoCaixa id={elemento.id} rotulo={elemento.title}
+                                            bind:selecionados={selecionados} />
                                     </td>
                                 {/if}
-                                <td>{elemento.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{elemento.id}</code></td>
                                 <td>{elemento.title}</td>
                                 <td>{elemento.ementas.length > 0 ? elemento.ementas.join(', ') : SEM_DATA}</td>
                                 <td>{natureza(elemento)}</td>
@@ -406,10 +415,10 @@
                                         Excluir<span class="sr-only"> {elemento.title}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="conteúdos curriculares"
                 aoMudar={(nova) => (pagina = nova)} />

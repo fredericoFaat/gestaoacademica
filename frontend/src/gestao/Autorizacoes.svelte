@@ -1,8 +1,10 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import Alerta from '../lib/ui/Alerta.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
+    import { ApiKeyOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
 
     /**
      * Autorizações: matriz de visibilidade dos botões do plugin por perfil.
@@ -96,6 +98,12 @@
         return (marcados[perfil] ?? []).length;
     }
 
+    /** Restaura a matriz gravada, desfazendo as alterações ainda não salvas. */
+    function limpar(): void {
+        marcados = Object.fromEntries(perfis.map((perfil) => [perfil.valor, [...(perfil.botoes ?? [])]]));
+        erro = '';
+    }
+
     function pedirConfirmacao(evento: SubmitEvent): void {
         evento.preventDefault();
         erro = '';
@@ -119,15 +127,31 @@
     }
 </script>
 
-<form class="gs-form gs-autorizacoes" onsubmit={pedirConfirmacao}>
-    <h3 class="gs-passo-titulo">Autorizações</h3>
-    <p class="sys-muted">
-        Marque, para cada perfil, os botões do plugin que ele vê. A matriz vale para a home da
-        Gestão, para os itens da sidebar do Relatório e para os botões da Caixa: o item
-        desmarcado não aparece para o perfil, que continua com o restante do acesso definido
-        pelas permissões. O perfil <strong>Gestor</strong> não entra na matriz — administrador
-        e gerente sempre veem todo o plugin.
-    </p>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><ApiKeyOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-aut-titulo">Autorizações</h3>
+            <p class="sys-muted">
+                Marque, para cada perfil, os botões do plugin que ele vê. A matriz vale para a home da
+                Gestão, para os itens da sidebar do Relatório e para os botões da Caixa.
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
+
+    <div class="sys-cartao-corpo gs-novo-corpo">
+    <form class="gs-acesso-form gs-autorizacoes" aria-labelledby="gs-aut-titulo" onsubmit={pedirConfirmacao}>
+        <fieldset class="gs-acesso-bloco">
+            <legend class="gs-acesso-legenda">
+                <span class="gs-acesso-numero" aria-hidden="true">1</span> Matriz de botões por perfil
+            </legend>
+            <p class="sys-muted">
+                O item desmarcado não aparece para o perfil, que continua com o restante do acesso definido
+                pelas permissões. O perfil <strong>Gestor</strong> não entra na matriz — administrador
+                e gerente sempre veem todo o plugin.
+            </p>
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
@@ -137,7 +161,7 @@
         <p class="sys-muted" role="status" aria-busy="true">Carregando a matriz…</p>
     {:else}
         <div class="gs-autorizacoes-tabela overflow-x-auto">
-            <table class="sys-tabela">
+            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                 <thead>
                     <tr>
                         <th scope="col">Botão</th>
@@ -163,11 +187,11 @@
                 </thead>
                 <tbody>
                     {#each grupos as grupo (grupo.nome)}
-                        <tr class="gs-autorizacoes-grupo">
+                        <TableBodyRow class="gs-autorizacoes-grupo">
                             <th scope="colgroup" colspan={perfis.length + 1}>{grupo.nome}</th>
-                        </tr>
+                        </TableBodyRow>
                         {#each grupo.botoes as botao (botao.chave)}
-                            <tr>
+                            <TableBodyRow>
                                 <th scope="row">{botao.rotulo}</th>
                                 {#each perfis as perfil (perfil.valor)}
                                     <td>
@@ -180,24 +204,32 @@
                                                 e.currentTarget.checked)} />
                                     </td>
                                 {/each}
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
     {/if}
 
-    {#if config.podeGerir}
-        <div class="gs-rodape">
-            <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando || carregando}>
-                {salvando ? 'Salvando…' : 'Salvar autorizações'}
-            </button>
-        </div>
-    {:else}
-        <p class="sys-muted">Somente a gestão altera a matriz. A leitura fica disponível para conferência.</p>
-    {/if}
-</form>
+        </fieldset>
+
+        {#if config.podeGerir}
+            <div class="gs-acesso-acoes">
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar} disabled={salvando || carregando}>
+                    Restaurar
+                </button>
+                <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando || carregando}>
+                    {salvando ? 'Salvando…' : 'Salvar autorizações'}
+                </button>
+            </div>
+        {:else}
+            <p class="sys-muted">Somente a gestão altera a matriz. A leitura fica disponível para conferência.</p>
+        {/if}
+    </form>
+    </div>
+    </details>
+</div>
 
 <DialogoConfirmacao
     aberto={confirmacaoAberta}
@@ -229,7 +261,7 @@
         gap: 0.25rem;
         margin-top: 0.15rem;
     }
-    .gs-autorizacoes-grupo th {
+    :global(.gs-autorizacoes-grupo) th {
         background: var(--sys-fundo-subtil);
         text-align: left;
         font-size: 0.8rem;

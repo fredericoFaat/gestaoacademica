@@ -57,7 +57,7 @@ class explorador {
     private const LIMITE_BUSCA = 12;
 
     /**
-     * Pontos de partida do grafo: os cursos acadêmicos cadastrados.
+     * Pontos de partida do grafo: os cursos cadastrados.
      *
      * @return array ['nos' => array, 'arestas' => array]
      */

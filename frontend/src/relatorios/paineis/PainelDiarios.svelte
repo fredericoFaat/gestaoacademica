@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de diários de instrução (AGENTS.md §1).
@@ -7,7 +8,8 @@
      * `RelatoriosPainel`. O diário não tem nome — o código é o título e a linha
      * não repete o mesmo valor. Os estudantes e os fatos observados aparecem no
      * detalhe, que é a mesma camada do registro (lista de presença/aviso). A
-     * seleção de linhas existe para exportar o CSV do que foi marcado.
+     * seleção de linhas existe para exportar o CSV do que foi marcado. O desenho
+     * é o mesmo das demais modalidades: as classes `gs-lista-*` do tema.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias } from '../comum';
@@ -40,20 +42,26 @@
 </script>
 
 {#if diarios.length}
-    <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
-            {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${diarios.length})`}
-        </button>
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
-            Exportar CSV ({contagemExportacao})
-        </button>
+    <div class="gs-lista-acoes gs-acoes-impressao">
+        <div class="gs-lista-acoes-botoes">
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
+                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${diarios.length})`}
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
+                Exportar CSV ({contagemExportacao})
+            </button>
+        </div>
+        <p class="sys-muted gs-lista-nota">
+            O CSV sai com os eventos, as ementas, as metodologias e os fatos observados
+            por estudante. Sem seleção, exporta a lista filtrada.
+        </p>
     </div>
 {/if}
 {#if !diarios.length}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
-    <div class="gs-relatorio-tabela">
-        <table class="sys-tabela">
+    <div class="gs-lista-tabela">
+        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col"><span class="gs-oculto">Selecionar</span></th>
@@ -69,8 +77,7 @@
             </thead>
             <tbody>
                 {#each diarios as diario (diario.id)}
-                    <tr class:gs-linha-ativa={abertaId === diario.id}
-                        class:gs-linha-minha={(diario.minhaetapa ?? '') !== ''}>
+                    <TableBodyRow class={`${abertaId === diario.id ? 'gs-linha-ativa' : ''} ${(diario.minhaetapa ?? '') !== '' ? 'gs-lista-minha' : ''}`}>
                         <td>
                             <input type="checkbox" class="sys-caixa-selecao"
                                 aria-label={`Selecionar ${diario.name}`}
@@ -78,13 +85,13 @@
                                 onchange={() => aoAlternar(diario.id)} />
                         </td>
                         <td>
-                            <strong>{diario.name}</strong>
-                            <div class="gs-relatorio-meta">
+                            <strong class="gs-lista-nome">{diario.name}</strong>
+                            <div class="gs-lista-meta">
                                 <!-- O Título é o rótulo do diário; o código só aparece quando difere dele. -->
                                 {#if diario.name !== diario.title}
                                     <span>{diario.title}</span>
                                 {/if}
-                                <span>{diario.tipo}</span>
+                                <Selo tom="neutro" tamanho="sm">{diario.tipo}</Selo>
                                 {#if diario.curso}<span>{diario.curso}</span>{/if}
                                 {#if diario.ementas}<span>{diario.ementas} ementa(s)</span>{/if}
                                 {#if diario.metodologias}
@@ -101,16 +108,16 @@
                         <td class="gs-numero">{diario.eventos}</td>
                         <td class="gs-numero">{diario.estudantes}</td>
                         <td>
-                            <div class="gs-progresso">
-                                <div class="gs-progresso-topo">
+                            <div class="gs-lista-progresso">
+                                <div class="gs-lista-progresso-topo">
                                     <span>{nomeEtapa(diario.etapaatual)}</span>
                                     <span>{percentualConcluido(diario)}%</span>
                                 </div>
-                                <span class="gs-barra-trilho" aria-hidden="true">
-                                    <span class="gs-barra-preenchida"
+                                <span class="gs-lista-barra" aria-hidden="true">
+                                    <span class="gs-lista-barra-preenchida"
                                         style:width={`${percentualConcluido(diario)}%`}></span>
                                 </span>
-                                <span class="gs-relatorio-meta">
+                                <span class="gs-lista-meta">
                                     {diario.etapasconcluidas} de {diario.etapastotal} etapas concluídas
                                     {#if diario.etapaatual}
                                         · com {diario.etapaatual.usuario || `Usuário #${diario.etapaatual.userid}`}
@@ -130,24 +137,16 @@
                                 {diario.arquivada ? 'Arquivado' : 'Em andamento'}
                             </Selo>
                         </td>
-                        <td>
+                        <td class="gs-lista-acoes-celula">
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
                                 onclick={(evento) => aoDetalhar(diario.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {diario.name}</span>
                             </button>
                         </td>
-                    </tr>
+                    </TableBodyRow>
                 {/each}
             </tbody>
-        </table>
+        </Table>
     </div>
 {/if}
-
-<style>
-    /* Linha com tarefa pendente do usuário: realce do acento do kit. */
-    tr.gs-linha-minha > td {
-        background: var(--sys-fundo-subtil, var(--sys-superficie));
-        border-left: 3px solid var(--sys-acento);
-    }
-</style>

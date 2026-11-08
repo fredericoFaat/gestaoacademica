@@ -23,7 +23,8 @@ O plugin tem **três seções implementadas de ponta a ponta**. O que existe hoj
   taxa de resposta das enquetes, fluxos por etapa, carga horária por curso,
   eventos por dia da semana e distribuição de presença), atalhos para os
   relatórios de cada modalidade (`relatorio.php?modo=...`, que já abre a
-  modalidade), tabela curta de fluxos pendentes. O card **Alertas** saiu do
+  modalidade), tabela curta de fluxos pendentes, e o card **Cadastros da gestão** com as
+contagens atuais dos cadastros, por área. O card **Alertas** saiu do
   Dashboard e vive na **Caixa** (§11), acima das caixas, com os indicadores
   agregados e a **frequência por discente e unidade didática** da regra do
   projeto pedagógico. O seletor de período
@@ -57,8 +58,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   currículo na etapa única do seu cadastro, sem Design nem seletor de etapas;
   o **vínculo do currículo** é montado no formulário do currículo —,
   **Modalidade de curso**, **Curso** (com o **vínculo do curso** no próprio
-  formulário), **Projeto pedagógico de curso**, **Avaliação da aprendizagem**,
-  **Itens avaliativos**).
+  formulário),  **Projeto pedagógico de curso**, **Avaliação da aprendizagem**,
+  **Itens avaliativos** e **Gestão de conteúdo**).
   Implementação real com tabelas
   próprias, CRUD de grupos/turmas/subturmas, estrutura organizacional
   (setor/ocupação/ação/vínculo, e
@@ -113,7 +114,9 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   **Avaliação da aprendizagem** (tela única, sem etapas: curso acadêmico,
   unidade didática e curso do Moodle vinculado carregam os estudantes da
   turma; cria o campo de nota por estudante na unidade e na avaliação da
-  unidade e replica a nota de uma atividade do livro de notas).
+  unidade e replica a nota de uma atividade do livro de notas) e a **Gestão de conteúdo**
+  (importa um documento ODT com texto e imagens, converte para HTML, extrai
+  capítulos e relaciona cada capítulo aos conteúdos curriculares).
   Cada etapa tem formulário, lista de cadastrados, detalhe somente leitura e
   exclusão confirmada. **Todas** as etapas com entidade em `csv::ENTIDADES` (§16)
   têm exportação CSV e upload em massa próprios — serviços, informes,
@@ -200,8 +203,8 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   Sem marcação, o botão imprime a lista filtrada, como o CSV; os detalhes vêm de
   `relatorio_registro` por lista e o bloco é descartado no `afterprint`. O CSV do resultado de enquete exporta, nas questões
   **likert5**, o **peso** de cada rótulo (Concordo totalmente = 5, Concordo
-  parcialmente = 4, Nem concordo nem discordo = 3, Discordo totalmente = 2,
-  Discordo parcialmente = 1) no lugar do texto da escala; os pesos são fixos em
+  parcialmente = 4, Nem concordo nem discordo = 3, Discordo parcialmente = 2,
+  Discordo totalmente = 1) no lugar do texto da escala; os pesos são fixos em
   `enquetes::PESOS_LIKERT` e `relatorios::detalhar()` devolve `peso` em cada
   item da distribuição. O mesmo peso aparece **na tela**: o donut do resultado
   rotula "Concordo totalmente (peso 5)", a média é ponderada pelos pesos e a
@@ -292,7 +295,7 @@ embutido, já na modalidade do atalho. O grupo aparece conforme
 relatórios de leitura nem o Dashboard (`config.podeVer`). Não recriar as
 seções.
 
-As seções 9 e 10 (confirmação sem senha e auditoria com cadeia SHA-256) estão
+As seções 9 e 10 (confirmação sem senha e auditoria HMAC encadeada) estão
 **implementadas**. A confirmação de gravação usa o `DialogoConfirmacao.svelte`
 compartilhado e **não pede senha**; a trilha de auditoria fica na tabela
 `local_gestaoacademica_auditoria` (§10). Não existe `assinatura.php` nem
@@ -339,9 +342,11 @@ gestaoacademica/
 ├── ajax/api.php                # ações assíncronas de todas as seções
 ├── ajax/upload.php             # rascunho do anexo do informe (multipart)
 ├── ajax/arquivo.php            # análise do ODT da unidade didática (multipart, só lê)
+├── ajax/livro.php              # rascunho do ODT da gestão de conteúdo (multipart)
 ├── ajax/ical.php               # leitura do .ics da programação (multipart, só lê)
-├── lib.php                     # pluginfile do anexo do informe
+├── lib.php                     # pluginfile do anexo do informe e do ODT da gestão de conteúdo
 ├── cli/fixtures_cognitivo.php  # fixtures do painel e do perfil cognitivos (--limpar)
+├── cli/fixtures_enquetes.php   # enquetes de teste do relatório, com respostas (--limpar)
 ├── db/
 │   ├── access.php              # capabilities
 │   ├── install.xml             # schema (serviços, enquetes, tarefas/etapas, caixas, pareceres, auditoria)
@@ -353,15 +358,16 @@ gestaoacademica/
 │   │   ├── menu.php            # FONTE ÚNICA de seções, URLs e rótulos
 │   │   ├── navigation_callbacks.php  # item "Gestão acadêmica": link direto para a Caixa
 │   │   ├── capabilities.php    # can()/can_for()/can_view()/can_manage(), perfis e guards
-│   │   ├── auditoria.php       # trilha encadeada SHA-256 (§10)
+│   │   ├── auditoria.php       # trilha HMAC encadeada (§10)
+│   │   ├── auditoria_destino.php # publicação/reconciliação do checkpoint externo (§10)
 │   │   ├── shell.php           # mount/require_css/open_panel
 │   │   ├── page.php            # set_up(), heading(), section_menu()
 │   │   └── servicos/           # comum.php (rotinas compartilhadas), gestor.php (CRUD),
 │   │                           # usuarios.php, csv.php, enquetes.php, informes.php,
 │   │                           # estrutura.php (setor, ocupação, ação, vínculo, perfil
 │   │                           # ocupacional e contexto), especialidades.php, competencias.php,
-│   │                           # unidades.php, unidade_arquivo.php, curriculos.php,
-│   │                           # projetos.php, cursos.php, tarefas.php,
+│   │                           # unidades.php, unidade_arquivo.php, livro_digital.php,
+│   │                           # curriculos.php, projetos.php, cursos.php, tarefas.php,
 │   │                           # programacao.php, publicacoes.php,
 │   │                           # caixas.php, relatorios.php (serviço),
 │   │                           # dashboard.php (painel executivo),
@@ -380,7 +386,8 @@ gestaoacademica/
 │   │                           # neuro.php e questionarios.php (relatórios por estudante),
 │   │                           # tentativas.php (leitura única das tentativas do Moodle)
 │   ├── task/
-│   │   └── auditoria_validar.php  # tarefa agendada: valida a cadeia de auditoria
+│   │   ├── auditoria_validar.php  # tarefa agendada: valida a cadeia de auditoria
+│   │   └── auditoria_publicar.php # publica checkpoints no destino externo
 │   └── privacy/provider.php    # metadados, exportação e exclusão (§16)
 ├── lang/pt_br/  lang/en/       # strings espelhadas
 ├── styles/theme.css            # FONTE do padrão visual (não servir cru)
@@ -397,7 +404,7 @@ gestaoacademica/
 │       ├── caixas/             # main.ts + app.css + CaixasEnquete.svelte
 │       ├── gestao/             # app do drawer da Gestão: serviços, cadastros e itens
 │       │                       # avaliativos/neuroaprendizagem (só o que é da seção)
-│       ├── curricular/         # unidades, currículo, cursos, avaliação da aprendizagem e neuroaprendizagem (montados pela Gestão)
+│       ├── curricular/         # unidades, currículo, cursos, avaliação da aprendizagem, Gestão de conteúdo e neuroaprendizagem (montados pela Gestão)
 │       │   └── mapa/           # design da unidade didática em Svelte Flow (§12)
 │       ├── relatorios/         # main.ts + app.css + RelatoriosPainel.svelte (relatórios, Análise e Arquivo)
 │       │   ├── comum.ts        # período, tempo decorrido, etapa e rótulos do vínculo
@@ -595,7 +602,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 |---|---|
 | Cartão | `.sys-cartao` + `.sys-cartao-corpo` + `.sys-cartao-titulo` / `.sys-cartao-texto`; destaque usa `.sys-cartao` com `bg-base-200`. No **Relatório** o cabeçalho do cartão é a **faixa escura** (`div.sys-faixa-escura` + `h3`), inclusive no modo acordeão (`relatorios/paineis/Cartao.svelte`) |
 | Botões | `.sys-botao sys-botao-primario` (principal) / `sys-botao-contorno` (secundária, cancelar e voltar) / `sys-botao-perigo` (destrutiva) / `sys-botao-sm` / `sys-botao-xs` / `sys-botao-fantasma` (cabeçalho do drawer); nos formulários que já passaram pela migração, o adaptador `Botao` (`variante`, `tamanho`) |
-| Tabela | `overflow-x-auto` + `.sys-tabela` |
+| Tabela | `Table` e `TableBodyRow` do Flowbite Svelte com `striped={true}`; manter `.sys-tabela` no componente da tabela e as linhas do `tbody` como `TableBodyRow` |
 | Chip/etiqueta | `Selo` (`tom`: `neutro`, `info`, `sucesso`, `aviso`, `erro`; `tamanho="sm"`, `classe` para o extra da tela e `como="button"` no selo que é ação) — ele desenha `.sys-etiqueta` + a variante do tom, então a tela **não** repete `sys-etiqueta*` no markup. Como o selo é componente, o CSS local que mira a classe extra usa `:global(...)` |
 | Campo e textarea | `.sys-label` + `.sys-campo` / `.sys-area-texto` / `.sys-selecao`; o formulário agrupa os campos em `.gs-campos` (grade definida pela própria tela, §13) |
 | Calendário do mês | `lib/CalendarioMes.svelte` + `lib/calendario.ts`: cabeçalho, navegação (Anterior/Próximo) e grade do mês em `gs-calendario`/`gs-dia`, com o **dia atual**  marcado pelo componente (anel azul-claro `gs-dia-hoje` e “, hoje” no nome acessível do dia — a tela não calcula isso); a tela passa `celulas`, `rotuloDia`, `aoDia` e, opcionalmente, `selecionado` (dia alternável, com `aria-pressed`), `ferramentas` (controles à esquerda da navegação) e `conteudo` (marcas dentro do dia). Usado pela programação, pela lista de presença e pelo diário de instrução — não recriar a grade na tela |
@@ -750,6 +757,7 @@ SVG inline na tela: não desenhar caminho à mão nem usar emoji/glifo, fonte de
 | Unidade didática | `book-open` |
 | Ementa | `scroll-text` |
 | Conteúdo curricular | `list` |
+| Gestão de conteúdo | `file-lines` |
 | Currículo | `book-marked` |
 | Modalidade de curso | `school` |
 | Curso | `graduation-cap` |
@@ -772,9 +780,9 @@ SVG inline na tela: não desenhar caminho à mão nem usar emoji/glifo, fonte de
 - A **Gestão curricular** tem atalhos com ícone próprio: `book-open`
   (Unidade didática), `book-marked` (Currículo), `school`
   (Modalidade de curso), `graduation-cap` (Curso), `scroll-text`
-  (Projeto pedagógico de curso), `link-2` (Vínculo de curso) e
-  `square-pen` (Avaliação da aprendizagem — lançamento de notas). A tabela
-  acima é a fonte para novos atalhos.
+  (Projeto pedagógico de curso), `link-2` (Vínculo de curso),
+  `square-pen` (Avaliação da aprendizagem — lançamento de notas) e
+  `file-lines` (Gestão de conteúdo). A tabela acima é a fonte para novos atalhos.
 - O ícone nunca é o único nome acessível: mantenha `aria-hidden="true"` e o
   texto visível ou o `aria-label` do botão (§17).
 
@@ -994,11 +1002,11 @@ Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
   a chamada assíncrona só acontece em `aoConfirmar`. Cancelar não grava nada.
 - **Quem assina**: o usuário logado (`$USER->id`). A identificação vem da
   sessão do Moodle, não de senha digitada; a prova da gravação é o registro de
-  auditoria da §10, com usuário, ação, horário e SHA-256.
+  auditoria da §10, com usuário, ação, horário e HMAC-SHA-256.
 - **Não fazer**: voltar a pedir senha, exibir campo de senha, criar tabela de
   assinaturas ou exigir reautenticação para salvar.
 
-## 10. Auditoria (cadeia SHA-256)
+## 10. Auditoria (HMAC encadeado e checkpoint externo)
 
 **Implementado.** Toda gravação disparada pela API entra em
 `local_gestaoacademica_auditoria` (`classes/local/auditoria.php`):
@@ -1018,23 +1026,33 @@ Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
     apagaria a prova de que a `description` ficava de fora;
   - **2** — o mesmo com `description` depois de `timecreated` (formato das
     linhas novas);
-  - **3** — `hash_hmac('sha256', …)` sobre o texto da versão 2, com a chave
-    `$CFG->local_gestaoacademica_auditoria_secret` definida no `config.php`
-    (fora do banco).
+  - **3** — HMAC legado sobre o texto da versão 2, sem autenticar a versão;
+  - **4** — HMAC-SHA-256 de um envelope JSON canônico com a versão e todos os
+    campos autenticados. É o único formato aceito para novas gravações e exige
+    chave externa de 256 bits.
 - **Validador**: `auditoria::validar()` percorre a cadeia por `id ASC`, em lotes,
   confere o elo (`hashanterior` = hash gravado da linha anterior) e recalcula o
   hash de cada linha pela `versao`, devolvendo `ok`, `total`, `quebras` (até 200)
   e `truncado`. O CLI `php local/gestaoacademica/cli/auditoria_validar.php`
   (`--json`) imprime o resultado e sai com código 1 quando há quebra; a linha de
-  versão 3 sem a chave no `config.php` aparece como `semchave` (o elo continua
+  versões HMAC sem a chave no `config.php` aparecem como `semchave` (o elo continua
   conferido).
-- **Chave do HMAC e validação periódica**: a chave fica no `config.php`
-  (`$CFG->local_gestaoacademica_auditoria_secret`, fora do banco; sem ela a
-  trilha grava em SHA-256, versão 2) e o procedimento de configuração, a
-  validação agendada e a leitura das quebras estão em **`auditoria.md`**, na
-  raiz do plugin. A chave entra no backup do site, não só no do banco: restaurar
-  o banco sem ela deixa as linhas da versão 3 como `semchave`, e trocá-la torna
-  esse trecho inconferível.
+- **Atomicidade da API**: o roteador abre uma transação delegada antes de
+  despachar uma ação. `resposta::enviar()` confirma apenas respostas de sucesso e
+  reverte respostas de erro; as gravações dos serviços e as chamadas de auditoria
+  feitas no handler ficam no mesmo commit. Transações delegadas dos serviços
+  permanecem aninhadas nessa transação externa. Escritas feitas fora da API devem
+  gravar a auditoria por callback dentro da transação local.
+- **Chave HMAC e destino externo**: novas gravações falham sem a chave de 256
+  bits `$CFG->local_gestaoacademica_auditoria_secret` no `config.php`; não há
+  fallback para SHA-256 sem segredo. O destino HTTPS append-only usa
+  `$CFG->local_gestaoacademica_auditoria_endpoint` e
+  `$CFG->local_gestaoacademica_auditoria_token`. A tarefa
+  `auditoria_publicar` publica e reconcilia checkpoints a cada 15 minutos. O
+  corte legado externo usa `$CFG->local_gestaoacademica_auditoria_legado_ate_id`;
+  em uma cadeia limpa, mantenha-o em `0`. O contrato, a geração da chave e o
+  destino estão em **`auditoria.md`**. Guarde chave e token fora do banco e
+  inclua-os no backup protegido do site.
 - **Aviso na Gestão e tarefa agendada**: a tarefa
   `\local_gestaoacademica\task\auditoria_validar` (`db/tasks.php`, diária às
   03:20) roda `auditoria::validar()`, grava o resumo em
@@ -1066,7 +1084,7 @@ Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
   linhas de outro. O mapa é `auditoria::entidade($dominio, $entidade)` no
   backend e `entidadeDaTrilha()` no `DetalhesDrawer` — os dois mudam juntos.
   Registros anteriores mantêm o nome curto: reescrever `entity` quebraria a
-  cadeia SHA-256, que inclui o campo no hash.
+  cadeia autenticada, que inclui o campo no hash.
 - **Um registro por ação do usuário**: importação de CSV gera uma linha (com
   total importado e total de erros), não uma por linha do arquivo. Resposta de
   enquete grava a contagem de respostas, **nunca** o conteúdo respondido.
@@ -1900,15 +1918,17 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   (`sys-painel`) e o corpo fica em uma coluna só. O título do drawer é fixo
   ("Avaliação da aprendizagem") e a tela (`AvaliacaoAprendizagem.svelte`) cuida
   do conteúdo, recebendo `aoErro`/`aoSucesso`.
-- **Seção Acesso (enquete, informe, aviso, programação, lista de presença
-  e diário de instrução)**: esses fluxos têm o item `acesso` na sidebar (`key-round`), que
+- **Seção Acesso (enquete, aviso, programação, lista de presença e diário de
+  instrução)**: esses fluxos têm o item `acesso` na sidebar (`key-round`), que
   abre um **formulário alternativo de envio** no lugar das etapas — nunca uma
   lista de itens recebidos. É a única parte da Gestão aberta a
   **qualquer usuário logado**: sem `view`, a página, o menu e o cartão da
-  principal liberam a seção, a tela mostra só os seis fluxos (rótulos "Acesso
+  principal liberam a seção, a tela mostra só os cinco fluxos (rótulos "Acesso
   a …"), a sidebar fica com o item `acesso` e o drawer abre direto nele, sem
-  steps. No **informe** o Acesso escolhe a **modalidade de informe** (que traz a modalidade de fluxo e os campos do formulário) e a modalidade de check-list — a modalidade de fluxo não é
-  pedida ali, como na etapa Informe. O Acesso usa a mesma leitura da etapa
+  steps. O **Informe** não expõe o item Acesso na sidebar: o envio usa a etapa
+  Informe. O formulário alternativo do informe permanece apenas como fallback
+  de quem não tem `view`, com a mesma modalidade de informe e check-list da
+  etapa. O Acesso usa a mesma leitura da etapa
   (`informe_modalidade_texto_listar`, que já devolve `tiponome` e `tarefas` da
   modalidade de fluxo), valida o Título, mostra a fila herdada antes do envio e
   recusa encaminhar quando a modalidade escolhida não tem modalidade de fluxo.
@@ -2172,25 +2192,21 @@ registro usa esse componente; os blocos dele são, nos mesmos componentes:
 
 1. **Cards de identificação** — `lib/detalhe/DetalheCards.svelte`: **Título**,
    **Tipo**, **Situação** e **Arquivada por** (com a data na nota).
-2. **Usuários** — `lib/detalhe/DetalheUsuarios.svelte`: **Enviado por**,
-   **Enviado em** e **Etapa atual** (tipo + responsável).
-3. **Dados do registro** — o que a modalidade acrescenta antes do fluxo:
+2. **Dados do registro** — o que a modalidade acrescenta antes do fluxo:
    modalidade e anexo do informe, check-list, período/modo/resposta da enquete,
    projeto e curso da lista de presença.
-4. **Mapa do fluxo** — `lib/MapaFluxo.svelte` (§12), sempre com
-   `passosDoFluxo()`.
-5. **Participantes do fluxo** — `lib/detalhe/ParticipantesFluxo.svelte` (etapa,
-   responsável e situação; respeita `nomesvisiveis`, que o backend já remove de
-   quem só respondeu).
-6. **Conteúdo da modalidade** — texto e slots do aviso, eventos/presenças
+3. **Mapa do fluxo** — `lib/MapaFluxo.svelte` (§12), sempre com
+   `passosDoFluxo()`. É também onde ficam o criador, a data de envio, a etapa
+   atual e os participantes; não há componentes separados para esses campos.
+4. **Conteúdo da modalidade** — texto e slots do aviso, eventos/presenças
    da lista, fatos observados e observações do diário e, na enquete, as
    **respostas por pergunta em accordions** (donut nas alternativas e no Likert,
    barras nos valores, com a distribuição e o peso do Likert, de
    `relatorios::detalhar()`; sem resposta por questão em informe, aviso,
    lista e diário) mais as respostas de cada respondente em accordions.
-7. **Pareceres** — `lib/detalhe/PareceresFluxo.svelte`.
-8. **Histórico de movimentações** — `lib/HistoricoMovimentos.svelte`.
-9. **Trilha de auditoria** — `lib/AuditoriaLista.svelte` (§10), com o rótulo da
+5. **Pareceres** — `lib/detalhe/PareceresFluxo.svelte`.
+6. **Histórico de movimentações** — `lib/HistoricoMovimentos.svelte`.
+7. **Trilha de auditoria** — `lib/AuditoriaLista.svelte` (§10), com o rótulo da
    ação; `auditoria_listar` pede `view`, então sem a capability o bloco fica
    oculto (não vira erro). A seção aparece **sempre** que a tela passa a lista
    (vazia inclusive, com “Nenhum registro de auditoria para este item”): as
@@ -2352,8 +2368,10 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   `termo`/`limite`/`pagina`, e quem não é gestão só vê o próprio escopo
   (grupo/turma/subturma do usuário, docentes das unidades da designação e ele
   mesmo). A listagem de subturmas do Acesso (`listar` sem `view`) também não
-  resolve nomes de participantes. Não voltar a expor a lista global de usuários
-  com e-mail. Seletor de
+  resolve nomes de participantes. `usuarios_subturmas` valida o projeto e as
+  subturmas contra `programacao::projetos_unidades()`; projetos só aparecem para
+  gestão ou para quem tem designação vigente em uma unidade curricular do
+  projeto. Não voltar a expor a lista global de usuários com e-mail. Seletor de
   pessoas usa a **busca remota** do `MultiSelect` (`aoBuscar`, com
   `lib/usuarios.ts` → `buscadorUsuarios()`): abrir pede a primeira página e
   digitar pede o `termo` 300 ms depois, com cache dos rótulos já vistos — a base
@@ -2373,9 +2391,12 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   arquivamento. Além da etapa/caixa, cada uma tem **guarda de registro**:
   `listar` entrega só **subturmas** sem `view` (grupo e turma são cadastro da
   gestão), `enquete_catalogo` é o único catálogo público da enquete (modalidades
-  de fluxo, modalidades e tipos de pergunta, sem registros), `enquete_listar`
-  exige `view` e, sem `manage`, devolve só as enquetes do próprio usuário (sem os
-  atributos internos), `lista_presenca_listar` só inclui os Cadastrados com
+  de fluxo, modalidades e tipos de pergunta, sem registros nem identificadores
+  de responsáveis), `enquete_listar` exige `manage` e devolve a projeção mínima
+  gerencial; `enquete_participante_listar` usa a participação no registro como
+  guarda e devolve só as enquetes vinculadas ao usuário. O detalhe por ID também
+  confere vínculo, exceto para `manage`. A exportação CSV completa de enquetes é
+  exclusiva da gestão. `lista_presenca_listar` só inclui os Cadastrados com
   `view`, `programacao_listar` esconde as **programações gravadas** e
   `programacao_por_agenda`/`programacao_exportar_ics` exigem `view` ou uma
   agenda de `agendas_editaveis()` — o id da agenda sozinho não abre o registro.
@@ -2507,7 +2528,7 @@ drawer esquerdo, sem cabeçalho ou trilha próprios:
   de apagar em silêncio. Os blocos por fluxo abaixo listam **o que** cada
   exclusão alcança; o **como** (transação delegada, validação de ids, ordem das
   operações) é o desta regra.
-- **Cadeia SHA-256**: as gravações da API entram em `local_gestaoacademica_auditoria`
+- **Cadeia de auditoria**: as gravações da API entram em `local_gestaoacademica_auditoria`
   (§10). As mutações das caixas mantêm, além disso, **histórico simples** em
   `local_gestaoacademica_movimento` (usuário, origem, destino, quem executou e
   quando). Não criar outra tabela `*_log`.
@@ -2560,8 +2581,10 @@ colunas ou linhas legadas, o passo grava os registros em
 `moodledata/local_gestaoacademica/migracao/<passo>_<tabela>_<data>.json`, por
 `classes/local/arquivo_migracao.php` (`arquivar()`): plugin, savepoint, tabela,
 data, quantidade, contexto (`meta`) e os registros completos. O arquivo é lido de
-volta na hora — quantidade diferente derruba a chamada e as colunas antigas ficam
-(o upgrade segue com aviso e nada é perdido).
+volta na hora — quantidade diferente derruba a chamada. O upgrade só remove as
+colunas/linhas depois de todos os arquivos passarem na conferência; se a escrita
+falhar, a exceção interrompe o upgrade antes do savepoint e as fontes ficam
+intactas. Corrija o acesso/espaço do moodledata e execute o upgrade novamente.
 
 - **Projetos e vínculos de curso (`2026102603`)**: os projetos pedagógicos da
   modalidade anterior **continuam no cadastro** (o cadastro atual é só
@@ -2583,6 +2606,9 @@ volta na hora — quantidade diferente derruba a chamada e as colunas antigas fi
   registro, ler o JSON do arquivo e recriá-lo pelo cadastro — a importação CSV das
   etapas também reconstrói os registros. Não apagar a pasta `migracao`: ela é o
   registro do que existia antes da atualização.
+- **Aceite de falha**: `aceite_ga13.php` simula `moodledata` sem escrita e confirma
+  que `arquivar_antes_de_descartar()` não chama a operação destrutiva e mantém a
+  relação de origem.
 
 ### Gestão
 
@@ -2591,7 +2617,9 @@ volta na hora — quantidade diferente derruba a chamada e as colunas antigas fi
 - Tabelas: `local_gestaoacademica_grupo` (name, code, sigla, description,
   userids, cohortids), `local_gestaoacademica_turma` (name, code, sigla,
   description, groupids, userids) e `local_gestaoacademica_subturma` (name,
-  code, sigla, description, turmaids, userids). Os **três** cadastros não têm mais o campo **Sigla** na tela nem a coluna Sigla na lista de Cadastrados (a coluna `sigla` fica no schema só para os
+  code, sigla, description, turmaids, userids). Os **três** cadastros têm o campo
+  opcional **Descrição** (textarea, exibido na lista de Cadastrados e no detalhe)
+  e não têm mais o campo **Sigla** na tela nem a coluna Sigla na lista de Cadastrados (a coluna `sigla` fica no schema só para os
   registros antigos, preservada na edição e vazia nos novos); o detalhe
   continua mostrando o valor gravado. O mesmo campo
   existe em setor, ocupação, contexto ocupacional, competência,
@@ -2605,8 +2633,8 @@ volta na hora — quantidade diferente derruba a chamada e as colunas antigas fi
   `userids` de todas as turmas (GA-11). O JSON continua sendo a fonte do
   snapshot — o índice é derivado e não deve ser editado à mão.
 - `classes/local/servicos/gestor.php` é a única porta de escrita: valida nome
-  (obrigatório) e código (obrigatório em turma/subturma), sanitiza ids, grava
-  `timecreated`/`timemodified`/`usermodified` e limpa referências ao excluir um
+  (obrigatório) e código (obrigatório em turma/subturma), sanitiza ids, grava a
+  descrição opcional, `timecreated`/`timemodified`/`usermodified` e limpa referências ao excluir um
   grupo (remove o id de `groupids` das turmas) ou uma turma (remove de
   `turmaids` das subturmas).
 - **Códigos**: o prefixo do código automático é o nome do cadastro seguido de
@@ -2630,8 +2658,9 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
 - `classes/local/servicos/especialidades.php` é a porta de escrita das três: o
   campo (`quadro`/`especialidade`/`certificacao`) escolhe a tabela, o prefixo do
   código e a validação extra — especialidade exige ao menos um quadro
-  (`erro_quadro_obrigatorio`/`erro_quadro_invalido`), certificação e quadro
-  validam só nome, código, sigla (`comum::sigla()`, até 8) e descrição.
+  (`erro_quadro_obrigatorio`/`erro_quadro_invalido`); quadro e especialidade
+  validam nome, código, sigla (`comum::sigla()`, até 8) e descrição opcional, e a
+  **certificação não tem o campo Descrição**.
 - Uma única ação na API (`especialidade_listar`, `especialidade_salvar`,
   `especialidade_excluir`, `especialidade_detalhar`,
   `especialidade_proximo_codigo`) recebe a etapa em `entidade`; valor
@@ -2658,8 +2687,8 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
 - A competência **não tem tipo nem nome**: o próprio título `Competência_` a
   identifica, gerado automaticamente como `Competência_` + 4 números e editável
   no modal de confirmação (§6), pelo mesmo `CodigoConfirmacao` das demais etapas.
-  A competência **não pede Sigla**; o formulário vai direto ao
-  Perfil — o antigo tipo de competência e a coluna `tipoid` saíram do schema, e
+  A competência **não pede Sigla** e pede **Descrição** opcional; o formulário vai
+  direto ao Perfil — o antigo tipo de competência e a coluna `tipoid` saíram do schema, e
   `salvar_competencia()` grava o código como nome no cadastro novo, preservando
   nome e descrição já gravados na edição. A etapa **Competência** tem ainda o
   multiselect opcional **Modalidades de competência** (JSON `modalidadeids`,
@@ -2671,9 +2700,8 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
   única com **Título** (`Modalidade_de_competência_` + 4 números, editável),
   **sigla** opcional e **descrição** opcional; não pede Nome. Nenhum outro
   cadastro a cita, então excluir não tem cascata. O **perfil** segue o mesmo padrão de
-  Nome (Título → Sigla → Competências → Salvar): ele tem **sigla opcional** e
-  **não pede descrição** — a descrição gravada é preservada na edição. O perfil
-  exige ao menos uma competência
+  Nome (Título → Sigla → Descrição → Competências → Salvar): ele tem **sigla** e
+  **descrição** opcionais. O perfil exige ao menos uma competência
   (`erro_perfil_competencia_obrigatoria`) e recusa id inexistente
   (`erro_perfil_competencia_invalida`).
 - A **função cognitiva** também **não tem tipo nem nome**: o código `Função_cognitiva__` a
@@ -2685,8 +2713,8 @@ especialidades e certificações**: **Quadro** (`Quadro_`), **Especialidade**
 - O atalho **Novas competências, perfis e funções cognitivas** fica na **Gestão
   de serviços** (`gestao`), com três etapas no mesmo drawer (§12):
   **Competência** (título Competência_ e o vínculo ao perfil),
-  **Perfil por competências** (título Perfil_de_egresso_, **sigla opcional** e competências em
-  multiselect; sem descrição) e
+  **Perfil por competências** (título Perfil_de_egresso_, **sigla** e **descrição**
+  opcionais e competências em multiselect) e
   **Função cognitiva** (título Função_cognitiva__ e sigla opcional de até 8
   caracteres) — nenhuma delas pede Nome. A sigla aparece na lista de Cadastrados
   e no detalhe do perfil e da função cognitiva (a coluna da competência fica, mas
@@ -2821,6 +2849,11 @@ continua no fluxo da estrutura organizacional.
   `programacao_exportar_ics`, só leitura) montam o VCALENDAR com o `TZID` do
   fuso do site, um `UID` por evento e as unidades didáticas na descrição, e o
   arquivo volta pelo leitor com os mesmos dias e horários.
+- **Sobreposição de eventos**: o modal do evento e a lista do dia comparam os
+  intervalos do mesmo dia (fim igual ao início não conta) e mostram o aviso com
+  a data, o intervalo sobreposto, o evento e as agendas envolvidas ("A × B"
+  quando são diferentes). A sinalização é informativa: salvar um encontro
+  simultâneo continua permitido.
 - **Cascata**: excluir uma modalidade remove os eventos dele; excluir
   uma agenda remove a programação, os dias e os eventos dela; excluir uma
   programação remove os dias e os eventos. Modalidade em
@@ -2970,9 +3003,9 @@ diário na etapa **Diário de instrução**.
   Descrição só onde a etapa pede; o Título é o rótulo nos demais) e o `id` é só
   referência na exportação, porque importar sempre **cria** (a importação
   descarta a coluna). A lista abaixo descreve os campos de cada etapa:
-  - grupo: `tipo,id,codigo,usuarios,coortes`
-  - turma: `tipo,id,codigo,usuarios,grupos`
-  - subturma: `tipo,id,codigo,usuarios,turmas`
+  - grupo: `tipo,id,codigo,descricao,usuarios,coortes`
+  - turma: `tipo,id,codigo,descricao,usuarios,grupos`
+  - subturma: `tipo,id,codigo,descricao,usuarios,turmas`
   - modalidade: `tipo,id,codigo,tipocodigo,perguntas,unidades` (JSON com `tipo`,
     `enunciado` e, em `alternativas5`, `alternativas`; o `tipocodigo` é a **modalidade de fluxo** da modalidade de enquete, de onde sai a fila de tarefas da enquete; `unidades` são as unidades didáticas do dropdown, por Título ou `Título#id`, separadas por `|`)
   - enquete: `tipo,id,modalidadecodigo,subturmas,usuarios,datainicio,datafim,anonima`
@@ -3007,12 +3040,12 @@ diário na etapa **Diário de instrução**.
     mantém o `cumprido` de cada item na reimportação. O `tipocodigo` continua na
     coluna porque a importação do informe não passa pela **modalidade de informe**
     (MINF): o informe importado não tem campos e o tipo vem da própria coluna
-  - quadro: `tipo,id,codigo`, especialidade:
-    `tipo,id,codigo,quadros` e certificação:
+  - quadro: `tipo,id,codigo,descricao,sigla`, especialidade:
+    `tipo,id,codigo,descricao,sigla,quadros` e certificação:
     `tipo,id,codigo,sigla` (códigos `Quadro_`/`Especialidade_`/`Certificação_`
     automáticos; a certificação leva a sigla na exportação, como a ação)
-  - competência: `tipo,id,codigo`, perfil:
-    `tipo,id,codigo,sigla,competencias` e função cognitiva:
+  - competência: `tipo,id,codigo,descricao`, perfil:
+    `tipo,id,codigo,descricao,sigla,competencias` e função cognitiva:
     `tipo,id,codigo,sigla` (`Competência_`/`Perfil_de_egresso_`/`Função_cognitiva__`; nenhuma das etapas tem tipo)
   - contexto de emprego: `tipo,id,codigo,sigla,ocupacoes,competencias`
     (`Contexto_ocupacional_`; as competências do contexto são opcionais e podem
@@ -3050,8 +3083,9 @@ diário na etapa **Diário de instrução**.
     vive no vínculo, e a linha identifica o vínculo pelo currículo e pela unidade
   - currículo e avaliação: `tipo,id,codigo,sigla,unidades,tiposavaliacao,quizzes`
     (`Avaliação_` automático; os quizzes são opcionais) e curso acadêmico:
-    `tipo,id,codigo,sigla,tipocodigo` (a modalidade é **opcional**: célula vazia
-    grava sem modalidade; o curso não tem Nome/Descrição e a sigla tem até 8 caracteres)
+    `tipo,id,codigo,descricao,sigla,tipocodigo,datainicio,datafim` (a modalidade é **opcional**: célula vazia
+    grava sem modalidade; o curso não tem Nome/Descrição e a sigla tem até 8 caracteres; as datas são opcionais,
+    em `dd/mm/aaaa` ou `aaaa-mm-dd`, com término inclusivo no fim do dia e nunca antes do início)
   - projeto pedagógico: `tipo,id,codigo,sigla,frequencia` (`Projeto_`
     automático; a regra de frequência é o percentual de referência, vazio ou 0
     sem regra, e só aceita inteiro de 0 a 100) e
@@ -3141,22 +3175,22 @@ mesmos formatos com dados reais do site.
 **Grupo** (etapa Grupo, em Grupos, turmas e subturmas):
 
 ```csv
-tipo;id;codigo;usuarios;coortes
-grupo;0;Grupo_9001;docente01;
+tipo;id;codigo;descricao;usuarios;coortes
+grupo;0;Grupo_9001;Grupo de exemplo;docente01;
 ```
 
 **Turma** (etapa Turma):
 
 ```csv
-tipo;id;codigo;usuarios;grupos
-turma;0;Turma_9001;docente01;Grupo exemplo
+tipo;id;codigo;descricao;usuarios;grupos
+turma;0;Turma_9001;Turma de exemplo;docente01;Grupo exemplo
 ```
 
 **Subturma** (etapa Subturma):
 
 ```csv
-tipo;id;codigo;usuarios;turmas
-subturma;0;Subturma_9001;docente01;Turma exemplo
+tipo;id;codigo;descricao;usuarios;turmas
+subturma;0;Subturma_9001;Subturma de exemplo;docente01;Turma exemplo
 ```
 
 A enquete **não tem etapa nem entidade de tipo**: o tipo dela é a **modalidade de
@@ -3328,15 +3362,15 @@ um informe cria também o fluxo nas caixas, como o formulário.
 **Quadro** (etapa Quadro, em Especialidades):
 
 ```csv
-tipo;nome;codigo;descricao
-quadro;Quadro de saúde;;Formações da área da saúde
+tipo;id;codigo;descricao;sigla
+quadro;0;Quadro_9001;Formações da área da saúde;QDR
 ```
 
 **Especialidade** (etapa Especialidade):
 
 ```csv
-tipo;nome;codigo;descricao;quadros
-especialidade;Enfermagem;;Cuidado e gestão em enfermagem;Quadro de saúde
+tipo;id;codigo;descricao;sigla;quadros
+especialidade;0;Especialidade_9001;Cuidado e gestão em enfermagem;ENF;Quadro de saúde
 ```
 
 `quadros` usa `|` e aceita nome ou `Nome#id`, como as demais relações.
@@ -3355,15 +3389,15 @@ o código `Certificação_` é gerado pelo sistema e a coluna serve só de refer
 cognitivas):
 
 ```csv
-tipo;nome;codigo;descricao
-competencia;Raciocínio lógico;;Analisa situações e conclui
+tipo;id;codigo;descricao
+competencia;0;Competência_9001;Analisa situações e conclui
 ```
 
 **Perfil** (etapa Perfil):
 
 ```csv
-tipo;nome;codigo;descricao;competencias
-perfil;Perfil de gestão;;Competências esperadas do gestor;Raciocínio lógico
+tipo;id;codigo;descricao;sigla;competencias
+perfil;0;Perfil_de_egresso_9001;Competências esperadas do gestor;PGE;Raciocínio lógico
 ```
 
 **Função cognitiva** (etapa Função cognitiva, em Competências, perfis e funções
@@ -3515,11 +3549,11 @@ curso_tipo;Bacharelado;;Curso de graduação
 **Curso acadêmico** (etapa Curso):
 
 ```csv
-tipo;codigo;sigla;tipocodigo
-curso;Curso_9001;ENG;Modalidade_de_curso_0001
+tipo;codigo;descricao;sigla;tipocodigo;datainicio;datafim
+curso;Curso_9001;;ENG;Modalidade_de_curso_0001;01/02/2027;31/12/2027
 ```
 
-A **modalidade de curso** é opcional (célula vazia grava o curso sem modalidade).
+As datas **Início em** e **Término em** são opcionais (células vazias gravam sem data) e o término não pode ser anterior ao início. A **modalidade de curso** é opcional (célula vazia grava o curso sem modalidade).
 O curso não tem Nome nem Descrição: o Título (`Curso_`) é o rótulo e a sigla é
 opcional (até 8 caracteres).
 
@@ -3750,9 +3784,11 @@ viram erro de prévia.
   currículo mantêm Nome e Descrição. A etapa **Vínculo do curso** combina dropdowns únicos (curso, projeto,
   currículo e perfil por competências) com multiselects (turmas e especialidades). Não
   existe mais atalho de projeto pedagógico: o projeto é criado dentro da etapa
-  **Projeto pedagógico** do fluxo de cursos. O quarto atalho, **Avaliação da
-  aprendizagem**, não é assistente: abre uma tela única, sem sidebar e sem
-  etapas, no drawer padrão do canto esquerdo (§12). **Cadastrados** e os detalhes são
+  **Projeto pedagógico** do fluxo de cursos. Os dois últimos atalhos —
+  **Avaliação da aprendizagem** e **Gestão de conteúdo** — não são assistentes: a
+  avaliação abre uma tela única de notas e a gestão de conteúdo abre a tela de
+  importação/visualização do ODT, ambos no drawer padrão do canto esquerdo
+  (§12). **Cadastrados** e os detalhes são
   somente leitura; o detalhe da
   ementa lista os conteúdos curriculares que a utilizam e abre cada um no mesmo
   detalhe.
@@ -3811,19 +3847,16 @@ ficam escondidos, como no Design, e o título do drawer é
   uma transação, **audita uma linha** (ação `unidade_arquivo_importar`, entidade
   `unidade`, a mesma da gravação manual, para o histórico da unidade mostrar a
   importação) e apaga o rascunho. A tela confirma pelo `DialogoConfirmacao` antes de chamar a API.
-- **Limites de leitura (GA-10)**: o ODT é lido com limites explícitos — o
-  `content.xml` descompactado não passa de **8 MB** (`MAXXMLBYTES`; o tamanho do
-  cabeçalho do ZIP é conferido **e** a leitura pede um byte a mais, então ZIP
-  com tamanho mentido também não carrega o XML inteiro), o próprio ZIP é
-  conferido pelo tamanho do arquivo (**10 MB**, `MAXBYTES`, `erro_arquivo_tamanho`
-  — o rascunho pode ter sido gravado fora do `ajax/arquivo.php`), o FODT é
-  conferido pelo tamanho do arquivo e a extensão é validada dentro do próprio
-  `ler()`. O parser
-  recusa o documento com mais de **200 tabelas**, **2000 linhas** ou **20000
-  células** (`arquivo_erro_estrutura`) e interrompe a leitura que passar de
-  **10 s** (`arquivo_erro_tempo`); acima do limite de tamanho a mensagem é
-  `arquivo_erro_grande`. Os limites são constantes públicas da classe — a tela
-  não os redefine.
+- **Limites de leitura (GA-10)**: ODT/FODT passam por limites antes e durante o
+  parser: ZIP até **10 MB**, no máximo **5.000 entradas**, uma única entrada
+  `content.xml`, tamanho descompactado até **8 MB** verificado pelos metadados e
+  pela contagem real do stream, e razão de descompressão máxima **200:1**.
+  FODT também não passa de 8 MB. O XML é lido em duas passagens com `XMLReader`
+  (`LIBXML_NONET`, sem DTD nem substituição de entidades): a primeira impõe
+  limites de **10 s**, profundidade 64, nós, atributos, texto, tabelas, linhas e
+  células; a segunda expande uma tabela de cada vez para reaproveitar a lógica
+  de extração. Um lock Moodle impede análises simultâneas no plugin. A extensão
+  é validada dentro de `ler()`, inclusive quando o arquivo vem do rascunho.
 - **Tela**: `frontend/src/curricular/ArquivoUnidades.svelte`, com input
   de arquivo no padrão do import (`.sys-campo`, como o CSV — não é anexo, então
   não usa `SeletorAnexo`), botão **Analisar arquivo**, cartões de prévia por
@@ -3932,12 +3965,14 @@ ficam escondidos, como no Design, e o título do drawer é
 - `classes/local/servicos/cursos.php` é a porta de escrita: gera Modalidade_de_curso_/Curso_ + 4
   dígitos, preserva o código na edição, grava o vínculo (`salvar_vinculo()`) e o
   remove (`excluir_vinculo()`). A etapa **Curso acadêmico** permite escolher o
-  **tipo de curso** (`tipoid`, opcional: 0 = sem tipo); a lista e o detalhe
-  mostram o nome do tipo e excluir um tipo em uso é recusado
-  (`erro_curso_tipo_em_uso`).
-- Etapa **Vínculo do curso** (no próprio **formulário do curso**, com o curso em criação e
-  sem o dropdown de curso; opcional: sem nenhum campo preenchido o curso nasce sem
-  vínculo): quatro dropdowns únicos — **Curso acadêmico**,
+  **tipo de curso** (`tipoid`, opcional: 0 = sem tipo) e tem **Início em** e
+  **Término em** opcionais (`datainicio`/`datafim`, 0 = sem data; o término é
+  inclusivo no fim do dia e nunca anterior ao início, `erro_curso_data_ordem`);
+  a lista, o detalhe e o CSV mostram as duas datas. Excluir um tipo em uso é
+  recusado (`erro_curso_tipo_em_uso`).
+- Etapa **Vínculo do curso** (no próprio **formulário do curso**, novo e em
+  edição, sem o dropdown de curso; opcional: sem nenhum campo preenchido o curso
+  nasce sem vínculo): quatro dropdowns únicos — **Curso acadêmico**,
   **Projeto pedagógico** (Projeto_), **Currículo**
   (`local_gestaoacademica_curriculo`) e **Perfil por competências**
   (`local_gestaoacademica_perfil`, o Perfil_de_egresso_ de "Novas competências, perfis e
@@ -3994,6 +4029,93 @@ Moodle vinculado → estudantes → notas.
 - Privacidade: a tabela entra em `TABELAS_COM_USERID` (o estudante) e em
   `TABELAS_COM_USUARIO_MODIFICADOR` (quem lançou), com exportação
   `privacy:export:avaliacao_notas`.
+
+#### Gestão de conteúdo
+
+- **Atalho**: **Gestão de conteúdo** (`file-lines`), no grupo **Curricular** da home
+  da Gestão, no drawer padrão. Leitura com `view`; importar, relacionar e
+  excluir com `manage`. A chave `livro` entra também no catálogo da matriz de
+  **Autorizações**.
+- **Tabelas**: `local_gestaoacademica_livro_digital` (Título `Livro_digital_`,
+  nome, descrição, `htmlcontent`, arquivo e autoria),
+  `local_gestaoacademica_livro_capitulo` (título, ordem e âncora `cap-N`) e
+  `local_gestaoacademica_livro_capitulo_conteudo` (relação única capítulo ×
+  item curricular: `tiporelacao` + `relacaoid`, aceitando conteúdo de
+  `_unidade_curricular_elemento`, unidade didática, ementa e avaliação; a coluna
+  `conteudoid` é preservada para as relações antigas de conteúdo),
+  `local_gestaoacademica_livro_selecao` (título, trecho, offsets `inicio`/`fim`
+  no texto renderizado e autoria) e
+  `local_gestaoacademica_livro_selecao_relacao` (relação única seleção × item
+  curricular, com a mesma `tiporelacao`/`relacaoid`).
+- **Importação**: `ajax/livro.php` recebe o `.odt` em `multipart/form-data`
+  (`sesskey` + `arquivo`, até 50 MB) e grava só o rascunho; a gravação é
+  `livro_importar`, que converte o documento, extrai os capítulos, grava as
+  tabelas na mesma transação e move o arquivo para a filearea `livro`
+  (contexto de sistema, `itemid` = livro). A tela confirma com
+  `DialogoConfirmacao`; a API audita em `livro_digital`.
+- **Conversão**: usa LibreOffice (`soffice`/`libreoffice`) quando disponível.
+  Sem ele, o fallback lê `content.xml` e também extrai as imagens
+  (`draw:image` + `Pictures/*`) como `data:image/*`, para o conteúdo continuar
+  visualizável com texto e imagens. O HTML do LibreOffice é purificado com
+  `purify_html()`; as imagens data URI são preservadas por placeholders durante
+  a purificação. Tags perigosas, scripts, handlers e links `javascript:` saem.
+- **Capítulos e relações**: os títulos `h1`–`h3` viram capítulos com âncora
+  injetada no HTML. A tela lista os capítulos e permite relacionar **conteúdos
+  curriculares**, **unidades didáticas**, **ementas** e **avaliações** pela
+  cascata curricular abaixo; a gravação é `livro_relacoes_salvar` com
+  `relacoes: {conteudos, unidades, ementas, avaliacoes}`. Ids inexistentes são
+  recusados (`erro_referencia_invalida`), não descartados em silêncio. Excluir
+  um conteúdo, uma unidade, uma ementa ou uma avaliação remove as relações dele
+  (`livro_digital::remover_*()` em `unidades::excluir()` e
+  `curriculos::excluir()`, incluindo as relações das seleções de texto).
+- **Cascata das relações**: a tela escolhe primeiro o **curso acadêmico** e
+  mostra os **projetos pedagógicos** dos vínculos do curso
+  (`_curso_vinculo.cursoid`/`projetoid`); dos currículos herdados pelos
+  projetos (`_curso_vinculo.curriculoid`) saem as **unidades didáticas** de
+  `_curriculo_vinculo`; das unidades selecionadas saem as **ementas**
+  (`_unidade_curricular_ementa.unidadecurricularids`), das ementas os
+  **conteúdos curriculares** (`_unidade_curricular_elemento.ementaids`) e das
+  unidades as **avaliações** (`_curriculo_avaliacao.unidadecurricularids`).
+  `livro_conteudos` devolve cada item com os ids pais (`cursoids`,
+  `projetoids`, `unidadeids`, `ementaids`) e a tela filtra sem novas chamadas
+  por nível; curso e projeto são **filtros**, enquanto unidade, ementa,
+  conteúdo e avaliação são as **relações gravadas**. Uma unidade já
+  relacionada continua visível ao trocar o projeto, para a edição não perder
+  relações de mais de um currículo.
+- **Seleções de texto**: na visualização, o usuário seleciona um trecho do
+  HTML renderizado e o botão **Criar seleção** abre o diálogo de confirmação
+  com o campo **Título da seleção** (obrigatório). O trecho vira um `<mark>`
+  pelo texto selecionado e fica na lista **Seleções de texto**, com
+  **Relacionar seleção** e **Excluir**. Os offsets (`inicio`/`fim`) contam os
+  caracteres do `textContent` do HTML, e o destaque é reaplicado no cliente
+  (`TreeWalker` sobre os nós de texto), inclusive depois de salvar ou excluir.
+  A gravação usa `livro_selecao_salvar`; as relações, o mesmo contrato dos
+  capítulos em `livro_selecao_relacoes_salvar`; a exclusão,
+  `livro_selecao_excluir`. O trecho é limitado a 20.000 caracteres
+  (`livro_digital::MAX_TEXTO`).
+- **Download**: o ODT original é servido por `pluginfile.php`
+  (`local_gestaoacademica`/`livro`) com `capabilities::can_view()`.
+- **API**: `livro_listar`, `livro_detalhar` e `livro_conteudos` (`view`);
+  `livro_importar`, `livro_salvar`, `livro_relacoes_salvar`,
+  `livro_selecao_salvar`, `livro_selecao_relacoes_salvar`,
+  `livro_selecao_excluir` e `livro_excluir` (`manage`). A exclusão remove
+  capítulos, seleções, relações e o arquivo. A trilha das seleções usa a
+  entidade `livro_selecao`. Não tem CSV.
+- **Formatação do ODT**: sem LibreOffice, o fallback de `content.xml` preserva
+  parágrafos, alinhamento, recuos, fontes (família, tamanho, cor, negrito,
+  itálico, sublinhado), listas e numeração; a visualização não reduz o
+  documento a texto puro. Com LibreOffice instalado, a conversão HTML nativa
+  continua sendo usada.
+- **Tela**: `frontend/src/curricular/LivroDigital.svelte`, montada pelo drawer
+  da Gestão (`livroAberto`), com a lista, a importação, a visualização com a
+  sidebar de capítulos e a lista de seleções de texto.
+- **Privacidade**: `_livro_digital` e `_livro_selecao` entram em
+  `TABELAS_COM_USERID` e em `TABELAS_COM_USUARIO_MODIFICADOR`;
+  `_livro_capitulo_conteudo` e `_livro_selecao_relacao` entram em
+  `TABELAS_COM_USUARIO_MODIFICADOR`, com metadados e exportações
+  `privacy:export:livro_digital` e `privacy:export:livro_selecao`. A exclusão do
+  usuário remove capítulos, seleções (inclusive as criadas em livro de outra
+  pessoa), relações e o ODT antes de apagar a linha do livro.
 
 ### Itens avaliativos e atividades especializadas
 
@@ -4228,12 +4350,12 @@ Moodle vinculado → estudantes → notas.
 - **Questionários** (`servicos/questionarios.php`): o antigo relatório é o bloco
   **Questionários** do **Diagnóstico discente** (`QuestionariosConteudo.svelte`),
   que usa o estudante escolhido no topo do perfil cognitivo —
-  `questionarios::usuarios()` deixou de alimentar um seletor próprio. `resultados()` devolve os cursos de matrícula
+  não há seletor próprio: `resultados()` devolve os cursos de matrícula
   ativa, os questionários, as tentativas e as questões com o acerto de cada
   uma.
 - **API**: `neuro_usuarios`, `neuro_relatorio` (`userid` + `cursoid`/`quizid`
-  opcionais), `neuro_evidencias` (`userid` + `funcaoid`), `questionarios_usuarios`
-  e `questionarios_relatorio` (leitura, `view`); `neuro_parecer_salvar`
+  opcionais), `neuro_evidencias` (`userid` + `funcaoid`) e
+  `questionarios_relatorio` (leitura, `view`); `neuro_parecer_salvar`
   (`manage`). O de neuroaprendizagem é **seção da página do Relatório detalhado**
   (`NeuroRelatorio` com `naPagina`), aberta pelo item da sidebar — sem drawer.
   O de questionários é o bloco do **Diagnóstico discente**, que mora dentro do
@@ -4281,7 +4403,7 @@ Moodle vinculado → estudantes → notas.
   `ementa`/`conteudo`, `refid`, `status`, `observacao`, `usermodified` e datas), com
   índice único `userid + tiporef + refid`. Sem linha gravada, a situação é
   "não concluído".
-- **Sem linha do tempo**: a alteração entra **só** na trilha encadeada SHA-256
+- **Sem linha do tempo**: a alteração entra **só** na trilha HMAC encadeada
   (§10), uma linha por gravação (`historico_status_salvar`, entidade
   `historico_status`). Não criar tabela de histórico da situação.
 - **Conteúdos agrupados pela ementa**: `relatorio()` devolve, em cada unidade,
@@ -4759,3 +4881,14 @@ verificado.
   upgrade/purge, assets e smoke) e a **pendência de conferência no navegador**
   entregue ao usuário, com a lista do que abrir e testar (§20)
 - [ ] Nenhum CSS-fonte servido cru, nenhum hex solto, nenhum `window.confirm`
+
+## CI e liberação (GA-13)
+
+- O workflow `.github/workflows/quality.yml` é a validação automatizada do
+  pacote: typecheck/build dos três bundles e verificação de que `amd/build`
+  corresponde às fontes, sintaxe PHP, Moodle Plugin CI, PHPUnit e Behat em
+  Moodle 4.5 e 5.3 com MariaDB/PostgreSQL.
+- O roteiro de release e ensaio de upgrade/restauração está em `RELEASE.md`.
+  Não promover maturidade sem jobs verdes e ensaio documentado em clone
+  representativo; `MATURITY_STABLE` declara prontidão para produção, não apenas
+  existência de testes.

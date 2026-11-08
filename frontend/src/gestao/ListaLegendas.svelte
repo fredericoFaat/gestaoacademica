@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Cadastrados da etapa Legenda (§11).
      *
@@ -97,12 +98,14 @@
         <p class="sys-vazio">Nenhuma legenda cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Legenda">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Legenda">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        <th scope="col">Descrição</th>
                         <th scope="col">Sigla</th>
                         <th scope="col">Usos</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -110,10 +113,11 @@
                 </thead>
                 <tbody>
                     {#each visiveis as registro (registro.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={registro.id} rotulo={registro.title} bind:selecionados /></td>
-                            <td>{registro.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{registro.id}</code></td>
                             <td>{registro.title}</td>
+                            <td>{registro.description || SEM_DATA}</td>
                             <td>{registro.sigla || SEM_DATA}</td>
                             <td>{usos(registro)}</td>
                             <td class="gs-acoes">
@@ -126,10 +130,10 @@
                                     Excluir<span class="sr-only"> {registro.title}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="legendas"
             aoMudar={(nova) => (pagina = nova)} />

@@ -97,7 +97,7 @@
         flex: none;
         width: 1.1rem;
         height: 1.1rem;
-        color: #fff;
+        color: inherit;
         transition: transform 0.15s ease;
     }
 

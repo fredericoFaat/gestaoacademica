@@ -55,6 +55,7 @@ use local_gestaoacademica\local\servicos\tarefas;
 use local_gestaoacademica\local\servicos\tri;
 use local_gestaoacademica\local\servicos\autorizacoes;
 use local_gestaoacademica\local\servicos\unidade_arquivo;
+use local_gestaoacademica\local\servicos\livro_digital;
 use local_gestaoacademica\local\servicos\unidades;
 use local_gestaoacademica\local\servicos\usuarios;
 use local_gestaoacademica\local\api\resposta;
@@ -158,6 +159,120 @@ final class acoes_curriculo {
                 }
             );
             resposta::enviar(['ok' => true] + $importado);
+            return true;
+
+        case 'livro_listar':
+            resposta::enviar(['ok' => true, 'livros' => livro_digital::listar()]);
+            return true;
+
+        case 'livro_detalhar':
+            $idLivro = (int) ($payload['id'] ?? 0);
+            resposta::enviar(['ok' => true, 'livro' => livro_digital::detalhar($idLivro)]);
+            return true;
+
+        case 'livro_conteudos':
+            resposta::enviar(['ok' => true] + livro_digital::relacoes_disponiveis());
+            return true;
+
+        case 'livro_importar':
+            $draft = (int) ($payload['draftitemid'] ?? 0);
+            $nome = (string) ($payload['nome'] ?? '');
+            $descricao = (string) ($payload['descricao'] ?? '');
+            $codigo = isset($payload['title']) ? (string) $payload['title'] : null;
+            $criado = livro_digital::importar_rascunho($draft, (int) $USER->id, $nome, $descricao, $codigo);
+            resposta::auditar('livro_importar', 'livro_digital', (int) $criado['id'],
+                'Conteúdo importado: ' . $criado['nome'], [
+                    'filename' => $criado['filename'] ?? '',
+                    'capitulos' => $criado['capitulos'] ?? 0,
+                ]);
+            resposta::enviar(['ok' => true, 'livro' => $criado]);
+            return true;
+
+        case 'livro_salvar':
+            $idSalvo = livro_digital::salvar_metadados($payload, (int) $USER->id);
+            resposta::auditar('livro_salvar', 'livro_digital', $idSalvo,
+                'Metadados do conteúdo atualizados', [
+                    'nome' => (string) ($payload['nome'] ?? ''),
+                ]);
+            resposta::enviar(['ok' => true, 'id' => $idSalvo, 'livro' => livro_digital::detalhar($idSalvo)]);
+            return true;
+
+        case 'livro_relacoes_salvar':
+            $capid = (int) ($payload['capituloid'] ?? 0);
+            $relacoes = $payload['relacoes'] ?? [];
+            if (!is_array($relacoes)) {
+                $relacoes = [];
+            }
+            $caps = livro_digital::salvar_relacoes($capid, $relacoes, (int) $USER->id);
+            $salvo = null;
+            foreach ($caps as $cap) {
+                if ((int) $cap['id'] === $capid) {
+                    $salvo = $cap;
+                    break;
+                }
+            }
+            resposta::auditar('livro_relacoes_salvar', 'livro_digital', $capid,
+                'Relações de capítulo com itens curriculares atualizadas', [
+                    'conteudos' => count($salvo['conteudos'] ?? []),
+                    'unidades' => count($salvo['unidades'] ?? []),
+                    'ementas' => count($salvo['ementas'] ?? []),
+                    'avaliacoes' => count($salvo['avaliacoes'] ?? []),
+                ]);
+            resposta::enviar(['ok' => true, 'capitulos' => $caps]);
+            return true;
+
+        case 'livro_selecao_salvar':
+            $salvaSelecao = livro_digital::salvar_selecao($payload, (int) $USER->id);
+            // A trilha não copia o título nem o trecho: são conteúdo do usuário
+            // e podem carregar dado pessoal (§10).
+            resposta::auditar('livro_selecao_salvar', 'livro_selecao', (int) $salvaSelecao['id'],
+                'Seleção de texto criada', [
+                    'livroid' => (int) ($payload['livroid'] ?? 0),
+                    'inicio' => (int) ($payload['inicio'] ?? 0),
+                    'fim' => (int) ($payload['fim'] ?? 0),
+                ]);
+            resposta::enviar(['ok' => true] + $salvaSelecao);
+            return true;
+
+        case 'livro_selecao_relacoes_salvar':
+            $selecaoRel = (int) ($payload['selecaoid'] ?? 0);
+            $relacoesSelecao = $payload['relacoes'] ?? [];
+            if (!is_array($relacoesSelecao)) {
+                $relacoesSelecao = [];
+            }
+            $selecoesAtualizadas = livro_digital::salvar_relacoes_selecao($selecaoRel,
+                $relacoesSelecao, (int) $USER->id);
+            $alvoSelecao = null;
+            foreach ($selecoesAtualizadas as $selecao) {
+                if ((int) $selecao['id'] === $selecaoRel) {
+                    $alvoSelecao = $selecao;
+                    break;
+                }
+            }
+            resposta::auditar('livro_selecao_relacoes_salvar', 'livro_selecao', $selecaoRel,
+                'Relações da seleção de texto com itens curriculares atualizadas', [
+                    'conteudos' => count($alvoSelecao['conteudos'] ?? []),
+                    'unidades' => count($alvoSelecao['unidades'] ?? []),
+                    'ementas' => count($alvoSelecao['ementas'] ?? []),
+                    'avaliacoes' => count($alvoSelecao['avaliacoes'] ?? []),
+                ]);
+            resposta::enviar(['ok' => true, 'selecoes' => $selecoesAtualizadas]);
+            return true;
+
+        case 'livro_selecao_excluir':
+            $idSelecao = (int) ($payload['id'] ?? 0);
+            $livroSelecao = livro_digital::excluir_selecao($idSelecao, (int) $USER->id);
+            resposta::auditar('livro_selecao_excluir', 'livro_selecao', $idSelecao,
+                'Seleção de texto excluída', ['livroid' => $livroSelecao]);
+            resposta::enviar(['ok' => true, 'id' => $idSelecao,
+                'selecoes' => livro_digital::selecoes_do_livro($livroSelecao)]);
+            return true;
+
+        case 'livro_excluir':
+            $idEx = (int) ($payload['id'] ?? 0);
+            livro_digital::excluir($idEx, (int) $USER->id);
+            resposta::auditar('livro_excluir', 'livro_digital', $idEx, 'Conteúdo excluído', []);
+            resposta::enviar(['ok' => true, 'id' => $idEx]);
             return true;
 
         case 'unidade_excluir':
@@ -286,6 +401,14 @@ final class acoes_curriculo {
 
         case 'curso_listar':
             resposta::enviar(['ok' => true] + cursos::listar());
+            return true;
+
+        case 'curso_grade':
+            resposta::enviar(['ok' => true] + cursos::grade(
+                (int) ($payload['cursoid'] ?? 0),
+                (int) ($payload['projetoid'] ?? 0),
+                (int) ($payload['curriculoid'] ?? 0)
+            ));
             return true;
 
         case 'curso_proximo_codigo':

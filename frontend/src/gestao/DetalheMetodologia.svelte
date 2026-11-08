@@ -77,6 +77,8 @@
             <dl>
                 <dt>Título</dt>
                 <dd>{detalhe.title || SEM_DATA}</dd>
+                <dt>Descrição</dt>
+                <dd>{detalhe.description || SEM_DATA}</dd>
                 <dt>Sigla</dt>
                 <dd>{detalhe.sigla || SEM_DATA}</dd>
                 <dt>Criado em</dt>

@@ -95,23 +95,33 @@ defined('MOODLE_INTERNAL') || die();
             // as telas.
             $relacoesConteudo = array_values($DB->get_records('local_gestaoacademica_classificador_relacao',
                 ['tiporelacao' => 'conteudo']));
-            $arquivado = true;
-            if ($relacoesConteudo) {
-                try {
-                    $arquivoRelacoes = \local_gestaoacademica\local\arquivo_migracao::arquivar('2026110427',
-                        'classificador_relacao_conteudo', $relacoesConteudo, [
-                            'motivo' => 'Relações questão → conteúdo curricular retiradas do classificador.',
+            $arquivos = $relacoesConteudo ? [[
+                'passo' => '2026110427',
+                'tabela' => 'classificador_relacao_conteudo',
+                'registros' => $relacoesConteudo,
+                'meta' => [
+                    'motivo' => 'Relações questão → conteúdo curricular retiradas do classificador.',
+                ],
+            ]] : [];
+            try {
+                $caminhos = \local_gestaoacademica\local\arquivo_migracao::arquivar_antes_de_descartar(
+                    $arquivos,
+                    static function () use ($DB): void {
+                        $DB->delete_records('local_gestaoacademica_classificador_relacao', [
+                            'tiporelacao' => 'conteudo',
                         ]);
+                    }
+                );
+                if ($relacoesConteudo) {
                     mtrace('    Relações questão → conteúdo arquivadas: ' . count($relacoesConteudo)
-                        . ' em ' . \local_gestaoacademica\local\arquivo_migracao::caminho_relativo($arquivoRelacoes));
-                } catch (\Throwable $e) {
-                    $arquivado = false;
-                    mtrace('    AVISO: não foi possível arquivar as relações questão → conteúdo: '
-                        . $e->getMessage() . ' As linhas foram mantidas.');
+                        . ' em ' . \local_gestaoacademica\local\arquivo_migracao::caminho_relativo($caminhos[0]));
                 }
-            }
-            if ($arquivado) {
-                $DB->delete_records('local_gestaoacademica_classificador_relacao', ['tiporelacao' => 'conteudo']);
+            } catch (\Throwable $e) {
+                // A exceção impede o savepoint: corrigir moodledata e repetir a
+                // atualização ainda encontra as relações originais na tabela.
+                mtrace('    ERRO: arquivamento falhou; upgrade interrompido sem descartar relações. '
+                    . 'Corrija o acesso a moodledata e execute o upgrade novamente. ' . $e->getMessage());
+                throw $e;
             }
         }
         upgrade_plugin_savepoint(true, 2026110427, 'local', 'gestaoacademica');

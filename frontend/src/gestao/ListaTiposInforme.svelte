@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
@@ -90,7 +91,8 @@
         <p class="sys-vazio">Nenhuma modalidade de fluxo cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de fluxo">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de fluxo">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -103,9 +105,9 @@
                 </thead>
                 <tbody>
                     {#each visiveis as t (t.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={t.id} rotulo={t.title} bind:selecionados /></td>
-                            <td>{t.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{t.id}</code></td>
                             <td>{t.title}</td>
                             <td>{rotulosModalidades(t.modalidades) || SEM_DATA}</td>
                             <td>{fila(t)}</td>
@@ -125,10 +127,10 @@
                                     Excluir<span class="sr-only"> {t.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="modalidades de fluxo"
             aoMudar={(nova) => (pagina = nova)} />

@@ -1,0 +1,167 @@
+name: Plugin quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend build and PHP syntax
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout plugin
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Typecheck frontend
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Build Moodle AMD bundles
+        working-directory: frontend
+        run: npm run build
+
+      - name: Ensure compiled bundles match their sources
+        run: git diff --exit-code -- amd/build
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: dom, intl, mbstring, mysqli, pgsql, simplexml, xml, xmlreader, zip
+          coverage: none
+
+      - name: PHP syntax
+        shell: bash
+        run: |
+          find . -path './frontend/node_modules' -prune -o -type f -name '*.php' -print0 \
+            | xargs -0 -n1 php -l
+
+  moodle-tests:
+    name: Moodle ${{ matrix.moodle }} / PHP ${{ matrix.php }} / ${{ matrix.database }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    services:
+      mariadb:
+        image: ${{ matrix.database == 'mariadb' && 'mariadb:11' || '' }}
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MYSQL_CHARACTER_SET_SERVER: utf8mb4
+          MYSQL_COLLATION_SERVER: utf8mb4_unicode_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+      postgres:
+        image: ${{ matrix.database == 'pgsql' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd=pg_isready
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - moodle: MOODLE_405_STABLE
+            php: '8.1'
+            database: mariadb
+          - moodle: MOODLE_405_STABLE
+            php: '8.3'
+            database: pgsql
+          - moodle: MOODLE_53_STABLE
+            php: '8.3'
+            database: mariadb
+          - moodle: MOODLE_53_STABLE
+            php: '8.3'
+            database: pgsql
+    steps:
+      - name: Checkout plugin
+        uses: actions/checkout@v4
+        with:
+          path: plugin
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, gd, intl, mbstring, mysqli, pgsql, soap, sodium, xml, zip
+          ini-values: max_input_vars=5000
+          coverage: pcov
+
+      - name: Install Moodle Plugin CI
+        run: |
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci '^4'
+          echo "$GITHUB_WORKSPACE/ci/bin" >> "$GITHUB_PATH"
+          echo "$GITHUB_WORKSPACE/ci/vendor/bin" >> "$GITHUB_PATH"
+          sudo locale-gen en_AU.UTF-8
+          echo "NVM_DIR=$HOME/.nvm" >> "$GITHUB_ENV"
+
+      - name: Install Moodle test site and plugin
+        run: moodle-plugin-ci install --plugin ./plugin --db-host=127.0.0.1
+        env:
+          DB: ${{ matrix.database }}
+          MOODLE_BRANCH: ${{ matrix.moodle }}
+
+      - name: PHP lint and Moodle validation
+        if: ${{ !cancelled() }}
+        run: |
+          moodle-plugin-ci phplint
+          moodle-plugin-ci validate
+          moodle-plugin-ci savepoints
+
+      - name: PHPUnit
+        if: ${{ !cancelled() && !(matrix.moodle == 'MOODLE_53_STABLE' && matrix.database == 'mariadb') }}
+        run: moodle-plugin-ci phpunit --fail-on-warning
+
+      - name: PHPUnit coverage report
+        if: ${{ !cancelled() && matrix.moodle == 'MOODLE_53_STABLE' && matrix.database == 'mariadb' }}
+        run: moodle-plugin-ci phpunit --fail-on-warning --coverage-clover="$GITHUB_WORKSPACE/coverage.xml"
+
+      - name: Upload coverage report
+        if: ${{ always() && matrix.moodle == 'MOODLE_53_STABLE' && matrix.database == 'mariadb' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: phpunit-coverage
+          path: coverage.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Plugin acceptance scenarios
+        if: ${{ !cancelled() }}
+        run: php moodle/local/gestaoacademica/tests/aceite_ga13.php
+
+      - name: Behat
+        id: behat
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci behat --profile chrome --auto-rerun 0
+
+      - name: Upload Behat failure evidence
+        if: ${{ failure() && steps.behat.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: behat-failure-${{ matrix.moodle }}-${{ matrix.database }}
+          path: ${{ github.workspace }}/moodledata/behat_dump
+          if-no-files-found: ignore
+          retention-days: 7

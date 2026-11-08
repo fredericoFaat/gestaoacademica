@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Cadastrados da etapa Modalidade de check-list do informe (§11).
      *
@@ -8,6 +9,7 @@
      */
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
+    import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
     import BotaoExportar from '../lib/BotaoExportar.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
@@ -84,22 +86,25 @@
         <p class="sys-vazio">Nenhuma modalidade de check-list cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de check-list">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de check-list">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        <th scope="col">Descrição</th>
                         <th scope="col">Itens</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#each visiveis as modalidade (modalidade.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title} bind:selecionados /></td>
-                            <td>{modalidade.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{modalidade.id}</code></td>
                             <td>{modalidade.title}</td>
+                            <td>{modalidade.description || SEM_DATA}</td>
                             <td>{modalidade.itens.map((item) => item.texto).join(' · ')}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -111,10 +116,10 @@
                                     Excluir<span class="sr-only"> {modalidade.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="modalidades de check-list"
             aoMudar={(nova) => (pagina = nova)} />

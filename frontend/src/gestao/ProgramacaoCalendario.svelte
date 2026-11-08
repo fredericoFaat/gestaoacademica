@@ -9,6 +9,8 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import Selo from '../lib/ui/Selo.svelte';
+    import { CalendarWeekOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
     import type {
         Agenda,
         DetalheProgramacao,
@@ -47,6 +49,15 @@
     interface DiaRascunho {
         data: number;
         eventos: EventoRascunho[];
+    }
+
+    /** Sobreposição encontrada no mesmo dia, com o intervalo e as agendas envolvidas. */
+    interface SobreposicaoEvento {
+        data: number;
+        inicio: string;
+        fim: string;
+        nome: string;
+        agendas: string;
     }
 
     /** Evento lido de um arquivo iCalendar (ajax/ical.php). */
@@ -124,6 +135,56 @@
         const agenda = agendas.find((item) => item.id === agendaid);
         return agenda ? (agenda.title || agenda.name) : `#${agendaid}`;
     }
+
+    /**
+     * Agendas de um choque, no formato "A × B" quando são diferentes.
+     *
+     * O rascunho reúne as agendas selecionadas; o mesmo evento em mais de uma
+     * agenda aparece uma vez só, com todos os ids em `agendas`.
+     */
+    function rotuloAgendasConflito(minhas: number[], outras: number[]): string {
+        const rotulos = new Set<string>();
+        for (const minha of minhas) {
+            for (const outra of outras) {
+                rotulos.add(minha === outra
+                    ? nomeAgenda(minha)
+                    : `${nomeAgenda(minha)} × ${nomeAgenda(outra)}`);
+            }
+        }
+        return rotulos.size > 0 ? [...rotulos].join(' · ') : 'Agendas selecionadas';
+    }
+
+    /**
+     * Eventos do mesmo dia que se sobrepõem ao intervalo informado.
+     *
+     * A comparação é de intervalos abertos: terminar exatamente quando o outro
+     * começa não é sobreposição. O próprio evento é ignorado na edição.
+     */
+    function sobreposicoesDoEvento(
+        evento: { starttime: string; endtime: string; agendas?: number[] },
+        data: number,
+        ignorar: number | null,
+    ): SobreposicaoEvento[] {
+        const dia = dias.find((item) => item.data === data);
+        if (!dia || evento.starttime === '' || evento.endtime === ''
+                || evento.endtime <= evento.starttime) {
+            return [];
+        }
+        const minhas = evento.agendas?.length ? evento.agendas : agendaids;
+        return dia.eventos
+            .map((outro, indice) => ({ outro, indice }))
+            .filter(({ outro, indice }) => indice !== ignorar
+                && outro.starttime !== '' && outro.endtime !== ''
+                && outro.starttime < evento.endtime && outro.endtime > evento.starttime)
+            .map(({ outro }) => ({
+                data,
+                inicio: evento.starttime > outro.starttime ? evento.starttime : outro.starttime,
+                fim: evento.endtime < outro.endtime ? evento.endtime : outro.endtime,
+                nome: outro.name,
+                agendas: rotuloAgendasConflito(minhas,
+                    outro.agendas?.length ? outro.agendas : agendaids),
+            }));
+    }
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -170,6 +231,17 @@
     });
     let dialogoEvento: HTMLDialogElement | undefined = $state();
     let paraExcluir = $state<{ dia: number; indice: number; nome: string } | null>(null);
+
+    // Sobreposição do evento em edição calculada sobre o rascunho do dia: a
+    // tela avisa onde e entre quais agendas o choque acontece, sem bloquear a
+    // gravação (a decisão de manter o encontro simultâneo é da gestão).
+    let conflitosEvento = $derived.by(() => {
+        if (diaAberto === null) {
+            return [];
+        }
+        const ignorar = typeof eventoEmEdicao === 'number' ? eventoEmEdicao : null;
+        return sobreposicoesDoEvento(formEvento, diaAberto, ignorar);
+    });
 
     // Estudantes das subturmas marcadas no evento: o modal mostra quem participa do
     // encontro (o snapshot `userids` de cada subturma é resolvido no servidor).
@@ -307,11 +379,12 @@
     $effect(() => {
         // Trocar as subturmas marcadas no evento recarrega os estudantes do modal.
         const ids = formEvento.subturmaids;
-        if (ids.length === 0) {
+        const projetoid = formEvento.projetoid;
+        if (ids.length === 0 || projetoid <= 0) {
             usuariosSubturmas = [];
             return;
         }
-        void carregarUsuariosSubturmas(ids);
+        void carregarUsuariosSubturmas(projetoid, ids);
     });
 
     /**
@@ -598,11 +671,11 @@
     }
 
     /** Estudantes das subturmas marcadas no evento (nomes resolvidos na API). */
-    async function carregarUsuariosSubturmas(ids: number[]): Promise<void> {
+    async function carregarUsuariosSubturmas(projetoid: number, ids: number[]): Promise<void> {
         const requisicao = ++requisicaoUsuarios;
         carregandoUsuarios = true;
         const r = await operationApi<{ usuarios: { id: number; nome: string; email?: string }[] }>(
-            config.apiUrl, config.sesskey, 'usuarios_subturmas', { ids },
+            config.apiUrl, config.sesskey, 'usuarios_subturmas', { projetoid, ids },
         );
         if (requisicao !== requisicaoUsuarios) {
             return;
@@ -828,9 +901,22 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">Edição de programação</h3>
+<div class="gs-acesso">
+    <!-- Todo o formulário (cabeçalho, avisos, calendário e ações) fica no mesmo
+         card com accordion; só a lista de programações cadastradas fica fora. -->
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><CalendarWeekOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-prog-cal-titulo">Edição de programação</h3>
+            <p class="sys-muted">
+                Escolha as agendas, os dias e a modalidade de horários; os eventos entram no calendário.
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -847,16 +933,25 @@
             </p>
         {/if}
 
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+        <form class="gs-acesso-form" aria-labelledby="gs-prog-cal-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Agendas
+                </legend>
             <MultiSelect rotulo="Agendas"
                 opcoes={agendas.map((agenda) => ({ id: agenda.id, nome: agenda.title || agenda.name }))}
                 bind:selecionados={agendaids} textoVazio="Nenhuma agenda cadastrada." />
+            </fieldset>
 
             {#if agendaids.length === 0}
                 <p class="sys-vazio">Selecione ao menos uma agenda para carregar a programação dela.</p>
             {:else if carregandoProgramacao}
                 <p class="sys-muted" role="status" aria-busy="true">Carregando a programação das agendas…</p>
             {:else}
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Dias e eventos
+                </legend>
             <p class="sys-muted">
                 Os eventos já gravados nas agendas selecionadas estão carregados abaixo e podem ser
                 editados; salvar grava o mesmo rascunho em todas elas.
@@ -916,13 +1011,17 @@
                 </ul>
             {/if}
 
-            <div class="gs-rodape">
+            </fieldset>
+
+            <div class="gs-acesso-acoes">
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando}
                     aria-busy={salvando}>Salvar</button>
             </div>
             {/if}
         </form>
     {/if}
+    </div>
+    </details>
 </div>
 
 <dialog bind:this={dialogoDia} class="sys-caixa-dialogo gs-modal-largo" aria-labelledby="gs-dia-titulo"
@@ -942,6 +1041,7 @@
         {:else if diaDetalhe}
             <ul class="gs-eventos-dia">
                 {#each diaDetalhe.eventos as evento, indice (indice)}
+                    {@const conflitos = sobreposicoesDoEvento(evento, diaDetalhe.data, indice)}
                     <li class="gs-evento-dia">
                         <div class="gs-evento-dia-info">
                             <strong>{evento.name}</strong>
@@ -962,6 +1062,14 @@
                                     {evento.subturmaids.length > 0
                                         ? `subturmas: ${evento.subturmaids.map((id) => nomesSubturmas.get(id) ?? `#${id}`).join(', ')}`
                                         : 'sem subturma mantida'}
+                                </span>
+                            {/if}
+                            {#if conflitos.length > 0}
+                                <span class="gs-evento-conflito-linha">
+                                    <Selo tom="aviso" tamanho="sm">Sobreposição</Selo>
+                                    {conflitos.map((conflito) =>
+                                        `${dataCurta(conflito.data)} · ${conflito.inicio}–${conflito.fim} · ${conflito.nome} · ${conflito.agendas}`
+                                    ).join(' | ')}
                                 </span>
                             {/if}
                         </div>
@@ -1022,6 +1130,20 @@
                     Ao salvar, o evento é gravado nas {agendaids.length} agendas selecionadas.
                 {/if}
             </p>
+        {/if}
+
+        {#if conflitosEvento.length > 0}
+            <Alerta tom="aviso" papel="status">
+                <strong>Sobreposição de horário</strong>
+                <ul class="gs-conflitos">
+                    {#each conflitosEvento as conflito, i (i)}
+                        <li>
+                            {dataCurta(conflito.data)} · {conflito.inicio}–{conflito.fim} · {conflito.nome}
+                            · Agendas: {conflito.agendas}
+                        </li>
+                    {/each}
+                </ul>
+            </Alerta>
         {/if}
 
         <div class="gs-evento-horarios">
@@ -1268,6 +1390,18 @@
         grid-column: 1 / -1;
         font-size: 0.85rem;
         color: var(--sys-muted);
+    }
+    .gs-evento-conflito-linha {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.82rem;
+    }
+    .gs-conflitos {
+        margin: 0.25rem 0 0;
+        padding-left: 1.2rem;
     }
     .gs-evento-dia-acoes {
         display: flex;

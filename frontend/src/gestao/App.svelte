@@ -23,6 +23,7 @@
         FileCheckOutline,
         FileCirclePlusOutline,
         FileDocOutline,
+        FileLinesOutline,
         FilePenOutline,
         GraduationCapOutline,
         GridOutline,
@@ -58,7 +59,7 @@
     // Modalidade de competência: cadastro de apoio das competências (§16).
     import CompetenciaModalidadeForm from './CompetenciaModalidadeForm.svelte';
     import type { CompetenciaModalidade } from '../lib/types';
-    import { ShapesOutline } from 'flowbite-svelte-icons';
+    import { ChevronDownOutline, ShapesOutline } from 'flowbite-svelte-icons';
     // Designação: usuário docente, unidades didáticas e período de vigência.
     import DocenciaForm from './DocenciaForm.svelte';
     import InformeForm from './InformeForm.svelte';
@@ -117,10 +118,13 @@ import DiarioForm from './DiarioForm.svelte';
     import CursosForm from '../curricular/CursosForm.svelte';
     import ListaCursos from '../curricular/ListaCursos.svelte';
     import DetalheCurso from '../curricular/DetalheCurso.svelte';
+    // Grade curricular do curso: curso → projeto → currículo herdados.
+    import GradeCurricular from '../curricular/GradeCurricular.svelte';
     import DesignUnidades from '../curricular/DesignUnidades.svelte';
     import DesignCurriculo from '../curricular/DesignCurriculo.svelte';
     import ArquivoUnidades from '../curricular/ArquivoUnidades.svelte';
     import AvaliacaoAprendizagem from '../curricular/AvaliacaoAprendizagem.svelte';
+    import LivroDigital from '../curricular/LivroDigital.svelte';
     import { CSV_CURSOS, CSV_CURRICULO } from '../curricular/types';
     import type {
         EntidadeCurriculo,
@@ -161,7 +165,7 @@ import DiarioForm from './DiarioForm.svelte';
     type EtapaCurricular = EntidadeUnidade | EntidadeCurriculo | EntidadeProjeto | EntidadeCursoAcademico;
     /** Fluxo aberto no drawer: um por atalho da tela. */
     type Fluxo = 'grupos' | 'estrutura' | 'enquete' | 'informe' | 'informefluxo' | 'especialidade'
-        | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'metodologia' | 'itens'
+        | 'competencia' | 'programacao' | 'publicacao' | 'listapresenca' | 'diario' | 'metodologia' | 'livro' | 'itens'
         | 'competencia_modalidade'
         | 'docencia'
         | FluxoCurricular;
@@ -186,7 +190,7 @@ import DiarioForm from './DiarioForm.svelte';
         // na etapa única dele. O prefixo evita colisão com 'avaliacao' (o fluxo
         // da Avaliação da aprendizagem) e com os demais atalhos.
         | 'curr_modulo' | 'curr_periodo' | 'curr_curriculo'
-        | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'curr_avaliacao';
+        | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'curr_avaliacao' | 'livro';
 
     // Cada atalho do fluxo de unidades abre o drawer na etapa única do seu
     // cadastro (§12): a Unidade didática, a Ementa e o Conteúdo curricular têm
@@ -333,6 +337,8 @@ import DiarioForm from './DiarioForm.svelte';
     // Fluxo da nova metodologia didática: cadastro simples, com a lista no fim
     // do próprio formulário.
     let metodologiaAberta = $state(false);
+    // Gestão de conteúdo: importação ODT, visualização e relação com conteúdos.
+    let livroAberto = $state(false);
     // Fluxo do cadastro de designação: usuário, unidades didáticas e vigência.
     let docenciaAberta = $state(false);
     // Autorizações: matriz de visibilidade dos botões por perfil.
@@ -364,19 +370,21 @@ import DiarioForm from './DiarioForm.svelte';
     let detalheCurricular = $state<{ registro: RegistroPedagogico; gatilho: HTMLElement | null } | null>(null);
 
     // Sidebar de ícones (§12): cada item tem nome em aria-label e tooltip em data-dica.
-    type Secao = 'novo' | 'cadastrados' | 'upload' | 'design' | 'arquivo' | 'acesso';
+    type Secao = 'novo' | 'cadastrados' | 'upload' | 'design' | 'arquivo' | 'grade' | 'acesso';
     let secaoAtiva = $state<Secao>('novo');
     const itensMenu: { valor: Secao; rotulo: string }[] = [
         { valor: 'novo', rotulo: 'Novo' },
         // A lista de cadastrados é embutida no fim do Novo (§13): o menu não tem
         // item próprio e a seção Cadastrados não existe em nenhum fluxo.
+        // Grade curricular: aparece só no atalho Curso, depois do Novo.
+        { valor: 'grade', rotulo: 'Grade curricular' },
         { valor: 'upload', rotulo: 'Upload em massa' },
         // Seções da gestão curricular: o mapa (Design) e a importação do ODT da
         // unidade didática (Arquivo) existem só no fluxo de unidades.
         { valor: 'design', rotulo: 'Design' },
         { valor: 'arquivo', rotulo: 'Arquivo' },
-        // Seção exclusiva dos fluxos de enquete, informe, aviso, programação,
-        // lista de presença e diário de instrução: formulário alternativo de envio.
+        // Seção exclusiva dos fluxos de enquete, aviso, programação, lista de
+        // presença e diário de instrução: formulário alternativo de envio.
         { valor: 'acesso', rotulo: 'Acesso' },
     ];
 
@@ -508,6 +516,7 @@ import DiarioForm from './DiarioForm.svelte';
             : fluxoCurricular ?? (
             docenciaAberta ? 'docencia'
                 : competenciaModalidadeAberta ? 'competencia_modalidade'
+                : livroAberto ? 'livro'
                 : metodologiaAberta ? 'metodologia'
                 : diarioAberto ? 'diario'
                     : listaPresencaAberta ? 'listapresenca'
@@ -637,7 +646,7 @@ import DiarioForm from './DiarioForm.svelte';
         }
         const rotulosCursos: Record<string, string> = {
             curso_tipo: 'Modalidades de curso cadastradas',
-            curso: 'Cursos acadêmicos cadastrados',
+            curso: 'Cursos cadastrados',
             projeto: 'Projetos pedagógicos cadastrados',
             curso_vinculo: 'Vínculos de curso cadastrados',
         };
@@ -696,6 +705,9 @@ import DiarioForm from './DiarioForm.svelte';
             if (fluxoCurricular === 'avaliacao') {
                 return 'Avaliação da aprendizagem';
             }
+            if (secaoAtiva === 'grade') {
+                return 'Grade curricular';
+            }
             if (secaoAtiva === 'upload') {
                 // O título segue o fluxo: o Upload em massa existe em unidades,
                 // currículo e cursos, e cada um tem a sua etapa de importação.
@@ -732,6 +744,7 @@ import DiarioForm from './DiarioForm.svelte';
                 : (NOVO_UNIDADES[chave] ?? '');
         }
         return competenciaModalidadeAberta ? 'Modalidade de competência'
+            : livroAberto ? 'Gestão de conteúdo'
             : metodologiaAberta ? 'Metodologia didática'
             : diarioAberto ? (secaoAtiva === 'acesso' ? 'Acesso ao diário de instrução'
                 : 'Diário de instrução')
@@ -747,7 +760,7 @@ import DiarioForm from './DiarioForm.svelte';
                     : etapaProgramacao === 'agenda' ? 'Agenda'
                         : etapaProgramacao === 'modalidade' ? 'Modalidade de horário'
                             : 'Programação')
-                    : informeFluxoAberto ? (etapaInformeFluxo === 'modalidade' ? 'Check-list'
+                    : informeFluxoAberto ? (etapaInformeFluxo === 'modalidade' ? 'Modalidade de check-list'
                         : etapaInformeFluxo === 'legenda' ? 'Legenda'
                             : etapaInformeFluxo === 'acao' ? 'Ação' : 'Modalidade de fluxo')
                     : informeAberto
@@ -865,6 +878,7 @@ import DiarioForm from './DiarioForm.svelte';
         listaPresencaAberta = modo === 'listapresenca';
         diarioAberto = modo === 'diario';
         metodologiaAberta = modo === 'metodologia';
+        livroAberto = modo === 'livro';
         // Modalidade de competência: cadastro de apoio das competências.
         competenciaModalidadeAberta = modo === 'competencia_modalidade';
         // Designação: usuário docente, unidades didáticas e período de vigência.
@@ -916,9 +930,9 @@ import DiarioForm from './DiarioForm.svelte';
                         : modo === 'projeto' ? 'projeto'
                             : modo === 'curso_vinculo' ? 'curso_vinculo' : 'curso_tipo';
         } else {
-            // A seção Acesso só existe nos fluxos de enquete, informe, aviso,
-            // programação e lista de presença: não pode ficar ativa ao trocar de fluxo.
-            if (!gestaoRestrita && modo !== 'informe' && modo !== 'enquete' && modo !== 'publicacao'
+            // A seção Acesso só existe nos fluxos de enquete, aviso, programação,
+            // lista de presença e diário: não pode ficar ativa ao trocar de fluxo.
+            if (!gestaoRestrita && modo !== 'enquete' && modo !== 'publicacao'
                 && modo !== 'programacao' && modo !== 'listapresenca' && modo !== 'diario'
                 && secaoAtiva === 'acesso') {
                 secaoAtiva = 'novo';
@@ -959,6 +973,7 @@ import DiarioForm from './DiarioForm.svelte';
         listaPresencaAberta = false;
         diarioAberto = false;
         metodologiaAberta = false;
+        livroAberto = false;
         competenciaModalidadeAberta = false;
         docenciaAberta = false;
         autorizacoesAberta = false;
@@ -1609,7 +1624,17 @@ import DiarioForm from './DiarioForm.svelte';
             // A matriz é a única tela do fluxo: sem etapas e sem lista.
             return valor === 'novo';
         }
+        if (livroAberto) {
+            // Gestão de conteúdo: lista, importação e visualização na seção Novo.
+            return valor === 'novo';
+        }
         if (fluxoCurricular !== null) {
+            // A grade curricular é a leitura pronta do curso: os projetos e os
+            // currículos vêm do vínculo do próprio curso. Ela não pertence aos
+            // atalhos de modalidade, projeto ou vínculo (§16).
+            if (valor === 'grade') {
+                return fluxoCurricular === 'cursos' && etapaCurricular === 'curso';
+            }
             // Design existe em unidades e currículo: as telas de cursos e de
             // avaliação da aprendizagem ainda não têm mapa. No currículo ele
             // continua visível mesmo nos atalhos de etapa única (Módulo, Período,
@@ -1644,7 +1669,7 @@ import DiarioForm from './DiarioForm.svelte';
             return valor === 'arquivo' && fluxoCurricular === 'unidades'
                 && !ementaSomente && !conteudoSomente;
         }
-        if (valor === 'design' || valor === 'arquivo') {
+        if (valor === 'design' || valor === 'arquivo' || valor === 'grade') {
             return false;
         }
         if (valor === 'upload') {
@@ -1655,12 +1680,12 @@ import DiarioForm from './DiarioForm.svelte';
         }
         // Acesso é o envio avulso do registro: não existe no atalho que só cadastra
         // a modalidade (§12).
+        // Nenhum fluxo expõe mais o item Acesso na sidebar: o envio é a própria
+        // etapa Novo do fluxo (Enquete, Aviso, Lista de presença, Diário de
+        // instrução e Programação). O formulário alternativo continua só como
+        // fallback de quem não tem `view` (gestão restrita), tratado acima.
         if (valor === 'acesso') {
-            return listaPresencaAberta || diarioAberto
-                || (programacaoAberta && etapaProgramacao === 'programacao')
-                || (informeAberto && etapaInforme !== 'modalidade')
-                || (enqueteAberta && etapaEnquete !== 'modalidade')
-                || (publicacaoAberta && etapaPublicacao !== 'modalidade');
+            return false;
         }
         // Os fluxos de etapa única (serviços, modalidade de enquete/informe/aviso,
         // metodologia, designação e diário) também usam a seção Cadastrados: a
@@ -1775,7 +1800,7 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 4. Competência e perfil por competências. -->
+        <!-- 4. Competência, perfil por competências e sua modalidade. -->
         <div class="gs-atalhos-grupo-cadastro">
         {#if podeFluxo('competencia')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Competência', aoAbrir: (elemento) => abrir(elemento, 'competencia') }} aria-label="Competência">
@@ -1787,12 +1812,17 @@ import DiarioForm from './DiarioForm.svelte';
             <UserGraduateOutline />
         </button>
         {/if}
+        {#if podeFluxo('competencia_modalidade')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de competência', aoAbrir: (elemento) => abrir(elemento, 'competencia_modalidade') }} aria-label="Modalidade de competência">
+            <ShapesOutline />
+        </button>
+        {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
         <!-- 5. Check-list, legenda e agenda. -->
         <div class="gs-atalhos-grupo-cadastro">
         {#if podeFluxo('checklist')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Check-list', aoAbrir: (elemento) => abrir(elemento, 'checklist') }} aria-label="Check-list">
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de check-list', aoAbrir: (elemento) => abrir(elemento, 'checklist') }} aria-label="Modalidade de check-list">
             <CheckCircleOutline />
         </button>
         {/if}
@@ -1827,11 +1857,6 @@ import DiarioForm from './DiarioForm.svelte';
         {#if podeFluxo('metodologia')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Metodologia didática', aoAbrir: (elemento) => abrir(elemento, 'metodologia') }} aria-label="Metodologia didática">
             <LightbulbOutline />
-        </button>
-        {/if}
-        {#if podeFluxo('competencia_modalidade')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de competência', aoAbrir: (elemento) => abrir(elemento, 'competencia_modalidade') }} aria-label="Modalidade de competência">
-            <ShapesOutline />
         </button>
         {/if}
         </div>
@@ -1932,6 +1957,11 @@ import DiarioForm from './DiarioForm.svelte';
         {#if podeFluxo('unidades')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Conteúdo curricular', aoAbrir: (elemento) => abrir(elemento, 'conteudo') }} aria-label="Conteúdo curricular">
             <ListOutline />
+        </button>
+        {/if}
+        {#if podeFluxo('livro')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Gestão de conteúdo', aoAbrir: (elemento) => abrir(elemento, 'livro') }} aria-label="Gestão de conteúdo">
+            <FileLinesOutline />
         </button>
         {/if}
         {#if podeFluxo('curr_curriculo')}
@@ -2119,6 +2149,9 @@ import DiarioForm from './DiarioForm.svelte';
                                 <ListOutline />
                             {:else if item.valor === 'upload'}
                                 <UploadOutline />
+                            {:else if item.valor === 'grade'}
+                                <!-- Lucide `layout-grid`: grade curricular do curso. -->
+                                <GridOutline />
                             {:else if item.valor === 'design'}
                                 <!-- Lucide `pen-tool`: mapa da unidade didática e do currículo. -->
                                 <PenNibOutline />
@@ -2126,7 +2159,7 @@ import DiarioForm from './DiarioForm.svelte';
                                 <!-- Lucide `archive`: importação do documento da unidade didática. -->
                                 <ArchiveOutline />
                             {:else}
-                                <!-- Lucide `key-round`: acesso ao envio do informe, da enquete, do aviso,
+                                <!-- Lucide `key-round`: acesso ao envio da enquete, do aviso,
                                      da programação e da lista de presença. -->
                                 <ApiKeyOutline />
                             {/if}
@@ -2138,7 +2171,7 @@ import DiarioForm from './DiarioForm.svelte';
 
             <div class="gs-conteudo">
                 <!-- Acesso é um formulário alternativo, não uma etapa: o seletor de etapas fica fora dele. -->
-                {#if podeVer && passos.length > 1 && !itensAberto && fluxoCurricular !== 'avaliacao' && secaoAtiva !== 'design' && secaoAtiva !== 'arquivo' && !((informeAberto || enqueteAberta || publicacaoAberta || programacaoAberta || listaPresencaAberta) && secaoAtiva === 'acesso')}
+                {#if podeVer && passos.length > 1 && !itensAberto && fluxoCurricular !== 'avaliacao' && secaoAtiva !== 'design' && secaoAtiva !== 'arquivo' && secaoAtiva !== 'grade' && !((informeAberto || enqueteAberta || publicacaoAberta || programacaoAberta || listaPresencaAberta) && secaoAtiva === 'acesso')}
                 <div class="gs-passos">
                     <ul class="sys-etapas gs-steps gs-tipos" aria-label={rotuloEtapas}>
                         {#each passos as p (p.valor)}
@@ -2177,18 +2210,24 @@ import DiarioForm from './DiarioForm.svelte';
                         {/key}
                         <!-- A lista da atividade especializada vem abaixo do formulário,
                              como no Novo grupo: o fluxo não tem seção Cadastradas. -->
-                        <section class="gs-cadastrados-embutidos" aria-label="Atividades especializadas cadastradas">
-                            <hr class="gs-divisor" />
-                            <h4 class="gs-passo-subtitulo">Atividades especializadas cadastradas</h4>
-                            <ListaNeuroAtividades {config} versao={versaoCadastros} aoEditar={editarNeuro}
-                                aoErro={erro} aoSucesso={salvoNeuro} />
-                        </section>
+                        <details class="sys-cartao gs-novo-card">
+                            <summary class="gs-novo-resumo gs-lista-resumo">
+                                <h4 class="gs-passo-subtitulo">Atividades especializadas cadastradas</h4>
+                                <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+                            </summary>
+                            <div class="sys-cartao-corpo gs-lista-corpo">
+                                <ListaNeuroAtividades {config} versao={versaoCadastros} aoEditar={editarNeuro}
+                                    aoErro={erro} aoSucesso={salvoNeuro} />
+                            </div>
+                        </details>
                     {/if}
                 {:else if fluxoCurricular !== null}
                     <!-- Gestão curricular: as telas de unidades, currículo e cursos, com
                          Design, Upload em massa e Arquivo próprios do fluxo de unidades. -->
                     {#if fluxoCurricular === 'avaliacao'}
                         <AvaliacaoAprendizagem {config} aoErro={erro} aoSucesso={salvoCurricular} />
+                    {:else if secaoAtiva === 'grade'}
+                        <GradeCurricular {config} />
                     {:else if secaoAtiva === 'design'}
                         {#if fluxoCurricular === 'unidades'}
                             <DesignUnidades {config} aoSalvo={salvoCurricular} />
@@ -2287,6 +2326,8 @@ import DiarioForm from './DiarioForm.svelte';
                             registro={metodologiaEditando} aoCancelar={cancelarEdicaoMetodologia}
                             aoEditar={editarMetodologia} aoDetalhar={abrirDetalheMetodologia} />
                     {/key}
+                {:else if livroAberto && secaoAtiva === 'novo'}
+                    <LivroDigital {config} aoSalvo={(msg) => { sucesso(msg); }} />
                 {:else if competenciaModalidadeAberta && secaoAtiva === 'novo'}
                     {#key competenciaModalidadeEditando?.id ?? 0}
                         <CompetenciaModalidadeForm {config} aoSalvo={salvoCompetenciaModalidade}
@@ -2313,12 +2354,17 @@ import DiarioForm from './DiarioForm.svelte';
                             aoEditar={(item) => editarPublicacao('publicacao', item.id)} />
                     {/key}
                 {:else if publicacaoAberta && secaoAtiva === 'acesso'}
+                    <!-- Fallback de quem não tem `view`: o Aviso não expõe mais o item
+                         Acesso na sidebar (§12); o envio alternativo só aparece na
+                         gestão restrita. -->
                     <AcessoPublicacao {config} aoSalvo={salvoPublicacao} />
                 {:else if programacaoAberta && secaoAtiva === 'acesso'}
                     <AcessoProgramacao {config} aoAbrir={abrirProgramacaoDaAgenda} />
                 {:else if enqueteAberta && secaoAtiva === 'acesso'}
                     <AcessoEnquete {config} aoSalvo={sucesso} />
                 {:else if informeAberto && secaoAtiva === 'acesso'}
+                    <!-- Fallback de quem não tem `view`: o Informe não expõe o item
+                         Acesso na sidebar, mas o envio alternativo continua disponível. -->
                     <AcessoInforme {config} aoSalvo={salvoInforme} />
                 {:else if informeFluxoAberto && secaoAtiva === 'novo' && etapaInformeFluxo === 'tipo'}
                     {#key informeTipoEditando?.id ?? 0}
@@ -2450,9 +2496,12 @@ import DiarioForm from './DiarioForm.svelte';
                 <!-- Padrão do Novo grupo (§13): a lista de cadastrados do fluxo vem
                      logo abaixo do formulário, no lugar da seção Cadastrados. -->
                 {#if secaoAtiva === 'novo' && cadastradosEmbutidos()}
-                    <section class="gs-cadastrados-embutidos" aria-label={rotuloListaEmbutida()}>
-                        <hr class="gs-divisor" />
-                        <h4 class="gs-passo-subtitulo">{rotuloListaEmbutida()}</h4>
+                    <details class="sys-cartao gs-novo-card">
+                        <summary class="gs-novo-resumo gs-lista-resumo">
+                            <h4 class="gs-passo-subtitulo">{rotuloListaEmbutida()}</h4>
+                            <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+                        </summary>
+                        <div class="sys-cartao-corpo gs-lista-corpo">
                         {#if competenciaModalidadeAberta}
                             <BotaoExportar {config} entidade="competencia_modalidade" aoErro={erro} />
                             <ListaModalidadesCompetencia {config} versao={versaoCadastros}
@@ -2520,7 +2569,8 @@ import DiarioForm from './DiarioForm.svelte';
                                 versao={versaoCadastros} aoEditar={editarCurricular} aoErro={erro}
                                 aoSucesso={salvoCurricular} aoDetalhar={abrirDetalheCurricular} />
                         {/if}
-                    </section>
+                        </div>
+                    </details>
                 {/if}
             </div>
         </div>

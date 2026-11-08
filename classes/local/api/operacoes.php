@@ -23,14 +23,18 @@ use local_gestaoacademica\local\capabilities;
 /**
  * Mapa canônico de ações da API e da capability exigida por cada uma (§14).
  *
- * A entrada `null` significa autorização fina no serviço (Caixa, Análise,
- * Arquivo e Acesso). O roteador não aceita ação fora deste mapa.
+ * A entrada `null` indica operação sem capability global; REGISTRO marca as
+ * operações cuja autorização depende do alvo e é validada pelo serviço. O
+ * roteador não aceita ação fora deste mapa.
  *
  * @package    local_gestaoacademica
  * @copyright  2026
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class operacoes {
+    /** Autorização depende do registro e é aplicada pelo serviço da operação. */
+    public const REGISTRO = '__autorizacao_por_registro__';
+
     /**
      * Devolve o mapa ação => capability.
      *
@@ -96,12 +100,13 @@ final class operacoes {
     'classificador_previa' => capabilities::MANAGE,
     'classificador_importar' => capabilities::MANAGE,
     'classificador_relacionar' => capabilities::MANAGE,
-    // Catálogo público do envio (GA-08): só as modalidades de fluxo de enquete, as
-    // modalidades e o tipo de cada pergunta — sem registros nem destinatários.
+    // Catálogo público do envio (GA-08): só os rótulos, tipos de pergunta e etapas
+    // sem identificação dos responsáveis — sem registros nem destinatários.
     'enquete_catalogo' => null,
-    // Lista de Cadastrados de enquete: leitura do plugin, com o resultado
-    // filtrado por usuário e sem os atributos internos (§14).
-    'enquete_listar' => capabilities::VIEW,
+    // Listagem administrativa completa da seção Gestão.
+    'enquete_listar' => capabilities::MANAGE,
+    // Listagem participante: a própria participação é a guarda de cada registro.
+    'enquete_participante_listar' => null,
     'enquete_detalhar' => capabilities::VIEW,
     'enquete_salvar' => null,
     'enquete_excluir' => capabilities::MANAGE,
@@ -127,7 +132,6 @@ final class operacoes {
     'cognitivo_parecer_salvar' => capabilities::MANAGE,
     'cognitivo_parecer_status' => capabilities::MANAGE,
     'cognitivo_parecer_excluir' => capabilities::MANAGE,
-    'questionarios_usuarios' => capabilities::RELATORIOS_DISCENTE,
     'questionarios_relatorio' => capabilities::RELATORIOS_DISCENTE,
     // O detalhe traz respostas e pareceres: exige a mesma leitura da lista.
     'relatorio_detalhar' => capabilities::VIEW,
@@ -188,13 +192,13 @@ final class operacoes {
     'perfil_proximo_codigo' => capabilities::VIEW,
     'perfil_salvar' => capabilities::MANAGE,
     'perfil_excluir' => capabilities::MANAGE,
-    'programacao_projetos' => capabilities::VIEW,
+    'programacao_projetos' => null,
     // Docentes designados para as unidades do evento (leitura do modal da programação).
     'programacao_docentes' => capabilities::VIEW,
     'programacao_listar' => null,
     'programacao_detalhar' => capabilities::VIEW,
     'programacao_proximo_codigo' => capabilities::VIEW,
-    'programacao_salvar' => null,
+    'programacao_salvar' => self::REGISTRO,
     'programacao_excluir' => capabilities::MANAGE,
     'publicacao_listar' => capabilities::VIEW,
     // Catálogo de formulário (modalidades de fluxo e modalidades de aviso): o
@@ -243,6 +247,16 @@ final class operacoes {
     'unidade_excluir_elementos' => capabilities::MANAGE,
     // Importação do documento de unidade didática (tela Arquivo da Gestão curricular).
     'unidade_arquivo_importar' => capabilities::MANAGE,
+    'livro_listar' => capabilities::VIEW,
+    'livro_detalhar' => capabilities::VIEW,
+    'livro_conteudos' => capabilities::VIEW,
+    'livro_importar' => capabilities::MANAGE,
+    'livro_salvar' => capabilities::MANAGE,
+    'livro_relacoes_salvar' => capabilities::MANAGE,
+    'livro_selecao_salvar' => capabilities::MANAGE,
+    'livro_selecao_relacoes_salvar' => capabilities::MANAGE,
+    'livro_selecao_excluir' => capabilities::MANAGE,
+    'livro_excluir' => capabilities::MANAGE,
     'curriculo_listar' => capabilities::VIEW,
     'curriculo_proximo_codigo' => capabilities::VIEW,
     'curriculo_quizzes' => capabilities::VIEW,
@@ -255,6 +269,7 @@ final class operacoes {
     'projeto_salvar' => capabilities::MANAGE,
     'projeto_excluir' => capabilities::MANAGE,
     'curso_listar' => capabilities::VIEW,
+    'curso_grade' => capabilities::VIEW,
     'curso_proximo_codigo' => capabilities::VIEW,
     'curso_salvar' => capabilities::MANAGE,
     'curso_excluir' => capabilities::MANAGE,

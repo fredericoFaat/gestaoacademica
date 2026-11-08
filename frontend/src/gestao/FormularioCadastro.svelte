@@ -8,6 +8,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaCadastrados from './ListaCadastrados.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { ChevronDownOutline, UsersOutline } from 'flowbite-svelte-icons';
     import type {
         Coorte,
         DadosDetalhe,
@@ -71,6 +72,7 @@
         // O código do registro em edição não pode ser trocado pelo próximo da etapa.
         geracaoCodigo++;
         codigo = d.title;
+        descricao = d.description ?? '';
         userids = d.userids ?? [];
         cohortids = d.cohortids ?? [];
         groupids = d.groupids ?? [];
@@ -102,10 +104,44 @@
         turma: 'Turmas cadastradas',
         subturma: 'Subturmas cadastradas',
     };
+    // O Novo segue o desenho do Acesso de informe (§12): hero, blocos numerados
+    // e ações no fim. Os rótulos variam com a etapa aberta no drawer.
+    const TITULO: Record<TipoCadastro, string> = {
+        grupo: 'Novo grupo',
+        turma: 'Nova turma',
+        subturma: 'Nova subturma',
+    };
+    const TITULO_EDICAO: Record<TipoCadastro, string> = {
+        grupo: 'Editar grupo',
+        turma: 'Editar turma',
+        subturma: 'Editar subturma',
+    };
+    const AJUDA: Record<TipoCadastro, string> = {
+        grupo: 'Organize as pessoas e as coortes que fazem parte do grupo.',
+        turma: 'Cadastre a turma e vincule os grupos e as pessoas dela.',
+        subturma: 'Cadastre a subturma e vincule as turmas e as pessoas dela.',
+    };
+    const BLOCO_DADOS: Record<TipoCadastro, string> = {
+        grupo: 'Dados do grupo',
+        turma: 'Dados da turma',
+        subturma: 'Dados da subturma',
+    };
+    const BLOCO_PESSOAS: Record<TipoCadastro, string> = {
+        grupo: 'Pessoas e coortes',
+        turma: 'Grupos e pessoas',
+        subturma: 'Turmas e pessoas',
+    };
+    const AJUDA_PESSOAS: Record<TipoCadastro, string> = {
+        grupo: 'Escolha os usuários e as coortes do grupo.',
+        turma: 'Escolha os grupos; os usuários deles são carregados e podem ser ajustados.',
+        subturma: 'Escolha as turmas; os usuários delas são carregados e podem ser ajustados.',
+    };
 
     let nome = $state('');
     let codigo = $state('');
-    // Grupo, turma e subturma não têm mais o campo Sigla (§16).
+    // Descrição opcional: fica no topo do formulário, como na modalidade de
+    // competência. Grupo, turma e subturma não têm mais o campo Sigla (§16).
+    let descricao = $state('');
 
     let usuarios = $state<Usuario[]>([]);
     let coortes = $state<Coorte[]>([]);
@@ -129,6 +165,7 @@
         if (tipoAtivo === tipoAnterior) return;
         tipoAnterior = tipoAtivo;
         erro = '';
+        descricao = '';
         void atualizarCodigo();
     });
 
@@ -233,7 +270,7 @@
         erro = '';
         salvando = true;
 
-        const base = { name: nome, title: codigo, tipo: tipoAtivo, id: idEditando };
+        const base = { name: nome, title: codigo, description: descricao.trim(), tipo: tipoAtivo, id: idEditando };
         let payload: Record<string, unknown>;
         if (tipoAtivo === 'grupo') {
             payload = { ...base, userids, cohortids };
@@ -265,6 +302,7 @@
     function limpar(): void {
         idEditando = 0;
         nome = '';
+        descricao = '';
         userids = [];
         cohortids = [];
         groupids = [];
@@ -273,59 +311,93 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {#if registro}
-            Editando: {registro.name || registro.title}
-        {:else}
-            {rotulosTipo[tipoAtivo]}
-        {/if}
-    </h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><UsersOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-cad-titulo">
+                {registro ? TITULO_EDICAO[tipoAtivo] : TITULO[tipoAtivo]}
+            </h3>
+            <p class="sys-muted">
+                {#if registro}
+                    Ajuste os dados de “{registro.name || registro.title}”.
+                {:else}
+                    {AJUDA[tipoAtivo]}
+                {/if}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
-    <form class="gs-campos" onsubmit={pedirConfirmacao}>
-        {#if tipoAtivo === 'grupo'}
-            <MultiSelect rotulo="Usuários" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
-                aoBuscar={buscarUsuarios} bind:selecionados={userids} />
-            <MultiSelect rotulo="Coortes" opcoes={coortes.map((c) => ({ id: c.id, nome: c.nome }))}
-                bind:selecionados={cohortids} />
-        {:else if tipoAtivo === 'turma'}
-            <MultiSelect rotulo="Grupos" opcoes={grupos} bind:selecionados={groupids}
-                textoVazio="Nenhum grupo cadastrado." />
-            <MultiSelect rotulo="Usuários dos grupos" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
-                aoBuscar={buscarUsuarios} bind:selecionados={userids} />
-            <p class="sys-muted">Os usuários são carregados ao escolher os grupos; ajuste a seleção se precisar.</p>
-        {:else}
-            <MultiSelect rotulo="Turmas" opcoes={turmas} bind:selecionados={turmaids}
-                textoVazio="Nenhuma turma cadastrada." />
-            <MultiSelect rotulo="Usuários das turmas" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
-                aoBuscar={buscarUsuarios} bind:selecionados={userids} />
-            <p class="sys-muted">Os usuários são carregados ao escolher as turmas; ajuste a seleção se precisar.</p>
-        {/if}
+    <form class="gs-acesso-form" aria-labelledby="gs-cad-titulo" onsubmit={pedirConfirmacao}>
+        <fieldset class="gs-acesso-bloco">
+            <legend class="gs-acesso-legenda">
+                <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[tipoAtivo]}
+            </legend>
+            <p class="sys-muted">A descrição é opcional e ajuda a identificar o cadastro.</p>
+            <label class="sys-label" for="gs-cad-descricao">Descrição</label>
+            <textarea id="gs-cad-descricao" class="sys-area-texto" rows="4"
+                bind:value={descricao}></textarea>
+        </fieldset>
 
-        <!-- Rodapé do kit (§13): secundário e depois primário, alinhados à direita
-             (`justify-content: flex-end` do tema) — o Salvar fica no canto direito. -->
-        <div class="gs-rodape">
+        <fieldset class="gs-acesso-bloco">
+            <legend class="gs-acesso-legenda">
+                <span class="gs-acesso-numero" aria-hidden="true">2</span> {BLOCO_PESSOAS[tipoAtivo]}
+            </legend>
+            <p class="sys-muted">{AJUDA_PESSOAS[tipoAtivo]}</p>
+
+            {#if tipoAtivo === 'grupo'}
+                <MultiSelect rotulo="Usuários" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
+                    aoBuscar={buscarUsuarios} bind:selecionados={userids} />
+                <MultiSelect rotulo="Coortes" opcoes={coortes.map((c) => ({ id: c.id, nome: c.nome }))}
+                    bind:selecionados={cohortids} />
+            {:else if tipoAtivo === 'turma'}
+                <MultiSelect rotulo="Grupos" opcoes={grupos} bind:selecionados={groupids}
+                    textoVazio="Nenhum grupo cadastrado." />
+                <MultiSelect rotulo="Usuários dos grupos" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
+                    aoBuscar={buscarUsuarios} bind:selecionados={userids} />
+            {:else}
+                <MultiSelect rotulo="Turmas" opcoes={turmas} bind:selecionados={turmaids}
+                    textoVazio="Nenhuma turma cadastrada." />
+                <MultiSelect rotulo="Usuários das turmas" opcoes={usuarios.map((u) => ({ id: Number(u.id), nome: u.nome }))}
+                    aoBuscar={buscarUsuarios} bind:selecionados={userids} />
+            {/if}
+        </fieldset>
+
+        <!-- Ações do kit (§13): secundário e depois primário, alinhados à direita. -->
+        <div class="gs-acesso-acoes">
             {#if registro}
                 <button type="button" class="sys-botao sys-botao-contorno" onclick={() => aoCancelar?.()}>Cancelar</button>
+            {:else}
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
             {/if}
             <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                 Salvar
             </button>
         </div>
     </form>
+    </div>
+    </details>
 
-    <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
-         do próprio formulário, com exportação, edição, detalhe e exclusão. -->
-    <section class="gs-cadastrados-embutidos" aria-label={LISTA[tipoAtivo]}>
-        <hr class="gs-divisor" />
-        <h4 class="gs-passo-subtitulo">{LISTA[tipoAtivo]}</h4>
-        <ListaCadastrados {config} tipo={tipoAtivo} versao={versaoListas}
-            {aoEditar} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
-    </section>
+    <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica em um
+         card próprio, fora do card do Novo, com exportação, edição, detalhe e
+         exclusão. -->
+    <details class="sys-cartao gs-novo-card">
+        <summary class="gs-novo-resumo gs-lista-resumo">
+            <h4 class="gs-passo-subtitulo">{LISTA[tipoAtivo]}</h4>
+            <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+        </summary>
+        <div class="sys-cartao-corpo gs-lista-corpo">
+            <ListaCadastrados {config} tipo={tipoAtivo} versao={versaoListas}
+                {aoEditar} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
+        </div>
+    </details>
 </div>
 
 <DialogoConfirmacao
@@ -344,13 +416,67 @@
     {#snippet detalhe()}
         <CodigoConfirmacao id="gs-codigo-confirmacao" bind:valor={codigo}
             ajuda={`Gerado automaticamente como ${prefixoCodigo[tipoAtivo]} + 4 números.`} />
-    {/snippet}
-</DialogoConfirmacao>
+    {/snippet}</DialogoConfirmacao>
 
 <style>
-    .gs-form {
-        display: grid;
-        gap: 1rem;
+    .gs-novo-card {
+        overflow: clip;
     }
-
+    .gs-novo-resumo {
+        list-style: none;
+        cursor: pointer;
+        border: 0;
+        border-radius: 0;
+        background: var(--sys-fundo-subtil);
+    }
+    .gs-novo-resumo::-webkit-details-marker {
+        display: none;
+    }
+    .gs-novo-resumo::marker {
+        content: '';
+    }
+    .gs-novo-resumo .gs-acesso-chamada {
+        flex: 1;
+        min-width: 0;
+    }
+    .gs-novo-seta {
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        color: var(--sys-muted);
+    }
+    .gs-novo-seta :global(svg) {
+        width: 1.15rem;
+        height: 1.15rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        transition: transform 0.18s ease;
+    }
+    .gs-novo-card[open] .gs-novo-seta :global(svg) {
+        transform: rotate(180deg);
+    }
+    .gs-novo-corpo {
+        padding-top: 1rem;
+    }
+    .gs-lista-resumo {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1rem 1.25rem;
+    }
+    .gs-lista-resumo .gs-passo-subtitulo {
+        margin: 0;
+    }
+    .gs-lista-corpo {
+        padding-top: 1rem;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .gs-novo-seta :global(svg) {
+            transition: none;
+        }
+    }
 </style>

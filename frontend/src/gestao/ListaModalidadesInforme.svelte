@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Cadastrados da etapa Modalidade de informe (§11).
      *
@@ -88,7 +89,8 @@
         <p class="sys-vazio">Nenhuma modalidade de informe cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Modalidade de informe">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de informe">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -101,9 +103,9 @@
                 </thead>
                 <tbody>
                     {#each visiveis as modalidade (modalidade.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={modalidade.id} rotulo={modalidade.title} bind:selecionados /></td>
-                            <td>{modalidade.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{modalidade.id}</code></td>
                             <td>{modalidade.title}</td>
                             <td>{modalidade.tiponome || SEM_DATA}</td>
                             <td>
@@ -125,10 +127,10 @@
                                     Excluir<span class="sr-only"> {modalidade.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaAtual} paginas={totalPaginas} rotulo="modalidades de informe"
             aoMudar={(nova) => (pagina = nova)} />

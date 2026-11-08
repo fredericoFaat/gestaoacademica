@@ -28,7 +28,7 @@
 defined('MOODLE_INTERNAL') || die();
 
     if ($oldversion < 2026110602) {
-        // O editor de livro digital saiu do plugin: a tabela da página não é
+        // O editor de conteúdo saiu do plugin: a tabela da página não é
         // mais usada nem declarada no install.xml. O passo só a apaga quando
         // existe, para instalações que chegaram a criar a página.
         $tabelaLivro = new \xmldb_table('local_gestaoacademica_livro_pagina');

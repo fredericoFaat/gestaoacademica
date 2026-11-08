@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de cursos (AGENTS.md §1).
@@ -38,7 +39,7 @@
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
     <div class="gs-relatorio-tabela">
-        <table class="sys-tabela">
+        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col">Curso acadêmico</th>
@@ -53,7 +54,7 @@
             </thead>
             <tbody>
                 {#each cursos as curso (curso.id)}
-                    <tr class:gs-linha-ativa={abertaId === curso.id}>
+                    <TableBodyRow class={abertaId === curso.id ? 'gs-linha-ativa' : ''}>
                         <td>
                             <strong>{curso.name}</strong>
                             <div class="gs-relatorio-meta">
@@ -113,9 +114,9 @@
                                 </button>
                             {/if}
                         </td>
-                    </tr>
+                    </TableBodyRow>
                 {/each}
             </tbody>
-        </table>
+        </Table>
     </div>
 {/if}

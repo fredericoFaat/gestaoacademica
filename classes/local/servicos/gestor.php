@@ -499,6 +499,7 @@ class gestor {
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
             'sigla' => (string) ($registro->sigla ?? ''),
+            'description' => (string) ($registro->description ?? ''),
         ];
         foreach (['userids', 'cohortids', 'groupids', 'turmaids'] as $campo) {
             if (property_exists($registro, $campo)) {

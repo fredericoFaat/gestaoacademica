@@ -5,6 +5,7 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import { ChevronDownOutline, GraduationCapOutline, LinkOutline, SchoolOutline } from 'flowbite-svelte-icons';
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -55,12 +56,20 @@
     // A modalidade de curso não tem campo Nome: o código é o rótulo.
     let semNome = $derived(entidade === 'curso_tipo' || entidade === 'curso');
     let codigo = $state('');
+    let descricao = $state('');
     let sigla = $state('');
     let tipoid = $state(0);
+    // Datas do curso ("Início em"/"Término em") no formato aaaa-mm-dd do input.
+    // Vazio = sem data; o serviço grava 0 e valida a ordem do período.
+    let datainicio = $state('');
+    let datafim = $state('');
 
     // Etapa de vínculo: uma seleção para curso, projeto, currículo e perfil;
     // multiseleção para turma e especialidade.
     let vinculoid = $state(0);
+    // Título do vínculo carregado na edição: enviado de volta para a gravação
+    // preservar o código gravado (a numeração não avança na edição, §6).
+    let vinculotitulo = $state('');
     let cursoid = $state(0);
     let projetoid = $state(0);
     let curriculoid = $state(0);
@@ -148,10 +157,26 @@
         if (registro && registro.entidade === entidade) {
             nome = registro.name;
             codigo = registro.title;
+            descricao = (registro as { description?: string }).description ?? '';
             // A sigla só existe no curso; a carga ignora o campo nas demais etapas.
             sigla = registro.entidade === 'curso' ? registro.sigla : '';
             if (registro.entidade === 'curso') {
                 tipoid = registro.tipoid;
+                datainicio = registro.datainicioiso ?? '';
+                datafim = registro.datafimiso ?? '';
+                // Editar o curso edita também o vínculo que o Novo grava junto: a
+                // seção carrega o vínculo do curso (o primeiro, quando houver mais
+                // de um) para os mesmos campos do cadastro novo (§16).
+                const vinculo = lista.vinculos.find((item) => item.cursoid === registro.id);
+                if (vinculo) {
+                    vinculoid = vinculo.id;
+                    vinculotitulo = vinculo.title;
+                    projetoid = vinculo.projetoid;
+                    curriculoid = vinculo.curriculoid;
+                    perfilid = vinculo.perfilid;
+                    turmaids = [...vinculo.turmaids];
+                    especialidadeids = [...vinculo.especialidadeids];
+                }
             }
             return;
         }
@@ -181,6 +206,10 @@
         evento.preventDefault();
         if (salvando) return;
         erro = '';
+        if (ehCurso && datainicio && datafim && datafim < datainicio) {
+            erro = 'O término do curso não pode ser anterior ao início.';
+            return;
+        }
         if (ehCurso && vinculoPreenchido) {
             const faltaNoVinculo = !projetoid ? 'Selecione o projeto pedagógico do vínculo.'
                 : !curriculoid ? 'Selecione o currículo do vínculo.'
@@ -270,11 +299,14 @@
             // Nos tipos sem Nome o servidor grava o código como rótulo.
             name: semNome ? '' : nome.trim(),
             title: codigo.trim(),
+            description: descricao.trim(),
             entidade,
         };
         if (entidade === 'curso') {
             dados.tipoid = tipoid;
             dados.sigla = sigla;
+            dados.datainicio = datainicio;
+            dados.datafim = datafim;
         }
         if (registro?.entidade === entidade) {
             dados.id = registro.id;
@@ -285,20 +317,24 @@
             erro = r.error;
             return;
         }
-        // O curso em criação é o dono do vínculo: grava a seção da tela nele assim
-        // que o curso existe (§16). Sem nenhum campo preenchido, o curso nasce sem
-        // vínculo.
-        if (ehCurso && !eraEdicao && vinculoPreenchido) {
-            const cursoidSalvo = Number((r as { id?: number }).id ?? 0);
+        // O curso é o dono do vínculo: grava a seção da tela nele assim que o
+        // curso existe (§16), tanto no cadastro novo quanto na edição — o Editar
+        // tem os mesmos campos do Novo. Sem nenhum campo preenchido, o curso fica
+        // sem vínculo.
+        if (ehCurso && vinculoPreenchido) {
+            const cursoidSalvo = eraEdicao && registro
+                ? registro.id : Number((r as { id?: number }).id ?? 0);
             if (cursoidSalvo > 0) {
                 const rv = await operationApi(config.apiUrl, config.sesskey, 'curso_vinculo_salvar', {
-                    title: '',
+                    // Na edição o título gravado volta como está: o código não muda.
+                    title: vinculoid > 0 ? vinculotitulo : '',
                     cursoid: cursoidSalvo,
                     projetoid,
                     curriculoid,
                     perfilid,
                     turmaids,
                     especialidadeids,
+                    ...(vinculoid > 0 ? { id: vinculoid } : {}),
                 });
                 if (!rv.ok) {
                     erro = rv.error;
@@ -309,8 +345,11 @@
         aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             nome = '';
+            descricao = '';
             sigla = '';
             tipoid = 0;
+            datainicio = '';
+            datafim = '';
             projetoid = 0;
             curriculoid = 0;
             perfilid = 0;
@@ -320,13 +359,17 @@
         }
     }
 
-    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
-    function cancelar(): void {
+    /** Limpa a etapa e volta ao cadastro novo. */
+    function limpar(): void {
         nome = '';
         codigo = '';
+        descricao = '';
         sigla = '';
         tipoid = 0;
+        datainicio = '';
+        datafim = '';
         vinculoid = 0;
+        vinculotitulo = '';
         cursoid = 0;
         projetoid = 0;
         curriculoid = 0;
@@ -335,13 +378,55 @@
         especialidadeids = [];
         erro = '';
         void atualizarCodigo();
+    }
+
+    /** Cancela a edição: limpa a etapa e devolve o controle ao App. */
+    function cancelar(): void {
+        limpar();
         aoCancelar?.();
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO[entidade]}` : ROTULO[entidade]}</h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true">
+            {#if entidade === 'curso_tipo'}
+                <SchoolOutline />
+            {:else if entidade === 'curso'}
+                <GraduationCapOutline />
+            {:else}
+                <LinkOutline />
+            {/if}
+        </span>
+        <div class="gs-acesso-chamada">
+            <h3 id="crs-titulo">
+                {editando
+                    ? `Editar ${ROTULO[entidade].toLowerCase()}`
+                    : entidade === 'curso_tipo'
+                        ? 'Nova modalidade de curso'
+                        : entidade === 'curso'
+                            ? 'Novo curso'
+                            : entidade === 'curso_vinculo'
+                                ? 'Novo vínculo de curso'
+                                : 'Novo cadastro'}
+            </h3>
+            <p class="sys-muted">
+                {#if entidade === 'curso_tipo'}
+                    Cadastre o Título e, se quiser, uma descrição. A modalidade é opcional no curso.
+                {:else if entidade === 'curso'}
+                    Informe a sigla, a modalidade, o período e o vínculo do curso.
+                {:else if ehVinculo}
+                    Escolha o curso, o projeto, o currículo, o perfil, as turmas e as especialidades.
+                {:else}
+                    Preencha os dados do cadastro.
+                {/if}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -353,7 +438,12 @@
             Para criar o vínculo, cadastre antes: {faltantes.join(', ')}.
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+        <form class="gs-acesso-form" aria-labelledby="crs-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span>
+                    {entidade === 'curso_tipo' ? 'Dados da modalidade' : entidade === 'curso' ? 'Dados do curso e vínculo' : 'Dados do vínculo'}
+                </legend>
             {#if ehVinculo}
                 <label class="sys-label" for="crs-curso">Curso</label>
                 <select id="crs-curso" class="sys-selecao" required bind:value={cursoid}>
@@ -407,17 +497,33 @@
                     </select>
                 {/if}
 
-                <!-- Modalidade de curso e curso não têm Descrição: o Título é o rótulo. -->
-                
+                {#if entidade === 'curso'}
+                    <label class="sys-label" for="crs-inicio">Início em</label>
+                    <input id="crs-inicio" class="sys-campo" type="date" bind:value={datainicio} />
+
+                    <label class="sys-label" for="crs-fim">Término em</label>
+                    <input id="crs-fim" class="sys-campo" type="date" bind:value={datafim} />
+                    <p class="sys-muted">Opcional: período de oferecimento do curso.</p>
+                {/if}
+
+                <label class="sys-label" for="crs-descricao">Descrição</label>
+                <textarea id="crs-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+                <p class="sys-muted">Opcional: informações complementares do cadastro.</p>
             {/if}
 
-            {#if ehCurso && !editando}
-                <!-- Vínculo do curso no próprio cadastro: o curso é o que está sendo
-                     criado, então não há dropdown de curso (§16). -->
-                <h4 class="gs-passo-subtitulo">Vínculo do curso</h4>
-                <p class="sys-muted">
-                    Opcional: o vínculo abaixo é gravado para o curso que está sendo criado.
-                </p>
+            </fieldset>
+
+            {#if ehCurso}
+                <!-- Vínculo do curso no próprio cadastro, novo e em edição: o curso
+                     é o que está sendo gravado, então não há dropdown de curso (§16). -->
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Vínculo do curso
+                    </legend>
+                    <p class="sys-muted">
+                        Opcional: o vínculo abaixo é gravado junto com o curso.
+                    </p>
 
                 <label class="sys-label" for="crs-projeto">Projeto pedagógico</label>
                 <select id="crs-projeto" class="sys-selecao" bind:value={projetoid}>
@@ -445,13 +551,16 @@
 
                 <MultiSelect rotulo="Turmas" opcoes={opcoesTurmas}
                     bind:selecionados={turmaids} textoVazio="Nenhuma turma cadastrada." />
-                <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
-                    bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
+                    <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
+                        bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
+                </fieldset>
             {/if}
 
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if editando}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
@@ -459,7 +568,8 @@
             </div>
         </form>
     {/if}
-
+    </div>
+    </details>
 </div>
 
 <DialogoConfirmacao

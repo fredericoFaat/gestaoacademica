@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { onMount } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -289,7 +290,7 @@
                                 a mesma ocupação, a mesma ação ou a mesma unidade podem aparecer em mais de uma linha.
                             </p>
                             <div class="overflow-x-auto">
-                                <table class="sys-tabela" aria-labelledby="gs-acesso-linhas-rotulo">
+                                <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-labelledby="gs-acesso-linhas-rotulo">
                                     <thead>
                                         <tr>
                                             <th scope="col">Linha</th>
@@ -301,7 +302,7 @@
                                     </thead>
                                     <tbody>
                                         {#each linhas as linha, indice (indice)}
-                                            <tr>
+                                            <TableBodyRow>
                                                 <th scope="row">{indice + 1}</th>
                                                 {#each slotsLista as slot (slot.token)}
                                                     <td>
@@ -322,10 +323,10 @@
                                                         Remover
                                                     </button>
                                                 </td>
-                                            </tr>
+                                            </TableBodyRow>
                                         {/each}
                                     </tbody>
-                                </table>
+                                </Table>
                             </div>
                             {#if linhas.length === 0}
                                 <p class="sys-vazio">Nenhuma linha. Adicione ao menos uma para publicar.</p>

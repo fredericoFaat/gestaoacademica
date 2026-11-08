@@ -7,6 +7,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import ListaCurriculos from './ListaCurriculos.svelte';
+    import { BookOpenOutline, ChevronDownOutline, ClipboardCheckOutline, ClockOutline, DrawSquareOutline, LayersOutline, LinkOutline } from 'flowbite-svelte-icons';
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import type {
@@ -100,6 +101,7 @@
 
     let nome = $state('');
     let codigo = $state('');
+    let descricao = $state('');
     let sigla = $state('');
     let datainicio = $state('');
     let curriculoid = $state(0);
@@ -198,6 +200,7 @@
             if (registro.entidade !== 'vinculo' && registro.entidade === entidade) {
                 nome = registro.name;
                 codigo = registro.title;
+                descricao = (registro as { description?: string }).description ?? '';
                 if (registro.entidade === 'curriculo') {
                     datainicio = paraInputData(registro.datainicio);
                     // Os vínculos do currículo são editados no próprio formulário.
@@ -460,6 +463,7 @@
             // Nos tipos sem Nome o servidor grava o código como rótulo.
             name: semNome ? '' : nome.trim(),
             title: codigo.trim(),
+            description: descricao.trim(),
             entidade,
         };
         if (ehCurriculo) {
@@ -508,6 +512,7 @@
         aoSalvo(`${ROTULO[entidade]} ${eraEdicao ? 'atualizado' : 'salvo'}.`);
         if (!eraEdicao) {
             nome = '';
+            descricao = '';
             sigla = '';
             datainicio = '';
             linhas = [];
@@ -519,10 +524,11 @@
         }
     }
 
-    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
-    function cancelar(): void {
+    /** Limpa a etapa e volta ao cadastro novo. */
+    function limpar(): void {
         nome = '';
         codigo = '';
+        descricao = '';
         sigla = '';
         datainicio = '';
         vinculoid = 0;
@@ -530,17 +536,72 @@
         unidadecurricularids = [];
         avaliacaotipoids = [];
         quizids = [];
+        linhas = [];
         erro = '';
         if (PREFIXO[entidade]) {
             void atualizarCodigo();
         }
+    }
+
+    /** Cancela a edição: limpa a etapa e devolve o controle ao App. */
+    function cancelar(): void {
+        limpar();
         aoCancelar?.();
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{editando ? `Editar: ${ROTULO[entidade]}` : ROTULO[entidade]}</h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true">
+            {#if entidade === 'modulo'}
+                <LayersOutline />
+            {:else if entidade === 'periodo'}
+                <ClockOutline />
+            {:else if entidade === 'vinculo'}
+                <LinkOutline />
+            {:else if entidade === 'prerequisito'}
+                <ClipboardCheckOutline />
+            {:else if entidade === 'avaliacao'}
+                <DrawSquareOutline />
+            {:else if entidade === 'avaliacao_tipo'}
+                <DrawSquareOutline />
+            {:else}
+                <BookOpenOutline />
+            {/if}
+        </span>
+        <div class="gs-acesso-chamada">
+            <h3 id="ccr-titulo">
+                {editando
+                    ? `Editar ${ROTULO[entidade].toLowerCase()}`
+                    : entidade === 'avaliacao'
+                        ? 'Nova avaliação'
+                        : entidade === 'avaliacao_tipo'
+                            ? 'Nova modalidade de avaliação'
+                            : entidade === 'vinculo'
+                                ? 'Vínculos do currículo'
+                                : entidade === 'prerequisito'
+                                    ? 'Pré-requisitos do currículo'
+                                    : `Novo ${ROTULO[entidade].toLowerCase()}`}
+            </h3>
+            <p class="sys-muted">
+                {#if ehCurriculo}
+                    Informe a data de início e as unidades didáticas que entram no currículo.
+                {:else if ehPrerequisito}
+                    Escolha o currículo e a unidade que vai receber os pré-requisitos.
+                {:else if ehVinculo}
+                    Monte as unidades didáticas vinculadas ao currículo.
+                {:else if ehAvaliacao}
+                    Defina a sigla, as unidades e as modalidades da avaliação.
+                {:else}
+                    Cadastre o Título e, se quiser, uma descrição.
+                {/if}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -559,7 +620,12 @@
             {/if}
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+        <form class="gs-acesso-form" aria-labelledby="ccr-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span>
+                    {ehCurriculo ? 'Dados do currículo' : ehPrerequisito ? 'Currículo e unidade didática' : ehVinculo ? 'Vínculos do currículo' : ehAvaliacao ? 'Dados da avaliação' : 'Dados do cadastro'}
+                </legend>
             {#if ehVinculo || ehPrerequisito}
                 <label class="sys-label" for="ccr-curriculo">Currículo</label>
                 <select id="ccr-curriculo" class="sys-selecao" required bind:value={curriculoid}
@@ -572,10 +638,10 @@
             {/if}
 
             {#if ehSimples || ehAvaliacao}
-                <!-- Módulo, período, currículo e modalidade de avaliação não têm
-                     Descrição: o Título (Módulo_/Período_/Currículo_/
-                     Modalidade_de_avaliação_) é o rótulo. -->
-                
+                <label class="sys-label" for="ccr-descricao">Descrição</label>
+                <textarea id="ccr-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+                <p class="sys-muted">Opcional: informações complementares do cadastro.</p>
             {/if}
 
             {#if ehCurriculo}
@@ -691,9 +757,13 @@
                 {/each}
             {/if}
 
-            <div class="gs-rodape">
+            </fieldset>
+
+            <div class="gs-acesso-acoes">
                 {#if editando}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
@@ -701,16 +771,22 @@
             </div>
         </form>
     {/if}
+    </div>
+    </details>
 
     <!-- Atalhos de etapa única: a lista da etapa fica no fim do próprio
-         formulário, como no Novo grupo (§13). -->
+         formulário, como no Novo grupo (§13), em card com accordion. -->
     {#if embutirLista}
-        <section class="gs-cadastrados-embutidos" aria-label={LISTA[entidade]}>
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">{LISTA[entidade]}</h4>
-            <ListaCurriculos {config} {entidade} {versao}
-                aoEditar={aoEditar} aoErro={aoErro} aoSucesso={aoSalvo} {aoDetalhar} />
-        </section>
+        <details class="sys-cartao gs-novo-card">
+            <summary class="gs-novo-resumo gs-lista-resumo">
+                <h4 class="gs-passo-subtitulo">{LISTA[entidade]}</h4>
+                <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+            </summary>
+            <div class="sys-cartao-corpo gs-lista-corpo">
+                <ListaCurriculos {config} {entidade} {versao}
+                    aoEditar={aoEditar} aoErro={aoErro} aoSucesso={aoSalvo} {aoDetalhar} />
+            </div>
+        </details>
     {/if}
 
 </div>

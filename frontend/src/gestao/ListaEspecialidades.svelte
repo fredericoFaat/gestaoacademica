@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import type { ConfigApp } from '../lib/mount';
@@ -129,22 +130,25 @@
             <p class="sys-vazio">Nenhuma certificação cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Certificação">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Certificação">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col">Sigla</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each certificacoesPagina as certificacao (certificacao.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={certificacao.id} rotulo={certificacao.title} bind:selecionados /></td>
-                                <td>{certificacao.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{certificacao.id}</code></td>
                                 <td>{certificacao.title}</td>
+                                <td>{certificacao.description || SEM_DATA}</td>
                                 <td>{certificacao.sigla || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -165,10 +169,10 @@
                                         Excluir<span class="sr-only"> {certificacao.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="certificações"
                 aoMudar={(nova) => (pagina = nova)} />
@@ -178,23 +182,26 @@
             <p class="sys-vazio">Nenhum quadro cadastrado.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Quadro">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Quadro">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each quadrosPagina as quadro (quadro.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={quadro.id} rotulo={quadro.title} bind:selecionados /></td>
-                                <td>{quadro.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{quadro.id}</code></td>
                                 <td>{quadro.title}</td>
                                 <td>{quadro.sigla || SEM_DATA}</td>
+                                <td>{quadro.description || SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                         onclick={() => aoEditar({ entidade: 'quadro', item: quadro })}>
@@ -214,10 +221,10 @@
                                         Excluir<span class="sr-only"> {quadro.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="quadros"
                 aoMudar={(nova) => (pagina = nova)} />
@@ -227,24 +234,27 @@
             <p class="sys-vazio">Nenhuma especialidade cadastrada.</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela" aria-label="Cadastrados: Especialidade">
+                <Table hoverable={true} striped={true} border={false}
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Especialidade">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
                             <th scope="col">ID</th>
                             <th scope="col">Título</th>
                             <th scope="col">Sigla</th>
+                            <th scope="col">Descrição</th>
                             <th scope="col">Quadros</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {#each especialidadesPagina as especialidade (especialidade.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td><SelecaoCaixa id={especialidade.id} rotulo={especialidade.title} bind:selecionados /></td>
-                                <td>{especialidade.id}</td>
+                                <td><code title="Use Nome#id no CSV para desambiguar">{especialidade.id}</code></td>
                                 <td>{especialidade.title}</td>
                                 <td>{especialidade.sigla || SEM_DATA}</td>
+                                <td>{especialidade.description || SEM_DATA}</td>
                                 <td>{especialidade.quadros.length ? especialidade.quadros.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -265,10 +275,10 @@
                                         Excluir<span class="sr-only"> {especialidade.name}</span>
                                     </button>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="especialidades"
                 aoMudar={(nova) => (pagina = nova)} />

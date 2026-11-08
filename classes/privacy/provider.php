@@ -68,6 +68,10 @@ class provider implements
         'local_gestaoacademica_metodologia_didatica',
         'local_gestaoacademica_competencia_modalidade',
         'local_gestaoacademica_docencia',
+        'local_gestaoacademica_livro_digital',
+        'local_gestaoacademica_livro_capitulo_conteudo',
+        'local_gestaoacademica_livro_selecao',
+        'local_gestaoacademica_livro_selecao_relacao',
         'local_gestaoacademica_publicacao_post',
         'local_gestaoacademica_enquete',
         'local_gestaoacademica_setor',
@@ -115,10 +119,12 @@ class provider implements
         'local_gestaoacademica_neuro_parecer',
         'local_gestaoacademica_cognitivo_parecer',
         'local_gestaoacademica_cognitivo_parecer_rev',
+        'local_gestaoacademica_tri_pessoa',
         'local_gestaoacademica_tri_item',
         'local_gestaoacademica_tri_medida',
         'local_gestaoacademica_historico_status',
         'local_gestaoacademica_informe_reenvio',
+        'local_gestaoacademica_informe_reenvio_visto',
     ];
 
     /**
@@ -145,6 +151,8 @@ class provider implements
         'local_gestaoacademica_tri_medida',
         'local_gestaoacademica_historico_status',
         'local_gestaoacademica_docencia',
+        'local_gestaoacademica_livro_digital',
+        'local_gestaoacademica_livro_selecao',
         'local_gestaoacademica_informe_reenvio',
         'local_gestaoacademica_informe_reenvio_visto',
         'local_gestaoacademica_aviso_visto',
@@ -320,6 +328,63 @@ class provider implements
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
             'privacy:metadata:local_gestaoacademica_docencia'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_livro_digital',
+            [
+                'title' => 'privacy:metadata:local_gestaoacademica:code',
+                'nome' => 'privacy:metadata:local_gestaoacademica_livro_digital',
+                'descricao' => 'privacy:metadata:local_gestaoacademica_livro_digital',
+                'filename' => 'privacy:metadata:local_gestaoacademica_livro_digital',
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_livro_digital'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_livro_capitulo',
+            [
+                'titulo' => 'privacy:metadata:local_gestaoacademica_livro_capitulo',
+                'ordem' => 'privacy:metadata:local_gestaoacademica:ordem',
+                'ancora' => 'privacy:metadata:local_gestaoacademica_livro_capitulo',
+            ],
+            'privacy:metadata:local_gestaoacademica_livro_capitulo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_livro_capitulo_conteudo',
+            [
+                'tiporelacao' => 'privacy:metadata:local_gestaoacademica_livro_capitulo_conteudo',
+                'relacaoid' => 'privacy:metadata:local_gestaoacademica_livro_capitulo_conteudo',
+                'conteudoid' => 'privacy:metadata:local_gestaoacademica_livro_capitulo_conteudo',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_livro_capitulo_conteudo'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_livro_selecao',
+            [
+                'titulo' => 'privacy:metadata:local_gestaoacademica_livro_selecao',
+                'texto' => 'privacy:metadata:local_gestaoacademica_livro_selecao',
+                'inicio' => 'privacy:metadata:local_gestaoacademica_livro_selecao',
+                'fim' => 'privacy:metadata:local_gestaoacademica_livro_selecao',
+                'userid' => 'privacy:metadata:local_gestaoacademica:userid',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_livro_selecao'
+        );
+
+        $collection->add_database_table(
+            'local_gestaoacademica_livro_selecao_relacao',
+            [
+                'tiporelacao' => 'privacy:metadata:local_gestaoacademica_livro_selecao_relacao',
+                'relacaoid' => 'privacy:metadata:local_gestaoacademica_livro_selecao_relacao',
+                'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
+            ],
+            'privacy:metadata:local_gestaoacademica_livro_selecao_relacao'
         );
 
         $collection->add_database_table(
@@ -625,7 +690,7 @@ class provider implements
         $collection->add_database_table(
             'local_gestaoacademica_curriculo_vinculo',
             [
-                'courseids' => 'privacy:metadata:local_gestaoacademica:courseids',
+                'courseids' => 'privacy:metadata:local_gestaoacademica:courseids_unidade',
                 'prerequisitoids' => 'privacy:metadata:local_gestaoacademica:prerequisitoids',
                 'usermodified' => 'privacy:metadata:local_gestaoacademica:usermodified',
             ],
@@ -822,7 +887,7 @@ class provider implements
                 'starttime' => 'privacy:metadata:local_gestaoacademica:starttime',
                 'endtime' => 'privacy:metadata:local_gestaoacademica:endtime',
                 'unidadeids' => 'privacy:metadata:local_gestaoacademica:unidadeids',
-                'courseids' => 'privacy:metadata:local_gestaoacademica:courseids',
+                'courseids' => 'privacy:metadata:local_gestaoacademica:courseids_evento',
             ],
             'privacy:metadata:local_gestaoacademica_lista_presenca_evento'
         );
@@ -854,7 +919,7 @@ class provider implements
                 'starttime' => 'privacy:metadata:local_gestaoacademica:starttime',
                 'endtime' => 'privacy:metadata:local_gestaoacademica:endtime',
                 'unidadeids' => 'privacy:metadata:local_gestaoacademica:unidadeids',
-                'courseids' => 'privacy:metadata:local_gestaoacademica:courseids',
+                'courseids' => 'privacy:metadata:local_gestaoacademica:courseids_evento',
             ],
             'privacy:metadata:local_gestaoacademica_diario_evento'
         );
@@ -1334,6 +1399,141 @@ class provider implements
             );
         }
 
+        // Conteúdos importados pelo usuário, com os capítulos e os
+        // conteúdos curriculares relacionados.
+        $livros = $DB->get_records(
+            'local_gestaoacademica_livro_digital',
+            ['userid' => $userid],
+            'timemodified DESC, id DESC'
+        );
+        if ($livros) {
+            $dados = [];
+            foreach ($livros as $livro) {
+                $capitulos = $DB->get_records(
+                    'local_gestaoacademica_livro_capitulo',
+                    ['livroid' => $livro->id],
+                    'ordem ASC, id ASC'
+                );
+                $capitulosDados = [];
+                foreach ($capitulos as $capitulo) {
+                    $relacoes = $DB->get_records(
+                        'local_gestaoacademica_livro_capitulo_conteudo',
+                        ['capituloid' => $capitulo->id],
+                        'id ASC'
+                    );
+                    $relacionados = [
+                        'conteudos' => [],
+                        'unidades' => [],
+                        'ementas' => [],
+                        'avaliacoes' => [],
+                    ];
+                    $mapa = [
+                        'conteudo' => ['conteudos', 'local_gestaoacademica_unidade_curricular_elemento'],
+                        'unidade' => ['unidades', 'local_gestaoacademica_unidade_curricular'],
+                        'ementa' => ['ementas', 'local_gestaoacademica_unidade_curricular_ementa'],
+                        'avaliacao' => ['avaliacoes', 'local_gestaoacademica_curriculo_avaliacao'],
+                    ];
+                    foreach ($relacoes as $relacao) {
+                        $tipo = (string) ($relacao->tiporelacao ?? 'conteudo');
+                        if (!isset($mapa[$tipo])) {
+                            continue;
+                        }
+                        $refid = (int) ($relacao->relacaoid ?? 0);
+                        if ($refid <= 0) {
+                            $refid = (int) ($relacao->conteudoid ?? 0);
+                        }
+                        [$chave, $tabela] = $mapa[$tipo];
+                        $titulo = $DB->get_field($tabela, 'title', ['id' => $refid]);
+                        if ($titulo !== false) {
+                            $relacionados[$chave][] = $titulo;
+                        }
+                    }
+                    $capitulosDados[] = (object) [
+                        'titulo' => $capitulo->titulo,
+                        'ordem' => (int) $capitulo->ordem,
+                        'conteudos' => $relacionados['conteudos'],
+                        'unidades' => $relacionados['unidades'],
+                        'ementas' => $relacionados['ementas'],
+                        'avaliacoes' => $relacionados['avaliacoes'],
+                    ];
+                }
+                $dados[] = (object) [
+                    'titulo' => $livro->title,
+                    'nome' => $livro->nome,
+                    'arquivo' => $livro->filename,
+                    'criado_em' => transform::datetime($livro->timecreated),
+                    'modificado_em' => transform::datetime($livro->timemodified),
+                    'capitulos' => $capitulosDados,
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:livro_digital', 'local_gestaoacademica')],
+                (object) ['livros' => $dados]
+            );
+        }
+
+        // Seleções de texto criadas pelo usuário, com o livro de origem e os
+        // itens curriculares relacionados.
+        $selecoesTexto = $DB->get_records(
+            'local_gestaoacademica_livro_selecao',
+            ['userid' => $userid],
+            'timemodified DESC, id DESC'
+        );
+        if ($selecoesTexto) {
+            $mapaSelecao = [
+                'conteudo' => ['conteudos', 'local_gestaoacademica_unidade_curricular_elemento'],
+                'unidade' => ['unidades', 'local_gestaoacademica_unidade_curricular'],
+                'ementa' => ['ementas', 'local_gestaoacademica_unidade_curricular_ementa'],
+                'avaliacao' => ['avaliacoes', 'local_gestaoacademica_curriculo_avaliacao'],
+            ];
+            $dados = [];
+            foreach ($selecoesTexto as $selecaoTexto) {
+                $relacionados = [
+                    'conteudos' => [],
+                    'unidades' => [],
+                    'ementas' => [],
+                    'avaliacoes' => [],
+                ];
+                $relacoesSelecao = $DB->get_records(
+                    'local_gestaoacademica_livro_selecao_relacao',
+                    ['selecaoid' => $selecaoTexto->id],
+                    'id ASC'
+                );
+                foreach ($relacoesSelecao as $relacaoSelecao) {
+                    $tipoSelecao = (string) ($relacaoSelecao->tiporelacao ?? 'conteudo');
+                    if (!isset($mapaSelecao[$tipoSelecao])) {
+                        continue;
+                    }
+                    [$chaveSelecao, $tabelaSelecao] = $mapaSelecao[$tipoSelecao];
+                    $tituloSelecao = $DB->get_field($tabelaSelecao, 'title',
+                        ['id' => (int) $relacaoSelecao->relacaoid]);
+                    if ($tituloSelecao !== false) {
+                        $relacionados[$chaveSelecao][] = $tituloSelecao;
+                    }
+                }
+                $livroSelecao = $DB->get_record('local_gestaoacademica_livro_digital',
+                    ['id' => $selecaoTexto->livroid], 'id, title, nome');
+                $dados[] = (object) [
+                    'livro' => $livroSelecao ? $livroSelecao->nome : '',
+                    'codigo_livro' => $livroSelecao ? $livroSelecao->title : '',
+                    'titulo' => $selecaoTexto->titulo,
+                    'texto' => $selecaoTexto->texto,
+                    'inicio' => (int) $selecaoTexto->inicio,
+                    'fim' => (int) $selecaoTexto->fim,
+                    'conteudos' => $relacionados['conteudos'],
+                    'unidades' => $relacionados['unidades'],
+                    'ementas' => $relacionados['ementas'],
+                    'avaliacoes' => $relacionados['avaliacoes'],
+                    'criada_em' => transform::datetime($selecaoTexto->timecreated),
+                    'modificada_em' => transform::datetime($selecaoTexto->timemodified),
+                ];
+            }
+            $escritor->export_data(
+                [$plugin, get_string('privacy:export:livro_selecao', 'local_gestaoacademica')],
+                (object) ['selecoes' => $dados]
+            );
+        }
+
         // Trilha de auditoria do próprio usuário. O payload gravado (dados) não é
         // exportado porque guarda ids de terceiros; a ação em si é o dado do usuário.
         $auditorias = $DB->get_records(
@@ -1373,6 +1573,10 @@ class provider implements
         if ($context->contextlevel !== CONTEXT_SYSTEM) {
             return;
         }
+
+        // A gestão de conteúdo tem capítulos e relações filhas; o arquivo ODT também
+        // precisa sair antes de a linha do conteúdo ser apagada.
+        self::apagar_dependencias_livros_digitais();
 
         // Inclui parecer e auditoria: as duas guardam userid e já eram apagadas
         // na exclusão por usuário — a exclusão em massa precisa fazer o mesmo.
@@ -1441,6 +1645,8 @@ class provider implements
     private static function apagar_usuario(int $userid): void {
         global $DB;
 
+        self::apagar_dependencias_livros_digitais($userid);
+
         foreach (self::TABELAS_COM_USERID as $tabela) {
             $DB->delete_records($tabela, ['userid' => $userid]);
         }
@@ -1476,6 +1682,71 @@ class provider implements
 
         // Avisos: tira as linhas do usuário e rerrenderiza o texto.
         publicacoes::remover_usuario($userid);
+    }
+
+    /**
+     * Remove capítulos, relações e arquivos dos conteúdos.
+     *
+     * A linha do livro é apagada pela lista `TABELAS_COM_USERID`; as filhas e o
+     * ODT ficam aqui, antes, para não deixar registros órfãos nem arquivo em
+     * moodledata. Com `$userid = 0` alcança todos os livros.
+     *
+     * @param int $userid usuário ou 0 para todos
+     */
+    private static function apagar_dependencias_livros_digitais(int $userid = 0): void {
+        global $DB;
+
+        $condicoes = $userid > 0 ? ['userid' => $userid] : [];
+        $livros = $DB->get_records('local_gestaoacademica_livro_digital', $condicoes, '', 'id');
+        if (!$livros) {
+            return;
+        }
+
+        $ids = array_map('intval', array_keys($livros));
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'livro');
+
+        // Seleções dos livros alcançados e também as criadas pelo próprio
+        // usuário em livro de outra pessoa (o registro pessoal sai junto).
+        $condicaoSelecao = "livroid $insql";
+        $paramsSelecao = $params;
+        if ($userid > 0) {
+            $condicaoSelecao .= ' OR userid = :selecaouser';
+            $paramsSelecao['selecaouser'] = $userid;
+        }
+        $selecoes = $DB->get_records_select('local_gestaoacademica_livro_selecao',
+            $condicaoSelecao, $paramsSelecao, '', 'id');
+        if ($selecoes) {
+            $selecaoids = array_map('intval', array_keys($selecoes));
+            [$sinsql, $sparams] = $DB->get_in_or_equal($selecaoids, SQL_PARAMS_NAMED, 'selecao');
+            $DB->delete_records_select('local_gestaoacademica_livro_selecao_relacao',
+                "selecaoid $sinsql", $sparams);
+            $DB->delete_records_select('local_gestaoacademica_livro_selecao',
+                "id $sinsql", $sparams);
+        }
+
+        $capitulos = $DB->get_records_select(
+            'local_gestaoacademica_livro_capitulo',
+            "livroid $insql",
+            $params,
+            '',
+            'id'
+        );
+        if ($capitulos) {
+            $capituloids = array_map('intval', array_keys($capitulos));
+            [$cinsql, $cparams] = $DB->get_in_or_equal($capituloids, SQL_PARAMS_NAMED, 'capitulo');
+            $DB->delete_records_select(
+                'local_gestaoacademica_livro_capitulo_conteudo',
+                "capituloid $cinsql",
+                $cparams
+            );
+            $DB->delete_records_select('local_gestaoacademica_livro_capitulo', "id $cinsql", $cparams);
+        }
+
+        $fs = get_file_storage();
+        $contextid = \context_system::instance()->id;
+        foreach ($ids as $id) {
+            $fs->delete_area_files($contextid, 'local_gestaoacademica', 'livro', $id);
+        }
     }
 
     /**

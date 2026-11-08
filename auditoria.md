@@ -1,10 +1,9 @@
-# Trilha de auditoria — chave do HMAC e validação periódica
+# Trilha de auditoria — HMAC obrigatório e checkpoint externo
 
 Procedimento operacional da trilha `local_gestaoacademica_auditoria`
-(implementação e regras de código na §10 do `AGENTS.md`). Três assuntos: como
-configurar a chave que fecha o hash com HMAC, como conferir a cadeia de forma
-recorrente (tarefa agendada e CLI) e o que fazer quando há quebra — inclusive o
-teste controlado de adulteração.
+(implementação e regras de código na §10 do `AGENTS.md`). Este procedimento cobre
+a chave HMAC obrigatória, o destino externo append-only, a validação recorrente e
+a resposta a quebras.
 
 ## 1. O que a cadeia garante
 
@@ -13,24 +12,32 @@ payload em JSON canônico e um `hash` que encadeia a linha ao `hash` da anterior
 Alterar uma linha antiga quebra a cadeia a partir dela — é o que permite
 perceber adulteração direta no banco, sem guardar cópia dos dados pessoais.
 
+As ações da API são executadas dentro de uma transação delegada no roteador. A
+resposta de sucesso confirma a operação e a linha de auditoria juntas; respostas
+de erro revertem a transação. Serviços chamados fora da API precisam gravar a
+auditoria por callback dentro da transação local. A tarefa externa publica cada
+linha em um destino remoto a cada 15 minutos; isso limita a janela entre o commit
+local e a âncora externa.
+
 O campo `versao` diz como o hash daquela linha foi calculado:
 
 | `versao` | Formato | Quando aparece |
 |---|---|---|
 | 1 | SHA-256 sem a `description` | linhas anteriores à coluna `versao` |
-| 2 | SHA-256 com a `description` | site sem a chave configurada |
-| 3 | HMAC-SHA-256 com a `description` | site com a chave configurada |
+| 2 | SHA-256 com a `description` | linhas legadas gravadas sem chave |
+| 3 | HMAC-SHA-256 com a `description`, sem autenticar `versao` | formato legado |
+| 4 | HMAC-SHA-256 de envelope JSON canônico com `versao` e todos os campos | obrigatório para novas gravações |
 
 As linhas antigas **não** são recalculadas: refazer o hash apagaria a prova de
-que a descrição ficava de fora da conta. A cadeia pode ser mista (1 → 2 → 3) e
-continua válida — cada linha é conferida pelo próprio formato e o elo usa o hash
-gravado.
+que a descrição ficava de fora da conta. A cadeia pode ser mista (1 → 2 → 3 → 4)
+e continua validável pelo formato de cada linha. A âncora externa detecta
+alterações e truncamentos ocorridos depois da publicação do respectivo checkpoint.
 
 ## 2. Configurar a chave do HMAC
 
-A chave fica no `config.php` do site, **fora do banco**: quem tem acesso ao SGBD
-não consegue recalcular a cadeia. Sem ela a trilha continua funcionando, mas em
-SHA-256 (versão 2), que qualquer um com acesso ao banco reproduz.
+A chave fica no `config.php` do site, **fora do banco**. Novas gravações auditadas
+falham de forma segura se ela não estiver configurada; não há fallback para SHA-256
+sem segredo.
 
 ### 2.1 Gerar a chave
 
@@ -51,6 +58,15 @@ demais configurações do site:
 // fora do banco. O CLI local/gestaoacademica/cli/auditoria_validar.php confere a
 // cadeia com ela.
 $CFG->local_gestaoacademica_auditoria_secret = 'COLE_A_CHAVE_AQUI';
+$CFG->local_gestaoacademica_auditoria_legado_ate_id = 0;
+```
+
+A chave precisa ter no mínimo 64 caracteres (256 bits quando gerada pelo comando
+acima). O plugin também precisa de um destino HTTPS append-only e um token Bearer:
+
+```php
+$CFG->local_gestaoacademica_auditoria_endpoint = 'https://auditoria.exemplo.edu/gestaoacademica';
+$CFG->local_gestaoacademica_auditoria_token = 'TOKEN_FORNECIDO_PELO_DESTINO';
 ```
 
 - **Faça backup do `config.php` antes** de editar (o arquivo não está no git).
@@ -61,24 +77,65 @@ $CFG->local_gestaoacademica_auditoria_secret = 'COLE_A_CHAVE_AQUI';
 - **Ambientes com mais de um servidor** (cluster, balanceador): a chave precisa
   ser **a mesma** em todos os nós; com chaves diferentes, as linhas gravadas em
   um nó aparecem como `hash` quebrado no outro.
-- Guarde a chave no gerenciador de segredos / backup do site. O backup do banco
-  **não** a contém: restaurar o banco sem a chave deixa as linhas da versão 3
-  inconferíveis (aparecem como `semchave`).
+- Guarde chave e token no gerenciador de segredos / backup protegido do site. O
+  backup do banco **não** os contém. Sem a chave, linhas HMAC são inconferíveis e
+  novas gravações auditadas são recusadas.
+- Configure o mesmo segredo HMAC no destino remoto para validar os eventos e
+  assinar as respostas do cursor. O token Bearer deve ser distinto e limitado a
+  append/read do cursor.
 
 ### 2.3 Ativar depois de já haver histórico
 
-É o caso normal: as linhas gravadas até aqui ficam na versão 1 ou 2 e as novas
-nascem na 3. O validador confere cada uma pelo formato dela, então a ativação não
-exige migração nem recálculo. A linha de base do “a partir de quando o HMAC vale”
-é o primeiro `id` com `versao = 3`.
+As linhas antigas continuam nas versões 1–3; as novas nascem na versão 4. O
+validador confere cada uma pelo formato próprio, sem recálculo nem migração. A
+primeira publicação cria a âncora remota; a partir daí, adulteração ou remoção de
+linhas já ancoradas causa divergência do cursor.
+
+`auditoria_legado_ate_id` é o último ID permitido nos formatos antigos e fica
+no `config.php`, fora do banco. Em uma instalação limpa ou nesta instalação de
+desenvolvimento, mantenha `0`. Ao atualizar um site com histórico anterior,
+valide-o e configure para o último ID legado antes de habilitar as novas
+gravações; acima desse corte o validador exige versão 4 e rejeita downgrade.
 
 ### 2.4 Não troque a chave sem necessidade
 
-Trocar a chave torna **todas** as linhas da versão 3 inconferíveis (`hash` não
+Trocar a chave torna **todas** as linhas HMAC inconferíveis (`hash` não
 confere, não `semchave`), e não há como recuperá-las: o hash antigo dependia da
 chave antiga. Se a troca for inevitável (vazamento), trate como incidente:
 guarde a chave antiga em local restrito, registre a data da troca e valide a
 cadeia **antes** da troca, para ter o atestado do trecho íntegro.
+
+### 2.5 Contrato do destino externo
+
+O destino deve ser HTTPS, independente do banco Moodle e append-only/WORM. O
+plugin consulta `GET {endpoint}/v1/head` e publica cada evento em
+`POST {endpoint}/v1/events`. O serviço valida o Bearer token e o HMAC, rejeita
+forks e alterações, e aceita repetição idempotente do mesmo evento.
+
+O cursor remoto e a confirmação de cada POST usam:
+
+```json
+{"auditid":123,"hash":"<sha256-hex>","timecreated":1794000000,"signature":"<hmac-sha256-hex>"}
+```
+
+A assinatura cobre os outros três campos em JSON UTF-8, com chaves ordenadas
+lexicograficamente, sem espaços e sem escapar Unicode ou `/`. Para uma cadeia
+vazia, o destino retorna `auditid: 0`, `timecreated: 0` e 64 zeros em `hash`,
+também assinados.
+
+O evento POST contém `plugin`, `auditid`, `version`, `hashprevious`, `hash`,
+`timecreated` e `signature`. A assinatura cobre os seis primeiros campos,
+serializados pelas mesmas regras. O destino assina a resposta com a mesma chave
+HMAC. O plugin confere o cursor remoto, a assinatura e os hashes antes de avançar.
+
+A tarefa `\local_gestaoacademica\task\auditoria_publicar` roda a cada 15
+minutos, confere o cursor remoto, valida os registros locais ainda não publicados
+e publica até 100 eventos pendentes. A tarefa diária `auditoria_validar` percorre
+a cadeia local completa. Sem endpoint
+ou token, ou diante de divergência, a tarefa falha visivelmente e não avança o
+cursor. A janela máxima normal entre o commit local e a âncora externa é de 15
+minutos. Se a cadeia for reiniciada com destino já ativo, o cursor externo deve
+ser reinicializado de forma autorizada e registrada; nunca o apague como rotina.
 
 ## 3. Validar a cadeia
 
@@ -99,8 +156,8 @@ Saída com quebra (e código de saída **1**):
 
 ```
 Cadeia QUEBRADA em 2 registro(s):
-  #237 enquete_salvar / enquete (12, versão 3): hash não confere com o conteúdo gravado
-  #238 enquete_excluir / enquete (12, versão 3): hash anterior não é o hash do registro precedente
+  #237 enquete_salvar / enquete (12, versão 4): hash não confere com o conteúdo gravado
+  #238 enquete_excluir / enquete (12, versão 4): hash anterior não é o hash do registro precedente
 ```
 
 Com `--json` o resultado sai em uma linha, para monitoração:
@@ -136,7 +193,8 @@ O plugin registra a tarefa `\local_gestaoacademica\task\auditoria_validar` em
 `db/tasks.php`, habilitada, diária às **03:20**. Ela faz a mesma varredura do CLI
 e, além de registrar o resultado, **falha** quando a cadeia quebra — a falha
 aparece no painel de tarefas agendadas e o Moodle avisa o administrador. Não é
-preciso cron do sistema.
+preciso cron do sistema. A tarefa `auditoria_publicar` roda a cada 15 minutos e
+mantém a âncora externa atualizada.
 
 - O resultado fica na configuração do plugin (`auditoria_validar`), lido pela
   **Gestão**: quem tem `manage` vê um alerta de erro acima dos atalhos com o
@@ -150,6 +208,12 @@ preciso cron do sistema.
 php admin/tool/task/schedule_task.php --execute='\local_gestaoacademica\task\auditoria_validar'
 ```
 
+Para publicar ou conferir o cursor remoto manualmente:
+
+```bash
+php admin/tool/task/schedule_task.php --execute='\local_gestaoacademica\task\auditoria_publicar'
+```
+
 - O CLI `cli/auditoria_validar.php` continua sendo a via de diagnóstico: imprime
   a lista completa das quebras (a tarefa e a Gestão mostram um resumo) e também
   grava o resultado para o aviso.
@@ -160,8 +224,8 @@ php admin/tool/task/schedule_task.php --execute='\local_gestaoacademica\task\aud
 |---|---|---|
 | `hash` | o conteúdo da linha não gera o hash gravado | adulteração da linha (ou troca da chave do HMAC) |
 | `elo` | `hashanterior` não é o hash da linha anterior | linha apagada/inserida no meio, ou hash de linha anterior alterado |
-| `versao` | valor de `versao` fora de 1–3 | linha gravada por versão desconhecida do plugin |
-| `semchave` | linha da versão 3 sem a chave no `config.php` | configuração ausente/incompleta, não adulteração |
+| `versao` | valor de `versao` fora de 1–4 | linha gravada por versão desconhecida do plugin |
+| `semchave` | linha HMAC sem a chave no `config.php` | configuração ausente/incompleta, não adulteração |
 
 Um `elo` logo após uma exclusão de dados pessoais é **esperado**: a §16 do
 `AGENTS.md` manda apagar a trilha do usuário na exclusão por privacidade, e isso
@@ -212,15 +276,15 @@ Esperado: `adulterada: ok=false` com a linha apontada por `motivos=hash` (e
 `elo` nas linhas seguintes, se houver), o aviso da Gestão passando a aparecer
 para quem tem `manage`, e `restaurada: ok=true` no fim.
 
-Adultere o campo **`dados`**: ele entra no hash nas três versões. A
+Adultere o campo **`dados`**: ele entra no hash nas quatro versões. A
 `description` só vale a partir da versão 2 — numa linha da versão 1 (histórico
 anterior à coluna `versao`) alterá-la não quebra nada, o que faz o teste passar
 em falso. `dados` é o JSON do payload e não carrega dado pessoal novo; a linha
 volta ao valor original no mesmo comando.
 
 Depois do teste, valide de novo pelo CLI (`ok=true`) e confirme que o aviso
-sumiu da Gestão. Se a instalação tiver a chave do HMAC configurada, o teste se
-comporta igual — a adulteração é detectada no HMAC.
+sumiu da Gestão. O plugin exige a chave HMAC para gravar, então a adulteração é
+detectada pelo HMAC nas linhas novas.
 
 ## 7. Checklist rápido
 
@@ -229,8 +293,9 @@ comporta igual — a adulteração é detectada no HMAC.
       gerenciador de segredos.
 - [ ] Mesma chave em todos os nós do site.
 - [ ] `php local/gestaoacademica/cli/auditoria_validar.php` sai com 0.
-- [ ] Tarefa agendada `auditoria_validar` habilitada (diária) ou cron do
-      sistema com alerta no código de saída 1.
+- [ ] Endpoint HTTPS append-only configurado e token Bearer instalado.
+- [ ] Tarefas `auditoria_validar` (diária) e `auditoria_publicar` (15 min)
+      habilitadas; destino remoto confirma os checkpoints.
 - [ ] Aviso de cadeia quebrada aparecendo na Gestão para quem tem `manage`.
 - [ ] Teste controlado de adulteração executado e cadeia restaurada.
-- [ ] Primeiro `id` com `versao = 3` anotado como início do HMAC.
+- [ ] Primeiro `id` com `versao = 4` anotado como início do HMAC vinculado à versão.

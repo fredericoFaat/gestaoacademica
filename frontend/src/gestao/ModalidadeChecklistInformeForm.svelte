@@ -13,6 +13,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaModalidadesChecklistInforme from './ListaModalidadesChecklistInforme.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { ChevronDownOutline, ClipboardListOutline } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -36,6 +37,7 @@
     let versaoListas = $state(0);
 
     let codigo = $state('');
+    let descricao = $state('');
     // Uma linha por item; a ordem da lista é a ordem da check-list.
     let itens = $state<string[]>(['']);
     let carregando = $state(true);
@@ -47,6 +49,7 @@
     onMount(async () => {
         if (registro) {
             codigo = registro.title;
+            descricao = registro.description ?? '';
             itens = registro.itens.length ? registro.itens.map((item) => item.texto) : [''];
             carregando = false;
             return;
@@ -99,8 +102,7 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'informe_modalidade_salvar', {
             id: registro?.id ?? 0,
             title: codigo.trim(),
-            // O formulário não pede descrição: ao editar, a já gravada é mantida.
-            
+            description: descricao.trim(),
             itens: lista.map((texto) => ({ texto })),
         });
         salvando = false;
@@ -116,9 +118,17 @@
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo Modalidade_de_check-list_ para não tentar gravar o mesmo código de novo.
         itens = [''];
+        descricao = '';
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'informe_proximo_codigo', { campo: 'modalidade' });
         codigo = c.ok ? c.codigo : '';
+    }
+
+    /** Limpa o preenchimento mantendo o código já sugerido. */
+    function limpar(): void {
+        descricao = '';
+        itens = [''];
+        erro = '';
     }
 
     /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
@@ -128,9 +138,22 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de check-list' : 'Modalidade de check-list'}</h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><ClipboardListOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-mc-titulo">
+                {registro ? 'Editar modalidade de check-list' : 'Nova modalidade de check-list'}
+            </h3>
+            <p class="sys-muted">
+                {registro ? 'Ajuste os itens da modalidade de check-list.' : 'Cadastre os itens que serão copiados para cada informe.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -138,9 +161,22 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <fieldset class="gs-itens">
-                <legend>Itens da check-list</legend>
+        <form class="gs-acesso-form" aria-labelledby="gs-mc-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da modalidade
+                </legend>
+                <p class="sys-muted">A descrição é opcional e ajuda a identificar a modalidade.</p>
+                <label class="sys-label" for="gs-mc-descricao">Descrição</label>
+                <textarea id="gs-mc-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+            </fieldset>
+
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Itens da check-list
+                </legend>
+                <p class="sys-muted">A ordem abaixo é a ordem em que os itens aparecem no informe.</p>
                 {#each itens as texto, indice (indice)}
                     <div class="gs-item-linha">
                         <span class="sys-muted gs-item-numero">{indice + 1}.</span>
@@ -153,31 +189,41 @@
                         </button>
                     </div>
                 {/each}
-                <div class="gs-rodape">
+                <div class="gs-acesso-acoes">
                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarItem}>
                         Acrescentar item
                     </button>
                 </div>
             </fieldset>
 
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>
         </form>
+    {/if}
+    </div>
+    </details>
 
+    {#if !carregando}
         <!-- Modalidades cadastradas: a tabela da antiga seção Cadastrados, no fim da
              etapa, com exportação, edição e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Modalidades de check-list cadastrados">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Modalidades de check-list cadastrados</h4>
-            <ListaModalidadesChecklistInforme {config} versao={versaoListas} {aoEditar} {aoErro}
-                aoSucesso={excluiu} />
-        </section>
+        <details class="sys-cartao gs-novo-card">
+            <summary class="gs-novo-resumo gs-lista-resumo">
+                <h4 class="gs-passo-subtitulo">Modalidades de check-list cadastrados</h4>
+                <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+            </summary>
+            <div class="sys-cartao-corpo gs-lista-corpo">
+                <ListaModalidadesChecklistInforme {config} versao={versaoListas} {aoEditar} {aoErro}
+                    aoSucesso={excluiu} />
+            </div>
+        </details>
     {/if}
 </div>
 
@@ -196,17 +242,6 @@
 </DialogoConfirmacao>
 
 <style>
-    .gs-itens {
-        display: grid;
-        gap: 0.5rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-    }
-    .gs-itens legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
-    }
     .gs-item-linha {
         display: flex;
         gap: 0.5rem;
@@ -218,11 +253,5 @@
     }
     .gs-item-campo {
         flex: 1 1 auto;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
     }
 </style>

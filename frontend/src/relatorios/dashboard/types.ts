@@ -94,9 +94,30 @@ export interface Alerta {
     percentual?: number;
 }
 
+/** Um cadastro contado no painel: rótulo da tela e total atual. */
+export interface CadastroItem {
+    chave: string;
+    rotulo: string;
+    total: number;
+}
+
+/** Grupo de cadastros da Gestão (estrutura, competências, currículo...). */
+export interface CadastroGrupo {
+    chave: string;
+    rotulo: string;
+    total: number;
+    itens: CadastroItem[];
+}
+
+export interface CadastrosResumo {
+    total: number;
+    grupos: CadastroGrupo[];
+}
+
 export interface ResumoDashboard {
     periodo: Periodo;
     kpis: Kpis;
+    cadastros: CadastrosResumo;
     volumeModalidade: VolumeModalidade;
     taxaEnqueteSerie: TaxaMes[];
     fluxosPorEtapa: FluxoEtapa[];

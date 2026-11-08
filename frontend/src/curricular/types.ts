@@ -25,6 +25,8 @@ export interface TipoUnidadeCurricular {
     entidade: 'tipo_uc';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -39,6 +41,8 @@ export interface UnidadeCurricular {
     tiponome: string;
     /** Sigla opcional da unidade didática (até 8 caracteres). */
     sigla: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -55,6 +59,8 @@ export interface Ementa {
     elementosids: number[];
     /** Conteúdos curriculares que usam esta ementa, na mesma ordem dos ids. */
     elementos: string[];
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -78,6 +84,8 @@ export interface ElementoCurricular {
     teoria: boolean;
     /** Pr: conteúdo prático. */
     pratica: boolean;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -95,6 +103,8 @@ export interface TipoModuloCurriculo {
     entidade: 'modulo';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -105,6 +115,8 @@ export interface TipoPeriodoCurriculo {
     entidade: 'periodo';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -116,6 +128,8 @@ export interface Curriculo {
     name: string;
     title: string;
     datainicio: number;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -150,6 +164,8 @@ export interface TipoAvaliacaoCurriculo {
     entidade: 'avaliacao_tipo';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -167,6 +183,8 @@ export interface AvaliacaoCurriculo {
     tipos: string[];
     quizids: number[];
     quizzes: string[];
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -207,6 +225,8 @@ export interface ProjetoPedagogico {
     sigla: string;
     /** Regra de frequência em instruções: referência em % (0 = sem regra). */
     frequencia: number;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -223,6 +243,8 @@ export interface TipoCursoAcademico {
     entidade: 'curso_tipo';
     name: string;
     title: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -236,6 +258,15 @@ export interface CursoAcademico {
     sigla: string;
     tipoid: number;
     tiponome: string;
+    /** Início do curso (0 = sem data). */
+    datainicio: number;
+    /** Término do curso, inclusive até o fim do dia (0 = sem data). */
+    datafim: number;
+    /** Datas no formato do input type=date (vazio quando não há data). */
+    datainicioiso: string;
+    datafimiso: string;
+    /** Descrição opcional do cadastro. */
+    description?: string;
     timecreated: number;
     timemodified: number;
 }
@@ -263,6 +294,58 @@ export interface VinculoCurso {
     especialidades: string[];
     timecreated: number;
     timemodified: number;
+}
+
+/** Opção de seletor da grade curricular (curso, projeto ou currículo). */
+export interface GradeOpcao {
+    id: number;
+    title: string;
+    /** Sigla do curso, quando a opção é um curso acadêmico. */
+    sigla?: string;
+}
+
+/** Pré-requisito de uma unidade na grade, com a sigla para leitura rápida. */
+export interface GradePrerequisito {
+    id: number;
+    nome: string;
+    sigla: string;
+}
+
+/** Unidade didática posicionada no período, módulo e campo do currículo. */
+export interface GradeUnidade {
+    id: number;
+    vinculoid: number;
+    unidadeid: number;
+    nome: string;
+    sigla: string;
+    carga: number;
+    campo: string;
+    camponome: string;
+    moduloid: number;
+    modulonome: string;
+    periodoid: number;
+    periodonome: string;
+    prerequisitos: GradePrerequisito[];
+}
+
+/** Campo usado no currículo, na ordem do catálogo do serviço. */
+export interface GradeCampo {
+    valor: string;
+    rotulo: string;
+}
+
+/** Resposta de `curso_grade`: curso selecionado, opções herdadas e unidades. */
+export interface GradeCurricularResposta {
+    cursos: GradeOpcao[];
+    curso: GradeOpcao | null;
+    projetos: GradeOpcao[];
+    projeto: GradeOpcao | null;
+    curriculos: GradeOpcao[];
+    curriculo: GradeOpcao | null;
+    periodos: GradeOpcao[];
+    modulos: GradeOpcao[];
+    campos: GradeCampo[];
+    unidades: GradeUnidade[];
 }
 
 /** Registro de qualquer etapa do fluxo de cursos e projetos pedagógicos. */

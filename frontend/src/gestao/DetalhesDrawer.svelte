@@ -240,6 +240,10 @@
             <dl>
                 <dt>Título</dt>
                 <dd>{estrutura.title || SEM_DATA}</dd>
+                {#if estrutura.entidade !== 'acao'}
+                    <dt>Descrição</dt>
+                    <dd>{estrutura.description || SEM_DATA}</dd>
+                {/if}
                 {#if estrutura.entidade === 'setor' || estrutura.entidade === 'contexto'}
                     <dt>Sigla</dt>
                     <dd>{estrutura.sigla || SEM_DATA}</dd>
@@ -347,10 +351,19 @@
                         {/each}
                     </dl>
                 {/if}
-                <!-- Informações acrescentadas durante a análise (§11): a contagem
-                     fica junto das áreas do informe, antes da check-list. -->
+                <!-- Reenvios durante a análise (§11): o informe reenviado e o que
+                     foi endereçado a quem abriu o detalhe. -->
                 {#if (itemEnquete.informacoes ?? 0) > 0}
-                    <p class="gs-detalhe-meta">Informações acrescentadas: {itemEnquete.informacoes}</p>
+                    <p class="gs-detalhe-meta">
+                        Reenviado: {itemEnquete.informacoes}
+                        {itemEnquete.informacoes === 1 ? 'informação acrescentada' : 'informações acrescentadas'}.
+                    </p>
+                {/if}
+                {#if (itemEnquete.recebidas ?? 0) > 0}
+                    <p class="gs-detalhe-meta">
+                        Recebido por reenvio: {itemEnquete.recebidas}
+                        {itemEnquete.recebidas === 1 ? 'informação endereçada a você' : 'informações endereçadas a você'}.
+                    </p>
                 {/if}
                 <!-- Informe: check-list do snapshot, somente leitura no detalhe (§12). -->
                 <h3 class="gs-detalhe-titulo">Check-list</h3>
@@ -593,6 +606,10 @@
             <dl>
                 <dt>Título</dt>
                 <dd>{itemCompetencia.title || SEM_DATA}</dd>
+                {#if itemCompetencia.entidade !== 'funcao_cognitiva'}
+                    <dt>Descrição</dt>
+                    <dd>{itemCompetencia.description || SEM_DATA}</dd>
+                {/if}
                 {#if itemCompetencia.entidade === 'funcao_cognitiva'}
                     <dt>Sigla</dt>
                     <dd>{itemCompetencia.sigla || SEM_DATA}</dd>
@@ -618,6 +635,10 @@
                 <dd>{itemEspecialidade.title || SEM_DATA}</dd>
                 <dt>Sigla</dt>
                 <dd>{itemEspecialidade.sigla || SEM_DATA}</dd>
+                {#if itemEspecialidade.entidade !== 'certificacao'}
+                    <dt>Descrição</dt>
+                    <dd>{itemEspecialidade.description || SEM_DATA}</dd>
+                {/if}
                 <dt>Criado em</dt>
                 <dd>{data(itemEspecialidade.timecreated)}</dd>
                 <dt>Atualizado em</dt>
@@ -640,6 +661,8 @@
             <dl>
                 <dt>Título</dt>
                 <dd>{grupo.title}</dd>
+                <dt>Descrição</dt>
+                <dd>{grupo.description || SEM_DATA}</dd>
             </dl>
 
             <h3 class="gs-detalhe-titulo">Usuários</h3>

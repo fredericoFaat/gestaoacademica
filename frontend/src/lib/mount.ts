@@ -5,6 +5,8 @@ export interface ConfigApp {
     section: string;
     sesskey: string;
     apiUrl: string;
+    /** Endpoint do upload do ODT da gestão de conteúdo (irmão de `ajax/api.php`). */
+    livroUrl?: string;
     [chave: string]: unknown;
 }
 

@@ -11,6 +11,7 @@
     import type { ConfigApp } from '../../lib/mount';
     import KpiCards from './KpiCards.svelte';
     import GraficosPrincipais from './GraficosPrincipais.svelte';
+    import CadastrosResumo from './CadastrosResumo.svelte';
     import FluxosPendentes from './FluxosPendentes.svelte';
     import type { ResumoDashboard } from './types';
     import Alerta from '../../lib/ui/Alerta.svelte';
@@ -59,6 +60,7 @@
         resumo = {
             periodo: resposta.periodo,
             kpis: resposta.kpis,
+            cadastros: resposta.cadastros,
             volumeModalidade: resposta.volumeModalidade,
             taxaEnqueteSerie: resposta.taxaEnqueteSerie,
             fluxosPorEtapa: resposta.fluxosPorEtapa,
@@ -78,6 +80,13 @@
         await carregar(true);
         carregandoUsuario = false;
     }
+
+    /**
+     * Cards de presença e de taxa média só entram quando há registro no período:
+     * sem lista de presença o total é 0 e sem enquete ativa a média seria 0%.
+     */
+    let temPresenca = $derived((resumo?.presenca.total ?? 0) > 0);
+    let temTaxaEnquete = $derived((resumo?.kpis.enquetesAtivas ?? 0) > 0);
 
     /** Texto do "atualizado há": relógio curto, sem piscar a cada segundo. */
     let atualizadoHa = $derived.by(() => {
@@ -154,11 +163,75 @@
     {:else if !resumo}
         <p class="sys-vazio">{textoVazio}</p>
     {:else}
+        <!-- 1. KPIs globais -->
         <KpiCards kpis={resumo.kpis} periodo={resumo.periodo} />
 
+        <!-- 2. Gráficos por modalidade (grade de duas colunas do kit) -->
         <GraficosPrincipais {resumo} />
 
-        <FluxosPendentes fluxos={resumo.fluxosPendentes} {relatoriosUrl} />
+        <!-- 3. Presença e o anel da taxa média de enquetes, lado a lado.
+             Sem registros no período, o card correspondente não aparece. -->
+        {#if temPresenca || temTaxaEnquete}
+        <div class="dash-grid-2" class:dash-grid-unico={!(temPresenca && temTaxaEnquete)}>
+            {#if temPresenca}
+            <section class="sys-cartao" aria-labelledby="dash-presenca-titulo">
+                <div class="sys-cartao-corpo">
+                    <div class="sys-faixa-escura dash-painel-cabecalho">
+                        <h3 id="dash-presenca-titulo" class="dash-secao-titulo">Presença</h3>
+                    </div>
+                    <div class="dash-presenca-numeros">
+                        <div>
+                            <span class="dash-numero-grande">{resumo.presenca.presentes}</span>
+                            <span class="sys-muted">Presentes</span>
+                        </div>
+                        <div>
+                            <span class="dash-numero-grande">{resumo.presenca.ausentes}</span>
+                            <span class="sys-muted">Ausentes</span>
+                        </div>
+                        <div>
+                            <span class="dash-numero-grande">{resumo.presenca.comMotivo}</span>
+                            <span class="sys-muted">Com motivo</span>
+                        </div>
+                    </div>
+                    {#if resumo.presenca.total > 0}
+                        <div class="dash-barra" role="presentation">
+                            <div class="dash-barra-preenchida"
+                                style:width={`${(resumo.presenca.presentes / resumo.presenca.total) * 100}%`}></div>
+                        </div>
+                    {/if}
+                    <p class="sys-muted dash-presenca-taxa">
+                        Taxa de presença: <strong>{resumo.kpis.taxaPresenca}%</strong>
+                    </p>
+                </div>
+            </section>
+            {/if}
+
+            {#if temTaxaEnquete}
+            <section class="sys-cartao" aria-labelledby="dash-taxa-titulo">
+                <div class="sys-cartao-corpo">
+                    <div class="sys-faixa-escura dash-painel-cabecalho">
+                        <h3 id="dash-taxa-titulo" class="dash-secao-titulo">Taxa média de enquetes</h3>
+                    </div>
+                    <div class="dash-anel-centro">
+                        <div class="dash-anel" style:--p={resumo.kpis.taxaMediaEnquete}
+                            role="img" aria-label={`Taxa média de ${resumo.kpis.taxaMediaEnquete}%`}>
+                            <span class="dash-anel-valor">{resumo.kpis.taxaMediaEnquete}%</span>
+                        </div>
+                        <p class="sys-muted dash-anel-nota">
+                            Média das enquetes no período selecionado.
+                        </p>
+                    </div>
+                </div>
+            </section>
+            {/if}
+        </div>
+        {/if}
+
+        <!-- 4. Fluxos pendentes e cadastros da gestão, lado a lado -->
+        <div class="dash-grid-2">
+            <FluxosPendentes fluxos={resumo.fluxosPendentes} {relatoriosUrl} />
+            <CadastrosResumo cadastros={resumo.cadastros} />
+        </div>
     {/if}
 </div>
 
@@ -196,7 +269,133 @@
         margin: 0;
     }
 
+    /* Cabeçalho dos cards do painel: a faixa escura usa 5px de padding e o título
+       ganha um recuo curto, como em FluxosPendentes (§12 — o hash de escopo é
+       gerado por componente, então a regra se repete aqui). */
+    .dash-painel-cabecalho {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0;
+        padding: 5px;
+    }
+
+    .dash-secao-titulo {
+        margin: 0;
+        margin-left: 5px;
+        font-size: 0.95rem;
+        font-weight: 650;
+        color: inherit;
+    }
+
+    /* Duas colunas no desktop (grid de cards do painel) e uma no mobile. */
+    .dash-grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+        align-items: start;
+    }
+
+    /* Um card só não fica na metade da linha. */
+    .dash-grid-2.dash-grid-unico {
+        grid-template-columns: 1fr;
+    }
+
+    .dash-presenca-numeros {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.5rem;
+        margin-top: 1rem;
+    }
+
+    .dash-presenca-numeros > div {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+    }
+
+    .dash-numero-grande {
+        font-size: 1.45rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.1;
+        color: var(--sys-brand);
+    }
+
+    .dash-barra {
+        height: 8px;
+        margin: 0.9rem 0 0.5rem;
+        border-radius: 999px;
+        overflow: hidden;
+        background: var(--color-base-200);
+    }
+
+    .dash-barra-preenchida {
+        height: 100%;
+        border-radius: 999px;
+        background: var(--color-success);
+        transition: width 0.4s ease;
+    }
+
+    .dash-presenca-taxa {
+        margin: 0;
+        font-size: 0.8rem;
+    }
+
+    /* Anel da taxa média: conic-gradient só com os tokens do tema. */
+    .dash-anel-centro {
+        display: grid;
+        justify-items: center;
+        gap: 0.75rem;
+        margin-top: 1rem;
+    }
+
+    .dash-anel {
+        width: 7.5rem;
+        height: 7.5rem;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        position: relative;
+        background: conic-gradient(
+            var(--sys-brand) calc(var(--p) * 1%),
+            var(--color-base-200) 0
+        );
+    }
+
+    .dash-anel::before {
+        content: '';
+        position: absolute;
+        inset: 12px;
+        border-radius: 50%;
+        background: var(--sys-superficie);
+    }
+
+    .dash-anel-valor {
+        position: relative;
+        font-size: 1.45rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .dash-anel-nota {
+        margin: 0;
+        font-size: 0.8rem;
+        text-align: center;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .dash-barra-preenchida {
+            transition: none;
+        }
+    }
+
     @media (max-width: 900px) {
+        .dash-grid-2 {
+            grid-template-columns: 1fr;
+        }
+
         .dash-atualizado {
             margin-left: 0;
         }

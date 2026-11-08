@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -80,7 +81,8 @@
         <p class="sys-vazio">Nenhum informe encaminhado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Informe">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Informe">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -88,6 +90,7 @@
                         <th scope="col">Título</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Modalidade de check-list</th>
+                        <th scope="col">Reenvio</th>
                         <th scope="col">Situação</th>
                         <th scope="col">Etapa atual</th>
                         <th scope="col">Ações</th>
@@ -95,9 +98,9 @@
                 </thead>
                 <tbody>
                     {#each visiveis as informe (informe.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={informe.id} rotulo={informe.title} bind:selecionados /></td>
-                            <td>{informe.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{informe.id}</code></td>
                             <td>{informe.title}</td>
                             <td>{informe.tipo}</td>
                             <td>
@@ -105,6 +108,24 @@
                                     {informe.modalidadenome}
                                 {:else}
                                     <span class="sys-muted">{SEM_DATA}</span>
+                                {/if}
+                            </td>
+                            <td>
+                                <!-- Reenvio (§11): o informe reenviado durante a análise e
+                                     o que foi endereçado a quem está vendo a lista. -->
+                                {#if (informe.informacoes ?? 0) > 0}
+                                    <Selo tom="info" tamanho="sm">Reenviado</Selo>
+                                    <div class="sys-muted">
+                                        {informe.informacoes}
+                                        {informe.informacoes === 1 ? 'informação' : 'informações'}
+                                    </div>
+                                {:else}
+                                    <span class="sys-muted">{SEM_DATA}</span>
+                                {/if}
+                                {#if (informe.recebidas ?? 0) > 0}
+                                    <div>
+                                        <Selo tom="aviso" tamanho="sm">Recebido por reenvio</Selo>
+                                    </div>
                                 {/if}
                             </td>
                             <td>
@@ -138,10 +159,10 @@
                                     Excluir<span class="sr-only"> {informe.title}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="informes"
             aoMudar={(nova) => (pagina = nova)} />

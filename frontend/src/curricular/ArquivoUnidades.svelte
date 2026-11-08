@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { enviarArquivo, operationApi, TEMPO_LIMITE_LONGO_MS } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
@@ -265,7 +266,7 @@
                     <p class="sys-vazio">Nenhum conteúdo curricular para esta ementa.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela" aria-label={`Conteúdos da ementa ${ementa.nome}`}>
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label={`Conteúdos da ementa ${ementa.nome}`}>
                             <thead>
                                 <tr>
                                     <th scope="col">Conteúdo curricular</th>
@@ -277,7 +278,7 @@
                             </thead>
                             <tbody>
                                 {#each ementa.conteudos as conteudo (conteudo.texto)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>{conteudo.texto}</td>
                                         <td>
                                             {#if conteudo.teoria && conteudo.pratica}
@@ -309,10 +310,10 @@
                                                 <Selo tom="sucesso">novo</Selo>
                                             {/if}
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             {/each}

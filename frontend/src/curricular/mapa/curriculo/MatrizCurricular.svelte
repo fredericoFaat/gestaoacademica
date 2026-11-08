@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Matriz curricular acadêmica: tabela com **módulos nas linhas** e **períodos
      * nas colunas**, cada célula com as unidades didáticas do vínculo, a carga
@@ -145,7 +146,7 @@
             Módulos nas linhas, períodos nas colunas. Cada unidade mostra a carga horária e os
             pré-requisitos; a edição continua no Mapa.
         </p>
-        <table class="sys-tabela gs-matriz-tabela">
+        <Table hoverable={true} striped={true} border={false} class="sys-tabela gs-matriz-tabela">
             <caption class="gs-matriz-legenda">Matriz curricular</caption>
             <thead>
                 <tr>
@@ -157,7 +158,7 @@
             </thead>
             <tbody>
                 {#each linhas as linha (linha.chave)}
-                    <tr>
+                    <TableBodyRow>
                         <th scope="row">{linha.nome}</th>
                         {#each colunas as coluna (coluna.chave)}
                             {@const unidades = celula(linha.chave, coluna.chave)}
@@ -185,7 +186,7 @@
                                 {/if}
                             </td>
                         {/each}
-                    </tr>
+                    </TableBodyRow>
                 {/each}
             </tbody>
             <tfoot>
@@ -196,7 +197,7 @@
                     {/each}
                 </tr>
             </tfoot>
-        </table>
+        </Table>
     </div>
 {/if}
 
@@ -210,7 +211,7 @@
         margin: 0 0 0.5rem;
         font-size: 0.8rem;
     }
-    .gs-matriz-tabela {
+    :global(.gs-matriz-tabela) {
         width: 100%;
         border-collapse: collapse;
         table-layout: fixed;
@@ -224,31 +225,31 @@
         padding-bottom: 0.35rem;
         color: var(--sys-texto);
     }
-    .gs-matriz-tabela th,
-    .gs-matriz-tabela td {
+    :global(.gs-matriz-tabela) th,
+    :global(.gs-matriz-tabela) td {
         vertical-align: top;
         text-align: left;
         padding: 0.5rem 0.55rem;
     }
-    .gs-matriz-tabela thead th {
+    :global(.gs-matriz-tabela) thead th {
         font-size: 0.78rem;
         background: var(--sys-fundo-subtil);
         border-bottom: 2px solid var(--color-base-300);
         white-space: nowrap;
     }
-    .gs-matriz-tabela tbody th {
+    :global(.gs-matriz-tabela) tbody th {
         width: 9rem;
         font-size: 0.78rem;
         border-right: 1px solid var(--color-base-300);
         background: var(--sys-fundo-subtil);
     }
-    .gs-matriz-tabela tbody td {
+    :global(.gs-matriz-tabela) tbody td {
         border-top: 1px solid var(--color-base-300);
         border-right: 1px solid var(--color-base-300);
         font-size: 0.78rem;
     }
-    .gs-matriz-tabela tfoot th,
-    .gs-matriz-tabela tfoot td {
+    :global(.gs-matriz-tabela) tfoot th,
+    :global(.gs-matriz-tabela) tfoot td {
         border-top: 2px solid var(--color-base-300);
         font-size: 0.75rem;
         font-weight: 650;
@@ -296,11 +297,11 @@
         .gs-matriz-dica {
             display: none;
         }
-        .gs-matriz-tabela {
+        :global(.gs-matriz-tabela) {
             min-width: 0;
             font-size: 8pt;
         }
-        .gs-matriz-tabela tr {
+        :global(.gs-matriz-tabela) tr {
             break-inside: avoid;
         }
     }

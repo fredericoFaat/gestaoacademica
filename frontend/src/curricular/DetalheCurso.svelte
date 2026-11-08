@@ -1,7 +1,7 @@
 <script lang="ts">
     import { tick } from 'svelte';
     import type { RegistroCursoAcademico } from './types';
-    import { SEM_DATA, dataHora } from '../lib/datas';
+    import { SEM_DATA, dataCurta, dataHora } from '../lib/datas';
 
     let { registro, aoFechar }: {
         registro: RegistroCursoAcademico;
@@ -55,14 +55,19 @@
                 <dt>Especialidades</dt>
                 <dd>{registro.especialidades.length > 0 ? registro.especialidades.join(', ') : SEM_DATA}</dd>
             {:else}
-                <!-- O curso não tem Nome nem Descrição: o Título é o rótulo. -->
                 <dt>Título</dt>
                 <dd>{registro.title}</dd>
+                <dt>Descrição</dt>
+                <dd>{registro.description || SEM_DATA}</dd>
                 {#if registro.entidade === 'curso'}
                     <dt>Sigla</dt>
                     <dd>{registro.sigla || SEM_DATA}</dd>
                     <dt>Modalidade de curso</dt>
                     <dd>{registro.tiponome || SEM_DATA}</dd>
+                    <dt>Início em</dt>
+                    <dd>{registro.datainicio ? dataCurta(registro.datainicio) : SEM_DATA}</dd>
+                    <dt>Término em</dt>
+                    <dd>{registro.datafim ? dataCurta(registro.datafim) : SEM_DATA}</dd>
                 {/if}
                 
             {/if}

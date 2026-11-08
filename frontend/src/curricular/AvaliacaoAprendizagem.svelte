@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     // Avaliação da aprendizagem (Gestão curricular): tela única do drawer, sem
     // etapas. Curso académico → unidade didática → curso do Moodle vinculado
     // carregam os discentes (inscritos no curso e na turma do curso); daí saem
@@ -397,7 +398,7 @@
         {:else}
             <p class="sys-muted">{discentes.length} discente(s) na turma do curso.</p>
             <div class="overflow-x-auto">
-                <table class="sys-tabela">
+                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                     <thead>
                         <tr>
                             <th scope="col">Discente</th>
@@ -408,7 +409,7 @@
                     </thead>
                     <tbody>
                         {#each discentes as discente (discente.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td>{discente.nome}</td>
                                 <td class="sys-muted">{discente.email || SEM_DATA}</td>
                                 <td>
@@ -433,10 +434,10 @@
                                         <span class="sys-muted">{SEM_DATA}</span>
                                     {/if}
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
             <div class="gs-rodape">
                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"

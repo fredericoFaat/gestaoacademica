@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
@@ -112,12 +113,16 @@
         <p class="sys-vazio">{textoVazio[entidade]}</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label={`Cadastrados: ${rotulo}`}>
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label={`Cadastrados: ${rotulo}`}>
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        {#if entidade !== 'acao'}
+                            <th scope="col">Descrição</th>
+                        {/if}
                         {#if entidade === 'setor'}
                             <th scope="col">Sigla</th>
                         {/if}
@@ -130,10 +135,13 @@
                 </thead>
                 <tbody>
                     {#each visiveis as item (item.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
                             <td><code title="Use Nome#id no CSV para desambiguar">{item.id}</code></td>
                             <td>{item.title}</td>
+                            {#if entidade !== 'acao'}
+                                <td>{item.description || SEM_DATA}</td>
+                            {/if}
                             {#if entidade === 'setor'}
                                 <td>{item.sigla || SEM_DATA}</td>
                             {/if}
@@ -159,10 +167,10 @@
                                     Excluir<span class="sr-only"> {item.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo={rotulo.toLowerCase()}
             aoMudar={(nova) => (pagina = nova)} />

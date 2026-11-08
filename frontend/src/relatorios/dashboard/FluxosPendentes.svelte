@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Fluxos pendentes: informes, avisos e listas ainda no fluxo, do mais
@@ -29,7 +30,7 @@
         </div>
         {#if fluxos.length}
             <div class="overflow-x-auto">
-                <table class="sys-tabela">
+                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                     <thead>
                         <tr>
                             <th scope="col">Item</th>
@@ -41,7 +42,7 @@
                     </thead>
                     <tbody>
                         {#each fluxos as fluxo (`${fluxo.modalidade}-${fluxo.id}`)}
-                            <tr>
+                            <TableBodyRow>
                                 <td>
                                     <strong>{fluxo.nome}</strong>
                                     <div class="sys-muted dash-meta">{fluxo.codigo}</div>
@@ -50,10 +51,10 @@
                                 <td>{rotuloEtapa(fluxo.etapaordem, fluxo.etapatipo)}</td>
                                 <td>{fluxo.responsavel || SEM_DATA}</td>
                                 <td class="dash-tempo">{rotuloTempo(fluxo.tempo)}</td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
         {:else}
             <p class="sys-muted dash-vazio">Nenhum fluxo em andamento.</p>
@@ -68,14 +69,16 @@
         justify-content: space-between;
         gap: 0.5rem;
         margin-bottom: 0;
+        padding: 0;
     }
 
     .dash-painel-cabecalho a {
-        color: #fff;
+        color: inherit;
     }
 
     .dash-secao-titulo {
         margin: 0;
+        margin-left: 5px;
         font-size: 0.95rem;
         font-weight: 650;
         color: inherit;

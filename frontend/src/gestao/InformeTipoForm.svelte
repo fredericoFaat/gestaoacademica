@@ -8,6 +8,7 @@
     import FilaTarefas from './FilaTarefas.svelte';
     import ListaTiposInforme from './ListaTiposInforme.svelte';
     import { MODALIDADES } from '../lib/modalidades';
+    import { ChevronDownOutline, CodeMergeOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     let {
@@ -134,11 +135,30 @@
         versaoListas++;
         aoSalvo(mensagem);
     }
+
+    /** Limpa modalidades e fila, mantendo o código já sugerido. */
+    function limpar(): void {
+        modalidades = [];
+        tarefas = [];
+        erro = '';
+    }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de fluxo' : 'Modalidade de fluxo'}</h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><CodeMergeOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-it-titulo">{registro ? 'Editar modalidade de fluxo' : 'Nova modalidade de fluxo'}</h3>
+            <p class="sys-muted">
+                {registro ? 'Ajuste as modalidades atendidas e a fila de tarefas.' : 'Escolha onde a modalidade é usada e monte a fila de análise e arquivamento.'}
+                As modalidades já salvas ficam no card <strong>Modalidades de fluxo cadastradas</strong>, no fim da etapa.
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -146,42 +166,62 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
+        <form class="gs-acesso-form" aria-labelledby="gs-it-titulo" onsubmit={pedirConfirmacao}>
             <!-- O tipo é um só, mas só aparece nos fluxos marcados aqui (§11). -->
-            <fieldset class="gs-modalidades">
-                <legend>Modalidades</legend>
-                {#each MODALIDADES as modalidade (modalidade.valor)}
-                    <label class="gs-modalidade">
-                        <input type="checkbox" value={modalidade.valor} bind:group={modalidades} />
-                        {modalidade.rotulo}
-                    </label>
-                {/each}
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidades atendidas
+                </legend>
                 <p class="sys-muted">
-                    A modalidade de fluxo só é oferecido nos fluxos marcados. Sem nenhum marcado ele não aparece
-                    em dropdown nenhum.
+                    A modalidade de fluxo só é oferecida nos fluxos marcados. Sem nenhuma marcada, ela não aparece em dropdown nenhum.
                 </p>
+                <div class="gs-modalidades">
+                    {#each MODALIDADES as modalidade (modalidade.valor)}
+                        <label class="gs-modalidade">
+                            <input type="checkbox" value={modalidade.valor} bind:group={modalidades} />
+                            {modalidade.rotulo}
+                        </label>
+                    {/each}
+                </div>
             </fieldset>
 
-            <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Fila de tarefas
+                </legend>
+                <p class="sys-muted">As análises seguem a ordem; o arquivamento é único e fica por último.</p>
+                <FilaTarefas {usuarios} bind:tarefas prefixo="gs-it" />
+            </fieldset>
 
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>
         </form>
+    {/if}
+    </div>
+    </details>
 
+    {#if !carregando}
         <!-- Tipos cadastrados: a tabela da antiga seção Cadastrados, no fim da
-             etapa, com exportação, edição, detalhe e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Modalidades de fluxo cadastradas">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Modalidades de fluxo cadastradas</h4>
-            <ListaTiposInforme {config} versao={versaoListas} {aoEditar} {aoErro}
-                aoSucesso={excluiu} {aoDetalhar} />
-        </section>
+             etapa, em card com accordion, com exportação, edição, detalhe e
+             exclusão. -->
+        <details class="sys-cartao gs-novo-card">
+            <summary class="gs-novo-resumo gs-lista-resumo">
+                <h4 class="gs-passo-subtitulo">Modalidades de fluxo cadastradas</h4>
+                <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+            </summary>
+            <div class="sys-cartao-corpo gs-lista-corpo">
+                <ListaTiposInforme {config} versao={versaoListas} {aoEditar} {aoErro}
+                    aoSucesso={excluiu} {aoDetalhar} />
+            </div>
+        </details>
     {/if}
 </div>
 

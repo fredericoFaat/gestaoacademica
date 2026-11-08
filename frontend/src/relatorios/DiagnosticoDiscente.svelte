@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Diagnóstico discente (bloco do Perfil cognitivo, §1).
      *
@@ -446,7 +447,7 @@
             <p class="sys-muted">{vazio}</p>
         {:else}
             <div class="overflow-x-auto">
-                <table class="sys-tabela">
+                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                     <thead>
                         <tr>
                             <th scope="col">Item</th>
@@ -458,7 +459,7 @@
                     </thead>
                     <tbody>
                         {#each itens as item (item.id)}
-                            <tr>
+                            <TableBodyRow>
                                 <td>
                                     {item.nome}
                                     {#if item.sigla}
@@ -472,10 +473,10 @@
                                     {@render barra(item.percentual)}
                                     <span>{textoPercentual(item.percentual)}</span>
                                 </td>
-                            </tr>
+                            </TableBodyRow>
                         {/each}
                     </tbody>
-                </table>
+                </Table>
             </div>
         {/if}
     </div>

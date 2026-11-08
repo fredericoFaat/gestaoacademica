@@ -930,7 +930,7 @@ class relatorios {
                 sort($rotulos, SORT_NATURAL);
             }
             // O Likert leva o peso de cada rótulo: a exportação do resultado usa a nota
-            // (5 para discordo totalmente, 1 para concordo totalmente).
+            // (5 para concordo totalmente, 1 para discordo totalmente).
             $pesos = $tipo === 'likert5'
                 ? (array) ($pergunta['pesos'] ?? enquetes::PESOS_LIKERT) + enquetes::PESOS_LIKERT
                 : [];

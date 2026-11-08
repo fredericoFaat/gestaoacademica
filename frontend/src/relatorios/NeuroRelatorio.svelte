@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Perfil cognitivo (atalho do cartão de Relatório), no drawer
      * do assistente, aberto pelo canto esquerdo (§12).
@@ -1448,7 +1449,7 @@
                     </p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr>
                                     <th>Função cognitiva</th>
@@ -1460,7 +1461,7 @@
                             </thead>
                             <tbody>
                                 {#each relatorio.funcoes as funcao (funcao.id)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>
                                             <span class="gs-neuro-rotulo" title={funcao.nome}>{funcao.codigo}</span>
                                             {#if funcao.sigla}
@@ -1507,10 +1508,10 @@
                                                 </div>
                                             {/if}
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
 
                     {#if funcaoAtual}
@@ -1646,7 +1647,7 @@
                                 <p class="sys-vazio">Nenhuma evidência com os filtros atuais.</p>
                             {:else}
                                 <div class="overflow-x-auto">
-                                    <table class="sys-tabela">
+                                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                         <thead>
                                             <tr>
                                                 <th>Data</th>
@@ -1663,7 +1664,7 @@
                                         </thead>
                                         <tbody>
                                             {#each evidenciasFiltradas as linha (`${linha.tentativa}-${linha.questionid}`)}
-                                                <tr class:gs-neuro-nucleo={linha.dicotomico === 0 && linha.semmarcador}>
+                                                <TableBodyRow class={linha.dicotomico === 0 && linha.semmarcador ? 'gs-neuro-nucleo' : ''}>
                                                     <td class="gs-neuro-agora">{dataHora(linha.time)}</td>
                                                     <td>{linha.quiz}</td>
                                                     <td>
@@ -1732,9 +1733,9 @@
                                                             <span class="sys-muted">{SEM_DATA}</span>
                                                         {/if}
                                                     </td>
-                                                </tr>
+                                                </TableBodyRow>
                                                 {#if itemAberto === linha.questionid}
-                                                    <tr class="gs-neuro-item-linha">
+                                                    <TableBodyRow class="gs-neuro-item-linha">
                                                         <td colspan="10">
                                                             {#if carregandoItem}
                                                                 <p class="sys-muted" role="status" aria-busy="true">
@@ -1772,11 +1773,11 @@
                                                                 {/if}
                                                             {/if}
                                                         </td>
-                                                    </tr>
+                                                    </TableBodyRow>
                                                 {/if}
                                             {/each}
                                         </tbody>
-                                    </table>
+                                    </Table>
                                 </div>
                             {/if}
                             <div class="gs-rodape">
@@ -1834,13 +1835,13 @@
                     <p class="sys-vazio">Não há tentativas com questões classificadas para montar a série.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr><th>Data</th><th>Questionário</th><th>Área</th><th>Funções</th></tr>
                             </thead>
                             <tbody>
                                 {#each relatorio.serie as ponto (ponto.tentativa)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td class="gs-neuro-agora">{dataCurta(ponto.time)}</td>
                                         <td>{ponto.quiz}</td>
                                         <td>{ponto.area || SEM_DATA}</td>
@@ -1851,10 +1852,10 @@
                                                 {/each}
                                             </ul>
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </Cartao>
@@ -1870,20 +1871,20 @@
                     <p class="sys-vazio">Todas as questões das tentativas do recorte estão classificadas por função cognitiva.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr><th>Questão</th><th>Tentativa</th><th>Acerto</th></tr>
                             </thead>
                             <tbody>
                                 {#each questoesSemFuncao as questao (questao.questionid)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>{questao.questionname}</td>
                                         <td>{questao.quiz} · {dataCurta(questao.time)}</td>
                                         <td>{questao.percentual}%</td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </Cartao>
@@ -1912,20 +1913,20 @@
                                 <p class="sys-vazio">Nenhuma questão desta tentativa está classificada por função cognitiva.</p>
                             {:else}
                                 <div class="overflow-x-auto">
-                                    <table class="sys-tabela">
+                                    <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                         <thead>
                                             <tr><th>Questão</th><th>Funções</th><th>Acerto</th></tr>
                                         </thead>
                                         <tbody>
                                             {#each tentativa.resultados as resultado (resultado.questionid)}
-                                                <tr>
+                                                <TableBodyRow>
                                                     <td>{resultado.questionname}</td>
                                                     <td>{resultado.funcoes}</td>
                                                     <td>{resultado.percentual}%</td>
-                                                </tr>
+                                                </TableBodyRow>
                                             {/each}
                                         </tbody>
-                                    </table>
+                                    </Table>
                                 </div>
                             {/if}
                             {#if tentativa.naoclassificadas.length > 0}
@@ -1964,7 +1965,7 @@
                     </p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr>
                                     <th>Função</th>
@@ -1979,7 +1980,7 @@
                             </thead>
                             <tbody>
                                 {#each relatorio.funcoes.filter((funcao) => funcao.traco?.valido) as funcao (funcao.id)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>{funcao.codigo} · {funcao.nome}</td>
                                         <td class="gs-numero">
                                             {funcao.traco.tau === null
@@ -2013,17 +2014,17 @@
                                                 ? SEM_DATA
                                                 : `${funcao.traco.ridgefator}×`}
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                     {#if relatorio.funcoes.some((funcao) => funcao.traco?.marcadores.length)}
                         <h4 class="gs-passo-subtitulo">
                             Estado: efeito de cada condição, controlado o traço
                         </h4>
                         <div class="overflow-x-auto">
-                            <table class="sys-tabela">
+                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                 <thead>
                                     <tr>
                                         <th>Função</th>
@@ -2038,7 +2039,7 @@
                                 <tbody>
                                     {#each relatorio.funcoes.filter((funcao) => funcao.traco?.marcadores.length) as funcao (funcao.id)}
                                         {#each funcao.traco.marcadores as marcador (marcador.chave)}
-                                            <tr>
+                                            <TableBodyRow>
                                                 <td>{funcao.sigla || funcao.codigo}</td>
                                                 <td>{marcador.rotulo}</td>
                                                 <td class="gs-numero">
@@ -2056,11 +2057,11 @@
                                                         <Selo tom="neutro">dentro do ruído</Selo>
                                                     {/if}
                                                 </td>
-                                            </tr>
+                                            </TableBodyRow>
                                         {/each}
                                     {/each}
                                 </tbody>
-                            </table>
+                            </Table>
                         </div>
                         <p class="sys-muted gs-neuro-nota">
                             β negativo = a função rende menos do que o próprio traço prevê
@@ -2087,13 +2088,13 @@
                     </p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr><th>Tipo</th><th>Marcador</th><th>Ocasiões</th><th>Datas</th></tr>
                             </thead>
                             <tbody>
                                 {#each relatorio.contexto.marcadores as marcador (marcador.chave)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>
                                             <Selo tom="neutro">
                                                 {marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato observado'}
@@ -2104,10 +2105,10 @@
                                         <td class="gs-neuro-agora">
                                             {marcador.dias.map((dia) => dataCurta(dia)).join(', ') || SEM_DATA}
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                     <p class="sys-muted gs-neuro-nota">
                     A comparação de acerto com e sem cada marcador, com o tamanho da amostra e a
@@ -2136,7 +2137,7 @@
                     </p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr>
                                     <th>Marcador</th>
@@ -2153,7 +2154,7 @@
                             </thead>
                             <tbody>
                                 {#each linhasResiduo as linha (`${linha.marcador.chave}-${linha.funcao.id}`)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>
                                             <Selo tom="neutro">
                                                 {linha.marcador.tipo === 'metodologia' ? 'Metodologia' : 'Fato'}
@@ -2185,10 +2186,10 @@
                                                 <Selo tom="neutro">dentro do ruído</Selo>
                                             {/if}
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                     <p class="sys-muted gs-neuro-nota">
                         Isto é indício para investigação, não diagnóstico da função cognitiva.
@@ -2241,7 +2242,7 @@
                         <p class="sys-vazio">Nenhum marcador contextual no recorte.</p>
                     {:else}
                         <div class="overflow-x-auto">
-                            <table class="sys-tabela">
+                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                 <thead>
                                     <tr>
                                         <th>Marcador</th>
@@ -2256,7 +2257,7 @@
                                 </thead>
                                 <tbody>
                                     {#each relatorio.modelo.marcadores as marcador (marcador.chave)}
-                                        <tr>
+                                        <TableBodyRow>
                                             <td>{marcador.rotulo}</td>
                                             <td>
                                                 <Selo tom="neutro">
@@ -2279,10 +2280,10 @@
                                                     <Selo tom="neutro">dentro do ruído</Selo>
                                                 {/if}
                                             </td>
-                                        </tr>
+                                        </TableBodyRow>
                                     {/each}
                                 </tbody>
-                            </table>
+                            </Table>
                         </div>
                     {/if}
                 {/if}
@@ -2403,7 +2404,7 @@
 
                         {#if evidenciasCognitivas.comparacoes_contextuais.length > 0}
                             <div class="overflow-x-auto">
-                                <table class="sys-tabela">
+                                <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                     <thead>
                                         <tr>
                                             <th>Marcador</th>
@@ -2417,7 +2418,7 @@
                                     </thead>
                                     <tbody>
                                         {#each evidenciasCognitivas.comparacoes_contextuais as comparacao (comparacao.chave)}
-                                            <tr>
+                                            <TableBodyRow>
                                                 <td>{comparacao.rotulo}</td>
                                                 <td class="gs-numero">{formatarParecer(comparacao.com)}</td>
                                                 <td class="gs-numero">{formatarParecer(comparacao.sem)}</td>
@@ -2431,10 +2432,10 @@
                                                 <td class="gs-numero">
                                                     {comparacao.banda === null ? SEM_DATA : `±${comparacao.banda}`}
                                                 </td>
-                                            </tr>
+                                            </TableBodyRow>
                                         {/each}
                                     </tbody>
-                                </table>
+                                </Table>
                             </div>
                         {/if}
                     {/if}
@@ -2707,7 +2708,7 @@
         outline-offset: 2px;
     }
 
-    .gs-neuro-item-linha > td {
+    :global(.gs-neuro-item-linha > td) {
         background: var(--color-base-200);
     }
 
@@ -2780,7 +2781,7 @@
     }
 
     /* Núcleo da persistência: erro numa ocasião com diário e sem marcador. */
-    .gs-neuro-nucleo {
+    :global(.gs-neuro-nucleo) {
         background: color-mix(in oklab, var(--color-error) 8%, transparent);
         box-shadow: inset 3px 0 0 var(--color-error);
     }

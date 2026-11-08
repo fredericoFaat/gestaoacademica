@@ -47,12 +47,18 @@ function local_gestaoacademica_pluginfile($course, $cm, $context, $filearea, $ar
         return false;
     }
     require_login();
-    if ($filearea !== \local_gestaoacademica\local\servicos\informes::FILEAREA) {
-        return false;
-    }
-
     $itemid = (int) array_shift($args);
-    if (!\local_gestaoacademica\local\servicos\informes::pode_ver($itemid, (int) $USER->id)) {
+
+    if ($filearea === \local_gestaoacademica\local\servicos\informes::FILEAREA) {
+        if (!\local_gestaoacademica\local\servicos\informes::pode_ver($itemid, (int) $USER->id)) {
+            return false;
+        }
+    } else if ($filearea === \local_gestaoacademica\local\servicos\livro_digital::FILEAREA) {
+        // Gestão de conteúdo: quem tem view da gestão pode baixar o ODT original.
+        if (!\local_gestaoacademica\local\capabilities::can_view()) {
+            return false;
+        }
+    } else {
         return false;
     }
 

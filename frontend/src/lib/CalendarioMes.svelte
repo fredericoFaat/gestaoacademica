@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from './ui/Selo.svelte';
     import type { Snippet } from 'svelte';
     import { DIAS_SEMANA, chave, type Celula } from './calendario';
@@ -57,7 +58,7 @@
     </div>
 </div>
 
-<table class="gs-calendario" aria-label={`Calendário de ${rotulo}`}>
+<Table hoverable={true} striped={true} border={false} class="gs-calendario" aria-label={`Calendário de ${rotulo}`}>
     <thead>
         <tr>
             {#each DIAS_SEMANA as diaSemana (diaSemana)}
@@ -67,7 +68,7 @@
     </thead>
     <tbody>
         {#each Array(celulas.length / 7) as _, linha (linha)}
-            <tr>
+            <TableBodyRow>
                 {#each celulas.slice(linha * 7, linha * 7 + 7) as celula, coluna (coluna)}
                     <td>
                         {#if celula}
@@ -93,10 +94,10 @@
                         {/if}
                     </td>
                 {/each}
-            </tr>
+            </TableBodyRow>
         {/each}
     </tbody>
-</table>
+</Table>
 
 <style>
     .gs-calendario-cabecalho {
@@ -117,18 +118,18 @@
         font-weight: 600;
         text-transform: capitalize;
     }
-    .gs-calendario {
+    :global(.gs-calendario) {
         width: 100%;
         border-collapse: collapse;
         table-layout: fixed;
     }
-    .gs-calendario th {
+    :global(.gs-calendario) th {
         padding: 0.35rem 0.2rem;
         font-size: 0.75rem;
         color: var(--sys-muted);
         text-align: center;
     }
-    .gs-calendario td {
+    :global(.gs-calendario) td {
         padding: 0.15rem;
     }
     /* Número e contagem na mesma linha: o badge fica colado ao dia. */

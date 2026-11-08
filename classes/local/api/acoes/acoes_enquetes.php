@@ -93,22 +93,29 @@ final class acoes_enquetes {
             return true;
 
         case 'enquete_listar':
-            // As **modalidades de fluxo** e as modalidades alimentam os dropdowns da
-            // gestão (a modalidade escolhe a modalidade de fluxo); enquetes, a lista
-            // de Cadastrados de enquete. Só os tipos marcados para **Enquete**.
+            // Listagem administrativa. O catálogo de envio tem operação própria; esta
+            // resposta inclui cadastros completos e exige manage no mapa de operações.
             resposta::enviar(['ok' => true, 'tipos' => enquetes::listar_tipos('enquete'),
                 'modalidades' => enquetes::listar_modalidades(),
-                // GA-08: a listagem completa é da gestão (`manage`); quem tem só a
-                // leitura recebe as enquetes de que participa, na projeção da lista
-                // (sem destinatários, modalidade ou etapa).
-                'enquetes' => enquetes::listar_enquetes_visiveis((int) $USER->id,
-                    capabilities::can_manage())]);
+                'enquetes' => enquetes::listar_enquetes_gerenciais()]);
+            return true;
+
+        case 'enquete_participante_listar':
+            resposta::enviar(['ok' => true, 'enquetes' => enquetes::listar_enquetes_visiveis((int) $USER->id)]);
             return true;
 
         case 'enquete_detalhar':
+            $entidadeDetalhe = (string) ($payload['entidade'] ?? '');
+            $idDetalhe = (int) ($payload['id'] ?? 0);
+            if (!capabilities::can_manage()) {
+                if ($entidadeDetalhe !== 'enquete'
+                        || !enquetes::usuario_participa_enquete($idDetalhe, (int) $USER->id)) {
+                    resposta::enviar(['ok' => false, 'error' => 'Sem permissão para este registro.'], 403);
+                }
+            }
             resposta::enviar(['ok' => true, 'registro' => enquetes::detalhar(
-                (string) ($payload['entidade'] ?? ''),
-                (int) ($payload['id'] ?? 0)
+                $entidadeDetalhe,
+                $idDetalhe
             )]);
             return true;
 

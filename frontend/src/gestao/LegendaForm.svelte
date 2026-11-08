@@ -17,6 +17,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaLegendas from './ListaLegendas.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { ChevronDownOutline, TagOutline } from 'flowbite-svelte-icons';
 
     let {
         config,
@@ -41,6 +42,7 @@
 
     let sigla = $state('');
     let codigo = $state('');
+    let descricao = $state('');
     // Usos da legenda: motivo de ausência na lista e fato observado no diário.
     let motivoausencia = $state(false);
     let fatoobservado = $state(false);
@@ -54,6 +56,7 @@
         if (registro) {
             sigla = registro.sigla ?? '';
             codigo = registro.title;
+            descricao = registro.description ?? '';
             motivoausencia = Boolean(registro.motivoausencia);
             fatoobservado = Boolean(registro.fatoobservado);
             carregando = false;
@@ -96,6 +99,7 @@
         const r = await operationApi(config.apiUrl, config.sesskey, 'legenda_salvar', {
             id: registro?.id ?? 0,
             title: codigo.trim(),
+            description: descricao.trim(),
             sigla: sigla.trim(),
             motivoausencia,
             fatoobservado,
@@ -113,11 +117,21 @@
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo código para não tentar gravar o mesmo de novo.
         sigla = '';
+        descricao = '';
         motivoausencia = false;
         fatoobservado = false;
         const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
             'legenda_proximo_codigo');
         codigo = c.ok ? c.codigo : '';
+    }
+
+    /** Limpa o preenchimento mantendo o código já sugerido. */
+    function limpar(): void {
+        sigla = '';
+        descricao = '';
+        motivoausencia = false;
+        fatoobservado = false;
+        erro = '';
     }
 
     /** Exclusão na lista embutida: recarrega os cadastros e avisa pelo toast. */
@@ -127,9 +141,20 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Legenda' : 'Legenda'}</h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><TagOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-lg-titulo">{registro ? 'Editar legenda' : 'Nova legenda'}</h3>
+            <p class="sys-muted">
+                {registro ? 'Ajuste os usos e a sigla da legenda.' : 'Cadastre uma legenda para motivos de ausência e fatos observados.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -137,43 +162,73 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-lg-sigla">Sigla</label>
-            <input id="gs-lg-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
-                bind:value={sigla} />
-            <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
-
-            <fieldset class="gs-usos">
-                <legend>Usos da legenda</legend>
-                <label class="gs-uso">
-                    <input type="checkbox" bind:checked={motivoausencia} />
-                    <span>Motivos de ausência</span>
-                </label>
-                <label class="gs-uso">
-                    <input type="checkbox" bind:checked={fatoobservado} />
-                    <span>Fatos observados</span>
-                </label>
+        <form class="gs-acesso-form" aria-labelledby="gs-lg-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da legenda
+                </legend>
+                <p class="sys-muted">A descrição é opcional e ajuda a identificar a legenda.</p>
+                <label class="sys-label" for="gs-lg-descricao">Descrição</label>
+                <textarea id="gs-lg-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
             </fieldset>
 
-            <div class="gs-rodape">
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
+                </legend>
+                <p class="sys-muted">Opcional, até {MAX_SIGLA} caracteres.</p>
+                <label class="sys-label" for="gs-lg-sigla">Sigla</label>
+                <input id="gs-lg-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
+                    bind:value={sigla} />
+            </fieldset>
+
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Usos da legenda
+                </legend>
+                <p class="sys-muted">Marque ao menos um uso.</p>
+                <div class="gs-usos">
+                    <label class="gs-uso">
+                        <input type="checkbox" bind:checked={motivoausencia} />
+                        <span>Motivos de ausência</span>
+                    </label>
+                    <label class="gs-uso">
+                        <input type="checkbox" bind:checked={fatoobservado} />
+                        <span>Fatos observados</span>
+                    </label>
+                </div>
+            </fieldset>
+
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>
         </form>
+    {/if}
+    </div>
+    </details>
 
+    {#if !carregando}
         <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no
              fim do próprio formulário, com exportação, edição e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label="Legendas cadastradas">
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">Legendas cadastradas</h4>
-            <BotaoExportar {config} entidade="legenda" {aoErro} />
-            <ListaLegendas {config} versao={versaoListas} {aoEditar} {aoErro}
-                aoSucesso={excluiu} />
-        </section>
+        <details class="sys-cartao gs-novo-card">
+            <summary class="gs-novo-resumo gs-lista-resumo">
+                <h4 class="gs-passo-subtitulo">Legendas cadastradas</h4>
+                <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+            </summary>
+            <div class="sys-cartao-corpo gs-lista-corpo">
+                <BotaoExportar {config} entidade="legenda" {aoErro} />
+                <ListaLegendas {config} versao={versaoListas} {aoEditar} {aoErro}
+                    aoSucesso={excluiu} />
+            </div>
+        </details>
     {/if}
 </div>
 
@@ -196,13 +251,6 @@
         display: flex;
         flex-wrap: wrap;
         gap: 0.75rem 1.5rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-    }
-    .gs-usos legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
     }
     .gs-uso {
         display: flex;

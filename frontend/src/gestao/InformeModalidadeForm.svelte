@@ -18,6 +18,7 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import FluxoTipo from './FluxoTipo.svelte';
+    import { ChevronDownOutline, FilePenOutline } from 'flowbite-svelte-icons';
     import Alerta from '../lib/ui/Alerta.svelte';
 
     type TipoInforme = { id: number; name: string; title: string; tarefas: TarefaEnquete[] };
@@ -124,6 +125,16 @@
         confirmar = true;
     }
 
+    /** Limpa os campos, mantendo a modalidade de fluxo escolhida. */
+    async function limpar(): Promise<void> {
+        nome = '';
+        campos = [{ nome: '', tipo: 'texto' }];
+        erro = '';
+        const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
+            'informe_proximo_codigo', { campo: 'modalidadetexto' });
+        codigo = c.ok ? c.codigo : '';
+    }
+
     /** Exclusão na lista embutida: recarrega as modalidades e avisa pelo toast. */
     function excluiu(mensagem: string): void {
         versaoModalidades++;
@@ -168,9 +179,20 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Modalidade de informe' : 'Modalidade de informe'}</h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><FilePenOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-im-titulo">{registro ? 'Editar modalidade de informe' : 'Nova modalidade de informe'}</h3>
+            <p class="sys-muted">
+                {registro ? 'Ajuste a modalidade de fluxo e os campos do informe.' : 'Defina o fluxo e os campos que o formulário do informe vai reproduzir.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -178,35 +200,42 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <label class="sys-label" for="gs-im-tipo">
-                Modalidade de fluxo <span class="sys-muted">(obrigatória)</span>
-            </label>
-            <select id="gs-im-tipo" class="sys-selecao" required aria-required="true" bind:value={tipoid}>
-                <option value="" disabled>Selecione a modalidade…</option>
-                {#each tipos as tipo (tipo.id)}
-                    <option value={tipo.id}>{tipo.title}</option>
-                {/each}
-            </select>
-            <p class="sys-muted">
-                A modalidade de fluxo define quem analisa e arquiva: o informe que usar esta modalidade entra na fila dele.
-                No informe encaminhado o fluxo não muda — editar a modalidade depois vale só para os próximos.
-            </p>
-            {#if tipos.length === 0}
+        <form class="gs-acesso-form" aria-labelledby="gs-im-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Modalidade de fluxo
+                </legend>
                 <p class="sys-muted">
-                    Nenhuma modalidade de fluxo cadastrada. Cadastre uma em
-                    <strong>Modalidade de fluxo, check-list, legenda e ações</strong> para poder salvar a modalidade.
+                    A modalidade de fluxo define quem analisa e arquiva: o informe que usar esta modalidade entra na fila dele.
+                    No informe encaminhado o fluxo não muda — editar a modalidade depois vale só para os próximos.
                 </p>
-            {:else if !tipoid}
-                <p class="sys-muted">Escolha a modalidade de fluxo para habilitar o salvamento.</p>
-            {/if}
-            {#if tipoSelecionado && tipoSelecionado.tarefas.length}
-                <FluxoTipo tarefas={tipoSelecionado.tarefas}
-                    rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
-            {/if}
+                <label class="sys-label" for="gs-im-tipo">
+                    Modalidade de fluxo <span class="sys-muted">(obrigatória)</span>
+                </label>
+                <select id="gs-im-tipo" class="sys-selecao" required aria-required="true" bind:value={tipoid}>
+                    <option value="" disabled>Selecione a modalidade…</option>
+                    {#each tipos as tipo (tipo.id)}
+                        <option value={tipo.id}>{tipo.title}</option>
+                    {/each}
+                </select>
+                {#if tipos.length === 0}
+                    <p class="sys-muted">
+                        Nenhuma modalidade de fluxo cadastrada. Cadastre uma em
+                        <strong>Modalidade de fluxo, check-list, legenda e ações</strong> para poder salvar a modalidade.
+                    </p>
+                {:else if !tipoid}
+                    <p class="sys-muted">Escolha a modalidade de fluxo para habilitar o salvamento.</p>
+                {/if}
+                {#if tipoSelecionado && tipoSelecionado.tarefas.length}
+                    <FluxoTipo tarefas={tipoSelecionado.tarefas}
+                        rotulo={`Fluxo da modalidade de fluxo “${tipoSelecionado.title}”`} />
+                {/if}
+            </fieldset>
 
-            <fieldset class="gs-itens">
-                <legend>Campos do informe</legend>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Campos do informe
+                </legend>
                 <p class="sys-muted">
                     Cada campo vira uma pergunta do formulário do informe, na ordem abaixo. O tipo escolhe como ele
                     aparece: <strong>Texto</strong> abre uma caixa de várias linhas (textarea) e <strong>Linha</strong>
@@ -230,16 +259,18 @@
                         </button>
                     </div>
                 {/each}
-                <div class="gs-rodape">
+                <div class="gs-acesso-acoes">
                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={adicionarCampo}>
                         Acrescentar campo do informe
                     </button>
                 </div>
             </fieldset>
 
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario"
                     disabled={salvando || !tipoid} aria-busy={salvando}>
@@ -248,6 +279,8 @@
             </div>
         </form>
     {/if}
+    </div>
+    </details>
 </div>
 
 <DialogoConfirmacao
@@ -265,17 +298,6 @@
 </DialogoConfirmacao>
 
 <style>
-    .gs-itens {
-        display: grid;
-        gap: 0.5rem;
-        border: 1px solid var(--color-base-300);
-        border-radius: var(--sys-raio);
-        padding: 0.75rem;
-    }
-    .gs-itens legend {
-        font-weight: 650;
-        padding: 0 0.35rem;
-    }
     .gs-item-linha {
         display: flex;
         flex-wrap: wrap;
@@ -292,11 +314,5 @@
     .gs-item-tipo {
         flex: 0 0 auto;
         width: auto;
-    }
-    .gs-rodape {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.6rem;
     }
 </style>

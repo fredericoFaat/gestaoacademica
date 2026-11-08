@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../../lib/ui/Selo.svelte';
     /**
      * Relatório de listas de presença (AGENTS.md §1).
@@ -8,7 +9,8 @@
      * título e a linha não repete o mesmo valor. A seleção de linhas existe para
      * exportar o CSV e para o **PDF único** do que foi marcado — um documento
      * com todas as listas e os discentes consolidados (§1) —, e é controlada
-     * pelo pai.
+     * pelo pai. O desenho é o mesmo das demais modalidades: as classes
+     * `gs-lista-*` do tema.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias } from '../comum';
@@ -47,24 +49,30 @@
 </script>
 
 {#if listas.length}
-    <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
-            {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${listas.length})`}
-        </button>
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
-            Exportar CSV ({contagemExportacao})
-        </button>
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-            disabled={imprimindo} onclick={aoImprimir}>
-            {imprimindo ? 'Preparando…' : `Imprimir/PDF (${contagemExportacao})`}
-        </button>
+    <div class="gs-lista-acoes gs-acoes-impressao">
+        <div class="gs-lista-acoes-botoes">
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
+                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${listas.length})`}
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
+                Exportar CSV ({contagemExportacao})
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                disabled={imprimindo} onclick={aoImprimir}>
+                {imprimindo ? 'Preparando…' : `Imprimir/PDF (${contagemExportacao})`}
+            </button>
+        </div>
+        <p class="sys-muted gs-lista-nota">
+            Com linhas marcadas, o PDF sai com as listas incluídas, os discentes
+            consolidados e o detalhe de cada lista. Sem seleção, imprime a lista filtrada.
+        </p>
     </div>
 {/if}
 {#if !listas.length}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
-    <div class="gs-relatorio-tabela">
-        <table class="sys-tabela">
+    <div class="gs-lista-tabela">
+        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col"><span class="gs-oculto">Selecionar</span></th>
@@ -80,8 +88,7 @@
             </thead>
             <tbody>
                 {#each listas as lista (lista.id)}
-                    <tr class:gs-linha-ativa={abertaId === lista.id}
-                        class:gs-linha-minha={(lista.minhaetapa ?? '') !== ''}>
+                    <TableBodyRow class={`${abertaId === lista.id ? 'gs-linha-ativa' : ''} ${(lista.minhaetapa ?? '') !== '' ? 'gs-lista-minha' : ''}`}>
                         <td>
                             <input type="checkbox" class="sys-caixa-selecao"
                                 aria-label={`Selecionar ${lista.name}`}
@@ -89,13 +96,13 @@
                                 onchange={() => aoAlternar(lista.id)} />
                         </td>
                         <td>
-                            <strong>{lista.name}</strong>
-                            <div class="gs-relatorio-meta">
+                            <strong class="gs-lista-nome">{lista.name}</strong>
+                            <div class="gs-lista-meta">
                                 <!-- O Título é o rótulo da lista; o código só aparece quando difere dele. -->
                                 {#if lista.name !== lista.title}
                                     <span>{lista.title}</span>
                                 {/if}
-                                <span>{lista.tipo}</span>
+                                <Selo tom="neutro" tamanho="sm">{lista.tipo}</Selo>
                                 {#if lista.projeto}<span>{lista.projeto}</span>{/if}
                                 {#if lista.curso}<span>{lista.curso}</span>{/if}
                                 {#if lista.responsavel}
@@ -115,16 +122,16 @@
                         <td class="gs-numero">{lista.eventos}</td>
                         <td class="gs-numero">{lista.estudantes}</td>
                         <td>
-                            <div class="gs-progresso">
-                                <div class="gs-progresso-topo">
+                            <div class="gs-lista-progresso">
+                                <div class="gs-lista-progresso-topo">
                                     <span>{nomeEtapa(lista.etapaatual)}</span>
                                     <span>{percentualConcluido(lista)}%</span>
                                 </div>
-                                <span class="gs-barra-trilho" aria-hidden="true">
-                                    <span class="gs-barra-preenchida"
+                                <span class="gs-lista-barra" aria-hidden="true">
+                                    <span class="gs-lista-barra-preenchida"
                                         style:width={`${percentualConcluido(lista)}%`}></span>
                                 </span>
-                                <span class="gs-relatorio-meta">
+                                <span class="gs-lista-meta">
                                     {lista.etapasconcluidas} de {lista.etapastotal} etapas concluídas
                                     {#if lista.etapaatual}
                                         · com {lista.etapaatual.usuario || `Usuário #${lista.etapaatual.userid}`}
@@ -144,24 +151,16 @@
                                 {lista.arquivada ? 'Arquivada' : 'Em andamento'}
                             </Selo>
                         </td>
-                        <td>
+                        <td class="gs-lista-acoes-celula">
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
                                 onclick={(evento) => aoDetalhar(lista.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {lista.name}</span>
                             </button>
                         </td>
-                    </tr>
+                    </TableBodyRow>
                 {/each}
             </tbody>
-        </table>
+        </Table>
     </div>
 {/if}
-
-<style>
-    /* Linha com tarefa pendente do usuário: realce do acento do kit. */
-    tr.gs-linha-minha > td {
-        background: var(--sys-fundo-subtil, var(--sys-superficie));
-        border-left: 3px solid var(--sys-acento);
-    }
-</style>

@@ -30,6 +30,8 @@
         <dl>
             <dt>Título</dt>
             <dd>{registro.title}</dd>
+            <dt>Descrição</dt>
+            <dd>{registro.description || SEM_DATA}</dd>
             <dt>Sigla</dt>
             <dd>{registro.sigla || SEM_DATA}</dd>
             <dt>Regra de frequência em instruções</dt>

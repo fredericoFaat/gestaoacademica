@@ -315,11 +315,17 @@ class comum {
         if (!isset($opcoes['validar_codigo']) || $opcoes['validar_codigo']) {
             self::garantir_codigo_unico($tabela, $codigo, $id);
         }
-        return [(object) [
+        $registro = (object) [
             'title' => $codigo,
             'timemodified' => time(),
             'usermodified' => $userid,
-        ], $id];
+        ];
+        // Descrição é opcional e só entra quando a etapa a envia: os fluxos que
+        // não têm o campo mantêm o valor gravado na edição (e nascem vazios).
+        if (array_key_exists('description', $dados)) {
+            $registro->description = trim((string) $dados['description']);
+        }
+        return [$registro, $id];
     }
 
     /**
@@ -329,7 +335,7 @@ class comum {
      * ficam a sigla, os campos extras de cada serviço e a escrita.
      *
      * @param string $tabela
-     * @param array $dados name, title, sigla, id
+     * @param array $dados name, title, sigla, description, id
      * @param int $userid
      * @param string $prefixo prefixo do código automático; '' aceita o código do cliente
      * @param array $opcoes 'sigla' => bool (normaliza a sigla do payload),

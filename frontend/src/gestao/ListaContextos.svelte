@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
@@ -87,12 +88,14 @@
         <p class="sys-vazio">Nenhum contexto ocupacional cadastrado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Contexto ocupacional">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Contexto ocupacional">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        <th scope="col">Descrição</th>
                         <th scope="col">Ocupações</th>
                         <th scope="col">Competências</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -100,10 +103,11 @@
                 </thead>
                 <tbody>
                     {#each visiveis as item (item.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
-                            <td>{item.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{item.id}</code></td>
                             <td>{item.title}</td>
+                            <td>{item.description || SEM_DATA}</td>
                             <td>{item.ocupacoes.length > 0 ? item.ocupacoes.join(', ') : SEM_DATA}</td>
                             <td>{item.competencias.length > 0 ? item.competencias.join(', ') : SEM_DATA}</td>
                             <td class="gs-acoes">
@@ -122,10 +126,10 @@
                                     Excluir<span class="sr-only"> {item.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="contextos ocupacionais"
             aoMudar={(nova) => (pagina = nova)} />

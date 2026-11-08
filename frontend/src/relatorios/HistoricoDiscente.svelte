@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
     /**
      * Histórico acadêmico discente (atalho do cartão de Relatório, §1), no drawer
@@ -480,13 +481,13 @@
                     <p class="sys-vazio">Nenhuma matrícula ativa no Moodle.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr><th>Curso</th><th>Situação Moodle</th><th>Conclusão</th></tr>
                             </thead>
                             <tbody>
                                 {#each relatorio.moodle as curso (curso.courseid)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>
                                             {curso.nome}
                                             <span class="sys-muted gs-historico-codigo">{curso.shortname}</span>
@@ -499,10 +500,10 @@
                                         <td>
                                             {curso.percentual === null ? SEM_DATA : `${curso.percentual}%`}
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </Cartao>
@@ -638,7 +639,7 @@
                                                             </label>
                                                         {/if}
                                                         <div class="overflow-x-auto">
-                                                            <table class="sys-tabela">
+                                                            <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                                                                 <thead>
                                                                     <tr>
                                                                         {#if podeGerir}
@@ -652,7 +653,7 @@
                                                                 </thead>
                                                                 <tbody>
                                                                     {#each ementa.conteudos as conteudo (conteudo.id)}
-                                                                        <tr>
+                                                                        <TableBodyRow>
                                                                             {#if podeGerir}
                                                                                 <td class="gs-historico-selecao-col">
                                                                                     <input type="checkbox"
@@ -679,10 +680,10 @@
                                                                                     </select>
                                                                                 {/if}
                                                                             </td>
-                                                                        </tr>
+                                                                        </TableBodyRow>
                                                                     {/each}
                                                                 </tbody>
-                                                            </table>
+                                                            </Table>
                                                         </div>
                                                     {/if}
                                                 </div>
@@ -704,7 +705,7 @@
                     <p class="sys-vazio">Nenhuma lista de presença para este discente.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr>
                                     <th>Título</th><th>Curso / Projeto</th><th>Data</th>
@@ -713,7 +714,7 @@
                             </thead>
                             <tbody>
                                 {#each relatorio.listas_presenca as lista (lista.id)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>
                                             {lista.titulo}
                                             {#if lista.arquivada}
@@ -743,10 +744,10 @@
                                             {lista.eventos.length > 0 ? formatarEventos(lista.eventos) : SEM_DATA}
                                         </td>
                                         <td>{lista.observacoes || SEM_DATA}</td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </Cartao>
@@ -794,20 +795,20 @@
                     <p class="sys-vazio">Nenhuma nota lançada para este discente.</p>
                 {:else}
                     <div class="overflow-x-auto">
-                        <table class="sys-tabela">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
                                 <tr><th>Unidade didática</th><th>Avaliação</th><th>Nota</th></tr>
                             </thead>
                             <tbody>
                                 {#each relatorio.avaliacoes as avaliacao (avaliacao.id)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>{avaliacao.unidade}</td>
                                         <td>{avaliacao.avaliacao}</td>
                                         <td>{avaliacao.nota === null ? SEM_DATA : avaliacao.nota}</td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </Cartao>

@@ -75,17 +75,34 @@ class programacao {
      *
      * @return array
      */
-    public static function projetos_unidades(): array {
+    public static function projetos_unidades(int $userid = 0): array {
         global $DB;
 
+        if ($userid <= 0) {
+            global $USER;
+            $userid = (int) $USER->id;
+        }
+        $gerencia = \local_gestaoacademica\local\capabilities::can_for(
+            \local_gestaoacademica\local\capabilities::MANAGE,
+            $userid
+        );
+        $unidadesAutorizadas = $gerencia ? [] : docencias::unidades_em_vigor($userid);
+        if (!$gerencia && !$unidadesAutorizadas) {
+            return [];
+        }
+
         $curriculosPorProjeto = [];
+        $turmasPorProjetoCurriculo = [];
         $vinculos = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id ASC',
-            'id, projetoid, curriculoid');
+            'id, projetoid, curriculoid, turmaids');
         foreach ($vinculos as $vinculo) {
             $projetoid = (int) $vinculo->projetoid;
             $curriculoid = (int) $vinculo->curriculoid;
             if ($projetoid > 0 && $curriculoid > 0) {
                 $curriculosPorProjeto[$projetoid][$curriculoid] = $curriculoid;
+                foreach (comum::ids_array($vinculo->turmaids) as $turmaid) {
+                    $turmasPorProjetoCurriculo[$projetoid][$curriculoid][$turmaid] = $turmaid;
+                }
             }
         }
         $vinculos->close();
@@ -121,20 +138,6 @@ class programacao {
         $titulos = $DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id',
             array_values($unidadeids), '', 'id, title');
 
-        $porProjeto = [];
-        foreach ($curriculosPorProjeto as $projetoid => $curriculos) {
-            $ids = [];
-            foreach ($curriculos as $curriculoid) {
-                foreach ($unidadesPorCurriculo[$curriculoid] ?? [] as $unidadeid) {
-                    if (isset($titulos[$unidadeid])) {
-                        $ids[$unidadeid] = (string) $titulos[$unidadeid]->title;
-                    }
-                }
-            }
-            asort($ids, SORT_NATURAL | SORT_FLAG_CASE);
-            $porProjeto[$projetoid] = array_values(array_map('intval', array_keys($ids)));
-        }
-
         $projetos = $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id',
             array_keys($curriculosPorProjeto), 'title ASC', 'id, title');
 
@@ -156,18 +159,52 @@ class programacao {
             ? $DB->get_records_list('local_gestaoacademica_turma', 'id', array_values($turmaids), 'title ASC', 'id, title')
             : [];
         $subturmas = $subturmaids
-            ? $DB->get_records_list('local_gestaoacademica_subturma', 'id', array_values($subturmaids), 'title ASC', 'id, title')
+            ? $DB->get_records_list('local_gestaoacademica_subturma', 'id', array_values($subturmaids), 'title ASC', 'id, title, turmaids')
             : [];
 
         $saida = [];
         foreach ($projetos as $projeto) {
             $projetoid = (int) $projeto->id;
-            $ids = $porProjeto[$projetoid] ?? [];
+            $curriculosVisiveis = [];
+            foreach ($curriculosPorProjeto[$projetoid] ?? [] as $curriculoid) {
+                if ($gerencia || array_intersect($unidadesPorCurriculo[$curriculoid] ?? [], $unidadesAutorizadas)) {
+                    $curriculosVisiveis[] = $curriculoid;
+                }
+            }
+            $ids = [];
+            $turmasDoProjeto = [];
+            foreach ($curriculosVisiveis as $curriculoid) {
+                foreach ($unidadesPorCurriculo[$curriculoid] ?? [] as $unidadeid) {
+                    if (isset($titulos[$unidadeid])
+                            && ($gerencia || in_array($unidadeid, $unidadesAutorizadas, true))) {
+                        $ids[$unidadeid] = $unidadeid;
+                    }
+                }
+                foreach ($turmasPorProjetoCurriculo[$projetoid][$curriculoid] ?? [] as $turmaid) {
+                    $turmasDoProjeto[$turmaid] = $turmaid;
+                }
+            }
+            $ids = array_values($ids);
+            usort($ids, static fn(int $a, int $b): int => strnatcasecmp(
+                (string) $titulos[$a]->title,
+                (string) $titulos[$b]->title
+            ));
+            $turmasDoProjeto = $gerencia
+                ? ($heranca[$projetoid]['turmaids'] ?? [])
+                : array_values($turmasDoProjeto);
             if (!$ids) {
                 continue;
             }
-            $turmasDoProjeto = $heranca[$projetoid]['turmaids'] ?? [];
-            $subturmasDoProjeto = $heranca[$projetoid]['subturmaids'] ?? [];
+            $subturmasDoProjeto = [];
+            foreach ($heranca[$projetoid]['subturmaids'] ?? [] as $subturmaid) {
+                $subturma = $subturmas[$subturmaid] ?? null;
+                if ($gerencia || ($subturma && array_intersect(
+                    comum::ids_array($subturma->turmaids ?? '[]'),
+                    $turmasDoProjeto
+                ))) {
+                    $subturmasDoProjeto[] = (int) $subturmaid;
+                }
+            }
             $saida[] = [
                 'id' => $projetoid,
                 'name' => (string) $projeto->title,
@@ -189,6 +226,34 @@ class programacao {
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Resolve participantes somente de subturmas pertencentes a um projeto
+     * visível ao usuário. O projeto é validado no servidor; ids do cliente não
+     * autorizam a leitura por si só.
+     *
+     * @param int $projetoid projeto pedagógico do evento
+     * @param array $subturmaids subturmas pedidas pelo cliente
+     * @param int $userid usuário da sessão
+     * @return array lista de usuários com id e nome, sem e-mail
+     */
+    public static function participantes_subturmas_projeto(int $projetoid, array $subturmaids, int $userid = 0): array {
+        $subturmaids = comum::ids_array($subturmaids);
+        if (!$subturmaids) {
+            return [];
+        }
+        foreach (self::projetos_unidades($userid) as $projeto) {
+            if ((int) $projeto['id'] !== $projetoid) {
+                continue;
+            }
+            $permitidas = array_map(static fn(array $subturma): int => (int) $subturma['id'], $projeto['subturmas']);
+            if (array_diff($subturmaids, $permitidas)) {
+                throw new \moodle_exception('erro_programacao_sem_permissao', 'local_gestaoacademica');
+            }
+            return usuarios::por_ids(gestor::usuarios_de_subturmas($subturmaids));
+        }
+        throw new \moodle_exception('erro_programacao_sem_permissao', 'local_gestaoacademica');
     }
 
     /**
@@ -1264,6 +1329,7 @@ class programacao {
             'entidade' => $campo,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];

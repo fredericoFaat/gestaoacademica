@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
@@ -96,7 +97,8 @@
         <p class="sys-vazio">Nenhumo aviso encaminhado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Aviso">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Aviso">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -116,9 +118,9 @@
                 </thead>
                 <tbody>
                     {#each visiveis as item (item.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
-                            <td>{item.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{item.id}</code></td>
                             <td>{item.title}</td>
                             <td>{item.modalidadenome || item.name}</td>
                             <td class="gs-post-texto" title={item.texto}>{item.texto || SEM_DATA}</td>
@@ -164,10 +166,10 @@
                                     Excluir<span class="sr-only"> {item.title}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaAtual} paginas={totalPaginas} rotulo="avisos"
             aoMudar={(nova) => (pagina = nova)} />

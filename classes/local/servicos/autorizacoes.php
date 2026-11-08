@@ -146,6 +146,7 @@ class autorizacoes {
             ['chave' => 'curr_modulo', 'rotulo' => 'Módulo', 'grupo' => 'Currículo'],
             ['chave' => 'curr_periodo', 'rotulo' => 'Período', 'grupo' => 'Currículo'],
             ['chave' => 'unidades', 'rotulo' => 'Unidade didática', 'grupo' => 'Currículo'],
+            ['chave' => 'livro', 'rotulo' => 'Gestão de conteúdo', 'grupo' => 'Currículo'],
             ['chave' => 'curr_curriculo', 'rotulo' => 'Currículo', 'grupo' => 'Currículo'],
             ['chave' => 'curr_prerequisito', 'rotulo' => 'Pré-requisito', 'grupo' => 'Currículo'],
             ['chave' => 'curr_avaliacao', 'rotulo' => 'Avaliação', 'grupo' => 'Currículo'],
@@ -387,7 +388,6 @@ class autorizacoes {
         // O Relatório de questionários virou o bloco Questionários do Diagnóstico
         // discente, que foi mesclado ao Perfil cognitivo: a leitura
         // segue a chave do relatório que a mostra (§15/§16).
-        'questionarios_usuarios' => ['rel_neuro'],
         'questionarios_relatorio' => ['rel_neuro'],
         'historico_usuarios' => ['rel_historico'],
         'historico_relatorio' => ['rel_historico'],

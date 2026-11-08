@@ -223,26 +223,26 @@
         for (const curriculo of dados.curriculos) {
             novos.push({
                 chave: chave('curriculo', curriculo.id), entidade: 'curriculo', id: curriculo.id,
-                nome: curriculo.name, codigo: curriculo.title, descricao: '',
+                nome: curriculo.name, codigo: curriculo.title, descricao: curriculo.description ?? '',
                 datainicio: paraInputData(curriculo.datainicio), x: 0, y: 0,
             });
         }
         for (const modulo of dados.modulos) {
             novos.push({
                 chave: chave('modulo', modulo.id), entidade: 'modulo', id: modulo.id,
-                nome: modulo.name, codigo: modulo.title, descricao: '', x: 0, y: 0,
+                nome: modulo.name, codigo: modulo.title, descricao: modulo.description ?? '', x: 0, y: 0,
             });
         }
         for (const periodo of dados.periodos) {
             novos.push({
                 chave: chave('periodo', periodo.id), entidade: 'periodo', id: periodo.id,
-                nome: periodo.name, codigo: periodo.title, descricao: '', x: 0, y: 0,
+                nome: periodo.name, codigo: periodo.title, descricao: periodo.description ?? '', x: 0, y: 0,
             });
         }
         for (const tipo of dados.avaliacaotipos) {
             novos.push({
                 chave: chave('avaliacao_tipo', tipo.id), entidade: 'avaliacao_tipo', id: tipo.id,
-                nome: tipo.name, codigo: tipo.title, descricao: '', x: 0, y: 0,
+                nome: tipo.name, codigo: tipo.title, descricao: tipo.description ?? '', x: 0, y: 0,
             });
         }
         for (const vinculo of dados.vinculos) {
@@ -263,7 +263,7 @@
         for (const avaliacao of dados.avaliacoes) {
             novos.push({
                 chave: chave('avaliacao', avaliacao.id), entidade: 'avaliacao', id: avaliacao.id,
-                nome: avaliacao.name, codigo: avaliacao.title, descricao: '', x: 0, y: 0,
+                nome: avaliacao.name, codigo: avaliacao.title, descricao: avaliacao.description ?? '', x: 0, y: 0,
                 quizids: [...avaliacao.quizids],
                 unidadesorfaos: avaliacao.unidadecurricularids.filter((id) => !unidadesVinculadas.has(id)),
             });
@@ -671,6 +671,7 @@
                 const dados: Record<string, unknown> = {
                     name: no.nome.trim(),
                     title: no.codigo.trim(),
+                    description: no.descricao.trim(),
                     entidade,
                 };
                 if (no.id > 0) dados.id = no.id;
@@ -731,6 +732,7 @@
                 .filter((id) => id > 0);
             const dados: Record<string, unknown> = {
                 name: no.nome.trim(),
+                description: no.descricao.trim(),
                 entidade: 'avaliacao',
                 unidadecurricularids: [...new Set([...unidadesAvaliadas, ...(no.unidadesorfaos ?? [])])],
                 avaliacaotipoids: tipos,

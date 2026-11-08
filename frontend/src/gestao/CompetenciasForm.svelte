@@ -8,6 +8,7 @@
     import ListaCompetencias from './ListaCompetencias.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { BadgeCheckOutline, BrainOutline, ChevronDownOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     import type {
         Competencia,
         CompetenciaModalidade,
@@ -58,11 +59,34 @@
         perfil: 'Perfil por competências',
         funcao_cognitiva: 'Função cognitiva',
     };
+    // O Novo segue o desenho do Acesso de informe (§12): hero, blocos numerados
+    // e ações no fim.
+    const TITULO: Record<EntidadeCompetencia, string> = {
+        competencia: 'Nova competência',
+        perfil: 'Novo perfil por competências',
+        funcao_cognitiva: 'Nova função cognitiva',
+    };
+    const TITULO_EDICAO: Record<EntidadeCompetencia, string> = {
+        competencia: 'Editar competência',
+        perfil: 'Editar perfil por competências',
+        funcao_cognitiva: 'Editar função cognitiva',
+    };
+    const AJUDA: Record<EntidadeCompetencia, string> = {
+        competencia: 'Cadastre a competência e relacione as modalidades de competência dela.',
+        perfil: 'Cadastre o perfil de egresso e escolha as competências que ele reúne.',
+        funcao_cognitiva: 'Cadastre a função cognitiva e a sigla que a identifica.',
+    };
+    const BLOCO_DADOS: Record<EntidadeCompetencia, string> = {
+        competencia: 'Dados da competência',
+        perfil: 'Dados do perfil',
+        funcao_cognitiva: 'Dados da função cognitiva',
+    };
 
     let codigo = $state('');
     // Sigla opcional (até 8 caracteres): no perfil e na função cognitiva. A
-    // competência não pede sigla e nem ela nem o perfil pedem descrição.
+    // competência não pede sigla; competência e perfil pedem descrição.
     let sigla = $state('');
+    let descricao = $state('');
     let competenciaids = $state<number[]>([]);
     let competencias = $state<Competencia[]>([]);
     // Modalidades de competência: multiselect do cadastro de competência.
@@ -77,8 +101,9 @@
     let ehCompetencia = $derived(entidade === 'competencia');
     let ehPerfil = $derived(entidade === 'perfil');
     let ehFuncaoCognitiva = $derived(entidade === 'funcao_cognitiva');
-    // Nenhuma das etapas pede Nome: o código é o rótulo. O perfil pede a descrição;
-    // competência e função cognitiva preservam a que já está gravada.
+    // Competência, perfil e função cognitiva têm descrição opcional.
+    let temDescricao = $derived(true);
+    // Nenhuma das etapas pede Nome: o código é o rótulo.
     let rotuloRegistro = $derived(codigo);
     // O perfil escolhe competências no multiselect (id + nome já cadastrado).
     let opcoesCompetencias = $derived<Opcao[]>(
@@ -111,8 +136,8 @@
         if (registro && registro.entidade === entidade) {
             codigo = registro.title;
             sigla = registro.sigla;
+            descricao = registro.description ?? '';
             if (registro.entidade === 'perfil') {
-                // O perfil não pede Descrição na tela; a gravada é preservada.
                 competenciaids = [...registro.competenciaids];
             }
             if (registro.entidade === 'competencia') {
@@ -185,9 +210,10 @@
         };
         // Sigla opcional do perfil e da função cognitiva; a competência não pede.
         dados.sigla = sigla.trim();
+        if (temDescricao) {
+            dados.description = descricao.trim();
+        }
         if (ehPerfil) {
-            // O perfil não pede Descrição na tela: na edição o valor gravado é
-            // preservado (o estado vem do registro) e no cadastro novo entra vazio.
             dados.competenciaids = competenciaids;
         }
         if (ehCompetencia) {
@@ -209,20 +235,27 @@
         versaoListas++;
         if (!eraEdicao) {
             sigla = '';
+            descricao = '';
             competenciaids = [];
             modalidadeids = [];
             await atualizarCodigo();
         }
     }
 
-    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
-    function cancelar(): void {
+    /** Limpa o formulário e volta ao código automático da etapa. */
+    function limpar(): void {
         codigo = '';
         sigla = '';
+        descricao = '';
         competenciaids = [];
         modalidadeids = [];
         erro = '';
         void atualizarCodigo();
+    }
+
+    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
+    function cancelar(): void {
+        limpar();
         aoCancelar?.();
     }
 
@@ -233,11 +266,30 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {editando ? `Editar: ${ROTULO[entidade]}` : `${ROTULO[entidade]}`}
-    </h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true">
+            {#if ehCompetencia}
+                <BadgeCheckOutline />
+            {:else if ehPerfil}
+                <UserGraduateOutline />
+            {:else}
+                <BrainOutline />
+            {/if}
+        </span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-ped-titulo">
+                {editando ? TITULO_EDICAO[entidade] : TITULO[entidade]}
+            </h3>
+            <p class="sys-muted">
+                {editando ? `Ajuste os dados de “${rotuloRegistro}”.` : AJUDA[entidade]}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -250,44 +302,81 @@
             <strong>Competência</strong> para poder criar um perfil.
         </p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            {#if ehPerfil}
-                <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
-                    bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
-            {/if}
+        <form class="gs-acesso-form" aria-labelledby="gs-ped-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[entidade]}
+                </legend>
+                {#if temDescricao}
+                    <p class="sys-muted">A descrição é opcional e ajuda a identificar o cadastro.</p>
+                    <label class="sys-label" for="ped-descricao">Descrição</label>
+                    <textarea id="ped-descricao" class="sys-area-texto" rows="4"
+                        bind:value={descricao}></textarea>
+                {/if}
+            </fieldset>
 
             {#if !ehCompetencia}
-                <label class="sys-label" for="ped-sigla">Sigla</label>
-                <input id="ped-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
-                    bind:value={sigla} placeholder="Até 8 caracteres" />
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
+                    </legend>
+                    <p class="sys-muted">Opcional, com até {MAX_SIGLA} caracteres.</p>
+                    <label class="sys-label" for="ped-sigla">Sigla</label>
+                    <input id="ped-sigla" class="sys-campo" type="text" maxlength={MAX_SIGLA}
+                        bind:value={sigla} placeholder="Até 8 caracteres" />
+                </fieldset>
             {/if}
 
-            {#if ehCompetencia}
-                <!-- Modalidades de competência cadastradas no atalho próprio (§16). -->
-                <MultiSelect rotulo="Modalidades de competência" opcoes={opcoesModalidades}
-                    bind:selecionados={modalidadeids}
-                    textoVazio="Nenhuma modalidade de competência cadastrada." />
+            {#if ehPerfil}
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">3</span> Competências
+                    </legend>
+                    <p class="sys-muted">Selecione ao menos uma competência para o perfil.</p>
+                    <MultiSelect rotulo="Competências" opcoes={opcoesCompetencias}
+                        bind:selecionados={competenciaids} textoVazio="Nenhuma competência cadastrada." />
+                </fieldset>
+            {:else if ehCompetencia}
+                <fieldset class="gs-acesso-bloco">
+                    <legend class="gs-acesso-legenda">
+                        <span class="gs-acesso-numero" aria-hidden="true">2</span> Modalidades de competência
+                    </legend>
+                    <p class="sys-muted">As modalidades são opcionais.</p>
+                    <!-- Modalidades de competência cadastradas no atalho próprio (§16). -->
+                    <MultiSelect rotulo="Modalidades de competência" opcoes={opcoesModalidades}
+                        bind:selecionados={modalidadeids}
+                        textoVazio="Nenhuma modalidade de competência cadastrada." />
+                </fieldset>
             {/if}
 
-
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if editando}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>
         </form>
+    {/if}
+    </div>
+    </details>
 
+    {#if !carregando && !semBase}
         <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
              do próprio formulário, com exportação, edição, detalhe e exclusão. -->
-        <section class="gs-cadastrados-embutidos" aria-label={TITULO_LISTA[entidade]}>
-            <hr class="gs-divisor" />
-            <h4 class="gs-passo-subtitulo">{TITULO_LISTA[entidade]}</h4>
-            <ListaCompetencias {config} {entidade} versao={versaoListas} {aoEditar} {aoErro}
-                aoSucesso={excluiu} {aoDetalhar} />
-        </section>
+        <details class="sys-cartao gs-novo-card">
+            <summary class="gs-novo-resumo gs-lista-resumo">
+                <h4 class="gs-passo-subtitulo">{TITULO_LISTA[entidade]}</h4>
+                <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+            </summary>
+            <div class="sys-cartao-corpo gs-lista-corpo">
+                <ListaCompetencias {config} {entidade} versao={versaoListas} {aoEditar} {aoErro}
+                    aoSucesso={excluiu} {aoDetalhar} />
+            </div>
+        </details>
     {/if}
 </div>
 

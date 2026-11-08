@@ -453,6 +453,20 @@ class curriculos {
         if ($campo === self::AVALIACAO_TIPO && self::tipo_avaliacao_em_uso($id)) {
             throw new \moodle_exception('erro_avaliacao_tipo_em_uso', 'local_gestaoacademica');
         }
+        if ($campo === self::AVALIACAO) {
+            // A gestão de conteúdo relaciona capítulos à avaliação; a relação
+            // some junto com ela na mesma transação.
+            $transacao = $DB->start_delegated_transaction();
+            try {
+                livro_digital::remover_avaliacao($id);
+                $DB->delete_records(self::TABELA_AVALIACAO, ['id' => $id]);
+                $transacao->allow_commit();
+            } catch (\Throwable $e) {
+                $transacao->rollback($e);
+                throw $e;
+            }
+            return;
+        }
         if ($campo !== self::CURRICULO) {
             $DB->delete_records(self::tabela($campo), ['id' => $id]);
             return;
@@ -755,6 +769,7 @@ class curriculos {
             'entidade' => $campo,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,

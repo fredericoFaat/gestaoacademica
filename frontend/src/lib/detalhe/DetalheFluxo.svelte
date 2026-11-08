@@ -69,6 +69,8 @@
         informecampos?: { ordem: number; nome: string; valor: string }[];
         /** Informe: quantas informações foram acrescentadas durante a análise. */
         informacoes?: number;
+        /** Informe: quantos reenvios foram endereçados a quem está vendo o detalhe. */
+        recebidas?: number;
         texto?: string;
         campos?: { indice: number; rotulo: string; tipo: string; valor: string }[];
         lista?: {
@@ -286,7 +288,16 @@
                     <p class="sys-muted">Sem anexo.</p>
                 {/if}
                 {#if (resultado.informacoes ?? 0) > 0}
-                    <p class="sys-muted">Informações acrescentadas: {resultado.informacoes}</p>
+                    <p class="sys-muted">
+                        Reenviado: {resultado.informacoes}
+                        {resultado.informacoes === 1 ? 'informação acrescentada' : 'informações acrescentadas'}.
+                    </p>
+                {/if}
+                {#if (resultado.recebidas ?? 0) > 0}
+                    <p class="sys-muted">
+                        Recebido por reenvio: {resultado.recebidas}
+                        {resultado.recebidas === 1 ? 'informação endereçada a você' : 'informações endereçadas a você'}.
+                    </p>
                 {/if}
                 {#if (resultado.informecampos ?? []).length > 0}
                     <dl class="gs-relatorio-respostas">

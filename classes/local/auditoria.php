@@ -24,14 +24,15 @@ namespace local_gestaoacademica\local;
  * cadeia a partir dela, o que permite conferir a integridade do histórico sem
  * guardar cópia dos dados pessoais.
  *
- * A cadeia tem três formatos, identificados por `versao` (GA-09):
+ * A cadeia tem quatro formatos, identificados por `versao` (GA-09):
  * - **1** — SHA-256 sem a descrição. É o formato das linhas anteriores ao
  *   `versao`; elas não são reescritas (refazer o hash apagaria a prova de que a
  *   descrição não entrava na conta);
  * - **2** — SHA-256 com a descrição na cadeia;
- * - **3** — HMAC-SHA-256 com a descrição, usando a chave
- *   `$CFG->local_gestaoacademica_auditoria_secret`, definida no `config.php`
- *   (fora do banco; sem a chave ninguém recalcula a cadeia direto no SGBD).
+ * - **3** — HMAC-SHA-256 com a descrição (formato legado, sem autenticar a versão);
+ * - **4** — HMAC-SHA-256 que autentica a versão e todos os campos da linha.
+ *   A chave `$CFG->local_gestaoacademica_auditoria_secret` é obrigatória e fica
+ *   no `config.php`, fora do banco.
  *
  * `validar()` percorre a cadeia inteira e aponta onde ela quebra; o CLI
  * `cli/auditoria_validar.php` expõe o mesmo resultado para quem opera o site.
@@ -48,8 +49,11 @@ class auditoria {
     /** Versão do hash que inclui a `description` na cadeia. */
     public const VERSAO_DESCRICAO = 2;
 
-    /** Versão do hash com HMAC-SHA-256 e descrição. */
+    /** Formato legado HMAC-SHA-256 que não autentica a versão. */
     public const VERSAO_HMAC = 3;
+
+    /** Formato HMAC-SHA-256 atual, que autentica a versão. */
+    public const VERSAO_HMAC_ATUAL = 4;
 
     /** Quantidade máxima de quebras detalhadas devolvidas por `validar()`. */
     private const MAX_QUEBRAS = 200;
@@ -137,7 +141,10 @@ class auditoria {
             // JSON canônico: chaves ordenadas, para o mesmo payload gerar sempre o mesmo hash.
             $json = self::json_canonico($dados);
             $segredo = self::segredo();
-            $versao = $segredo !== '' ? self::VERSAO_HMAC : self::VERSAO_DESCRICAO;
+            if (!self::segredo_valido($segredo)) {
+                throw new \moodle_exception('erro_auditoria_chave_ausente', 'local_gestaoacademica');
+            }
+            $versao = self::VERSAO_HMAC_ATUAL;
             $hash = self::hash([
                 'hashanterior' => $anterior,
                 'userid' => (string) $userid,
@@ -212,9 +219,13 @@ class auditoria {
                 if ((string) $registro->hashanterior !== $anterior) {
                     $motivos[] = 'elo';
                 }
-                if ($versao < 1 || $versao > self::VERSAO_HMAC) {
+                if ($versao < 1 || $versao > self::VERSAO_HMAC_ATUAL) {
                     $motivos[] = 'versao';
-                } else if ($versao >= self::VERSAO_HMAC && $segredo === '') {
+                } else if ($ultimo > self::legado_ate_id() && $versao !== self::VERSAO_HMAC_ATUAL) {
+                    // A política de versão fica no config.php, fora do banco, para
+                    // impedir downgrade de uma linha HMAC ainda não ancorada.
+                    $motivos[] = 'versao';
+                } else if ($versao >= self::VERSAO_HMAC && !self::segredo_valido($segredo)) {
                     // Sem a chave não dá para recalcular o HMAC; o elo continua conferido.
                     $motivos[] = 'semchave';
                 } else {
@@ -263,6 +274,37 @@ class auditoria {
             'quebras' => $quebras,
             'truncado' => $truncado,
         ];
+    }
+
+    /**
+     * Valida um elo individual antes de publicá-lo no destino externo.
+     *
+     * @param object $registro linha da tabela de auditoria
+     * @param string $hashanterior esperado a partir do cursor remoto/local
+     * @return bool
+     */
+    public static function validar_registro(object $registro, string $hashanterior): bool {
+        $versao = (int) ($registro->versao ?? 1);
+        if ($versao < 1 || $versao > self::VERSAO_HMAC_ATUAL
+                || ((int) $registro->id > self::legado_ate_id() && $versao !== self::VERSAO_HMAC_ATUAL)
+                || !hash_equals($hashanterior, (string) ($registro->hashanterior ?? ''))) {
+            return false;
+        }
+        $segredo = self::segredo();
+        if ($versao >= self::VERSAO_HMAC && !self::segredo_valido($segredo)) {
+            return false;
+        }
+        $esperado = self::hash([
+            'hashanterior' => (string) $registro->hashanterior,
+            'userid' => (string) $registro->userid,
+            'action' => (string) $registro->action,
+            'entity' => (string) $registro->entity,
+            'itemid' => (string) $registro->itemid,
+            'timecreated' => (string) $registro->timecreated,
+            'description' => (string) ($registro->description ?? ''),
+            'dados' => (string) ($registro->dados ?? ''),
+        ], $versao);
+        return hash_equals($esperado, (string) ($registro->hash ?? ''));
     }
 
     /**
@@ -426,10 +468,10 @@ class auditoria {
     }
 
     /**
-     * Chave do HMAC, quando o site define uma no `config.php`.
+     * Chave HMAC do site, definida no `config.php`.
      *
      * A chave fica fora do banco: quem lê o SGBD não consegue recalcular a cadeia
-     * com a descrição incluída. Sem a chave a trilha usa SHA-256 (versão 2).
+     * com a descrição e a versão autenticadas. Sem a chave, novas gravações falham.
      *
      * @return string
      */
@@ -442,14 +484,56 @@ class auditoria {
     }
 
     /**
+     * Indica se a chave externa tem o mínimo de 256 bits documentado.
+     *
+     * @param string $segredo
+     * @return bool
+     */
+    private static function segredo_valido(string $segredo): bool {
+        return strlen($segredo) >= 64;
+    }
+
+    /** ID máximo legado, definido no config.php antes da ativação em bases antigas. */
+    private static function legado_ate_id(): int {
+        global $CFG;
+        return max(0, (int) ($CFG->local_gestaoacademica_auditoria_legado_ate_id ?? 0));
+    }
+
+    /** Devolve a chave externa para a assinatura dos checkpoints remotos. */
+    public static function chave_checkpoint(): string {
+        $segredo = self::segredo();
+        if (!self::segredo_valido($segredo)) {
+            throw new \moodle_exception('erro_auditoria_chave_ausente', 'local_gestaoacademica');
+        }
+        return $segredo;
+    }
+
+    /**
      * Hash de um registro, no formato da versão pedida.
      *
      * @param array $campos campos do registro (hashanterior, userid, action, entity, itemid,
      *                      timecreated, description, dados)
-     * @param int $versao 1 (sem descrição), 2 (com descrição) ou 3 (HMAC)
+     * @param int $versao 1–4, conforme os formatos documentados acima
      * @return string
      */
     private static function hash(array $campos, int $versao): string {
+        if ($versao >= self::VERSAO_HMAC_ATUAL) {
+            // JSON com nomes de campo evita ambiguidades de separadores e
+            // autentica a versão junto com todos os atributos persistidos.
+            $envelope = [
+                'versao' => $versao,
+                'hashanterior' => (string) $campos['hashanterior'],
+                'userid' => (string) $campos['userid'],
+                'action' => (string) $campos['action'],
+                'entity' => (string) $campos['entity'],
+                'itemid' => (string) $campos['itemid'],
+                'timecreated' => (string) $campos['timecreated'],
+                'description' => (string) $campos['description'],
+                'dados' => (string) $campos['dados'],
+            ];
+            return hash_hmac('sha256', self::json_canonico($envelope), self::segredo());
+        }
+
         $partes = [
             (string) $campos['hashanterior'],
             (string) $campos['userid'],

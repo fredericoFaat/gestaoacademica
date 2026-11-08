@@ -7,6 +7,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import ListaEspecialidades from './ListaEspecialidades.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import { AwardOutline, BadgeCheckOutline, ChevronDownOutline, LayersOutline } from 'flowbite-svelte-icons';
     import type {
         DadosDetalhe,
         EntidadeEspecialidade,
@@ -57,11 +58,35 @@
         especialidade: 'Especialidade_',
         certificacao: 'Certificação_',
     };
+    // O Novo segue o desenho do Acesso de informe (§12): hero, blocos numerados
+    // e ações no fim.
+    const TITULO: Record<EntidadeEspecialidade, string> = {
+        quadro: 'Novo quadro',
+        especialidade: 'Nova especialidade',
+        certificacao: 'Nova certificação',
+    };
+    const TITULO_EDICAO: Record<EntidadeEspecialidade, string> = {
+        quadro: 'Editar quadro',
+        especialidade: 'Editar especialidade',
+        certificacao: 'Editar certificação',
+    };
+    const AJUDA: Record<EntidadeEspecialidade, string> = {
+        quadro: 'Cadastre o quadro que agrupa as especialidades da instituição.',
+        especialidade: 'Cadastre a especialidade e escolha os quadros que a compõem.',
+        certificacao: 'Cadastre a certificação e a sigla que a identifica.',
+    };
+    const BLOCO_DADOS: Record<EntidadeEspecialidade, string> = {
+        quadro: 'Dados do quadro',
+        especialidade: 'Dados da especialidade',
+        certificacao: 'Dados da certificação',
+    };
 
     let nome = $state('');
     let codigo = $state('');
     // Sigla opcional do quadro/especialidade, com até 8 caracteres.
     let sigla = $state('');
+    // Descrição opcional de quadro, especialidade e certificação.
+    let descricao = $state('');
     // Quadros da especialidade: multisseleção com consulta (MultiSelect).
     let quadroids = $state<number[]>([]);
     let quadros = $state<Opcao[]>([]);
@@ -71,8 +96,9 @@
     let confirmar = $state(false);
 
     let ehEspecialidade = $derived(passo === 'especialidade');
-    // Quadro, especialidade e certificação são identificados pelo código: nenhuma
-    // etapa pede nome nem descrição.
+    // Quadro, especialidade e certificação têm descrição opcional.
+    let temDescricao = $derived(true);
+    // As três etapas são identificadas pelo código: nenhuma pede nome.
     let editando = $derived(registro?.entidade === passo);
 
     /** Carrega os quadros cadastrados para a multisseleção da especialidade. */
@@ -131,12 +157,14 @@
             geracaoCodigo++;
             codigo = r.item.title;
             sigla = r.item.sigla ?? '';
+            descricao = r.item.description ?? '';
             quadroids = r.entidade === 'especialidade' ? [...r.item.quadroids] : [];
             erro = '';
         } else if (passoAnterior !== atual) {
             idAplicado = 0;
             nome = '';
             sigla = '';
+            descricao = '';
             quadroids = [];
             erro = '';
             void atualizarCodigo();
@@ -186,6 +214,9 @@
             sigla,
 
         };
+        if (temDescricao) {
+            dados.description = descricao.trim();
+        }
         if (ehEspecialidade) {
             dados.quadroids = quadroids;
         }
@@ -203,6 +234,7 @@
         versaoListas++;
         nome = '';
         sigla = '';
+        descricao = '';
         quadroids = [];
         await atualizarCodigo();
         if (ehEspecialidade) {
@@ -210,14 +242,20 @@
         }
     }
 
-    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
-    function cancelar(): void {
+    /** Limpa o formulário e volta ao código automático da etapa. */
+    function limpar(): void {
         nome = '';
         codigo = '';
         sigla = '';
+        descricao = '';
         quadroids = [];
         erro = '';
         void atualizarCodigo();
+    }
+
+    /** Cancela a edição: limpa a etapa e volta ao cadastro novo. */
+    function cancelar(): void {
+        limpar();
         aoCancelar?.();
     }
 
@@ -228,48 +266,98 @@
     }
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">
-        {editando ? `Editar: ${ROTULO[passo]}` : `${ROTULO[passo]}`}
-    </h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true">
+            {#if passo === 'quadro'}
+                <LayersOutline />
+            {:else if passo === 'especialidade'}
+                <AwardOutline />
+            {:else}
+                <BadgeCheckOutline />
+            {/if}
+        </span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-epc-titulo">
+                {editando ? TITULO_EDICAO[passo] : TITULO[passo]}
+            </h3>
+            <p class="sys-muted">
+                {editando ? `Ajuste os dados de “${nome || codigo}”.` : AJUDA[passo]}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
 
-    <form class="gs-campos" onsubmit={pedirConfirmacao}>
-        <label class="sys-label" for="epc-sigla">Sigla</label>
-        <input id="epc-sigla" class="sys-campo" type="text" maxlength="8"
-            bind:value={sigla} placeholder="Até 8 caracteres" />
+    <form class="gs-acesso-form" aria-labelledby="gs-epc-titulo" onsubmit={pedirConfirmacao}>
+        <fieldset class="gs-acesso-bloco">
+            <legend class="gs-acesso-legenda">
+                <span class="gs-acesso-numero" aria-hidden="true">1</span> {BLOCO_DADOS[passo]}
+            </legend>
+            <p class="sys-muted">A descrição é opcional e ajuda a identificar o cadastro.</p>
+            {#if temDescricao}
+                <label class="sys-label" for="epc-descricao">Descrição</label>
+                <textarea id="epc-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+            {/if}
+        </fieldset>
 
+        <fieldset class="gs-acesso-bloco">
+            <legend class="gs-acesso-legenda">
+                <span class="gs-acesso-numero" aria-hidden="true">2</span> Sigla
+            </legend>
+            <p class="sys-muted">Opcional, com até 8 caracteres.</p>
+            <label class="sys-label" for="epc-sigla">Sigla</label>
+            <input id="epc-sigla" class="sys-campo" type="text" maxlength="8"
+                bind:value={sigla} placeholder="Até 8 caracteres" />
+        </fieldset>
 
         {#if ehEspecialidade}
-            {#if carregandoQuadros}
-                <p class="sys-muted" role="status" aria-busy="true">Carregando quadros…</p>
-            {:else}
-                <MultiSelect rotulo="Quadros" opcoes={quadros} bind:selecionados={quadroids}
-                    textoVazio="Nenhum quadro cadastrado. Cadastre um quadro na etapa anterior." />
-            {/if}
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Quadros
+                </legend>
+                <p class="sys-muted">Selecione ao menos um quadro para a especialidade.</p>
+                {#if carregandoQuadros}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando quadros…</p>
+                {:else}
+                    <MultiSelect rotulo="Quadros" opcoes={quadros} bind:selecionados={quadroids}
+                        textoVazio="Nenhum quadro cadastrado. Cadastre um quadro na etapa anterior." />
+                {/if}
+            </fieldset>
         {/if}
 
-        <div class="gs-rodape">
+        <div class="gs-acesso-acoes">
             {#if editando}
                 <button type="button" class="sys-botao sys-botao-contorno" onclick={cancelar}>Cancelar</button>
+            {:else}
+                <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
             {/if}
             <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                 Salvar
             </button>
         </div>
     </form>
+    </div>
+    </details>
 
     <!-- Cadastrados da etapa: a tabela da antiga seção Cadastrados fica no fim
          do próprio formulário, com exportação, edição, detalhe e exclusão. -->
-    <section class="gs-cadastrados-embutidos" aria-label={TITULO_LISTA[passo]}>
-        <hr class="gs-divisor" />
-        <h4 class="gs-passo-subtitulo">{TITULO_LISTA[passo]}</h4>
-        <ListaEspecialidades {config} entidade={passo} versao={versaoListas}
-            {aoEditar} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
-    </section>
+    <details class="sys-cartao gs-novo-card">
+        <summary class="gs-novo-resumo gs-lista-resumo">
+            <h4 class="gs-passo-subtitulo">{TITULO_LISTA[passo]}</h4>
+            <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+        </summary>
+        <div class="sys-cartao-corpo gs-lista-corpo">
+            <ListaEspecialidades {config} entidade={passo} versao={versaoListas}
+                {aoEditar} {aoErro} aoSucesso={excluiu} {aoDetalhar} />
+        </div>
+    </details>
 </div>
 
 <DialogoConfirmacao

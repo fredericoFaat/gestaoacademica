@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     // Atividades especializadas cadastradas: a lista da seção
     // "Cadastradas" da sidebar, com edição e exclusão confirmada (§8 e §12).
     import { untrack } from 'svelte';
@@ -120,7 +121,8 @@
         <div class="overflow-x-auto">
             <SelecaoLote {config} entidade="neuro_atividade" itens={visiveis}
                 bind:selecionados {aoErro} {aoSucesso} />
-            <table class="sys-tabela" aria-label="Atividades especializadas cadastradas">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Atividades especializadas cadastradas">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -135,7 +137,7 @@
                 </thead>
                 <tbody>
                     {#each visiveis as atividade (atividade.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={atividade.id} rotulo={atividade.unidadenome} bind:selecionados /></td>
                             <td><code title="Use Nome#id no CSV para desambiguar">{atividade.id}</code></td>
                             <td>{atividade.areanome || SEM_DATA}</td>
@@ -153,10 +155,10 @@
                                     Excluir<span class="sr-only"> {atividade.unidadenome}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="atividades especializadas"
             aoMudar={(nova) => (pagina = nova)} />

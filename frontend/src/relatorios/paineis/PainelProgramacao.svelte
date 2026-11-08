@@ -1,11 +1,13 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Relatório de programação (AGENTS.md §1).
      *
      * Só a lista: filtros, KPIs e detalhe continuam no `RelatoriosPainel`, que
      * passa as linhas já filtradas. Sem estado próprio além do que recebe, para
      * a atualização automática do dashboard não depender deste componente. A
-     * seleção de linhas existe para exportar o CSV do que foi marcado.
+     * seleção de linhas existe para exportar o CSV do que foi marcado. O desenho
+     * é o mesmo das demais modalidades: as classes `gs-lista-*` do tema.
      */
     import { SEM_DATA, dataCurta, dataHora as data } from '../../lib/datas';
     import type { ResumoProgramacao } from '../tipos';
@@ -39,20 +41,26 @@
 </script>
 
 {#if programacoes.length}
-    <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
-            {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${programacoes.length})`}
-        </button>
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
-            Exportar CSV ({contagemExportacao})
-        </button>
+    <div class="gs-lista-acoes gs-acoes-impressao">
+        <div class="gs-lista-acoes-botoes">
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
+                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${programacoes.length})`}
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
+                Exportar CSV ({contagemExportacao})
+            </button>
+        </div>
+        <p class="sys-muted gs-lista-nota">
+            O CSV sai com os dias e os eventos de cada programação. Sem seleção, exporta a
+            lista filtrada.
+        </p>
     </div>
 {/if}
 {#if !programacoes.length}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
-    <div class="gs-relatorio-tabela">
-        <table class="sys-tabela">
+    <div class="gs-lista-tabela">
+        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col"><span class="gs-oculto">Selecionar</span></th>
@@ -68,7 +76,7 @@
             </thead>
             <tbody>
                 {#each programacoes as programacao (programacao.id)}
-                    <tr class:gs-linha-ativa={abertaId === programacao.id}>
+                    <TableBodyRow class={abertaId === programacao.id ? 'gs-linha-ativa' : ''}>
                         <td>
                             <input type="checkbox" class="sys-caixa-selecao"
                                 aria-label={`Selecionar ${programacao.agendanome}`}
@@ -76,9 +84,9 @@
                                 onchange={() => aoAlternar(programacao.id)} />
                         </td>
                         <td>
-                            <strong>{programacao.agendanome}</strong>
+                            <strong class="gs-lista-nome">{programacao.agendanome}</strong>
                             {#if programacao.agendacode && programacao.agendacode !== programacao.agendanome}
-                                <div class="gs-relatorio-meta">
+                                <div class="gs-lista-meta">
                                     <span>{programacao.agendacode}</span>
                                 </div>
                             {/if}
@@ -86,7 +94,7 @@
                         <td>
                             {programacao.modalidadenome}
                             {#if programacao.modalidadecode && programacao.modalidadecode !== programacao.modalidadenome}
-                                <div class="gs-relatorio-meta">{programacao.modalidadecode}</div>
+                                <div class="gs-lista-meta">{programacao.modalidadecode}</div>
                             {/if}
                         </td>
                         <td class="gs-numero">{programacao.totaldias}</td>
@@ -101,7 +109,7 @@
                             {/if}
                         </td>
                         <td>{data(programacao.timecreated)}</td>
-                        <td>
+                        <td class="gs-lista-acoes-celula">
                             <!-- O detalhe da programação é da gestão, como na seção. -->
                             {#if podeGerir}
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -111,9 +119,9 @@
                                 </button>
                             {/if}
                         </td>
-                    </tr>
+                    </TableBodyRow>
                 {/each}
             </tbody>
-        </table>
+        </Table>
     </div>
 {/if}

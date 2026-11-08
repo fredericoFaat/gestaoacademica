@@ -237,6 +237,7 @@ class estrutura {
                 'id' => (int) $registro->id,
                 'name' => (string) $registro->title,
                 'title' => (string) $registro->title,
+                'description' => (string) ($registro->description ?? ''),
                 'sigla' => (string) ($registro->sigla ?? ''),
                 'certificacaoids' => $certificacaoids,
                 'certificacoes' => self::nomes($certificacaoids, $certificacoes),
@@ -319,6 +320,7 @@ class estrutura {
                 'entidade' => self::OCUPACAO,
                 'name' => $registro->title,
                 'title' => $registro->title,
+                'description' => (string) ($registro->description ?? ''),
                 'sigla' => (string) ($registro->sigla ?? ''),
                 'certificacaoids' => $certificacaoids,
                 'certificacoes' => self::nomes($certificacaoids,
@@ -337,6 +339,9 @@ class estrutura {
                 'entidade' => $entidade,
                 'name' => $registro->title,
                 'title' => $registro->title,
+                // A ação não tem a coluna, mas o campo é devolvido vazio para o
+                // formato ser único entre os cadastros da estrutura.
+                'description' => (string) ($registro->description ?? ''),
                 'sigla' => (string) ($registro->sigla ?? ''),
                 'timecreated' => (int) $registro->timecreated,
                 'timemodified' => (int) $registro->timemodified,
@@ -511,6 +516,7 @@ class estrutura {
             'entidade' => $entidade,
             'name' => (string) $registro->title,
             'title' => (string) $registro->title,
+            'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,

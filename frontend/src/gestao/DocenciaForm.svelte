@@ -18,6 +18,7 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
     import SeletorUnico from './SeletorUnico.svelte';
+    import { ChevronDownOutline, UserGraduateOutline } from 'flowbite-svelte-icons';
     import type { Docencia, Opcao } from '../lib/types';
 
     let {
@@ -39,6 +40,7 @@
     } = $props();
 
     let codigo = $state('');
+    let descricao = $state('');
     let usuarioId = $state(0);
     let unidadeids = $state<number[]>([]);
     // Ocupações e setores do docente: multiseleção opcional, como as unidades.
@@ -54,6 +56,21 @@
     let salvando = $state(false);
     let erro = $state('');
     let confirmar = $state(false);
+
+    /** Limpa o preenchimento e busca o próximo Título. */
+    async function limpar(): Promise<void> {
+        usuarioId = 0;
+        descricao = '';
+        unidadeids = [];
+        ocupacaoids = [];
+        setorids = [];
+        datainicio = '';
+        datafim = '';
+        erro = '';
+        const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
+            'docencia_proximo_codigo');
+        codigo = c.ok ? c.codigo : '';
+    }
 
     /** Carrega as opções (usuários, unidades, ocupações e setores) e o Título. */
     onMount(async () => {
@@ -89,6 +106,7 @@
         }
         if (registro) {
             codigo = registro.title;
+            descricao = registro.description ?? '';
             usuarioId = registro.userid;
             unidadeids = [...registro.unidadeids];
             ocupacaoids = [...(registro.ocupacaoids ?? [])];
@@ -134,6 +152,7 @@
         const r = await operationApi<{ id: number }>(config.apiUrl, config.sesskey, 'docencia_salvar', {
             id: registro?.id ?? 0,
             title: codigo.trim(),
+            description: descricao.trim(),
             userid: usuarioId,
             unidadeids,
             ocupacaoids,
@@ -152,22 +171,25 @@
         }
         // Na criação o componente continua montado: limpa os campos e busca o
         // próximo Título para não tentar gravar o mesmo de novo.
-        usuarioId = 0;
-        unidadeids = [];
-        ocupacaoids = [];
-        setorids = [];
-        datainicio = '';
-        datafim = '';
-        const c = await operationApi<{ codigo: string }>(config.apiUrl, config.sesskey,
-            'docencia_proximo_codigo');
-        codigo = c.ok ? c.codigo : '';
+        await limpar();
     }
 
 </script>
 
-<div class="gs-form">
-    <h3 class="gs-passo-titulo">{registro ? 'Editar: Designação' : 'Designação'}</h3>
+<div class="gs-acesso">
+    <details class="sys-cartao gs-novo-card" open>
+    <summary class="gs-acesso-hero gs-novo-resumo">
+        <span class="gs-acesso-icone" aria-hidden="true"><UserGraduateOutline /></span>
+        <div class="gs-acesso-chamada">
+            <h3 id="gs-doc-titulo">{registro ? 'Editar designação' : 'Nova designação'}</h3>
+            <p class="sys-muted">
+                {registro ? 'Ajuste a vigência e os vínculos do docente.' : 'Vincule um docente às unidades didáticas e ao período de vigência.'}
+            </p>
+        </div>
+        <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
+    </summary>
 
+    <div class="sys-cartao-corpo gs-novo-corpo">
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
     {/if}
@@ -175,43 +197,67 @@
     {#if carregando}
         <p class="sys-muted" role="status" aria-busy="true">Carregando…</p>
     {:else}
-        <form class="gs-campos" onsubmit={pedirConfirmacao}>
-            <SeletorUnico rotulo="Usuário" opcoes={usuarios} bind:selecionado={usuarioId}
-                textoVazio="Nenhum usuário disponível." placeholder="Selecione o docente…" />
+        <form class="gs-acesso-form" aria-labelledby="gs-doc-titulo" onsubmit={pedirConfirmacao}>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">1</span> Dados da designação
+                </legend>
+                <p class="sys-muted">A descrição é opcional e ajuda a identificar a designação.</p>
+                <label class="sys-label" for="gs-doc-descricao">Descrição</label>
+                <textarea id="gs-doc-descricao" class="sys-area-texto" rows="4"
+                    bind:value={descricao}></textarea>
+                <SeletorUnico rotulo="Usuário" opcoes={usuarios} bind:selecionado={usuarioId}
+                    textoVazio="Nenhum usuário disponível." placeholder="Selecione o docente…" />
+            </fieldset>
 
-            <MultiSelect rotulo="Unidades didáticas (opcional)" opcoes={unidades} bind:selecionados={unidadeids}
-                textoVazio="Nenhuma unidade didática cadastrada." />
-            <p class="sys-muted">
-                As unidades didáticas são opcionais: elas habilitam os eventos da lista de presença e do
-                diário de instrução. O perfil de acesso do docente vale da data de início ao fim do dia do término.
-            </p>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Unidades didáticas
+                </legend>
+                <p class="sys-muted">
+                    As unidades didáticas são opcionais: elas habilitam os eventos da lista de presença e do
+                    diário de instrução.
+                </p>
+                <MultiSelect rotulo="Unidades didáticas (opcional)" opcoes={unidades} bind:selecionados={unidadeids}
+                    textoVazio="Nenhuma unidade didática cadastrada." />
+            </fieldset>
 
-            <MultiSelect rotulo="Ocupações" opcoes={ocupacoes} bind:selecionados={ocupacaoids}
-                textoVazio="Nenhuma ocupação cadastrada." />
-            <MultiSelect rotulo="Setores" opcoes={setores} bind:selecionados={setorids}
-                textoVazio="Nenhum setor cadastrado." />
-            <p class="sys-muted">
-                Ocupações e setores do docente são opcionais e ficam gravados no cadastro.
-            </p>
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Ocupações e setores
+                </legend>
+                <p class="sys-muted">Opcionais: ficam gravados no cadastro do docente.</p>
+                <MultiSelect rotulo="Ocupações" opcoes={ocupacoes} bind:selecionados={ocupacaoids}
+                    textoVazio="Nenhuma ocupação cadastrada." />
+                <MultiSelect rotulo="Setores" opcoes={setores} bind:selecionados={setorids}
+                    textoVazio="Nenhum setor cadastrado." />
+            </fieldset>
 
-            <label class="sys-label" for="gs-doc-inicio">Data de início</label>
-            <input id="gs-doc-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">4</span> Vigência
+                </legend>
+                <p class="sys-muted">A designação vale da data de início ao fim do dia do término.</p>
+                <label class="sys-label" for="gs-doc-inicio">Data de início</label>
+                <input id="gs-doc-inicio" class="sys-campo" type="date" required bind:value={datainicio} />
+                <label class="sys-label" for="gs-doc-fim">Data de término</label>
+                <input id="gs-doc-fim" class="sys-campo" type="date" required bind:value={datafim} />
+            </fieldset>
 
-            <label class="sys-label" for="gs-doc-fim">Data de término</label>
-            <input id="gs-doc-fim" class="sys-campo" type="date" required bind:value={datafim} />
-            <p class="sys-muted">A designação vale até o fim do dia da data de término.</p>
-
-            <div class="gs-rodape">
+            <div class="gs-acesso-acoes">
                 {#if registro && aoCancelar}
                     <button type="button" class="sys-botao sys-botao-contorno" onclick={aoCancelar}>Cancelar</button>
+                {:else}
+                    <button type="button" class="sys-botao sys-botao-contorno" onclick={limpar}>Limpar</button>
                 {/if}
                 <button type="submit" class="sys-botao sys-botao-primario" disabled={salvando} aria-busy={salvando}>
                     Salvar
                 </button>
             </div>
         </form>
-
     {/if}
+    </div>
+    </details>
 </div>
 
 <DialogoConfirmacao

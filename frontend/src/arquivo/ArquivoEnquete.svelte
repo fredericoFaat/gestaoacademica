@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { CheckOutline, InboxOutline } from 'flowbite-svelte-icons';
     import Selo from '../lib/ui/Selo.svelte';
     import { onMount, tick } from 'svelte';
@@ -517,7 +518,7 @@
                     <p class="sys-vazio">{textoVazioSecao}</p>
                 {:else}
                     <div class="gs-relatorio-tabela">
-                        <table class="sys-tabela" aria-label={rotuloTabela}>
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label={rotuloTabela}>
                             <thead>
                                 <tr>
                                     <th scope="col">Registro</th>
@@ -528,7 +529,7 @@
                             </thead>
                             <tbody>
                                 {#each listaAtiva as item (item.id)}
-                                    <tr>
+                                    <TableBodyRow>
                                         <td>
                                             {item.name}
                                             {#if item.modalidade === 'lista_presenca' || item.modalidade === 'diario'}
@@ -591,10 +592,10 @@
                                                 </button>
                                             {/if}
                                         </td>
-                                    </tr>
+                                    </TableBodyRow>
                                 {/each}
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 {/if}
             </div>

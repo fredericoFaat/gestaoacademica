@@ -76,6 +76,22 @@ class unidade_arquivo {
     public const MAXLINHAS = 2000;
     public const MAXCELULAS = 20000;
 
+    /** Profundidade máxima da árvore XML. */
+    public const MAXPROFUNDIDADE = 64;
+
+    /** Máximo de nós XML e atributos por documento. */
+    public const MAXNOS = 250000;
+    public const MAXATRIBUTOS = 100000;
+
+    /** Máximo de caracteres de texto extraídos do XML. */
+    public const MAXTEXTO = 4194304;
+
+    /** Máximo de entradas ZIP aceitas em um ODT. */
+    public const MAXENTRADASZIP = 5000;
+
+    /** Razão máxima entre conteúdo descompactado e compactado de content.xml. */
+    public const MAXRAZAOZIP = 200;
+
     /** Tempo máximo, em segundos, de leitura de um documento (GA-10). */
     public const MAXSEGUNDOS = 10;
 
@@ -95,54 +111,31 @@ class unidade_arquivo {
      * @throws \moodle_exception quando o arquivo não é legível ou não tem o padrão
      */
     public static function ler(string $caminho): array {
-        // Relógio da leitura: documento patológico é interrompido em vez de
-        // consumir CPU até o limite do PHP (GA-10).
+        // O XML é materializado em arquivo temporário com limite efetivo. Assim,
+        // XMLReader lê em fluxo e não mantém o conteúdo completo em memória.
         self::$prazo = microtime(true) + self::MAXSEGUNDOS;
-        $xml = self::xml_do_arquivo($caminho);
-
-        $doc = new \DOMDocument();
-        $anterior = libxml_use_internal_errors(true);
-        $carregado = $doc->loadXML($xml, LIBXML_NONET | LIBXML_NOCDATA);
-        libxml_clear_errors();
-        libxml_use_internal_errors($anterior);
-        if (!$carregado) {
-            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+        $fabrica = \core\lock\lock_config::get_lock_factory('local_gestaoacademica');
+        $lock = $fabrica->get_lock('unidade_arquivo_parser', 0);
+        if (!$lock) {
+            self::$prazo = null;
+            throw new \moodle_exception('arquivo_erro_ocupado', 'local_gestaoacademica');
         }
-
-        $xpath = new \DOMXPath($doc);
-        $xpath->registerNamespace('table', self::NS_TABLE);
-        $xpath->registerNamespace('text', self::NS_TEXT);
-        $xpath->registerNamespace('office', self::NS_OFFICE);
-        self::checar_estrutura($xpath);
-
-        $planos = [];
-        $atual = null;
-        foreach ($xpath->query('//office:body/office:text/table:table') as $tabela) {
-            self::checar_prazo();
-            $linhas = self::linhas_da_tabela($tabela, $xpath);
-            if (!self::tem_texto($linhas)) {
-                continue;
+        $temporario = null;
+        try {
+            $temporario = self::materializar_xml($caminho);
+            self::validar_xml_em_fluxo($temporario);
+            $planos = self::extrair_planos_em_fluxo($temporario);
+            if (!$planos) {
+                throw new \moodle_exception('arquivo_erro_vazio', 'local_gestaoacademica');
             }
-            if (self::e_identificacao($linhas)) {
-                if ($atual !== null) {
-                    $planos[] = $atual;
-                }
-                $atual = self::extrair_identificacao($linhas);
-                continue;
+            return ['arquivo' => basename($caminho), 'planos' => $planos];
+        } finally {
+            if ($temporario !== null) {
+                @unlink($temporario);
             }
-            if (self::e_bloco_ementa($linhas) && $atual !== null) {
-                $atual['blocos'][] = self::extrair_bloco($linhas);
-            }
+            self::$prazo = null;
+            $lock->release();
         }
-        if ($atual !== null) {
-            $planos[] = $atual;
-        }
-
-        if (!$planos) {
-            throw new \moodle_exception('arquivo_erro_vazio', 'local_gestaoacademica');
-        }
-
-        return ['arquivo' => basename($caminho), 'planos' => $planos];
     }
 
     /**
@@ -517,89 +510,240 @@ class unidade_arquivo {
         return $criados;
     }
 
-    /**
-     * XML do documento: `content.xml` do ODT ou o próprio FODT.
-     *
-     * @param string $caminho
-     * @return string
-     */
-    private static function xml_do_arquivo(string $caminho): string {
+    /** Materializa XML em arquivo temporário, extraindo content.xml por stream. */
+    private static function materializar_xml(string $caminho): string {
         if (!is_readable($caminho)) {
             throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
         }
         $extensao = \core_text::strtolower(pathinfo($caminho, PATHINFO_EXTENSION));
         if (!in_array($extensao, self::EXTENSOES, true)) {
-            throw new \moodle_exception('erro_arquivo_tipo', 'local_gestaoacademica', '',
-                implode(', ', self::EXTENSOES));
+            throw new \moodle_exception('erro_arquivo_tipo', 'local_gestaoacademica', '', implode(', ', self::EXTENSOES));
         }
-        if ($extensao === 'fodt') {
-            // O FODT é o XML puro: o limite é conferido antes de ler o arquivo.
-            if ((int) filesize($caminho) > self::MAXXMLBYTES) {
-                throw new \moodle_exception('arquivo_erro_grande', 'local_gestaoacademica');
+        $temporario = tempnam(make_request_directory(), 'ga-odt-');
+        if ($temporario === false || ($destino = fopen($temporario, 'wb')) === false) {
+            if (is_string($temporario)) {
+                @unlink($temporario);
             }
-            $xml = file_get_contents($caminho);
-            if ($xml === false || $xml === '') {
-                throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
-            }
-            return $xml;
-        }
-        if (!class_exists('\ZipArchive')) {
-            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
-        }
-        // O ZIP compactado também tem limite de tamanho: o rascunho pode ter sido
-        // gravado por outro caminho que não o ajax/arquivo.php (GA-10).
-        if ((int) @filesize($caminho) > self::MAXBYTES) {
-            throw new \moodle_exception('erro_arquivo_tamanho', 'local_gestaoacademica', '',
-                (int) (self::MAXBYTES / 1048576));
-        }
-        $zip = new \ZipArchive();
-        if ($zip->open($caminho) !== true) {
             throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
         }
         try {
-            $entrada = $zip->statName('content.xml');
-            if ($entrada === false) {
+            if ($extensao === 'fodt') {
+                if ((int) @filesize($caminho) > self::MAXXMLBYTES || ($origem = fopen($caminho, 'rb')) === false) {
+                    throw new \moodle_exception('arquivo_erro_grande', 'local_gestaoacademica');
+                }
+                try {
+                    self::copiar_limitado($origem, $destino);
+                } finally {
+                    fclose($origem);
+                }
+            } else {
+                if (!class_exists('\\ZipArchive')) {
+                    throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+                }
+                if ((int) @filesize($caminho) > self::MAXBYTES) {
+                    throw new \moodle_exception('erro_arquivo_tamanho', 'local_gestaoacademica', '', (int) (self::MAXBYTES / 1048576));
+                }
+                $zip = new \ZipArchive();
+                if ($zip->open($caminho) !== true) {
+                    throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+                }
+                try {
+                    self::copiar_content_zip($zip, $destino);
+                } finally {
+                    $zip->close();
+                }
+            }
+            fflush($destino);
+            if ((int) filesize($temporario) <= 0) {
                 throw new \moodle_exception('arquivo_erro_vazio', 'local_gestaoacademica');
             }
-            // O tamanho declarado vem do cabeçalho do próprio ZIP: é conferido e a
-            // leitura ainda pede um byte a mais, então nenhum `content.xml` acima do
-            // limite é carregado inteiro em memória, mesmo com tamanho mentido.
-            if ((int) ($entrada['size'] ?? 0) > self::MAXXMLBYTES) {
-                throw new \moodle_exception('arquivo_erro_grande', 'local_gestaoacademica');
-            }
-            $xml = $zip->getFromName('content.xml', self::MAXXMLBYTES + 1);
-            if (is_string($xml) && strlen($xml) > self::MAXXMLBYTES) {
-                throw new \moodle_exception('arquivo_erro_grande', 'local_gestaoacademica');
-            }
+            return $temporario;
+        } catch (\Throwable $e) {
+            @unlink($temporario);
+            throw $e;
         } finally {
-            $zip->close();
+            fclose($destino);
         }
-        if ($xml === false || $xml === '') {
-            throw new \moodle_exception('arquivo_erro_vazio', 'local_gestaoacademica');
-        }
-        return $xml;
     }
 
-    /**
-     * Recusa o documento que passa dos limites de estrutura (GA-10).
-     *
-     * Um ODT pequeno pode descompactar para um XML enorme: antes de montar o
-     * plano, o parser confere tabelas, linhas e células e interrompe o que não
-     * cabe no que a importação precisa ler.
-     *
-     * @param \DOMXPath $xpath
-     */
-    private static function checar_estrutura(\DOMXPath $xpath): void {
-        if ($xpath->query('//office:body/office:text/table:table')->length > self::MAXTABELAS) {
+    /** Copia em blocos, contando o conteúdo descompactado efetivamente lido. */
+    private static function copiar_limitado($origem, $destino): void {
+        $total = 0;
+        while (!feof($origem)) {
+            self::checar_prazo();
+            $bloco = fread($origem, 65536);
+            if ($bloco === false) {
+                throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+            }
+            if ($bloco === '') {
+                continue;
+            }
+            $total += strlen($bloco);
+            if ($total > self::MAXXMLBYTES || fwrite($destino, $bloco) !== strlen($bloco)) {
+                throw new \moodle_exception('arquivo_erro_grande', 'local_gestaoacademica');
+            }
+        }
+    }
+
+    /** Verifica diretório central e limites ZIP antes de extrair content.xml. */
+    private static function copiar_content_zip(\ZipArchive $zip, $destino): void {
+        if ($zip->numFiles > self::MAXENTRADASZIP) {
             throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
         }
-        if ($xpath->query('//table:table-row')->length > self::MAXLINHAS) {
+        $quantidade = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $stat = $zip->statIndex($i);
+            if ($stat !== false && ($stat['name'] ?? '') === 'content.xml') {
+                $quantidade++;
+            }
+        }
+        $entrada = $zip->statName('content.xml');
+        $tamanho = (int) ($entrada['size'] ?? 0);
+        $compactado = (int) ($entrada['comp_size'] ?? 0);
+        if ($quantidade !== 1 || $entrada === false || $tamanho <= 0 || $tamanho > self::MAXXMLBYTES
+                || $compactado <= 0 || $tamanho / $compactado > self::MAXRAZAOZIP) {
             throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
         }
-        $celulas = $xpath->query('//table:table-cell | //table:covered-table-cell');
-        if ($celulas->length > self::MAXCELULAS) {
-            throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
+        $origem = $zip->getStream('content.xml');
+        if ($origem === false) {
+            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
         }
+        try {
+            self::copiar_limitado($origem, $destino);
+        } finally {
+            fclose($origem);
+        }
+        if ((int) ftell($destino) !== $tamanho) {
+            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+        }
+    }
+
+    /** Varre o XMLReader sem DOM para aplicar limites antes de expandir tabelas. */
+    private static function validar_xml_em_fluxo(string $caminho): void {
+        $anterior = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+        $reader = self::abrir_xmlreader($caminho);
+        $nos = $atributos = $texto = $tabelas = $linhas = $celulas = 0;
+        try {
+            while ($reader->read()) {
+                self::checar_prazo();
+                if (++$nos > self::MAXNOS || $reader->depth > self::MAXPROFUNDIDADE
+                        || $reader->nodeType === \XMLReader::DOC_TYPE || $reader->nodeType === \XMLReader::ENTITY_REF) {
+                    throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
+                }
+                if ($reader->hasAttributes && ($atributos += $reader->attributeCount) > self::MAXATRIBUTOS) {
+                    throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
+                }
+                if (in_array($reader->nodeType, [\XMLReader::TEXT, \XMLReader::CDATA, \XMLReader::SIGNIFICANT_WHITESPACE], true)
+                        && ($texto += strlen($reader->value)) > self::MAXTEXTO) {
+                    throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
+                }
+                if ($reader->namespaceURI === self::NS_TABLE && $reader->nodeType === \XMLReader::ELEMENT) {
+                    if ($reader->localName === 'table') {
+                        $tabelas++;
+                    } else if ($reader->localName === 'table-row') {
+                        $linhas++;
+                    } else if (in_array($reader->localName, ['table-cell', 'covered-table-cell'], true)) {
+                        $celulas++;
+                    }
+                }
+                if ($tabelas > self::MAXTABELAS || $linhas > self::MAXLINHAS || $celulas > self::MAXCELULAS) {
+                    throw new \moodle_exception('arquivo_erro_estrutura', 'local_gestaoacademica');
+                }
+            }
+            self::checar_erros_xml();
+        } finally {
+            $reader->close();
+            libxml_clear_errors();
+            libxml_use_internal_errors($anterior);
+        }
+    }
+
+    /** Segunda passagem: mantém apenas uma tabela limitada no DOM de cada vez. */
+    private static function extrair_planos_em_fluxo(string $caminho): array {
+        $anterior = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+        $reader = self::abrir_xmlreader($caminho);
+        $ancestrais = [];
+        $planos = [];
+        $atual = null;
+        try {
+            while ($reader->read()) {
+                self::checar_prazo();
+                $profundidade = $reader->depth;
+                while ($ancestrais && end($ancestrais)['depth'] >= $profundidade) {
+                    array_pop($ancestrais);
+                }
+                if ($reader->nodeType === \XMLReader::ELEMENT && $reader->namespaceURI === self::NS_TABLE
+                        && $reader->localName === 'table') {
+                    $pai = end($ancestrais);
+                    $avo = count($ancestrais) > 1 ? $ancestrais[count($ancestrais) - 2] : null;
+                    if ($pai && $avo && $pai['ns'] === self::NS_OFFICE && $pai['name'] === 'text'
+                            && $avo['ns'] === self::NS_OFFICE && $avo['name'] === 'body') {
+                        $doc = new \DOMDocument();
+                        $nodo = $reader->expand($doc);
+                        if (!$nodo) {
+                            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+                        }
+                        $xpath = new \DOMXPath($doc);
+                        $xpath->registerNamespace('table', self::NS_TABLE);
+                        $xpath->registerNamespace('text', self::NS_TEXT);
+                        $xpath->registerNamespace('office', self::NS_OFFICE);
+                        $linhas = self::linhas_da_tabela($nodo, $xpath);
+                        if (self::tem_texto($linhas)) {
+                            if (self::e_identificacao($linhas)) {
+                                if ($atual !== null) {
+                                    $planos[] = $atual;
+                                }
+                                $atual = self::extrair_identificacao($linhas);
+                            } else if (self::e_bloco_ementa($linhas) && $atual !== null) {
+                                $atual['blocos'][] = self::extrair_bloco($linhas);
+                            }
+                        }
+                    }
+                }
+                if ($reader->nodeType === \XMLReader::ELEMENT && !$reader->isEmptyElement) {
+                    $ancestrais[] = ['depth' => $profundidade, 'ns' => $reader->namespaceURI, 'name' => $reader->localName];
+                }
+            }
+            if ($atual !== null) {
+                $planos[] = $atual;
+            }
+            self::checar_erros_xml();
+        } finally {
+            $reader->close();
+            libxml_clear_errors();
+            libxml_use_internal_errors($anterior);
+        }
+        return $planos;
+    }
+
+    /** Recusa parser que terminou com qualquer erro de estrutura XML. */
+    private static function checar_erros_xml(): void {
+        foreach (libxml_get_errors() as $erro) {
+            if ($erro->level >= LIBXML_ERR_ERROR) {
+                throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+            }
+        }
+    }
+
+    /** Configura parser incremental sem rede, DTD ou substituição de entidades. */
+    private static function abrir_xmlreader(string $caminho): \XMLReader {
+        if (!class_exists('\\XMLReader')) {
+            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+        }
+        $reader = new \XMLReader();
+        $anterior = libxml_use_internal_errors(true);
+        $aberto = $reader->open($caminho, null, LIBXML_NONET | LIBXML_COMPACT);
+        libxml_clear_errors();
+        libxml_use_internal_errors($anterior);
+        if (!$aberto) {
+            throw new \moodle_exception('arquivo_erro_leitura', 'local_gestaoacademica');
+        }
+        $reader->setParserProperty(\XMLReader::LOADDTD, false);
+        $reader->setParserProperty(\XMLReader::SUBST_ENTITIES, false);
+        $reader->setParserProperty(\XMLReader::VALIDATE, false);
+        return $reader;
     }
 
     /**

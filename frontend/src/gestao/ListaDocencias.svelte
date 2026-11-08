@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     /**
      * Designações cadastradas (§13): a tabela da seção **Cadastrados** do fluxo de
      * Designação, com Exportar CSV, exclusão em lote, Editar e Excluir confirmado.
@@ -87,12 +88,14 @@
         <p class="sys-vazio">Nenhuma designação cadastrada.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Designação">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Designação">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        <th scope="col">Descrição</th>
                         <th scope="col">Usuário</th>
                         <th scope="col">Unidades didáticas</th>
                         <th scope="col">Unidades em vigor</th>
@@ -105,10 +108,11 @@
                 </thead>
                 <tbody>
                     {#each visiveis as item (item.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={item.id} rotulo={item.title} bind:selecionados /></td>
-                            <td>{item.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{item.id}</code></td>
                             <td>{item.title}</td>
+                            <td>{item.description || SEM_DATA}</td>
                             <td>{item.usuario}</td>
                             <td>{item.unidades.length > 0 ? item.unidades.join(', ') : SEM_DATA}</td>
                             <td>{item.unidadesemvigor ?? 0}</td>
@@ -134,10 +138,10 @@
                                     Excluir<span class="sr-only"> {item.title}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="designações"
             aoMudar={(nova) => (pagina = nova)} />

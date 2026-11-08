@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { PaperClipOutline } from 'flowbite-svelte-icons';
     import Selo from '../../lib/ui/Selo.svelte';
     /**
@@ -7,7 +8,8 @@
      * Só a lista: filtros, KPIs e o detalhe continuam no `RelatoriosPainel`. O
      * botão **Detalhes** é de leitura e aparece para quem vê o relatório — a
      * autorização fina fica no serviço (`informe_detalhar`). A seleção de linhas
-     * existe para exportar o CSV do que foi marcado e é controlada pelo pai.
+     * existe para exportar o CSV do que foi marcado e é controlada pelo pai. O
+     * desenho é o mesmo das demais modalidades: as classes `gs-lista-*` do tema.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias } from '../comum';
@@ -40,20 +42,26 @@
 </script>
 
 {#if informes.length}
-    <div class="gs-acoes gs-acoes-impressao">
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
-            {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${informes.length})`}
-        </button>
-        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
-            Exportar CSV ({contagemExportacao})
-        </button>
+    <div class="gs-lista-acoes gs-acoes-impressao">
+        <div class="gs-lista-acoes-botoes">
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
+                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${informes.length})`}
+            </button>
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
+                Exportar CSV ({contagemExportacao})
+            </button>
+        </div>
+        <p class="sys-muted gs-lista-nota">
+            O CSV sai com o cabeçalho da modalidade e uma linha por informe. Sem seleção,
+            exporta a lista filtrada.
+        </p>
     </div>
 {/if}
 {#if !informes.length}
     <p class="sys-vazio">{textoVazio}</p>
 {:else}
-    <div class="gs-relatorio-tabela">
-        <table class="sys-tabela">
+    <div class="gs-lista-tabela">
+        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
             <thead>
                 <tr>
                     <th scope="col"><span class="gs-oculto">Selecionar</span></th>
@@ -61,7 +69,7 @@
                     <th scope="col">Recebido em</th>
                     <th scope="col">Progresso do fluxo</th>
                     <th scope="col" class="gs-numero">Check-list</th>
-                    <th scope="col" class="gs-numero">Informações</th>
+                    <th scope="col" class="gs-numero">Reenvios</th>
                     <th scope="col">Tempo na etapa</th>
                     <th scope="col">Situação</th>
                     <th scope="col" class="gs-numero">Pareceres</th>
@@ -71,8 +79,7 @@
             </thead>
             <tbody>
                 {#each informes as informe (informe.id)}
-                    <tr class:gs-linha-ativa={abertaId === informe.id}
-                        class:gs-linha-minha={(informe.minhaetapa ?? '') !== ''}>
+                    <TableBodyRow class={`${abertaId === informe.id ? 'gs-linha-ativa' : ''} ${(informe.minhaetapa ?? '') !== '' ? 'gs-lista-minha' : ''}`}>
                         <td>
                             <input type="checkbox" class="sys-caixa-selecao"
                                 aria-label={`Selecionar ${informe.name}`}
@@ -80,9 +87,9 @@
                                 onchange={() => aoAlternar(informe.id)} />
                         </td>
                         <td>
-                            <strong>{informe.name}</strong>
-                            <div class="gs-relatorio-meta">
-                                <span>{informe.tipo}</span>
+                            <strong class="gs-lista-nome">{informe.name}</strong>
+                            <div class="gs-lista-meta">
+                                <Selo tom="neutro" tamanho="sm">{informe.tipo}</Selo>
                                 {#if informe.modalidade}
                                     <span>Modalidade de informe: {informe.modalidade}</span>
                                 {/if}
@@ -101,16 +108,16 @@
                         </td>
                         <td>{data(informe.timecreated)}</td>
                         <td>
-                            <div class="gs-progresso">
-                                <div class="gs-progresso-topo">
+                            <div class="gs-lista-progresso">
+                                <div class="gs-lista-progresso-topo">
                                     <span>{nomeEtapa(informe.etapaatual)}</span>
                                     <span>{percentualConcluido(informe)}%</span>
                                 </div>
-                                <span class="gs-barra-trilho" aria-hidden="true">
-                                    <span class="gs-barra-preenchida"
+                                <span class="gs-lista-barra" aria-hidden="true">
+                                    <span class="gs-lista-barra-preenchida"
                                         style:width={`${percentualConcluido(informe)}%`}></span>
                                 </span>
-                                <span class="gs-relatorio-meta">
+                                <span class="gs-lista-meta">
                                     {informe.etapasconcluidas} de {informe.etapastotal} etapas concluídas
                                     {#if informe.etapaatual}
                                         · com {informe.etapaatual.usuario || `Usuário #${informe.etapaatual.userid}`}
@@ -127,6 +134,7 @@
                         </td>
                         <td class="gs-numero">
                             {#if (informe.informacoes ?? 0) > 0}
+                                <Selo tom="info" tamanho="sm">Reenviado</Selo>
                                 {informe.informacoes}
                             {:else}
                                 <span class="sys-muted">{SEM_DATA}</span>
@@ -155,26 +163,21 @@
                                 <span class="sys-muted">{SEM_DATA}</span>
                             {/if}
                         </td>
-                        <td>
+                        <td class="gs-lista-acoes-celula">
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
                                 aria-haspopup="dialog"
                                 onclick={(evento) => aoDetalhar(informe.id, evento)}>
                                 Detalhes<span class="gs-oculto"> {informe.name}</span>
                             </button>
                         </td>
-                    </tr>
+                    </TableBodyRow>
                 {/each}
             </tbody>
-        </table>
+        </Table>
     </div>
 {/if}
 
 <style>
-    /* Linha com tarefa pendente do usuário: realce do acento do kit. */
-    tr.gs-linha-minha > td {
-        background: var(--sys-fundo-subtil, var(--sys-superficie));
-        border-left: 3px solid var(--sys-acento);
-    }
     /* Selo do anexo: ícone do clipe no mesmo traço do kit, ao lado do título. */
     .gs-anexo-selo {
         display: inline-flex;

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
     import type { ConfigApp } from '../lib/mount';
@@ -158,13 +159,15 @@
     {:else if registros.length === 0}
         <p class="sys-vazio">Nenhum {rotulos[tipo].toLowerCase()} cadastrado.</p>
     {:else}
-        <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label={`Cadastrados: ${rotulos[tipo]}`}>
+        <div class:gs-lista-tabela={tipo === 'grupo'} class:overflow-x-auto={tipo !== 'grupo'}>
+            <Table hoverable={true} striped={true} border={false} class="sys-tabela gs-cadastrados-tabela"
+                aria-label={`Cadastrados: ${rotulos[tipo]}`}>
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        <th scope="col">Descrição</th>
                         <th scope="col">Usuários</th>
                         <th scope="col">{rotuloRelacao[tipo]}</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -172,7 +175,7 @@
                 </thead>
                 <tbody>
                     {#each visiveis as registro (registro.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td>
                                 <input type="checkbox" checked={selecionados.includes(registro.id)}
                                     onchange={() => alternar(registro.id)}
@@ -180,6 +183,7 @@
                             </td>
                             <td><code title="Use Nome#id no CSV para desambiguar">{registro.id}</code></td>
                             <td>{registro.title}</td>
+                            <td>{registro.description || SEM_DATA}</td>
                             <td>{lista(registro.usuarios ?? [])}</td>
                             <td>{lista(relacoes(registro))}</td>
                             <td class="gs-acoes">
@@ -198,10 +202,10 @@
                                     Excluir<span class="sr-only"> {registro.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo={rotulosPlural[tipo]}
             aoMudar={(nova) => (pagina = nova)} />

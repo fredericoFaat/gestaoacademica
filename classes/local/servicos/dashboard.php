@@ -119,6 +119,7 @@ class dashboard {
             'alertas' => self::alertas($enquetes, $listas, $cursos, $programacoes, $presenca,
                 $pendentes, $inicio, $fim),
             'alertasFrequencia' => self::alertas_frequencia(),
+            'cadastros' => self::cadastros(),
         ];
     }
 
@@ -647,5 +648,105 @@ class dashboard {
         });
 
         return $saida;
+    }
+
+    /**
+     * Contagens dos cadastros da Gestão, por área.
+     *
+     * O Dashboard mostra o estado atual dos cadastros (quantos grupos, turmas,
+     * unidades, modalidades etc. existem), independente do período escolhido:
+     * são dados de configuração, não de movimento. Cada linha é um
+     * `count_records` — barato e sem carga por linha.
+     *
+     * @return array{total:int,grupos:array}
+     */
+    private static function cadastros(): array {
+        $grupos = [
+            [
+                'chave' => 'estrutura',
+                'rotulo' => 'Estrutura acadêmica',
+                'itens' => [
+                    self::contagem('grupos', 'Grupos', 'local_gestaoacademica_grupo'),
+                    self::contagem('turmas', 'Turmas', 'local_gestaoacademica_turma'),
+                    self::contagem('subturmas', 'Subturmas', 'local_gestaoacademica_subturma'),
+                    self::contagem('setores', 'Setores', estrutura::TABELA_SETOR),
+                    self::contagem('ocupacoes', 'Ocupações', estrutura::TABELA_OCUPACAO),
+                    self::contagem('contextos', 'Contextos ocupacionais', estrutura::TABELA_CONTEXTO),
+                ],
+            ],
+            [
+                'chave' => 'pessoas',
+                'rotulo' => 'Pessoas e competências',
+                'itens' => [
+                    self::contagem('designacoes', 'Designações', docencias::TABELA),
+                    self::contagem('competencias', 'Competências', competencias::TABELA_COMPETENCIA),
+                    self::contagem('perfis', 'Perfis por competências', competencias::TABELA_PERFIL),
+                    self::contagem('funcoes', 'Funções cognitivas', competencias::TABELA_FUNCAO_COGNITIVA),
+                    self::contagem('competenciamodalidades', 'Modalidades de competência',
+                        competencia_modalidades::TABELA),
+                    self::contagem('quadros', 'Quadros', especialidades::TABELA_QUADRO),
+                    self::contagem('especialidades', 'Especialidades', especialidades::TABELA_ESPECIALIDADE),
+                    self::contagem('certificacoes', 'Certificações', especialidades::TABELA_CERTIFICACAO),
+                ],
+            ],
+            [
+                'chave' => 'curriculo',
+                'rotulo' => 'Currículo, cursos e avaliação',
+                'itens' => [
+                    self::contagem('unidades', 'Unidades didáticas', unidades::TABELA_UNIDADE),
+                    self::contagem('ementas', 'Ementas', unidades::TABELA_EMENTA),
+                    self::contagem('conteudos', 'Conteúdos curriculares', unidades::TABELA_ELEMENTO),
+                    self::contagem('curriculos', 'Currículos', curriculos::TABELA_CURRICULO),
+                    self::contagem('cursos', 'Cursos', cursos::TABELA_CURSO),
+                    self::contagem('projetos', 'Projetos pedagógicos', projetos::TABELA),
+                    self::contagem('cursosvinculos', 'Vínculos de curso', cursos::TABELA_VINCULO),
+                    self::contagem('classificacoes', 'Relações item × função', classificador::TABELA),
+                    self::contagem('atividades', 'Atividades especializadas', neuro_atividades::TABELA),
+                ],
+            ],
+            [
+                'chave' => 'fluxos',
+                'rotulo' => 'Serviços e fluxos',
+                'itens' => [
+                    self::contagem('fluxotipos', 'Modalidades de fluxo', enquetes::TABELA_TIPO),
+                    self::contagem('enquetemodalidades', 'Modalidades de enquete', enquetes::TABELA_MODALIDADE),
+                    self::contagem('informemodalidades', 'Modalidades de informe',
+                        informes::TABELA_MODALIDADE_TEXTO),
+                    self::contagem('checklists', 'Modalidades de check-list', informes::TABELA_MODALIDADE),
+                    self::contagem('avisomodalidades', 'Modalidades de aviso',
+                        publicacoes::TABELA_MODALIDADE),
+                    self::contagem('agendas', 'Agendas', programacao::TABELA_AGENDA),
+                    self::contagem('horarios', 'Modalidades de horário', programacao::TABELA_MODALIDADE),
+                    self::contagem('legendas', 'Legendas', legendas::TABELA_LEGENDA),
+                    self::contagem('metodologias', 'Metodologias didáticas', metodologias::TABELA),
+                ],
+            ],
+        ];
+
+        $total = 0;
+        foreach ($grupos as &$grupo) {
+            $grupo['total'] = (int) array_sum(array_column($grupo['itens'], 'total'));
+            $total += $grupo['total'];
+        }
+        unset($grupo);
+
+        return ['total' => $total, 'grupos' => $grupos];
+    }
+
+    /**
+     * Uma linha de contagem de cadastro.
+     *
+     * @param string $chave
+     * @param string $rotulo
+     * @param string $tabela
+     * @return array{chave:string,rotulo:string,total:int}
+     */
+    private static function contagem(string $chave, string $rotulo, string $tabela): array {
+        global $DB;
+        return [
+            'chave' => $chave,
+            'rotulo' => $rotulo,
+            'total' => (int) $DB->count_records($tabela),
+        ];
     }
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Table, TableBodyRow } from 'flowbite-svelte';
     import { untrack } from 'svelte';
     import { operationApi } from '../lib/api';
     import { SEM_DATA } from '../lib/datas';
@@ -85,12 +86,14 @@
         <p class="sys-vazio">Nenhum projeto pedagógico cadastrado.</p>
     {:else}
         <div class="overflow-x-auto">
-            <table class="sys-tabela" aria-label="Cadastrados: Projeto pedagógico de curso">
+            <Table hoverable={true} striped={true} border={false}
+                class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Projeto pedagógico de curso">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Seleção</span></th>
                         <th scope="col">ID</th>
                         <th scope="col">Título</th>
+                        <th scope="col">Descrição</th>
                         <th scope="col">Sigla</th>
                         <th scope="col">Regra de frequência</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -98,10 +101,11 @@
                 </thead>
                 <tbody>
                     {#each visiveis as projeto (projeto.id)}
-                        <tr>
+                        <TableBodyRow>
                             <td><SelecaoCaixa id={projeto.id} rotulo={projeto.title} bind:selecionados /></td>
-                            <td>{projeto.id}</td>
+                            <td><code title="Use Nome#id no CSV para desambiguar">{projeto.id}</code></td>
                             <td>{projeto.title}</td>
+                            <td>{projeto.description || SEM_DATA}</td>
                             <td>{projeto.sigla || SEM_DATA}</td>
                             <td>{projeto.frequencia > 0 ? `${projeto.frequencia}%` : SEM_DATA}</td>
                             <td class="gs-acoes">
@@ -120,10 +124,10 @@
                                     Excluir<span class="sr-only"> {projeto.name}</span>
                                 </button>
                             </td>
-                        </tr>
+                        </TableBodyRow>
                     {/each}
                 </tbody>
-            </table>
+            </Table>
         </div>
         <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo="projetos pedagógicos"
             aoMudar={(nova) => (pagina = nova)} />

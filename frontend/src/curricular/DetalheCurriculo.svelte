@@ -44,6 +44,8 @@
             {#if registro.entidade !== 'vinculo'}
                 <dt>Título</dt>
                 <dd>{registro.title}</dd>
+                <dt>Descrição</dt>
+                <dd>{registro.description || SEM_DATA}</dd>
             {/if}
             {#if registro.entidade === 'curriculo'}
                 <dt>Data de início</dt>
