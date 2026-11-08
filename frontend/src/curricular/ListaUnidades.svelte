@@ -267,7 +267,7 @@
         {#if unidades.length === 0}
             <p class="sys-vazio">Nenhuma unidade didática cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Unidade didática">
                     <thead>
@@ -318,7 +318,7 @@
         {#if ementas.length === 0}
             <p class="sys-vazio">Nenhuma ementa cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Ementa">
                     <thead>
@@ -367,7 +367,7 @@
         {#if elementos.length === 0}
             <p class="sys-vazio">Nenhum conteúdo curricular cadastrado.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Conteúdo curricular">
                     <thead>

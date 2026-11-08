@@ -96,7 +96,7 @@
     {:else if publicacoes.length === 0}
         <p class="sys-vazio">Nenhumo aviso encaminhado.</p>
     {:else}
-        <div class="overflow-x-auto">
+        <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
                 class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Aviso">
                 <thead>

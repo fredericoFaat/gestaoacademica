@@ -51,8 +51,10 @@ Opções:
 O resultado é gravado em auditoria::CONFIG_VALIDACAO e a Gestão mostra o aviso
 para quem tem manage, como na tarefa agendada (db/tasks.php).
 
-A chave do HMAC (versão 3) vem de \$CFG->local_gestaoacademica_auditoria_secret
-no config.php; sem ela, as linhas dessa versão são apontadas como "semchave".
+A chave do HMAC (versões 3 e 4) vem de \$CFG->local_gestaoacademica_auditoria_secret
+(config.php) ou da configuração persistente auditoria_secret, gerada na primeira
+gravação quando o config.php não a define; sem ela, as linhas dessas versões são
+apontadas como "semchave".
 
 TXT;
     cli_writeln($ajuda);

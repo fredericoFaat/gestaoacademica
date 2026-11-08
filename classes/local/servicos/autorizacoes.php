@@ -152,7 +152,7 @@ class autorizacoes {
             ['chave' => 'curr_avaliacao', 'rotulo' => 'Avaliação', 'grupo' => 'Currículo'],
             ['chave' => 'curr_avaliacao_tipo', 'rotulo' => 'Modalidade de avaliação', 'grupo' => 'Currículo'],
             ['chave' => 'classificador', 'rotulo' => 'Itens avaliativos', 'grupo' => 'Currículo'],
-            ['chave' => 'avaliacao', 'rotulo' => 'Avaliação da aprendizagem', 'grupo' => 'Currículo'],
+            ['chave' => 'avaliacao', 'rotulo' => 'Livro de notas', 'grupo' => 'Currículo'],
             ['chave' => 'curso_tipo', 'rotulo' => 'Modalidade de curso', 'grupo' => 'Currículo'],
             ['chave' => 'curso', 'rotulo' => 'Curso', 'grupo' => 'Currículo'],
             ['chave' => 'projeto', 'rotulo' => 'Projeto pedagógico de curso', 'grupo' => 'Currículo'],

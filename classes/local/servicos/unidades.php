@@ -459,8 +459,11 @@ class unidades {
                 curriculos::remover_unidade($id, $userid);
                 // A gestão de conteúdo relaciona capítulos à unidade didática.
                 livro_digital::remover_unidade($id);
-                // A modalidade de enquete escolhe unidades no próprio formulário.
-                comum::remover_id_json(enquetes::TABELA_MODALIDADE, 'unidadeids', $id, $userid);
+                // A escolha de unidade saiu da modalidade de enquete (o upgrade
+                // 2026110418 descartou a coluna `unidadeids`): limpar a coluna
+                // inexistente quebrava a exclusão. A unidade hoje é escolha única
+                // da enquete, em `unidadeid`.
+                $DB->set_field_select(enquetes::TABELA_ENQUETE, 'unidadeid', 0, 'unidadeid = ?', [$id]);
             } else {
                 // A ementa também pode estar relacionada a um capítulo.
                 livro_digital::remover_ementa($id);

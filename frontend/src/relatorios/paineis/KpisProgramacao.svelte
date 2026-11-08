@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ComparativoPeriodo from './ComparativoPeriodo.svelte';
     /** KPIs e gráficos do relatório de programação (§1).
      *
      * Extraído do `RelatoriosPainel`: o pai passa as contagens do filtro
@@ -15,6 +16,8 @@
         volume,
         diaSemana,
         unidades,
+        registrosComparacao,
+        rotuloComparacao,
         aoDetalhe,
     }: {
         kpis: {
@@ -27,6 +30,8 @@
         volume: { rotulo: string; total: number }[];
         diaSemana: { rotulo: string; total: number }[];
         unidades: { rotulo: string; total: number }[];
+        registrosComparacao: { timestamp: number; valor: number }[];
+        rotuloComparacao: string;
         aoDetalhe: (titulo: string, dados?: Record<string, string | number | null> | null) => void;
     } = $props();
 </script>
@@ -38,6 +43,8 @@
     <Kpi rotulo="Dias programados" nota="Somados nas programações">{kpis.dias}</Kpi>
     <Kpi rotulo="Eventos" nota="Soma em todos os dias">{kpis.eventos}</Kpi>
 </section>
+
+<ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 
 <div class="gs-graficos">
     <CartaoGrafico titulo="Dias programados por mês">

@@ -754,8 +754,10 @@
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição opcional do cadastro"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="unidadecurricularids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das unidades didáticas escolhidas, em JSON"/>
+        <FIELD NAME="ementaids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids das ementas escolhidas, em JSON (a nota é por unidade e por ementa)"/>
         <FIELD NAME="avaliacaotipoids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos tipos de avaliação escolhidos, em JSON"/>
         <FIELD NAME="quizids" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Ids dos quizzes do Moodle escolhidos, em JSON"/>
+        <FIELD NAME="vinculoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Vínculo do currículo a que a avaliação pertence"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -765,6 +767,7 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="title" UNIQUE="true" FIELDS="title"/>
+        <INDEX NAME="vinculoid" UNIQUE="false" FIELDS="vinculoid"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="local_gestaoacademica_conteudo_aprendizagem_tipo" COMMENT="Tipos de conteúdo curricular do currículo">
@@ -810,6 +813,8 @@
         <FIELD NAME="title" TYPE="char" LENGTH="80" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="description" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Descrição opcional do cadastro"/>
         <FIELD NAME="sigla" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="curriculoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Currículo herdado pelo vínculo do curso"/>
+        <FIELD NAME="perfilid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Perfil por competências herdado pelo vínculo do curso"/>
         <FIELD NAME="frequencia" TYPE="int" LENGTH="3" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Referência percentual de frequência das unidades didáticas (0 = sem regra)"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1207,9 +1212,11 @@
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="unidadecurricularid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Unidade didática avaliada"/>
+        <FIELD NAME="ementaid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Ementa da unidade (0 = nota sem recorte de ementa)"/>
         <FIELD NAME="avaliacaoid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Avaliação da unidade (0 = nota da própria unidade)"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Estudante avaliado"/>
         <FIELD NAME="nota" TYPE="number" LENGTH="10" DECIMALS="2" NOTNULL="false" SEQUENCE="false" COMMENT="Nota lançada; NULL enquanto o campo está vazio"/>
+        <FIELD NAME="quizid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quiz do Moodle de origem da nota (0 = nota manual)"/>
         <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Quem lançou a nota"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
@@ -1218,7 +1225,7 @@
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="unidade_avaliacao_usuario" UNIQUE="true" FIELDS="unidadecurricularid, avaliacaoid, userid"/>
+        <INDEX NAME="unidade_ementa_avaliacao_usuario" UNIQUE="true" FIELDS="unidadecurricularid, ementaid, avaliacaoid, userid"/>
         <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
         <INDEX NAME="avaliacaoid" UNIQUE="false" FIELDS="avaliacaoid"/>
         <INDEX NAME="usermodified" UNIQUE="false" FIELDS="usermodified"/>

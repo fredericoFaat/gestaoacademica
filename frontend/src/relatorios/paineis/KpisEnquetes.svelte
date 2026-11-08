@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ComparativoPeriodo from './ComparativoPeriodo.svelte';
     /** KPIs e gráficos do relatório de enquetes (AGENTS.md §1).
      *
      * Extraído do `RelatoriosPainel`: o pai passa as contagens do filtro
@@ -26,6 +27,8 @@
         fatiasTipo,
         fatiasSituacao,
         volume,
+        registrosComparacao,
+        rotuloComparacao,
         aoDetalhe,
     }: {
         kpis: {
@@ -42,6 +45,8 @@
         fatiasTipo: Fatia[];
         fatiasSituacao: Fatia[];
         volume: { rotulo: string; total: number }[];
+        registrosComparacao: { timestamp: number; valor: number }[];
+        rotuloComparacao: string;
         aoDetalhe: (titulo: string, dados?: Record<string, string | number | null> | null) => void;
     } = $props();
 </script>
@@ -57,6 +62,8 @@
         {kpis.tempoMedio === null ? SEM_DATA : `${kpis.tempoMedio} d`}
     </Kpi>
 </section>
+
+<ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 
 <div class="gs-graficos">
     <CartaoGrafico titulo="Taxa de resposta por enquete">

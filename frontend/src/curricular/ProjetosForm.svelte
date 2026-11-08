@@ -4,7 +4,7 @@
     import type { ConfigApp } from '../lib/mount';
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
-    import type { RegistroProjeto } from './types';
+    import type { OpcaoVinculo, RegistroProjeto } from './types';
     import Alerta from '../lib/ui/Alerta.svelte';
     import { ChevronDownOutline, FileDocOutline } from 'flowbite-svelte-icons';
 
@@ -41,15 +41,34 @@
     let erro = $state('');
     let salvando = $state(false);
     let confirmar = $state(false);
+    let curriculos = $state<OpcaoVinculo[]>([]);
+    let perfis = $state<OpcaoVinculo[]>([]);
+    let curriculoid = $state(0);
+    let perfilid = $state(0);
 
     let editando = $derived(registro !== null);
 
     onMount(async () => {
+        // O currículo e o perfil são as opções que o vínculo do curso herda.
+        const lista = await operationApi<{
+            projetos: RegistroProjeto[];
+            curriculos: OpcaoVinculo[];
+            perfis: OpcaoVinculo[];
+        }>(config.apiUrl, config.sesskey, 'projeto_listar');
+        if (!lista.ok) {
+            erro = lista.error;
+            carregando = false;
+            return;
+        }
+        curriculos = lista.curriculos ?? [];
+        perfis = lista.perfis ?? [];
         if (registro) {
             codigo = registro.title;
             descricao = registro.description ?? '';
             sigla = registro.sigla ?? '';
             frequencia = registro.frequencia > 0 ? String(registro.frequencia) : '';
+            curriculoid = registro.curriculoid ?? 0;
+            perfilid = registro.perfilid ?? 0;
             carregando = false;
             return;
         }
@@ -92,6 +111,14 @@
             erro = 'Preencha o título.';
             return;
         }
+        if (!curriculoid) {
+            erro = 'Selecione o currículo do projeto pedagógico.';
+            return;
+        }
+        if (!perfilid) {
+            erro = 'Selecione o perfil por competências do projeto pedagógico.';
+            return;
+        }
         const textoFrequencia = frequenciaTexto();
         // Só números: o campo é a referência percentual, sem sinal e sem vírgula.
         if (textoFrequencia !== '' && !/^\d{1,3}$/.test(textoFrequencia)) {
@@ -117,6 +144,8 @@
             description: descricao.trim(),
             sigla: sigla.trim(),
             frequencia: textoFrequencia === '' ? 0 : Number(textoFrequencia),
+            curriculoid,
+            perfilid,
         };
         if (registro) {
             dados.id = registro.id;
@@ -132,6 +161,8 @@
             descricao = '';
             sigla = '';
             frequencia = '';
+            curriculoid = 0;
+            perfilid = 0;
             await atualizarCodigo();
         }
     }
@@ -142,6 +173,8 @@
         descricao = '';
         sigla = '';
         frequencia = '';
+        curriculoid = 0;
+        perfilid = 0;
         erro = '';
         void atualizarCodigo();
     }
@@ -162,8 +195,8 @@
                 {editando ? `Editar ${ROTULO.toLowerCase()}` : `Novo ${ROTULO.toLowerCase()}`}
             </h3>
             <p class="sys-muted">
-                Identifique o projeto pedagógico e, se quiser, defina a regra de frequência usada
-                nos alertas da Caixa.
+                Identifique o projeto pedagógico, escolha o currículo e o perfil por competências
+                que o curso herda e, se quiser, defina a regra de frequência usada nos alertas da Caixa.
             </p>
         </div>
         <span class="gs-novo-seta" aria-hidden="true"><ChevronDownOutline /></span>
@@ -196,7 +229,33 @@
 
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Frequência em instruções
+                    <span class="gs-acesso-numero" aria-hidden="true">2</span> Currículo e perfil por competências
+                </legend>
+                <p class="sys-muted">
+                    O vínculo do curso herda estas escolhas: o currículo e o perfil por competências
+                    não são escolhidos de novo no curso.
+                </p>
+
+                <label class="sys-label" for="ppr-curriculo">Currículo</label>
+                <select id="ppr-curriculo" class="sys-selecao" required bind:value={curriculoid}>
+                    <option value={0}>Selecione o currículo…</option>
+                    {#each curriculos as curriculo (curriculo.id)}
+                        <option value={curriculo.id}>{curriculo.title}</option>
+                    {/each}
+                </select>
+
+                <label class="sys-label" for="ppr-perfil">Perfil por competências</label>
+                <select id="ppr-perfil" class="sys-selecao" required bind:value={perfilid}>
+                    <option value={0}>Selecione o perfil por competências…</option>
+                    {#each perfis as perfil (perfil.id)}
+                        <option value={perfil.id}>{perfil.title}</option>
+                    {/each}
+                </select>
+            </fieldset>
+
+            <fieldset class="gs-acesso-bloco">
+                <legend class="gs-acesso-legenda">
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Frequência em instruções
                 </legend>
                 <label class="sys-label" for="ppr-frequencia">Regra de frequência</label>
                 <input id="ppr-frequencia" class="sys-campo" type="number" min="0" max="100"

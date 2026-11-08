@@ -219,6 +219,8 @@
         margin-bottom: 0.9rem;
         border-radius: var(--sys-raio-card);
         overflow: hidden;
+        /* Fundo suave dos cartões de apoio, como os demais detalhes do Relatório. */
+        background: var(--sys-fundo-subtil);
     }
 
     /* Cabeçalho: Título do registro e Fechar, como o painel da página (§12). */

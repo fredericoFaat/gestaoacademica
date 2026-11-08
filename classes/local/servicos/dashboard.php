@@ -75,20 +75,45 @@ class dashboard {
      * @param int $dias período em dias (0 = todo o histórico)
      * @return array
      */
-    public static function resumo(int $dias = self::DIAS_PADRAO): array {
+    public static function resumo(int $dias = self::DIAS_PADRAO, ?int $inicioPersonalizado = null,
+            ?int $fimPersonalizado = null): array {
         $dias = in_array($dias, self::PERIODOS, true) ? $dias : self::DIAS_PADRAO;
-        $fim = time();
-        $inicio = $dias > 0 ? $fim - $dias * DAYSECS : 0;
+        $fim = $fimPersonalizado ?? time();
+        $inicio = $inicioPersonalizado ?? ($dias > 0 ? $fim - $dias * DAYSECS : 0);
+        if ($fim < 1 || ($inicio > 0 && $inicio > $fim)) {
+            throw new \invalid_parameter_exception('Invalid dashboard period.');
+        }
 
-        $enquetes = relatorios::resumo_enquetes();
-        $informes = relatorios::resumo_informes();
-        $listas = relatorios::resumo_listas();
-        $diarios = relatorios::resumo_diarios();
-        $publicacoes = relatorios::resumo_publicacoes();
-        $programacoes = relatorios::resumo_programacao();
-        $cursos = relatorios::resumo_cursos();
+        global $USER;
+        $userid = isset($USER->id) ? (int) $USER->id : 0;
 
-        $presenca = self::presenca($inicio);
+        // Reaproveita o mesmo recorte de autorização da tela de relatórios.
+        // Ter acesso ao dashboard não concede automaticamente acesso às sete áreas.
+        $permissoes = [
+            'enquetes' => autorizacoes::pode('rel_enquete', $userid),
+            'informes' => autorizacoes::pode('rel_informe', $userid),
+            'avisos' => autorizacoes::pode('rel_publicacao', $userid),
+            'listas' => autorizacoes::pode('rel_lista_presenca', $userid),
+            'diarios' => autorizacoes::pode('rel_diario', $userid),
+            'programacoes' => autorizacoes::pode('rel_programacao', $userid),
+            'cursos' => autorizacoes::pode('rel_curso', $userid),
+        ];
+        $enquetes = $permissoes['enquetes'] ? relatorios::resumo_enquetes() : [];
+        $informes = $permissoes['informes'] ? relatorios::resumo_informes() : [];
+        $listas = $permissoes['listas'] ? relatorios::resumo_listas() : [];
+        $diarios = $permissoes['diarios'] ? relatorios::resumo_diarios() : [];
+        $publicacoes = $permissoes['avisos'] ? relatorios::resumo_publicacoes() : [];
+        $programacoes = $permissoes['programacoes'] ? relatorios::resumo_programacao(false) : [];
+        $cursos = $permissoes['cursos'] ? relatorios::resumo_cursos() : [];
+
+        // O cruzamento só é calculado quando o perfil pode consultar as duas
+        // áreas. A agregação usa apenas contagens, sem expor nomes de discentes.
+        $podeintegracao = $permissoes['programacoes'] && $permissoes['diarios'];
+        $integracao = $podeintegracao ? self::integracao_programacao_diario($inicio, $fim) : null;
+
+        $presenca = $permissoes['listas'] ? self::presenca($inicio, $fim) : [
+            'presentes' => 0, 'ausentes' => 0, 'comMotivo' => 0, 'total' => 0, 'porLista' => [],
+        ];
 
         // Fluxos abertos (informe, aviso, lista e diário) numa lista única, já
         // ordenada pelo tempo parado na etapa atual.
@@ -98,6 +123,7 @@ class dashboard {
             $presenca, $pendentes, $inicio, $fim, $diarios);
 
         return [
+            'areasDisponiveis' => $permissoes,
             'periodo' => [
                 'dias' => $dias,
                 'inicio' => $inicio,
@@ -105,8 +131,14 @@ class dashboard {
             ],
             'kpis' => $kpis,
             'volumeModalidade' => self::volume_modalidade($enquetes, $informes, $publicacoes, $listas, $fim, $diarios),
+            'volumePeriodo' => self::volume_periodo($enquetes, $informes, $publicacoes, $listas, $diarios, $programacoes, $inicio, $fim),
             'taxaEnqueteSerie' => self::taxa_enquete_serie($enquetes, $fim),
             'fluxosPorEtapa' => self::fluxos_por_etapa($pendentes),
+            'gargalos' => self::gargalos($pendentes),
+            'pendenciasCriticas' => count(array_filter($pendentes,
+                static fn(array $item): bool => $item['tempo'] >= self::DIAS_PARADO)),
+            'pendenciasAtencao' => count(array_filter($pendentes,
+                static fn(array $item): bool => $item['tempo'] >= 7 && $item['tempo'] < self::DIAS_PARADO)),
             'fluxosPendentes' => array_slice($pendentes, 0, self::LIMITE_FLUXOS),
             'cargaCursos' => self::carga_cursos($cursos),
             'eventosDiaSemana' => self::eventos_dia_semana($programacoes, $inicio, $fim),
@@ -118,7 +150,11 @@ class dashboard {
             ],
             'alertas' => self::alertas($enquetes, $listas, $cursos, $programacoes, $presenca,
                 $pendentes, $inicio, $fim),
-            'alertasFrequencia' => self::alertas_frequencia(),
+            // Exibe somente a quantidade no painel executivo; os dados pessoais
+            // permanecem no fluxo específico de alertas de frequência.
+            'alertasFrequenciaTotal' => autorizacoes::pode('rel_lista_presenca', $userid)
+                ? count(self::alertas_frequencia(false)) : null,
+            'integracaoProgramacaoDiario' => $integracao,
             'cadastros' => self::cadastros(),
         ];
     }
@@ -172,6 +208,7 @@ class dashboard {
             'diarios' => count(array_filter($diarios, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'programacoes' => count(array_filter($programacoes, static fn(array $item): bool => $periodo((int) $item['timecreated']))),
             'cursosVinculados' => count(array_filter($cursos, static fn(array $item): bool => $item['situacaovinculo'] === 'completo')),
+            'cursosTotal' => count($cursos),
             'fluxosPendentes' => count($pendentes),
             'pareceresPeriodo' => $pareceres,
             'taxaPresenca' => $presenca['total'] > 0
@@ -189,14 +226,18 @@ class dashboard {
      * @param int $inicio início do período (0 = tudo)
      * @return array{presentes:int,ausentes:int,comMotivo:int,total:int,porLista:array}
      */
-    private static function presenca(int $inicio): array {
+    private static function presenca(int $inicio, int $fim = 0): array {
         global $DB;
 
         $params = ['modalidade' => listas_presenca::MODALIDADE];
         $filtro = '';
         if ($inicio > 0) {
-            $filtro = ' AND e.timecreated >= :inicio';
+            $filtro .= ' AND e.timecreated >= :inicio';
             $params['inicio'] = $inicio;
+        }
+        if ($fim > 0) {
+            $filtro .= ' AND e.timecreated <= :fim';
+            $params['fim'] = $fim;
         }
         $sql = "SELECT l.enqueteid, a.presenca, a.motivolegendaid, COUNT(a.id) AS total
                   FROM {" . listas_presenca::TABELA_ALUNO . "} a
@@ -274,6 +315,94 @@ class dashboard {
     }
 
     /**
+     * Gargalos por etapa: volume, idade média e maior idade observada.
+     *
+     * Considera todos os fluxos abertos, não apenas as linhas exibidas na
+     * tabela de pendentes — o gargalo precisa do conjunto, não do recorte.
+     *
+     * @param array $pendentes
+     * @return array
+     */
+    private static function gargalos(array $pendentes): array {
+        $grupos = [];
+        foreach ($pendentes as $item) {
+            $chave = $item['modalidade'] . '|' . $item['etapaordem'] . '|' . $item['etapatipo'];
+            $grupos[$chave] ??= [
+                'modalidade' => (string) $item['modalidade'],
+                'ordem' => (int) $item['etapaordem'],
+                'tipo' => (string) $item['etapatipo'],
+                'quantidade' => 0,
+                'somaDias' => 0,
+                'maisAntigoDias' => 0,
+            ];
+            $grupos[$chave]['quantidade']++;
+            $grupos[$chave]['somaDias'] += (int) $item['tempo'];
+            $grupos[$chave]['maisAntigoDias'] = max(
+                $grupos[$chave]['maisAntigoDias'], (int) $item['tempo']
+            );
+        }
+        $saida = [];
+        foreach ($grupos as $grupo) {
+            $saida[] = [
+                'modalidade' => $grupo['modalidade'],
+                'ordem' => $grupo['ordem'],
+                'tipo' => $grupo['tipo'],
+                'quantidade' => $grupo['quantidade'],
+                'idadeMediaDias' => (int) round($grupo['somaDias'] / max(1, $grupo['quantidade'])),
+                'maisAntigoDias' => $grupo['maisAntigoDias'],
+            ];
+        }
+        usort($saida, static function (array $a, array $b): int {
+            return $b['quantidade'] <=> $a['quantidade']
+                ?: $b['idadeMediaDias'] <=> $a['idadeMediaDias'];
+        });
+        return array_slice($saida, 0, 6);
+    }
+
+    /**
+     * Integração agregada programação × diário no período selecionado.
+     *
+     * Um evento vinculado não é prova de execução ou conclusão da instrução: o
+     * cruzamento é documental e a tela repete essa ressalva.
+     *
+     * @param int $inicio 0 para todo o histórico
+     * @param int $fim
+     * @return array{eventostotais:int,eventosvinculados:int,eventossemvinculo:int,diariosvinculados:int,percentualvinculado:float}
+     */
+    private static function integracao_programacao_diario(int $inicio, int $fim): array {
+        global $DB;
+
+        $filtro = '';
+        $params = [];
+        if ($inicio > 0) {
+            $fuso = \core_date::get_user_timezone_object();
+            $iniciodia = (new \DateTime('@' . $inicio))->setTimezone($fuso)->setTime(0, 0, 0)->getTimestamp();
+            $filtro = ' AND d.data >= :inicio AND d.data <= :fim';
+            $params = ['inicio' => $iniciodia, 'fim' => $fim];
+        }
+        $registro = $DB->get_record_sql(
+            "SELECT COUNT(DISTINCT ev.id) AS eventostotais,
+                    COUNT(DISTINCT CASE WHEN di.id IS NOT NULL THEN ev.id ELSE NULL END) AS eventosvinculados,
+                    COUNT(DISTINCT di.id) AS diariosvinculados
+               FROM {" . programacao::TABELA_EVENTO . "} ev
+               JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
+          LEFT JOIN {" . diarios::TABELA_EVENTO . "} de ON de.eventoid = ev.id
+          LEFT JOIN {" . diarios::TABELA . "} di ON di.id = de.diarioid
+              WHERE 1 = 1" . $filtro,
+            $params
+        );
+        $total = (int) ($registro->eventostotais ?? 0);
+        $vinculados = (int) ($registro->eventosvinculados ?? 0);
+        return [
+            'eventostotais' => $total,
+            'eventosvinculados' => $vinculados,
+            'eventossemvinculo' => max(0, $total - $vinculados),
+            'diariosvinculados' => (int) ($registro->diariosvinculados ?? 0),
+            'percentualvinculado' => $total > 0 ? round(($vinculados / $total) * 100, 1) : 0.0,
+        ];
+    }
+
+    /**
      * Quantos fluxos abertos há em cada etapa, para o gráfico de barras.
      *
      * @param array $pendentes
@@ -325,6 +454,41 @@ class dashboard {
             ];
         }
         return $meses;
+    }
+
+    /**
+     * Volume de registros criados dentro do intervalo exato solicitado.
+     *
+     * Diferente da série visual de seis meses, este resumo permite emitir
+     * relatórios de qualquer mês histórico sem depender da janela do gráfico.
+     *
+     * @param array $enquetes
+     * @param array $informes
+     * @param array $publicacoes
+     * @param array $listas
+     * @param array $diarios
+     * @param array $programacoes
+     * @param int $inicio
+     * @param int $fim
+     * @return array<string, int>
+     */
+    private static function volume_periodo(array $enquetes, array $informes, array $publicacoes,
+            array $listas, array $diarios, array $programacoes, int $inicio, int $fim): array {
+        $contar = static function(array $itens) use ($inicio, $fim): int {
+            return count(array_filter($itens, static function(array $item) use ($inicio, $fim): bool {
+                $criado = (int) ($item['timecreated'] ?? 0);
+                return $criado >= $inicio && $criado <= $fim;
+            }));
+        };
+
+        return [
+            'enquetes' => $contar($enquetes),
+            'informes' => $contar($informes),
+            'avisos' => $contar($publicacoes),
+            'listas' => $contar($listas),
+            'diarios' => $contar($diarios),
+            'programacoes' => $contar($programacoes),
+        ];
     }
 
     /**
@@ -490,7 +654,8 @@ class dashboard {
         $ausentes = [];
         foreach ($listas as $lista) {
             $id = (int) $lista['id'];
-            if ($inicio > 0 && (int) $lista['timecreated'] < $inicio) {
+            if (($inicio > 0 && (int) $lista['timecreated'] < $inicio)
+                    || ($fim > 0 && (int) $lista['timecreated'] > $fim)) {
                 continue;
             }
             $contagem = $presenca['porLista'][$id] ?? null;
@@ -566,7 +731,7 @@ class dashboard {
      * @return array lista de {userid, usuario, unidadeid, unidade, percentual,
      *               presencas, total, referencia}
      */
-    private static function alertas_frequencia(): array {
+    private static function alertas_frequencia(bool $incluirnomes = true): array {
         global $DB;
 
         $sql = "SELECT a.userid, a.presenca, ev.unidadeids, p.frequencia
@@ -623,6 +788,11 @@ class dashboard {
 
         if (!$alertas) {
             return [];
+        }
+        // O dashboard precisa apenas do total agregado: não carrega nomes nem
+        // devolve identificadores pessoais nesse caminho.
+        if (!$incluirnomes) {
+            return array_fill(0, count($alertas), []);
         }
 
         $nomes = usuarios::nomes_por_ids(array_column($alertas, 'userid'));

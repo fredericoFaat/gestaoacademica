@@ -168,7 +168,7 @@
         {#if tipos.length === 0}
             <p class="sys-vazio">Nenhuma modalidade de curso cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de curso">
                     <thead>
@@ -216,7 +216,7 @@
         {#if cursos.length === 0}
             <p class="sys-vazio">Nenhum curso acadêmico cadastrado.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Curso acadêmico">
                     <thead>
@@ -281,7 +281,7 @@
         {#if vinculos.length === 0}
             <p class="sys-vazio">Nenhum vínculo de curso cadastrado.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label="Cadastrados: Vínculo do curso">
                     <thead>
                         <tr>

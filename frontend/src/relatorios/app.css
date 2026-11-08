@@ -1,1 +1,218 @@
 @import '../../../styles/theme.css';
+
+/* Comparativo executivo compartilhado pelos sete dashboards. As cores saem
+   sempre dos tokens do kit (nada de hex solto aqui). */
+.gs-comparativo-periodos {
+    margin: 1.25rem 0 1.5rem;
+    padding: 1.1rem 1.2rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio-card);
+    background: linear-gradient(135deg,
+        color-mix(in oklab, var(--sys-brand) 7%, var(--sys-superficie)),
+        var(--sys-superficie) 65%);
+}
+.gs-comparativo-cabecalho {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.gs-comparativo-cabecalho h4 {
+    margin: 0;
+    color: var(--sys-texto);
+    font-size: 1rem;
+    font-weight: 750;
+}
+.gs-comparativo-cabecalho p,
+.gs-comparativo-nota {
+    margin: .3rem 0 0;
+    color: var(--sys-muted);
+    font-size: .8rem;
+    line-height: 1.45;
+}
+.gs-comparativo-modos {
+    display: inline-flex;
+    gap: .25rem;
+    padding: .2rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: .7rem;
+    background: var(--sys-superficie);
+}
+.gs-comparativo-modos button {
+    border: 0;
+    border-radius: .5rem;
+    padding: .45rem .7rem;
+    color: var(--sys-muted);
+    background: transparent;
+    font: inherit;
+    font-size: .78rem;
+    font-weight: 650;
+    cursor: pointer;
+}
+.gs-comparativo-modos button.ativo {
+    color: var(--sys-texto);
+    background: color-mix(in oklab, var(--sys-brand) 13%, var(--sys-superficie));
+}
+.gs-comparativo-datas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .8rem;
+    margin-top: 1rem;
+}
+.gs-comparativo-datas label {
+    display: grid;
+    gap: .4rem;
+    color: var(--sys-texto);
+    font-size: .78rem;
+    font-weight: 700;
+}
+.gs-comparativo-datas label span {
+    display: flex;
+    gap: .4rem;
+}
+.gs-comparativo-datas input {
+    min-width: 0;
+    width: 100%;
+    padding: .45rem .55rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio);
+    color: var(--sys-texto);
+    background: var(--sys-superficie);
+    font: inherit;
+    font-size: .8rem;
+}
+.gs-comparativo-grade {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .7rem;
+    margin-top: 1rem;
+}
+.gs-comparativo-item {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: .22rem;
+    padding: .85rem .9rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio-card);
+    background: var(--sys-superficie);
+}
+.gs-comparativo-item > span {
+    color: var(--sys-muted);
+    font-size: .75rem;
+    font-weight: 700;
+}
+.gs-comparativo-item strong {
+    color: var(--sys-texto);
+    font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+.gs-comparativo-item small {
+    color: var(--sys-muted);
+    font-size: .72rem;
+    line-height: 1.4;
+}
+.gs-comparativo-item strong.positivo { color: var(--color-success); }
+.gs-comparativo-item strong.negativo { color: var(--color-error); }
+.gs-comparativo-nota { margin-top: .75rem; }
+.gs-comparativo-invalido {
+    margin: .9rem 0 0;
+    color: var(--color-error);
+    font-size: .82rem;
+}
+@media (max-width: 700px) {
+    .gs-comparativo-grade { grid-template-columns: 1fr; }
+    .gs-comparativo-datas { grid-template-columns: 1fr; }
+    .gs-comparativo-cabecalho { flex-direction: column; }
+}
+
+/* Alertas gerenciais e identificação de gargalos. */
+.gs-alertas-gerenciais,
+.gs-integracao-diario {
+    margin: 1.2rem 0;
+    padding: 1.1rem 1.2rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--sys-raio-card);
+    background: var(--sys-superficie);
+}
+.gs-alertas-cabecalho,
+.gs-integracao-cabecalho {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.gs-alertas-cabecalho h3,
+.gs-integracao-cabecalho h3,
+.gs-gargalos-cabecalho h4 {
+    margin: 0;
+    color: var(--sys-texto);
+    font-size: 1rem;
+    font-weight: 750;
+}
+.gs-alertas-cabecalho p,
+.gs-integracao-cabecalho p,
+.gs-gargalos-cabecalho span,
+.gs-alertas-nota {
+    margin: .3rem 0 0;
+    color: var(--sys-muted);
+    font-size: .8rem;
+    line-height: 1.45;
+}
+.gs-alertas-total {
+    padding: .35rem .65rem;
+    border-radius: 99px;
+    background: color-mix(in oklab, var(--sys-brand) 10%, var(--sys-superficie));
+    color: var(--sys-texto);
+    font-size: .78rem;
+    font-weight: 750;
+}
+.gs-alertas-lista { display: grid; gap: .55rem; margin-top: .9rem; }
+.gs-alerta {
+    display: grid;
+    grid-template-columns: 4px minmax(0, 1fr) auto;
+    gap: .75rem;
+    align-items: stretch;
+    padding: .7rem .8rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: .7rem;
+}
+.gs-alerta-sinal { border-radius: 9px; background: var(--sys-muted); }
+.gs-alerta-critico .gs-alerta-sinal { background: var(--color-error); }
+.gs-alerta-atencao .gs-alerta-sinal { background: var(--color-warning); }
+.gs-alerta-info .gs-alerta-sinal { background: var(--color-info); }
+.gs-alerta-titulo-linha { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.gs-alerta-titulo-linha strong { color: var(--sys-texto); font-size: .86rem; }
+.gs-alerta-titulo-linha span { color: var(--sys-muted); font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.gs-alerta-conteudo p { margin: .2rem 0 0; color: var(--sys-muted); font-size: .8rem; line-height: 1.45; }
+.gs-alerta-quantidade { align-self: center; color: var(--sys-texto); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.gs-gargalos-cabecalho { display: flex; align-items: baseline; justify-content: space-between; gap: .7rem; flex-wrap: wrap; margin-top: 1.15rem; }
+.gs-gargalos-tabela { margin-top: .6rem; overflow-x: auto; }
+.gs-gargalos-linha { display: grid; grid-template-columns: minmax(9rem, 2fr) repeat(3, minmax(5.5rem, 1fr)); gap: .7rem; padding: .6rem .55rem; border-top: 1px solid var(--color-base-300); color: var(--sys-texto); font-size: .8rem; }
+.gs-gargalos-th { border-top: 0; color: var(--sys-muted); font-size: .72rem; font-weight: 750; text-transform: uppercase; }
+.gs-gargalo-etapa { font-weight: 700; }
+.gs-alertas-vazio { margin: .85rem 0 0; color: var(--sys-muted); font-size: .82rem; }
+.gs-alertas-nota { margin-top: .8rem; }
+
+/* Cruzamento entre os eventos da programação e os vínculos em diário. */
+.gs-integracao-percentual { color: var(--sys-texto); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.gs-integracao-barra { height: .65rem; margin: .9rem 0; overflow: hidden; border-radius: 99px; background: color-mix(in oklab, var(--sys-muted) 18%, transparent); }
+.gs-integracao-barra span { display: block; height: 100%; border-radius: inherit; background: var(--sys-brand); transition: width .2s ease; }
+.gs-integracao-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
+.gs-integracao-kpis > div { display: grid; gap: .2rem; min-width: 0; padding: .75rem; border: 1px solid var(--color-base-300); border-radius: .7rem; }
+.gs-integracao-kpis strong { color: var(--sys-texto); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.gs-integracao-kpis span { color: var(--sys-muted); font-size: .73rem; }
+.gs-integracao-aviso,
+.gs-integracao-ok { margin: .8rem 0 0; padding: .65rem .75rem; border-radius: .6rem; font-size: .8rem; line-height: 1.45; }
+.gs-integracao-aviso { border: 1px solid color-mix(in oklab, var(--color-warning) 35%, var(--color-base-300)); background: color-mix(in oklab, var(--color-warning) 8%, var(--sys-superficie)); }
+.gs-integracao-ok { border: 1px solid color-mix(in oklab, var(--color-success) 30%, var(--color-base-300)); background: color-mix(in oklab, var(--color-success) 7%, var(--sys-superficie)); }
+@media (max-width: 680px) {
+    .gs-integracao-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gs-gargalos-linha { grid-template-columns: minmax(7rem, 1.5fr) repeat(3, minmax(4.5rem, 1fr)); min-width: 31rem; }
+}
+
+.gs-alerta-registros { margin: .45rem 0 0; padding-left: 1.1rem; color: var(--sys-muted); font-size: .76rem; line-height: 1.55; }
+.gs-alerta-registros strong { color: var(--sys-texto); font-weight: 700; }

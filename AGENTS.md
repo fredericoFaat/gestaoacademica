@@ -54,11 +54,11 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   **Ementa** e **Conteúdo curricular** — cada um abre o mesmo fluxo na etapa única
   do seu cadastro —,
   **Módulo**, **Período**, **Currículo**, **Pré-requisito**,
-  **Modalidade de avaliação** e **Avaliação** — cada um abre o fluxo do
+  **Modalidade de avaliação** — cada um abre o fluxo do
   currículo na etapa única do seu cadastro, sem Design nem seletor de etapas;
   o **vínculo do currículo** é montado no formulário do currículo —,
-  **Modalidade de curso**, **Curso** (com o **vínculo do curso** no próprio
-  formulário),  **Projeto pedagógico de curso**, **Avaliação da aprendizagem**,
+  **Curso** (com o **vínculo do curso** no próprio formulário), **Modalidade
+  de curso**,  **Projeto pedagógico de curso**, **Livro de notas**,
   **Itens avaliativos** e **Gestão de conteúdo**).
   Implementação real com tabelas
   próprias, CRUD de grupos/turmas/subturmas, estrutura organizacional
@@ -107,14 +107,15 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   tipo de período Período_, currículo Currículo_, vínculos da unidade didática com
   carga horária/módulo/período/cursos e os pré-requisitos por vínculo, tipo de
   avaliação Modalidade_de_avaliação_ e avaliação Avaliação_) e **Cursos e projetos
-  pedagógicos**, com um atalho por cadastro — **Modalidade de curso**,
-  **Curso**, **Projeto pedagógico de curso** e **Vínculo de curso** (modalidade de curso Modalidade_de_curso_, curso Curso_, projeto
-  pedagógico Projeto_ e o vínculo do curso com projeto, currículo, perfil por
-  competências, turmas e especialidades), e
-  **Avaliação da aprendizagem** (tela única, sem etapas: curso acadêmico,
-  unidade didática e curso do Moodle vinculado carregam os estudantes da
-  turma; cria o campo de nota por estudante na unidade e na avaliação da
-  unidade e replica a nota de uma atividade do livro de notas) e a **Gestão de conteúdo**
+  pedagógicos**, com um atalho por cadastro — **Curso**,
+  **Modalidade de curso**, **Projeto pedagógico de curso** e **Vínculo de curso** (modalidade de curso Modalidade_de_curso_, curso Curso_, projeto
+  pedagógico Projeto_ com o currículo e o perfil por competências herdados pelo
+  vínculo, turmas e especialidades), e
+  **Livro de notas** (tela única, sem etapas, com a cascata curso → projeto
+  pedagógico → currículo → unidade didática; a turma do vínculo do curso dá os
+  discentes e as avaliações da unidade dão as colunas da matriz, já
+  pré-preenchida com a nota dos quizzes relacionados e com a coluna fixa **Nota
+  da unidade**, gravada em lote) e a **Gestão de conteúdo**
   (importa um documento ODT com texto e imagens, converte para HTML, extrai
   capítulos e relaciona cada capítulo aos conteúdos curriculares).
   Cada etapa tem formulário, lista de cadastrados, detalhe somente leitura e
@@ -613,7 +614,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 | Estado vazio | `.sys-vazio`, `.sys-muted` |
 | Cabeçalho de tela / view | `.sys-page-heading .sys-faixa-escura`; conteúdo empilhado na ordem do markup |
 | Cabeçalho de drawer | `.sys-painel-cabecalho .sys-faixa-escura` ocupa a largura toda; botão Fechar absoluto no canto direito, sobre a faixa |
-| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **6 atalhos por coluna em Cadastros, Currículo e Serviços** — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de 6 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas.gs-atalhos-colunas-6`, grid com fluxo em coluna e 6 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Currículo**, **Modalidade de curso**, **Curso**, **Projeto pedagógico de curso**, **Avaliação da aprendizagem** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
+| Grade da seção e fileira de atalhos | `.gs-app` + `.sys-cartao-atalho .gs-atalhos` (atalhos **sempre centralizados**, como no Arquivo; não sobrescrever `justify-content` no componente). Na **Gestão** os atalhos ficam em **duas metades** separadas por um **divisor vertical** (`.gs-atalhos-duplo` + `.gs-atalhos-coluna` + `hr.gs-atalhos-divisor-vertical`): **Cadastros** e **Currículo** à esquerda, empilhados, e **Serviços** à direita; cada grupo fica em **colunas** (`.gs-atalhos-colunas`: grid com fluxo em coluna, quadrado e rótulo alinhados na vertical, rolagem horizontal quando não cabe e grade de linhas até 900px) — **6 atalhos por coluna em Cadastros, Currículo e Serviços** — nos **Cadastros**, no **Currículo** e nos **Serviços** os atalhos são **só de ícone**: sem rótulo visível, o nome fica no `aria-label` do botão e o tooltip de clique mostra **só o rótulo do atalho** de clique (`use:dica={{ texto, aoAbrir }}`, primeiro clique abre o balão e o segundo o drawer), com a grade em `.gs-atalhos-icones` (colunas de 3rem) (`.gs-atalhos-colunas-6`), na ordem da página: **Serviços** (**Informe**, **Aviso**, **Enquete**, **Programação**, **Lista de presença** e **Diário de instrução**), **Cadastros** (os atalhos ficam em **colunas de 6 itens**, preenchidas de cima para baixo, com o quadrado e o rótulo alinhados na vertical —`.gs-atalhos-colunas.gs-atalhos-colunas-6`, grid com fluxo em coluna e 6 linhas, rolagem horizontal quando não cabe e grade de linhas até 900px: **Novos grupos, turmas e subturmas**, **Novos setores, ocupações e contextos ocupacionais**, **Novos quadros, especialidades e certificações**, **Novas competências, perfis e funções cognitivas**, **Modalidade de fluxo, check-list e legenda**, **Metodologia didática**, **Modalidade de informe**, **Modalidade de aviso**, **Modalidade de enquete**, **Agenda**, **Modalidade de horário**, **Designação** e **Atividades especializadas** — a **Ação** saiu do grupo: o slot dos avisos usa a lista fixa do código) e **Curricular** (**Unidade didática**, **Ementa**, **Conteúdo curricular**, **Modalidade de avaliação**, **Currículo**, **Pré-requisito**, **Curso**, **Modalidade de curso**, **Projeto pedagógico de curso**, **Livro de notas** e **Itens avaliativos**). Sem `view` sobra só o grupo dos serviços, com os seis rótulos "Acesso a …" (inclusive o diário de instrução) |
 | Cartão de seção com botão quadrado | mesma estrutura do cartão, com o tile rotulado `.sys-btn-quadrado-rotulo` (7,5rem) centralizado em `.sys-cartao-atalho .gs-atalhos`, que abre o drawer |
 
 - **Cadastrados paginados**: todas as listas de cadastrados — as da seção
@@ -763,7 +764,7 @@ SVG inline na tela: não desenhar caminho à mão nem usar emoji/glifo, fonte de
 | Curso | `graduation-cap` |
 | Projeto pedagógico de curso | `scroll-text` |
 | Vínculo de curso | `link-2` |
-| Avaliação da aprendizagem | `square-pen` |
+| Livro de notas | `square-pen` |
 | Em análise (menu) | `clock` |
 | Concluída/arquivada (menu) | `check` |
 
@@ -781,7 +782,7 @@ SVG inline na tela: não desenhar caminho à mão nem usar emoji/glifo, fonte de
   (Unidade didática), `book-marked` (Currículo), `school`
   (Modalidade de curso), `graduation-cap` (Curso), `scroll-text`
   (Projeto pedagógico de curso), `link-2` (Vínculo de curso),
-  `square-pen` (Avaliação da aprendizagem — lançamento de notas) e
+  `square-pen` (Livro de notas — lançamento de notas) e
   `file-lines` (Gestão de conteúdo). A tabela acima é a fonte para novos atalhos.
 - O ícone nunca é o único nome acessível: mantenha `aria-hidden="true"` e o
   texto visível ou o `aria-label` do botão (§17).
@@ -1043,16 +1044,21 @@ Todo gráfico do plugin usa o **[Apache ECharts](https://echarts.apache.org)**
   feitas no handler ficam no mesmo commit. Transações delegadas dos serviços
   permanecem aninhadas nessa transação externa. Escritas feitas fora da API devem
   gravar a auditoria por callback dentro da transação local.
-- **Chave HMAC e destino externo**: novas gravações falham sem a chave de 256
-  bits `$CFG->local_gestaoacademica_auditoria_secret` no `config.php`; não há
-  fallback para SHA-256 sem segredo. O destino HTTPS append-only usa
+- **Chave HMAC e destino externo**: a chave de 256 bits vem de
+  `$CFG->local_gestaoacademica_auditoria_secret` no `config.php` (quando
+  definida) ou, senão, de `auditoria_secret` em `config_plugins`, gerada na
+  primeira gravação sob lock e reutilizada sempre; sem chave e **com** histórico
+  HMAC a gravação falha (`erro_auditoria_chave_ausente`), porque chave nova não
+  valida o que já foi gravado. Não há fallback para SHA-256 sem segredo. O
+  destino HTTPS append-only usa
   `$CFG->local_gestaoacademica_auditoria_endpoint` e
   `$CFG->local_gestaoacademica_auditoria_token`. A tarefa
   `auditoria_publicar` publica e reconcilia checkpoints a cada 15 minutos. O
   corte legado externo usa `$CFG->local_gestaoacademica_auditoria_legado_ate_id`;
   em uma cadeia limpa, mantenha-o em `0`. O contrato, a geração da chave e o
-  destino estão em **`auditoria.md`**. Guarde chave e token fora do banco e
-  inclua-os no backup protegido do site.
+  destino estão em **`auditoria.md`**. Guarde o token fora do banco e inclua-o
+  no backup protegido do site; a chave persistida está no banco (e no backup
+  dele), e a do `config.php` não.
 - **Aviso na Gestão e tarefa agendada**: a tarefa
   `\local_gestaoacademica\task\auditoria_validar` (`db/tasks.php`, diária às
   03:20) roda `auditoria::validar()`, grava o resumo em
@@ -1913,11 +1919,11 @@ O calendário mostra **todos** os eventos da agenda escolhida, mas só são sele
   tem etapas (`passos` vazio) e o App monta cabeçalho, corpo e toast; cada tela
   cuida só do conteúdo e recebe `aoErro`/`aoSucesso` (o classificador, também
   `aoSucesso`).
-- **Fluxo sem sidebar e sem etapas (avaliação da aprendizagem)**: o fluxo
-  `avaliacao` não tem seções nem etapas, o drawer é o padrão do canto esquerdo
-  (`sys-painel`) e o corpo fica em uma coluna só. O título do drawer é fixo
-  ("Avaliação da aprendizagem") e a tela (`AvaliacaoAprendizagem.svelte`) cuida
-  do conteúdo, recebendo `aoErro`/`aoSucesso`.
+- **Fluxo com sidebar e sem etapas (livro de notas)**: o fluxo `avaliacao`
+  não tem etapas, mas usa a sidebar padrão com **Novo** (a tela
+  `AvaliacaoAprendizagem.svelte`, com a lista de livros cadastrados embutida) e
+  **Upload em massa** (`livro_notas`); o drawer é o padrão do canto esquerdo
+  (`sys-painel`) e a tela recebe `aoErro`/`aoSucesso`.
 - **Seção Acesso (enquete, aviso, programação, lista de presença e diário de
   instrução)**: esses fluxos têm o item `acesso` na sidebar (`key-round`), que
   abre um **formulário alternativo de envio** no lugar das etapas — nunca uma
@@ -2996,8 +3002,9 @@ diário na etapa **Diário de instrução**.
   (`curso_tipo`, `curso`, `projeto`, `curso_vinculo`), lista de presença
   (`lista_presenca`; o tipo da lista não é entidade: é uma
   **modalidade de fluxo**, a mesma dos informes), diário de instrução (`legenda` e
-  `diario`), metodologia didática (`metodologia`), designação (`docencia`) e
-  atividades especializadas (`neuro_atividade`).
+  `diario`), metodologia didática (`metodologia`), designação (`docencia`),
+  atividades especializadas (`neuro_atividade`) e livro de notas (`livro_notas`,
+  uma linha por nota).
   Cada entidade tem o seu cabeçalho (`csv::CABECALHOS`) — **sempre `tipo`,
   `id` e os campos do formulário**: não há coluna que a tela não peça (Nome e
   Descrição só onde a etapa pede; o Título é o rótulo nos demais) e o `id` é só
@@ -3081,7 +3088,8 @@ diário na etapa **Diário de instrução**.
     unidade que **recebe** os pré-requisitos e as outras unidades do mesmo
     currículo, separadas por `|`) — o pré-requisito não tem tabela própria:
     vive no vínculo, e a linha identifica o vínculo pelo currículo e pela unidade
-  - currículo e avaliação: `tipo,id,codigo,sigla,unidades,tiposavaliacao,quizzes`
+  - currículo e avaliação: `tipo,id,codigo,sigla,ementas,unidades,tiposavaliacao,quizzes`
+    (as `ementas` são opcionais e precisam citar uma das unidades escolhidas)
     (`Avaliação_` automático; os quizzes são opcionais) e curso acadêmico:
     `tipo,id,codigo,descricao,sigla,tipocodigo,datainicio,datafim` (a modalidade é **opcional**: célula vazia
     grava sem modalidade; o curso não tem Nome/Descrição e a sigla tem até 8 caracteres; as datas são opcionais,
@@ -3774,8 +3782,8 @@ viram erro de prévia.
   Projeto didático) e **sigla opcional**; sem a Ementa e o Conteúdo curricular no
   assistente),
   **Currículo** (Módulo, Período, Currículo e Modalidade de avaliação sem
-  Nome/Descrição, Vínculos,
-  Pré-requisitos, Modalidade de avaliação e Avaliação) e os quatro atalhos de
+  Nome/Descrição, Vínculos — com as **avaliações de cada unidade didática** — e
+  Pré-requisitos) e os quatro atalhos de
   **cursos e projetos pedagógicos** (Modalidade de curso, Curso, Novo
   projeto pedagógico de curso e Vínculo de curso, cada um com a etapa única
   do seu cadastro). A unidade **não tem campo de Nome/Título no corpo do formulário**: ela é
@@ -3785,7 +3793,7 @@ viram erro de prévia.
   currículo e perfil por competências) com multiselects (turmas e especialidades). Não
   existe mais atalho de projeto pedagógico: o projeto é criado dentro da etapa
   **Projeto pedagógico** do fluxo de cursos. Os dois últimos atalhos —
-  **Avaliação da aprendizagem** e **Gestão de conteúdo** — não são assistentes: a
+  **Livro de notas** e **Gestão de conteúdo** — não são assistentes: a
   avaliação abre uma tela única de notas e a gestão de conteúdo abre a tela de
   importação/visualização do ODT, ambos no drawer padrão do canto esquerdo
   (§12). **Cadastrados** e os detalhes são
@@ -3873,7 +3881,7 @@ ficam escondidos, como no Design, e o título do drawer é
   carga horária + módulo + período + `courseids` e `prerequisitoids` em JSON),
   `local_gestaoacademica_curriculo_avaliacao_tipo` (Modalidade_de_avaliação_) e
   `local_gestaoacademica_curriculo_avaliacao` (Avaliação_, com
-  `unidadecurricularids`, `avaliacaotipoids` e `quizids` em JSON).
+  `ementaids`, `unidadecurricularids`, `avaliacaotipoids` e `quizids` em JSON).
 - `classes/local/servicos/curriculos.php` é a porta de escrita: gera os códigos
   Módulo_/Período_/Currículo_/Modalidade_de_avaliação_/Avaliação_ + 4 dígitos, recusa código duplicado, valida as
   referências e grava `timecreated`/`timemodified`/`usermodified`. O código
@@ -3882,12 +3890,15 @@ ficam escondidos, como no Design, e o título do drawer é
   Currículo) e a lista de Cadastrados mostra essa coluna, ordenada da data
   mais recente para a mais antiga (registros antigos sem data ficam no fim).
 - **Listas**: as tabelas mostram **ID**, **Título** e as relações — no currículo,
-  a data de início; na avaliação, unidades didáticas, tipos e quizzes; no vínculo
+  a data de início; na avaliação, modalidades de avaliação, unidades didáticas,
+  ementas e quizzes (a lista, o detalhe e o relatório de curso refletem todos os
+  campos do formulário); no vínculo
   e nos pré-requisitos, currículo, unidade didática e as escolhas. Todas as
   etapas de currículo e de cursos têm a **lista embutida no fim do formulário
-  Novo** (**Módulo**, **Período**, **Currículo**, **Vínculos**, **Pré-requisitos**,
-  **Avaliação**, **Modalidade de curso**, **Curso**, **Projeto pedagógico** e
-  **Vínculo do curso**); módulo, período, currículo, modalidade de avaliação,
+  Novo** (**Módulo**, **Período**, **Currículo**, **Vínculos** — com as avaliações
+  de cada unidade didática —, **Pré-requisitos**, **Curso**,
+  **Modalidade de curso**, **Projeto pedagógico** e **Vínculo do curso**); módulo, período,
+  currículo, modalidade de avaliação,
   modalidade de curso e curso não pedem Nome nem Descrição (o Título é o rótulo, o
   currículo mantém a data de início e curso e avaliação têm sigla).
 - **Vínculos**: são montados **no formulário do currículo** (a etapa Vínculos e o
@@ -3911,11 +3922,13 @@ ficam escondidos, como no Design, e o título do drawer é
   escolhida e o **Excluir** (confirmado) esvazia a lista de pré-requisitos do
   vínculo pela mesma gravação da etapa (`curriculo_prerequisitos_salvar` sem ids);
   o botão fica desabilitado quando não há pré-requisitos.
-- **Avaliação**: multiselect de unidades didáticas e de modalidades de avaliação,
-  com vínculo opcional a quizzes. `curriculo_quizzes` só devolve quizzes dos
-  cursos vinculados às unidades escolhidas (vínculos do currículo), então a tela
-  nunca oferece quiz de curso sem vínculo; ao mudar as unidades a seleção é
-  podada.
+- **Avaliação da aprendizagem**: deixou de ser um cadastro independente e agora
+  vive na unidade didática vinculada ao currículo (etapa **Vínculos** do
+  formulário do currículo): cada linha tem a lista de avaliações, com **uma
+  modalidade de avaliação**, **sigla** opcional, **ementas** da unidade e
+  **quizzes** dos cursos do Moodle do vínculo. A gravação reconcilia as linhas
+  (`curriculo_vinculos_salvar`, `_curriculo_avaliacao.vinculoid`) e a avaliação
+  excluída leva as notas do Livro de notas e as relações da gestão de conteúdo.
 - **Exclusões em cascata**: excluir o currículo apaga os vínculos; excluir um
   módulo/período em uso ou uma modalidade de avaliação usada por avaliação é
   recusado; e `unidades::excluir()` chama `curriculos::remover_unidade()`, que
@@ -3927,12 +3940,17 @@ ficam escondidos, como no Design, e o título do drawer é
 #### Projeto pedagógico
 
 - Tabela: `local_gestaoacademica_projeto_pedagogico` (name, code Projeto_ +
-  4 dígitos, sigla opcional e description). O projeto guarda só a identificação: currículo e
-  perfil por competências agora pertencem ao vínculo do curso.
+  4 dígitos, sigla opcional, description, `curriculoid`, `perfilid` e
+  `frequencia`). O projeto guarda a identificação, a regra de frequência e o
+  **currículo** e o **perfil por competências** que o vínculo do curso herda.
 - `classes/local/servicos/projetos.php` é a porta de escrita: gera o Projeto_ e
   preserva o código na edição. A etapa **Projeto pedagógico** cria o projeto; a
   lista embutida no fim do Novo edita e exclui. Os projetos cadastrados alimentam a
   seleção única **Projeto pedagógico** da etapa **Vínculo do curso**.
+- **Currículo e perfil por competências**: o formulário do projeto tem os dois
+  dropdowns (`curriculoid`/`perfilid`). O curso não os escolhe mais:
+  `cursos::salvar_vinculo()` ignora o payload e grava os valores do projeto
+  selecionado, e o formulário do curso os mostra somente leitura.
 - O detalhe do projeto mostra título, sigla e datas; os cursos que
   usam o projeto aparecem na lista de **Vínculo do curso** (no fim do formulário
   Novo), que lê
@@ -3972,15 +3990,15 @@ ficam escondidos, como no Design, e o título do drawer é
   recusado (`erro_curso_tipo_em_uso`).
 - Etapa **Vínculo do curso** (no próprio **formulário do curso**, novo e em
   edição, sem o dropdown de curso; opcional: sem nenhum campo preenchido o curso
-  nasce sem vínculo): quatro dropdowns únicos — **Curso acadêmico**,
-  **Projeto pedagógico** (Projeto_), **Currículo**
-  (`local_gestaoacademica_curriculo`) e **Perfil por competências**
-  (`local_gestaoacademica_perfil`, o Perfil_de_egresso_ de "Novas competências, perfis e
-  funções cognitivas") — e
-  dois multiselects — **Turmas** (`local_gestaoacademica_turma`, da Gestão de
-  serviços) e **Especialidades** (`local_gestaoacademica_especialidade`). Os seis
-  campos são obrigatórios e a tela lista os vínculos gravados para consulta e
-  exclusão.
+  nasce sem vínculo): dois dropdowns únicos — **Curso acadêmico** e
+  **Projeto pedagógico** (Projeto_) — e dois multiselects — **Turmas**
+  (`local_gestaoacademica_turma`, da Gestão de serviços) e **Especialidades**
+  (`local_gestaoacademica_especialidade`). O **Currículo**
+  (`local_gestaoacademica_curriculo`) e o **Perfil por competências**
+  (`local_gestaoacademica_perfil`, o Perfil_de_egresso_ de "Novas competências,
+  perfis e funções cognitivas") vêm do projeto pedagógico selecionado e aparecem
+  somente leitura; os quatro campos do vínculo são obrigatórios e a tela lista
+  os vínculos gravados para consulta e exclusão.
 - **Título do vínculo**: o vínculo do curso tem código próprio (`Vínculo_de_curso_`
   + 4 números), gerado pelo servidor e editável no modal de confirmação; o
   código próprio não se repete (`comum::garantir_codigo_unico`) e a lista e o
@@ -3989,47 +4007,62 @@ ficam escondidos, como no Design, e o título do drawer é
   demais cadastros citados em **Projeto pedagógico** apenas retiram o id das
   colunas JSON do vínculo.
 
-#### Avaliação da aprendizagem
+#### Livro de notas
 
-Tela única (sem etapas) do drawer da Gestão, aberta pelo quarto
-atalho. O caminho é sempre: curso acadêmico → unidade didática → curso do
-Moodle vinculado → estudantes → notas.
+Tela única (sem etapas), com **Novo livro de notas** e **Upload em massa** na
+sidebar do drawer da Gestão, aberta pelo atalho **Livro de notas**. A cascata é
+**curso acadêmico → projeto pedagógico → currículo →
+unidade didática** (`_curso_vinculo` e `_curriculo_vinculo`), cada nível como
+escolha única e só com o que o anterior herda; um nível com uma única opção já
+entra selecionado. Os **discentes** são os da turma do vínculo
+(`_curso_vinculo.turmaids` → `gestor::participantes_das_turmas()`), sem exigir
+um curso do Moodle na tela; as **colunas** são as avaliações da unidade
+(`_curriculo_avaliacao.vinculoid`, mais as antigas `vinculoid = 0` que citam a
+unidade).
 
-- Tabela: `local_gestaoacademica_avaliacao_nota` (`unidadecurricularid`,
-  `avaliacaoid`, `userid`, `nota`, `usermodified` e as datas), com índice único
-  por unidade + avaliação + estudante. `avaliacaoid = 0` é a nota da **própria
-  unidade**; um id de `_curriculo_avaliacao` é a nota daquela avaliação da
-  unidade. `nota` é **anulável**: o campo criado existe antes de receber valor.
-- `classes/local/servicos/avaliacao_aprendizagem.php` é a porta única:
-  - `cursos()` — cursos acadêmicos com currículo vinculado;
-  - `unidades($cursoid)` — unidades dos currículos do curso;
-  - `cursos_moodle($cursoid, $unidadeid)` — `courseids` do vínculo da unidade
-    (o vínculo aceita mais de um, por isso o terceiro dropdown);
-  - `estudantes($cursoid, $unidadeid, $courseid)` — inscritos no curso do
-    Moodle com papel de estudante que também estão em uma turma do vínculo do
-    curso (`turmaids` → `userids`);
-  - `avaliacoes($unidadeid)` — avaliações cujo `unidadecurricularids` inclui a
-    unidade;
-  - `atividades($courseid)` — itens `mod`/`manual` do livro de notas, sem totais
-    de curso e sem itens ocultos;
-  - `criar_campos()`, `salvar_nota()`, `notas()` e `replicar()`.
-- **Criar o campo** grava uma linha vazia (`nota` NULL) por estudante: reabrir a
-  tela devolve os mesmos campos e repetir a criação não duplica nem apaga
-  notas. A nota aceita número inteiro ou decimal, com vírgula ou ponto e até
-  duas casas (escala livre, `decimal(10,2)`); texto vazio limpa o campo e
-  qualquer outra coisa é recusada (`erro_avaliacao_nota`).
-- **Replicar** copia `grade_grades.finalgrade` da atividade escolhida nos campos
-  da **avaliação** selecionada, sobrescrevendo o que já existe (a tela confirma
-  antes, §9) e contando em `semnota` quem não tem nota na atividade. Exige os
-  campos da avaliação criados (`erro_avaliacao_sem_campos`).
-- Escrita com `manage`, leitura com `view`; a gravação entra na trilha de
-  auditoria (§10) com entidade `avaliacao_nota` e a unidade no `itemid`.
-- Não tem CSV: a nota é lançamento por estudante, não entidade de
-  `csv::ENTIDADES`.
-- Privacidade: a tabela entra em `TABELAS_COM_USERID` (o estudante) e em
-  `TABELAS_COM_USUARIO_MODIFICADOR` (quem lançou), com exportação
-  `privacy:export:avaliacao_notas`.
-
+- **Matriz**: uma linha por discente, a coluna fixa **Nota da unidade** e uma
+  coluna por avaliação; cada célula é um campo de nota em
+  `local_gestaoacademica_avaliacao_nota` (`unidadecurricularid`, `ementaid = 0`,
+  `avaliacaoid`, `userid`, `nota`, `quizid`, `usermodified` e datas; índice
+  único por unidade + ementa + avaliação + estudante). A **nota da unidade** é
+  `avaliacaoid = 0`, aparece sempre (mesmo sem avaliação cadastrada) e é
+  gravada junto com as demais; as avaliações são `avaliacaoid > 0`. O campo já vem com a nota gravada e, quando não há,
+  com a **soma das notas finais dos quizzes** relacionados com a avaliação
+  (`_curriculo_avaliacao.quizids` → `grade_grades`/`grade_items`, item `mod`
+  `quiz`), que é quanto o conjunto de quizzes vale na avaliação. **Preencher com
+  os quizzes** reaplica as sugestões antes de gravar; `nota` é anulável e
+  aceita inteiro ou decimal, com vírgula ou ponto e até duas casas.
+- **Leitura**: `avaliacao_aprendizagem_livro` devolve `alunos` (id, nome e
+  e-mail), `avaliacoes` (título, sigla, modalidade e quizzes) e as matrizes
+  `notas`/`sugeridas`. O serviço confere o contexto: a unidade precisa estar no
+  currículo e o currículo no vínculo do curso/projeto; discente fora da turma é
+  recusado.
+- **Gravação**: **Salvar livro de notas** envia a matriz inteira em uma chamada
+  (`avaliacao_aprendizagem_livro_salvar`, `manage`), grava em uma **transação
+  única** com upsert por unidade + avaliação + discente e **uma** linha de
+  auditoria (entidade `avaliacao_nota`, itemid = unidade). Campo vazio limpa a
+  nota; texto inválido recusa a gravação e o livro não é alterado. A tela abre a
+  confirmação do §8 antes de gravar e recarrega o livro com a resposta.
+- **Telas**: `frontend/src/curricular/AvaliacaoAprendizagem.svelte` monta os
+  quatro `SeletorUnico`, a tabela rolável (Flowbite `Table`/`TableBodyRow` com
+  `.sys-tabela`) e os estados vazios por nível. O fluxo tem a sidebar padrão
+  (**Novo livro de notas** e **Upload em massa**), sem etapas: no Novo, a lista
+  **Livros de notas cadastrados** fica embutida no fim do formulário, paginada
+  de 5 em 5, com **Exportar CSV** e o botão **Abrir**, que carrega o livro com
+  o contexto do vínculo. O livro é a unidade didática com campos em
+  `_avaliacao_nota` (não há tabela própria de livro); a lista mostra o contexto,
+  os discentes, as notas e a data da última atualização.
+- As ações antigas (`avaliacao_aprendizagem_notas`, `..._nota_salvar`,
+  `..._campos_criar`, `..._replicar`, `..._quizzes` e a cascata com ementa/curso
+  do Moodle) continuam no serviço/API para não quebrar dados e telas legadas,
+  mas a tela usa o livro em matriz.
+- **Privacidade**: as notas continuam em `_avaliacao_nota` (o estudante em
+  `TABELAS_COM_USERID` e quem lançou em `TABELAS_COM_USUARIO_MODIFICADOR`).
+- **CSV**: a etapa é a entidade `livro_notas` (`tipo;id;curso;projeto;curriculo;unidade;discente;avaliacao;nota`),
+  no formato longo — uma linha por nota, com a avaliação vazia para a nota da
+  unidade. O contexto entra pelo Título (ou `Título#id`) e o discente pelo
+  `username`; a importação usa o mesmo `salvar_livro()` do formulário e recusa
+  contexto/turma inválidos.
 #### Gestão de conteúdo
 
 - **Atalho**: **Gestão de conteúdo** (`file-lines`), no grupo **Curricular** da home
@@ -4365,10 +4398,12 @@ Moodle vinculado → estudantes → notas.
   do tempo. O de
   neuroaprendizagem traz o cartão de **filtros** (curso/questionário), a tabela
   de desenvolvimento com a tendência por função e o gráfico do histórico da
-  função escolhida, o acerto por função, o gráfico de linhas por **função
-  cognitiva** (data de término da tentativa), o **radar**, o cartão
+  função escolhida, o cartão **Desempenho por função ao longo do tempo** (o
+  gráfico de linhas por **função cognitiva** na data de término da tentativa e,
+  no mesmo cartão, a tabela de detalhamento por tentativa), o **radar**, o cartão
   das **questões ainda não classificadas** e o cartão de **condições
-  contextuais**. Nenhum dos dois tem CSV.
+  contextuais**. O cartão separado de acerto por função saiu: os percentuais já
+  aparecem na tabela de desenvolvimento. Nenhum dos dois tem CSV.
 - **Privacidade**: a tabela do parecer entra em `TABELAS_COM_USERID` (o
   estudante) e em `TABELAS_COM_USUARIO_MODIFICADOR` (o autor), com metadados e
   exportação próprios (`privacy:export:neuro_pareceres`).
@@ -4432,7 +4467,15 @@ Moodle vinculado → estudantes → notas.
   unidade, as demais são as avaliações da unidade), `listas_presenca()`,
   `diarios()` e `salvar_status()` (valida
   tipo, situação, estudante e referência; a auditoria é da API). As notas são as
-  mesmas da Avaliação da aprendizagem — não recalcular.
+  mesmas do Livro de notas — não recalcular.
+- **Prontuário pedagógico ampliado**: `relatorio()` devolve os `vinculos`
+  pedagógicos efetivos das turmas do discente (curso acadêmico, projeto,
+  currículo, unidade didática, ementa e avaliação prevista) e as unidades com
+  `descricao`, `modulo`, `periodo`, `prerequisitos` e os conteúdos com
+  `teoria`/`pratica` (Te, Pr, Te/Pr) e descrição. Estudante fora da turma do
+  vínculo continua com o prontuário básico. Os **resultados lançados** (notas
+  por unidade, por avaliação e por ementa, listas de presença e diários)
+  continuam em seção própria, cada nota com a coluna **Ementa**.
 - **API**: `historico_usuarios` e `historico_relatorio` (`view`);
   `historico_status_salvar` e `historico_status_lote` (`manage`).
 - **Privacidade**: a tabela entra em `TABELAS_COM_USERID` (o estudante) e em
@@ -4782,7 +4825,9 @@ Verificação de código (agente), com os comandos de §19:
   de um estudante, o painel (`cognitivo::painel()`) e o perfil
   (`neuro::relatorio()`/`neuro::evidencias()`, com as três camadas, os dois
   modelos e o drill-down): `php local/gestaoacademica/cli/fixtures_cognitivo.php`
-  (`--alunos=N`, `--aulas=N`, `--limpar`). Ele também semeia **listas de
+  (`--alunos=N`, `--aulas=N`, `--limpar`). As avaliações da aprendizagem têm
+  `cli/fixtures_avaliacoes.php` (dez registros com sigla, ementas e modalidades,
+  `--limpar`), para conferir a lista, o detalhe e o Livro de notas. Ele também semeia **listas de
   presença** (uma por aula, P/A com motivo de ausência) e **pareceres do
   perfil**, para o bloco Diagnóstico discente e o bloco de parecer saírem com
   dados. O script limpa o que criou antes de recriar e marca tudo com

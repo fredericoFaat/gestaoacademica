@@ -6,6 +6,7 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import SeletorUnico from '../gestao/SeletorUnico.svelte';
     import ListaCurriculos from './ListaCurriculos.svelte';
     import { BookOpenOutline, ChevronDownOutline, ClipboardCheckOutline, ClockOutline, DrawSquareOutline, LayersOutline, LinkOutline } from 'flowbite-svelte-icons';
     import type { Opcao } from '../lib/types';
@@ -64,7 +65,7 @@
         vinculo: 'Vínculos do currículo',
         prerequisito: 'Pré-requisitos do currículo',
         avaliacao_tipo: 'Modalidade de avaliação',
-        avaliacao: 'Avaliação',
+        avaliacao: 'Avaliação da aprendizagem',
     };
     const ARTIGO: Record<EntidadeCurriculo, string> = {
         modulo: 'o módulo',
@@ -73,7 +74,7 @@
         vinculo: 'os vínculos do currículo',
         prerequisito: 'os pré-requisitos do currículo',
         avaliacao_tipo: 'a modalidade de avaliação',
-        avaliacao: 'a avaliação',
+        avaliacao: 'a avaliação da aprendizagem',
     };
     // Título da lista embutida nos atalhos de etapa única (Módulo, Período...).
     const LISTA: Record<EntidadeCurriculo, string> = {
@@ -83,7 +84,22 @@
         vinculo: 'Vínculos do currículo cadastrados',
         prerequisito: 'Pré-requisitos cadastrados',
         avaliacao_tipo: 'Modalidades de avaliação cadastradas',
-        avaliacao: 'Avaliações cadastradas',
+        avaliacao: 'Avaliações da aprendizagem cadastradas',
+    };
+
+    /** Projeto pedagógico com os currículos que o vínculo do curso herda dele. */
+    type ProjetoAvaliacao = { id: number; name: string; title: string; curriculoids: number[] };
+    /** Ementa das unidades escolhidas na avaliação (a nota é por unidade e por ementa). */
+    type EmentaUnidade = { id: number; name: string; title: string };
+
+    /** Avaliação de uma unidade vinculada, no contrato de `curriculo_vinculos_salvar`. */
+    type LinhaAvaliacao = {
+        chave: number;
+        id?: number;
+        sigla: string;
+        avaliacaotipoid: number;
+        ementaids: number[];
+        quizids: number[];
     };
 
     /** Linha do editor de vínculos; `chave` só identifica a linha na tela. */
@@ -97,6 +113,7 @@
         modulotipoid: number;
         periodotipoid: number;
         courseids: number[];
+        avaliacoes: LinhaAvaliacao[];
     };
 
     let nome = $state('');
@@ -110,6 +127,13 @@
     let unidadecurricularids = $state<number[]>([]);
     let avaliacaotipoids = $state<number[]>([]);
     let quizids = $state<number[]>([]);
+    // Cascata da Nova avaliação da aprendizagem: projeto → currículo (do vínculo do
+    // curso) filtram as unidades didáticas; a ementa é só contexto.
+    let projetoAvaliacaoId = $state(0);
+    let curriculoAvaliacaoId = $state(0);
+    let ementaids = $state<number[]>([]);
+    let projetosAvaliacao = $state<ProjetoAvaliacao[]>([]);
+    let ementasAvaliacao = $state<EmentaUnidade[]>([]);
 
     let modulos = $state<TipoModuloCurriculo[]>([]);
     let periodos = $state<TipoPeriodoCurriculo[]>([]);
@@ -119,6 +143,11 @@
     let unidades = $state<UnidadeCurricular[]>([]);
     let cursos = $state<CursoMoodle[]>([]);
     let quizzes = $state<QuizMoodle[]>([]);
+    // Opções das avaliações por unidade: ementas da unidade e quizzes dos cursos
+    // do Moodle do vínculo, carregados sob demanda e uma vez por unidade.
+    let ementasUnidade = $state<Record<number, Opcao[]>>({});
+    let quizzesUnidade = $state<Record<number, QuizMoodle[]>>({});
+    const unidadesComOpcoes = new Set<number>();
 
     let carregando = $state(true);
     let erro = $state('');
@@ -127,6 +156,7 @@
     let linhas = $state<LinhaVinculo[]>([]);
     let proximaChave = 1;
     let geracaoQuizzes = 0;
+    let geracaoEmentas = 0;
 
     let ehSimples = $derived(
         entidade === 'modulo' || entidade === 'periodo' || entidade === 'curriculo' || entidade === 'avaliacao_tipo',
@@ -143,9 +173,6 @@
         registro !== null && (registro.entidade === entidade || (ehPrerequisito && registro.entidade === 'vinculo')),
     );
 
-    let opcoesUnidades = $derived<Opcao[]>(
-        unidades.map((unidade) => ({ id: unidade.id, nome: unidade.title })),
-    );
     let opcoesCursos = $derived<Opcao[]>(
         cursos.map((curso) => ({ id: curso.id, nome: `${curso.name} · ${curso.title}` })),
     );
@@ -154,6 +181,35 @@
     );
     let opcoesQuizzes = $derived<Opcao[]>(
         quizzes.map((quiz) => ({ id: quiz.id, nome: `${quiz.cursonome} · ${quiz.name}` })),
+    );
+    let opcoesProjetosAvaliacao = $derived<Opcao[]>(
+        projetosAvaliacao.map((projeto) => ({ id: projeto.id, nome: projeto.title || projeto.name })),
+    );
+    let opcoesCurriculosAvaliacao = $derived.by<Opcao[]>(() => {
+        const projeto = projetosAvaliacao.find((item) => item.id === projetoAvaliacaoId);
+        if (!projeto) {
+            return [];
+        }
+        const ids = new Set(projeto.curriculoids);
+        return curriculos
+            .filter((curriculo) => ids.has(curriculo.id))
+            .map((curriculo) => ({ id: curriculo.id, nome: curriculo.title }));
+    });
+    // Unidades herdadas pelo currículo escolhido. As já selecionadas continuam na
+    // lista mesmo fora dele, para a edição de uma avaliação antiga não perder
+    // (nem mostrar o id cru) uma unidade de outro currículo.
+    let opcoesUnidadesAvaliacao = $derived.by<Opcao[]>(() => {
+        const doCurriculo = new Set(
+            vinculos
+                .filter((vinculo) => vinculo.curriculoid === curriculoAvaliacaoId)
+                .map((vinculo) => vinculo.unidadecurricularid),
+        );
+        return unidades
+            .filter((unidade) => doCurriculo.has(unidade.id) || unidadecurricularids.includes(unidade.id))
+            .map((unidade) => ({ id: unidade.id, nome: unidade.title }));
+    });
+    let opcoesEmentasAvaliacao = $derived<Opcao[]>(
+        ementasAvaliacao.map((ementa) => ({ id: ementa.id, nome: ementa.title || ementa.name })),
     );
     // No passo dos pré-requisitos, as unidades vêm dos vínculos do currículo escolhido.
     let vinculosDoCurriculo = $derived(vinculos.filter((vinculo) => vinculo.curriculoid === curriculoid));
@@ -194,6 +250,16 @@
         avaliacaotipos = lista.avaliacaotipos;
         unidades = lista.unidades;
         cursos = lista.cursos;
+        if (entidade === 'avaliacao') {
+            const respostaProjetos = await operationApi<{ projetos: ProjetoAvaliacao[] }>(
+                config.apiUrl, config.sesskey, 'curriculo_avaliacao_projetos',
+            );
+            if (respostaProjetos.ok) {
+                projetosAvaliacao = respostaProjetos.projetos;
+            } else {
+                erro = respostaProjetos.error;
+            }
+        }
         carregando = false;
 
         if (registro) {
@@ -219,8 +285,10 @@
             if (ehAvaliacao && registro.entidade === 'avaliacao') {
             sigla = registro.sigla;
                 unidadecurricularids = [...registro.unidadecurricularids];
+                ementaids = [...((registro as { ementaids?: number[] }).ementaids ?? [])];
                 avaliacaotipoids = [...registro.avaliacaotipoids];
                 quizids = [...registro.quizids];
+                derivarCascataAvaliacao();
             }
             return;
         }
@@ -262,6 +330,71 @@
         });
     }
 
+    /**
+     * Abre a edição na cascata da primeira unidade salva: o projeto e o currículo
+     * vêm do vínculo dela. Não limpa a seleção — as demais unidades continuam
+     * válidas mesmo que sejam de outro currículo.
+     */
+    function derivarCascataAvaliacao(): void {
+        const primeira = unidadecurricularids[0];
+        if (!primeira) {
+            return;
+        }
+        const vinculo = vinculos.find((item) => item.unidadecurricularid === primeira);
+        if (!vinculo) {
+            return;
+        }
+        curriculoAvaliacaoId = vinculo.curriculoid;
+        const projeto = projetosAvaliacao.find((item) => item.curriculoids.includes(vinculo.curriculoid));
+        projetoAvaliacaoId = projeto?.id ?? 0;
+    }
+
+    /** Troca o projeto na cascata da avaliação: currículo, unidades e ementa saem. */
+    function trocarProjetoAvaliacao(id: number): void {
+        projetoAvaliacaoId = id;
+        trocarCurriculoAvaliacao(0);
+    }
+
+    /** Troca o currículo: as unidades de outro currículo e a ementa saem. */
+    function trocarCurriculoAvaliacao(id: number): void {
+        curriculoAvaliacaoId = id;
+        unidadecurricularids = [];
+        ementasAvaliacao = [];
+        ementaids = [];
+    }
+
+    // Ementas das unidades escolhidas: só contexto da avaliação (§16).
+    $effect(() => {
+        const escolhidas = unidadecurricularids;
+        if (entidade !== 'avaliacao') return;
+        void carregarEmentas(escolhidas);
+    });
+
+    async function carregarEmentas(ids: number[]): Promise<void> {
+        const minha = ++geracaoEmentas;
+        if (ids.length === 0) {
+            ementasAvaliacao = [];
+            ementaids = [];
+            return;
+        }
+        const r = await operationApi<{ ementas: EmentaUnidade[] }>(
+            config.apiUrl, config.sesskey, 'curriculo_ementas_unidades', { unidadecurricularids: ids },
+        );
+        if (minha !== geracaoEmentas) return;
+        if (!r.ok) {
+            erro = r.error;
+            return;
+        }
+        ementasAvaliacao = r.ementas;
+        // Ementa que deixou de citar as unidades escolhidas não fica selecionada.
+        untrack(() => {
+            if (ementaids.length > 0) {
+                const disponiveis = new Set(ementasAvaliacao.map((ementa) => ementa.id));
+                ementaids = ementaids.filter((id) => disponiveis.has(id));
+            }
+        });
+    }
+
     /** Código automático da etapa ativa (Módulo_/Período_/Currículo_/Modalidade_de_avaliação_/Avaliação_ + 4 números). */
     async function atualizarCodigo(): Promise<void> {
         const r = await operationApi<{ codigo: string }>(
@@ -288,7 +421,18 @@
                 modulotipoid: vinculo.modulotipoid,
                 periodotipoid: vinculo.periodotipoid,
                 courseids: [...vinculo.courseids],
+                avaliacoes: (vinculo.avaliacoes ?? []).map((avaliacao) => ({
+                    chave: proximaChave++,
+                    id: avaliacao.id,
+                    sigla: avaliacao.sigla,
+                    avaliacaotipoid: avaliacao.avaliacaotipoid,
+                    ementaids: [...avaliacao.ementaids],
+                    quizids: [...avaliacao.quizids],
+                })),
             }));
+        for (const linha of linhas) {
+            void garantirOpcoes(linha.unidadecurricularid);
+        }
     }
 
     function adicionarLinha(): void {
@@ -300,11 +444,96 @@
             modulotipoid: 0,
             periodotipoid: 0,
             courseids: [],
+            avaliacoes: [],
         }];
     }
 
     function removerLinha(chave: number): void {
         linhas = linhas.filter((linha) => linha.chave !== chave);
+    }
+
+    /** Carrega as ementas e os quizzes de uma unidade didática, uma vez só. */
+    async function garantirOpcoes(unidadeid: number): Promise<void> {
+        if (unidadeid <= 0 || unidadesComOpcoes.has(unidadeid)) return;
+        unidadesComOpcoes.add(unidadeid);
+        const [re, rq] = await Promise.all([
+            operationApi<{ ementas: EmentaUnidade[] }>(config.apiUrl, config.sesskey,
+                'curriculo_ementas_unidades', { unidadecurricularids: [unidadeid] }),
+            operationApi<{ quizzes: QuizMoodle[] }>(config.apiUrl, config.sesskey,
+                'curriculo_quizzes', { unidadecurricularids: [unidadeid] }),
+        ]);
+        if (re.ok) {
+            ementasUnidade = {
+                ...ementasUnidade,
+                [unidadeid]: re.ementas.map((ementa) => ({ id: ementa.id, nome: ementa.title || ementa.name })),
+            };
+        }
+        if (rq.ok) {
+            quizzesUnidade = { ...quizzesUnidade, [unidadeid]: rq.quizzes };
+        }
+        const falha = re.ok ? rq : re;
+        if (!falha.ok) {
+            erro = falha.error;
+        }
+    }
+
+    /** Ementas da unidade didática da linha (a avaliação só usa as da própria unidade). */
+    function opcoesEmentasDaLinha(linha: LinhaVinculo): Opcao[] {
+        return ementasUnidade[linha.unidadecurricularid] ?? [];
+    }
+
+    /** Só os quizzes dos cursos do Moodle escolhidos no próprio vínculo. */
+    function opcoesQuizzesDaLinha(linha: LinhaVinculo): Opcao[] {
+        const dosCursos = new Set(linha.courseids);
+        return (quizzesUnidade[linha.unidadecurricularid] ?? [])
+            .filter((quiz) => dosCursos.has(quiz.courseid))
+            .map((quiz) => ({ id: quiz.id, nome: `${quiz.cursonome} · ${quiz.name}` }));
+    }
+
+    function adicionarAvaliacao(linha: LinhaVinculo): void {
+        void garantirOpcoes(linha.unidadecurricularid);
+        linha.avaliacoes = [...linha.avaliacoes, {
+            chave: proximaChave++,
+            sigla: '',
+            avaliacaotipoid: 0,
+            ementaids: [],
+            quizids: [],
+        }];
+    }
+
+    function removerAvaliacao(linha: LinhaVinculo, chave: number): void {
+        linha.avaliacoes = linha.avaliacoes.filter((avaliacao) => avaliacao.chave !== chave);
+    }
+
+    /** Trocar a unidade recarrega as opções e mantém só o que ainda pertence a ela. */
+    function trocarUnidadeLinha(linha: LinhaVinculo): void {
+        void garantirOpcoes(linha.unidadecurricularid);
+        const ementas = new Set((ementasUnidade[linha.unidadecurricularid] ?? []).map((ementa) => ementa.id));
+        const quizzes = new Set((quizzesUnidade[linha.unidadecurricularid] ?? []).map((quiz) => quiz.id));
+        for (const avaliacao of linha.avaliacoes) {
+            avaliacao.ementaids = avaliacao.ementaids.filter((id) => ementas.has(id));
+            avaliacao.quizids = avaliacao.quizids.filter((id) => quizzes.has(id));
+        }
+    }
+
+    /** Linhas no contrato de `curriculo_vinculos_salvar`, com as avaliações da unidade. */
+    function payloadLinhas(): Record<string, unknown>[] {
+        return linhas.map((linha) => ({
+            id: linha.id ?? 0,
+            unidadecurricularid: linha.unidadecurricularid,
+            cargahoraria: linha.cargahoraria,
+            campo: linha.campo,
+            modulotipoid: linha.modulotipoid,
+            periodotipoid: linha.periodotipoid,
+            courseids: linha.courseids,
+            avaliacoes: linha.avaliacoes.map((avaliacao) => ({
+                id: avaliacao.id ?? 0,
+                sigla: avaliacao.sigla,
+                avaliacaotipoid: avaliacao.avaliacaotipoid,
+                ementaids: avaliacao.ementaids,
+                quizids: avaliacao.quizids,
+            })),
+        }));
     }
 
     /** Trocar o currículo recarrega os vínculos dele ou limpa a unidade escolhida. */
@@ -396,6 +625,12 @@
                     erro = 'Selecione o tipo de período de cada vínculo.';
                     return;
                 }
+                for (const avaliacao of linha.avaliacoes) {
+                    if (!avaliacao.avaliacaotipoid) {
+                        erro = 'Selecione a modalidade de avaliação de cada avaliação da unidade.';
+                        return;
+                    }
+                }
             }
         }
         if (ehAvaliacao) {
@@ -421,15 +656,7 @@
         if (ehVinculo) {
             const r = await operationApi(config.apiUrl, config.sesskey, 'curriculo_vinculos_salvar', {
                 curriculoid,
-                vinculos: linhas.map((linha) => ({
-                    id: linha.id ?? 0,
-                    unidadecurricularid: linha.unidadecurricularid,
-                    cargahoraria: linha.cargahoraria,
-                    campo: linha.campo,
-                    modulotipoid: linha.modulotipoid,
-                    periodotipoid: linha.periodotipoid,
-                    courseids: linha.courseids,
-                })),
+                vinculos: payloadLinhas(),
             });
             salvando = false;
             if (!r.ok) {
@@ -472,6 +699,7 @@
         if (ehAvaliacao) {
             dados.sigla = sigla;
             dados.unidadecurricularids = unidadecurricularids;
+            dados.ementaids = ementaids;
             dados.avaliacaotipoids = avaliacaotipoids;
             dados.quizids = quizids;
         }
@@ -492,15 +720,7 @@
             if (curriculoidSalvo > 0 && linhas.length > 0) {
                 const rv = await operationApi(config.apiUrl, config.sesskey, 'curriculo_vinculos_salvar', {
                     curriculoid: curriculoidSalvo,
-                    vinculos: linhas.map((linha) => ({
-                        id: linha.id ?? 0,
-                        unidadecurricularid: linha.unidadecurricularid,
-                        cargahoraria: linha.cargahoraria,
-                        campo: linha.campo,
-                        modulotipoid: linha.modulotipoid,
-                        periodotipoid: linha.periodotipoid,
-                        courseids: linha.courseids,
-                    })),
+                    vinculos: payloadLinhas(),
                 });
                 if (!rv.ok) {
                     erro = rv.error;
@@ -517,6 +737,7 @@
             datainicio = '';
             linhas = [];
             unidadecurricularids = [];
+            ementaids = [];
             avaliacaotipoids = [];
             quizids = [];
             quizzes = [];
@@ -534,6 +755,7 @@
         vinculoid = 0;
         prerequisitoids = [];
         unidadecurricularids = [];
+        ementaids = [];
         avaliacaotipoids = [];
         quizids = [];
         linhas = [];
@@ -575,7 +797,7 @@
                 {editando
                     ? `Editar ${ROTULO[entidade].toLowerCase()}`
                     : entidade === 'avaliacao'
-                        ? 'Nova avaliação'
+                        ? 'Nova avaliação da aprendizagem'
                         : entidade === 'avaliacao_tipo'
                             ? 'Nova modalidade de avaliação'
                             : entidade === 'vinculo'
@@ -653,10 +875,33 @@
                 <label class="sys-label" for="ccr-sigla">Sigla</label>
                 <input id="ccr-sigla" class="sys-campo" type="text" maxlength="8" bind:value={sigla} />
 
-                <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidades}
-                    bind:selecionados={unidadecurricularids} textoVazio="Nenhuma unidade didática cadastrada." />
                 <MultiSelect rotulo="Modalidades de avaliação" opcoes={opcoesAvaliacaoTipos}
                     bind:selecionados={avaliacaotipoids} textoVazio="Nenhuma modalidade de avaliação cadastrada." />
+
+                <SeletorUnico rotulo="Projeto pedagógico" opcoes={opcoesProjetosAvaliacao}
+                    bind:selecionado={projetoAvaliacaoId} aoEscolher={trocarProjetoAvaliacao}
+                    placeholder="Selecione o projeto pedagógico"
+                    textoVazio="Nenhum projeto pedagógico com currículo no vínculo do curso." />
+                <SeletorUnico rotulo="Currículo" opcoes={opcoesCurriculosAvaliacao}
+                    bind:selecionado={curriculoAvaliacaoId} aoEscolher={trocarCurriculoAvaliacao}
+                    placeholder="Selecione o currículo"
+                    textoVazio="Nenhum currículo herdado pelo projeto escolhido."
+                    desabilitado={projetoAvaliacaoId <= 0} />
+
+                <MultiSelect rotulo="Unidades didáticas" opcoes={opcoesUnidadesAvaliacao}
+                    bind:selecionados={unidadecurricularids}
+                    desabilitado={curriculoAvaliacaoId <= 0}
+                    textoVazio={curriculoAvaliacaoId <= 0
+                        ? 'Selecione o projeto e o currículo para listar as unidades didáticas herdadas.'
+                        : 'Nenhuma unidade didática vinculada a este currículo.'} />
+                <MultiSelect rotulo="Ementas" opcoes={opcoesEmentasAvaliacao}
+                    bind:selecionados={ementaids}
+                    textoVazio="Nenhuma ementa cadastrada para as unidades escolhidas."
+                    desabilitado={unidadecurricularids.length === 0} />
+                <p class="sys-muted">
+                    As ementas escolhidas viram colunas de nota no Livro de notas: a
+                    nota é por unidade didática e por ementa.
+                </p>
                 <MultiSelect rotulo="Quizzes dos cursos vinculados (opcional)" opcoes={opcoesQuizzes}
                     bind:selecionados={quizids}
                     textoVazio="Nenhum quiz nos cursos vinculados às unidades escolhidas." />
@@ -706,7 +951,7 @@
 
                         <label class="sys-label" for={`ccr-vinculo-unidade-${linha.chave}`}>Unidade didática</label>
                         <select id={`ccr-vinculo-unidade-${linha.chave}`} class="sys-selecao" required
-                            bind:value={linha.unidadecurricularid}>
+                            bind:value={linha.unidadecurricularid} onchange={() => trocarUnidadeLinha(linha)}>
                             <option value={0}>Selecione a unidade didática…</option>
                             {#each unidades as unidade (unidade.id)}
                                 <option value={unidade.id}>{unidade.title}</option>
@@ -746,6 +991,58 @@
 
                         <MultiSelect rotulo="Cursos do Moodle (opcional)" opcoes={opcoesCursos}
                             bind:selecionados={linha.courseids} textoVazio="Nenhum curso cadastrado no Moodle." />
+
+                        <div class="gs-vinculo-avaliacoes">
+                            <div class="gs-vinculos-cabecalho">
+                                <span class="sys-label">Avaliações da unidade didática</span>
+                                <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                    onclick={() => adicionarAvaliacao(linha)}
+                                    disabled={linha.unidadecurricularid <= 0}>
+                                    Adicionar avaliação
+                                </button>
+                            </div>
+                            <p class="sys-muted">
+                                Cada avaliação tem uma modalidade, uma sigla opcional e pode ser
+                                relacionada com as ementas desta unidade e com os quizzes dos cursos
+                                do Moodle escolhidos no vínculo.
+                            </p>
+                            {#if linha.avaliacoes.length === 0}
+                                <p class="sys-muted">Nenhuma avaliação nesta unidade didática.</p>
+                            {/if}
+                            {#each linha.avaliacoes as avaliacao, indice (avaliacao.chave)}
+                                <fieldset class="gs-avaliacao">
+                                    <legend class="sys-muted">Avaliação {indice + 1}</legend>
+
+                                    <label class="sys-label" for={`ccr-avaliacao-tipo-${avaliacao.chave}`}>Modalidade de avaliação</label>
+                                    <select id={`ccr-avaliacao-tipo-${avaliacao.chave}`} class="sys-selecao" required
+                                        bind:value={avaliacao.avaliacaotipoid}>
+                                        <option value={0}>Selecione a modalidade…</option>
+                                        {#each avaliacaotipos as tipo (tipo.id)}
+                                            <option value={tipo.id}>{tipo.title || tipo.name}</option>
+                                        {/each}
+                                    </select>
+
+                                    <label class="sys-label" for={`ccr-avaliacao-sigla-${avaliacao.chave}`}>Sigla</label>
+                                    <input id={`ccr-avaliacao-sigla-${avaliacao.chave}`} class="sys-campo" type="text"
+                                        maxlength="8" bind:value={avaliacao.sigla} />
+                                    <p class="sys-muted">Opcional, até 8 caracteres.</p>
+
+                                    <MultiSelect rotulo="Ementas da unidade" opcoes={opcoesEmentasDaLinha(linha)}
+                                        bind:selecionados={avaliacao.ementaids}
+                                        textoVazio="Nenhuma ementa cadastrada para esta unidade didática." />
+                                    <MultiSelect rotulo="Quizzes do Moodle" opcoes={opcoesQuizzesDaLinha(linha)}
+                                        bind:selecionados={avaliacao.quizids}
+                                        textoVazio="Nenhum quiz nos cursos do Moodle deste vínculo." />
+
+                                    <div class="gs-vinculo-acoes">
+                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
+                                            onclick={() => removerAvaliacao(linha, avaliacao.chave)}>
+                                            Remover<span class="sr-only"> avaliação {indice + 1}</span>
+                                        </button>
+                                    </div>
+                                </fieldset>
+                            {/each}
+                        </div>
 
                         <div class="gs-vinculo-acoes">
                             <button type="button" class="sys-botao sys-botao-contorno sys-botao-perigo sys-botao-xs"
@@ -828,5 +1125,17 @@
     .gs-vinculo-acoes {
         display: flex;
         justify-content: flex-end;
+    }
+    .gs-vinculo-avaliacoes {
+        display: grid;
+        gap: 0.5rem;
+        margin-top: 0.4rem;
+    }
+    .gs-avaliacao {
+        display: grid;
+        gap: 0.4rem;
+        border: 1px dashed var(--color-base-300);
+        border-radius: var(--sys-raio);
+        padding: 0.6rem;
     }
 </style>

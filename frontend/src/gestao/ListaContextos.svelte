@@ -87,7 +87,7 @@
     {:else if itens.length === 0}
         <p class="sys-vazio">Nenhum contexto ocupacional cadastrado.</p>
     {:else}
-        <div class="overflow-x-auto">
+        <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
                 class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Contexto ocupacional">
                 <thead>

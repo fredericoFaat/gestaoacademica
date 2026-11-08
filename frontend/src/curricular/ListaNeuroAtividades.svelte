@@ -118,9 +118,9 @@
         {#if atividadesVisiveis.length === 0}
             <p class="sys-vazio">Nenhuma atividade especializada cadastrada para esta área.</p>
         {:else}
-        <div class="overflow-x-auto">
-            <SelecaoLote {config} entidade="neuro_atividade" itens={visiveis}
-                bind:selecionados {aoErro} {aoSucesso} />
+        <SelecaoLote {config} entidade="neuro_atividade" itens={visiveis}
+            bind:selecionados {aoErro} {aoSucesso} />
+        <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
                 class="sys-tabela gs-cadastrados-tabela" aria-label="Atividades especializadas cadastradas">
                 <thead>

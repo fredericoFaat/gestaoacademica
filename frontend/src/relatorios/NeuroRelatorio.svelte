@@ -775,7 +775,6 @@
     }
 
     let medidas = $derived((relatorio?.funcoes ?? []).filter((funcao) => funcao.medida));
-    let totalQuestoes = $derived(relatorio ? relatorio.funcoes.reduce((soma, funcao) => soma + funcao.questoes, 0) : 0);
 
     /** A função do gráfico: a escolhida ou, sem escolha, a primeira com medida. */
     let funcaoAtual = $derived<Funcao | null>(
@@ -1789,32 +1788,9 @@
                 </section>
             {/if}
 
-            <Cartao acordeao titulo="2. Desempenho nas avaliações" id="gs-neuro-desempenho">
-                <p class="sys-muted gs-neuro-nota">
-                    {relatorio.usuario.nome} ({relatorio.usuario.username}) · {relatorio.tentativas.length} tentativa(s)
-                    · {totalQuestoes} questão(ões) classificada(s)
-                </p>
-                {#if medidas.length === 0}
-                    <p class="sys-vazio">
-                        Nenhuma questão das tentativas está relacionada a uma função cognitiva no Classificador.
-                    </p>
-                {:else}
-                    <ul class="gs-neuro-barras">
-                        {#each medidas as funcao (funcao.id)}
-                            <li>
-                                <span class="gs-neuro-rotulo" title={funcao.nome}>{funcao.codigo}</span>
-                                <span class="gs-neuro-trilho" aria-hidden="true">
-                                    <span class="gs-neuro-preenchida" style:width={`${funcao.percentual}%`}></span>
-                                </span>
-                                <span class="gs-neuro-valor">{funcao.percentual}%</span>
-                                <span class="sys-muted gs-neuro-questoes">{funcao.questoes} questão(ões)</span>
-                            </li>
-                        {/each}
-                    </ul>
-                {/if}
-            </Cartao>
-
-            <Cartao acordeao titulo="Acerto por função cognitiva ao longo do tempo" id="gs-neuro-evolucao-funcoes">
+            <!-- Gráfico e tabela ficam juntos: representam a mesma série temporal,
+                 oferecendo visão visual e detalhamento por tentativa sem dois cartões. -->
+            <Cartao acordeao titulo="Desempenho por função ao longo do tempo" id="gs-neuro-evolucao-funcoes">
                 <p class="sys-muted gs-neuro-nota">
                     Percentual de acerto de cada função cognitiva na data de término das                                        tentativas, dia a dia.
                 </p>
@@ -1828,9 +1804,10 @@
                         ariaLabel="Evolução do acerto por função cognitiva, com um ponto por dia de término de tentativa"
                     />
                 {/if}
-            </Cartao>
-
-            <Cartao acordeao titulo="Desempenho ao longo do tempo" id="gs-neuro-serie">
+                <h4 class="gs-neuro-subtitulo">Detalhamento por tentativa</h4>
+                <p class="sys-muted gs-neuro-nota">
+                    A tabela identifica o questionário, a área e o percentual de cada função em cada tentativa.
+                </p>
                 {#if relatorio.serie.length === 0}
                     <p class="sys-vazio">Não há tentativas com questões classificadas para montar a série.</p>
                 {:else}
@@ -2827,49 +2804,9 @@
         color: var(--sys-texto);
     }
 
-    .gs-neuro-barras {
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
-        list-style: none;
-        margin: 0;
-        padding: 0;
-    }
-
-    .gs-neuro-barras li {
-        display: grid;
-        grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr) auto auto;
-        align-items: center;
-        gap: 0.5rem;
-        font-size: 0.8rem;
-    }
-
     .gs-neuro-rotulo {
         font-weight: 650;
         color: var(--sys-texto);
-    }
-
-    .gs-neuro-trilho {
-        height: 0.55rem;
-        border-radius: 0.3rem;
-        background: color-mix(in oklab, var(--sys-brand) 10%, transparent);
-        overflow: hidden;
-    }
-
-    .gs-neuro-preenchida {
-        display: block;
-        height: 100%;
-        border-radius: 0.3rem;
-        background: var(--sys-brand);
-    }
-
-    .gs-neuro-valor {
-        font-weight: 650;
-        color: var(--sys-texto);
-    }
-
-    .gs-neuro-questoes {
-        font-size: 0.72rem;
     }
 
     .gs-neuro-tendencia-numero {

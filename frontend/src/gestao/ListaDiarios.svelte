@@ -84,7 +84,7 @@
     {:else if diarios.length === 0}
         <p class="sys-vazio">Nenhum diário de instrução encaminhado.</p>
     {:else}
-        <div class="overflow-x-auto">
+        <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
                 class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Diário de instrução">
                 <thead>

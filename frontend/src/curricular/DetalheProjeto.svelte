@@ -34,6 +34,10 @@
             <dd>{registro.description || SEM_DATA}</dd>
             <dt>Sigla</dt>
             <dd>{registro.sigla || SEM_DATA}</dd>
+            <dt>Currículo</dt>
+            <dd>{registro.curriculonome || SEM_DATA}</dd>
+            <dt>Perfil por competências</dt>
+            <dd>{registro.perfilnome || SEM_DATA}</dd>
             <dt>Regra de frequência em instruções</dt>
             <dd>{registro.frequencia > 0 ? `${registro.frequencia}%` : SEM_DATA}</dd>
             <dt>Criado em</dt>

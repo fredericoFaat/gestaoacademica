@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ComparativoPeriodo from './ComparativoPeriodo.svelte';
     /** Cartão e gráficos do relatório de diários de instrução (§1).
      *
      * Extraído do `RelatoriosPainel`: no diário o cartão do Dashboard saiu do
@@ -28,6 +29,8 @@
         fatiasSituacao,
         volume,
         progresso,
+        registrosComparacao,
+        rotuloComparacao,
         aoDetalhe,
     }: {
         kpis: {
@@ -42,12 +45,16 @@
         fatiasSituacao: Fatia[];
         volume: { rotulo: string; total: number }[];
         progresso: RotuloValor[];
+        registrosComparacao: { timestamp: number; valor: number }[];
+        rotuloComparacao: string;
         aoDetalhe: (titulo: string, dados?: Record<string, string | number | null> | null) => void;
     } = $props();
 </script>
 
 <!-- Cartão movido do Dashboard: resumo do filtro acima dos gráficos. -->
 <CardDiarios {kpis} />
+
+<ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 
 <div class="gs-graficos">
     <CartaoGrafico titulo="Por tipo" rotulo="Diários de instrução por tipo">

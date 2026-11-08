@@ -1369,7 +1369,89 @@ $plugin->component = 'local_gestaoacademica';
 // da linha com tarefa do usuário. As classes `gs-lista-*` vão para o tema, porque
 // o `<style>` de cada painel é escopado e não alcança os componentes filhos. Só
 // tela; sem schema.
-$plugin->version   = 2026110700;
+// Auditoria: a chave HMAC deixa de exigir configuração manual no config.php — é
+// gerada na primeira gravação de uma instalação sem histórico HMAC, guardada em
+// config_plugins (auditoria_secret) sob lock e reutilizada; o config.php, quando
+// define a chave, continua tendo precedência. Só comportamento; sem schema.
+// Grupos, turmas e subturmas: a tabela de Cadastrados usa o mesmo desenho nas
+// três etapas (card com borda, rolagem horizontal e cabeçalho compacto), o de
+// grupos. Só tela; sem schema.
+// Cadastros: todas as listas (serviços, cadastros e currículo) usam o mesmo
+// desenho de tabela dos grupos. Só tela; sem schema.
+// Relatório: a lista de avisos cadastrados é paginada de 5 em 5, com a seleção
+// em lote agindo sobre a página visível. Só tela; sem schema.
+// Relatório: a lista de informes cadastrados segue o mesmo padrão da de avisos
+// (5 por página e seleção em lote na página visível). Só tela; sem schema.
+// Tabelas: a linha com tarefa pendente do usuário mantém o zebrado e o destaque
+// fica só na barra do acento — o realce de fundo escondia as faixas nas listas de
+// informes, enquetes, listas de presença e diários. Só tela; sem schema.
+// Perfil cognitivo (revisão estrutural): o cartão "Desempenho nas avaliações"
+// saiu (repetia os percentuais da tabela de desenvolvimento) e o gráfico por
+// função passou a dividir o cartão com a tabela de detalhamento por tentativa.
+// Serviços, cálculos, tabelas e autorizações não mudaram. Só tela; sem schema.
+// Relatório: as listas de enquetes, informes, listas de presença e diários não
+// destacam mais a linha com tarefa do usuário (sem barra de acento à esquerda);
+// os selos da etapa continuam. Só tela; sem schema.
+// Relatório de enquetes: o card "Enquetes cadastradas" usa o cabeçalho claro do
+// card de grupos cadastrados (resumo suave, título pequeno e seta), sem a faixa
+// escura. Só tela; sem schema.
+// Relatório: o card de detalhe do informe usa o fundo suave
+// (`--sys-fundo-subtil`), como os cartões de apoio. Só tela; sem schema.
+// Relatório: as listas de informes, avisos, listas de presença e diários
+// cadastrados usam o cabeçalho claro do card de grupos cadastrados (sem a faixa
+// escura). Só tela; sem schema.
+// Relatório: os detalhes de enquete, aviso, lista de presença e diário de
+// instrução usam o fundo suave (`--sys-fundo-subtil`), como o do informe.
+// Só tela; sem schema.
+// Relatório: as listas de programações e de cursos cadastrados adotam o mesmo
+// cabeçalho claro do card de grupos cadastrados (sem a faixa escura). Só tela;
+// sem schema.
+// Relatório: as listas de presença e de diários de instrução cadastrados são
+// paginadas de 5 em 5 e a seleção em lote marca a página visível, como os
+// avisos. Só tela; sem schema.
+// Relatórios: os sete dashboards (enquetes, informes, avisos, listas, diários,
+// programação e cursos) ganham o comparativo de períodos (automático de 30 dias
+// ou personalizado), montado sem o filtro temporal legado e com a variação
+// explicada sem juízo de melhoria/piora. Só leitura; sem schema.
+// Avaliação da aprendizagem: a tela ganha a cascata herdada do vínculo do curso
+// — projeto pedagógico, currículo, unidade didática e ementa — antes do curso do
+// Moodle vinculado, e os discentes passam a sair da turma do vínculo (curso +
+// projeto + currículo). A ementa é só contexto: a nota continua por unidade
+// didática e por avaliação. Só leitura e tela; sem schema.
+// Currículo: o atalho "Avaliação da aprendizagem" passa a se chamar "Desempenho
+// acadêmico" (atalho, título do drawer, tela e matriz de Autorizações); a chave
+// do fluxo (`avaliacao`) e o comportamento não mudam.
+// Currículo: a Nova avaliação ganha a cascata herdada do vínculo do curso
+// (projeto pedagógico e currículo filtram as unidades didáticas herdadas) e a
+// ementa das unidades escolhidas como contexto, sem gravar a ementa. Só tela e
+// leitura; sem schema.
+// Dashboard executivo consolidado: resumo das sete áreas com o escopo de
+// autorização, alertas e gargalos por modalidade/etapa, volume exato do
+// período e cruzamento programação × diário (só com as duas permissões), mais
+// a página do relatório mensal de gestão (prévia HTML e PDF). Só leitura e
+// tela; sem schema.
+// Histórico acadêmico discente: o prontuário volta a detalhar os vínculos
+// pedagógicos efetivos das turmas do discente (projeto, currículo, unidades,
+// avaliações previstas) e as descrições de ementas e conteúdos, com Te/Pr. A
+// leitura é a mesma do vínculo do curso; resultados lançados continuam em seção
+// própria. Só leitura; sem schema.
+// Avaliação: as ementas passam a ser gravadas na avaliação (multiseleção) e a
+// nota do Livro de notas é por unidade didática e por ementa — a tabela
+// de notas ganha `ementaid` na chave única e a avaliação ganha `ementaids`. O
+// formulário da Nova avaliação coloca Sigla e Modalidades de avaliação logo
+// abaixo da Descrição. Schema: passo 2026110802.
+// Livro de notas: o campo de nota guarda o quiz de origem
+// (`_avaliacao_nota.quizid`) e a tela herda do curso as avaliações, o projeto,
+// o currículo e as unidades, e da unidade os cursos do Moodle e os quizzes.
+// Schema: passo 2026110803. O atalho e a tela passam a se chamar Livro de notas.
+// As avaliações passam a viver dentro das unidades didáticas do currículo
+// (`_curriculo_avaliacao.vinculoid`), com modalidade, sigla, ementas e quizzes.
+// Schema: passo 2026110805.
+// O projeto pedagógico passa a guardar o currículo e o perfil por competências
+// que o vínculo do curso herda; a seleção sai do curso. Schema: passo 2026110806.
+// O Livro de notas ganha lista de livros cadastrados, Exportar CSV e Upload em
+// massa na sidebar do mesmo drawer. Sem mudança de schema.
+$plugin->version   = 2026110807;
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.4.0';
+$plugin->release   = '0.4.1';

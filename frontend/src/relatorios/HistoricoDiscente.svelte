@@ -60,6 +60,9 @@
         id: number;
         nome: string;
         codigo: string;
+        descricao?: string;
+        teoria?: boolean;
+        pratica?: boolean;
         situacao: Situacao;
     }
 
@@ -71,6 +74,7 @@
         id: number;
         nome: string;
         codigo: string;
+        descricao?: string;
         situacao: Situacao;
         conteudos: Conteudo[];
     }
@@ -80,6 +84,12 @@
         nome: string;
         codigo: string;
         cargahoraria: number;
+        descricao?: string;
+        tipo?: string;
+        modulo?: string;
+        periodo?: string;
+        campo?: string;
+        prerequisitos?: number[];
         situacao: Situacao;
         nota: number | null;
         /** Lista plana (resumo e busca do `situacaoAtual`). */
@@ -87,11 +97,22 @@
         ementas: Ementa[];
     }
 
+    interface VinculoPedagogico {
+        id: number;
+        nome: string;
+        projeto: { id: number; nome: string; sigla: string; descricao: string; frequencia: number } | null;
+        curriculo: { id: number; nome: string; descricao: string; datainicio: number; unidades: { id: number; nome: string; codigo: string; descricao?: string; tipo?: string; modulo?: string; periodo?: string; campo?: string; prerequisitos?: number[]; cargahoraria: number }[] } | null;
+        avaliacoes_curriculares: { id: number; nome: string; descricao: string; sigla: string; unidadeids: number[]; unidades: string[]; ementaids: number[]; ementas: string[]; tipos: string[]; quizids: number[] }[];
+        perfilid: number;
+        especialidadeids: number[];
+    }
+
     interface CursoAcademico {
         id: number;
         nome: string;
         codigo: string;
         situacao: Situacao;
+        vinculos: VinculoPedagogico[];
         unidades: Unidade[];
     }
 
@@ -99,6 +120,8 @@
         id: number;
         unidadeid: number;
         unidade: string;
+        ementaid: number;
+        ementa: string;
         avaliacaoid: number;
         avaliacao: string;
         nota: number | null;
@@ -532,6 +555,54 @@
                                 <Selo tom={tomBadge(curso.situacao)}>{ROTULOS[curso.situacao]}</Selo>
                             </summary>
 
+                            {#if curso.vinculos?.length}
+                                <div class="gs-historico-heranca">
+                                    <h4>Origem pedagógica e elementos herdados</h4>
+                                    {#each curso.vinculos as vinculo (vinculo.id)}
+                                        <details class="gs-historico-vinculo" open>
+                                            <summary>Vínculo pedagógico {vinculo.nome || `#${vinculo.id}`}</summary>
+                                            <div class="gs-historico-heranca-grade">
+                                                <section>
+                                                    <strong>Projeto pedagógico herdado</strong>
+                                                    {#if vinculo.projeto}
+                                                        <p>{vinculo.projeto.nome} {vinculo.projeto.sigla ? `(${vinculo.projeto.sigla})` : ''}</p>
+                                                        {#if vinculo.projeto.descricao}<p class="sys-muted">{vinculo.projeto.descricao}</p>{/if}
+                                                        <small>Referência de frequência: {vinculo.projeto.frequencia > 0 ? `${vinculo.projeto.frequencia}%` : SEM_DATA}</small>
+                                                    {:else}<p class="sys-muted">Projeto não localizado no vínculo.</p>{/if}
+                                                </section>
+                                                <section>
+                                                    <strong>Currículo herdado</strong>
+                                                    {#if vinculo.curriculo}
+                                                        <p>{vinculo.curriculo.nome}</p>
+                                                        {#if vinculo.curriculo.descricao}<p class="sys-muted">{vinculo.curriculo.descricao}</p>{/if}
+                                                        <small>{vinculo.curriculo.unidades.length} unidade(s) prevista(s) no currículo</small>
+                                                        <ul>
+                                                            {#each vinculo.curriculo.unidades as item (item.id)}
+                                                                <li>{item.nome} — {item.cargahoraria} h{item.tipo ? ` · ${item.tipo}` : ''}{item.modulo ? ` · ${item.modulo}` : ''}{item.periodo ? ` · ${item.periodo}` : ''}</li>
+                                                            {/each}
+                                                        </ul>
+                                                    {:else}<p class="sys-muted">Currículo não localizado no vínculo.</p>{/if}
+                                                </section>
+                                            </div>
+                                            <strong>Avaliações previstas no currículo</strong>
+                                            {#if vinculo.avaliacoes_curriculares.length}
+                                                <ul>
+                                                    {#each vinculo.avaliacoes_curriculares as avaliacao (avaliacao.id)}
+                                                        <li><b>{avaliacao.nome}</b>{avaliacao.sigla ? ` (${avaliacao.sigla})` : ''}
+                                                            {#if avaliacao.tipos.length} — Modalidades de avaliação: {avaliacao.tipos.join(', ')}{/if}
+                                                            {#if avaliacao.unidades.length} — Unidades: {avaliacao.unidades.join(', ')}{/if}
+                                                            {#if avaliacao.ementas.length} — Ementas: {avaliacao.ementas.join(', ')}{/if}
+                                                            {#if avaliacao.quizids.length} — Quizzes Moodle: {avaliacao.quizids.join(', ')}{/if}
+                                                            {#if avaliacao.descricao}<p class="sys-muted">{avaliacao.descricao}</p>{/if}
+                                                        </li>
+                                                    {/each}
+                                                </ul>
+                                            {:else}<p class="sys-muted">Nenhuma avaliação curricular herdada identificada.</p>{/if}
+                                        </details>
+                                    {/each}
+                                </div>
+                            {/if}
+
                             {#if podeGerir}
                                 <label class="gs-historico-seletor">
                                     <span class="sys-label">Situação acadêmica do curso</span>
@@ -561,6 +632,9 @@
                                                 </Selo>
                                                 <span class="sys-muted gs-historico-codigo">
                                                     {unidade.cargahoraria > 0 ? `${unidade.cargahoraria} h` : SEM_DATA}
+                                                    {unidade.tipo ? ` · ${unidade.tipo}` : ''}
+                                                    {unidade.modulo ? ` · ${unidade.modulo}` : ''}
+                                                    {unidade.periodo ? ` · ${unidade.periodo}` : ''}
                                                 </span>
                                                 <span class="sys-muted gs-historico-codigo">
                                                     Nota: {unidade.nota === null ? SEM_DATA : unidade.nota}
@@ -612,6 +686,7 @@
                                                         <span class="gs-historico-nome">
                                                             {ementa.nome}
                                                             <span class="sys-muted gs-historico-codigo">{ementa.codigo}</span>
+                                                            {#if ementa.descricao}<small class="gs-historico-descricao">{ementa.descricao}</small>{/if}
                                                         </span>
                                                         <Selo tom={tomBadge(ementa.situacao)}>{ROTULOS[ementa.situacao]}</Selo>
                                                         {#if podeGerir}
@@ -665,6 +740,8 @@
                                                                             <td>
                                                                                 {conteudo.nome}
                                                                                 <span class="sys-muted gs-historico-codigo">{conteudo.codigo}</span>
+                                                                                {#if conteudo.descricao}<small class="gs-historico-descricao">{conteudo.descricao}</small>{/if}
+                                                                                {#if conteudo.teoria || conteudo.pratica}<small class="gs-historico-descricao">{[conteudo.teoria ? 'Teórico' : '', conteudo.pratica ? 'Prático' : ''].filter(Boolean).join(' · ')}</small>{/if}
                                                                             </td>
                                                                             <td class="gs-historico-celula">
                                                                                 <Selo tom={tomBadge(conteudo.situacao)}>
@@ -797,12 +874,13 @@
                     <div class="overflow-x-auto">
                         <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
-                                <tr><th>Unidade didática</th><th>Avaliação</th><th>Nota</th></tr>
+                                <tr><th>Unidade didática</th><th>Ementa</th><th>Avaliação da aprendizagem</th><th>Nota</th></tr>
                             </thead>
                             <tbody>
                                 {#each relatorio.avaliacoes as avaliacao (avaliacao.id)}
                                     <TableBodyRow>
                                         <td>{avaliacao.unidade}</td>
+                                        <td>{avaliacao.ementa || SEM_DATA}</td>
                                         <td>{avaliacao.avaliacao}</td>
                                         <td>{avaliacao.nota === null ? SEM_DATA : avaliacao.nota}</td>
                                     </TableBodyRow>
@@ -873,6 +951,25 @@
     .gs-historico-kpis {
         margin: 0.75rem 0;
     }
+
+    .gs-historico-descricao { display: block; flex-basis: 100%; color: var(--sys-texto-muted); font-weight: 400; margin-top: 0.15rem; }
+
+    .gs-historico-heranca {
+        margin: 0.7rem 0;
+        padding: 0.7rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: 0.5rem;
+        background: var(--color-base-100);
+    }
+
+    .gs-historico-heranca h4 { margin: 0 0 0.5rem; font-size: 0.9rem; }
+    .gs-historico-vinculo { padding: 0.45rem 0; border-top: 1px dashed var(--color-base-300); }
+    .gs-historico-vinculo > summary { cursor: pointer; font-weight: 650; }
+    .gs-historico-heranca-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.7rem; margin: 0.6rem 0; }
+    .gs-historico-heranca-grade section { padding: 0.55rem; border: 1px solid var(--color-base-300); border-radius: 0.35rem; }
+    .gs-historico-heranca p { margin: 0.25rem 0; }
+    .gs-historico-heranca ul { margin: 0.35rem 0; padding-left: 1.25rem; }
+    .gs-historico-heranca small { color: var(--sys-texto-muted); }
 
     .gs-historico-codigo {
         font-size: 0.75rem;

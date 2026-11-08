@@ -135,6 +135,19 @@ export interface Curriculo {
 }
 
 /** Vínculo entre currículo e unidade didática, com carga horária, módulo, período, cursos e pré-requisitos. */
+/** Avaliação da unidade didática dentro do vínculo do currículo. */
+export interface AvaliacaoVinculo {
+    id: number;
+    title: string;
+    sigla: string;
+    /** Uma modalidade de avaliação (Modalidade_de_avaliação_). */
+    avaliacaotipoid: number;
+    /** Ementas da própria unidade didática. */
+    ementaids: number[];
+    /** Quizzes dos cursos do Moodle escolhidos no vínculo. */
+    quizids: number[];
+}
+
 export interface VinculoCurriculo {
     id: number;
     entidade: 'vinculo';
@@ -154,6 +167,8 @@ export interface VinculoCurriculo {
     cursos: string[];
     prerequisitoids: number[];
     prerequisitos: string[];
+    /** Avaliações criadas dentro desta unidade didática vinculada. */
+    avaliacoes: AvaliacaoVinculo[];
     timecreated: number;
     timemodified: number;
 }
@@ -170,13 +185,20 @@ export interface TipoAvaliacaoCurriculo {
     timemodified: number;
 }
 
-/** Avaliação (Avaliação_ + 4 dígitos), com unidades, tipos e quizzes do Moodle. */
+/**
+ * Avaliação (Avaliação_ + 4 dígitos), com ementas, unidades, tipos e quizzes do
+ * Moodle. A nota é por unidade didática e por ementa.
+ */
 export interface AvaliacaoCurriculo {
     id: number;
     entidade: 'avaliacao';
+    /** Vínculo do currículo a que a avaliação pertence (0 = avaliação antiga). */
+    vinculoid: number;
     name: string;
     title: string;
     sigla: string;
+    ementaids: number[];
+    ementas: string[];
     unidadecurricularids: number[];
     unidades: string[];
     avaliacaotipoids: number[];
@@ -225,6 +247,12 @@ export interface ProjetoPedagogico {
     sigla: string;
     /** Regra de frequência em instruções: referência em % (0 = sem regra). */
     frequencia: number;
+    /** Currículo herdado pelo vínculo do curso. */
+    curriculoid: number;
+    curriculonome?: string;
+    /** Perfil por competências herdado pelo vínculo do curso. */
+    perfilid: number;
+    perfilnome?: string;
     /** Descrição opcional do cadastro. */
     description?: string;
     timecreated: number;
@@ -360,6 +388,11 @@ export interface OpcaoVinculo {
     id: number;
     name: string;
     title: string;
+    /** Currículo/perfil herdados, quando a opção é um projeto pedagógico. */
+    curriculoid?: number;
+    curriculonome?: string;
+    perfilid?: number;
+    perfilnome?: string;
 }
 
 /** Registro de qualquer etapa da Gestão curricular, para edição e detalhe. */

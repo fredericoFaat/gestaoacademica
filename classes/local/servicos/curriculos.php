@@ -62,6 +62,13 @@ class curriculos {
     /** Tabela das avaliações. */
     public const TABELA_AVALIACAO = 'local_gestaoacademica_curriculo_avaliacao';
 
+    /** Campos de nota do Livro de notas; a avaliação excluída leva as notas junto. */
+    public const TABELA_AVALIACAO_NOTA = 'local_gestaoacademica_avaliacao_nota';
+    /** Tabela dos projetos pedagógicos (a cascata da avaliação começa nela). */
+    public const TABELA_PROJETO = 'local_gestaoacademica_projeto_pedagogico';
+    /** Tabela do vínculo do curso: curso → projeto → currículo. */
+    public const TABELA_CURSO_VINCULO = 'local_gestaoacademica_curso_vinculo';
+
     /** Prefixo do código automático do módulo. */
     public const PREFIXO_MODULO = 'Módulo_';
     /** Prefixo do código automático do tipo de período. */
@@ -230,7 +237,7 @@ class curriculos {
      *
      * O vínculo com quizzes do Moodle é opcional; quando vem, precisa existir.
      *
-     * @param array $dados name, title, unidadecurricularids, avaliacaotipoids, quizids, id
+     * @param array $dados name, title, unidadecurricularids, ementaids, avaliacaotipoids, quizids, id
      * @param int $userid
      * @return int
      */
@@ -241,6 +248,20 @@ class curriculos {
             throw new \moodle_exception('erro_avaliacao_unidade_obrigatoria', 'local_gestaoacademica');
         }
         comum::validar_ids($unidadeids, unidades::TABELA_UNIDADE, 'erro_avaliacao_unidade_invalida');
+        // A nota é por unidade didática e por ementa: a ementa escolhida precisa
+        // citar ao menos uma unidade da avaliação, senão o campo não teria onde
+        // existir no Livro de notas.
+        $ementaids = comum::ids_array($dados['ementaids'] ?? []);
+        if ($ementaids) {
+            comum::validar_ids($ementaids, unidades::TABELA_EMENTA, 'erro_avaliacao_ementa_invalida');
+            $ementas = $DB->get_records_list(unidades::TABELA_EMENTA, 'id', $ementaids, '',
+                'id, unidadecurricularids');
+            foreach ($ementas as $ementa) {
+                if (!array_intersect($unidadeids, comum::ids_array($ementa->unidadecurricularids))) {
+                    throw new \moodle_exception('erro_avaliacao_ementa_invalida', 'local_gestaoacademica');
+                }
+            }
+        }
         $tipoids = comum::ids_array($dados['avaliacaotipoids'] ?? []);
         if (!$tipoids) {
             throw new \moodle_exception('erro_avaliacao_tipo_obrigatorio', 'local_gestaoacademica');
@@ -260,6 +281,8 @@ class curriculos {
             'sigla' => true,
             'extras' => [
                 'unidadecurricularids' => json_encode($unidadeids),
+                'ementaids' => json_encode($ementaids),
+                'vinculoid' => (int) ($dados['vinculoid'] ?? 0),
                 'avaliacaotipoids' => json_encode($tipoids),
                 'quizids' => json_encode($quizids),
             ],
@@ -329,6 +352,12 @@ class curriculos {
                 'modulotipoid' => $moduloid,
                 'periodotipoid' => $periodoid,
                 'courseids' => comum::ids_array($linha['courseids'] ?? []),
+                // A chave só existe no formulário do currículo: o Design envia a
+                // linha sem avaliações e as já gravadas são preservadas.
+                'avaliacoes' => array_key_exists('avaliacoes', $linha)
+                    ? self::normalizar_avaliacoes($linha['avaliacoes'], $unidadeid,
+                        comum::ids_array($linha['courseids'] ?? []))
+                    : null,
             ];
         }
 
@@ -362,6 +391,8 @@ class curriculos {
             $unidadesremovidas = [];
             foreach ($existentes as $idExistente => $vinculoExistente) {
                 if (!isset($mantidos[$idExistente])) {
+                    // As avaliações são da unidade vinculada: saem com o vínculo.
+                    self::excluir_avaliacoes_do_vinculo((int) $idExistente);
                     $DB->delete_records(self::TABELA_VINCULO, ['id' => $idExistente]);
                     $unidadesremovidas[] = (int) $vinculoExistente->unidadecurricularid;
                 }
@@ -386,10 +417,14 @@ class curriculos {
                     } catch (\dml_write_exception $e) {
                         throw new \moodle_exception('erro_curriculo_vinculo_duplicado', 'local_gestaoacademica');
                     }
+                    if ($linha['avaliacoes'] !== null) {
+                        self::salvar_avaliacoes_do_vinculo((int) $linha['id'],
+                            $linha['unidadecurricularid'], $linha['avaliacoes'], $userid);
+                    }
                     continue;
                 }
                 try {
-                    $DB->insert_record(self::TABELA_VINCULO, (object) [
+                    $idVinculoNovo = (int) $DB->insert_record(self::TABELA_VINCULO, (object) [
                         'curriculoid' => $curriculoid,
                         'unidadecurricularid' => $linha['unidadecurricularid'],
                         'cargahoraria' => $linha['cargahoraria'],
@@ -403,6 +438,10 @@ class curriculos {
                     ]);
                 } catch (\dml_write_exception $e) {
                     throw new \moodle_exception('erro_curriculo_vinculo_duplicado', 'local_gestaoacademica');
+                }
+                if ($linha['avaliacoes'] !== null) {
+                    self::salvar_avaliacoes_do_vinculo($idVinculoNovo,
+                        $linha['unidadecurricularid'], $linha['avaliacoes'], $userid);
                 }
             }
             // Unidade que saiu deste currículo deixa de ser pré-requisito das demais.
@@ -430,6 +469,7 @@ class curriculos {
                 throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
             }
             $vinculoRemovido = $DB->get_record(self::TABELA_VINCULO, ['id' => $id], 'id, unidadecurricularid, curriculoid', MUST_EXIST);
+            self::excluir_avaliacoes_do_vinculo($id);
             $DB->delete_records(self::TABELA_VINCULO, ['id' => $id]);
             self::limpar_prerequisitos_removidos(
                 [(int) $vinculoRemovido->unidadecurricularid],
@@ -459,6 +499,7 @@ class curriculos {
             $transacao = $DB->start_delegated_transaction();
             try {
                 livro_digital::remover_avaliacao($id);
+                $DB->delete_records(self::TABELA_AVALIACAO_NOTA, ['avaliacaoid' => $id]);
                 $DB->delete_records(self::TABELA_AVALIACAO, ['id' => $id]);
                 $transacao->allow_commit();
             } catch (\Throwable $e) {
@@ -476,6 +517,9 @@ class curriculos {
         try {
             // O vínculo do curso acadêmico aponta para o currículo: apaga o vínculo.
             cursos::remover_curriculo($id, $userid);
+            foreach ($DB->get_records(self::TABELA_VINCULO, ['curriculoid' => $id], 'id', 'id') as $vinculo) {
+                self::excluir_avaliacoes_do_vinculo((int) $vinculo->id);
+            }
             $DB->delete_records(self::TABELA_VINCULO, ['curriculoid' => $id]);
             $DB->delete_records(self::TABELA_CURRICULO, ['id' => $id]);
             $transacao->allow_commit();
@@ -504,12 +548,19 @@ class curriculos {
         // A unidade sai dos pré-requisitos das demais unidades vinculadas.
         self::limpar_prerequisitos_removidos([$unidadeid], $userid);
 
-        foreach ($DB->get_records(self::TABELA_AVALIACAO, null, 'id', 'id, unidadecurricularids') as $avaliacao) {
+        foreach ($DB->get_records(self::TABELA_AVALIACAO, null, 'id',
+                'id, vinculoid, unidadecurricularids') as $avaliacao) {
             $ids = comum::ids_array($avaliacao->unidadecurricularids);
-            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $unidadeid));
-            if (count($novos) === count($ids)) {
+            if (!in_array($unidadeid, $ids, true)) {
                 continue;
             }
+            // A avaliação da unidade vinculada deixa de existir com ela; só a
+            // avaliação legada (sem vínculo) perde o id da lista.
+            if ((int) $avaliacao->vinculoid > 0) {
+                self::excluir_avaliacao_com_cascata((int) $avaliacao->id);
+                continue;
+            }
+            $novos = array_values(array_filter($ids, static fn(int $valor): bool => $valor !== $unidadeid));
             $DB->update_record(self::TABELA_AVALIACAO, (object) [
                 'id' => (int) $avaliacao->id,
                 'unidadecurricularids' => json_encode($novos),
@@ -558,6 +609,78 @@ class curriculos {
                 'name' => (string) $registro->title,
                 'courseid' => (int) $registro->courseid,
                 'cursonome' => (string) $registro->fullname,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Projetos pedagógicos com currículo no vínculo do curso, com os currículos
+     * herdados por cada um (projeto → currículo).
+     *
+     * É a primeira metade da cascata da "Nova avaliação": o currículo só existe
+     * pela combinação gravada em `_curso_vinculo`, então projeto sem vínculo não
+     * aparece e trocar de projeto troca a lista de currículos.
+     *
+     * @return array id, name, title e curriculoids
+     */
+    public static function projetos_do_vinculo(): array {
+        global $DB;
+        $curriculosPorProjeto = [];
+        $vinculos = $DB->get_records(self::TABELA_CURSO_VINCULO, null, 'id ASC',
+            'id, projetoid, curriculoid');
+        foreach ($vinculos as $vinculo) {
+            $projetoid = (int) $vinculo->projetoid;
+            $curriculoid = (int) $vinculo->curriculoid;
+            if ($projetoid > 0 && $curriculoid > 0) {
+                $curriculosPorProjeto[$projetoid][$curriculoid] = $curriculoid;
+            }
+        }
+        if (!$curriculosPorProjeto) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_keys($curriculosPorProjeto),
+            SQL_PARAMS_NAMED, 'prj');
+        $projetos = $DB->get_records_select(self::TABELA_PROJETO, "id $insql", $params,
+            'title ASC, id ASC', 'id, title');
+        $saida = [];
+        foreach ($projetos as $projeto) {
+            $saida[] = [
+                'id' => (int) $projeto->id,
+                'name' => (string) $projeto->title,
+                'title' => (string) $projeto->title,
+                'curriculoids' => array_values($curriculosPorProjeto[(int) $projeto->id]),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Ementas que citam as unidades didáticas escolhidas.
+     *
+     * A ementa guarda as unidades em JSON, então a interseção é feita em PHP
+     * (não há FK unidade ↔ ementa). Na avaliação as ementas escolhidas são
+     * gravadas: a nota é por unidade didática e por ementa (§16).
+     *
+     * @param int[] $unidadeids
+     * @return array id, name e title
+     */
+    public static function ementas_das_unidades(array $unidadeids): array {
+        global $DB;
+        $unidadeids = comum::ids_array($unidadeids);
+        if (!$unidadeids) {
+            return [];
+        }
+        $saida = [];
+        foreach ($DB->get_records(unidades::TABELA_EMENTA, null, 'title ASC, id ASC',
+                'id, title, unidadecurricularids') as $ementa) {
+            if (!array_intersect($unidadeids, comum::ids_array($ementa->unidadecurricularids))) {
+                continue;
+            }
+            $saida[] = [
+                'id' => (int) $ementa->id,
+                'name' => (string) $ementa->title,
+                'title' => (string) $ementa->title,
             ];
         }
         return $saida;
@@ -658,6 +781,10 @@ class curriculos {
             $item['unidadecurricularids'],
             $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, title')
         );
+        $item['ementas'] = self::nomes(
+            $item['ementaids'],
+            $DB->get_records_menu(unidades::TABELA_EMENTA, null, '', 'id, title')
+        );
         $item['tipos'] = self::nomes(
             $item['avaliacaotipoids'],
             $DB->get_records_menu(self::TABELA_AVALIACAO_TIPO, null, '', 'id, title')
@@ -712,6 +839,170 @@ class curriculos {
      *
      * @return array
      */
+    /**
+     * Avaliações agrupadas pelo vínculo do currículo (as antigas, sem vínculo,
+     * ficam fora e continuam só no Livro de notas).
+     *
+     * @return array vinculoid => lista de avaliações
+     */
+    private static function avaliacoes_por_vinculo(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records_select(self::TABELA_AVALIACAO, 'vinculoid > 0', null, 'id ASC') as $registro) {
+            $tipos = comum::ids_array($registro->avaliacaotipoids);
+            $saida[(int) $registro->vinculoid][] = [
+                'id' => (int) $registro->id,
+                'title' => (string) $registro->title,
+                'sigla' => (string) ($registro->sigla ?? ''),
+                'avaliacaotipoid' => (int) ($tipos[0] ?? 0),
+                'ementaids' => comum::ids_array($registro->ementaids ?? ''),
+                'quizids' => comum::ids_array($registro->quizids),
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Valida as avaliações de uma unidade vinculada.
+     *
+     * Cada uma tem uma modalidade de avaliação, sigla opcional, ementas da
+     * própria unidade e quizzes dos cursos do Moodle escolhidos no vínculo.
+     *
+     * @param mixed $avaliacoes lista vinda do formulário
+     * @param int $unidadeid unidade didática do vínculo
+     * @param int[] $courseids cursos do Moodle do vínculo
+     * @return array lista normalizada
+     */
+    private static function normalizar_avaliacoes($avaliacoes, int $unidadeid, array $courseids): array {
+        global $DB;
+        if (!is_array($avaliacoes)) {
+            return [];
+        }
+        $saida = [];
+        foreach ($avaliacoes as $avaliacao) {
+            $tipoid = (int) ($avaliacao['avaliacaotipoid'] ?? 0);
+            if ($tipoid <= 0) {
+                throw new \moodle_exception('erro_avaliacao_tipo_obrigatorio', 'local_gestaoacademica');
+            }
+            comum::validar_ids([$tipoid], self::TABELA_AVALIACAO_TIPO, 'erro_avaliacao_tipo_invalido');
+            $ementaids = comum::ids_array($avaliacao['ementaids'] ?? []);
+            if ($ementaids) {
+                comum::validar_ids($ementaids, unidades::TABELA_EMENTA, 'erro_avaliacao_ementa_invalida');
+                foreach ($DB->get_records_list(unidades::TABELA_EMENTA, 'id', $ementaids, '',
+                        'id, unidadecurricularids') as $ementa) {
+                    if (!in_array($unidadeid, comum::ids_array($ementa->unidadecurricularids), true)) {
+                        throw new \moodle_exception('erro_avaliacao_ementa_invalida', 'local_gestaoacademica');
+                    }
+                }
+            }
+            $quizids = comum::ids_array($avaliacao['quizids'] ?? []);
+            if ($quizids) {
+                if (!$DB->get_manager()->table_exists('quiz')) {
+                    throw new \moodle_exception('erro_avaliacao_quiz_invalido', 'local_gestaoacademica');
+                }
+                comum::validar_ids($quizids, 'quiz', 'erro_avaliacao_quiz_invalido');
+                [$insql, $params] = $DB->get_in_or_equal($quizids, SQL_PARAMS_NAMED, 'qav');
+                $cursos = array_map('intval', $DB->get_fieldset_select('quiz', 'course', "id $insql", $params));
+                foreach ($cursos as $courseid) {
+                    if (!in_array($courseid, $courseids, true)) {
+                        throw new \moodle_exception('erro_avaliacao_quiz_invalido', 'local_gestaoacademica');
+                    }
+                }
+            }
+            $saida[] = [
+                'id' => (int) ($avaliacao['id'] ?? 0),
+                'sigla' => comum::sigla($avaliacao['sigla'] ?? ''),
+                'avaliacaotipoid' => $tipoid,
+                'ementaids' => $ementaids,
+                'quizids' => $quizids,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Reconcilia as avaliações de um vínculo: atualiza as mantidas, cria as
+     * novas (Avaliação_ + 4 números) e exclui as que saíram da tela.
+     *
+     * @param int $vinculoid
+     * @param int $unidadeid
+     * @param array $avaliacoes lista normalizada
+     * @param int $userid
+     */
+    private static function salvar_avaliacoes_do_vinculo(int $vinculoid, int $unidadeid, array $avaliacoes,
+            int $userid): void {
+        global $DB;
+        $existentes = $DB->get_records(self::TABELA_AVALIACAO, ['vinculoid' => $vinculoid], 'id ASC');
+        $mantidos = [];
+        $agora = time();
+        foreach ($avaliacoes as $avaliacao) {
+            $dados = (object) [
+                'vinculoid' => $vinculoid,
+                'unidadecurricularids' => json_encode([$unidadeid]),
+                'ementaids' => json_encode($avaliacao['ementaids']),
+                'avaliacaotipoids' => json_encode([$avaliacao['avaliacaotipoid']]),
+                'quizids' => json_encode($avaliacao['quizids']),
+                'sigla' => $avaliacao['sigla'],
+                'timemodified' => $agora,
+                'usermodified' => $userid,
+            ];
+            if ($avaliacao['id'] > 0) {
+                if (!isset($existentes[$avaliacao['id']])) {
+                    throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+                }
+                $dados->id = $avaliacao['id'];
+                $DB->update_record(self::TABELA_AVALIACAO, $dados);
+                $mantidos[$avaliacao['id']] = true;
+                continue;
+            }
+            $titulo = comum::proximo_codigo(self::TABELA_AVALIACAO, self::PREFIXO_AVALIACAO);
+            $dados->title = $titulo;
+            $dados->name = $titulo;
+            $dados->description = '';
+            $dados->timecreated = $agora;
+            try {
+                $novo = (int) $DB->insert_record(self::TABELA_AVALIACAO, $dados);
+            } catch (\dml_write_exception $e) {
+                // Duas gravações simultâneas podem pegar o mesmo código: recalcula.
+                $titulo = comum::proximo_codigo(self::TABELA_AVALIACAO, self::PREFIXO_AVALIACAO);
+                $dados->title = $titulo;
+                $dados->name = $titulo;
+                $novo = (int) $DB->insert_record(self::TABELA_AVALIACAO, $dados);
+            }
+            $mantidos[$novo] = true;
+        }
+        foreach ($existentes as $id => $registro) {
+            if (!isset($mantidos[$id])) {
+                self::excluir_avaliacao_com_cascata((int) $id);
+            }
+        }
+    }
+
+    /**
+     * Exclui as avaliações de um vínculo (e as notas delas).
+     *
+     * @param int $vinculoid
+     */
+    private static function excluir_avaliacoes_do_vinculo(int $vinculoid): void {
+        global $DB;
+        foreach ($DB->get_records(self::TABELA_AVALIACAO, ['vinculoid' => $vinculoid], 'id', 'id') as $registro) {
+            self::excluir_avaliacao_com_cascata((int) $registro->id);
+        }
+    }
+
+    /**
+     * Exclui uma avaliação com as notas do Livro de notas e as relações da
+     * gestão de conteúdo.
+     *
+     * @param int $id
+     */
+    private static function excluir_avaliacao_com_cascata(int $id): void {
+        global $DB;
+        $DB->delete_records(self::TABELA_AVALIACAO_NOTA, ['avaliacaoid' => $id]);
+        livro_digital::remover_avaliacao($id);
+        $DB->delete_records(self::TABELA_AVALIACAO, ['id' => $id]);
+    }
+
     private static function mapas_do_vinculo(): array {
         global $DB;
         return [
@@ -720,6 +1011,7 @@ class curriculos {
             'modulos' => $DB->get_records_menu(self::TABELA_MODULO, null, '', 'id, title'),
             'periodos' => $DB->get_records_menu(self::TABELA_PERIODO, null, '', 'id, title'),
             'cursos' => self::nomes_cursos(),
+            'avaliacoes' => self::avaliacoes_por_vinculo(),
         ];
     }
 
@@ -751,6 +1043,7 @@ class curriculos {
             'cursos' => self::nomes($courseids, $mapas['cursos']),
             'prerequisitoids' => $prerequisitoids,
             'prerequisitos' => self::nomes($prerequisitoids, $mapas['unidades']),
+            'avaliacoes' => $mapas['avaliacoes'][(int) $registro->id] ?? [],
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];
@@ -780,6 +1073,8 @@ class curriculos {
         if ($campo === self::AVALIACAO) {
             $saida['unidadecurricularids'] = comum::ids_array($registro->unidadecurricularids);
             $saida['unidades'] = [];
+            $saida['ementaids'] = comum::ids_array($registro->ementaids ?? '');
+            $saida['ementas'] = [];
             $saida['avaliacaotipoids'] = comum::ids_array($registro->avaliacaotipoids);
             $saida['tipos'] = [];
             $saida['quizids'] = comum::ids_array($registro->quizids);

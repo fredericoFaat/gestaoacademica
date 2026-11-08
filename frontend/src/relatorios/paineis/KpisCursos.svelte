@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ComparativoPeriodo from './ComparativoPeriodo.svelte';
     /** KPIs e gráficos do relatório de cursos acadêmicos (§1).
      *
      * Extraído do `RelatoriosPainel`: o pai passa as contagens do filtro
@@ -22,6 +23,8 @@
         fatiasTipo,
         fatiasVinculo,
         carga,
+        registrosComparacao,
+        rotuloComparacao,
         aoDetalhe,
     }: {
         kpis: {
@@ -35,6 +38,8 @@
         fatiasTipo: Fatia[];
         fatiasVinculo: Fatia[];
         carga: { rotulo: string; total: number }[];
+        registrosComparacao: { timestamp: number; valor: number }[];
+        rotuloComparacao: string;
         aoDetalhe: (titulo: string, dados?: Record<string, string | number | null> | null) => void;
     } = $props();
 </script>
@@ -46,6 +51,8 @@
     <Kpi rotulo="Currículos vinculados" nota="Um por vínculo do curso">{kpis.curriculos}</Kpi>
     <Kpi rotulo="Unidades no total" nota={`${kpis.carga} h somadas`}>{kpis.unidades}</Kpi>
 </section>
+
+<ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 
 <div class="gs-graficos">
     <CartaoGrafico titulo="Cursos por tipo">

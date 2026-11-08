@@ -188,9 +188,9 @@ import DiarioForm from './DiarioForm.svelte';
         | 'ementa' | 'conteudo'
         // Currículo: um atalho por cadastro, cada um abrindo o fluxo do currículo
         // na etapa única dele. O prefixo evita colisão com 'avaliacao' (o fluxo
-        // da Avaliação da aprendizagem) e com os demais atalhos.
+        // do Livro de notas) e com os demais atalhos.
         | 'curr_modulo' | 'curr_periodo' | 'curr_curriculo'
-        | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'curr_avaliacao' | 'livro';
+        | 'curr_prerequisito' | 'curr_avaliacao_tipo' | 'livro';
 
     // Cada atalho do fluxo de unidades abre o drawer na etapa única do seu
     // cadastro (§12): a Unidade didática, a Ementa e o Conteúdo curricular têm
@@ -458,7 +458,6 @@ import DiarioForm from './DiarioForm.svelte';
         { valor: 'curriculo', rotulo: 'Currículo' },
         { valor: 'prerequisito', rotulo: 'Pré-requisitos' },
         { valor: 'avaliacao_tipo', rotulo: 'Modalidade de avaliação' },
-        { valor: 'avaliacao', rotulo: 'Avaliação' },
     ];
     // Rótulos do fluxo de unidades: mapas em vez de cadeia de ternários, como nos
     // demais fluxos. O título muda por etapa e por seção (Novo x Cadastrados).
@@ -476,7 +475,7 @@ import DiarioForm from './DiarioForm.svelte';
         unidades: 'unidade didática',
         curriculos: 'currículo',
         cursos: 'cursos e projetos pedagógicos',
-        avaliacao: 'avaliação da aprendizagem',
+        avaliacao: 'livro de notas',
     };
     // Cursos e projetos pedagógicos têm um atalho por cadastro: o título do drawer
     // e a etapa única seguem o cadastro do atalho aberto.
@@ -493,7 +492,7 @@ import DiarioForm from './DiarioForm.svelte';
         vinculo: 'vínculos do currículo',
         prerequisito: 'pré-requisitos da unidade didática',
         avaliacao_tipo: 'modalidade de avaliação',
-        avaliacao: 'avaliação',
+        avaliacao: 'avaliação da aprendizagem',
     };
     // Título do drawer nos atalhos por cadastro do currículo (Módulo, Novo
     // período, ...), como NOVO_CURSOS faz nos cursos.
@@ -505,7 +504,7 @@ import DiarioForm from './DiarioForm.svelte';
         // currículo, com o currículo em criação (AGENTS.md §16).
         prerequisito: 'Pré-requisito',
         avaliacao_tipo: 'Modalidade de avaliação',
-        avaliacao: 'Avaliação',
+        avaliacao: 'Avaliação da aprendizagem',
     };
 
     // Grupos, turmas e subturmas não têm seletor de etapas: cada atalho abre o
@@ -640,7 +639,7 @@ import DiarioForm from './DiarioForm.svelte';
                 vinculo: 'Vínculos do currículo cadastrados',
                 prerequisito: 'Pré-requisitos cadastrados',
                 avaliacao_tipo: 'Modalidades de avaliação cadastradas',
-                avaliacao: 'Avaliações cadastradas',
+                avaliacao: 'Avaliações da aprendizagem cadastradas',
             };
             return rotulos[etapaCurricular] ?? 'Cadastrados';
         }
@@ -703,7 +702,8 @@ import DiarioForm from './DiarioForm.svelte';
         }
         if (fluxoCurricular !== null) {
             if (fluxoCurricular === 'avaliacao') {
-                return 'Avaliação da aprendizagem';
+                // O fluxo tem Novo livro de notas e Upload em massa na sidebar.
+                return secaoAtiva === 'upload' ? 'Upload em massa: livro de notas' : 'Novo livro de notas';
             }
             if (secaoAtiva === 'grade') {
                 return 'Grade curricular';
@@ -829,7 +829,7 @@ import DiarioForm from './DiarioForm.svelte';
                         : modo === 'curr_modulo' || modo === 'curr_periodo'
                             || modo === 'curr_curriculo'
                             || modo === 'curr_prerequisito' || modo === 'curr_avaliacao_tipo'
-                            || modo === 'curr_avaliacao' ? 'curriculos'
+                            ? 'curriculos'
                             : modo === 'cursos' || modo === 'curso_tipo' || modo === 'curso'
                                 || modo === 'projeto' || modo === 'curso_vinculo' ? 'cursos' : null;
         classificadorAberto = modo === 'classificador';
@@ -925,7 +925,7 @@ import DiarioForm from './DiarioForm.svelte';
                         : modo === 'curr_curriculo' ? 'curriculo'
                             : modo === 'curr_prerequisito' ? 'prerequisito'
                                     : modo === 'curr_avaliacao_tipo' ? 'avaliacao_tipo'
-                                        : modo === 'curr_avaliacao' ? 'avaliacao' : 'modulo')
+                                        : 'modulo')
                     : modo === 'curso' ? 'curso'
                         : modo === 'projeto' ? 'projeto'
                             : modo === 'curso_vinculo' ? 'curso_vinculo' : 'curso_tipo';
@@ -1661,8 +1661,9 @@ import DiarioForm from './DiarioForm.svelte';
             // Upload em massa acompanha as etapas com entidade de CSV (unidades,
             // currículo e cursos); Arquivo (documento da unidade) só em unidades.
             if (valor === 'upload') {
+                // O Livro de notas também tem entidade própria de CSV.
                 return fluxoCurricular === 'unidades' || fluxoCurricular === 'curriculos'
-                    || fluxoCurricular === 'cursos';
+                    || fluxoCurricular === 'cursos' || fluxoCurricular === 'avaliacao';
             }
             // O Arquivo (documento .odt) é da unidade didática: nos atalhos de
             // Ementa e de Conteúdo curricular a seção sai do sidebar.
@@ -1942,7 +1943,7 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 2. Unidade didática, currículo e pré-requisito. -->
+        <!-- 2. Unidade didática e gestão de conteúdo. -->
         <div class="gs-atalhos-grupo-cadastro">
         {#if podeFluxo('unidades')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Unidade didática', aoAbrir: (elemento) => abrir(elemento, 'unidades') }} aria-label="Unidade didática">
@@ -1964,6 +1965,30 @@ import DiarioForm from './DiarioForm.svelte';
             <FileLinesOutline />
         </button>
         {/if}
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 3. Avaliação, itens avaliativos e avaliação da aprendizagem. -->
+        <div class="gs-atalhos-grupo-cadastro">
+        {#if podeFluxo('classificador')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Itens avaliativos', aoAbrir: (elemento) => abrir(elemento, 'classificador') }} aria-label="Itens avaliativos">
+            <ClipboardListOutline />
+        </button>
+        {/if}
+        {#if podeFluxo('avaliacao')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Livro de notas', aoAbrir: (elemento) => abrir(elemento, 'avaliacao') }} aria-label="Livro de notas">
+            <DrawSquareOutline />
+        </button>
+        {/if}
+        </div>
+        <hr class="gs-atalhos-divisor-vertical" />
+        <!-- 4. Modalidade de avaliação, currículo e pré-requisito (cada um
+             fica debaixo do anterior). -->
+        <div class="gs-atalhos-grupo-cadastro">
+        {#if podeFluxo('curr_avaliacao_tipo')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao_tipo') }} aria-label="Modalidade de avaliação">
+            <FileCheckOutline />
+        </button>
+        {/if}
         {#if podeFluxo('curr_curriculo')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Currículo', aoAbrir: (elemento) => abrir(elemento, 'curr_curriculo') }} aria-label="Currículo">
             <BookmarkOutline />
@@ -1976,44 +2001,17 @@ import DiarioForm from './DiarioForm.svelte';
         {/if}
         </div>
         <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 3. Avaliação, itens avaliativos e avaliação da aprendizagem. -->
-        <div class="gs-atalhos-grupo-cadastro">
-        {#if podeFluxo('curr_avaliacao')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao') }} aria-label="Avaliação">
-            <DrawSquareOutline />
-        </button>
-        {/if}
-        {#if podeFluxo('classificador')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Itens avaliativos', aoAbrir: (elemento) => abrir(elemento, 'classificador') }} aria-label="Itens avaliativos">
-            <ClipboardListOutline />
-        </button>
-        {/if}
-        {#if podeFluxo('avaliacao')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Avaliação da aprendizagem', aoAbrir: (elemento) => abrir(elemento, 'avaliacao') }} aria-label="Avaliação da aprendizagem">
-            <DrawSquareOutline />
-        </button>
-        {/if}
-        </div>
-        <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 4. Modalidade de curso e modalidade de avaliação. -->
-        <div class="gs-atalhos-grupo-cadastro">
-        {#if podeFluxo('curso_tipo')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de curso', aoAbrir: (elemento) => abrir(elemento, 'curso_tipo') }} aria-label="Modalidade de curso">
-            <SchoolOutline />
-        </button>
-        {/if}
-        {#if podeFluxo('curr_avaliacao_tipo')}
-        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de avaliação', aoAbrir: (elemento) => abrir(elemento, 'curr_avaliacao_tipo') }} aria-label="Modalidade de avaliação">
-            <FileCheckOutline />
-        </button>
-        {/if}
-        </div>
-        <hr class="gs-atalhos-divisor-vertical" />
-        <!-- 5. Projeto pedagógico de curso e curso. -->
+        <!-- 5. Projeto pedagógico de curso, modalidade de curso e curso
+             (o curso fica debaixo da modalidade). -->
         <div class="gs-atalhos-grupo-cadastro">
         {#if podeFluxo('projeto')}
         <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Projeto pedagógico de curso', aoAbrir: (elemento) => abrir(elemento, 'projeto') }} aria-label="Projeto pedagógico de curso">
             <FileDocOutline />
+        </button>
+        {/if}
+        {#if podeFluxo('curso_tipo')}
+        <button type="button" class="gs-atalho" aria-haspopup="dialog" use:dica={{ texto: 'Modalidade de curso', aoAbrir: (elemento) => abrir(elemento, 'curso_tipo') }} aria-label="Modalidade de curso">
+            <SchoolOutline />
         </button>
         {/if}
         {#if podeFluxo('curso')}
@@ -2091,7 +2089,7 @@ import DiarioForm from './DiarioForm.svelte';
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
         </div>
-        <div class="sys-painel-corpo gs-drawer-corpo" class:gs-drawer-unico={fluxoCurricular === 'avaliacao'}>
+        <div class="sys-painel-corpo gs-drawer-corpo">
             {#if itensAberto}
                 <!-- Itens avaliativos e atividades especializadas: a sidebar tem duas seções —
                      o classificador de itens e as atividades especializadas. -->
@@ -2134,7 +2132,7 @@ import DiarioForm from './DiarioForm.svelte';
                     </div>
                     {/if}
                 </nav>
-            {:else if fluxoCurricular !== 'avaliacao'}
+            {:else}
                 <nav class="gs-menu" aria-label="Seções do cadastro">
                     {#each itensMenu as item (item.valor)}
                         {#if secaoVisivel(item.valor)}
@@ -2225,7 +2223,16 @@ import DiarioForm from './DiarioForm.svelte';
                     <!-- Gestão curricular: as telas de unidades, currículo e cursos, com
                          Design, Upload em massa e Arquivo próprios do fluxo de unidades. -->
                     {#if fluxoCurricular === 'avaliacao'}
-                        <AvaliacaoAprendizagem {config} aoErro={erro} aoSucesso={salvoCurricular} />
+                        {#if secaoAtiva === 'upload'}
+                            <p class="sys-muted">
+                                Envie um arquivo CSV com uma linha por nota. O contexto entra pelo Título
+                                do curso, do projeto pedagógico, do currículo e da unidade didática; o
+                                discente, pelo username, e a avaliação vazia é a nota da própria unidade.
+                            </p>
+                            <UploadMassa {config} entidade="livro_notas" aoImportado={salvoCurricular} />
+                        {:else}
+                            <AvaliacaoAprendizagem {config} aoErro={erro} aoSucesso={salvoCurricular} />
+                        {/if}
                     {:else if secaoAtiva === 'grade'}
                         <GradeCurricular {config} />
                     {:else if secaoAtiva === 'design'}
@@ -2249,7 +2256,7 @@ import DiarioForm from './DiarioForm.svelte';
                                 Envie um arquivo CSV com as linhas da etapa escolhida. O título das etapas é
                                 gerado pelo sistema: a coluna <code>codigo</code> é só referência. Importe na
                                 ordem do fluxo — módulo, tipo de período, currículo, vínculo,
-                                pré-requisitos, modalidade de avaliação e avaliação.
+                                pré-requisitos, modalidade de avaliação e avaliação da aprendizagem.
                             </p>
                             <UploadMassa {config} entidade={passoUpload} aoImportado={salvoCurricular} />
                         {:else if fluxoCurricular === 'cursos'}
@@ -2742,11 +2749,6 @@ import DiarioForm from './DiarioForm.svelte';
         margin: 0;
         border: 0;
         border-top: 1px solid var(--color-base-300);
-    }
-    /* Fluxo sem sidebar (avaliação da aprendizagem): o corpo do drawer fica em
-       uma coluna só, sem a faixa dos ícones. */
-    .gs-drawer-corpo.gs-drawer-unico {
-        grid-template-columns: minmax(0, 1fr);
     }
     /* Sidebar em seções (itens avaliativos x neuroaprendizagem): uma coluna só,
        com o divisor entre os grupos. */

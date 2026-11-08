@@ -50,6 +50,7 @@ $config = [
     // Card do Dashboard: os atalhos dele abrem o relatório no próprio painel;
     // a URL fica como link direto para a página do Relatório.
     'relatoriosUrl' => menu::url($section)->out(false),
+    'relatorioMensalUrl' => (new \moodle_url('/local/gestaoacademica/relatorio_mensal.php'))->out(false),
     // A página abre também para quem só tem tarefa de análise/arquivamento: os
     // relatórios de leitura (e o Dashboard) exigem view, e o grupo da tarefa
     // aparece sozinho para quem não a tem (§15).

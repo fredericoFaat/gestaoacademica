@@ -12,6 +12,8 @@
      * desenho é o mesmo das demais modalidades: as classes `gs-lista-*` do tema.
      */
     import { SEM_DATA, dataHora as data } from '../../lib/datas';
+    import Paginacao from '../../lib/Paginacao.svelte';
+    import { paginaEfetiva, paginar, totalPaginas } from '../../lib/paginar';
     import { diasEntre, nomeEtapa, percentualConcluido, rotuloDias } from '../comum';
     import type { ResumoInforme } from '../tipos';
 
@@ -20,7 +22,6 @@
         abertaId,
         textoVazio,
         selecionadas,
-        todasMarcadas,
         contagemExportacao,
         aoAlternarTodas,
         aoAlternar,
@@ -31,21 +32,42 @@
         abertaId: number | null;
         textoVazio: string;
         selecionadas: number[];
-        todasMarcadas: boolean;
         /** Quantas linhas o CSV vai levar (seleção ou lista filtrada). */
         contagemExportacao: number;
-        aoAlternarTodas: () => void;
+        /** Recebe os ids da página visível: a seleção em lote marca só o que está à vista. */
+        aoAlternarTodas: (ids: number[]) => void;
         aoAlternar: (id: number) => void;
         aoExportar: () => void;
         aoDetalhar: (id: number, evento: MouseEvent) => void;
     } = $props();
+
+    // Cinco informes por página, como nas listas de Cadastrados e na lista de
+    // avisos (§6). O filtro do Relatório recalcula a lista no pai; quando os ids
+    // mudam, a página volta à primeira (a marcação e o detalhe não mexem nela).
+    let pagina = $state(1);
+    let assinaturaAnterior = '';
+    $effect(() => {
+        const assinatura = informes.map((item) => item.id).join(',');
+        if (assinatura !== assinaturaAnterior) {
+            assinaturaAnterior = assinatura;
+            pagina = 1;
+        }
+    });
+
+    let total = $derived(totalPaginas(informes));
+    let atual = $derived(paginaEfetiva(pagina, total));
+    let visiveis = $derived(paginar(informes, atual));
+    let todasMarcadas = $derived(
+        visiveis.length > 0 && visiveis.every((item) => selecionadas.includes(item.id)),
+    );
 </script>
 
 {#if informes.length}
     <div class="gs-lista-acoes gs-acoes-impressao">
         <div class="gs-lista-acoes-botoes">
-            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoAlternarTodas}>
-                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${informes.length})`}
+            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                onclick={() => aoAlternarTodas(visiveis.map((item) => item.id))}>
+                {todasMarcadas ? 'Limpar seleção' : `Selecionar todas (${visiveis.length})`}
             </button>
             <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm" onclick={aoExportar}>
                 Exportar CSV ({contagemExportacao})
@@ -78,8 +100,8 @@
                 </tr>
             </thead>
             <tbody>
-                {#each informes as informe (informe.id)}
-                    <TableBodyRow class={`${abertaId === informe.id ? 'gs-linha-ativa' : ''} ${(informe.minhaetapa ?? '') !== '' ? 'gs-lista-minha' : ''}`}>
+                {#each visiveis as informe (informe.id)}
+                    <TableBodyRow class={abertaId === informe.id ? 'gs-linha-ativa' : ''}>
                         <td>
                             <input type="checkbox" class="sys-caixa-selecao"
                                 aria-label={`Selecionar ${informe.name}`}
@@ -175,6 +197,8 @@
             </tbody>
         </Table>
     </div>
+    <Paginacao pagina={atual} paginas={total} rotulo="informes cadastrados"
+        aoMudar={(nova) => (pagina = nova)} />
 {/if}
 
 <style>

@@ -9,6 +9,7 @@
         textoVazio = 'Nenhuma opção disponível.',
         desabilitado = false,
         placeholder = 'Selecione…',
+        aoEscolher,
     }: {
         rotulo: string;
         opcoes: Opcao[];
@@ -17,6 +18,11 @@
         textoVazio?: string;
         desabilitado?: boolean;
         placeholder?: string;
+        /**
+         * Aviso opcional da escolha: a cascata limpa os níveis abaixo sem
+         * depender de `$effect`, que também dispararia ao abrir a edição.
+         */
+        aoEscolher?: (id: number) => void;
     } = $props();
 
     let aberto = $state(false);
@@ -34,6 +40,7 @@
         selecionado = id;
         aberto = false;
         filtro = '';
+        aoEscolher?.(id);
     }
 </script>
 

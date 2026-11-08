@@ -90,7 +90,7 @@
             <tbody>
                 {#each enquetes as enquete (enquete.id)}
                     <!-- Destaque: a etapa atual é uma tarefa do usuário logado. -->
-                    <TableBodyRow class={`${abertaId === enquete.id ? 'gs-linha-ativa' : ''} ${(enquete.minhaetapa ?? '') !== '' ? 'gs-lista-minha' : ''}`}>
+                    <TableBodyRow class={abertaId === enquete.id ? 'gs-linha-ativa' : ''}>
                         <td>
                             <input type="checkbox" class="sys-caixa-selecao"
                                 aria-label={`Selecionar ${enquete.name}`}

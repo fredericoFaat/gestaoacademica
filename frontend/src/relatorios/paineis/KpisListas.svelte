@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ComparativoPeriodo from './ComparativoPeriodo.svelte';
     /** KPIs e gráficos do relatório de listas de presença (§1).
      *
      * Extraído do `RelatoriosPainel`: o pai passa as contagens do filtro
@@ -28,6 +29,8 @@
         fatiasSituacao,
         volume,
         progresso,
+        registrosComparacao,
+        rotuloComparacao,
         aoDetalhe,
     }: {
         kpis: {
@@ -42,6 +45,8 @@
         fatiasSituacao: Fatia[];
         volume: { rotulo: string; total: number }[];
         progresso: RotuloValor[];
+        registrosComparacao: { timestamp: number; valor: number }[];
+        rotuloComparacao: string;
         aoDetalhe: (titulo: string, dados?: Record<string, string | number | null> | null) => void;
     } = $props();
 </script>
@@ -53,6 +58,8 @@
     <Kpi rotulo="Discentes" nota="Somados nas listas do filtro">{kpis.estudantes}</Kpi>
     <Kpi rotulo="Eventos" nota="Somados nas listas do filtro">{kpis.eventos}</Kpi>
 </section>
+
+<ComparativoPeriodo registros={registrosComparacao} rotulo={rotuloComparacao} />
 
 <div class="gs-graficos">
     <CartaoGrafico titulo="Por tipo" rotulo="Listas de presença por tipo">

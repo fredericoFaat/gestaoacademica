@@ -569,12 +569,6 @@
     overflow: hidden;
 }
 
-/* Linha com tarefa pendente do usuário: realce do acento do kit. */
-tr.gs-lista-minha > td {
-    background: var(--sys-fundo-subtil, var(--sys-superficie));
-    border-left: 3px solid var(--sys-acento);
-}
-
 .gs-lista-acoes-celula {
     white-space: nowrap;
 }
@@ -1088,9 +1082,8 @@ tr.gs-lista-minha > td {
 
 /* Todas as tabelas Flowbite do plugin seguem as faixas e o hover da tabela de
    Grupo. O Boost pode cobrir as classes odd/even do Flowbite com fundos nas
-   células; aplicar o estado nelas mantém o padrão visível no Moodle. A linha
-   com tarefa pendente conserva seu destaque próprio até receber hover. */
-:is(.sys-tabela, .gs-calendario) tbody tr:nth-child(even):not(.gs-lista-minha) > * {
+   células; aplicar o estado nelas mantém o padrão visível no Moodle. */
+:is(.sys-tabela, .gs-calendario) tbody tr:nth-child(even) > * {
     background-color: var(--sys-fundo-subtil);
 }
 

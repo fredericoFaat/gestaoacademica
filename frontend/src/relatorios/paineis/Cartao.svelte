@@ -14,6 +14,11 @@
      * cabeçalho, como os cards da Caixa. O Perfil cognitivo e os históricos
      * discente e docente têm muitos cards e usam o modo recolhível; as demais
      * telas seguem iguais.
+     *
+     * Com `leve`, o cabeçalho deixa a faixa escura e usa o resumo claro das
+     * listas de cadastrados da Gestão (título pequeno + seta sobre o fundo
+     * suave), como o card “Grupos cadastrados”. É o pedido da lista de enquetes
+     * cadastradas do Relatório.
      */
     import type { Snippet } from 'svelte';
     import { ChevronDownOutline } from 'flowbite-svelte-icons';
@@ -24,6 +29,7 @@
         texto = '',
         acordeao = false,
         aberto = true,
+        leve = false,
         children,
     }: {
         titulo: string;
@@ -35,20 +41,27 @@
         acordeao?: boolean;
         /** Card recolhível começa aberto; falso abre fechado (o padrão das telas). */
         aberto?: boolean;
+        /** Cabeçalho claro (sem a faixa escura), como o card dos grupos cadastrados. */
+        leve?: boolean;
         children: Snippet;
     } = $props();
 </script>
 
 {#if acordeao}
-    <section class="sys-cartao" aria-labelledby={id}>
-        <details class="gs-cartao-acordeao" open={aberto}>
-            <summary class="gs-cartao-resumo">
-                <div class="sys-faixa-escura gs-cartao-faixa">
-                    <h3 id={id}>{titulo}</h3>
-                    <ChevronDownOutline />
-                </div>
+    <section class="sys-cartao" class:gs-cartao-leve={leve} aria-labelledby={id}>
+        <details class="gs-cartao-acordeao" class:gs-cartao-leve={leve} open={aberto}>
+            <summary class="gs-cartao-resumo" class:gs-cartao-resumo-leve={leve}>
+                {#if leve}
+                    <h3 id={id} class="gs-passo-subtitulo">{titulo}</h3>
+                    <span class="gs-cartao-seta" aria-hidden="true"><ChevronDownOutline /></span>
+                {:else}
+                    <div class="sys-faixa-escura gs-cartao-faixa">
+                        <h3 id={id}>{titulo}</h3>
+                        <ChevronDownOutline />
+                    </div>
+                {/if}
             </summary>
-            <div class="sys-cartao-corpo gs-cartao-corpo">
+            <div class="sys-cartao-corpo gs-cartao-corpo" class:gs-cartao-corpo-leve={leve}>
                 {#if texto}
                     <p class="sys-cartao-texto">{texto}</p>
                 {/if}
@@ -107,6 +120,44 @@
 
     .gs-cartao-corpo {
         padding-top: 0;
+    }
+
+    /* Cabeçalho claro do card de lista: o mesmo desenho do card dos grupos
+       cadastrados da Gestão (resumo suave, título pequeno e seta à direita). */
+    .gs-cartao-leve {
+        overflow: clip;
+    }
+
+    .gs-cartao-resumo-leve {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1rem 1.25rem;
+        background: var(--sys-fundo-subtil);
+        border: 0;
+        border-radius: 0;
+    }
+
+    .gs-cartao-seta {
+        display: grid;
+        flex: 0 0 auto;
+        place-items: center;
+        color: var(--sys-muted);
+    }
+
+    .gs-cartao-seta :global(svg) {
+        width: 1.15rem;
+        height: 1.15rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .gs-cartao-corpo-leve {
+        padding-top: 1rem;
     }
 
     @media (prefers-reduced-motion: reduce) {

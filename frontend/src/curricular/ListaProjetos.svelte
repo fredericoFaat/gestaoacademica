@@ -85,7 +85,7 @@
     {:else if projetos.length === 0}
         <p class="sys-vazio">Nenhum projeto pedagógico cadastrado.</p>
     {:else}
-        <div class="overflow-x-auto">
+        <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
                 class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Projeto pedagógico de curso">
                 <thead>
@@ -95,6 +95,8 @@
                         <th scope="col">Título</th>
                         <th scope="col">Descrição</th>
                         <th scope="col">Sigla</th>
+                        <th scope="col">Currículo</th>
+                        <th scope="col">Perfil por competências</th>
                         <th scope="col">Regra de frequência</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
                     </tr>
@@ -107,6 +109,8 @@
                             <td>{projeto.title}</td>
                             <td>{projeto.description || SEM_DATA}</td>
                             <td>{projeto.sigla || SEM_DATA}</td>
+                            <td>{projeto.curriculonome || SEM_DATA}</td>
+                            <td>{projeto.perfilnome || SEM_DATA}</td>
                             <td>{projeto.frequencia > 0 ? `${projeto.frequencia}%` : SEM_DATA}</td>
                             <td class="gs-acoes">
                                 <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"

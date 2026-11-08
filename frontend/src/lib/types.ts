@@ -31,7 +31,9 @@ export type EntidadeCsv =
     // atividades escolhidas nele.
     | 'neuro_atividade'
     // Designação: a designação do docente por unidade didática, com a vigência.
-    | 'docencia';
+    | 'docencia'
+    // Livro de notas: uma linha por nota, no contexto do vínculo do curso.
+    | 'livro_notas';
 
 /**
  * Curso do Moodle vinculado à unidade didática (dropdown da neuroaprendizagem

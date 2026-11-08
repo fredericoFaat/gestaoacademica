@@ -97,7 +97,7 @@
     let editando = $derived(registro !== null && registro.entidade === entidade);
     // Vínculo opcional: o curso pode nascer sem projeto/currículo/perfil e receber
     // os vínculos depois. Se um campo for preenchido, todos passam a ser exigidos.
-    let vinculoPreenchido = $derived(projetoid > 0 || curriculoid > 0 || perfilid > 0
+    let vinculoPreenchido = $derived(projetoid > 0
         || turmaids.length > 0 || especialidadeids.length > 0);
 
     let opcoesTurmas = $derived<Opcao[]>(
@@ -107,12 +107,36 @@
         especialidades.map((item) => ({ id: item.id, nome: item.title })),
     );
 
+    // O currículo e o perfil vêm do projeto pedagógico; a tela do curso só os
+    // mostra, sem dropdown. O vínculo guarda os valores herdados para o resto do
+    // plugin (grade, livro de notas, relatórios) continuar lendo as mesmas colunas.
+    let projetoSelecionado = $derived(projetos.find((item) => item.id === projetoid) ?? null);
+    let textoCurriculoHerdado = $derived(!projetoid
+        ? 'Selecione o projeto pedagógico…'
+        : (projetoSelecionado?.curriculonome
+            || curriculos.find((item) => item.id === curriculoid)?.title
+            || 'Projeto sem currículo definido'));
+    let textoPerfilHerdado = $derived(!projetoid
+        ? 'Selecione o projeto pedagógico…'
+        : (projetoSelecionado?.perfilnome
+            || perfis.find((item) => item.id === perfilid)?.title
+            || 'Projeto sem perfil por competências definido'));
+
+    $effect(() => {
+        const projeto = projetos.find((item) => item.id === projetoid);
+        if (projeto) {
+            curriculoid = projeto.curriculoid ?? 0;
+            perfilid = projeto.perfilid ?? 0;
+        } else if (!projetoid) {
+            curriculoid = 0;
+            perfilid = 0;
+        }
+    });
+
     // O aviso da etapa de vínculo lista só o que ainda falta cadastrar.
     let faltantes = $derived([
         cursos.length === 0 ? 'um curso acadêmico' : '',
-        projetos.length === 0 ? 'um projeto pedagógico' : '',
-        curriculos.length === 0 ? 'um currículo' : '',
-        perfis.length === 0 ? 'um perfil por competências' : '',
+        projetos.length === 0 ? 'um projeto pedagógico com currículo e perfil' : '',
         turmas.length === 0 ? 'uma turma' : '',
         especialidades.length === 0 ? 'uma especialidade' : '',
     ].filter((item) => item !== ''));
@@ -212,8 +236,8 @@
         }
         if (ehCurso && vinculoPreenchido) {
             const faltaNoVinculo = !projetoid ? 'Selecione o projeto pedagógico do vínculo.'
-                : !curriculoid ? 'Selecione o currículo do vínculo.'
-                    : !perfilid ? 'Selecione o perfil por competências do vínculo.'
+                : !curriculoid ? 'O projeto pedagógico selecionado não tem currículo definido.'
+                    : !perfilid ? 'O projeto pedagógico selecionado não tem perfil por competências definido.'
                         : turmaids.length === 0 ? 'Selecione ao menos uma turma do vínculo.'
                             : especialidadeids.length === 0 ? 'Selecione ao menos uma especialidade do vínculo.' : '';
             if (faltaNoVinculo) {
@@ -231,11 +255,11 @@
                 return;
             }
             if (!curriculoid) {
-                erro = 'Selecione o currículo.';
+                erro = 'O projeto pedagógico selecionado não tem currículo definido.';
                 return;
             }
             if (!perfilid) {
-                erro = 'Selecione o perfil por competências.';
+                erro = 'O projeto pedagógico selecionado não tem perfil por competências definido.';
                 return;
             }
             if (turmaids.length === 0) {
@@ -461,21 +485,13 @@
                     {/each}
                 </select>
 
-                <label class="sys-label" for="crs-curriculo">Currículo</label>
-                <select id="crs-curriculo" class="sys-selecao" required bind:value={curriculoid}>
-                    <option value={0}>Selecione o currículo…</option>
-                    {#each curriculos as curriculo (curriculo.id)}
-                        <option value={curriculo.id}>{curriculo.title}</option>
-                    {/each}
-                </select>
+                <label class="sys-label" for="crs-curriculo-vinculo">Currículo (herdado do projeto)</label>
+                <input id="crs-curriculo-vinculo" class="sys-campo" type="text" readonly
+                    value={textoCurriculoHerdado} />
 
-                <label class="sys-label" for="crs-perfil">Perfil por competências</label>
-                <select id="crs-perfil" class="sys-selecao" required bind:value={perfilid}>
-                    <option value={0}>Selecione o perfil por competências…</option>
-                    {#each perfis as perfil (perfil.id)}
-                        <option value={perfil.id}>{perfil.title}</option>
-                    {/each}
-                </select>
+                <label class="sys-label" for="crs-perfil-vinculo">Perfil por competências (herdado do projeto)</label>
+                <input id="crs-perfil-vinculo" class="sys-campo" type="text" readonly
+                    value={textoPerfilHerdado} />
 
                 <MultiSelect rotulo="Turmas" opcoes={opcoesTurmas}
                     bind:selecionados={turmaids} textoVazio="Nenhuma turma cadastrada." />
@@ -522,7 +538,8 @@
                         <span class="gs-acesso-numero" aria-hidden="true">2</span> Vínculo do curso
                     </legend>
                     <p class="sys-muted">
-                        Opcional: o vínculo abaixo é gravado junto com o curso.
+                        Opcional: o vínculo abaixo é gravado junto com o curso. Currículo e perfil
+                        por competências vêm do projeto pedagógico escolhido.
                     </p>
 
                 <label class="sys-label" for="crs-projeto">Projeto pedagógico</label>
@@ -533,21 +550,13 @@
                     {/each}
                 </select>
 
-                <label class="sys-label" for="crs-curriculo">Currículo</label>
-                <select id="crs-curriculo" class="sys-selecao" bind:value={curriculoid}>
-                    <option value={0}>Selecione o currículo…</option>
-                    {#each curriculos as curriculo (curriculo.id)}
-                        <option value={curriculo.id}>{curriculo.title}</option>
-                    {/each}
-                </select>
+                <label class="sys-label" for="crs-curriculo-curso">Currículo (herdado do projeto)</label>
+                <input id="crs-curriculo-curso" class="sys-campo" type="text" readonly
+                    value={textoCurriculoHerdado} />
 
-                <label class="sys-label" for="crs-perfil">Perfil por competências</label>
-                <select id="crs-perfil" class="sys-selecao" bind:value={perfilid}>
-                    <option value={0}>Selecione o perfil por competências…</option>
-                    {#each perfis as perfil (perfil.id)}
-                        <option value={perfil.id}>{perfil.title}</option>
-                    {/each}
-                </select>
+                <label class="sys-label" for="crs-perfil-curso">Perfil por competências (herdado do projeto)</label>
+                <input id="crs-perfil-curso" class="sys-campo" type="text" readonly
+                    value={textoPerfilHerdado} />
 
                 <MultiSelect rotulo="Turmas" opcoes={opcoesTurmas}
                     bind:selecionados={turmaids} textoVazio="Nenhuma turma cadastrada." />

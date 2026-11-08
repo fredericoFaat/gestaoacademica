@@ -61,6 +61,8 @@
     import KpisProgramacao from './paineis/KpisProgramacao.svelte';
     import KpisCursos from './paineis/KpisCursos.svelte';
     import Kpi from './paineis/Kpi.svelte';
+    import AlertasGerenciais from './paineis/AlertasGerenciais.svelte';
+    import IntegracaoProgramacaoDiario from './paineis/IntegracaoProgramacaoDiario.svelte';
     import PareceresFluxo from '../lib/detalhe/PareceresFluxo.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
     import DetalheEnquete from './paineis/DetalheEnquete.svelte';
@@ -361,6 +363,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         title: string;
         tipos: string[];
         unidades: string[];
+        ementas: string[];
         quizzes: string[];
         courseids: number[];
     }
@@ -624,17 +627,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     // compartilhados com os painéis por modalidade.
 
     /** Filtros do relatório de informe: período, anexo, etapa atual e busca. */
-    function passaFiltrosInforme(informe: ResumoInforme): boolean {
+    function passaFiltrosInforme(informe: ResumoInforme, ignorarPeriodo = false): boolean {
         if (!passaNosFiltros(informe)) {
             return false;
         }
-        const inicio = inicioDoDia(filtroDataInicio);
-        const fim = fimDoDia(filtroDataFim);
-        if (inicio !== null && informe.timecreated < inicio) {
-            return false;
-        }
-        if (fim !== null && informe.timecreated > fim) {
-            return false;
+        if (!ignorarPeriodo) {
+            const inicio = inicioDoDia(filtroDataInicio);
+            const fim = fimDoDia(filtroDataFim);
+            if (inicio !== null && informe.timecreated < inicio) {
+                return false;
+            }
+            if (fim !== null && informe.timecreated > fim) {
+                return false;
+            }
         }
         if (filtroAnexo === 'com' && !informe.arquivo) {
             return false;
@@ -656,7 +661,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /** Filtros do relatório de enquetes: janela, modalidade, anônima, taxa mínima e busca. */
-    function passaFiltrosEnquete(enquete: ResumoEnquete): boolean {
+    function passaFiltrosEnquete(enquete: ResumoEnquete, ignorarPeriodo = false): boolean {
         if (!passaNosFiltros(enquete)) {
             return false;
         }
@@ -665,13 +670,15 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         // O período filtra pela janela da enquete (datainicio); enquete sem janela
         // não entra quando o filtro está preenchido.
-        const inicio = inicioDoDia(filtroEnqueteInicio);
-        const fim = fimDoDia(filtroEnqueteFim);
-        if (inicio !== null && (!enquete.datainicio || enquete.datainicio < inicio)) {
-            return false;
-        }
-        if (fim !== null && (!enquete.datainicio || enquete.datainicio > fim)) {
-            return false;
+        if (!ignorarPeriodo) {
+            const inicio = inicioDoDia(filtroEnqueteInicio);
+            const fim = fimDoDia(filtroEnqueteFim);
+            if (inicio !== null && (!enquete.datainicio || enquete.datainicio < inicio)) {
+                return false;
+            }
+            if (fim !== null && (!enquete.datainicio || enquete.datainicio > fim)) {
+                return false;
+            }
         }
         if (filtroAnonima === 'sim' && !enquete.anonima) {
             return false;
@@ -700,17 +707,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * Texto do aviso sem marcação, para a busca e a prévia da tabela.
      *
     /** Filtros do relatório de avisos: período, texto preenchido, etapa e busca. */
-    function passaFiltrosPublicacao(publicacao: ResumoPublicacao): boolean {
+    function passaFiltrosPublicacao(publicacao: ResumoPublicacao, ignorarPeriodo = false): boolean {
         if (!passaNosFiltros(publicacao)) {
             return false;
         }
-        const inicio = inicioDoDia(filtroPublicacaoInicio);
-        const fim = fimDoDia(filtroPublicacaoFim);
-        if (inicio !== null && publicacao.timecreated < inicio) {
-            return false;
-        }
-        if (fim !== null && publicacao.timecreated > fim) {
-            return false;
+        if (!ignorarPeriodo) {
+            const inicio = inicioDoDia(filtroPublicacaoInicio);
+            const fim = fimDoDia(filtroPublicacaoFim);
+            if (inicio !== null && publicacao.timecreated < inicio) {
+                return false;
+            }
+            if (fim !== null && publicacao.timecreated > fim) {
+                return false;
+            }
         }
         const temTexto = textoSemTags(publicacao.texto) !== '';
         if (filtroPublicacaoTexto === 'com' && !temTexto) {
@@ -734,17 +743,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /** Filtros do relatório de listas: período, mínimos de discentes/eventos, etapa e busca. */
-    function passaFiltrosLista(lista: ResumoLista): boolean {
+    function passaFiltrosLista(lista: ResumoLista, ignorarPeriodo = false): boolean {
         if (!passaNosFiltros(lista)) {
             return false;
         }
-        const inicio = inicioDoDia(filtroListaInicio);
-        const fim = fimDoDia(filtroListaFim);
-        if (inicio !== null && lista.timecreated < inicio) {
-            return false;
-        }
-        if (fim !== null && lista.timecreated > fim) {
-            return false;
+        if (!ignorarPeriodo) {
+            const inicio = inicioDoDia(filtroListaInicio);
+            const fim = fimDoDia(filtroListaFim);
+            if (inicio !== null && lista.timecreated < inicio) {
+                return false;
+            }
+            if (fim !== null && lista.timecreated > fim) {
+                return false;
+            }
         }
         if ((filtroListaEstudantes ?? 0) > 0 && lista.estudantes < filtroListaEstudantes) {
             return false;
@@ -766,17 +777,19 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     }
 
     /** Filtros do relatório de diários: período, mínimos de estudantes/eventos, etapa e busca. */
-    function passaFiltrosDiario(diario: ResumoDiario): boolean {
+    function passaFiltrosDiario(diario: ResumoDiario, ignorarPeriodo = false): boolean {
         if (!passaNosFiltros(diario)) {
             return false;
         }
-        const inicio = inicioDoDia(filtroDiarioInicio);
-        const fim = fimDoDia(filtroDiarioFim);
-        if (inicio !== null && diario.timecreated < inicio) {
-            return false;
-        }
-        if (fim !== null && diario.timecreated > fim) {
-            return false;
+        if (!ignorarPeriodo) {
+            const inicio = inicioDoDia(filtroDiarioInicio);
+            const fim = fimDoDia(filtroDiarioFim);
+            if (inicio !== null && diario.timecreated < inicio) {
+                return false;
+            }
+            if (fim !== null && diario.timecreated > fim) {
+                return false;
+            }
         }
         if ((filtroDiarioEstudantes ?? 0) > 0 && diario.estudantes < filtroDiarioEstudantes) {
             return false;
@@ -797,13 +810,171 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         return true;
     }
 
-    let filtradasEnquetes = $derived(resumo.filter(passaFiltrosEnquete));
-    let filtradasInformes = $derived(informes.filter(passaFiltrosInforme));
-    let filtradasListas = $derived(listas.filter(passaFiltrosLista));
-    let filtradasDiarios = $derived(diarios.filter(passaFiltrosDiario));
-    let filtradasPublicacoes = $derived(publicacoes.filter(passaFiltrosPublicacao));
-    let filtradasProgramacoes = $derived(programacoes.filter(passaFiltrosProgramacao));
+    // O `filter` passa o índice como segundo argumento; o wrapper evita que ele
+    // caia no parâmetro `ignorarPeriodo` (que só a base de comparação usa).
+    let filtradasEnquetes = $derived(resumo.filter((item) => passaFiltrosEnquete(item)));
+    let filtradasInformes = $derived(informes.filter((item) => passaFiltrosInforme(item)));
+    let filtradasListas = $derived(listas.filter((item) => passaFiltrosLista(item)));
+    let filtradasDiarios = $derived(diarios.filter((item) => passaFiltrosDiario(item)));
+    let filtradasPublicacoes = $derived(publicacoes.filter((item) => passaFiltrosPublicacao(item)));
+    let filtradasProgramacoes = $derived(programacoes.filter((item) => passaFiltrosProgramacao(item)));
     let filtradasCursos = $derived(cursos.filter(passaFiltrosCurso));
+
+    // Bases de comparação: preservam situação, tipo, busca e demais filtros,
+    // mas removem apenas a janela temporal já existente em cada relatório.
+    let baseComparacaoEnquetes = $derived(resumo.filter((item) => passaFiltrosEnquete(item, true)));
+    let baseComparacaoInformes = $derived(informes.filter((item) => passaFiltrosInforme(item, true)));
+    let baseComparacaoAvisos = $derived(publicacoes.filter((item) => passaFiltrosPublicacao(item, true)));
+    let baseComparacaoListas = $derived(listas.filter((item) => passaFiltrosLista(item, true)));
+    let baseComparacaoDiarios = $derived(diarios.filter((item) => passaFiltrosDiario(item, true)));
+    let baseComparacaoProgramacao = $derived(programacoes.filter((item) => passaFiltrosProgramacao(item, true)));
+    let baseComparacaoCursos = $derived(filtradasCursos);
+
+    type AlertaGerencialItem = {
+        id: string;
+        titulo: string;
+        descricao: string;
+        severidade: 'critico' | 'atencao' | 'info';
+        quantidade?: number;
+        itens?: { nome: string; etapa: string; dias: number }[];
+    };
+    type GargaloGerencialItem = {
+        etapa: string;
+        quantidade: number;
+        idadeMediaDias: number;
+        maisAntigoDias: number;
+    };
+
+    /** Alertas explicáveis, derivados dos dados já carregados (sem alterar registros). */
+    let analiseGerencial = $derived.by(() => {
+        const agora = Math.floor(Date.now() / 1000);
+        const alertas: AlertaGerencialItem[] = [];
+        const gargalosMapa = new Map<string, number[]>();
+        let registrosFluxo: Array<{
+            id: number; name?: string; title?: string; arquivada?: boolean;
+            timecreated?: number; etapaemt?: number;
+            etapaatual?: EtapaInforme | null;
+        }> = [];
+
+        if (modo === 'enquete') registrosFluxo = filtradasEnquetes;
+        else if (modo === 'informe') registrosFluxo = filtradasInformes;
+        else if (modo === 'publicacao') registrosFluxo = filtradasPublicacoes;
+        else if (modo === 'lista_presenca') registrosFluxo = filtradasListas;
+        else if (modo === 'diario') registrosFluxo = filtradasDiarios;
+
+        const pendentes = registrosFluxo.filter((item) => !item.arquivada && item.etapaatual !== null && item.etapaatual !== undefined);
+        const idades = pendentes.map((item) => ({
+            item,
+            dias: Math.max(0, Math.floor((agora - (item.etapaemt || item.timecreated || agora)) / DIA_SEGUNDOS)),
+        }));
+        const criticos = idades.filter((item) => item.dias >= 14);
+        const atencao = idades.filter((item) => item.dias >= 7 && item.dias < 14);
+        if (criticos.length) {
+            alertas.push({
+                id: 'fluxo-critico', titulo: 'Pendências há 14 dias ou mais',
+                descricao: `${criticos.length} registro(s) permanecem na etapa atual por pelo menos 14 dias. Priorize a verificação dos responsáveis e dos prazos aplicáveis.`,
+                severidade: 'critico', quantidade: criticos.length,
+                itens: [...criticos].sort((a, b) => b.dias - a.dias).slice(0, 5).map(({ item, dias }) => ({
+                    nome: item.title || item.name || `Registro #${item.id}`,
+                    etapa: item.etapaatual?.tipo === 'arquivamento' ? 'Arquivamento' : 'Análise', dias,
+                })),
+            });
+        }
+        if (atencao.length) {
+            alertas.push({
+                id: 'fluxo-atencao', titulo: 'Pendências entre 7 e 13 dias',
+                descricao: `${atencao.length} registro(s) estão há pelo menos 7 dias na etapa atual.`,
+                severidade: 'atencao', quantidade: atencao.length,
+                itens: [...atencao].sort((a, b) => b.dias - a.dias).slice(0, 5).map(({ item, dias }) => ({
+                    nome: item.title || item.name || `Registro #${item.id}`,
+                    etapa: item.etapaatual?.tipo === 'arquivamento' ? 'Arquivamento' : 'Análise', dias,
+                })),
+            });
+        }
+        for (const registro of idades) {
+            const etapa = registro.item.etapaatual?.tipo === 'arquivamento' ? 'Arquivamento' : 'Análise';
+            const lista = gargalosMapa.get(etapa) ?? [];
+            lista.push(registro.dias);
+            gargalosMapa.set(etapa, lista);
+        }
+        const gargalos: GargaloGerencialItem[] = [...gargalosMapa.entries()]
+            .map(([etapa, valores]) => ({
+                etapa,
+                quantidade: valores.length,
+                idadeMediaDias: Math.round(valores.reduce((soma, valor) => soma + valor, 0) / valores.length),
+                maisAntigoDias: Math.max(...valores),
+            }))
+            .sort((a, b) => b.quantidade - a.quantidade || b.idadeMediaDias - a.idadeMediaDias);
+
+        if (modo === 'enquete') {
+            const vencidas = filtradasEnquetes.filter((item) => item.datafim > 0 && item.datafim < agora && item.pendentes > 0);
+            if (vencidas.length) alertas.push({
+                id: 'enquetes-vencidas', titulo: 'Enquetes encerradas com respostas pendentes',
+                descricao: `${vencidas.length} enquete(s) ultrapassaram a data final e ainda possuem participantes pendentes.`,
+                severidade: 'atencao', quantidade: vencidas.length,
+            });
+        } else if (modo === 'programacao') {
+            const integracoes = filtradasProgramacoes.map((item) => item.integracao).filter((item) => item !== null && item !== undefined);
+            if (integracoes.length) {
+                const semVinculo = integracoes.reduce((soma, item) => soma + item.eventossemvinculo, 0);
+                if (semVinculo) alertas.push({
+                    id: 'programacao-sem-diario', titulo: 'Eventos sem vínculo com diário',
+                    descricao: `${semVinculo} evento(s) programado(s) não possuem vínculo localizado em diário no recorte selecionado.`,
+                    severidade: 'atencao', quantidade: semVinculo,
+                });
+            } else if (filtradasProgramacoes.length) {
+                alertas.push({
+                    id: 'integracao-sem-permissao-diario', titulo: 'Cruzamento com diários indisponível',
+                    descricao: 'Para avaliar a cobertura dos vínculos, o perfil precisa ter também a permissão de relatório de diários.',
+                    severidade: 'info',
+                });
+            }
+        } else if (modo === 'diario') {
+            const integracoes = programacoes.map((item) => item.integracao).filter((item) => item !== null && item !== undefined);
+            if (integracoes.length) {
+                const semVinculo = integracoes.reduce((soma, item) => soma + item.eventossemvinculo, 0);
+                if (semVinculo) alertas.push({
+                    id: 'diario-programacao-pendente', titulo: 'Programação sem registro associado em diário',
+                    descricao: `${semVinculo} evento(s) da programação não possuem associação localizada com diário. O cruzamento considera todas as programações autorizadas.`,
+                    severidade: 'atencao', quantidade: semVinculo,
+                });
+            } else if (filtradasDiarios.length) {
+                alertas.push({
+                    id: 'integracao-sem-permissao-programacao', titulo: 'Cruzamento com programação indisponível',
+                    descricao: 'Para avaliar a cobertura dos vínculos, o perfil precisa ter também a permissão de relatório de programação.',
+                    severidade: 'info',
+                });
+            }
+        } else if (modo === 'curso') {
+            const incompletos = filtradasCursos.filter((item) => item.situacaovinculo !== 'completo');
+            if (incompletos.length) alertas.push({
+                id: 'cursos-vinculos-incompletos', titulo: 'Cursos com estrutura curricular incompleta',
+                descricao: `${incompletos.length} curso(s) estão com vínculo parcial ou sem vínculo curricular resolvido.`,
+                severidade: 'atencao', quantidade: incompletos.length,
+            });
+        }
+
+        if (!alertas.length && modo !== 'programacao' && modo !== 'diario' && modo !== 'curso') {
+            alertas.push({ id: 'sem-alertas', titulo: 'Nenhuma pendência crítica identificada',
+                descricao: 'Não há registros que atinjam os limiares de atenção definidos para este recorte.', severidade: 'info' });
+        }
+        return { alertas, gargalos };
+    });
+
+    /** Soma apenas os indicadores autorizados do cruzamento programação–diário. */
+    let integracaoProgramacaoDiario = $derived.by(() => {
+        const fonte = modo === 'programacao' ? filtradasProgramacoes : programacoes;
+        const integracoes = fonte.map((item) => item.integracao).filter((item) => item !== null && item !== undefined);
+        if (!integracoes.length) return null;
+        const eventostotais = integracoes.reduce((soma, item) => soma + item.eventostotais, 0);
+        const eventosvinculados = integracoes.reduce((soma, item) => soma + item.eventosvinculados, 0);
+        const eventossemvinculo = integracoes.reduce((soma, item) => soma + item.eventossemvinculo, 0);
+        const diariosvinculados = integracoes.reduce((soma, item) => soma + item.diariosvinculados, 0);
+        return {
+            eventostotais, eventosvinculados, eventossemvinculo, diariosvinculados,
+            percentualvinculado: eventostotais > 0 ? Math.round((eventosvinculados / eventostotais) * 1000) / 10 : 0,
+        };
+    });
 
     /**
      * Seleção de linhas dos relatórios de modalidade.
@@ -857,20 +1028,54 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         programacoesSelecionadas = alternarSelecionada(filtradasProgramacoes, programacoesSelecionadas, id);
     }
 
-    function alternarTodosInformes(): void {
-        informesSelecionados = selecionarTodas(filtradasInformes, informesSelecionados);
+    /**
+     * Marca/desmarca os informes da página visível.
+     *
+     * A lista de informes do Relatório é paginada de 5 em 5 (PainelInformes) e o
+     * botão em lote age sobre o que está à vista, como na lista de avisos.
+     */
+    function alternarTodosInformes(ids: number[]): void {
+        const todas = ids.length > 0 && ids.every((id) => informesSelecionados.includes(id));
+        informesSelecionados = todas
+            ? informesSelecionados.filter((id) => !ids.includes(id))
+            : [...new Set([...informesSelecionados, ...ids])];
     }
 
-    function alternarTodasListas(): void {
-        listasSelecionadas = selecionarTodas(filtradasListas, listasSelecionadas);
+    /**
+     * Marca/desmarca as listas de presença da página visível.
+     *
+     * A lista do Relatório é paginada de 5 em 5 (PainelListas) e o botão em lote
+     * age sobre o que está à vista; com todos marcados, o clique limpa a seleção.
+     */
+    function alternarTodasListas(ids: number[]): void {
+        const todas = ids.length > 0 && ids.every((id) => listasSelecionadas.includes(id));
+        listasSelecionadas = todas
+            ? listasSelecionadas.filter((id) => !ids.includes(id))
+            : [...new Set([...listasSelecionadas, ...ids])];
     }
 
-    function alternarTodosDiarios(): void {
-        diariosSelecionados = selecionarTodas(filtradasDiarios, diariosSelecionados);
+    /**
+     * Marca/desmarca os diários da página visível, como as listas de presença.
+     */
+    function alternarTodosDiarios(ids: number[]): void {
+        const todas = ids.length > 0 && ids.every((id) => diariosSelecionados.includes(id));
+        diariosSelecionados = todas
+            ? diariosSelecionados.filter((id) => !ids.includes(id))
+            : [...new Set([...diariosSelecionados, ...ids])];
     }
 
-    function alternarTodasPublicacoes(): void {
-        publicacoesSelecionadas = selecionarTodas(filtradasPublicacoes, publicacoesSelecionadas);
+    /**
+     * Marca/desmarca os avisos da página visível.
+     *
+     * A lista de avisos do Relatório é paginada de 5 em 5 (PainelPublicacoes) e o
+     * botão em lote age sobre o que está à vista; com todos marcados, o clique
+     * limpa a seleção.
+     */
+    function alternarTodasPublicacoes(ids: number[]): void {
+        const todas = ids.length > 0 && ids.every((id) => publicacoesSelecionadas.includes(id));
+        publicacoesSelecionadas = todas
+            ? publicacoesSelecionadas.filter((id) => !ids.includes(id))
+            : [...new Set([...publicacoesSelecionadas, ...ids])];
     }
 
     function alternarTodasProgramacoes(): void {
@@ -881,8 +1086,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
     let listasDaExportacao = $derived(linhasDaExportacao(filtradasListas, listasSelecionadas));
     let diariosDaExportacao = $derived(linhasDaExportacao(filtradasDiarios, diariosSelecionados));
     let publicacoesDaExportacao = $derived(linhasDaExportacao(filtradasPublicacoes, publicacoesSelecionadas));
-    let todosInformesMarcados = $derived(todasMarcadas(filtradasInformes, informesSelecionados));
-    let todasListasMarcadas = $derived(todasMarcadas(filtradasListas, listasSelecionadas));
 
     /**
      * Discentes do PDF único das listas (§1).
@@ -926,8 +1129,6 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         }
         return [...porUsuario.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     });
-    let todosDiariosMarcados = $derived(todasMarcadas(filtradasDiarios, diariosSelecionados));
-    let todasPublicacoesMarcadas = $derived(todasMarcadas(filtradasPublicacoes, publicacoesSelecionadas));
     let programacoesDaExportacao = $derived(linhasDaExportacao(filtradasProgramacoes, programacoesSelecionadas));
     let todasProgramacoesMarcadas = $derived(todasMarcadas(filtradasProgramacoes, programacoesSelecionadas));
 
@@ -998,23 +1199,25 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
      * O período compara a cobertura da programação (primeiro → último dia);
      * sem dias gravados, vale a data de criação.
      */
-    function passaFiltrosProgramacao(programacao: ResumoProgramacao): boolean {
+    function passaFiltrosProgramacao(programacao: ResumoProgramacao, ignorarPeriodo = false): boolean {
         if (filtroProgramacaoAgenda > 0 && programacao.agendaid !== filtroProgramacaoAgenda) {
             return false;
         }
         if (filtroProgramacaoModalidade > 0 && programacao.modalidadeid !== filtroProgramacaoModalidade) {
             return false;
         }
-        const inicio = inicioDoDia(filtroProgramacaoInicio);
-        const fim = fimDoDia(filtroProgramacaoFim);
-        if (inicio !== null || fim !== null) {
-            const primeiro = programacao.primeirodia || programacao.timecreated;
-            const ultimo = programacao.ultimodia || programacao.timecreated;
-            if (inicio !== null && ultimo < inicio) {
-                return false;
-            }
-            if (fim !== null && primeiro > fim) {
-                return false;
+        if (!ignorarPeriodo) {
+            const inicio = inicioDoDia(filtroProgramacaoInicio);
+            const fim = fimDoDia(filtroProgramacaoFim);
+            if (inicio !== null || fim !== null) {
+                const primeiro = programacao.primeirodia || programacao.timecreated;
+                const ultimo = programacao.ultimodia || programacao.timecreated;
+                if (inicio !== null && ultimo < inicio) {
+                    return false;
+                }
+                if (fim !== null && primeiro > fim) {
+                    return false;
+                }
             }
         }
         const termo = buscaProgramacao.trim().toLowerCase();
@@ -4093,19 +4296,24 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     <Alerta tom="erro" papel="alert">{erro}</Alerta>
                                 {/if}
                                 {#if modo === 'enquete'}
-                                    <KpisEnquetes kpis={kpisEnquete} taxa={taxaPorEnquete} fatiasTipo={fatiasTipoEnquete} fatiasSituacao={fatiasSituacaoEnquete} volume={volumeRespostas} aoDetalhe={abrirDetalheGrafico} />
+                                    <KpisEnquetes kpis={kpisEnquete} taxa={taxaPorEnquete} fatiasTipo={fatiasTipoEnquete} fatiasSituacao={fatiasSituacaoEnquete} volume={volumeRespostas} registrosComparacao={baseComparacaoEnquetes.map((item) => ({ timestamp: item.timecreated, valor: 1 }))} rotuloComparacao="enquetes" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'informe'}
-                                    <KpisInformes kpis={kpisInforme} fatiasTipo={fatiasPorTipo} fatiasSituacao={fatiasPorSituacao} volume={volumeMensal} progresso={progressoPorTipo} aoDetalhe={abrirDetalheGrafico} />
+                                    <KpisInformes kpis={kpisInforme} fatiasTipo={fatiasPorTipo} fatiasSituacao={fatiasPorSituacao} volume={volumeMensal} progresso={progressoPorTipo} registrosComparacao={baseComparacaoInformes.map((item) => ({ timestamp: item.timecreated, valor: 1 }))} rotuloComparacao="informes" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'publicacao'}
-                                    <KpisPublicacoes kpis={kpisPublicacao} fatiasTipo={fatiasTipoPublicacao} fatiasSituacao={fatiasSituacaoPublicacao} volume={volumePublicacoes} tempo={tempoPorTipoPublicacao} aoDetalhe={abrirDetalheGrafico} />
+                                    <KpisPublicacoes kpis={kpisPublicacao} fatiasTipo={fatiasTipoPublicacao} fatiasSituacao={fatiasSituacaoPublicacao} volume={volumePublicacoes} tempo={tempoPorTipoPublicacao} registrosComparacao={baseComparacaoAvisos.map((item) => ({ timestamp: item.timecreated, valor: 1 }))} rotuloComparacao="avisos" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'lista_presenca'}
-                                    <KpisListas kpis={kpisLista} fatiasTipo={fatiasTipoLista} fatiasSituacao={fatiasSituacaoLista} volume={volumeListas} progresso={progressoPorTipoLista} aoDetalhe={abrirDetalheGrafico} />
+                                    <KpisListas kpis={kpisLista} fatiasTipo={fatiasTipoLista} fatiasSituacao={fatiasSituacaoLista} volume={volumeListas} progresso={progressoPorTipoLista} registrosComparacao={baseComparacaoListas.map((item) => ({ timestamp: item.timecreated, valor: item.eventos }))} rotuloComparacao="eventos" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'diario'}
-                                    <KpisDiarios kpis={kpisDiario} fatiasTipo={fatiasTipoDiario} fatiasSituacao={fatiasSituacaoDiario} volume={volumeDiarios} progresso={progressoPorTipoDiario} aoDetalhe={abrirDetalheGrafico} />
+                                    <KpisDiarios kpis={kpisDiario} fatiasTipo={fatiasTipoDiario} fatiasSituacao={fatiasSituacaoDiario} volume={volumeDiarios} progresso={progressoPorTipoDiario} registrosComparacao={baseComparacaoDiarios.map((item) => ({ timestamp: item.timecreated, valor: item.eventos }))} rotuloComparacao="eventos de instrução" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'programacao'}
-                                    <KpisProgramacao kpis={kpisProgramacao} volume={volumeProgramacao} diaSemana={eventosPorDiaSemana} unidades={unidadesMaisProgramadas} aoDetalhe={abrirDetalheGrafico} />
+                                    <KpisProgramacao kpis={kpisProgramacao} volume={volumeProgramacao} diaSemana={eventosPorDiaSemana} unidades={unidadesMaisProgramadas} registrosComparacao={baseComparacaoProgramacao.flatMap((item) => item.dias.map((dia) => ({ timestamp: dia.data, valor: dia.eventos })))} rotuloComparacao="eventos programados" aoDetalhe={abrirDetalheGrafico} />
                                 {:else if modo === 'curso'}
-                                    <KpisCursos kpis={kpisCurso} fatiasTipo={fatiasTipoCurso} fatiasVinculo={fatiasVinculoCurso} carga={cargaPorCurso} aoDetalhe={abrirDetalheGrafico} />
+                                    <KpisCursos kpis={kpisCurso} fatiasTipo={fatiasTipoCurso} fatiasVinculo={fatiasVinculoCurso} carga={cargaPorCurso} registrosComparacao={baseComparacaoCursos.map((item) => ({ timestamp: item.timecreated, valor: item.cargahorariatotal }))} rotuloComparacao="horas de carga cadastrada" aoDetalhe={abrirDetalheGrafico} />
+                                {/if}
+                                <AlertasGerenciais alertas={analiseGerencial.alertas} gargalos={analiseGerencial.gargalos} />
+                                {#if (modo === 'programacao' || modo === 'diario') && integracaoProgramacaoDiario}
+                                    <IntegracaoProgramacaoDiario dados={integracaoProgramacaoDiario}
+                                        escopo={modo === 'programacao' ? 'programações filtradas' : 'todas as programações autorizadas'} />
                                 {/if}
                             </div>
                         </details>
@@ -4573,7 +4781,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     {/if}
                             </DetalheEnquete>
                         {/if}
-                        <Cartao acordeao titulo="Enquetes cadastradas" id="gs-lista-enquetes">
+                        <Cartao acordeao leve titulo="Enquetes cadastradas" id="gs-lista-enquetes">
                             <PainelEnquetes enquetes={filtradasEnquetes} abertaId={enqueteAbertaId}
                                 textoVazio={textoVazioEnquetes} selecionadas={enquetesSelecionadas}
                                 todasMarcadas={todasEnquetesMarcadas}
@@ -4727,10 +4935,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 </div>
                             </section>
                         {/if}
-                        <Cartao acordeao titulo="Informes cadastrados" id="gs-lista-informes">
+                        <Cartao acordeao leve titulo="Informes cadastrados" id="gs-lista-informes">
                             <PainelInformes informes={filtradasInformes} abertaId={informeAbertoId}
                                 textoVazio={textoVazioInformes} selecionadas={informesSelecionados}
-                                todasMarcadas={todosInformesMarcados}
                                 contagemExportacao={informesDaExportacao.length}
                                 aoAlternarTodas={alternarTodosInformes}
                                 aoAlternar={alternarInformeSelecionado}
@@ -4840,10 +5047,9 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 {/each}
                             </section>
                         {/if}
-                        <Cartao acordeao titulo="Listas de presença cadastradas" id="gs-lista-listas">
+                        <Cartao acordeao leve titulo="Listas de presença cadastradas" id="gs-lista-listas">
                             <PainelListas listas={filtradasListas} abertaId={registroAbertoId}
                                 textoVazio={textoVazioListas} selecionadas={listasSelecionadas}
-                                todasMarcadas={todasListasMarcadas}
                                 contagemExportacao={listasDaExportacao.length}
                                 aoAlternarTodas={alternarTodasListas}
                                 aoAlternar={alternarListaSelecionada}
@@ -4851,17 +5057,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 imprimindo={preparandoImpressao} aoDetalhar={abrirRegistro} />
                         </Cartao>
                     {:else if modo === 'diario'}
-                        <Cartao acordeao titulo="Diários de instrução cadastrados" id="gs-lista-diarios">
+                        <Cartao acordeao leve titulo="Diários de instrução cadastrados" id="gs-lista-diarios">
                             <PainelDiarios diarios={filtradasDiarios} abertaId={registroAbertoId}
                                 textoVazio={textoVazioDiarios} selecionadas={diariosSelecionados}
-                                todasMarcadas={todosDiariosMarcados}
                                 contagemExportacao={diariosDaExportacao.length}
                                 aoAlternarTodas={alternarTodosDiarios}
                                 aoAlternar={alternarDiarioSelecionado}
                                 aoExportar={exportarDiariosCsv} aoDetalhar={abrirRegistro} />
                         </Cartao>
                     {:else if modo === 'programacao'}
-                        <Cartao acordeao titulo="Programações cadastradas" id="gs-lista-programacao">
+                        <Cartao acordeao leve titulo="Programações cadastradas" id="gs-lista-programacao">
                             <PainelProgramacao programacoes={filtradasProgramacoes}
                                 abertaId={programacaoAbertaId} podeGerir={config.podeGerir === true}
                                 textoVazio={textoVazioProgramacao}
@@ -4873,17 +5078,16 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                 aoExportar={exportarProgramacoesCsv} aoDetalhar={abrirProgramacao} />
                         </Cartao>
                     {:else if modo === 'curso'}
-                        <Cartao acordeao titulo="Cursos cadastrados" id="gs-lista-cursos">
+                        <Cartao acordeao leve titulo="Cursos cadastrados" id="gs-lista-cursos">
                             <PainelCursos cursos={filtradasCursos} abertaId={cursoAbertoId}
                                 podeGerir={config.podeGerir === true} textoVazio={textoVazioCurso}
                                 aoExportar={exportarCursosCsv} aoDetalhar={abrirCurso} />
                         </Cartao>
                     {:else}
-                        <Cartao acordeao titulo="Avisos cadastrados" id="gs-lista-publicacoes">
+                        <Cartao acordeao leve titulo="Avisos cadastrados" id="gs-lista-publicacoes">
                             <PainelPublicacoes publicacoes={filtradasPublicacoes}
                                 abertaId={registroAbertoId} textoVazio={textoVazioPublicacoes}
                                 selecionadas={publicacoesSelecionadas}
-                                todasMarcadas={todasPublicacoesMarcadas}
                                 contagemExportacao={publicacoesDaExportacao.length}
                                 aoAlternarTodas={alternarTodasPublicacoes}
                                 aoAlternar={alternarPublicacaoSelecionada}
@@ -5758,7 +5962,7 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                     </section>
                                 {:else if secaoCurso === 'avaliacoes'}
                                     <section class="gs-bloco">
-                                        <h4>Avaliações do currículo</h4>
+                                        <h4>Avaliações da aprendizagem do currículo</h4>
                                         {#if !cursoDetalhe.avaliacoes.length}
                                             <p class="sys-vazio">Nenhuma avaliação ligada às unidades do currículo.</p>
                                         {:else}
@@ -5773,6 +5977,10 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
                                                         <p class="gs-curso-linha">
                                                             <strong>Unidades:</strong>
                                                             {avaliacao.unidades.join(', ') || SEM_DATA}
+                                                        </p>
+                                                        <p class="gs-curso-linha">
+                                                            <strong>Ementas:</strong>
+                                                            {avaliacao.ementas.join(', ') || SEM_DATA}
                                                         </p>
                                                         <p class="gs-curso-linha">
                                                             <strong>Quizzes:</strong>
@@ -6571,9 +6779,11 @@ import type { Fatia as FatiaPadrao, Barra as BarraPadrao, SerieRadar } from '../
         margin: 0.2rem 0 0;
         padding-left: 1.1rem;
     }
-    /* Detalhe da enquete na própria página: cartão com título e Fechar. */
+    /* Detalhe da enquete na própria página: cartão com título e Fechar.
+       O fundo é o suave dos cartões de apoio. */
     .gs-detalhe-pagina {
         margin-bottom: 0.9rem;
+        background: var(--sys-fundo-subtil);
     }
     .gs-detalhe-pagina-cabecalho {
         display: flex;

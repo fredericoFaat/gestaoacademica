@@ -68,6 +68,9 @@ class csv {
         // Atividades especializadas: o par unidade didática + curso do Moodle e as
         // atividades (quizzes e lessons) escolhidas nele.
         'neuro_atividade',
+        // Livro de notas: uma linha por nota (contexto, discente, avaliação e nota),
+        // o mesmo arquivo da lista de livros cadastrados e do upload em massa.
+        'livro_notas',
     ];
 
     /** Cabeçalho de cada entidade (nomes normalizados: sem acento, espaço ou sublinhado). */
@@ -143,7 +146,7 @@ class csv {
             'campo', 'modulocodigo', 'periodocodigo', 'cursos'],
         'curriculo_prerequisito' => ['tipo', 'id', 'curriculocodigo', 'unidadecodigo', 'prerequisitos'],
         'curriculo_avaliacao_tipo' => ['tipo', 'id', 'codigo', 'descricao'],
-        'curriculo_avaliacao' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'unidades',
+        'curriculo_avaliacao' => ['tipo', 'id', 'codigo', 'descricao', 'sigla', 'ementas', 'unidades',
             'tiposavaliacao', 'quizzes'],
         // Cursos e projetos pedagógicos: o tipo do curso é opcional (célula vazia
         // grava sem tipo) e o vínculo precisa das quatro referências e das listas.
@@ -184,6 +187,10 @@ class csv {
         // vigência em dd/mm/aaaa; a coluna do código é só referência.
         'docencia' => ['tipo', 'id', 'codigo', 'descricao', 'docente', 'unidades', 'unidadesemvigor',
             'ocupacoes', 'setores', 'datainicio', 'datafim'],
+        // Livro de notas: a nota da unidade vai com `avaliacao` vazia; as demais
+        // linhas apontam a avaliação da unidade. O `id` é só referência.
+        'livro_notas' => ['tipo', 'id', 'curso', 'projeto', 'curriculo', 'unidade', 'discente',
+            'avaliacao', 'nota'],
     ];
 
     /** Prefixo do código de exemplo por entidade com código próprio. */
@@ -397,6 +404,7 @@ class csv {
                     'competencia_modalidade' => competencia_modalidades::salvar($linha, $userid),
                     'docencia' => docencias::salvar($linha, $userid),
                     'neuro_atividade' => neuro_atividades::salvar($linha, $userid),
+                    'livro_notas' => avaliacao_aprendizagem::salvar_linha_csv($linha, $userid),
                 };
                 $importados++;
             } catch (\moodle_exception $e) {
@@ -510,6 +518,10 @@ class csv {
     private static function linhas_exportacao(string $entidade): array {
         global $DB;
         $linhas = [];
+        // Livro de notas: uma linha por nota, com o contexto pela mesma cadeia da tela.
+        if ($entidade === 'livro_notas') {
+            return avaliacao_aprendizagem::linhas_csv();
+        }
         // Atividades especializadas: a tela mostra unidade, curso, área e as
         // atividades pelo nome; o arquivo repete essas mesmas colunas.
         if ($entidade === 'neuro_atividade') {
@@ -1001,6 +1013,10 @@ class csv {
                     static fn(int $id): string => self::token_registro(unidades::TABELA_UNIDADE, $id),
                     $avaliacao['unidadecurricularids']
                 );
+                $ementas = array_map(
+                    static fn(int $id): string => self::token_registro(unidades::TABELA_EMENTA, $id),
+                    $avaliacao['ementaids']
+                );
                 $tipos = array_map(
                     static fn(int $id): string => self::token_registro(curriculos::TABELA_AVALIACAO_TIPO, $id),
                     $avaliacao['avaliacaotipoids']
@@ -1016,6 +1032,7 @@ class csv {
                     $avaliacao['title'],
                     (string) ($avaliacao['description'] ?? ''),
                     $avaliacao['sigla'],
+                    implode('|', array_filter($ementas, 'strlen')),
                     implode('|', array_filter($unidades, 'strlen')),
                     implode('|', array_filter($tipos, 'strlen')),
                     implode('|', array_filter($quizzes, 'strlen')),
@@ -1491,8 +1508,9 @@ class csv {
                 $entidade,
                 '0',
                 $codigo,
-                'Avaliação de exemplo',
+                'Avaliação da aprendizagem de exemplo',
                 'AVA',
+                self::token_ou_exemplo(unidades::TABELA_EMENTA, 'Ementa_9001'),
                 self::token_ou_exemplo(unidades::TABELA_UNIDADE, 'Unidade_didática_9001'),
                 self::token_ou_exemplo(curriculos::TABELA_AVALIACAO_TIPO, 'Modalidade_de_avaliação_9001'),
                 '',
@@ -1709,6 +1727,7 @@ class csv {
                 '',
                 '',
             ],
+            'livro_notas' => array_merge([$entidade, '0'], avaliacao_aprendizagem::exemplo_csv()),
         };
     }
 
@@ -1865,7 +1884,7 @@ class csv {
         // A metodologia didática também não exige: vazia, o serviço gera o próximo Metodologia_
         // (preenchida, o código digitado é o que fica — o campo é editável na tela).
         if ($entidade !== 'metodologia' && !in_array($entidade, self::CODIGO_AUTOMATICO, true)
-                && !in_array($entidade, ['programacao', 'neuro_atividade'], true)
+                && !in_array($entidade, ['programacao', 'neuro_atividade', 'livro_notas'], true)
                 && $linha['codigo'] === '') {
             return ['dados' => [], 'erros' => ['Informe o código.']];
         }
@@ -1923,6 +1942,7 @@ class csv {
             'competencia_modalidade' => self::preparar_competencia_modalidade($linha),
             'docencia' => self::preparar_docencia($linha),
             'neuro_atividade' => self::preparar_neuro_atividade($linha),
+            'livro_notas' => self::preparar_livro_notas($linha),
             default => $entidade === 'programacao'
                 ? self::preparar_programacao($linha)
                 : self::preparar_vinculo($linha),
@@ -3012,7 +3032,8 @@ class csv {
     }
 
     /**
-     * Avaliação do currículo: unidades, modalidades de avaliação e quizzes opcionais.
+     * Avaliação do currículo: ementas, unidades, modalidades de avaliação e
+     * quizzes opcionais. A nota é por unidade didática e por ementa.
      *
      * @param array $linha
      * @return array
@@ -3026,6 +3047,25 @@ class csv {
         }
         if (!$unidades['ids']) {
             $erros[] = 'Informe ao menos uma unidade didática.';
+        }
+        // As ementas são opcionais, mas precisam citar uma das unidades escolhidas.
+        $ementas = ['ids' => [], 'nao_encontrados' => []];
+        if (trim((string) ($linha['ementas'] ?? '')) !== '') {
+            $ementas = self::resolver_ids((string) $linha['ementas'], unidades::TABELA_EMENTA, 'title');
+            foreach ($ementas['nao_encontrados'] as $token) {
+                $erros[] = 'Ementa não encontrada: ' . $token;
+            }
+            if ($ementas['ids']) {
+                $ementasUnidades = $DB->get_records_list(unidades::TABELA_EMENTA, 'id', $ementas['ids'], '',
+                    'id, unidadecurricularids');
+                foreach ($ementas['ids'] as $ementaid) {
+                    $registro = $ementasUnidades[$ementaid] ?? null;
+                    if (!$registro || !array_intersect($unidades['ids'],
+                            comum::ids_array($registro->unidadecurricularids))) {
+                        $erros[] = 'A ementa ' . $ementaid . ' não pertence às unidades didáticas da avaliação.';
+                    }
+                }
+            }
         }
         $tipos = self::resolver_ids((string) $linha['tiposavaliacao'], curriculos::TABELA_AVALIACAO_TIPO, 'title');
         foreach ($tipos['nao_encontrados'] as $token) {
@@ -3049,6 +3089,7 @@ class csv {
             'title' => $linha['codigo'],
             'description' => (string) ($linha['descricao'] ?? ''),
             'sigla' => $linha['sigla'],
+            'ementaids' => $ementas['ids'],
             'unidadecurricularids' => $unidades['ids'],
             'avaliacaotipoids' => $tipos['ids'],
             'quizids' => $quizzes['ids'],
@@ -3667,6 +3708,31 @@ class csv {
      * @param int $id
      * @return string
      */
+    private static function preparar_livro_notas(array $linha): array {
+        $erros = [];
+        $obrigatorios = [
+            'curso' => 'Informe o curso.',
+            'projeto' => 'Informe o projeto pedagógico.',
+            'curriculo' => 'Informe o currículo.',
+            'unidade' => 'Informe a unidade didática.',
+            'discente' => 'Informe o discente.',
+        ];
+        foreach ($obrigatorios as $campo => $mensagem) {
+            if (trim((string) ($linha[$campo] ?? '')) === '') {
+                $erros[] = $mensagem;
+            }
+        }
+        return ['dados' => [
+            'curso' => trim((string) ($linha['curso'] ?? '')),
+            'projeto' => trim((string) ($linha['projeto'] ?? '')),
+            'curriculo' => trim((string) ($linha['curriculo'] ?? '')),
+            'unidade' => trim((string) ($linha['unidade'] ?? '')),
+            'discente' => trim((string) ($linha['discente'] ?? '')),
+            'avaliacao' => trim((string) ($linha['avaliacao'] ?? '')),
+            'nota' => (string) ($linha['nota'] ?? ''),
+        ], 'erros' => $erros];
+    }
+
     private static function preparar_neuro_atividade(array $linha): array {
         $erros = [];
         $unidade = self::resolver_ids((string) ($linha['unidade'] ?? ''),

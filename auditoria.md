@@ -33,30 +33,47 @@ que a descrição ficava de fora da conta. A cadeia pode ser mista (1 → 2 → 
 e continua validável pelo formato de cada linha. A âncora externa detecta
 alterações e truncamentos ocorridos depois da publicação do respectivo checkpoint.
 
-## 2. Configurar a chave do HMAC
+## 2. Chave do HMAC
 
-A chave fica no `config.php` do site, **fora do banco**. Novas gravações auditadas
-falham de forma segura se ela não estiver configurada; não há fallback para SHA-256
-sem segredo.
+Não é preciso editar o `config.php`. A chave de 256 bits é gerada na primeira
+gravação auditada de uma instalação sem histórico HMAC, gravada em
+`config_plugins` (`plugin = local_gestaoacademica`, `name = auditoria_secret`) e
+reutilizada nas execuções seguintes. Nunca é gerada uma chave nova em cima de um
+histórico existente: sem a chave original as linhas HMAC deixam de ser
+verificáveis, e a gravação é recusada em vez de produzir uma cadeia
+inconsistentes.
 
-### 2.1 Gerar a chave
+Precedência da chave:
+
+1. `$CFG->local_gestaoacademica_auditoria_secret` no `config.php`, quando o site
+   já a configura;
+2. `auditoria_secret` em `config_plugins`;
+3. geração automática, somente se a tabela da trilha não tiver nenhuma linha
+   `versao >= 3`.
+
+A geração roda sob o lock `auditoria_secret`: duas requisições simultâneas não
+criam chaves diferentes. Se a tabela já tem linha HMAC e nenhuma chave é
+encontrada, `chave_checkpoint()` e as novas gravações falham com
+`erro_auditoria_chave_ausente` em vez de gravar com outro segredo.
+
+### 2.1 Reforço opcional: chave no `config.php`
+
+A chave no banco é lida por quem tiver acesso ao SGBD ou a um backup do banco, o
+que reduz o isolamento em relação a guardá-la fora dele. Para manter a chave
+isolada do banco, gere-a e grave no `config.php` **antes** da primeira gravação
+(o plugin passa a usá-la na frente da chave persistida):
 
 ```bash
 php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
 ```
 
 São 64 caracteres hexadecimais (256 bits). Não reaproveite senha de serviço,
-chave de outra aplicação nem valor que apareça em log.
-
-### 2.2 Gravar no `config.php`
-
-Antes da última linha (`require_once(__DIR__ . '/lib/setup.php');`), junto das
-demais configurações do site:
+chave de outra aplicação nem valor que apareça em log. Antes da última linha
+(`require_once(__DIR__ . '/lib/setup.php');`):
 
 ```php
-// Trilha de auditoria do local_gestaoacademica: chave do HMAC-SHA-256, guardada
-// fora do banco. O CLI local/gestaoacademica/cli/auditoria_validar.php confere a
-// cadeia com ela.
+// Trilha de auditoria do local_gestaoacademica: chave do HMAC-SHA-256. Opcional:
+// sem ela, o plugin gera e guarda a chave em config_plugins.
 $CFG->local_gestaoacademica_auditoria_secret = 'COLE_A_CHAVE_AQUI';
 $CFG->local_gestaoacademica_auditoria_legado_ate_id = 0;
 ```
@@ -77,9 +94,10 @@ $CFG->local_gestaoacademica_auditoria_token = 'TOKEN_FORNECIDO_PELO_DESTINO';
 - **Ambientes com mais de um servidor** (cluster, balanceador): a chave precisa
   ser **a mesma** em todos os nós; com chaves diferentes, as linhas gravadas em
   um nó aparecem como `hash` quebrado no outro.
-- Guarde chave e token no gerenciador de segredos / backup protegido do site. O
-  backup do banco **não** os contém. Sem a chave, linhas HMAC são inconferíveis e
-  novas gravações auditadas são recusadas.
+- Guarde chave e token no gerenciador de segredos / backup protegido do site. A
+  chave do `config.php` não está no backup do banco; a chave de `config_plugins`
+  está, e por isso o backup do banco precisa ser protegido. Sem a chave, linhas
+  HMAC são inconferíveis e novas gravações auditadas são recusadas.
 - Configure o mesmo segredo HMAC no destino remoto para validar os eventos e
   assinar as respostas do cursor. O token Bearer deve ser distinto e limitado a
   append/read do cursor.

@@ -64,7 +64,7 @@ export const ROTULO_ENTIDADE: Record<EntidadeCurriculoMapa, string> = {
     vinculo: 'Unidade didática do currículo',
     modulo: 'Módulo',
     periodo: 'Período',
-    avaliacao: 'Avaliação',
+    avaliacao: 'Avaliação da aprendizagem',
     avaliacao_tipo: 'Modalidade de avaliação',
 };
 

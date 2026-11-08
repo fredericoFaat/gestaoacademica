@@ -9,7 +9,7 @@
     import { onMount } from 'svelte';
     import { operationApi } from '../../lib/api';
     import type { ConfigApp } from '../../lib/mount';
-    import KpiCards from './KpiCards.svelte';
+    import ResumoExecutivo from './ResumoExecutivo.svelte';
     import GraficosPrincipais from './GraficosPrincipais.svelte';
     import CadastrosResumo from './CadastrosResumo.svelte';
     import FluxosPendentes from './FluxosPendentes.svelte';
@@ -30,6 +30,7 @@
     ];
 
     let relatoriosUrl = $derived(String(config.relatoriosUrl ?? ''));
+    let relatorioMensalUrl = $derived(String(config.relatorioMensalUrl ?? ''));
     let textoVazio = $derived(String(config.textoVazio ?? 'Nenhum dado disponível para o dashboard.'));
 
     let dias = $state(30);
@@ -58,17 +59,24 @@
         }
         erro = '';
         resumo = {
+            areasDisponiveis: resposta.areasDisponiveis,
             periodo: resposta.periodo,
             kpis: resposta.kpis,
             cadastros: resposta.cadastros,
             volumeModalidade: resposta.volumeModalidade,
+            volumePeriodo: resposta.volumePeriodo ?? {},
             taxaEnqueteSerie: resposta.taxaEnqueteSerie,
             fluxosPorEtapa: resposta.fluxosPorEtapa,
             fluxosPendentes: resposta.fluxosPendentes,
+            gargalos: resposta.gargalos ?? [],
+            pendenciasCriticas: resposta.pendenciasCriticas ?? 0,
+            pendenciasAtencao: resposta.pendenciasAtencao ?? 0,
             cargaCursos: resposta.cargaCursos,
             eventosDiaSemana: resposta.eventosDiaSemana,
             presenca: resposta.presenca,
             alertas: resposta.alertas,
+            alertasFrequenciaTotal: resposta.alertasFrequenciaTotal ?? null,
+            integracaoProgramacaoDiario: resposta.integracaoProgramacaoDiario ?? null,
         };
         atualizadoEm = Math.floor(Date.now() / 1000);
     }
@@ -151,6 +159,11 @@
             aria-busy={carregandoUsuario}>
             Atualizar
         </button>
+        {#if relatorioMensalUrl}
+            <a class="sys-botao sys-botao-primario sys-botao-sm" href={relatorioMensalUrl}>
+                Relatório mensal de gestão
+            </a>
+        {/if}
         <span class="sys-muted dash-atualizado" role="status">{atualizadoHa}</span>
     </div>
 
@@ -163,10 +176,20 @@
     {:else if !resumo}
         <p class="sys-vazio">{textoVazio}</p>
     {:else}
-        <!-- 1. KPIs globais -->
-        <KpiCards kpis={resumo.kpis} periodo={resumo.periodo} />
+        <!-- 1. Visão executiva consolidada das sete áreas -->
+        <ResumoExecutivo
+            kpis={resumo.kpis}
+            alertas={resumo.alertas}
+            alertasFrequenciaTotal={resumo.alertasFrequenciaTotal}
+            gargalos={resumo.gargalos}
+            pendenciasCriticas={resumo.pendenciasCriticas}
+            pendenciasAtencao={resumo.pendenciasAtencao}
+            integracao={resumo.integracaoProgramacaoDiario}
+            areasDisponiveis={resumo.areasDisponiveis}
+            {relatoriosUrl}
+        />
 
-        <!-- 2. Gráficos por modalidade (grade de duas colunas do kit) -->
+        <!-- 2. Gráficos analíticos de volume, resposta, fluxo, carga e presença -->
         <GraficosPrincipais {resumo} />
 
         <!-- 3. Presença e o anel da taxa média de enquetes, lado a lado.

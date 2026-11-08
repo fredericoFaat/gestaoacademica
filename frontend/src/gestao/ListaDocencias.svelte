@@ -87,7 +87,7 @@
     {:else if registros.length === 0}
         <p class="sys-vazio">Nenhuma designação cadastrada.</p>
     {:else}
-        <div class="overflow-x-auto">
+        <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false}
                 class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Designação">
                 <thead>

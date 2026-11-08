@@ -129,7 +129,7 @@
         {#if certificacoes.length === 0}
             <p class="sys-vazio">Nenhuma certificação cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Certificação">
                     <thead>
@@ -181,7 +181,7 @@
         {#if quadros.length === 0}
             <p class="sys-vazio">Nenhum quadro cadastrado.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Quadro">
                     <thead>
@@ -233,7 +233,7 @@
         {#if especialidades.length === 0}
             <p class="sys-vazio">Nenhuma especialidade cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Especialidade">
                     <thead>

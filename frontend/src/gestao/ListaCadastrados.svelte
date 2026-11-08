@@ -159,7 +159,7 @@
     {:else if registros.length === 0}
         <p class="sys-vazio">Nenhum {rotulos[tipo].toLowerCase()} cadastrado.</p>
     {:else}
-        <div class:gs-lista-tabela={tipo === 'grupo'} class:overflow-x-auto={tipo !== 'grupo'}>
+        <div class="gs-lista-tabela">
             <Table hoverable={true} striped={true} border={false} class="sys-tabela gs-cadastrados-tabela"
                 aria-label={`Cadastrados: ${rotulos[tipo]}`}>
                 <thead>

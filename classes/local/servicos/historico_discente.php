@@ -687,7 +687,9 @@ class historico_discente {
 
         // Currículos por curso acadêmico: um curso pode ter mais de um vínculo.
         $curriculos = [];
-        $registros = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id', 'id, cursoid, curriculoid, turmaids');
+        $vinculosCurso = [];
+        $registros = $DB->get_recordset('local_gestaoacademica_curso_vinculo', null, 'id',
+            'id, title, cursoid, projetoid, curriculoid, perfilid, turmaids, especialidadeids');
         foreach ($registros as $vinculo) {
             if (!array_intersect(comum::ids_array($vinculo->turmaids), $turmas)) {
                 continue;
@@ -697,6 +699,7 @@ class historico_discente {
                 continue;
             }
             $curriculos[$cursoid][(int) $vinculo->curriculoid] = (int) $vinculo->curriculoid;
+            $vinculosCurso[$cursoid][] = $vinculo;
         }
         $registros->close();
 
@@ -735,6 +738,9 @@ class historico_discente {
                             'id' => (int) $conteudo['id'],
                             'nome' => (string) $conteudo['nome'],
                             'codigo' => (string) $conteudo['codigo'],
+                            'descricao' => (string) ($conteudo['descricao'] ?? ''),
+                            'teoria' => (bool) ($conteudo['teoria'] ?? false),
+                            'pratica' => (bool) ($conteudo['pratica'] ?? false),
                             'situacao' => self::situacao($situacoes, self::TIPO_CONTEUDO, (int) $conteudo['id']),
                         ];
                         $itens[] = $item;
@@ -744,6 +750,7 @@ class historico_discente {
                         'id' => (int) $ementaid,
                         'nome' => (string) $ementa['nome'],
                         'codigo' => (string) $ementa['codigo'],
+                        'descricao' => (string) ($ementa['descricao'] ?? ''),
                         'situacao' => self::situacao($situacoes, self::TIPO_EMENTA, (int) $ementaid),
                         'conteudos' => $itens,
                     ];
@@ -753,6 +760,12 @@ class historico_discente {
                     'nome' => (string) $unidade['nome'],
                     'codigo' => (string) $unidade['codigo'],
                     'cargahoraria' => (float) $unidade['cargahoraria'],
+                    'descricao' => (string) ($unidade['descricao'] ?? ''),
+                    'tipo' => (string) ($unidade['tipo'] ?? ''),
+                    'modulo' => (string) ($unidade['modulo'] ?? ''),
+                    'periodo' => (string) ($unidade['periodo'] ?? ''),
+                    'campo' => (string) ($unidade['campo'] ?? ''),
+                    'prerequisitos' => $unidade['prerequisitos'] ?? [],
                     'situacao' => self::situacao($situacoes, self::TIPO_UNIDADE, $unidadeid),
                     'nota' => self::nota_unidade($userid, $unidadeid),
                     'conteudos' => array_values($conteudos),
@@ -762,10 +775,88 @@ class historico_discente {
 
             $saida[] = [
                 'id' => $cursoid,
-                'nome' => (string) $curso->name,
+                'nome' => (string) $curso->title,
                 'codigo' => (string) $curso->title,
                 'situacao' => self::situacao($situacoes, self::TIPO_CURSO, $cursoid),
+                'vinculos' => self::detalhes_vinculos_pedagogicos($vinculosCurso[$cursoid] ?? []),
                 'unidades' => $listaunidades,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Detalha os projetos pedagógicos, currículos e avaliações herdados pelos
+     * vínculos acadêmicos efetivamente associados às turmas do discente.
+     * Mantém cada vínculo separado: um curso pode ter versões pedagógicas
+     * distintas e o histórico precisa preservar a procedência de cada uma.
+     *
+     * @param array $vinculos vínculos filtrados pelas turmas do discente
+     * @return array
+     */
+    private static function detalhes_vinculos_pedagogicos(array $vinculos): array {
+        global $DB;
+
+        // As definições de avaliação são compartilhadas pelo catálogo. Lê-las
+        // uma vez e associa-as às unidades do currículo de cada vínculo.
+        $definicoes = $DB->get_records('local_gestaoacademica_curriculo_avaliacao', null, 'title ASC, id ASC',
+            'id, title, description, sigla, unidadecurricularids, ementaids, avaliacaotipoids, quizids');
+        $todosTipos = [];
+        $todasEmentas = [];
+        foreach ($definicoes as $definicao) {
+            $todosTipos = array_merge($todosTipos, comum::ids_array($definicao->avaliacaotipoids));
+            $todasEmentas = array_merge($todasEmentas, comum::ids_array($definicao->ementaids ?? ''));
+        }
+        $nomesTipos = self::titulos('local_gestaoacademica_curriculo_avaliacao_tipo', array_values(array_unique($todosTipos)));
+        $nomesEmentas = self::titulos('local_gestaoacademica_unidade_curricular_ementa',
+            array_values(array_unique($todasEmentas)));
+
+        $saida = [];
+        foreach ($vinculos as $vinculo) {
+            $projeto = $DB->get_record('local_gestaoacademica_projeto_pedagogico',
+                ['id' => (int) $vinculo->projetoid], 'id, title, sigla, description, frequencia', IGNORE_MISSING);
+            $curriculo = $DB->get_record('local_gestaoacademica_curriculo',
+                ['id' => (int) $vinculo->curriculoid], 'id, title, description, datainicio', IGNORE_MISSING);
+            $unidadesCurriculo = $curriculo ? self::unidades_do_curriculo((int) $curriculo->id) : [];
+            $idsUnidades = array_column($unidadesCurriculo, 'id');
+            $nomesUnidades = array_column($unidadesCurriculo, 'nome', 'id');
+            $avaliacoes = [];
+            foreach ($definicoes as $avaliacao) {
+                $idsAvaliacao = comum::ids_array($avaliacao->unidadecurricularids);
+                if ($idsAvaliacao && !array_intersect($idsAvaliacao, $idsUnidades)) {
+                    continue;
+                }
+                $idsTipos = comum::ids_array($avaliacao->avaliacaotipoids);
+                $idsEmentas = comum::ids_array($avaliacao->ementaids ?? '');
+                $avaliacoes[] = [
+                    'id' => (int) $avaliacao->id,
+                    'nome' => (string) $avaliacao->title,
+                    'descricao' => (string) ($avaliacao->description ?? ''),
+                    'sigla' => (string) ($avaliacao->sigla ?? ''),
+                    'unidadeids' => $idsAvaliacao,
+                    'unidades' => self::nomes_dos_ids($nomesUnidades, array_values(array_intersect($idsAvaliacao, $idsUnidades))),
+                    'ementaids' => $idsEmentas,
+                    'ementas' => self::nomes_dos_ids($nomesEmentas, $idsEmentas),
+                    'tipos' => self::nomes_dos_ids($nomesTipos, $idsTipos),
+                    'quizids' => comum::ids_array($avaliacao->quizids),
+                ];
+            }
+            $saida[] = [
+                'id' => (int) $vinculo->id,
+                'nome' => (string) ($vinculo->title ?? ''),
+                'projeto' => $projeto ? [
+                    'id' => (int) $projeto->id, 'nome' => (string) $projeto->title,
+                    'sigla' => (string) ($projeto->sigla ?? ''), 'descricao' => (string) ($projeto->description ?? ''),
+                    'frequencia' => (int) $projeto->frequencia,
+                ] : null,
+                'curriculo' => $curriculo ? [
+                    'id' => (int) $curriculo->id, 'nome' => (string) $curriculo->title,
+                    'descricao' => (string) ($curriculo->description ?? ''), 'datainicio' => (int) $curriculo->datainicio,
+                    'unidades' => $unidadesCurriculo,
+                ] : null,
+                'avaliacoes_curriculares' => $avaliacoes,
+                'perfilid' => (int) $vinculo->perfilid,
+                'especialidadeids' => comum::ids_array($vinculo->especialidadeids),
             ];
         }
         return $saida;
@@ -784,9 +875,14 @@ class historico_discente {
             return [];
         }
 
-        $sql = "SELECT u.id, u.title, v.cargahoraria
+        $sql = "SELECT u.id, u.title, u.sigla, u.description, t.title AS tipo,
+                       v.cargahoraria, mt.title AS modulo, pt.title AS periodo,
+                       v.campo, v.prerequisitoids
                   FROM {local_gestaoacademica_curriculo_vinculo} v
                   JOIN {local_gestaoacademica_unidade_curricular} u ON u.id = v.unidadecurricularid
+             LEFT JOIN {local_gestaoacademica_unidade_curricular_tipo} t ON t.id = u.tipoid
+             LEFT JOIN {local_gestaoacademica_curriculo_modulo_tipo} mt ON mt.id = v.modulotipoid
+             LEFT JOIN {local_gestaoacademica_curriculo_periodo_tipo} pt ON pt.id = v.periodotipoid
                  WHERE v.curriculoid = :curriculoid
               ORDER BY u.title ASC, u.id ASC";
         $saida = [];
@@ -794,7 +890,13 @@ class historico_discente {
             $saida[] = [
                 'id' => (int) $registro->id,
                 'nome' => (string) $registro->title,
-                'codigo' => (string) $registro->title,
+                'codigo' => (string) ($registro->sigla ?? $registro->title),
+                'descricao' => (string) ($registro->description ?? ''),
+                'tipo' => (string) ($registro->tipo ?? ''),
+                'modulo' => (string) ($registro->modulo ?? ''),
+                'periodo' => (string) ($registro->periodo ?? ''),
+                'campo' => (string) ($registro->campo ?? ''),
+                'prerequisitos' => comum::ids_array($registro->prerequisitoids ?? ''),
                 'cargahoraria' => (float) ($registro->cargahoraria ?? 0),
             ];
         }
@@ -821,27 +923,32 @@ class historico_discente {
      * Notas de avaliação da aprendizagem do estudante.
      *
      * `avaliacaoid = 0` é a nota da própria unidade; um id de avaliação é a nota
-     * lançada naquela avaliação da unidade (AGENTS.md §16).
+     * lançada naquela avaliação da unidade. A nota é por unidade didática e por
+     * ementa: `ementaid` = 0 é a coluna sem recorte e um id é a ementa da
+     * unidade (AGENTS.md §16).
      *
      * @param int $userid
-     * @return array lista de ['id','unidadeid','unidade','avaliacaoid','avaliacao','nota']
+     * @return array lista de ['id','unidadeid','unidade','ementaid','ementa','avaliacaoid','avaliacao','nota']
      */
     public static function avaliacoes(int $userid): array {
         global $DB;
 
-        $sql = "SELECT n.id, n.unidadecurricularid, n.avaliacaoid, n.nota,
-                       u.title AS unidade, a.title AS avaliacao
+        $sql = "SELECT n.id, n.unidadecurricularid, n.ementaid, n.avaliacaoid, n.nota,
+                       u.title AS unidade, e.title AS ementa, a.title AS avaliacao
                   FROM {local_gestaoacademica_avaliacao_nota} n
                   JOIN {local_gestaoacademica_unidade_curricular} u ON u.id = n.unidadecurricularid
+             LEFT JOIN {local_gestaoacademica_unidade_curricular_ementa} e ON e.id = n.ementaid
              LEFT JOIN {local_gestaoacademica_curriculo_avaliacao} a ON a.id = n.avaliacaoid
                  WHERE n.userid = :userid
-              ORDER BY u.title ASC, a.title ASC, n.id ASC";
+              ORDER BY u.title ASC, e.title ASC, a.title ASC, n.id ASC";
         $saida = [];
         foreach ($DB->get_records_sql($sql, ['userid' => $userid]) as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
                 'unidadeid' => (int) $registro->unidadecurricularid,
                 'unidade' => (string) $registro->unidade,
+                'ementaid' => (int) $registro->ementaid,
+                'ementa' => (int) $registro->ementaid > 0 ? (string) $registro->ementa : '',
                 'avaliacaoid' => (int) $registro->avaliacaoid,
                 'avaliacao' => (int) $registro->avaliacaoid > 0
                     ? (string) $registro->avaliacao
@@ -855,6 +962,9 @@ class historico_discente {
     /**
      * Nota da própria unidade didática (canal `avaliacaoid = 0`).
      *
+     * A nota é por unidade didática e por ementa; aqui vale a coluna sem
+     * recorte de ementa (`ementaid = 0`), a nota geral da unidade.
+     *
      * @param int $userid
      * @param int $unidadeid
      * @return float|null
@@ -865,6 +975,7 @@ class historico_discente {
         $nota = $DB->get_field('local_gestaoacademica_avaliacao_nota', 'nota', [
             'userid' => $userid,
             'unidadecurricularid' => $unidadeid,
+            'ementaid' => 0,
             'avaliacaoid' => 0,
         ]);
         return $nota === false || $nota === null ? null : (float) $nota;
@@ -1060,7 +1171,7 @@ class historico_discente {
 
         $mapa = [];
         $elementos = $DB->get_records('local_gestaoacademica_unidade_curricular_elemento', null, 'title ASC, id ASC',
-            'id, title, ementaids');
+            'id, title, description, ementaids, teoria, pratica');
         foreach ($elementos as $elemento) {
             $unidades = [];
             foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
@@ -1073,6 +1184,9 @@ class historico_discente {
                     'id' => (int) $elemento->id,
                     'nome' => (string) $elemento->title,
                     'codigo' => (string) $elemento->title,
+                    'descricao' => (string) ($elemento->description ?? ''),
+                    'teoria' => (bool) ($elemento->teoria ?? false),
+                    'pratica' => (bool) ($elemento->pratica ?? false),
                 ];
             }
         }
@@ -1098,11 +1212,12 @@ class historico_discente {
 
         $mapa = [];
         foreach ($DB->get_records('local_gestaoacademica_unidade_curricular_ementa', null, 'title ASC, id ASC',
-                'id, title, unidadecurricularids') as $ementa) {
+                'id, title, description, unidadecurricularids') as $ementa) {
             $registro = [
                 'id' => (int) $ementa->id,
                 'nome' => (string) $ementa->title,
                 'codigo' => (string) $ementa->title,
+                'descricao' => (string) ($ementa->description ?? ''),
             ];
             foreach (comum::ids_array($ementa->unidadecurricularids) as $unidadeid) {
                 $mapa[(int) $unidadeid][(int) $ementa->id] = $registro;
@@ -1130,11 +1245,14 @@ class historico_discente {
 
         $mapa = [];
         foreach ($DB->get_records('local_gestaoacademica_unidade_curricular_elemento', null, 'title ASC, id ASC',
-                'id, title, ementaids') as $elemento) {
+                'id, title, description, teoria, pratica, ementaids') as $elemento) {
             $registro = [
                 'id' => (int) $elemento->id,
                 'nome' => (string) $elemento->title,
                 'codigo' => (string) $elemento->title,
+                'descricao' => (string) ($elemento->description ?? ''),
+                'teoria' => (bool) ($elemento->teoria ?? false),
+                'pratica' => (bool) ($elemento->pratica ?? false),
             ];
             foreach (comum::ids_array($elemento->ementaids) as $ementaid) {
                 $mapa[(int) $ementaid][(int) $elemento->id] = $registro;

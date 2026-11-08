@@ -50,7 +50,7 @@
         curriculo_vinculo: 'Vínculo do currículo',
         curriculo_prerequisito: 'Pré-requisitos',
         curriculo_avaliacao_tipo: 'Modalidade de avaliação',
-        curriculo_avaliacao: 'Avaliação',
+        curriculo_avaliacao: 'Avaliação da aprendizagem',
         curso_tipo: 'Modalidade de curso',
         curso: 'Curso acadêmico',
         projeto: 'Projeto pedagógico',
@@ -62,6 +62,7 @@
         competencia_modalidade: 'Modalidade de competência',
         docencia: 'Designação',
         neuro_atividade: 'Atividade especializada',
+        livro_notas: 'Livro de notas',
     };
 
     type Erro = { linha: number; erro: string };

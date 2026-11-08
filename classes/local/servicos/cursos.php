@@ -166,7 +166,8 @@ class cursos {
      * O vínculo é único por curso + projeto + currículo + perfil; repetir a
      * combinação é recusado em vez de criar um registro duplicado.
      *
-     * @param array $dados code, cursoid, projetoid, curriculoid, perfilid, turmaids, especialidadeids, id
+     * @param array $dados title, cursoid, projetoid, turmaids, especialidadeids, id
+     *                      (currículo e perfil são herdados do projeto)
      * @param int $userid
      * @return int
      */
@@ -176,10 +177,6 @@ class cursos {
         $referencias = [
             'cursoid' => [self::TABELA_CURSO, 'erro_curso_vinculo_curso_obrigatorio', 'erro_curso_vinculo_curso_invalido'],
             'projetoid' => [projetos::TABELA, 'erro_curso_vinculo_projeto_obrigatorio', 'erro_curso_vinculo_projeto_invalido'],
-            'curriculoid' => [curriculos::TABELA_CURRICULO, 'erro_curso_vinculo_curriculo_obrigatorio',
-                'erro_curso_vinculo_curriculo_invalido'],
-            'perfilid' => [competencias::TABELA_PERFIL, 'erro_curso_vinculo_perfil_obrigatorio',
-                'erro_curso_vinculo_perfil_invalido'],
         ];
         $registro = [];
         foreach ($referencias as $campo => [$tabela, $erroObrigatorio, $erroInvalido]) {
@@ -190,6 +187,26 @@ class cursos {
             comum::validar_ids([$valor], $tabela, $erroInvalido);
             $registro[$campo] = $valor;
         }
+
+        // Currículo e perfil por competências vêm do projeto pedagógico: a tela
+        // do curso não os escolhe mais e o payload do cliente é ignorado.
+        $projeto = $DB->get_record(projetos::TABELA, ['id' => $registro['projetoid']],
+            'id, curriculoid, perfilid', IGNORE_MISSING);
+        if (!$projeto) {
+            throw new \moodle_exception('erro_curso_vinculo_projeto_invalido', 'local_gestaoacademica');
+        }
+        $registro['curriculoid'] = (int) $projeto->curriculoid;
+        $registro['perfilid'] = (int) $projeto->perfilid;
+        if ($registro['curriculoid'] <= 0) {
+            throw new \moodle_exception('erro_curso_vinculo_projeto_sem_curriculo', 'local_gestaoacademica');
+        }
+        if ($registro['perfilid'] <= 0) {
+            throw new \moodle_exception('erro_curso_vinculo_projeto_sem_perfil', 'local_gestaoacademica');
+        }
+        comum::validar_ids([$registro['curriculoid']], curriculos::TABELA_CURRICULO,
+            'erro_curso_vinculo_curriculo_invalido');
+        comum::validar_ids([$registro['perfilid']], competencias::TABELA_PERFIL,
+            'erro_curso_vinculo_perfil_invalido');
 
         $turmaids = comum::ids_array($dados['turmaids'] ?? []);
         if (!$turmaids) {
@@ -293,6 +310,7 @@ class cursos {
     public static function remover_curriculo(int $curriculoid, int $userid): void {
         global $DB;
         if ($curriculoid > 0) {
+            projetos::limpar_curriculo($curriculoid);
             $DB->delete_records(self::TABELA_VINCULO, ['curriculoid' => $curriculoid]);
         }
     }
@@ -308,6 +326,7 @@ class cursos {
     public static function remover_perfil(int $perfilid, int $userid): void {
         global $DB;
         if ($perfilid > 0) {
+            projetos::limpar_perfil($perfilid);
             $DB->delete_records(self::TABELA_VINCULO, ['perfilid' => $perfilid]);
         }
     }
@@ -369,14 +388,43 @@ class cursos {
      * @return array
      */
     private static function mapas_de_opcoes(): array {
+        $curriculos = self::opcoes(curriculos::TABELA_CURRICULO);
+        $perfis = self::opcoes(competencias::TABELA_PERFIL);
         return [
             'cursos' => self::opcoes(self::TABELA_CURSO),
-            'projetos' => self::opcoes(projetos::TABELA),
-            'curriculos' => self::opcoes(curriculos::TABELA_CURRICULO),
-            'perfis' => self::opcoes(competencias::TABELA_PERFIL),
+            'projetos' => self::opcoes_projetos($curriculos, $perfis),
+            'curriculos' => $curriculos,
+            'perfis' => $perfis,
             'turmas' => self::opcoes(self::TABELA_TURMA),
             'especialidades' => self::opcoes(especialidades::TABELA_ESPECIALIDADE),
         ];
+    }
+
+    /**
+     * Opções de projeto com o currículo/perfil herdados pelos vínculos do curso.
+     *
+     * @param array $curriculos id => opção
+     * @param array $perfis id => opção
+     * @return array
+     */
+    private static function opcoes_projetos(array $curriculos, array $perfis): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(projetos::TABELA, null, 'title ASC, id ASC',
+                'id, title, curriculoid, perfilid') as $registro) {
+            $curriculoid = (int) ($registro->curriculoid ?? 0);
+            $perfilid = (int) ($registro->perfilid ?? 0);
+            $saida[(int) $registro->id] = [
+                'id' => (int) $registro->id,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
+                'curriculoid' => $curriculoid,
+                'curriculonome' => (string) ($curriculos[$curriculoid]['name'] ?? ''),
+                'perfilid' => $perfilid,
+                'perfilnome' => (string) ($perfis[$perfilid]['name'] ?? ''),
+            ];
+        }
+        return $saida;
     }
 
     /**

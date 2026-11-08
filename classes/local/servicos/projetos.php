@@ -19,10 +19,10 @@ namespace local_gestaoacademica\local\servicos;
 /**
  * Porta de escrita do projeto pedagógico de curso (AGENTS.md §16).
  *
- * O projeto (Projeto_ + 4 dígitos) é só o cadastro: os vínculos com curso,
- * currículo, perfil por competências, turmas e especialidades vivem na tabela de
- * vínculo do curso (`cursos::TABELA_VINCULO`), na etapa Vínculo do fluxo de
- * cursos e projetos pedagógicos.
+ * O projeto (Projeto_ + 4 dígitos) guarda a identificação, a regra de
+ * frequência e o currículo/perfil por competências que os vínculos do curso
+ * herdam. O curso, as turmas e as especialidades continuam na tabela de vínculo
+ * do curso (`cursos::TABELA_VINCULO`).
  *
  * @package    local_gestaoacademica
  * @copyright  2026
@@ -55,11 +55,17 @@ class projetos {
      */
     public static function listar(): array {
         global $DB;
+        $curriculos = self::opcoes(curriculos::TABELA_CURRICULO);
+        $perfis = self::opcoes(competencias::TABELA_PERFIL);
         $saida = [];
         foreach ($DB->get_records(self::TABELA, null, 'title ASC, id ASC') as $registro) {
-            $saida[] = self::formatar($registro);
+            $saida[] = self::formatar($registro, $curriculos, $perfis);
         }
-        return ['projetos' => $saida];
+        return [
+            'projetos' => $saida,
+            'curriculos' => array_values($curriculos),
+            'perfis' => array_values($perfis),
+        ];
     }
 
     /**
@@ -68,7 +74,7 @@ class projetos {
      * O código nunca vem do cliente: na criação é o próximo Projeto_ + 4 dígitos e,
      * na edição, o código gravado é preservado (AGENTS.md §6).
      *
-     * @param array $dados title, sigla, id
+     * @param array $dados title, sigla, frequencia, curriculoid, perfilid, id
      * @param int $userid
      * @return int
      */
@@ -80,11 +86,27 @@ class projetos {
         // edição quando o payload não a traz (§6).
         // O código é sempre do servidor; a rotina comum preserva o gravado na
         // edição e gera o próximo Projeto_ no cadastro novo (§6).
+        $id = (int) ($dados['id'] ?? 0);
+        $extras = ['frequencia' => self::normalizar_frequencia($dados['frequencia'] ?? 0)];
+        // Currículo e perfil por competências são os que o vínculo do curso
+        // herda; sem as chaves no payload (edição parcial/CSV) o gravado fica.
+        if (array_key_exists('curriculoid', $dados) || array_key_exists('perfilid', $dados) || $id <= 0) {
+            $curriculoid = (int) ($dados['curriculoid'] ?? 0);
+            $perfilid = (int) ($dados['perfilid'] ?? 0);
+            if ($curriculoid > 0) {
+                comum::validar_ids([$curriculoid], curriculos::TABELA_CURRICULO, 'erro_projeto_curriculo_invalido');
+            }
+            if ($perfilid > 0) {
+                comum::validar_ids([$perfilid], competencias::TABELA_PERFIL, 'erro_projeto_perfil_invalido');
+            }
+            $extras['curriculoid'] = $curriculoid;
+            $extras['perfilid'] = $perfilid;
+        }
         return comum::salvar_cadastro(self::TABELA, $dados, $userid, self::PREFIXO, [
             'validar_codigo' => false,
             'nome_do_codigo' => true,
             'sigla' => true,
-            'extras' => ['frequencia' => self::normalizar_frequencia($dados['frequencia'] ?? 0)],
+            'extras' => $extras,
         ]);
     }
 
@@ -132,12 +154,59 @@ class projetos {
     }
 
     /**
+     * Zera o currículo de projetos que apontavam para um currículo excluído.
+     *
+     * @param int $curriculoid
+     */
+    public static function limpar_curriculo(int $curriculoid): void {
+        global $DB;
+        if ($curriculoid > 0) {
+            $DB->set_field(self::TABELA, 'curriculoid', 0, ['curriculoid' => $curriculoid]);
+        }
+    }
+
+    /**
+     * Zera o perfil por competências de projetos que apontavam para um perfil excluído.
+     *
+     * @param int $perfilid
+     */
+    public static function limpar_perfil(int $perfilid): void {
+        global $DB;
+        if ($perfilid > 0) {
+            $DB->set_field(self::TABELA, 'perfilid', 0, ['perfilid' => $perfilid]);
+        }
+    }
+
+    /**
+     * Opções (id, title) de currículos e perfis por competências.
+     *
+     * @param string $tabela
+     * @return array
+     */
+    private static function opcoes(string $tabela): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records($tabela, null, 'title ASC, id ASC', 'id, title') as $registro) {
+            $saida[(int) $registro->id] = [
+                'id' => (int) $registro->id,
+                'name' => (string) $registro->title,
+                'title' => (string) $registro->title,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
      * Formato público do projeto pedagógico.
      *
      * @param \stdClass $registro
+     * @param array $curriculos id => opção
+     * @param array $perfis id => opção
      * @return array
      */
-    private static function formatar(\stdClass $registro): array {
+    private static function formatar(\stdClass $registro, array $curriculos = [], array $perfis = []): array {
+        $curriculoid = (int) ($registro->curriculoid ?? 0);
+        $perfilid = (int) ($registro->perfilid ?? 0);
         return [
             'id' => (int) $registro->id,
             'entidade' => self::PROJETO,
@@ -146,6 +215,10 @@ class projetos {
             'description' => (string) ($registro->description ?? ''),
             'sigla' => (string) ($registro->sigla ?? ''),
             'frequencia' => (int) ($registro->frequencia ?? 0),
+            'curriculoid' => $curriculoid,
+            'curriculonome' => (string) ($curriculos[$curriculoid]['name'] ?? ''),
+            'perfilid' => $perfilid,
+            'perfilnome' => (string) ($perfis[$perfilid]['name'] ?? ''),
             'timecreated' => (int) $registro->timecreated,
             'timemodified' => (int) $registro->timemodified,
         ];

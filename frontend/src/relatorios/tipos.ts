@@ -183,6 +183,14 @@ export interface ResumoProgramacao {
     ultimodia: number;
     /** Dias programados com a quantidade de eventos, para os gráficos. */
     dias: { data: number; eventos: number }[];
+    /** Cruzamento agregado com diário; null quando o usuário não tem ambas as permissões. */
+    integracao?: {
+        eventostotais: number;
+        eventosvinculados: number;
+        eventossemvinculo: number;
+        diariosvinculados: number;
+        percentualvinculado: number;
+    } | null;
 }
 
 /** Linha do relatório de cursos: o curso com o vínculo mais recente resolvido. */

@@ -130,7 +130,7 @@
         {#if perfis.length === 0}
             <p class="sys-vazio">Nenhum perfil por competências cadastrado.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Perfil por competências">
                     <thead>
@@ -179,7 +179,7 @@
         {#if funcoescognitivas.length === 0}
             <p class="sys-vazio">Nenhuma função cognitiva cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Função cognitiva">
                     <thead>
@@ -228,7 +228,7 @@
         {#if competencias.length === 0}
             <p class="sys-vazio">Nenhuma competência cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Competência">
                     <thead>

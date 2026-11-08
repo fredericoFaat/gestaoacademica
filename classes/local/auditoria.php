@@ -31,8 +31,11 @@ namespace local_gestaoacademica\local;
  * - **2** — SHA-256 com a descrição na cadeia;
  * - **3** — HMAC-SHA-256 com a descrição (formato legado, sem autenticar a versão);
  * - **4** — HMAC-SHA-256 que autentica a versão e todos os campos da linha.
- *   A chave `$CFG->local_gestaoacademica_auditoria_secret` é obrigatória e fica
- *   no `config.php`, fora do banco.
+ *   A chave vem do `config.php` (`$CFG->local_gestaoacademica_auditoria_secret`)
+ *   ou, quando ele não a define, de uma chave de 256 bits gerada na primeira
+ *   gravação e guardada em `config_plugins` (`auditoria_secret`). Uma chave não
+ *   é gerada quando já existem linhas HMAC: sem a chave original o histórico
+ *   deixa de ser verificável.
  *
  * `validar()` percorre a cadeia inteira e aponta onde ela quebra; o CLI
  * `cli/auditoria_validar.php` expõe o mesmo resultado para quem opera o site.
@@ -76,6 +79,9 @@ class auditoria {
 
     /** Locks mantidos até o fim da requisição quando a trilha entra numa transação. */
     private static array $locks = [];
+
+    /** Chave já resolvida na requisição (o validador recalcula muitos hashes). */
+    private static ?string $segredo = null;
 
     /** Indica se o release dos locks pendentes já foi registrado no shutdown. */
     private static bool $shutdownregistrado = false;
@@ -468,23 +474,106 @@ class auditoria {
     }
 
     /**
-     * Chave HMAC do site, definida no `config.php`.
+     * Chave HMAC persistente do site.
      *
-     * A chave fica fora do banco: quem lê o SGBD não consegue recalcular a cadeia
-     * com a descrição e a versão autenticadas. Sem a chave, novas gravações falham.
+     * A ordem de precedência é:
+     * 1. a chave do `config.php` (`$CFG->local_gestaoacademica_auditoria_secret`),
+     *    que mantém a chave fora do banco nas instalações que já a configuram;
+     * 2. a chave guardada em `config_plugins` (`local_gestaoacademica` /
+     *    `auditoria_secret`), gerada automaticamente e reutilizada nas próximas
+     *    execuções;
+     * 3. a geração de uma chave nova, **somente** quando a trilha não tem nenhuma
+     *    linha HMAC. Com histórico HMAC, uma chave diferente não recupera a
+     *    verificação dos registros anteriores e a gravação é recusada.
      *
-     * @return string
+     * A geração roda sob um lock do Moodle: duas requisições simultâneas não
+     * podem criar chaves diferentes e sobrescrever a primeira (a chave perdida
+     * invalidaria as linhas já gravadas com ela).
+     *
+     * @return string chave válida ou string vazia quando não há como recuperá-la
      */
     private static function segredo(): string {
         global $CFG;
 
-        return isset($CFG->local_gestaoacademica_auditoria_secret)
-            ? (string) $CFG->local_gestaoacademica_auditoria_secret
-            : '';
+        // Uma resolução por requisição: sem isso o validador tentaria o lock e a
+        // consulta de histórico para cada linha da cadeia.
+        if (self::$segredo !== null) {
+            return self::$segredo;
+        }
+
+        if (isset($CFG->local_gestaoacademica_auditoria_secret)) {
+            $segredo = (string) $CFG->local_gestaoacademica_auditoria_secret;
+            if (self::segredo_valido($segredo)) {
+                return self::$segredo = $segredo;
+            }
+        }
+
+        $segredo = get_config('local_gestaoacademica', 'auditoria_secret');
+        if (is_string($segredo) && self::segredo_valido($segredo)) {
+            return self::$segredo = $segredo;
+        }
+
+        // A chave vazia não fica em cache: a instalação pode receber a chave
+        // logo depois (config.php ou gravação concorrente) e a próxima chamada
+        // precisa enxergá-la.
+        return self::gerar_segredo();
     }
 
     /**
-     * Indica se a chave externa tem o mínimo de 256 bits documentado.
+     * Gera e guarda a chave HMAC, se a instalação ainda não tem histórico HMAC.
+     *
+     * @return string chave criada (ou já existente) ou string vazia
+     */
+    private static function gerar_segredo(): string {
+        $fabrica = \core\lock\lock_config::get_lock_factory('local_gestaoacademica');
+        $lock = $fabrica->get_lock('auditoria_secret', self::LOCK_ESPERA);
+
+        if (!$lock) {
+            return '';
+        }
+
+        try {
+            // Outra requisição pode ter gravado a chave enquanto esperávamos.
+            $segredo = get_config('local_gestaoacademica', 'auditoria_secret');
+            if (is_string($segredo) && self::segredo_valido($segredo)) {
+                return $segredo;
+            }
+
+            // Com histórico HMAC, gerar outra chave não recupera o que já existe.
+            if (self::tem_registros_hmac()) {
+                return '';
+            }
+
+            $segredo = bin2hex(random_bytes(32));
+            set_config('auditoria_secret', $segredo, 'local_gestaoacademica');
+
+            return $segredo;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Indica se a trilha já tem linhas HMAC, que exigem a chave original.
+     *
+     * @return bool
+     */
+    private static function tem_registros_hmac(): bool {
+        global $DB;
+
+        if (!$DB->get_manager()->table_exists(self::TABELA)) {
+            return false;
+        }
+
+        return $DB->record_exists_select(
+            self::TABELA,
+            'versao >= :versao',
+            ['versao' => self::VERSAO_HMAC]
+        );
+    }
+
+    /**
+     * Indica se a chave tem o mínimo de 256 bits documentado.
      *
      * @param string $segredo
      * @return bool
@@ -499,7 +588,7 @@ class auditoria {
         return max(0, (int) ($CFG->local_gestaoacademica_auditoria_legado_ate_id ?? 0));
     }
 
-    /** Devolve a chave externa para a assinatura dos checkpoints remotos. */
+    /** Devolve a chave HMAC para a assinatura dos checkpoints remotos. */
     public static function chave_checkpoint(): string {
         $segredo = self::segredo();
         if (!self::segredo_valido($segredo)) {

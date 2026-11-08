@@ -317,6 +317,18 @@ final class acoes_curriculo {
             )]);
             return true;
 
+        case 'curriculo_avaliacao_projetos':
+            // Cascata da Nova avaliação: projeto → currículos herdados do vínculo do curso.
+            resposta::enviar(['ok' => true, 'projetos' => curriculos::projetos_do_vinculo()]);
+            return true;
+
+        case 'curriculo_ementas_unidades':
+            // Ementas das unidades escolhidas: contexto da avaliação (§16).
+            resposta::enviar(['ok' => true, 'ementas' => curriculos::ementas_das_unidades(
+                is_array($payload['unidadecurricularids'] ?? null) ? $payload['unidadecurricularids'] : []
+            )]);
+            return true;
+
         case 'curriculo_salvar':
             $entidadeCurriculo = (string) ($payload['entidade'] ?? '');
             if ($entidadeCurriculo === curriculos::PERIODO) {
@@ -465,15 +477,38 @@ final class acoes_curriculo {
             resposta::enviar(['ok' => true, 'cursos' => avaliacao_aprendizagem::cursos()]);
             return true;
 
+        case 'avaliacao_aprendizagem_livros':
+            resposta::enviar(['ok' => true, 'livros' => avaliacao_aprendizagem::listar_livros()]);
+            return true;
+
+        case 'avaliacao_aprendizagem_projetos':
+            resposta::enviar(['ok' => true, 'projetos' => avaliacao_aprendizagem::projetos(
+                (int) ($payload['cursoid'] ?? 0)
+            )]);
+            return true;
+
+        case 'avaliacao_aprendizagem_curriculos':
+            resposta::enviar(['ok' => true, 'curriculos' => avaliacao_aprendizagem::curriculos(
+                (int) ($payload['cursoid'] ?? 0),
+                (int) ($payload['projetoid'] ?? 0)
+            )]);
+            return true;
+
         case 'avaliacao_aprendizagem_unidades':
             resposta::enviar(['ok' => true, 'unidades' => avaliacao_aprendizagem::unidades(
-                (int) ($payload['cursoid'] ?? 0)
+                (int) ($payload['curriculoid'] ?? 0)
+            )]);
+            return true;
+
+        case 'avaliacao_aprendizagem_ementas':
+            resposta::enviar(['ok' => true, 'ementas' => avaliacao_aprendizagem::ementas(
+                (int) ($payload['unidadecurricularid'] ?? 0)
             )]);
             return true;
 
         case 'avaliacao_aprendizagem_cursos_moodle':
             resposta::enviar(['ok' => true, 'cursos' => avaliacao_aprendizagem::cursos_moodle(
-                (int) ($payload['cursoid'] ?? 0),
+                (int) ($payload['curriculoid'] ?? 0),
                 (int) ($payload['unidadecurricularid'] ?? 0)
             )]);
             return true;
@@ -481,6 +516,8 @@ final class acoes_curriculo {
         case 'avaliacao_aprendizagem_estudantes':
             resposta::enviar(['ok' => true, 'estudantes' => avaliacao_aprendizagem::estudantes(
                 (int) ($payload['cursoid'] ?? 0),
+                (int) ($payload['projetoid'] ?? 0),
+                (int) ($payload['curriculoid'] ?? 0),
                 (int) ($payload['unidadecurricularid'] ?? 0),
                 (int) ($payload['courseid'] ?? 0)
             )]);
@@ -492,29 +529,46 @@ final class acoes_curriculo {
             )]);
             return true;
 
-        case 'avaliacao_aprendizagem_atividades':
-            resposta::enviar(['ok' => true, 'atividades' => avaliacao_aprendizagem::atividades(
+        case 'avaliacao_aprendizagem_avaliacoes_curso':
+            // Herança do curso: as avaliações das unidades dos currículos do vínculo.
+            resposta::enviar(['ok' => true, 'avaliacoes' => avaliacao_aprendizagem::avaliacoes_do_curso(
+                (int) ($payload['cursoid'] ?? 0)
+            )]);
+            return true;
+
+        case 'avaliacao_aprendizagem_quizzes':
+            resposta::enviar(['ok' => true, 'quizzes' => avaliacao_aprendizagem::quizzes(
                 (int) ($payload['courseid'] ?? 0)
             )]);
             return true;
 
         case 'avaliacao_aprendizagem_notas':
-            resposta::enviar(['ok' => true, 'notas' => (object) avaliacao_aprendizagem::notas(
-                (int) ($payload['unidadecurricularid'] ?? 0),
-                (int) ($payload['avaliacaoid'] ?? 0)
-            )]);
+            $unidadeNotas = (int) ($payload['unidadecurricularid'] ?? 0);
+            $avaliacaoNotas = (int) ($payload['avaliacaoid'] ?? 0);
+            $ementaidsNotas = is_array($payload['ementaids'] ?? null) ? $payload['ementaids'] : [];
+            resposta::enviar([
+                'ok' => true,
+                'notas' => (object) avaliacao_aprendizagem::notas($unidadeNotas, $avaliacaoNotas, $ementaidsNotas),
+                'quizzes' => (object) avaliacao_aprendizagem::quizzes_das_colunas(
+                    $unidadeNotas, $avaliacaoNotas, $ementaidsNotas
+                ),
+            ]);
             return true;
 
         case 'avaliacao_aprendizagem_campos_criar':
             $unidadeCampos = (int) ($payload['unidadecurricularid'] ?? 0);
             $avaliacaoCampos = (int) ($payload['avaliacaoid'] ?? 0);
+            $ementaidsCampos = is_array($payload['ementaids'] ?? null) ? $payload['ementaids'] : [];
             $estudantesCampos = is_array($payload['userids'] ?? null) ? $payload['userids'] : [];
+            $quizCampos = (int) ($payload['quizid'] ?? 0);
             $camposCriados = avaliacao_aprendizagem::criar_campos($unidadeCampos, $avaliacaoCampos,
-                $estudantesCampos, (int) $USER->id);
+                $ementaidsCampos, $estudantesCampos, (int) $USER->id, $quizCampos);
             resposta::auditar('avaliacao_campos_criar', avaliacao_aprendizagem::ENTIDADE, $unidadeCampos,
                 'Campos de nota criados para ' . $camposCriados['criados'] . ' estudante(s).', [
                     'unidadecurricularid' => $unidadeCampos,
                     'avaliacaoid' => $avaliacaoCampos,
+                    'ementaids' => $ementaidsCampos,
+                    'quizid' => $quizCampos,
                     'criados' => $camposCriados['criados'],
                     'estudantes' => count($estudantesCampos),
                 ]);
@@ -522,21 +576,26 @@ final class acoes_curriculo {
                 'ok' => true,
                 'criados' => $camposCriados['criados'],
                 'notas' => (object) $camposCriados['notas'],
+                'quizzes' => (object) $camposCriados['quizzes'],
             ]);
             return true;
 
         case 'avaliacao_aprendizagem_nota_salvar':
             $unidadeNotaSalva = (int) ($payload['unidadecurricularid'] ?? 0);
             $avaliacaoNotaSalva = (int) ($payload['avaliacaoid'] ?? 0);
+            $ementaNotaSalva = (int) ($payload['ementaid'] ?? 0);
             $estudanteNota = (int) ($payload['userid'] ?? 0);
+            $quizNotaSalva = (int) ($payload['quizid'] ?? 0);
             $notaSalva = avaliacao_aprendizagem::salvar_nota($unidadeNotaSalva, $avaliacaoNotaSalva,
-                $estudanteNota, $payload['nota'] ?? '', (int) $USER->id);
+                $ementaNotaSalva, $estudanteNota, $payload['nota'] ?? '', (int) $USER->id, $quizNotaSalva);
             resposta::auditar('avaliacao_nota_salvar', avaliacao_aprendizagem::ENTIDADE, $unidadeNotaSalva,
                 'Nota lançada para o estudante #' . $estudanteNota . '.', [
                     'unidadecurricularid' => $unidadeNotaSalva,
                     'avaliacaoid' => $avaliacaoNotaSalva,
+                    'ementaid' => $ementaNotaSalva,
                     'userid' => $estudanteNota,
                     'nota' => $notaSalva['nota'],
+                    'quizid' => $quizNotaSalva,
                 ]);
             resposta::enviar(['ok' => true, 'id' => $notaSalva['id'], 'nota' => $notaSalva['nota']]);
             return true;
@@ -544,13 +603,16 @@ final class acoes_curriculo {
         case 'avaliacao_aprendizagem_replicar':
             $unidadeReplica = (int) ($payload['unidadecurricularid'] ?? 0);
             $avaliacaoReplica = (int) ($payload['avaliacaoid'] ?? 0);
-            $replica = avaliacao_aprendizagem::replicar($unidadeReplica, $avaliacaoReplica,
-                (int) ($payload['courseid'] ?? 0), (int) ($payload['gradeitemid'] ?? 0), (int) $USER->id);
+            $ementaidsReplica = is_array($payload['ementaids'] ?? null) ? $payload['ementaids'] : [];
+            $quizReplica = (int) ($payload['quizid'] ?? 0);
+            $replica = avaliacao_aprendizagem::replicar($unidadeReplica, $avaliacaoReplica, $ementaidsReplica,
+                (int) ($payload['courseid'] ?? 0), $quizReplica, (int) $USER->id);
             resposta::auditar('avaliacao_replicar', avaliacao_aprendizagem::ENTIDADE, $unidadeReplica,
                 'Notas replicadas do livro de notas: ' . $replica['atualizados'] . ' estudante(s).', [
                     'unidadecurricularid' => $unidadeReplica,
                     'avaliacaoid' => $avaliacaoReplica,
-                    'gradeitemid' => (int) ($payload['gradeitemid'] ?? 0),
+                    'ementaids' => $ementaidsReplica,
+                    'quizid' => $quizReplica,
                     'atualizados' => $replica['atualizados'],
                     'semnota' => $replica['semnota'],
                 ]);
@@ -560,6 +622,36 @@ final class acoes_curriculo {
                 'semnota' => $replica['semnota'],
                 'notas' => (object) $replica['notas'],
             ]);
+            return true;
+
+        case 'avaliacao_aprendizagem_livro':
+            resposta::enviar(['ok' => true] + avaliacao_aprendizagem::livro(
+                (int) ($payload['cursoid'] ?? 0),
+                (int) ($payload['projetoid'] ?? 0),
+                (int) ($payload['curriculoid'] ?? 0),
+                (int) ($payload['unidadecurricularid'] ?? 0)
+            ));
+            return true;
+
+        case 'avaliacao_aprendizagem_livro_salvar':
+            $unidadeLivro = (int) ($payload['unidadecurricularid'] ?? 0);
+            $linhasLivro = is_array($payload['linhas'] ?? null) ? $payload['linhas'] : [];
+            $livroSalvo = avaliacao_aprendizagem::salvar_livro(
+                (int) ($payload['cursoid'] ?? 0),
+                (int) ($payload['projetoid'] ?? 0),
+                (int) ($payload['curriculoid'] ?? 0),
+                $unidadeLivro,
+                $linhasLivro,
+                (int) $USER->id
+            );
+            resposta::auditar('avaliacao_livro_salvar', avaliacao_aprendizagem::ENTIDADE, $unidadeLivro,
+                'Livro de notas da unidade #' . $unidadeLivro . ': ' . $livroSalvo['gravadas'] . ' nota(s).', [
+                    'unidadecurricularid' => $unidadeLivro,
+                    'gravadas' => $livroSalvo['gravadas'],
+                    'alunos' => $livroSalvo['alunos'],
+                    'avaliacoes' => $livroSalvo['avaliacoes'],
+                ]);
+            resposta::enviar(['ok' => true] + $livroSalvo);
             return true;
 
         case 'neuro_unidades':

@@ -8,7 +8,7 @@
     import SelecaoLote from '../lib/SelecaoLote.svelte';
     import SelecaoCaixa from '../lib/SelecaoCaixa.svelte';
     import Paginacao from '../lib/Paginacao.svelte';
-    import { paginar, totalPaginas } from '../lib/paginar';
+    import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
     import { CSV_CURRICULO } from './types';
     import type {
         AvaliacaoCurriculo,
@@ -73,6 +73,14 @@
     let vinculosPagina = $derived(paginar(vinculos, pagina));
     let avaliacoesPagina = $derived(paginar(avaliacoes, pagina));
     let avaliacaotiposPagina = $derived(paginar(avaliacaotipos, pagina));
+    // O total é de cada tabela: o pré-requisito lista os vínculos, não só os que
+    // já têm pré-requisitos (que é o recorte da seleção em lote).
+    let paginasModulos = $derived(totalPaginas(modulos));
+    let paginasPeriodos = $derived(totalPaginas(periodos));
+    let paginasCurriculos = $derived(totalPaginas(curriculos));
+    let paginasVinculos = $derived(totalPaginas(vinculos));
+    let paginasAvaliacaoTipos = $derived(totalPaginas(avaliacaotipos));
+    let paginasAvaliacoes = $derived(totalPaginas(avaliacoes));
     // A seleção é da lista visível: trocar de etapa limpa a marcação, porque os ids
     // marcados são de outra tabela.
     let etapaAnterior = '';
@@ -99,7 +107,7 @@
         curriculo: 'Excluir currículo',
         vinculo: 'Excluir vínculo',
         avaliacao_tipo: 'Excluir modalidade de avaliação',
-        avaliacao: 'Excluir avaliação',
+        avaliacao: 'Excluir avaliação da aprendizagem',
     };
     const MENSAGEM_EXCLUSAO: Record<string, string> = {
         modulo: 'Módulo excluído.',
@@ -107,7 +115,7 @@
         curriculo: 'Currículo excluído.',
         vinculo: 'Vínculo excluído.',
         avaliacao_tipo: 'Modalidade de avaliação excluída.',
-        avaliacao: 'Avaliação excluída.',
+        avaliacao: 'Avaliação da aprendizagem excluída.',
     };
 
     /** Carrega as listas do currículo; a etapa ativa escolhe qual tabela aparece. */
@@ -188,7 +196,7 @@
         {#if modulos.length === 0}
             <p class="sys-vazio">Nenhum módulo cadastrado.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Módulo">
                     <thead>
@@ -229,12 +237,14 @@
                     </tbody>
                 </Table>
             </div>
+            <Paginacao pagina={paginaEfetiva(pagina, paginasModulos)} paginas={paginasModulos}
+                rotulo="módulos do currículo" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'periodo'}
         {#if periodos.length === 0}
             <p class="sys-vazio">Nenhum tipo de período cadastrado.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Período">
                     <thead>
@@ -275,12 +285,14 @@
                     </tbody>
                 </Table>
             </div>
+            <Paginacao pagina={paginaEfetiva(pagina, paginasPeriodos)} paginas={paginasPeriodos}
+                rotulo="períodos do currículo" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'curriculo'}
         {#if curriculos.length === 0}
             <p class="sys-vazio">Nenhum currículo cadastrado.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Currículo">
                     <thead>
@@ -322,12 +334,14 @@
                     </tbody>
                 </Table>
             </div>
+            <Paginacao pagina={paginaEfetiva(pagina, paginasCurriculos)} paginas={paginasCurriculos}
+                rotulo="currículos" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'vinculo'}
         {#if vinculos.length === 0}
             <p class="sys-vazio">Nenhuma unidade didática vinculada a um currículo.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label="Cadastrados: Vínculos do currículo">
                     <thead>
                         <tr>
@@ -372,12 +386,14 @@
                     </tbody>
                 </Table>
             </div>
+            <Paginacao pagina={paginaEfetiva(pagina, paginasVinculos)} paginas={paginasVinculos}
+                rotulo="vínculos do currículo" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'prerequisito'}
         {#if vinculos.length === 0}
             <p class="sys-vazio">Nenhuma unidade didática vinculada a um currículo.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Pré-requisitos da unidade didática">
                     <thead>
@@ -426,12 +442,14 @@
                     </tbody>
                 </Table>
             </div>
+            <Paginacao pagina={paginaEfetiva(pagina, paginasVinculos)} paginas={paginasVinculos}
+                rotulo="pré-requisitos" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else if entidade === 'avaliacao_tipo'}
         {#if avaliacaotipos.length === 0}
             <p class="sys-vazio">Nenhuma modalidade de avaliação cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de avaliação">
                     <thead>
@@ -472,14 +490,16 @@
                     </tbody>
                 </Table>
             </div>
+            <Paginacao pagina={paginaEfetiva(pagina, paginasAvaliacaoTipos)} paginas={paginasAvaliacaoTipos}
+                rotulo="modalidades de avaliação" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {:else}
         {#if avaliacoes.length === 0}
-            <p class="sys-vazio">Nenhuma avaliação cadastrada.</p>
+            <p class="sys-vazio">Nenhuma avaliação da aprendizagem cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
-                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Avaliação">
+                    class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Avaliação da aprendizagem">
                     <thead>
                         <tr>
                             <th scope="col"><span class="sr-only">Seleção</span></th>
@@ -487,8 +507,9 @@
                             <th scope="col">Título</th>
                             <th scope="col">Descrição</th>
                             <th scope="col">Sigla</th>
+                            <th scope="col">Modalidades de avaliação</th>
                             <th scope="col">Unidades didáticas</th>
-                            <th scope="col">Tipos</th>
+                            <th scope="col">Ementas</th>
                             <th scope="col">Quizzes</th>
                             <th scope="col"><span class="sys-muted">Ações</span></th>
                         </tr>
@@ -501,8 +522,9 @@
                                 <td>{avaliacao.title}</td>
                                 <td>{avaliacao.description || SEM_DATA}</td>
                                 <td>{avaliacao.sigla || SEM_DATA}</td>
-                                <td>{avaliacao.unidades.length > 0 ? avaliacao.unidades.join(', ') : SEM_DATA}</td>
                                 <td>{avaliacao.tipos.length > 0 ? avaliacao.tipos.join(', ') : SEM_DATA}</td>
+                                <td>{avaliacao.unidades.length > 0 ? avaliacao.unidades.join(', ') : SEM_DATA}</td>
+                                <td>{avaliacao.ementas.length > 0 ? avaliacao.ementas.join(', ') : SEM_DATA}</td>
                                 <td>{avaliacao.quizzes.length > 0 ? avaliacao.quizzes.join(', ') : SEM_DATA}</td>
                                 <td class="gs-acoes">
                                     <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
@@ -525,6 +547,8 @@
                     </tbody>
                 </Table>
             </div>
+            <Paginacao pagina={paginaEfetiva(pagina, paginasAvaliacoes)} paginas={paginasAvaliacoes}
+                rotulo="avaliações" aoMudar={(nova) => (pagina = nova)} />
         {/if}
     {/if}
 </div>

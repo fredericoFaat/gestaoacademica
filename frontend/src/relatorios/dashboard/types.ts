@@ -17,6 +17,7 @@ export interface Kpis {
     diarios: number;
     programacoes: number;
     cursosVinculados: number;
+    cursosTotal: number;
     fluxosPendentes: number;
     pareceresPeriodo: number;
     taxaPresenca: number;
@@ -83,6 +84,25 @@ export interface Presenca {
     total: number;
 }
 
+/** Etapa com maior concentração de fluxos abertos. */
+export interface Gargalo {
+    modalidade: Modalidade;
+    ordem: number;
+    tipo: string;
+    quantidade: number;
+    idadeMediaDias: number;
+    maisAntigoDias: number;
+}
+
+/** Cruzamento agregado entre eventos programados e diários. */
+export interface IntegracaoProgramacaoDiario {
+    eventostotais: number;
+    eventosvinculados: number;
+    eventossemvinculo: number;
+    diariosvinculados: number;
+    percentualvinculado: number;
+}
+
 /** Alerta estruturado: o texto é montado na tela, a partir de `chave`. */
 export interface Alerta {
     nivel: 'alto' | 'medio' | 'baixo';
@@ -115,15 +135,23 @@ export interface CadastrosResumo {
 }
 
 export interface ResumoDashboard {
+    areasDisponiveis: Record<'enquetes' | 'informes' | 'avisos' | 'listas' | 'diarios' | 'programacoes' | 'cursos', boolean>;
     periodo: Periodo;
     kpis: Kpis;
     cadastros: CadastrosResumo;
     volumeModalidade: VolumeModalidade;
+    /** Totais criados no intervalo exato solicitado (inclui meses históricos). */
+    volumePeriodo?: Record<string, number>;
     taxaEnqueteSerie: TaxaMes[];
     fluxosPorEtapa: FluxoEtapa[];
     fluxosPendentes: FluxoPendente[];
+    gargalos: Gargalo[];
+    pendenciasCriticas: number;
+    pendenciasAtencao: number;
     cargaCursos: CargaCurso[];
     eventosDiaSemana: EventosDia[];
     presenca: Presenca;
     alertas: Alerta[];
+    alertasFrequenciaTotal: number | null;
+    integracaoProgramacaoDiario: IntegracaoProgramacaoDiario | null;
 }

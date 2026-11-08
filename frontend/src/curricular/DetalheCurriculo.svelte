@@ -22,7 +22,7 @@
         curriculo: 'Currículo',
         vinculo: 'Vínculo do currículo',
         avaliacao_tipo: 'Modalidade de avaliação',
-        avaliacao: 'Avaliação',
+        avaliacao: 'Avaliação da aprendizagem',
     };
 
 </script>
@@ -70,10 +70,12 @@
             {#if registro.entidade === 'avaliacao'}
                 <dt>Sigla</dt>
                 <dd>{registro.sigla || SEM_DATA}</dd>
-                <dt>Unidades didáticas</dt>
-                <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : SEM_DATA}</dd>
                 <dt>Modalidades de avaliação</dt>
                 <dd>{registro.tipos.length > 0 ? registro.tipos.join(', ') : SEM_DATA}</dd>
+                <dt>Unidades didáticas</dt>
+                <dd>{registro.unidades.length > 0 ? registro.unidades.join(', ') : SEM_DATA}</dd>
+                <dt>Ementas</dt>
+                <dd>{registro.ementas.length > 0 ? registro.ementas.join(', ') : SEM_DATA}</dd>
                 <dt>Quizzes</dt>
                 <dd>{registro.quizzes.length > 0 ? registro.quizzes.join(', ') : SEM_DATA}</dd>
             {/if}

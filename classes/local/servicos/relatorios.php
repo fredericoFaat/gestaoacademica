@@ -116,7 +116,7 @@ class relatorios {
             $dados['diarios'] = self::resumo_diarios();
         }
         if (autorizacoes::pode('rel_programacao', $userid)) {
-            $dados['programacoes'] = self::resumo_programacao();
+            $dados['programacoes'] = self::resumo_programacao(autorizacoes::pode('rel_diario', $userid));
         }
         if (autorizacoes::pode('rel_curso', $userid)) {
             $dados['cursos'] = self::resumo_cursos();
@@ -1091,7 +1091,7 @@ class relatorios {
      *
      * @return array
      */
-    public static function resumo_programacao(): array {
+    public static function resumo_programacao(bool $comintegracao = false): array {
         global $DB;
 
         $sql = "SELECT p.id, p.agendaid, p.modalidadeid, p.timecreated, p.timemodified,
@@ -1106,10 +1106,11 @@ class relatorios {
             return [];
         }
 
-        $dados = self::dados_das_programacoes(array_map(
-            static fn($item): int => (int) $item->id,
-            $programacoes
-        ));
+        $programacaoids = array_map(static fn($item): int => (int) $item->id, $programacoes);
+        $dados = self::dados_das_programacoes($programacaoids);
+        // O cruzamento só entra quando o usuário também pode consultar diários.
+        // É agregado: não expõe títulos, docentes ou dados de discentes.
+        $integracao = $comintegracao ? self::integracao_diarios_programacao($programacaoids) : [];
 
         $saida = [];
         foreach ($programacoes as $programa) {
@@ -1146,9 +1147,61 @@ class relatorios {
                     array_keys($dias),
                     array_values($dias)
                 ),
+                'integracao' => $integracao[$id] ?? null,
             ];
         }
 
+        return $saida;
+    }
+
+    /**
+     * Indicadores agregados do vínculo entre eventos programados e diários.
+     *
+     * O evento é considerado vinculado quando existe relação em diario_evento
+     * com um diário ainda existente. Isso não comprova execução da aula.
+     *
+     * @param int[] $programacaoids
+     * @return array<int, array{eventostotais:int,eventosvinculados:int,eventossemvinculo:int,diariosvinculados:int,percentualvinculado:float}>
+     */
+    private static function integracao_diarios_programacao(array $programacaoids): array {
+        global $DB;
+
+        $programacaoids = comum::ids_array($programacaoids);
+        if (!$programacaoids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($programacaoids, SQL_PARAMS_NAMED, 'intprg');
+        // Agregação no banco: COUNT DISTINCT evita duplicar o evento quando
+        // ele aparece em mais de um diário e evita listas grandes de eventoid.
+        $registros = $DB->get_records_sql(
+            "SELECT d.programacaoid,
+                    COUNT(DISTINCT ev.id) AS eventostotais,
+                    COUNT(DISTINCT CASE WHEN di.id IS NOT NULL THEN ev.id ELSE NULL END) AS eventosvinculados,
+                    COUNT(DISTINCT di.id) AS diariosvinculados
+               FROM {" . programacao::TABELA_EVENTO . "} ev
+               JOIN {" . programacao::TABELA_DIA . "} d ON d.id = ev.diaid
+          LEFT JOIN {" . diarios::TABELA_EVENTO . "} de ON de.eventoid = ev.id
+          LEFT JOIN {" . diarios::TABELA . "} di ON di.id = de.diarioid
+              WHERE d.programacaoid $insql
+           GROUP BY d.programacaoid",
+            $params
+        );
+
+        $saida = [];
+        foreach ($programacaoids as $programacaoid) {
+            $registro = $registros[$programacaoid] ?? null;
+            $eventostotais = (int) ($registro->eventostotais ?? 0);
+            $eventosvinculados = (int) ($registro->eventosvinculados ?? 0);
+            $saida[$programacaoid] = [
+                'eventostotais' => $eventostotais,
+                'eventosvinculados' => $eventosvinculados,
+                'eventossemvinculo' => max(0, $eventostotais - $eventosvinculados),
+                'diariosvinculados' => (int) ($registro->diariosvinculados ?? 0),
+                'percentualvinculado' => $eventostotais > 0
+                    ? round(($eventosvinculados / $eventostotais) * 100, 1)
+                    : 0.0,
+            ];
+        }
         return $saida;
     }
 
@@ -1666,6 +1719,7 @@ class relatorios {
             return [];
         }
         $unidades = $DB->get_records_menu(unidades::TABELA_UNIDADE, null, '', 'id, title');
+        $ementas = $DB->get_records_menu(unidades::TABELA_EMENTA, null, '', 'id, title');
         $tipos = $DB->get_records_menu(curriculos::TABELA_AVALIACAO_TIPO, null, '', 'id, title');
         $cursosPorUnidade = [];
         foreach ($DB->get_records(curriculos::TABELA_VINCULO, ['curriculoid' => $curriculoid], '',
@@ -1691,6 +1745,7 @@ class relatorios {
                 'title' => (string) $registro->title,
                 'tipos' => self::nomes_das_listas(comum::ids_array($registro->avaliacaotipoids), $tipos),
                 'unidades' => self::nomes_das_listas($ids, $unidades),
+                'ementas' => self::nomes_das_listas(comum::ids_array($registro->ementaids ?? ''), $ementas),
                 'quizzes' => self::quizzes_dos_ids(comum::ids_array($registro->quizids)),
                 'courseids' => array_values($courseids),
             ];

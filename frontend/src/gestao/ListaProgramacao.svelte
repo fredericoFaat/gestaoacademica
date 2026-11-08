@@ -127,7 +127,7 @@
         {#if agendas.length === 0}
             <p class="sys-vazio">Nenhuma agenda cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Agenda">
                     <thead>
@@ -176,7 +176,7 @@
         {#if modalidades.length === 0}
             <p class="sys-vazio">Nenhuma modalidade de horário cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Modalidade de horário">
                     <thead>
@@ -225,7 +225,7 @@
         {#if programacoes.length === 0}
             <p class="sys-vazio">Nenhuma programação cadastrada.</p>
         {:else}
-            <div class="overflow-x-auto">
+            <div class="gs-lista-tabela">
                 <Table hoverable={true} striped={true} border={false}
                     class="sys-tabela gs-cadastrados-tabela" aria-label="Cadastrados: Programação">
                     <thead>
