@@ -565,7 +565,12 @@ class enquetes {
         if ($entidade === 'tipo' && $DB->record_exists(self::TABELA_ENQUETE, ['tipoid' => $id])) {
             throw new \moodle_exception('erro_tipo_em_uso', 'local_gestaoacademica');
         }
-        if ($entidade === 'modalidade' && $DB->record_exists(self::TABELA_ENQUETE, ['modalidadeid' => $id])) {
+        // `modalidadeid` é compartilhada por registros de modalidades diferentes
+        // (o aviso guarda ali o id da modalidade de aviso). Só a enquete cita a
+        // modalidade de enquete; sem o filtro, um aviso com o mesmo id numérico
+        // bloqueava a exclusão da modalidade.
+        if ($entidade === 'modalidade' && $DB->record_exists_select(self::TABELA_ENQUETE,
+                'modalidadeid = ? AND modalidade = ?', [$id, 'enquete'])) {
             throw new \moodle_exception('erro_modalidade_em_uso', 'local_gestaoacademica');
         }
 

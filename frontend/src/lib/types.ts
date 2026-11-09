@@ -626,7 +626,9 @@ export interface ProgramacaoEvento {
     endtime: string;
     unidadeids: number[];
     unidades: string[];
-    /** Projeto pedagógico do evento (0 = sem projeto). */
+    /** Curso do Moodle do evento, de onde vem o projeto herdado (0 = sem curso). */
+    courseid?: number;
+    /** Projeto pedagógico herdado do curso (0 = sem projeto). */
     projetoid?: number;
     /** Subturmas herdadas do projeto mantidas no evento. */
     subturmaids?: number[];
@@ -967,11 +969,13 @@ export interface Docencia {
     unidadeids: number[];
     unidades: string[];
     unidadesemvigor: number;
-    /** Ocupações e setores do docente, escolhidos no multiselect. */
+    /** Ocupações, setores e certificações do docente, escolhidos no multiselect. */
     ocupacaoids: number[];
     ocupacoes: string[];
     setorids: number[];
     setores: string[];
+    certificacaoids: number[];
+    certificacoes: string[];
     /** Vigência em timestamp (a de término vale até o fim do dia). */
     datainicio: number;
     datafim: number;

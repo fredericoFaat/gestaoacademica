@@ -163,6 +163,18 @@ class neuro_atividades {
     }
 
     /**
+     * Detalhe de uma atividade cadastrada.
+     *
+     * @param int $id
+     * @return array
+     */
+    public static function detalhar(int $id): array {
+        global $DB;
+        $registro = $DB->get_record(self::TABELA, ['id' => $id], '*', MUST_EXIST);
+        return self::montar($registro);
+    }
+
+    /**
      * Área das atividades especializadas de cada questionário.
      *
      * O perfil cognitivo mostra a área da atividade especializada
@@ -357,8 +369,9 @@ class neuro_atividades {
             return [];
         }
         $saida = [];
-        foreach ($DB->get_records_list($tabela, 'id', $ids, '', 'id, title') as $registro) {
-            $saida[] = ['id' => (int) $registro->id, 'nome' => (string) $registro->title];
+        // Quiz e lesson usam `name` (não `title`) como rótulo da atividade.
+        foreach ($DB->get_records_list($tabela, 'id', $ids, '', 'id, name') as $registro) {
+            $saida[] = ['id' => (int) $registro->id, 'nome' => (string) $registro->name];
         }
         return $saida;
     }

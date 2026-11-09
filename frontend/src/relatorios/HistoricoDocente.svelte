@@ -16,7 +16,7 @@
     import Alerta from '../lib/ui/Alerta.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import Kpi from './paineis/Kpi.svelte';
-    import Cartao from './paineis/Cartao.svelte';
+    import CartaoPainel from './dashboard/CartaoPainel.svelte';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -34,6 +34,20 @@
         inicio: number;
         fim: number;
         designacoes: string[];
+    }
+
+    interface Certificacao {
+        id: number;
+        nome: string;
+        sigla: string;
+    }
+
+    interface Designacao {
+        titulo: string;
+        inicio: number;
+        fim: number;
+        emvigor: boolean;
+        certificacoes: Certificacao[];
     }
 
     interface Evento {
@@ -65,6 +79,7 @@
     interface Relatorio {
         usuario: Docente;
         unidades: Unidade[];
+        designacoes: Designacao[];
         eventos: Evento[];
         enquetes: Grupo;
         informes: Grupo;
@@ -125,6 +140,13 @@
         return `${inicio} a ${fim}`;
     }
 
+    /** Vigência pelos campos de uma designação. */
+    function vigenciaDesignacao(designacao: Designacao): string {
+        const inicio = designacao.inicio > 0 ? dataCurta(designacao.inicio) : SEM_DATA;
+        const fim = designacao.fim > 0 ? dataCurta(designacao.fim) : SEM_DATA;
+        return `${inicio} a ${fim}`;
+    }
+
     /** Linha de participação: os selos do que o docente fez naquele fluxo. */
     const ROTULOS_FLUXO: { chave: keyof Pick<ItemFluxo, 'encaminhado' | 'respondido' | 'analisado' | 'arquivado'>;
         rotulo: string }[] = [
@@ -170,27 +192,20 @@
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando o histórico…</p>
         {:else if relatorio}
-            <section class="sys-cartao" aria-labelledby="gs-docente-resumo">
-                <div class="sys-cartao-corpo">
-                    <div class="sys-faixa-escura">
-                        <h3 id="gs-docente-resumo">
-                            {relatorio.usuario.nome}
-                            <span class="sys-muted">({relatorio.usuario.username})</span>
-                        </h3>
-                    </div>
-                    <div class="gs-kpis gs-historico-kpis">
-                        <Kpi rotulo="Unidades didáticas">{relatorio.unidades.length}</Kpi>
-                        <Kpi rotulo="Eventos">{relatorio.eventos.length}</Kpi>
-                        <Kpi rotulo="Enquetes">{relatorio.enquetes.itens.length}</Kpi>
-                        <Kpi rotulo="Informes">{relatorio.informes.itens.length}</Kpi>
-                        <Kpi rotulo="Listas de presença">{relatorio.listas_presenca.itens.length}</Kpi>
-                        <Kpi rotulo="Diários de instrução">{relatorio.diarios.itens.length}</Kpi>
-                        <Kpi rotulo="Avisos em que é citado">{relatorio.publicacoes.total}</Kpi>
-                    </div>
+            <CartaoPainel titulo={`${relatorio.usuario.nome} (${relatorio.usuario.username})`}
+                id="gs-docente-resumo">
+                <div class="gs-kpis gs-historico-kpis">
+                    <Kpi rotulo="Unidades didáticas">{relatorio.unidades.length}</Kpi>
+                    <Kpi rotulo="Eventos">{relatorio.eventos.length}</Kpi>
+                    <Kpi rotulo="Enquetes">{relatorio.enquetes.itens.length}</Kpi>
+                    <Kpi rotulo="Informes">{relatorio.informes.itens.length}</Kpi>
+                    <Kpi rotulo="Listas de presença">{relatorio.listas_presenca.itens.length}</Kpi>
+                    <Kpi rotulo="Diários de instrução">{relatorio.diarios.itens.length}</Kpi>
+                    <Kpi rotulo="Avisos em que é citado">{relatorio.publicacoes.total}</Kpi>
                 </div>
-            </section>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Unidades didáticas em que é docente" id="gs-docente-unidades">
+            <CartaoPainel titulo="Unidades didáticas em que é docente" id="gs-docente-unidades">
                 <p class="sys-muted gs-historico-nota">Designações cadastradas, com a vigência de cada uma.</p>
                 {#if relatorio.unidades.length === 0}
                     <p class="sys-vazio">Nenhuma unidade didática em designação.</p>
@@ -217,9 +232,52 @@
                         </Table>
                     </div>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Eventos com as suas unidades didáticas" id="gs-docente-eventos">
+            <CartaoPainel titulo="Certificações da designação" id="gs-docente-certificacoes">
+                <p class="sys-muted gs-historico-nota">
+                    Certificações registradas em cada designação do docente.
+                </p>
+                {#if relatorio.designacoes.length === 0}
+                    <p class="sys-vazio">Nenhuma designação cadastrada.</p>
+                {:else}
+                    <div class="overflow-x-auto">
+                        <Table hoverable={true} striped={true} border={false} class="sys-tabela">
+                            <thead>
+                                <tr><th>Designação</th><th>Vigência</th><th>Situação</th><th>Certificações</th></tr>
+                            </thead>
+                            <tbody>
+                                {#each relatorio.designacoes as designacao (designacao.titulo)}
+                                    <TableBodyRow>
+                                        <td>{designacao.titulo}</td>
+                                        <td>{vigenciaDesignacao(designacao)}</td>
+                                        <td>
+                                            <Selo tom={designacao.emvigor ? 'sucesso' : 'neutro'}>
+                                                {designacao.emvigor ? 'Em vigor' : 'Fora da vigência'}
+                                            </Selo>
+                                        </td>
+                                        <td>
+                                            {#if designacao.certificacoes.length === 0}
+                                                <span class="sys-muted">{SEM_DATA}</span>
+                                            {:else}
+                                                <span class="gs-docente-selos">
+                                                    {#each designacao.certificacoes as certificacao (certificacao.id)}
+                                                        <Selo tom="neutro" tamanho="sm">
+                                                            {certificacao.nome}{certificacao.sigla ? ` (${certificacao.sigla})` : ''}
+                                                        </Selo>
+                                                    {/each}
+                                                </span>
+                                            {/if}
+                                        </td>
+                                    </TableBodyRow>
+                                {/each}
+                            </tbody>
+                        </Table>
+                    </div>
+                {/if}
+            </CartaoPainel>
+
+            <CartaoPainel titulo="Eventos com as suas unidades didáticas" id="gs-docente-eventos">
                 <p class="sys-muted gs-historico-nota">
                     Eventos da programação que citam alguma unidade didática em que ele é docente.
                 </p>
@@ -245,7 +303,7 @@
                         </Table>
                     </div>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
             {#each [
                 { chave: 'enquetes', titulo: 'Enquetes com participação', grupo: relatorio.enquetes },
@@ -253,11 +311,7 @@
                 { chave: 'listas', titulo: 'Listas de presença com participação', grupo: relatorio.listas_presenca },
                 { chave: 'diarios', titulo: 'Diários de instrução com participação', grupo: relatorio.diarios },
             ] as fluxo (fluxo.chave)}
-                <section class="sys-cartao" aria-labelledby={`gs-docente-${fluxo.chave}`}>
-                    <div class="sys-cartao-corpo">
-                        <div class="sys-faixa-escura">
-                            <h3 id={`gs-docente-${fluxo.chave}`}>{fluxo.titulo}</h3>
-                        </div>
+                <CartaoPainel titulo={fluxo.titulo} id={`gs-docente-${fluxo.chave}`}>
                         <div class="gs-kpis gs-historico-kpis">
                             <Kpi rotulo="Encaminhados">{fluxo.grupo.resumo.encaminhados}</Kpi>
                             {#if fluxo.chave === 'enquetes'}
@@ -294,11 +348,10 @@
                                 </Table>
                             </div>
                         {/if}
-                    </div>
-                </section>
+                </CartaoPainel>
             {/each}
 
-            <Cartao acordeao titulo="Avisos em que é citado" id="gs-docente-avisos">
+            <CartaoPainel titulo="Avisos em que é citado" id="gs-docente-avisos">
                 {#if relatorio.publicacoes.itens.length === 0}
                     <p class="sys-vazio">Nenhum aviso cita este docente.</p>
                 {:else}
@@ -313,7 +366,7 @@
                         {/each}
                     </ul>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
         {/if}
     </div>
 </section>
@@ -322,7 +375,7 @@
     /* A grade e o tile vêm do Relatório (`.gs-kpis` + `Kpi`); aqui só a folga
        entre o resumo e a tabela do grupo. */
     .gs-historico-kpis {
-        margin: 0.75rem 0;
+        margin: 0 0 0.75rem;
     }
 
     .gs-docente-selos {

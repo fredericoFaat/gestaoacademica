@@ -145,64 +145,99 @@ class unidade_arquivo {
      * importação chama de novo para não confiar no que veio do cliente.
      *
      * @param array $planos saída de ler()['planos']
-     * @return array ['planos' => array, 'pendencias' => array, 'bloqueado' => bool]
+     * @param array $mapeamentos escolhas da prévia: unidades, ementas, tipounidade,
+     *                            tipoconteudo e competencia
+     * @return array ['planos' => array, 'pendencias' => array, 'bloqueado' => bool, 'estrutural' => bool]
      */
-    public static function resolver(array $planos): array {
+    public static function resolver(array $planos, array $mapeamentos = []): array {
         global $DB;
 
         $pendencias = [];
         $resolvidos = [];
-        foreach ($planos as $plano) {
+        // Erro que não é uma referência não identificada (Te/Pr ausente, unidade
+        // sem nome, documento sem ementa) não pode ser resolvido por seleção.
+        $estrutural = false;
+        foreach ($planos as $indiceplano => $plano) {
             // Tipo de unidade: código (documentos antigos), nome do tipo numa linha
             // própria, ou nenhum — o padrão atual não repete o tipo no documento.
             $tipocodigo = (string) ($plano['tipocodigo'] ?? '');
             $tiponomeinformado = trim((string) ($plano['tiponome'] ?? ''));
+            $tiporef = $tipocodigo !== '' ? $tipocodigo : $tiponomeinformado;
             $tipo = false;
             if ($tipocodigo !== '') {
                 $tipo = $DB->get_record(unidades::TABELA_TIPO, ['title' => $tipocodigo], 'id, name, title', IGNORE_MULTIPLE);
-                if (!$tipo) {
-                    $pendencias[] = self::pendencia('erro', 'arquivo_erro_tipo_uc_inexistente', $tipocodigo);
-                }
             } else if ($tiponomeinformado !== '') {
                 $tipo = $DB->get_record(unidades::TABELA_TIPO, ['name' => $tiponomeinformado], 'id, name, title', IGNORE_MULTIPLE);
-                if (!$tipo) {
-                    $pendencias[] = self::pendencia('erro', 'arquivo_erro_tipo_uc_inexistente', $tiponomeinformado);
+            }
+            // A prévia permite relacionar uma referência de tipo não encontrada
+            // com um tipo já cadastrado; o id é revalidado aqui e na gravação.
+            if (!$tipo && $tiporef !== '') {
+                $tipoidmapeado = self::mapa_id($mapeamentos, 'tipounidade', $tiporef);
+                if ($tipoidmapeado > 0) {
+                    $tipo = $DB->get_record(
+                        unidades::TABELA_TIPO,
+                        ['id' => $tipoidmapeado],
+                        'id, name, title',
+                        IGNORE_MULTIPLE
+                    );
                 }
             }
 
             $nomeunidade = trim((string) ($plano['unidade'] ?? ''));
-            if ($nomeunidade === '') {
-                $pendencias[] = self::pendencia('erro', 'arquivo_erro_unidade_sem_nome');
-            }
-
             // Sem o tipo no documento a unidade é procurada só pelo nome: a já
             // cadastrada mantém o tipo dela.
             $unidadeexistente = $nomeunidade !== ''
                 ? self::unidade_existente($tipo ? (int) $tipo->id : 0, $nomeunidade)
                 : null;
 
-            $tipopadrao = false;
-            if (!$tipo && $tipocodigo === '' && $tiponomeinformado === '') {
-                if ($unidadeexistente && (int) $unidadeexistente->tipoid > 0) {
-                    $tipo = $DB->get_record(
-                        unidades::TABELA_TIPO,
-                        ['id' => (int) $unidadeexistente->tipoid],
-                        'id, name, title',
-                        IGNORE_MULTIPLE
-                    );
-                }
-                if (!$tipo) {
-                    // A unidade nova assume a primeira categoria fixa: o documento
-                    // padrão não traz o tipo e a gravação precisa de um.
-                    $padrao = unidades::TIPOS_UNIDADE[0];
-                    $tipo = $DB->get_record(unidades::TABELA_TIPO, ['name' => $padrao], 'id, name, title', IGNORE_MULTIPLE);
-                    $tipopadrao = true;
-                    $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_tipo_uc_padrao', $padrao);
+            // Relaciona a unidade lida do documento com uma unidade já cadastrada.
+            // A escolha vale para todas as ementas e conteúdos do plano.
+            $unidadeidmapeada = self::mapa_id($mapeamentos, 'unidades', $indiceplano);
+            if ($unidadeidmapeada > 0) {
+                $selecionada = $DB->get_record(
+                    unidades::TABELA_UNIDADE,
+                    ['id' => $unidadeidmapeada],
+                    'id, title, tipoid',
+                    IGNORE_MULTIPLE
+                );
+                if ($selecionada) {
+                    $unidadeexistente = $selecionada;
+                    $nomeunidade = (string) $selecionada->title;
                 }
             }
-            $tiponome = $tipo ? (string) $tipo->name : ($unidadeexistente || $tiponomeinformado === ''
-                ? unidades::TIPOS_UNIDADE[0]
-                : $tiponomeinformado);
+
+            // A unidade escolhida traz o próprio tipo quando o documento não o
+            // identifica; isso resolve o tipo sem exigir uma segunda seleção.
+            if ($unidadeexistente && !$tipo && (int) $unidadeexistente->tipoid > 0) {
+                $tipo = $DB->get_record(
+                    unidades::TABELA_TIPO,
+                    ['id' => (int) $unidadeexistente->tipoid],
+                    'id, name, title',
+                    IGNORE_MULTIPLE
+                );
+            }
+
+            $tiporesolvido = $tiporef === '' ? true : (bool) $tipo;
+            if (!$tiporesolvido) {
+                $pendencias[] = self::pendencia('erro', 'arquivo_erro_tipo_uc_inexistente', $tiporef);
+            }
+            if ($nomeunidade === '') {
+                $pendencias[] = self::pendencia('erro', 'arquivo_erro_unidade_sem_nome');
+                $estrutural = true;
+            }
+
+            $tipopadrao = false;
+            if (!$tipo && $tiporef === '') {
+                // A unidade nova assume a primeira categoria fixa: o documento
+                // padrão não traz o tipo e a gravação precisa de um.
+                $padrao = unidades::TIPOS_UNIDADE[0];
+                $tipo = $DB->get_record(unidades::TABELA_TIPO, ['name' => $padrao], 'id, name, title', IGNORE_MULTIPLE);
+                $tipopadrao = true;
+                $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_tipo_uc_padrao', $padrao);
+            }
+            $tiponome = $tipo ? (string) $tipo->name : ($tiporef !== ''
+                ? $tiporef
+                : unidades::TIPOS_UNIDADE[0]);
 
             // A seção A manda na lista de ementas; um bloco B sem correspondência
             // acrescenta a ementa pelo próprio título.
@@ -226,6 +261,7 @@ class unidade_arquivo {
             }
             if (!$nomesementas) {
                 $pendencias[] = self::pendencia('erro', 'arquivo_erro_sem_ementas');
+                $estrutural = true;
             }
 
             // Ementas já gravadas na unidade (reaproveitadas na reimportação).
@@ -237,13 +273,33 @@ class unidade_arquivo {
             }
 
             $ementas = [];
-            foreach ($nomesementas as $nome) {
-                $existente = $ementasexistentes[self::chave($nome)] ?? null;
+            foreach ($nomesementas as $indiceementa => $nomedocumento) {
+                $existente = $ementasexistentes[self::chave($nomedocumento)] ?? null;
+                // Relaciona a ementa do documento com uma ementa da unidade
+                // escolhida. A ementa precisa pertencer à unidade, senão o
+                // vínculo criaria um conteúdo numa unidade diferente da lida.
+                $ementaidmapeada = self::mapa_id($mapeamentos, 'ementas', $indiceplano, $indiceementa);
+                if ($ementaidmapeada > 0) {
+                    $selecionada = $DB->get_record(
+                        unidades::TABELA_EMENTA,
+                        ['id' => $ementaidmapeada],
+                        'id, title, unidadecurricularids',
+                        IGNORE_MULTIPLE
+                    );
+                    $unidadeidatual = $unidadeexistente ? (int) $unidadeexistente->id : 0;
+                    if ($selecionada && $unidadeidatual > 0
+                            && in_array($unidadeidatual, comum::ids_array($selecionada->unidadecurricularids), true)) {
+                        $existente = $selecionada;
+                    } else {
+                        $pendencias[] = self::pendencia('erro', 'arquivo_erro_selecao_invalida');
+                        $estrutural = true;
+                    }
+                }
                 $elementos = $existente ? self::conteudos_da_ementa((int) $existente->id) : [];
                 $conteudos = [];
                 $vistos = [];
                 foreach ($plano['blocos'] ?? [] as $bloco) {
-                    if (self::chave((string) ($bloco['ementa'] ?? '')) !== self::chave($nome)) {
+                    if (self::chave((string) ($bloco['ementa'] ?? '')) !== self::chave($nomedocumento)) {
                         continue;
                     }
                     // O bloco sem a coluna Te/Pr não tem como classificar os
@@ -252,6 +308,7 @@ class unidade_arquivo {
                     $temMarcacao = !empty($bloco['tem_marcacao']);
                     if (!$temMarcacao) {
                         $pendencias[] = self::pendencia('erro', 'arquivo_erro_tabela_sem_te_pr');
+                        $estrutural = true;
                     }
                     foreach ($bloco['conteudos'] ?? [] as $linha) {
                         $texto = trim((string) ($linha['texto'] ?? ''));
@@ -259,8 +316,29 @@ class unidade_arquivo {
                             continue;
                         }
                         $codigotipo = (string) ($linha['tipocodigo'] ?? '');
+                        // A chave da seleção é a referência bruta do documento; sem
+                        // código, o próprio texto do conteúdo identifica a linha.
+                        $tipochave = $codigotipo !== '' ? $codigotipo : 'sem-tipo:' . self::titulo($texto);
                         $tipoconteudo = self::tipo_conteudo($codigotipo);
                         if (!$tipoconteudo) {
+                            $tipoidmapeado = self::mapa_id($mapeamentos, 'tipoconteudo', $tipochave);
+                            if ($tipoidmapeado > 0) {
+                                $selecionado = $DB->get_record(
+                                    unidades::TABELA_TIPO_CONTEUDO,
+                                    ['id' => $tipoidmapeado],
+                                    'id, name, title',
+                                    IGNORE_MULTIPLE
+                                );
+                                if ($selecionado) {
+                                    $tipoconteudo = [
+                                        'id' => (int) $selecionado->id,
+                                        'name' => (string) ($selecionado->name ?: $selecionado->title),
+                                    ];
+                                }
+                            }
+                        }
+                        $tiporesolvido = $tipoconteudo !== null;
+                        if (!$tiporesolvido) {
                             $pendencias[] = self::pendencia(
                                 'erro',
                                 'arquivo_erro_tipo_conteudo_inexistente',
@@ -268,13 +346,31 @@ class unidade_arquivo {
                             );
                         }
                         $competencias = [];
+                        $competenciasnaoidentificadas = [];
                         foreach (array_unique((array) ($linha['competenciascodigos'] ?? [])) as $referenciacompetencia) {
-                            $competencia = self::competencia((string) $referenciacompetencia);
+                            $referenciacompetencia = (string) $referenciacompetencia;
+                            $competencia = self::competencia($referenciacompetencia);
                             if (!$competencia) {
+                                $competenciaidmapeada = self::mapa_id(
+                                    $mapeamentos,
+                                    'competencia',
+                                    $referenciacompetencia
+                                );
+                                if ($competenciaidmapeada > 0) {
+                                    $competencia = $DB->get_record(
+                                        competencias::TABELA_COMPETENCIA,
+                                        ['id' => $competenciaidmapeada],
+                                        'id, title',
+                                        IGNORE_MULTIPLE
+                                    ) ?: null;
+                                }
+                            }
+                            if (!$competencia) {
+                                $competenciasnaoidentificadas[] = $referenciacompetencia;
                                 $pendencias[] = self::pendencia(
                                     'erro',
                                     'arquivo_erro_competencia_inexistente',
-                                    (string) $referenciacompetencia
+                                    $referenciacompetencia
                                 );
                                 continue;
                             }
@@ -299,16 +395,22 @@ class unidade_arquivo {
                                 'arquivo_erro_conteudo_sem_te_pr',
                                 $texto
                             );
+                            $estrutural = true;
                         }
                         $conteudos[] = [
                             'texto' => $texto,
                             'title' => $titulo,
                             'tipocodigo' => $codigotipo,
+                            'tipochave' => $tipochave,
+                            'tiporesolvido' => $tiporesolvido,
                             'tipoid' => $tipoconteudo ? (int) $tipoconteudo['id'] : 0,
                             'tiponome' => $tipoconteudo ? (string) $tipoconteudo['name'] : '',
                             'competenciascodigos' => array_values((array) ($linha['competenciascodigos'] ?? [])),
+                            'competenciasnaoidentificadas' => array_values($competenciasnaoidentificadas),
                             'competenciaids' => array_map(static fn($c): int => (int) $c->id, $competencias),
-                            'competencias' => array_map(static fn($c): string => (string) $c->name, $competencias),
+                            // O Título do cadastro é o código (Competência_0001); é ele
+                            // que a prévia mostra, como no restante do plugin (§6).
+                            'competencias' => array_map(static fn($c): string => (string) $c->title, $competencias),
                             'teoria' => $teoria,
                             'pratica' => $pratica,
                             'existente' => isset($elementos[$chave]),
@@ -319,7 +421,9 @@ class unidade_arquivo {
                     $pendencias[] = self::pendencia('aviso', 'arquivo_aviso_ementa_sem_conteudo', $nome);
                 }
                 $ementas[] = [
-                    'nome' => $nome,
+                    'indice' => $indiceementa,
+                    'nome' => $existente ? (string) $existente->title : $nomedocumento,
+                    'nomedocumento' => $nomedocumento,
                     'id' => $existente ? (int) $existente->id : 0,
                     'title' => $existente ? (string) $existente->title : '',
                     'existente' => (bool) $existente,
@@ -328,7 +432,11 @@ class unidade_arquivo {
             }
 
             $resolvidos[] = [
+                'indice' => $indiceplano,
                 'tipocodigo' => $tipocodigo,
+                'tiporef' => $tiporef,
+                'tipochave' => $tiporef,
+                'tiporesolvido' => $tiporesolvido,
                 'tipoid' => $tipo ? (int) $tipo->id : 0,
                 'tiponome' => $tiponome,
                 'tipopadrao' => $tipopadrao,
@@ -352,6 +460,9 @@ class unidade_arquivo {
             'planos' => $resolvidos,
             'pendencias' => $pendencias,
             'bloqueado' => self::tem_erro($pendencias),
+            // A tela usa isto para saber se, depois das seleções, ainda resta
+            // algum erro que não é de referência (Te/Pr, unidade sem nome...).
+            'estrutural' => $estrutural,
         ];
     }
 
@@ -380,10 +491,12 @@ class unidade_arquivo {
      * @param int $draftitemid rascunho devolvido pela análise
      * @param int $userid
      * @param callable|null $auditar roda dentro da transação, antes do commit (GA-09)
+     * @param array $mapeamentos relações escolhidas na prévia
      * @return array ['arquivo' => string, 'unidades' => array, 'ementas' => int, 'conteudos' => int, 'ignorados' => int]
      * @throws \moodle_exception quando o rascunho não existe mais
      */
-    public static function importar_rascunho(int $draftitemid, int $userid, ?callable $auditar = null): array {
+    public static function importar_rascunho(int $draftitemid, int $userid, ?callable $auditar = null,
+            array $mapeamentos = []): array {
         $contexto = \context_user::instance($userid);
         $fs = get_file_storage();
         $arquivos = $draftitemid > 0
@@ -404,7 +517,7 @@ class unidade_arquivo {
         ): void {
             $auditar(['arquivo' => $nomearquivo] + $resultado);
         };
-        $criados = self::importar($caminho, $userid, $auditarcomnome);
+        $criados = self::importar($caminho, $userid, $auditarcomnome, $mapeamentos);
         $fs->delete_area_files($contexto->id, 'user', 'draft', $draftitemid);
         return ['arquivo' => $nomearquivo] + $criados;
     }
@@ -422,13 +535,15 @@ class unidade_arquivo {
      * @param string $caminho caminho absoluto do .odt/.fodt
      * @param int $userid
      * @param callable|null $auditar recebe o resumo do que foi importado
+     * @param array $mapeamentos relações escolhidas na prévia
      * @return array ['unidades' => array, 'ementas' => int, 'conteudos' => int, 'ignorados' => int]
      * @throws \moodle_exception quando o documento tem pendências de erro
      */
-    public static function importar(string $caminho, int $userid, ?callable $auditar = null): array {
+    public static function importar(string $caminho, int $userid, ?callable $auditar = null,
+            array $mapeamentos = []): array {
         global $DB;
 
-        $resolvido = self::resolver(self::ler($caminho)['planos']);
+        $resolvido = self::resolver(self::ler($caminho)['planos'], $mapeamentos);
         if ($resolvido['bloqueado']) {
             throw new \moodle_exception('arquivo_erro_pendencias', 'local_gestaoacademica');
         }
@@ -1109,6 +1224,28 @@ class unidade_arquivo {
     }
 
     /**
+     * Id escolhido na prévia para uma referência não identificada.
+     *
+     * O mapa é enviado pela tela, mas nunca é confiado: cada serviço confere o
+     * id na tabela correspondente e o vínculo (a ementa precisa ser da unidade).
+     *
+     * @param array $mapeamentos
+     * @param string $campo unidades|ementas|tipounidade|tipoconteudo|competencia
+     * @param int|string ...$chaves
+     * @return int
+     */
+    private static function mapa_id(array $mapeamentos, string $campo, ...$chaves): int {
+        $atual = $mapeamentos[$campo] ?? null;
+        foreach ($chaves as $chave) {
+            if (!is_array($atual) || !array_key_exists($chave, $atual)) {
+                return 0;
+            }
+            $atual = $atual[$chave];
+        }
+        return is_numeric($atual) ? max(0, (int) $atual) : 0;
+    }
+
+    /**
      * Competência referenciada pelo documento: **ID** numérico ou código.
      *
      * O documento padrão traz o ID da competência (coluna ID da competência);
@@ -1179,11 +1316,14 @@ class unidade_arquivo {
      * @param string $tipo erro|aviso
      * @param string $string chave da string de idioma
      * @param string $a valor interpolado (código ou nome)
-     * @return array ['tipo' => string, 'mensagem' => string]
+     * @return array ['tipo' => string, 'codigo' => string, 'mensagem' => string]
      */
     private static function pendencia(string $tipo, string $string, string $a = ''): array {
         return [
             'tipo' => $tipo,
+            // A tela separa o erro de referência (resolvido pela seleção) do
+            // erro do próprio documento sem depender do texto traduzido.
+            'codigo' => $string,
             'mensagem' => $a === ''
                 ? get_string($string, 'local_gestaoacademica')
                 : get_string($string, 'local_gestaoacademica', $a),

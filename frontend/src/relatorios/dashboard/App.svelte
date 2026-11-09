@@ -15,6 +15,7 @@
     import FluxosPendentes from './FluxosPendentes.svelte';
     import type { ResumoDashboard } from './types';
     import Alerta from '../../lib/ui/Alerta.svelte';
+    import CartaoPainel from './CartaoPainel.svelte';
 
     let { config }: { config: ConfigApp } = $props();
 
@@ -197,55 +198,45 @@
         {#if temPresenca || temTaxaEnquete}
         <div class="dash-grid-2" class:dash-grid-unico={!(temPresenca && temTaxaEnquete)}>
             {#if temPresenca}
-            <section class="sys-cartao" aria-labelledby="dash-presenca-titulo">
-                <div class="sys-cartao-corpo">
-                    <div class="sys-faixa-escura dash-painel-cabecalho">
-                        <h3 id="dash-presenca-titulo" class="dash-secao-titulo">Presença</h3>
+            <CartaoPainel titulo="Presença" id="dash-presenca-titulo">
+                <div class="dash-presenca-numeros">
+                    <div>
+                        <span class="dash-numero-grande">{resumo.presenca.presentes}</span>
+                        <span class="sys-muted">Presentes</span>
                     </div>
-                    <div class="dash-presenca-numeros">
-                        <div>
-                            <span class="dash-numero-grande">{resumo.presenca.presentes}</span>
-                            <span class="sys-muted">Presentes</span>
-                        </div>
-                        <div>
-                            <span class="dash-numero-grande">{resumo.presenca.ausentes}</span>
-                            <span class="sys-muted">Ausentes</span>
-                        </div>
-                        <div>
-                            <span class="dash-numero-grande">{resumo.presenca.comMotivo}</span>
-                            <span class="sys-muted">Com motivo</span>
-                        </div>
+                    <div>
+                        <span class="dash-numero-grande">{resumo.presenca.ausentes}</span>
+                        <span class="sys-muted">Ausentes</span>
                     </div>
-                    {#if resumo.presenca.total > 0}
-                        <div class="dash-barra" role="presentation">
-                            <div class="dash-barra-preenchida"
-                                style:width={`${(resumo.presenca.presentes / resumo.presenca.total) * 100}%`}></div>
-                        </div>
-                    {/if}
-                    <p class="sys-muted dash-presenca-taxa">
-                        Taxa de presença: <strong>{resumo.kpis.taxaPresenca}%</strong>
-                    </p>
+                    <div>
+                        <span class="dash-numero-grande">{resumo.presenca.comMotivo}</span>
+                        <span class="sys-muted">Com motivo</span>
+                    </div>
                 </div>
-            </section>
+                {#if resumo.presenca.total > 0}
+                    <div class="dash-barra" role="presentation">
+                        <div class="dash-barra-preenchida"
+                            style:width={`${(resumo.presenca.presentes / resumo.presenca.total) * 100}%`}></div>
+                    </div>
+                {/if}
+                <p class="sys-muted dash-presenca-taxa">
+                    Taxa de presença: <strong>{resumo.kpis.taxaPresenca}%</strong>
+                </p>
+            </CartaoPainel>
             {/if}
 
             {#if temTaxaEnquete}
-            <section class="sys-cartao" aria-labelledby="dash-taxa-titulo">
-                <div class="sys-cartao-corpo">
-                    <div class="sys-faixa-escura dash-painel-cabecalho">
-                        <h3 id="dash-taxa-titulo" class="dash-secao-titulo">Taxa média de enquetes</h3>
+            <CartaoPainel titulo="Taxa média de enquetes" id="dash-taxa-titulo">
+                <div class="dash-anel-centro">
+                    <div class="dash-anel" style:--p={resumo.kpis.taxaMediaEnquete}
+                        role="img" aria-label={`Taxa média de ${resumo.kpis.taxaMediaEnquete}%`}>
+                        <span class="dash-anel-valor">{resumo.kpis.taxaMediaEnquete}%</span>
                     </div>
-                    <div class="dash-anel-centro">
-                        <div class="dash-anel" style:--p={resumo.kpis.taxaMediaEnquete}
-                            role="img" aria-label={`Taxa média de ${resumo.kpis.taxaMediaEnquete}%`}>
-                            <span class="dash-anel-valor">{resumo.kpis.taxaMediaEnquete}%</span>
-                        </div>
-                        <p class="sys-muted dash-anel-nota">
-                            Média das enquetes no período selecionado.
-                        </p>
-                    </div>
+                    <p class="sys-muted dash-anel-nota">
+                        Média das enquetes no período selecionado.
+                    </p>
                 </div>
-            </section>
+            </CartaoPainel>
             {/if}
         </div>
         {/if}
@@ -292,26 +283,6 @@
         margin: 0;
     }
 
-    /* Cabeçalho dos cards do painel: a faixa escura usa 5px de padding e o título
-       ganha um recuo curto, como em FluxosPendentes (§12 — o hash de escopo é
-       gerado por componente, então a regra se repete aqui). */
-    .dash-painel-cabecalho {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        margin-bottom: 0;
-        padding: 5px;
-    }
-
-    .dash-secao-titulo {
-        margin: 0;
-        margin-left: 5px;
-        font-size: 0.95rem;
-        font-weight: 650;
-        color: inherit;
-    }
-
     /* Duas colunas no desktop (grid de cards do painel) e uma no mobile. */
     .dash-grid-2 {
         display: grid;
@@ -329,7 +300,6 @@
         display: flex;
         flex-wrap: wrap;
         gap: 1.5rem;
-        margin-top: 1rem;
     }
 
     .dash-presenca-numeros > div {
@@ -371,7 +341,6 @@
         display: grid;
         justify-items: center;
         gap: 0.75rem;
-        margin-top: 1rem;
     }
 
     .dash-anel {

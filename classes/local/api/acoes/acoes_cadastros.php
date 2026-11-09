@@ -122,7 +122,11 @@ final class acoes_cadastros {
             return true;
 
         case 'usuarios_turmas':
-            resposta::enviar(['ok' => true, 'userids' => gestor::usuarios_de_turmas($payload['ids'] ?? [])]);
+            // Além dos ids usados na gravação dos vínculos, devolve os nomes dos
+            // estudantes para a tela do curso listar quem está na turma escolhida.
+            $turmaUserids = gestor::usuarios_de_turmas($payload['ids'] ?? []);
+            resposta::enviar(['ok' => true, 'userids' => $turmaUserids,
+                'usuarios' => usuarios::por_ids($turmaUserids)]);
             return true;
 
         case 'usuarios_subturmas':

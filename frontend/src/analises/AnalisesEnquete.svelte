@@ -16,6 +16,8 @@
     import ChecklistInforme from '../lib/ChecklistInforme.svelte';
     import ReenvioInforme from '../gestao/ReenvioInforme.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import { SEM_DATA, dataCurta as data, dataHora } from '../lib/datas';
 
     /**
@@ -233,6 +235,8 @@
 
     /** Seção escolhida no menu lateral do drawer. */
     let secaoAtiva = $state<'analise' | 'analisadas'>('analise');
+    /** Página da lista da seção ativa: 5 itens por página (§6). */
+    let pagina = $state(1);
     /** Atalho que abriu o drawer: enquetes, informes, avisos e listas de presença têm listas separadas. */
     let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('enquete');
     /** Itens da modalidade do atalho aberto. */
@@ -245,6 +249,18 @@
     /** Itens já analisados, enviados para o arquivo ou arquivados. */
     let analisadas = $derived(itensDoModo.filter((item) => item.enviado || item.arquivado));
     let listaAtiva = $derived(secaoAtiva === 'analise' ? pendentes : analisadas);
+    let paginas = $derived(totalPaginas(listaAtiva));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(listaAtiva, pagina));
+
+    // Trocar de seção ou de modalidade recomeça da primeira página; a página
+    // guardada também nunca passa do total depois de concluir uma análise.
+    $effect(() => {
+        secaoAtiva;
+        modo;
+        diario;
+        pagina = 1;
+    });
     let ehInforme = $derived(modo === 'informe');
     let ehPublicacao = $derived(modo === 'publicacao');
     let ehListaPresenca = $derived(modo === 'lista_presenca');
@@ -651,7 +667,8 @@
                     <p class="sys-vazio">{textoVazioSecao}</p>
                 {:else}
                     <div class="gs-relatorio-tabela">
-                        <Table hoverable={true} striped={true} border={false} class="sys-tabela" aria-label={rotuloTabela}>
+                        <Table hoverable={true} striped={true} border={false}
+                            class="sys-tabela gs-tabela-analise" aria-label={rotuloTabela}>
                             <thead>
                                 <tr>
                                     <th scope="col">Registro</th>
@@ -666,7 +683,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                {#each listaAtiva as item (item.enqueteid)}
+                                {#each visiveis as item (item.enqueteid)}
                                     <TableBodyRow>
                                         <td>
                                             {item.name}
@@ -734,6 +751,8 @@
                             </tbody>
                         </Table>
                     </div>
+                    <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo={rotuloTabela}
+                        aoMudar={(nova) => (pagina = nova)} />
                 {/if}
             </div>
         </div>
@@ -1223,6 +1242,22 @@
 
     .gs-relatorio-tabela {
         overflow-x: auto;
+    }
+
+    /* Cada registro ocupa uma linha: as colunas de números, situação e ações
+       não quebram. Sem largura suficiente, a tabela rola na horizontal em vez
+       de empilhar os botões e aumentar a linha. */
+    .gs-relatorio-tabela :global(.gs-tabela-analise) {
+        min-width: 58rem;
+    }
+
+    .gs-relatorio-tabela :global(.gs-tabela-analise th:not(:first-child)),
+    .gs-relatorio-tabela :global(.gs-tabela-analise td:not(:first-child)) {
+        white-space: nowrap;
+    }
+
+    .gs-relatorio-tabela :global(.gs-tabela-analise .gs-acoes) {
+        flex-wrap: nowrap;
     }
 
     .gs-relatorio-item {

@@ -113,13 +113,19 @@ class programacao {
         $curriculoids = array_values(array_unique(array_merge(...array_values($curriculosPorProjeto))));
         [$insql, $params] = $DB->get_in_or_equal($curriculoids, SQL_PARAMS_NAMED, 'cur');
         $unidadesPorCurriculo = [];
+        $cursosPorCurriculo = [];
         $unidadesVinculadas = $DB->get_recordset_select('local_gestaoacademica_curriculo_vinculo',
-            "curriculoid $insql", $params, 'id ASC', 'id, curriculoid, unidadecurricularid');
+            "curriculoid $insql", $params, 'id ASC', 'id, curriculoid, unidadecurricularid, courseids');
         foreach ($unidadesVinculadas as $vinculo) {
             $curriculoid = (int) $vinculo->curriculoid;
             $unidadeid = (int) $vinculo->unidadecurricularid;
             if ($unidadeid > 0) {
                 $unidadesPorCurriculo[$curriculoid][$unidadeid] = $unidadeid;
+            }
+            // Os cursos do Moodle vivem no vínculo do currículo: são eles que
+            // levam ao projeto pedagógico no dropdown do evento.
+            foreach (comum::ids_array($vinculo->courseids ?? '') as $courseid) {
+                $cursosPorCurriculo[$curriculoid][$courseid] = $courseid;
             }
         }
         $unidadesVinculadas->close();
@@ -137,6 +143,19 @@ class programacao {
         }
         $titulos = $DB->get_records_list('local_gestaoacademica_unidade_curricular', 'id',
             array_values($unidadeids), '', 'id, title');
+
+        // Cursos por projeto, para o evento escolher o curso e herdar o projeto.
+        $courseids = [];
+        foreach ($curriculosPorProjeto as $curriculos) {
+            foreach ($curriculos as $curriculoid) {
+                foreach ($cursosPorCurriculo[$curriculoid] ?? [] as $courseid) {
+                    $courseids[$courseid] = $courseid;
+                }
+            }
+        }
+        $nomesCursos = $courseids
+            ? $DB->get_records_list('course', 'id', array_values($courseids), '', 'id, fullname')
+            : [];
 
         $projetos = $DB->get_records_list('local_gestaoacademica_projeto_pedagogico', 'id',
             array_keys($curriculosPorProjeto), 'title ASC', 'id, title');
@@ -173,6 +192,7 @@ class programacao {
             }
             $ids = [];
             $turmasDoProjeto = [];
+            $cursosDoProjeto = [];
             foreach ($curriculosVisiveis as $curriculoid) {
                 foreach ($unidadesPorCurriculo[$curriculoid] ?? [] as $unidadeid) {
                     if (isset($titulos[$unidadeid])
@@ -182,6 +202,9 @@ class programacao {
                 }
                 foreach ($turmasPorProjetoCurriculo[$projetoid][$curriculoid] ?? [] as $turmaid) {
                     $turmasDoProjeto[$turmaid] = $turmaid;
+                }
+                foreach ($cursosPorCurriculo[$curriculoid] ?? [] as $courseid) {
+                    $cursosDoProjeto[$courseid] = $courseid;
                 }
             }
             $ids = array_values($ids);
@@ -195,6 +218,11 @@ class programacao {
             if (!$ids) {
                 continue;
             }
+            $cursosDoProjeto = array_values($cursosDoProjeto);
+            usort($cursosDoProjeto, static fn(int $a, int $b): int => strnatcasecmp(
+                (string) ($nomesCursos[$a]->fullname ?? ''),
+                (string) ($nomesCursos[$b]->fullname ?? '')
+            ));
             $subturmasDoProjeto = [];
             foreach ($heranca[$projetoid]['subturmaids'] ?? [] as $subturmaid) {
                 $subturma = $subturmas[$subturmaid] ?? null;
@@ -210,6 +238,16 @@ class programacao {
                 'name' => (string) $projeto->title,
                 'title' => (string) $projeto->title,
                 'unidadeids' => $ids,
+                // Cursos do Moodle do projeto: o evento escolhe o curso e herda
+                // o projeto, a turma e as subturmas dele.
+                'courseids' => $cursosDoProjeto,
+                'cursos' => array_map(
+                    static fn(int $courseid): array => [
+                        'id' => $courseid,
+                        'nome' => (string) ($nomesCursos[$courseid]->fullname ?? ('#' . $courseid)),
+                    ],
+                    $cursosDoProjeto
+                ),
                 'turmaids' => $turmasDoProjeto,
                 'turmas' => array_map(
                     static fn(int $turmaid): string => (string) ($turmas[$turmaid]->title ?? ('#' . $turmaid)),
@@ -307,6 +345,47 @@ class programacao {
         $subturmas->close();
 
         return $saida;
+    }
+
+    /**
+     * Projeto pedagógico herdado de um curso do Moodle.
+     *
+     * O curso aparece no vínculo do currículo (`_curriculo_vinculo.courseids`) e
+     * o currículo no vínculo do curso acadêmico (`_curso_vinculo`), que carrega
+     * o projeto. As duas listas são JSON e a comparação é feita em PHP (§16). A
+     * unidade didática do evento desempata quando o curso está em mais de um
+     * currículo do projeto.
+     *
+     * @param int $courseid curso do Moodle
+     * @param int $unidadeid unidade didática do evento (0 = qualquer)
+     * @return int id do projeto pedagógico; 0 quando o curso não leva a nenhum
+     */
+    private static function projeto_do_curso(int $courseid, int $unidadeid = 0): int {
+        global $DB;
+
+        if ($courseid <= 0) {
+            return 0;
+        }
+        $curriculoids = [];
+        $vinculosCurriculo = $DB->get_records('local_gestaoacademica_curriculo_vinculo', null,
+            'id ASC', 'id, curriculoid, unidadecurricularid, courseids');
+        foreach ($vinculosCurriculo as $vinculo) {
+            if (!in_array($courseid, comum::ids_array($vinculo->courseids ?? ''), true)) {
+                continue;
+            }
+            if ($unidadeid > 0 && (int) $vinculo->unidadecurricularid !== $unidadeid) {
+                continue;
+            }
+            $curriculoids[(int) $vinculo->curriculoid] = (int) $vinculo->curriculoid;
+        }
+        if (!$curriculoids) {
+            return 0;
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_values($curriculoids), SQL_PARAMS_NAMED, 'cur');
+        $vinculos = $DB->get_records_select('local_gestaoacademica_curso_vinculo',
+            "curriculoid $insql AND projetoid > 0", $params, 'id ASC', 'id, projetoid', 0, 1);
+        $vinculo = reset($vinculos);
+        return $vinculo ? (int) $vinculo->projetoid : 0;
     }
 
     /**
@@ -558,6 +637,7 @@ class programacao {
                         'starttime' => $evento->starttime,
                         'endtime' => $evento->endtime,
                         'unidadeids' => $evento->unidadeids,
+                        'courseid' => $evento->courseid,
                         'projetoid' => $evento->projetoid,
                         'subturmaids' => $evento->subturmaids,
                         'sortorder' => $ordem++,
@@ -1026,11 +1106,29 @@ class programacao {
                 );
             }
 
+            // Curso e projeto: o projeto pedagógico é herdado do curso do Moodle,
+            // então o cliente não o escolhe. O `projetoid` do payload continua
+            // valendo só para o evento antigo (sem curso) e para o CSV.
+            $courseid = (int) ($evento['courseid'] ?? 0);
+            $projetoid = (int) ($evento['projetoid'] ?? 0);
+            if ($courseid > 0) {
+                if (!$DB->record_exists('course', ['id' => $courseid])) {
+                    throw new \moodle_exception('erro_programacao_curso_invalido', 'local_gestaoacademica');
+                }
+                $projetoid = self::projeto_do_curso($courseid, $unidadeids[0] ?? 0);
+                if ($projetoid <= 0 && $unidadeids) {
+                    // Arquivo com mais de uma unidade: a primeira pode não estar no
+                    // currículo do curso, então a busca volta a valer para o curso.
+                    $projetoid = self::projeto_do_curso($courseid);
+                }
+                if ($projetoid <= 0) {
+                    throw new \moodle_exception('erro_programacao_curso_invalido', 'local_gestaoacademica');
+                }
+            }
             // Projeto e subturmas: a subturma só vale se for herdada das turmas
             // do projeto escolhido. Sem isso, o evento carregaria uma subturma de
             // outra turma e a leitura de quem participa do encontro deixaria de
             // corresponder ao vínculo do curso.
-            $projetoid = (int) ($evento['projetoid'] ?? 0);
             if ($projetoid > 0
                     && !$DB->record_exists('local_gestaoacademica_projeto_pedagogico', ['id' => $projetoid])) {
                 throw new \moodle_exception('erro_programacao_projeto_invalido', 'local_gestaoacademica');
@@ -1058,6 +1156,7 @@ class programacao {
                 'starttime' => $inicio,
                 'endtime' => $fim,
                 'unidadeids' => comum::ids_json($unidadeids),
+                'courseid' => $courseid,
                 'projetoid' => $projetoid,
                 'subturmaids' => comum::ids_json($subturmaids),
             ];
@@ -1245,6 +1344,7 @@ class programacao {
                 'endtime' => (string) $evento->endtime,
                 'unidadeids' => $ids,
                 'unidades' => [],
+                'courseid' => (int) ($evento->courseid ?? 0),
                 'projetoid' => (int) ($evento->projetoid ?? 0),
                 'subturmaids' => $subtids,
                 'subturmas' => [],

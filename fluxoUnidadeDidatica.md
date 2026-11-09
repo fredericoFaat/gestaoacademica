@@ -134,6 +134,9 @@ e propriedades do nó selecionado.
 A seção **Arquivo** importa o documento `.odt` (ou `.fodt`) da unidade e **não**
 tem etapas.
 
+- **Download do modelo:** o botão **Baixar arquivo de exemplo** baixa
+  `files/unidade_didatica_exemplo.odt` pelo mesmo endpoint da análise
+  (`ajax/arquivo.php?exemplo=1` + `sesskey`), sem gravar nem auditar nada.
 - **Documento:** seção *A. Identificação* com **TÍTULO DA UNIDADE
   CURRICULAR** e **TÍTULO DAS EMENTA(S)** (uma ementa por parágrafo, com a
   numeração "1.1" opcional) e um bloco *B. Desdobramento da(s) ementa(s)* por
@@ -141,9 +144,14 @@ tem etapas.
   `TÍTULO DOS CONTEÚDOS CURRICULARES | Abordagem | Tipo | ID da competência`.
   Os títulos do documento são os **Títulos** gravados na unidade, na ementa e no
   conteúdo curricular.
-- **Só códigos:** o documento não traz nomes de tipo/competência. Todo código
-  precisa existir no cadastro (`Tipo_de_unidade_`, `Tipo_de_conteúdo_`, `Competência_`); código inexistente vira
-  **pendência de erro** e **bloqueia** a importação, dizendo qual código falta.
+- **Referências:** o documento não traz nomes de tipo/competência. Todo código
+  precisa existir no cadastro (`Tipo_de_unidade_`, `Tipo_de_conteúdo_`, `Competência_`);
+  quando não existir, a prévia oferece a seleção do cadastro que será relacionado
+  ao documento — tipo de unidade, unidade didática, ementa, tipo de conteúdo e
+  competência. Competência, tipo de unidade e tipo de conteúdo não identificados
+  **bloqueiam** até a escolha; unidade e ementa podem ser criadas. A escolha da
+  unidade também define o tipo dela, e a ementa só aceita uma unidade da mesma
+  unidade didática escolhida.
   A **coluna Te/Pr** é obrigatória e cada conteúdo precisa de Te, Pr ou os dois;
   sem a coluna ou sem a marcação a importação fica bloqueada. Avisos (ementa que
   só aparece no bloco B, ementa sem conteúdo, conteúdo repetido, bloco sem título)
@@ -154,12 +162,16 @@ tem etapas.
   unidade → ementas → conteúdos, com os códigos automáticos.
 - **Prévia × gravação:** **Analisar arquivo** envia o documento a
   `ajax/arquivo.php`, que guarda no rascunho do usuário e devolve
-  `{draftitemid, planos, pendencias, bloqueado}` — nada é gravado nem auditado
-  ali. **Importar unidade didática** fica desabilitado enquanto houver
-  pendência de erro e, após a confirmação, chama `unidade_arquivo_importar`, que
-  relê o rascunho, reparseia o arquivo, grava em **uma transação**, audita uma
-  linha (ação `unidade_arquivo_importar`, entidade `unidade`) e apaga o
-  rascunho.
+  `{draftitemid, planos, pendencias, bloqueado, estrutural}` — nada é gravado nem
+  auditado ali. `estrutural` separa o erro do documento (Te/Pr, unidade sem nome,
+  documento sem ementa) do erro de referência, que a prévia resolve pela seleção
+  do cadastro. **Importar unidade didática** fica desabilitado enquanto houver
+  pendência estrutural ou referência sem seleção e, após a confirmação, chama
+  `unidade_arquivo_importar` com os `mapeamentos` da prévia; o servidor relê o
+  rascunho, reparseia o arquivo, revalida cada id, grava em **uma transação**,
+  audita uma linha (ação `unidade_arquivo_importar`, entidade `unidade`) e apaga o
+  rascunho. O mapa `mapeamentos` tem `unidades`, `ementas`, `tipounidade`,
+  `tipoconteudo` e `competencia` (referência do documento → id).
 - **Transporte:** `multipart/form-data` com `sesskey` + `arquivo`, até 10 MB.
 
 ---

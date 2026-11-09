@@ -8,6 +8,8 @@
     import CalendarioMes from '../lib/CalendarioMes.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
     import Alerta from '../lib/ui/Alerta.svelte';
     import Selo from '../lib/ui/Selo.svelte';
     import { CalendarWeekOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
@@ -34,7 +36,9 @@
         starttime: string;
         endtime: string;
         unidadeids: number[];
-        /** Projeto pedagógico do evento: a turma e as subturmas vêm dele. */
+        /** Curso do Moodle do evento: o projeto pedagógico é herdado dele. */
+        courseid: number;
+        /** Projeto pedagógico herdado do curso: a turma e as subturmas vêm dele. */
         projetoid: number;
         /** Subturmas da turma herdada que continuam valendo no evento. */
         subturmaids: number[];
@@ -91,12 +95,45 @@
         id: number;
         title: string;
         unidadeids: number[];
+        /** Cursos do Moodle ligados aos currículos do projeto. */
+        courseids: number[];
+        cursos: { id: number; nome: string }[];
         /** Turmas herdadas do projeto pelo vínculo do curso (só leitura). */
         turmas: string[];
         /** Subturmas das turmas herdadas, que o evento pode manter ou remover. */
         subturmas: { id: number; title: string }[];
     }[]>([]);
     let projetoEvento = $state(0);
+    let cursoEvento = $state('');
+
+    /**
+     * Cursos que levam a um projeto pedagógico do usuário.
+     *
+     * Cada opção é o par curso + projeto: o mesmo curso em dois currículos
+     * aparece uma vez por projeto, com o nome sufixado para desambiguar. O
+     * projeto não é escolhido no evento — ele é herdado da opção.
+     */
+    let cursosDoEvento = $derived.by(() => {
+        const usos = new Map<number, number>();
+        for (const projeto of projetos) {
+            for (const curso of projeto.cursos ?? []) {
+                usos.set(curso.id, (usos.get(curso.id) ?? 0) + 1);
+            }
+        }
+        const opcoes: { chave: string; id: number; nome: string; projetoid: number }[] = [];
+        for (const projeto of projetos) {
+            for (const curso of projeto.cursos ?? []) {
+                const repetido = (usos.get(curso.id) ?? 0) > 1;
+                opcoes.push({
+                    chave: `${curso.id}:${projeto.id}`,
+                    id: curso.id,
+                    nome: repetido ? `${curso.nome} — ${projeto.title}` : curso.nome,
+                    projetoid: projeto.id,
+                });
+            }
+        }
+        return opcoes;
+    });
 
     /** Unidades herdadas do projeto escolhido (vazio enquanto não há projeto). */
     let unidadesDoProjeto = $derived.by(() => {
@@ -226,6 +263,7 @@
         starttime: '',
         endtime: '',
         unidadeids: [],
+        courseid: 0,
         projetoid: 0,
         subturmaids: [],
     });
@@ -248,6 +286,15 @@
     let usuariosSubturmas = $state<{ id: number; nome: string; email?: string }[]>([]);
     let carregandoUsuarios = $state(false);
     let requisicaoUsuarios = 0;
+    // Dias selecionados: a lista de cards também pagina de 5 em 5 (§6).
+    let paginaDias = $state(1);
+    let paginasDias = $derived(totalPaginas(dias));
+    let diasVisiveis = $derived(paginar(dias, paginaDias));
+
+    // Estudantes das subturmas: a lista do modal é paginada de 5 em 5 (§6).
+    let paginaEstudantes = $state(1);
+    let paginasEstudantes = $derived(totalPaginas(usuariosSubturmas));
+    let estudantesVisiveis = $derived(paginar(usuariosSubturmas, paginaEstudantes));
 
     // Docentes com designação em vigor na unidade didática do evento: o modal
     // mostra quem está habilitado no encontro (a designação é editada no atalho
@@ -354,6 +401,7 @@
                         starttime: evento.starttime,
                         endtime: evento.endtime,
                         unidadeids: [...evento.unidadeids],
+                        courseid: Number(evento.courseid ?? 0),
                         projetoid: Number(evento.projetoid ?? 0),
                         subturmaids: [...(evento.subturmaids ?? [])],
                         agendas: [origem],
@@ -365,6 +413,7 @@
         dias = [...porData.entries()]
             .map(([data, eventos]) => ({ data, eventos }))
             .sort((a, b) => a.data - b.data);
+        paginaDias = 1;
         // O calendário abre sempre no mês atual, mesmo quando a agenda tem
         // programação gravada em outro mês: trocar de mês é ação do usuário.
         referencia = inicioDoMes(new Date());
@@ -380,6 +429,7 @@
         // Trocar as subturmas marcadas no evento recarrega os estudantes do modal.
         const ids = formEvento.subturmaids;
         const projetoid = formEvento.projetoid;
+        paginaEstudantes = 1;
         if (ids.length === 0 || projetoid <= 0) {
             usuariosSubturmas = [];
             return;
@@ -412,6 +462,7 @@
             starttime: evento.starttime,
             endtime: evento.endtime,
             unidadeids: [...evento.unidadeids],
+            courseid: evento.courseid,
             projetoid: evento.projetoid,
             subturmaids: [...evento.subturmaids],
         }));
@@ -441,6 +492,7 @@
                         starttime: evento.starttime,
                         endtime: evento.endtime,
                         unidadeids: [],
+                        courseid: 0,
                         projetoid: 0,
                         subturmaids: [],
                     });
@@ -524,7 +576,7 @@
                 if (repetido) {
                     continue;
                 }
-                atuais.push({ ...evento, unidadeids: [], projetoid: 0, subturmaids: [] });
+                atuais.push({ ...evento, unidadeids: [], courseid: 0, projetoid: 0, subturmaids: [] });
                 importados++;
             }
             atuais.sort((a, b) => a.starttime.localeCompare(b.starttime));
@@ -602,6 +654,7 @@
                 starttime: '',
                 endtime: '',
                 unidadeids: [],
+                courseid: 0,
                 projetoid: 0,
                 subturmaids: [],
                 // Evento novo: ainda não está em nenhuma agenda; o rodapé do modal
@@ -615,6 +668,7 @@
                 starttime: evento.starttime,
                 endtime: evento.endtime,
                 unidadeids: [...evento.unidadeids],
+                courseid: Number(evento.courseid ?? 0),
                 projetoid: Number(evento.projetoid ?? 0),
                 subturmaids: [...(evento.subturmaids ?? [])],
                 agendas: [...(evento.agendas ?? [])],
@@ -629,6 +683,11 @@
             const dono = projetos.find((projeto) => escolhidas.every((id) => projeto.unidadeids.includes(id)));
             projetoEvento = dono?.id ?? 0;
         }
+        // O curso é reencontrado pela opção correspondente; o evento anterior ao
+        // dropdown (sem curso) fica com a seleção vazia e mantém o projeto gravado.
+        cursoEvento = cursosDoEvento.find((curso) => curso.id === formEvento.courseid
+            && (projetoEvento <= 0 || curso.projetoid === projetoEvento))?.chave ?? '';
+        paginaEstudantes = 1;
         eventoEmEdicao = indice;
         await tick();
         if (dialogoEvento && !dialogoEvento.open) {
@@ -637,18 +696,22 @@
     }
 
     /**
-     * Projeto pedagógico do evento.
+     * Curso do evento: o projeto pedagógico é herdado dele.
      *
      * O projeto define as unidades didáticas, a turma e as subturmas: trocar de
-     * projeto refaz a seleção a partir das subturmas herdadas dele, porque manter
-     * a anterior misturaria turmas de projetos diferentes.
+     * curso refaz a seleção a partir das subturmas herdadas do projeto dele,
+     * porque manter a anterior misturaria turmas de projetos diferentes.
      */
-    function escolherProjetoEvento(projetoid: number): void {
-        projetoEvento = projetoid;
+    function escolherCursoEvento(chave: string): void {
+        cursoEvento = chave;
+        const curso = cursosDoEvento.find((item) => item.chave === chave);
+        const projetoid = curso?.projetoid ?? 0;
         const projeto = projetos.find((item) => item.id === projetoid);
         const permitidas = new Set(projeto?.unidadeids ?? []);
+        projetoEvento = projetoid;
         formEvento = {
             ...formEvento,
+            courseid: curso?.id ?? 0,
             projetoid,
             unidadeids: formEvento.unidadeids.filter((id) => permitidas.has(id)),
             subturmaids: (projeto?.subturmas ?? []).map((subturma) => subturma.id),
@@ -723,6 +786,7 @@
             starttime: formEvento.starttime,
             endtime: formEvento.endtime,
             unidadeids: [...formEvento.unidadeids],
+            courseid: formEvento.courseid,
             projetoid: formEvento.projetoid,
             subturmaids: [...formEvento.subturmaids],
             agendas: [...(formEvento.agendas ?? [])],
@@ -795,6 +859,7 @@
                 starttime: evento.starttime,
                 endtime: evento.endtime,
                 unidadeids: evento.unidadeids,
+                courseid: evento.courseid,
                 projetoid: evento.projetoid,
                 subturmaids: evento.subturmaids,
                 sortorder: indice,
@@ -873,6 +938,8 @@
                 id: number;
                 title: string;
                 unidadeids: number[];
+                courseids: number[];
+                cursos: { id: number; nome: string }[];
                 turmas: string[];
                 subturmas: { id: number; title: string }[];
             }[] }>(
@@ -996,7 +1063,7 @@
 
             {#if dias.length > 0}
                 <ul class="gs-dias-lista" aria-label="Dias selecionados">
-                    {#each dias as dia (dia.data)}
+                    {#each diasVisiveis as dia (dia.data)}
                         <li class="gs-dia-item">
                             <div class="gs-dia-info">
                                 <strong>{dataCurta(dia.data)}</strong>
@@ -1009,6 +1076,9 @@
                         </li>
                     {/each}
                 </ul>
+                <Paginacao pagina={paginaEfetiva(paginaDias, paginasDias)}
+                    paginas={paginasDias} rotulo="Dias selecionados"
+                    aoMudar={(nova) => (paginaDias = nova)} />
             {/if}
 
             </fieldset>
@@ -1157,17 +1227,22 @@
             </div>
         </div>
 
-        <label class="sys-label" for="gs-evento-projeto">Projeto pedagógico</label>
-        <select id="gs-evento-projeto" class="sys-selecao" value={projetoEvento}
-            onchange={(evento) => escolherProjetoEvento(Number(evento.currentTarget.value))}>
-            <option value={0}>Selecione o projeto pedagógico…</option>
-            {#each projetos as projeto (projeto.id)}
-                <option value={projeto.id}>{projeto.title}</option>
+        <label class="sys-label" for="gs-evento-curso">Curso</label>
+        <select id="gs-evento-curso" class="sys-selecao" value={cursoEvento}
+            onchange={(evento) => escolherCursoEvento(evento.currentTarget.value)}>
+            <option value="">Selecione o curso…</option>
+            {#each cursosDoEvento as curso (curso.chave)}
+                <option value={curso.chave}>{curso.nome}</option>
             {/each}
         </select>
 
         {#if projetoEvento > 0}
             <div class="gs-evento-heranca">
+                <span class="sys-label" id="gs-evento-projeto">Projeto pedagógico herdado</span>
+                <p class="gs-evento-turma" aria-labelledby="gs-evento-projeto">
+                    {nomesProjetos.get(projetoEvento) ?? `#${projetoEvento}`}
+                </p>
+
                 <span class="sys-label" id="gs-evento-turma">Turma herdada</span>
                 <p class="gs-evento-turma" aria-labelledby="gs-evento-turma">
                     {turmasDoProjeto.length > 0
@@ -1204,10 +1279,13 @@
                             <p class="sys-muted">Nenhum estudante nas subturmas selecionadas.</p>
                         {:else}
                             <ul class="gs-evento-estudantes" aria-labelledby="gs-evento-estudantes">
-                                {#each usuariosSubturmas as usuario (usuario.id)}
+                                {#each estudantesVisiveis as usuario (usuario.id)}
                                     <li>{usuario.nome}</li>
                                 {/each}
                             </ul>
+                            <Paginacao pagina={paginaEfetiva(paginaEstudantes, paginasEstudantes)}
+                                paginas={paginasEstudantes} rotulo="Estudantes das subturmas"
+                                aoMudar={(nova) => (paginaEstudantes = nova)} />
                         {/if}
                     {/if}
                 {:else}
@@ -1221,7 +1299,7 @@
             value={formEvento.unidadeids[0] ?? 0}
             onchange={(evento) => escolherUnidadeEvento(Number(evento.currentTarget.value))}>
             <option value={0}>
-                {projetoEvento <= 0 ? 'Selecione o projeto pedagógico primeiro…' : 'Selecione a unidade didática…'}
+                {projetoEvento <= 0 ? 'Selecione o curso primeiro…' : 'Selecione a unidade didática…'}
             </option>
             {#each unidadesDoProjeto as unidade (unidade.id)}
                 <option value={unidade.id}>{unidade.nome}</option>

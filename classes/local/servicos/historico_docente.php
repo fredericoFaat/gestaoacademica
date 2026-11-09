@@ -177,6 +177,7 @@ class historico_docente {
                 'username' => (string) $usuario->username,
             ],
             'unidades' => $unidades,
+            'designacoes' => self::designacoes($userid),
             'eventos' => self::eventos($unidadeids),
             'enquetes' => $fluxos[enquetes::MODALIDADES[0]] ?? null,
             'informes' => $fluxos[informes::MODALIDADE] ?? null,
@@ -211,7 +212,7 @@ class historico_docente {
             $inicio = (int) $designacao->datainicio;
             $fim = (int) $designacao->datafim;
             // O término é inclusivo: o último dia inteiro conta.
-            $emvigor = ($inicio <= 0 || $inicio <= $agora) && ($fim <= 0 || $agora < $fim + DAYSECS);
+            $emvigor = self::em_vigor($inicio, $fim, $agora);
             foreach (comum::ids_array($designacao->unidadeids) as $unidadeid) {
                 $mapa[$unidadeid] ??= [
                     'id' => $unidadeid,
@@ -250,6 +251,78 @@ class historico_docente {
         }
         usort($saida, static fn(array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
         return $saida;
+    }
+
+    /**
+     * Designações do docente com as certificações de cada uma.
+     *
+     * A certificação é da **designação**, não da unidade didática: o mesmo
+     * docente pode ter certificações diferentes em designações distintas. Os
+     * títulos e as siglas saem em uma consulta só, como em `docencias::listar()`.
+     *
+     * @param int $userid
+     * @param int|null $agora instante de referência (testes); nulo usa o atual
+     * @return array lista de ['titulo','inicio','fim','emvigor','certificacoes']
+     */
+    public static function designacoes(int $userid, ?int $agora = null): array {
+        global $DB;
+
+        if ($userid <= 0) {
+            return [];
+        }
+        $agora = $agora ?? time();
+
+        $registros = $DB->get_records(docencias::TABELA, ['userid' => $userid], 'datainicio DESC, id DESC');
+        if (!$registros) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($registros as $registro) {
+            foreach (comum::ids_array($registro->certificacaoids) as $certificacaoid) {
+                $ids[$certificacaoid] = $certificacaoid;
+            }
+        }
+        $certificacoes = $ids
+            ? $DB->get_records_list(especialidades::TABELA_CERTIFICACAO, 'id', array_values($ids), '', 'id, title, sigla')
+            : [];
+
+        $saida = [];
+        foreach ($registros as $registro) {
+            $lista = [];
+            foreach (comum::ids_array($registro->certificacaoids) as $certificacaoid) {
+                if (!isset($certificacoes[$certificacaoid])) {
+                    continue;
+                }
+                $lista[] = [
+                    'id' => (int) $certificacaoid,
+                    'nome' => (string) $certificacoes[$certificacaoid]->title,
+                    'sigla' => (string) $certificacoes[$certificacaoid]->sigla,
+                ];
+            }
+            $inicio = (int) $registro->datainicio;
+            $fim = (int) $registro->datafim;
+            $saida[] = [
+                'titulo' => (string) $registro->title,
+                'inicio' => $inicio,
+                'fim' => $fim,
+                'emvigor' => self::em_vigor($inicio, $fim, $agora),
+                'certificacoes' => $lista,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
+     * Vigência de uma designação no instante pedido (término inclusivo).
+     *
+     * @param int $inicio
+     * @param int $fim
+     * @param int $agora
+     * @return bool
+     */
+    private static function em_vigor(int $inicio, int $fim, int $agora): bool {
+        return ($inicio <= 0 || $inicio <= $agora) && ($fim <= 0 || $agora < $fim + DAYSECS);
     }
 
     /**

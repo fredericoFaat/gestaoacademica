@@ -186,7 +186,7 @@ class csv {
         // Designação: o docente entra pelo username, as unidades pelo Título e a
         // vigência em dd/mm/aaaa; a coluna do código é só referência.
         'docencia' => ['tipo', 'id', 'codigo', 'descricao', 'docente', 'unidades', 'unidadesemvigor',
-            'ocupacoes', 'setores', 'datainicio', 'datafim'],
+            'ocupacoes', 'setores', 'certificacoes', 'datainicio', 'datafim'],
         // Livro de notas: a nota da unidade vai com `avaliacao` vazia; as demais
         // linhas apontam a avaliação da unidade. O `id` é só referência.
         'livro_notas' => ['tipo', 'id', 'curso', 'projeto', 'curriculo', 'unidade', 'discente',
@@ -1268,6 +1268,10 @@ class csv {
                     static fn(int $id): string => self::token_registro(estrutura::TABELA_SETOR, $id),
                     comum::ids_array($docencia['setorids'] ?? '')
                 );
+                $certificacoes = array_map(
+                    static fn(int $id): string => self::token_registro(especialidades::TABELA_CERTIFICACAO, $id),
+                    comum::ids_array($docencia['certificacaoids'] ?? '')
+                );
                 $linhas[] = [
                     $entidade,
                     $docencia['id'],
@@ -1278,6 +1282,7 @@ class csv {
                     (string) (int) ($docencia['unidadesemvigor'] ?? 0),
                     implode('|', array_filter($ocupacoes, 'strlen')),
                     implode('|', array_filter($setores, 'strlen')),
+                    implode('|', array_filter($certificacoes, 'strlen')),
                     date('d/m/Y', (int) $docencia['datainicio']),
                     date('d/m/Y', (int) $docencia['datafim']),
                 ];
@@ -1586,6 +1591,7 @@ class csv {
                 '1',
                 self::token_ou_exemplo(estrutura::TABELA_OCUPACAO, 'Ocupação9001'),
                 self::token_ou_exemplo(estrutura::TABELA_SETOR, 'Setor9001'),
+                self::token_ou_exemplo(especialidades::TABELA_CERTIFICACAO, 'Certificação9001'),
                 date('d/m/Y'),
                 date('d/m/Y', time() + 365 * DAYSECS),
             ],
@@ -3593,6 +3599,12 @@ class csv {
         foreach ($setores['nao_encontrados'] as $token) {
             $erros[] = 'Setor não encontrado: ' . $token;
         }
+        // Certificações do docente: opcionais, como as ocupações e os setores.
+        $certificacoes = self::resolver_ids((string) ($linha['certificacoes'] ?? ''),
+            especialidades::TABELA_CERTIFICACAO, 'title');
+        foreach ($certificacoes['nao_encontrados'] as $token) {
+            $erros[] = 'Certificação não encontrada: ' . $token;
+        }
         $inicio = trim((string) ($linha['datainicio'] ?? ''));
         $fim = trim((string) ($linha['datafim'] ?? ''));
         if (self::timestamp_data($inicio) === null || self::timestamp_data($fim) === null) {
@@ -3611,6 +3623,7 @@ class csv {
             'unidadeids' => $unidades['ids'],
             'ocupacaoids' => $ocupacoes['ids'],
             'setorids' => $setores['ids'],
+            'certificacaoids' => $certificacoes['ids'],
             'datainicio' => $inicio,
             'datafim' => $fim,
         ], 'erros' => []];

@@ -1,6 +1,9 @@
 <script lang="ts">
     import { Table, TableBodyRow } from 'flowbite-svelte';
     import Selo from '../../lib/ui/Selo.svelte';
+    import CartaoPainel from './CartaoPainel.svelte';
+    import Paginacao from '../../lib/Paginacao.svelte';
+    import { paginaEfetiva, paginar, totalPaginas } from '../../lib/paginar';
     /**
      * Fluxos pendentes: informes, avisos e listas ainda no fluxo, do mais
      * parado ao mais recente. "Ver todos" abre a grade de relatórios, já que a
@@ -13,6 +16,13 @@
 
     let { fluxos, relatoriosUrl }: { fluxos: FluxoPendente[]; relatoriosUrl: string } = $props();
 
+    // A tabela é curta por natureza: a paginação de 5 em 5 (§6) mantém o card
+    // estável no Dashboard. `paginar` limita a página ao total quando a
+    // atualização de 30s devolve menos registros.
+    let pagina = $state(1);
+    let paginas = $derived(totalPaginas(fluxos));
+    let fluxosVisiveis = $derived(paginar(fluxos, pagina));
+
 
     function rotuloTempo(dias: number): string {
         if (dias <= 0) {
@@ -22,13 +32,11 @@
     }
 </script>
 
-<section class="sys-cartao" aria-labelledby="dash-pendentes-titulo">
-    <div class="sys-cartao-corpo">
-        <div class="sys-faixa-escura dash-painel-cabecalho">
-            <h3 id="dash-pendentes-titulo" class="dash-secao-titulo">Fluxos pendentes</h3>
-            <a class="sys-botao sys-botao-fantasma sys-botao-sm" href={relatoriosUrl}>Ver todos</a>
-        </div>
-        {#if fluxos.length}
+<CartaoPainel titulo="Fluxos pendentes" id="dash-pendentes-titulo">
+    {#snippet acoes()}
+        <a class="sys-botao sys-botao-contorno sys-botao-sm" href={relatoriosUrl}>Ver todos</a>
+    {/snippet}
+    {#if fluxos.length}
             <div class="overflow-x-auto">
                 <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                     <thead>
@@ -41,7 +49,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {#each fluxos as fluxo (`${fluxo.modalidade}-${fluxo.id}`)}
+                        {#each fluxosVisiveis as fluxo (`${fluxo.modalidade}-${fluxo.id}`)}
                             <TableBodyRow>
                                 <td>
                                     <strong>{fluxo.nome}</strong>
@@ -56,34 +64,16 @@
                     </tbody>
                 </Table>
             </div>
+            <div class="dash-paginacao">
+                <Paginacao pagina={paginaEfetiva(pagina, paginas)} paginas={paginas}
+                    rotulo="Fluxos pendentes" aoMudar={(nova) => (pagina = nova)} />
+            </div>
         {:else}
             <p class="sys-muted dash-vazio">Nenhum fluxo em andamento.</p>
         {/if}
-    </div>
-</section>
+</CartaoPainel>
 
 <style>
-    .dash-painel-cabecalho {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        margin-bottom: 0;
-        padding: 0;
-    }
-
-    .dash-painel-cabecalho a {
-        color: inherit;
-    }
-
-    .dash-secao-titulo {
-        margin: 0;
-        margin-left: 5px;
-        font-size: 0.95rem;
-        font-weight: 650;
-        color: inherit;
-    }
-
     .dash-meta {
         font-size: 0.75rem;
     }
@@ -95,5 +85,9 @@
     .dash-vazio {
         margin: 0;
         font-size: 0.85rem;
+    }
+
+    .dash-paginacao {
+        margin-top: 0.6rem;
     }
 </style>

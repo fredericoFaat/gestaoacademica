@@ -330,6 +330,10 @@ function gfc_limpar(): array {
         if (!$DB->record_exists('course_categories', ['id' => (int) $cursoobj->category])) {
             $DB->set_field('course', 'category', (int) $CFG->defaultrequestcategory, ['id' => $courseid]);
         }
+        // Uma limpeza anterior pode ter apagado os módulos direto no banco e
+        // deixado ids antigos na sequência da seção; `delete_course()` tentaria
+        // apagá-los e falharia com "ID de módulo de curso não válido".
+        $DB->set_field('course_sections', 'sequence', '', ['course' => $courseid]);
         delete_course($courseid, false);
         $removidos['curso_moodle']++;
     }

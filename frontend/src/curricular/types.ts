@@ -1,4 +1,4 @@
-import type { EntidadeCsv } from '../lib/types';
+import type { Competencia, EntidadeCsv } from '../lib/types';
 
 /** Etapas do fluxo de unidades didáticas. */
 export type EntidadeUnidade = 'unidade' | 'ementa' | 'elemento';
@@ -413,9 +413,15 @@ export type RegistroPedagogico =
 export interface ConteudoArquivo {
     texto: string;
     tipocodigo: string;
+    /** Referência usada na seleção: o código ou o texto quando não há código. */
+    tipochave: string;
+    /** O tipo do documento foi encontrado (ou relacionado) no cadastro. */
+    tiporesolvido: boolean;
     tipoid: number;
     tiponome: string;
     competenciascodigos: string[];
+    /** Referências de competência que a análise não encontrou no cadastro. */
+    competenciasnaoidentificadas: string[];
     competenciaids: number[];
     competencias: string[];
     /** Te: conteúdo teórico, lido da coluna Te/Pr do documento. */
@@ -427,7 +433,11 @@ export interface ConteudoArquivo {
 
 /** Ementa lida do documento, com os conteúdos curriculares dela. */
 export interface EmentaArquivo {
+    /** Índice da ementa dentro do plano, usado na seleção da prévia. */
+    indice: number;
     nome: string;
+    /** Título exatamente como está no documento. */
+    nomedocumento: string;
     id: number;
     title: string;
     existente: boolean;
@@ -436,7 +446,14 @@ export interface EmentaArquivo {
 
 /** Unidade didática lida do documento. */
 export interface PlanoArquivo {
+    /** Índice do plano na análise, usado na seleção da prévia. */
+    indice: number;
     tipocodigo: string;
+    /** Referência de tipo lida do documento (código ou nome). */
+    tiporef: string;
+    /** Chave da seleção do tipo de unidade. */
+    tipochave: string;
+    tiporesolvido: boolean;
     tipoid: number;
     tiponome: string;
     /** O documento não traz o tipo: a unidade nova assume a categoria Disciplina. */
@@ -451,6 +468,8 @@ export interface PlanoArquivo {
 /** Pendência da análise: `erro` bloqueia a importação; `aviso` só informa. */
 export interface PendenciaArquivo {
     tipo: 'erro' | 'aviso';
+    /** Chave da string, para a tela distinguir a referência do erro do documento. */
+    codigo?: string;
     mensagem: string;
 }
 
@@ -461,6 +480,31 @@ export interface AnaliseArquivo {
     planos: PlanoArquivo[];
     pendencias: PendenciaArquivo[];
     bloqueado: boolean;
+    /** Há erro que não se resolve por seleção (Te/Pr, unidade sem nome...). */
+    estrutural: boolean;
+}
+
+/**
+ * Relações escolhidas na prévia para as referências que não foram encontradas.
+ *
+ * O servidor reparseia o arquivo e revalida cada id; o mapa não é uma
+ * autorização para gravar referências inexistentes.
+ */
+export interface MapeamentosArquivo {
+    unidades: Record<number, number>;
+    ementas: Record<number, Record<number, number>>;
+    tipounidade: Record<string, number>;
+    tipoconteudo: Record<string, number>;
+    competencia: Record<string, number>;
+}
+
+/** Cadastros que alimentam as seleções da prévia do Arquivo. */
+export interface CatalogoArquivo {
+    tipos: TipoUnidadeCurricular[];
+    tiposconteudo: { id: number; name: string; title: string }[];
+    unidades: UnidadeCurricular[];
+    ementas: Ementa[];
+    competencias: Competencia[];
 }
 
 /** Resultado da importação (unidade_arquivo_importar). */

@@ -5,14 +5,10 @@
      * Histórico acadêmico discente (atalho do cartão de Relatório, §1), no drawer
      * do assistente — o mesmo das telas de neuroaprendizagem e de questionários.
      *
-     * A tela mostra duas situações que não se misturam:
-     *
-     * - **Situação Moodle**: o andamento nos cursos do Moodle, lido da conclusão
-     *   do curso (`\core_completion\progress`, do próprio Moodle). É somente
-     *   leitura: o plugin não altera a conclusão do curso.
-     * - **Situação acadêmica**: curso acadêmico, unidade didática e conteúdo de
-     *   aprendizagem, alterada pela gestão (`manage`) e registrada apenas na
-     *   trilha de auditoria SHA-256 — não existe linha do tempo própria (§10).
+     * A tela mostra a **situação acadêmica**: curso acadêmico, unidade didática
+     * e conteúdo de aprendizagem, alterada pela gestão (`manage`) e registrada
+     * apenas na trilha de auditoria SHA-256 — não existe linha do tempo própria
+     * (§10).
      *
      * O estudante é quem está em uma subturma: a lista sai da mesma base que a
      * entrega da enquete usa.
@@ -25,7 +21,9 @@
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
     import Kpi from './paineis/Kpi.svelte';
-    import Cartao from './paineis/Cartao.svelte';
+    import CartaoPainel from './dashboard/CartaoPainel.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
 
     let { config, podeGerir, naPagina = false, aoFechar = () => {} }: {
         config: ConfigApp;
@@ -45,15 +43,6 @@
         id: number;
         nome: string;
         username: string;
-    }
-
-    interface CursoMoodle {
-        courseid: number;
-        nome: string;
-        shortname: string;
-        conclusao_habilitada: boolean;
-        concluido: boolean;
-        percentual: number | null;
     }
 
     interface Conteudo {
@@ -111,6 +100,8 @@
         id: number;
         nome: string;
         codigo: string;
+        /** Cursos do Moodle dos currículos do curso — ponte com listas e diários. */
+        courseids?: number[];
         situacao: Situacao;
         vinculos: VinculoPedagogico[];
         unidades: Unidade[];
@@ -133,6 +124,8 @@
         nome: string;
         starttime: string;
         endtime: string;
+        /** Unidades didáticas do evento na lista (o diário não as traz). */
+        unidadeids?: number[];
     }
 
     interface ListaPresenca {
@@ -140,6 +133,8 @@
         listaid: number;
         enqueteid: number;
         titulo: string;
+        /** Curso do Moodle da lista (o filtro por curso acadêmico usa o id). */
+        cursoid: number;
         curso: string;
         projeto: string;
         arquivada: boolean;
@@ -156,6 +151,8 @@
         diarioid: number;
         enqueteid: number;
         titulo: string;
+        /** Curso do Moodle do diário (o filtro por curso acadêmico usa o id). */
+        cursoid: number;
         curso: string;
         arquivado: boolean;
         data: number;
@@ -170,7 +167,6 @@
 
     interface Relatorio {
         usuario: Usuario;
-        moodle: CursoMoodle[];
         cursos: CursoAcademico[];
         avaliacoes: Avaliacao[];
         resumo: {
@@ -213,6 +209,143 @@
     let loteStatus = $state<Situacao>('concluido');
     let lotePendente = $state<{ ids: number[]; status: Situacao } | null>(null);
 
+    // Filtro por curso acadêmico do discente (0 = todos). Restringe a situação
+    // acadêmica, as notas às unidades do curso e as listas/diários pelo curso
+    // do Moodle dos currículos do vínculo — que é o curso gravado neles.
+    let cursoFiltro = $state(0);
+
+    let cursosVisiveis = $derived(
+        (relatorio?.cursos ?? []).filter((curso) => !cursoFiltro || curso.id === cursoFiltro),
+    );
+    let cursosMoodleDoFiltro = $derived(new Set(
+        (relatorio?.cursos ?? [])
+            .filter((curso) => curso.id === cursoFiltro)
+            .flatMap((curso) => curso.courseids ?? []),
+    ));
+    let unidadesDoFiltro = $derived(
+        new Set(cursosVisiveis.flatMap((curso) => curso.unidades.map((unidade) => unidade.id))),
+    );
+    let listasFiltradas = $derived((relatorio?.listas_presenca ?? []).filter(
+        (lista) => !cursoFiltro || cursosMoodleDoFiltro.has(lista.cursoid)));
+    let diariosFiltrados = $derived((relatorio?.diarios ?? []).filter(
+        (diario) => !cursoFiltro || cursosMoodleDoFiltro.has(diario.cursoid)));
+    let avaliacoesFiltradas = $derived((relatorio?.avaliacoes ?? []).filter(
+        (avaliacao) => !cursoFiltro || unidadesDoFiltro.has(avaliacao.unidadeid)));
+
+    /** Resumo do topo no recorte do curso — a mesma conta de `resumo()` no serviço. */
+    let resumoVisivel = $derived.by(() => {
+        const vazio = { cursos: 0, unidades: 0, ementas: 0, conteudos: 0, concluidos: 0, em_andamento: 0, avaliacoes: 0 };
+        if (!relatorio) {
+            return vazio;
+        }
+        if (!cursoFiltro) {
+            return relatorio.resumo;
+        }
+        const resumo = { ...vazio, cursos: cursosVisiveis.length, avaliacoes: avaliacoesFiltradas.length };
+        const contar = (situacao: Situacao): void => {
+            if (situacao === 'concluido') {
+                resumo.concluidos++;
+            } else if (situacao === 'em_andamento') {
+                resumo.em_andamento++;
+            }
+        };
+        for (const curso of cursosVisiveis) {
+            contar(curso.situacao);
+            for (const unidade of curso.unidades) {
+                resumo.unidades++;
+                contar(unidade.situacao);
+                for (const ementa of unidade.ementas) {
+                    resumo.ementas++;
+                    contar(ementa.situacao);
+                }
+                for (const conteudo of unidade.conteudos) {
+                    resumo.conteudos++;
+                    contar(conteudo.situacao);
+                }
+            }
+        }
+        return resumo;
+    });
+
+    /** Unidades do recorte, com o curso de origem (o cartão mostra o curso em "todos"). */
+    let unidadesDesempenho = $derived(cursosVisiveis.flatMap((curso) =>
+        curso.unidades.map((unidade) => ({ curso, unidade }))));
+    let nomeCursoFiltro = $derived(
+        (relatorio?.cursos ?? []).find((curso) => curso.id === cursoFiltro)?.nome ?? '',
+    );
+
+    /** Colunas do cartão: as avaliações da unidade (linha sem recorte de ementa). */
+    let colunasAvaliacao = $derived.by(() => {
+        const mapa = new Map<number, string>();
+        for (const avaliacao of avaliacoesFiltradas) {
+            if (avaliacao.avaliacaoid > 0 && avaliacao.ementaid === 0) {
+                mapa.set(avaliacao.avaliacaoid, avaliacao.avaliacao);
+            }
+        }
+        return [...mapa.entries()]
+            .map(([id, nome]) => ({ id, nome }))
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    });
+
+    /** Notas por unidade: a da própria unidade (`avaliacaoid = 0`) e as das avaliações. */
+    let notasPorUnidade = $derived.by(() => {
+        const mapa = new Map<number, { unidade: number | null; avaliacoes: Map<number, number | null> }>();
+        for (const avaliacao of avaliacoesFiltradas) {
+            if (avaliacao.ementaid !== 0) {
+                continue;
+            }
+            const registro = mapa.get(avaliacao.unidadeid)
+                ?? { unidade: null, avaliacoes: new Map<number, number | null>() };
+            if (avaliacao.avaliacaoid > 0) {
+                registro.avaliacoes.set(avaliacao.avaliacaoid, avaliacao.nota);
+            } else {
+                registro.unidade = avaliacao.nota;
+            }
+            mapa.set(avaliacao.unidadeid, registro);
+        }
+        return mapa;
+    });
+
+    /** Presenças por unidade: listas que incluem a unidade e as presenciais. */
+    let presencasPorUnidade = $derived.by(() => {
+        const mapa = new Map<number, { presencas: number; total: number }>();
+        for (const lista of listasFiltradas) {
+            const unidades = new Set(lista.eventos.flatMap((evento) => evento.unidadeids ?? []));
+            for (const unidadeid of unidades) {
+                const registro = mapa.get(unidadeid) ?? { presencas: 0, total: 0 };
+                registro.total++;
+                if (lista.presenca === 'P') {
+                    registro.presencas++;
+                }
+                mapa.set(unidadeid, registro);
+            }
+        }
+        return mapa;
+    });
+
+    // Listas de presença e diários paginam de 5 em 5, como as listas de
+    // Cadastrados (§6). A página volta à primeira ao trocar de discente ou filtro.
+    let paginaListas = $state(1);
+    let paginaDiarios = $state(1);
+    let assinaturaRelatorio = $state('');
+    $effect(() => {
+        const assinatura = relatorio ? String(relatorio.usuario.id) : '';
+        if (assinatura !== assinaturaRelatorio) {
+            assinaturaRelatorio = assinatura;
+            cursoFiltro = 0;
+            paginaListas = 1;
+            paginaDiarios = 1;
+        }
+    });
+
+    let totalListas = $derived(totalPaginas(listasFiltradas));
+    let paginaAtualListas = $derived(paginaEfetiva(paginaListas, totalListas));
+    let listasVisiveis = $derived(paginar(listasFiltradas, paginaAtualListas));
+
+    let totalDiarios = $derived(totalPaginas(diariosFiltrados));
+    let paginaAtualDiarios = $derived(paginaEfetiva(paginaDiarios, totalDiarios));
+    let diariosVisiveis = $derived(paginar(diariosFiltrados, paginaAtualDiarios));
+
     async function carregarUsuarios(): Promise<void> {
         carregandoUsuarios = true;
         const resposta = await operationApi<{ usuarios: Usuario[] }>(
@@ -253,6 +386,13 @@
         usuarioId = Number((evento.currentTarget as HTMLSelectElement).value);
         aviso = '';
         void carregar();
+    }
+
+    /** Troca o curso acadêmico do filtro e volta as listas à primeira página. */
+    function escolherCursoFiltro(evento: Event): void {
+        cursoFiltro = Number((evento.currentTarget as HTMLSelectElement).value);
+        paginaListas = 1;
+        paginaDiarios = 1;
     }
 
     function pedirSituacao(tiporef: TipoRef, refid: number, evento: Event, nome: string): void {
@@ -386,7 +526,6 @@
         return 'neutro';
     }
 
-    /** Situação Moodle do curso: só a conclusão do próprio Moodle decide. */
     /** Eventos da lista/diário em uma linha: data, horário e nome. */
     function formatarEventos(eventos: Evento[]): string {
         return eventos
@@ -402,16 +541,6 @@
                 return sigla ? `${sigla} — ${fato}` : fato;
             })
             .join(' · ');
-    }
-
-    function situacaoMoodle(curso: CursoMoodle): string {
-        if (curso.concluido) {
-            return 'Concluído';
-        }
-        if (curso.percentual === null) {
-            return 'Sem acompanhamento';
-        }
-        return 'Em andamento';
     }
 
     function fechar(): void {
@@ -449,16 +578,29 @@
 <svelte:window onkeydown={aoTeclar} />
 
 {#snippet corpo()}
-        <label class="gs-filtro">
-            <span>Discente</span>
-            <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
-                disabled={carregandoUsuarios || carregando} aria-label="Discente do histórico acadêmico">
-                <option value={0}>Selecione um discente</option>
-                {#each usuarios as usuario (usuario.id)}
-                    <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
-                {/each}
-            </select>
-        </label>
+        <div class="gs-historico-filtros">
+            <label class="gs-filtro">
+                <span>Discente</span>
+                <select class="sys-selecao sys-selecao-sm" value={usuarioId} onchange={escolherUsuario}
+                    disabled={carregandoUsuarios || carregando} aria-label="Discente do histórico acadêmico">
+                    <option value={0}>Selecione um discente</option>
+                    {#each usuarios as usuario (usuario.id)}
+                        <option value={usuario.id}>{usuario.nome} ({usuario.username})</option>
+                    {/each}
+                </select>
+            </label>
+            <label class="gs-filtro">
+                <span>Curso acadêmico</span>
+                <select class="sys-selecao sys-selecao-sm" value={cursoFiltro} onchange={escolherCursoFiltro}
+                    disabled={!relatorio || (relatorio?.cursos.length ?? 0) === 0}
+                    aria-label="Curso acadêmico do discente">
+                    <option value={0}>Todos os cursos</option>
+                    {#each relatorio?.cursos ?? [] as curso (curso.id)}
+                        <option value={curso.id}>{curso.nome}</option>
+                    {/each}
+                </select>
+            </label>
+        </div>
 
         {#if carregandoUsuarios}
             <p class="sys-muted" role="status" aria-busy="true">Carregando discentes…</p>
@@ -476,62 +618,91 @@
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando o histórico…</p>
         {:else if relatorio}
-            <section class="sys-cartao" aria-labelledby="gs-historico-resumo">
-                <div class="sys-cartao-corpo">
-                    <div class="sys-faixa-escura">
-                        <h3 id="gs-historico-resumo">
-                            {relatorio.usuario.nome} <span class="sys-muted">({relatorio.usuario.username})</span>
-                        </h3>
-                    </div>
-                    <div class="gs-kpis gs-historico-kpis">
-                        <Kpi rotulo="Cursos acadêmicos">{relatorio.resumo.cursos}</Kpi>
-                        <Kpi rotulo="Unidades didáticas">{relatorio.resumo.unidades}</Kpi>
-                        <Kpi rotulo="Ementas">{relatorio.resumo.ementas}</Kpi>
-                        <Kpi rotulo="Conteúdos curriculares">{relatorio.resumo.conteudos}</Kpi>
-                        <Kpi rotulo="Concluídos">{relatorio.resumo.concluidos}</Kpi>
-                        <Kpi rotulo="Em andamento">{relatorio.resumo.em_andamento}</Kpi>
-                        <!-- Notas, listas e diários são as próprias linhas das tabelas
-                             abaixo: repetir a contagem no topo não dizia nada novo. -->
-                    </div>
+            <CartaoPainel titulo={`${relatorio.usuario.nome} (${relatorio.usuario.username})`}
+                id="gs-historico-resumo">
+                <div class="gs-kpis gs-historico-kpis">
+                    <Kpi rotulo="Cursos acadêmicos">{resumoVisivel.cursos}</Kpi>
+                    <Kpi rotulo="Unidades didáticas">{resumoVisivel.unidades}</Kpi>
+                    <Kpi rotulo="Ementas">{resumoVisivel.ementas}</Kpi>
+                    <Kpi rotulo="Conteúdos curriculares">{resumoVisivel.conteudos}</Kpi>
+                    <Kpi rotulo="Concluídos">{resumoVisivel.concluidos}</Kpi>
+                    <Kpi rotulo="Em andamento">{resumoVisivel.em_andamento}</Kpi>
+                    <!-- Notas, listas e diários são as próprias linhas das tabelas
+                         abaixo: repetir a contagem no topo não dizia nada novo. -->
                 </div>
-            </section>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Situação Moodle" id="gs-historico-moodle">
-                <p class="sys-muted gs-historico-nota">
-                    Andamento nos cursos do Moodle, pela conclusão do próprio curso (somente leitura).
-                </p>
-                {#if relatorio.moodle.length === 0}
-                    <p class="sys-vazio">Nenhuma matrícula ativa no Moodle.</p>
+            <CartaoPainel titulo="Desempenho do discente" id="gs-historico-desempenho">
+                <div class="gs-historico-desempenho-topo">
+                    <p>
+                        <strong>{relatorio.usuario.nome}</strong>
+                        <span class="sys-muted"> ({relatorio.usuario.username})</span>
+                    </p>
+                    <p class="sys-muted">
+                        {cursoFiltro
+                            ? `Curso: ${nomeCursoFiltro}`
+                            : `Cursos: ${cursosVisiveis.map((curso) => curso.nome).join(' · ') || SEM_DATA}`}
+                    </p>
+                </div>
+
+                {#if unidadesDesempenho.length === 0}
+                    <p class="sys-vazio">Nenhuma unidade didática no recorte selecionado.</p>
                 {:else}
                     <div class="overflow-x-auto">
                         <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                             <thead>
-                                <tr><th>Curso</th><th>Situação Moodle</th><th>Conclusão</th></tr>
+                                <tr>
+                                    <th>Unidade didática</th>
+                                    {#each colunasAvaliacao as coluna (coluna.id)}
+                                        <th>{coluna.nome}</th>
+                                    {/each}
+                                    <th>Nota da unidade</th>
+                                    <th>Presenças</th>
+                                </tr>
                             </thead>
                             <tbody>
-                                {#each relatorio.moodle as curso (curso.courseid)}
+                                {#each unidadesDesempenho as { curso, unidade } (unidade.id)}
+                                    {@const notas = notasPorUnidade.get(unidade.id)}
+                                    {@const presencas = presencasPorUnidade.get(unidade.id)}
                                     <TableBodyRow>
                                         <td>
-                                            {curso.nome}
-                                            <span class="sys-muted gs-historico-codigo">{curso.shortname}</span>
+                                            {unidade.nome}
+                                            <span class="sys-muted gs-historico-codigo">{unidade.codigo}</span>
+                                            {#if !cursoFiltro}
+                                                <small class="gs-historico-descricao">{curso.nome}</small>
+                                            {/if}
+                                        </td>
+                                        {#each colunasAvaliacao as coluna (coluna.id)}
+                                            {@const nota = notas?.avaliacoes.get(coluna.id)}
+                                            <td>{nota === null || nota === undefined ? SEM_DATA : nota}</td>
+                                        {/each}
+                                        <td>
+                                            {notas?.unidade === null || notas?.unidade === undefined
+                                                ? SEM_DATA
+                                                : notas.unidade}
                                         </td>
                                         <td>
-                                            <Selo tom={curso.concluido ? 'sucesso' : 'neutro'}>
-                                                {situacaoMoodle(curso)}
-                                            </Selo>
-                                        </td>
-                                        <td>
-                                            {curso.percentual === null ? SEM_DATA : `${curso.percentual}%`}
+                                            {#if presencas && presencas.total > 0}
+                                                {Math.round((presencas.presencas / presencas.total) * 100)}%
+                                                <span class="sys-muted gs-historico-codigo">
+                                                    ({presencas.presencas}/{presencas.total})
+                                                </span>
+                                            {:else}
+                                                {SEM_DATA}
+                                            {/if}
                                         </td>
                                     </TableBodyRow>
                                 {/each}
                             </tbody>
                         </Table>
                     </div>
+                    <p class="sys-muted gs-historico-nota">
+                        Presenças calculadas pelas listas de presença do discente que incluem a unidade didática.
+                    </p>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Situação acadêmica" id="gs-historico-academica">
+            <CartaoPainel titulo="Situação acadêmica" id="gs-historico-academica">
                 <p class="sys-muted gs-historico-nota">
                     Curso acadêmico, unidade didática e conteúdo curricular.
                     {#if podeGerir}
@@ -541,12 +712,12 @@
                     {/if}
                 </p>
 
-                {#if relatorio.cursos.length === 0}
+                {#if cursosVisiveis.length === 0}
                     <p class="sys-vazio">
                         Nenhum curso acadêmico vinculado às turmas das subturmas deste discente.
                     </p>
                 {:else}
-                    {#each relatorio.cursos as curso (curso.id)}
+                    {#each cursosVisiveis as curso (curso.id)}
                         <details class="gs-historico-curso" open>
                             <summary>
                                 <span class="gs-historico-nome">
@@ -772,14 +943,18 @@
                         </details>
                     {/each}
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Listas de presença" id="gs-historico-listas">
+            <CartaoPainel titulo="Listas de presença" id="gs-historico-listas">
                 <p class="sys-muted gs-historico-nota">
                     Presença, motivo da ausência, eventos e observações das listas em que o discente aparece.
                 </p>
-                {#if relatorio.listas_presenca.length === 0}
-                    <p class="sys-vazio">Nenhuma lista de presença para este discente.</p>
+                {#if listasFiltradas.length === 0}
+                    <p class="sys-vazio">
+                        {cursoFiltro
+                            ? 'Nenhuma lista de presença deste discente no curso selecionado.'
+                            : 'Nenhuma lista de presença para este discente.'}
+                    </p>
                 {:else}
                     <div class="overflow-x-auto">
                         <Table hoverable={true} striped={true} border={false} class="sys-tabela">
@@ -790,7 +965,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                {#each relatorio.listas_presenca as lista (lista.id)}
+                                {#each listasVisiveis as lista (lista.id)}
                                     <TableBodyRow>
                                         <td>
                                             {lista.titulo}
@@ -826,17 +1001,23 @@
                             </tbody>
                         </Table>
                     </div>
+                    <Paginacao pagina={paginaAtualListas} paginas={totalListas} rotulo="listas de presença"
+                        aoMudar={(nova) => (paginaListas = nova)} />
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Diários de instrução" id="gs-historico-diarios">
+            <CartaoPainel titulo="Diários de instrução" id="gs-historico-diarios">
                 <p class="sys-muted gs-historico-nota">
                     Observação, fatos observados, eventos, ementas, conteúdos e metodologias dos diários do discente.
                 </p>
-                {#if relatorio.diarios.length === 0}
-                    <p class="sys-vazio">Nenhum diário de instrução para este discente.</p>
+                {#if diariosFiltrados.length === 0}
+                    <p class="sys-vazio">
+                        {cursoFiltro
+                            ? 'Nenhum diário de instrução deste discente no curso selecionado.'
+                            : 'Nenhum diário de instrução para este discente.'}
+                    </p>
                 {:else}
-                    {#each relatorio.diarios as diario (diario.id)}
+                    {#each diariosVisiveis as diario (diario.id)}
                         <details class="gs-historico-diario">
                             <summary>
                                 <span class="gs-historico-nome">{diario.titulo}</span>
@@ -864,12 +1045,18 @@
                             </dl>
                         </details>
                     {/each}
+                    <Paginacao pagina={paginaAtualDiarios} paginas={totalDiarios} rotulo="diários de instrução"
+                        aoMudar={(nova) => (paginaDiarios = nova)} />
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Resultados das avaliações" id="gs-historico-avaliacoes">
-                {#if relatorio.avaliacoes.length === 0}
-                    <p class="sys-vazio">Nenhuma nota lançada para este discente.</p>
+            <CartaoPainel titulo="Resultados das avaliações" id="gs-historico-avaliacoes">
+                {#if avaliacoesFiltradas.length === 0}
+                    <p class="sys-vazio">
+                        {cursoFiltro
+                            ? 'Nenhuma nota lançada para este discente no curso selecionado.'
+                            : 'Nenhuma nota lançada para este discente.'}
+                    </p>
                 {:else}
                     <div class="overflow-x-auto">
                         <Table hoverable={true} striped={true} border={false} class="sys-tabela">
@@ -877,7 +1064,7 @@
                                 <tr><th>Unidade didática</th><th>Ementa</th><th>Avaliação da aprendizagem</th><th>Nota</th></tr>
                             </thead>
                             <tbody>
-                                {#each relatorio.avaliacoes as avaliacao (avaliacao.id)}
+                                {#each avaliacoesFiltradas as avaliacao (avaliacao.id)}
                                     <TableBodyRow>
                                         <td>{avaliacao.unidade}</td>
                                         <td>{avaliacao.ementa || SEM_DATA}</td>
@@ -889,7 +1076,7 @@
                         </Table>
                     </div>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
         {/if}
 {/snippet}
 
@@ -899,7 +1086,7 @@
     <section class="gs-painel-relatorio" aria-labelledby="gs-historico-titulo">
         <div class="sys-faixa-escura">
             <h2 id="gs-historico-titulo">Histórico acadêmico discente</h2>
-            <p class="sys-muted">Andamento no Moodle, situação acadêmica e resultados das avaliações por discente.</p>
+            <p class="sys-muted">Situação acadêmica e resultados das avaliações por discente.</p>
         </div>
         <div class="gs-conteudo gs-relatorio">
             {@render corpo()}
@@ -912,7 +1099,7 @@
         <div class="sys-painel-cabecalho">
             <div class="sys-faixa-escura">
                 <h2 id="gs-historico-titulo">Histórico acadêmico discente</h2>
-                <p class="sys-muted">Andamento no Moodle, situação acadêmica e resultados das avaliações por discente.</p>
+                <p class="sys-muted">Situação acadêmica e resultados das avaliações por discente.</p>
             </div>
             <button type="button" class="sys-botao sys-botao-fantasma sys-botao-sm" onclick={fechar}>Fechar</button>
         </div>
@@ -946,10 +1133,27 @@
         font-size: 0.82rem;
     }
 
+    /* Identificação do cartão de desempenho: discente e curso do recorte. */
+    .gs-historico-desempenho-topo {
+        margin: 0 0 0.75rem;
+    }
+
+    .gs-historico-desempenho-topo p {
+        margin: 0;
+    }
+
+    /* Discente e curso acadêmico lado a lado, quebrando a linha quando não cabe. */
+    .gs-historico-filtros {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-bottom: 0.75rem;
+    }
+
     /* A grade e o tile vêm do Relatório (`.gs-kpis` + `Kpi`); aqui só a folga
        acima da tabela que segue o resumo. */
     .gs-historico-kpis {
-        margin: 0.75rem 0;
+        margin: 0 0 0.75rem;
     }
 
     .gs-historico-descricao { display: block; flex-basis: 100%; color: var(--sys-texto-muted); font-weight: 400; margin-top: 0.15rem; }

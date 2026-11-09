@@ -879,6 +879,33 @@ class avaliacao_aprendizagem {
     }
 
     /**
+     * Exclui livros de notas (as notas lançadas na unidade didática).
+     *
+     * Não existe tabela própria de livro: excluir o livro é apagar as linhas de
+     * `_avaliacao_nota` da unidade, na mesma transação. A trilha de auditoria é
+     * gravada pela API, uma linha por operação (§10).
+     *
+     * @param int[] $unidadeids unidades didáticas dos livros escolhidos
+     * @return array livros e notas excluídas
+     */
+    public static function excluir_livros(array $unidadeids): array {
+        global $DB;
+        $unidadeids = comum::ids_array($unidadeids);
+        if (!$unidadeids) {
+            throw new \moodle_exception('erro_referencia_invalida', 'local_gestaoacademica');
+        }
+        $notas = (int) $DB->count_records_list(self::TABELA, 'unidadecurricularid', $unidadeids);
+        $transacao = $DB->start_delegated_transaction();
+        try {
+            $DB->delete_records_list(self::TABELA, 'unidadecurricularid', $unidadeids);
+            $transacao->allow_commit();
+        } catch (\Throwable $e) {
+            $transacao->rollback($e);
+        }
+        return ['livros' => count($unidadeids), 'notas' => $notas];
+    }
+
+    /**
      * Linhas do CSV do livro de notas, no formato longo (uma nota por linha).
      *
      * A matriz da tela tem uma coluna por avaliação, mas o CSV precisa de um
@@ -1230,10 +1257,16 @@ class avaliacao_aprendizagem {
                    AND gi.itemnumber = 0
                    AND gi.iteminstance $insql
                    AND gg.finalgrade IS NOT NULL";
+        // `get_records_sql()` usa a primeira coluna como chave do array: com
+        // `gg.userid` na frente, as notas do mesmo estudante em quizzes
+        // diferentes colapsavam em uma só e só a última avaliação recebia
+        // sugestão. O recordset preserva uma linha por estudante e quiz.
         $porQuiz = [];
-        foreach ($DB->get_records_sql($sql, $params) as $nota) {
+        $registros = $DB->get_recordset_sql($sql, $params);
+        foreach ($registros as $nota) {
             $porQuiz[(int) $nota->quizid][(int) $nota->userid] = (float) $nota->finalgrade;
         }
+        $registros->close();
         $permitidos = array_fill_keys(array_column($alunos, 'id'), true);
         $saida = [];
         foreach ($avaliacoes as $avaliacao) {

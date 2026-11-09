@@ -606,7 +606,7 @@ class curriculos {
         foreach ($DB->get_records_sql($sql, $paramsCurso) as $registro) {
             $saida[] = [
                 'id' => (int) $registro->id,
-                'name' => (string) $registro->title,
+                'name' => (string) $registro->name,
                 'courseid' => (int) $registro->courseid,
                 'cursonome' => (string) $registro->fullname,
             ];

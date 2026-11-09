@@ -450,6 +450,8 @@ class estrutura {
      */
     public static function remover_certificacao(int $certificacaoid, int $userid): void {
         comum::remover_id_json(self::TABELA_OCUPACAO, 'certificacaoids', $certificacaoid, $userid);
+        // A designação do docente também guarda as certificações dele em JSON.
+        comum::remover_id_json(docencias::TABELA, 'certificacaoids', $certificacaoid, $userid);
     }
 
     /**

@@ -32,7 +32,7 @@
     // Calibração dos itens (Rasch): era uma seção própria da sidebar do Relatório;
     // agora mora só aqui, porque o ajuste deste relatório usa os b calibrados.
     import type { SerieLinha } from '../lib/graficos/types';
-    import Cartao from './paineis/Cartao.svelte';
+    import CartaoPainel from './dashboard/CartaoPainel.svelte';
     // Diagnóstico discente: a seção foi mesclada a este relatório e usa o mesmo
     // seletor de discente (§1/§16).
     import DiagnosticoDiscente from './DiagnosticoDiscente.svelte';
@@ -1308,7 +1308,7 @@
         {#if carregando}
             <p class="sys-muted" role="status" aria-busy="true">Carregando o relatório…</p>
         {:else if relatorio}
-            <Cartao acordeao titulo="Filtros do relatório" id="gs-neuro-filtros">
+            <CartaoPainel titulo="Filtros do relatório" id="gs-neuro-filtros">
                 <p class="sys-muted gs-neuro-nota">
                     O recorte vale para as três camadas: desenvolvimento, desempenho e condições contextuais.
                 </p>
@@ -1339,10 +1339,10 @@
                     {relatorio.resumo.funcoesmedidas} de {relatorio.resumo.funcoes} função(ões) com dados ·
                     {relatorio.resumo.questoesnaoclassificadas} questão(ões) sem função cognitiva
                 </p>
-            </Cartao>
+            </CartaoPainel>
 
             {#if podeGerir}
-                <Cartao acordeao titulo="Calibração dos itens (TRI)" id="gs-neuro-calibracao">
+                <CartaoPainel titulo="Calibração dos itens (TRI)" id="gs-neuro-calibracao">
                     <p class="sys-muted gs-neuro-nota">
                         O ajuste pela dificuldade lê o <em>b</em> de cada item já gravado pela TRI —
                         o do questionário da tentativa, com o conjunto global como reserva. Sem item
@@ -1411,10 +1411,10 @@
                     {#if erroTri}
                         <Alerta tom="erro" papel="alert">{erroTri}</Alerta>
                     {/if}
-                </Cartao>
+                </CartaoPainel>
             {/if}
 
-            <Cartao acordeao titulo="1. Desenvolvimento cognitivo" id="gs-neuro-desenvolvimento">
+            <CartaoPainel titulo="1. Desenvolvimento cognitivo" id="gs-neuro-desenvolvimento">
                 <p class="sys-muted gs-neuro-nota">
                     Acerto acumulado e tendência por tentativa de cada função cognitiva.
                     A tendência precisa de ao menos {relatorio.tendencia.minpontos} tentativas com a
@@ -1553,7 +1553,7 @@
                         {/if}
                     {/if}
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
             {#if carregandoEvidencias || erroEvidencias || evidencias}
                 <section class="sys-cartao" aria-labelledby="gs-neuro-evidencias" tabindex="-1"
@@ -1790,7 +1790,7 @@
 
             <!-- Gráfico e tabela ficam juntos: representam a mesma série temporal,
                  oferecendo visão visual e detalhamento por tentativa sem dois cartões. -->
-            <Cartao acordeao titulo="Desempenho por função ao longo do tempo" id="gs-neuro-evolucao-funcoes">
+            <CartaoPainel titulo="Desempenho por função ao longo do tempo" id="gs-neuro-evolucao-funcoes">
                 <p class="sys-muted gs-neuro-nota">
                     Percentual de acerto de cada função cognitiva na data de término das                                        tentativas, dia a dia.
                 </p>
@@ -1835,9 +1835,9 @@
                         </Table>
                     </div>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Questões ainda não classificadas por função cognitiva" id="gs-neuro-sem-funcao">
+            <CartaoPainel titulo="Questões ainda não classificadas por função cognitiva" id="gs-neuro-sem-funcao">
                 <p class="sys-muted gs-neuro-nota">
                     Estas questões foram respondidas, mas ainda não têm função cognitiva no
                     Classificador. Elas <strong>não</strong> entram nos percentuais por função —
@@ -1864,9 +1864,9 @@
                         </Table>
                     </div>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Tentativas e questões" id="gs-neuro-tentativas">
+            <CartaoPainel titulo="Tentativas e questões" id="gs-neuro-tentativas">
                 {#if relatorio.tentativas.length === 0}
                     <p class="sys-vazio">Nenhuma tentativa finalizada para este discente no recorte.</p>
                 {:else}
@@ -1920,9 +1920,9 @@
                         </details>
                     {/each}
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Camada estável × camada momentânea: modelo de estado-traço" id="gs-neuro-traco">
+            <CartaoPainel titulo="Camada estável × camada momentânea: modelo de estado-traço" id="gs-neuro-traco">
                 <p class="sys-muted gs-neuro-nota">
                     O resíduo Rasch da função (em p.p.) é ajustado por
                     <strong>τ + γ·t + Σβ·marcador</strong>, ponderado pelo EP de cada
@@ -2049,9 +2049,9 @@
                         </p>
                     {/if}
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="3. Condições contextuais" id="gs-neuro-contexto">
+            <CartaoPainel titulo="3. Condições contextuais" id="gs-neuro-contexto">
                 <p class="sys-muted gs-neuro-nota">
                     Fatos observados e metodologias didáticas registrados nos diários de instrução
                     das ocasiões. A tentativa conta com o diário do próprio dia ou do dia anterior
@@ -2094,9 +2094,9 @@
                     leitura é só das condições em que a ocasião aconteceu.
                     </p>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="4. Camada momentânea: covariáveis contextuais (resíduo Rasch)" id="gs-neuro-residuos">
+            <CartaoPainel titulo="4. Camada momentânea: covariáveis contextuais (resíduo Rasch)" id="gs-neuro-residuos">
                 <p class="sys-muted gs-neuro-nota">
                     O resíduo é o acerto observado menos o que o modelo previa para o θ da
                     tentativa e o b do item: controla a dificuldade da prova e a habilidade do
@@ -2176,9 +2176,9 @@
                         (coluna <strong>Resíduo</strong>).
                     </p>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="5. Modelo com o contexto dentro (β por marcador)" id="gs-neuro-modelo">
+            <CartaoPainel titulo="5. Modelo com o contexto dentro (β por marcador)" id="gs-neuro-modelo">
                 <p class="sys-muted gs-neuro-nota">
                     Rasch com a tendência do aluno na série (γ) e um deslocamento por marcador
                     (Σβ): o efeito de cada condição da aula em logits, com o <code>b</code> do
@@ -2264,9 +2264,9 @@
                         </div>
                     {/if}
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
-            <Cartao acordeao titulo="Parecer cognitivo (indício + leitura do professor)" id="gs-neuro-parecer-cognitivo">
+            <CartaoPainel titulo="Parecer cognitivo (indício + leitura do professor)" id="gs-neuro-parecer-cognitivo">
                 <p class="sys-muted gs-neuro-nota">
                     O sistema preenche as evidências e o tipo de indício; a interpretação é
                     sempre do professor. Isto é um indício para investigação — não constitui
@@ -2530,7 +2530,7 @@
                         {/each}
                     </ul>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
             <!-- Diagnóstico discente (seção mesclada): eventos, presença, metodologias,
                  fatos observados, acerto por unidade e o bloco Questionários do
@@ -2538,7 +2538,7 @@
             <DiagnosticoDiscente {config} useridExterno={usuarioId} embutido
                 aoInvestigar={(funcaoid) => void abrirEvidencias(funcaoid)} />
 
-            <Cartao acordeao titulo="Pareceres" id="gs-neuro-pareceres">
+            <CartaoPainel titulo="Pareceres" id="gs-neuro-pareceres">
                 <p class="sys-muted gs-neuro-nota">
                     O parecer fica a cargo do usuário da sessão e entra na trilha de auditoria do plugin.
                 </p>
@@ -2586,7 +2586,7 @@
                         {/each}
                     </ul>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
         {/if}
 
 {/snippet}

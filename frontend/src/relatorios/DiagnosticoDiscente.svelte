@@ -36,7 +36,7 @@
     import PainelCognitivo from './paineis/PainelCognitivo.svelte';
     import QuestionariosConteudo from './QuestionariosConteudo.svelte';
     import type { RelatorioQuestionarios } from './questionarios/tipos';
-    import Cartao from './paineis/Cartao.svelte';
+    import CartaoPainel from './dashboard/CartaoPainel.svelte';
 
     let { config, aoInvestigar, useridExterno = 0, embutido = false }: {
         config: { section: string; sesskey: string; apiUrl: string };
@@ -483,18 +483,14 @@
 {/snippet}
 
 <div class="gs-app gs-diagnostico">
-    <section class="sys-cartao" aria-labelledby="gs-diag-titulo">
-        <div class="sys-cartao-corpo gs-campos">
-            <div class="sys-faixa-escura gs-diag-cabecalho">
-                <h2 id="gs-diag-titulo">Diagnóstico discente</h2>
-                <Botao variante="contorno" tamanho="sm" onclick={exportarCsv} disabled={!relatorio}>
-                    Exportar CSV
-                </Botao>
-            </div>
-            <p class="sys-cartao-texto">
-                Presença, metodologias, fatos observados e acerto por função cognitiva e conteúdo
-                curricular do estudante, por unidade didática.
-            </p>
+    <CartaoPainel titulo="Diagnóstico discente" id="gs-diag-titulo"
+        texto="Presença, metodologias, fatos observados e acerto por função cognitiva e conteúdo curricular do estudante, por unidade didática.">
+        <div class="gs-diag-acoes">
+            <Botao variante="contorno" tamanho="sm" onclick={exportarCsv} disabled={!relatorio}>
+                Exportar CSV
+            </Botao>
+        </div>
+        <div class="gs-campos">
 
             {#if !embutido && usuarios.length === 0 && !carregandoUsuarios}
                 <Alerta tom="info" papel="status">
@@ -559,30 +555,21 @@
                 <p class="sys-muted" role="status" aria-busy="true">Carregando o diagnóstico…</p>
             {/if}
         </div>
-    </section>
+    </CartaoPainel>
 
     {#if relatorio && !carregando}
-        <section class="sys-cartao" aria-labelledby="gs-diag-resumo">
-            <div class="sys-cartao-corpo">
-                <div class="sys-faixa-escura">
-                    <h3 id="gs-diag-resumo">{relatorio.usuario.nome}</h3>
-                </div>
-                <p class="sys-cartao-texto">
-                    {relatorio.curso || 'Todos os cursos'}
-                    · {relatorio.projeto || 'Todos os projetos pedagógicos'}
-                    · {relatorio.unidade || 'Todas as unidades didáticas'}
-                </p>
-                <!-- Presença é o único número agregado que não aparece em outro lugar;
-                     eventos, listas, diários, avaliações e quizzes são as linhas dos
-                     cartões por unidade logo abaixo. -->
-                <div class="gs-kpis gs-diag-kpis">
-                    <Kpi rotulo="Presença">{textoPercentual(relatorio.resumo.presenca)}</Kpi>
-                    <Kpi rotulo="Unidades didáticas">{relatorio.resumo.unidades}</Kpi>
-                </div>
+        <CartaoPainel titulo={relatorio.usuario.nome} id="gs-diag-resumo"
+            texto={`${relatorio.curso || 'Todos os cursos'} · ${relatorio.projeto || 'Todos os projetos pedagógicos'} · ${relatorio.unidade || 'Todas as unidades didáticas'}`}>
+            <!-- Presença é o único número agregado que não aparece em outro lugar;
+                 eventos, listas, diários, avaliações e quizzes são as linhas dos
+                 cartões por unidade logo abaixo. -->
+            <div class="gs-kpis gs-diag-kpis">
+                <Kpi rotulo="Presença">{textoPercentual(relatorio.resumo.presenca)}</Kpi>
+                <Kpi rotulo="Unidades didáticas">{relatorio.resumo.unidades}</Kpi>
             </div>
-        </section>
+        </CartaoPainel>
 
-        <Cartao titulo="Gráficos" id="gs-diag-graficos">
+        <CartaoPainel titulo="Gráficos" id="gs-diag-graficos">
             <div class="gs-diag-graficos">
                 <div class="gs-diag-grafico">
                     <h4 class="gs-passo-subtitulo">Presença por unidade didática</h4>
@@ -602,9 +589,9 @@
                     </div>
                 {/if}
             </div>
-        </Cartao>
+        </CartaoPainel>
 
-        <Cartao titulo="Questionários" id="gs-diag-questionarios" texto="Tentativas finalizadas nos questionários do Moodle, com o acerto por conteúdo curricular e as competências de cada questão (Classificador de itens avaliativos). O bloco considera todas as tentativas do estudante, sem os filtros acima.">
+        <CartaoPainel titulo="Questionários" id="gs-diag-questionarios" texto="Tentativas finalizadas nos questionários do Moodle, com o acerto por conteúdo curricular e as competências de cada questão (Classificador de itens avaliativos). O bloco considera todas as tentativas do estudante, sem os filtros acima.">
             {#if erroQuestionarios}
                 <Alerta tom="erro" papel="alert">{erroQuestionarios}</Alerta>
             {/if}
@@ -613,7 +600,7 @@
             {:else if questionarios}
                 <QuestionariosConteudo relatorio={questionarios} />
             {/if}
-        </Cartao>
+        </CartaoPainel>
 
         {#if relatorio.unidades.length === 0}
             <section class="sys-cartao">
@@ -624,17 +611,8 @@
         {/if}
 
         {#each relatorio.unidades as unidade (unidade.id)}
-            <section class="sys-cartao" aria-labelledby={`gs-diag-unidade-${unidade.id}`}>
-                <div class="sys-cartao-corpo">
-                    <div class="sys-faixa-escura">
-                        <h3 id={`gs-diag-unidade-${unidade.id}`}>{unidade.nome}</h3>
-                    </div>
-                    <p class="sys-cartao-texto">
-                        {unidade.cursonome}
-                        {#if unidade.projetonome}
-                            · {unidade.projetonome}
-                        {/if}
-                    </p>
+            <CartaoPainel titulo={unidade.nome} id={`gs-diag-unidade-${unidade.id}`}
+                texto={`${unidade.cursonome}${unidade.projetonome ? ` · ${unidade.projetonome}` : ''}`}>
 
                     <div class="gs-kpis gs-diag-kpis">
                         <Kpi rotulo="Presença"
@@ -748,13 +726,12 @@
                     </div>
 
                     {@render tabelaPercentuais('Funções cognitivas', 'Nenhuma função cognitiva relacionada aos itens das avaliações.', unidade.funcoes)}
-                </div>
-            </section>
+            </CartaoPainel>
         {/each}
 
-        <Cartao titulo="Acerto geral" id="gs-diag-global" texto="Todas as tentativas finalizadas do estudante nos quizzes avaliados, com os filtros escolhidos.">
+        <CartaoPainel titulo="Acerto geral" id="gs-diag-global" texto="Todas as tentativas finalizadas do estudante nos quizzes avaliados, com os filtros escolhidos.">
             {@render tabelaPercentuais('Funções cognitivas', 'Nenhuma função cognitiva relacionada aos itens.', relatorio.funcoes)}
-        </Cartao>
+        </CartaoPainel>
 
         <!-- Perfil cognitivo: o Painel cognitivo da sidebar antiga, com o estudante
              que esta seção escolheu (sem segundo seletor). -->
@@ -765,12 +742,9 @@
 </div>
 
 <style>
-    .gs-diag-cabecalho {
+    .gs-diag-acoes {
         display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.6rem;
+        justify-content: flex-end;
     }
     .gs-diag-filtros {
         display: grid;

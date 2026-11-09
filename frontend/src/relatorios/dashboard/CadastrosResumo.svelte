@@ -6,6 +6,7 @@
      * registros há em cada cadastro da Gestão, agrupados por área. São dados de
      * configuração (estado atual), por isso não seguem o seletor de período.
      */
+    import CartaoPainel from './CartaoPainel.svelte';
     import type { CadastrosResumo } from './types';
 
     let { cadastros }: { cadastros: CadastrosResumo } = $props();
@@ -15,12 +16,8 @@
     }
 </script>
 
-<section class="sys-cartao" aria-labelledby="dash-cadastros-titulo">
-    <div class="sys-cartao-corpo">
-        <div class="sys-faixa-escura dash-painel-cabecalho">
-            <h3 id="dash-cadastros-titulo" class="dash-secao-titulo">Cadastros da gestão</h3>
-            <span class="dash-cadastros-total">{cadastros.total} no total</span>
-        </div>
+<CartaoPainel titulo="Cadastros da gestão" id="dash-cadastros-titulo"
+    texto={`${cadastros.total} no total`}>
         <div class="dash-cadastros-grupos">
             {#each cadastros.grupos as grupo (grupo.chave)}
                 <section class="dash-cadastros-grupo" aria-labelledby={idGrupo(grupo.chave)}>
@@ -39,40 +36,13 @@
         <p class="sys-muted dash-cadastros-nota">
             Total atual dos cadastros da Gestão; não segue o período selecionado.
         </p>
-    </div>
-</section>
+</CartaoPainel>
 
 <style>
-    /* Mesmo cabeçalho dos demais cards do painel: faixa com 5px de padding e
-       título com 5px de recuo (§12 — o hash de escopo é gerado por componente). */
-    .dash-painel-cabecalho {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        margin-bottom: 0;
-        padding: 5px;
-    }
-
-    .dash-secao-titulo {
-        margin: 0;
-        margin-left: 5px;
-        font-size: 0.95rem;
-        font-weight: 650;
-        color: inherit;
-    }
-
-    .dash-cadastros-total {
-        font-size: 0.78rem;
-        font-variant-numeric: tabular-nums;
-        opacity: 0.9;
-    }
-
     .dash-cadastros-grupos {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
         gap: 1rem;
-        margin-top: 1rem;
     }
 
     .dash-cadastros-grupo h4 {

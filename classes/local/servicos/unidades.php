@@ -157,6 +157,28 @@ class unidades {
     }
 
     /**
+     * Tipos de conteúdo curricular cadastrados.
+     *
+     * Alimenta o seletor de referências não identificadas do Arquivo da unidade
+     * didática. As três categorias fixas podem ainda não ter registro; a lista
+     * devolve só o que já existe, como os demais dropdowns do plugin.
+     *
+     * @return array
+     */
+    public static function listar_tipos_conteudo(): array {
+        global $DB;
+        $saida = [];
+        foreach ($DB->get_records(self::TABELA_TIPO_CONTEUDO, null, 'name ASC, id ASC') as $registro) {
+            $saida[] = [
+                'id' => (int) $registro->id,
+                'name' => (string) $registro->name,
+                'title' => (string) $registro->title,
+            ];
+        }
+        return $saida;
+    }
+
+    /**
      * Id do tipo de conteúdo pedido, criando o cadastro na primeira utilização.
      *
      * As três categorias fixas criam o tipo novo; um nome legado já cadastrado é

@@ -5,6 +5,9 @@
     import CodigoConfirmacao from '../lib/CodigoConfirmacao.svelte';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import MultiSelect from '../lib/MultiSelect.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import SeletorUnico from '../gestao/SeletorUnico.svelte';
+    import { paginaEfetiva, paginar, totalPaginas } from '../lib/paginar';
     import { ChevronDownOutline, GraduationCapOutline, LinkOutline, SchoolOutline } from 'flowbite-svelte-icons';
     import type { Opcao } from '../lib/types';
     import Alerta from '../lib/ui/Alerta.svelte';
@@ -64,8 +67,8 @@
     let datainicio = $state('');
     let datafim = $state('');
 
-    // Etapa de vínculo: uma seleção para curso, projeto, currículo e perfil;
-    // multiseleção para turma e especialidade.
+    // Etapa de vínculo: uma seleção para curso, projeto, currículo, perfil e
+    // turma; multiseleção para especialidade.
     let vinculoid = $state(0);
     // Título do vínculo carregado na edição: enviado de volta para a gravação
     // preservar o código gravado (a numeração não avança na edição, §6).
@@ -106,6 +109,42 @@
     let opcoesEspecialidades = $derived<Opcao[]>(
         especialidades.map((item) => ({ id: item.id, nome: item.title })),
     );
+
+    // Estudantes da turma escolhida: a tela lista quem está nela (§13), com a
+    // paginação de 5 em 5. A chave evita recarregar ao abrir a edição.
+    let usuariosTurma = $state<{ id: number; nome: string }[]>([]);
+    let carregandoUsuarios = $state(false);
+    let paginaUsuarios = $state(1);
+    let paginasUsuarios = $derived(totalPaginas(usuariosTurma));
+    let usuariosVisiveis = $derived(paginar(usuariosTurma, paginaUsuarios));
+    let turmaProcessada = $state(0);
+
+    $effect(() => {
+        const turmaid = turmaids[0] ?? 0;
+        if (turmaid === turmaProcessada) return;
+        turmaProcessada = turmaid;
+        void carregarUsuariosTurma(turmaid);
+    });
+
+    /** Nomes dos estudantes da turma (a ação devolve ids e nomes). */
+    async function carregarUsuariosTurma(turmaid: number): Promise<void> {
+        paginaUsuarios = 1;
+        if (turmaid <= 0) {
+            usuariosTurma = [];
+            return;
+        }
+        carregandoUsuarios = true;
+        const r = await operationApi<{ usuarios: { id: number; nome: string }[] }>(
+            config.apiUrl, config.sesskey, 'usuarios_turmas', { ids: [turmaid] },
+        );
+        carregandoUsuarios = false;
+        if (r.ok) {
+            usuariosTurma = r.usuarios;
+        } else {
+            usuariosTurma = [];
+            erro = r.error;
+        }
+    }
 
     // O currículo e o perfil vêm do projeto pedagógico; a tela do curso só os
     // mostra, sem dropdown. O vínculo guarda os valores herdados para o resto do
@@ -238,7 +277,7 @@
             const faltaNoVinculo = !projetoid ? 'Selecione o projeto pedagógico do vínculo.'
                 : !curriculoid ? 'O projeto pedagógico selecionado não tem currículo definido.'
                     : !perfilid ? 'O projeto pedagógico selecionado não tem perfil por competências definido.'
-                        : turmaids.length === 0 ? 'Selecione ao menos uma turma do vínculo.'
+                        : turmaids.length === 0 ? 'Selecione a turma do vínculo.'
                             : especialidadeids.length === 0 ? 'Selecione ao menos uma especialidade do vínculo.' : '';
             if (faltaNoVinculo) {
                 erro = faltaNoVinculo;
@@ -263,7 +302,7 @@
                 return;
             }
             if (turmaids.length === 0) {
-                erro = 'Selecione ao menos uma turma.';
+                erro = 'Selecione a turma.';
                 return;
             }
             if (especialidadeids.length === 0) {
@@ -411,6 +450,33 @@
     }
 </script>
 
+{#snippet campoTurma()}
+    <SeletorUnico rotulo="Turma" opcoes={opcoesTurmas}
+        selecionado={turmaids[0] ?? 0}
+        aoEscolher={(id) => (turmaids = id > 0 ? [id] : [])}
+        placeholder="Selecione a turma"
+        textoVazio="Nenhuma turma cadastrada." />
+    {#if turmaids.length > 0}
+        <div class="gs-turma-usuarios">
+            <h4 class="sys-label">Estudantes da turma</h4>
+            {#if carregandoUsuarios}
+                <p class="sys-muted" role="status" aria-busy="true">Carregando estudantes…</p>
+            {:else if usuariosTurma.length === 0}
+                <p class="sys-muted">Nenhum estudante nesta turma.</p>
+            {:else}
+                <ul class="gs-turma-usuarios-lista" aria-label="Estudantes da turma">
+                    {#each usuariosVisiveis as usuario (usuario.id)}
+                        <li>{usuario.nome}</li>
+                    {/each}
+                </ul>
+                <Paginacao pagina={paginaEfetiva(paginaUsuarios, paginasUsuarios)}
+                    paginas={paginasUsuarios} rotulo="Estudantes da turma"
+                    aoMudar={(nova) => (paginaUsuarios = nova)} />
+            {/if}
+        </div>
+    {/if}
+{/snippet}
+
 <div class="gs-acesso">
     <details class="sys-cartao gs-novo-card" open>
     <summary class="gs-acesso-hero gs-novo-resumo">
@@ -441,7 +507,7 @@
                 {:else if entidade === 'curso'}
                     Informe a sigla, a modalidade, o período e o vínculo do curso.
                 {:else if ehVinculo}
-                    Escolha o curso, o projeto, o currículo, o perfil, as turmas e as especialidades.
+                    Escolha o curso, o projeto, o currículo, o perfil, a turma e as especialidades.
                 {:else}
                     Preencha os dados do cadastro.
                 {/if}
@@ -493,8 +559,7 @@
                 <input id="crs-perfil-vinculo" class="sys-campo" type="text" readonly
                     value={textoPerfilHerdado} />
 
-                <MultiSelect rotulo="Turmas" opcoes={opcoesTurmas}
-                    bind:selecionados={turmaids} textoVazio="Nenhuma turma cadastrada." />
+                {@render campoTurma()}
                 <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
                     bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
             {:else}
@@ -558,8 +623,7 @@
                 <input id="crs-perfil-curso" class="sys-campo" type="text" readonly
                     value={textoPerfilHerdado} />
 
-                <MultiSelect rotulo="Turmas" opcoes={opcoesTurmas}
-                    bind:selecionados={turmaids} textoVazio="Nenhuma turma cadastrada." />
+                {@render campoTurma()}
                     <MultiSelect rotulo="Especialidades" opcoes={opcoesEspecialidades}
                         bind:selecionados={especialidadeids} textoVazio="Nenhuma especialidade cadastrada." />
                 </fieldset>
@@ -580,6 +644,22 @@
     </div>
     </details>
 </div>
+
+<style>
+    .gs-turma-usuarios {
+        display: grid;
+        gap: 0.4rem;
+    }
+    .gs-turma-usuarios-lista {
+        margin: 0;
+        padding: 0.5rem 0.75rem 0.5rem 1.5rem;
+        border: 1px solid var(--color-base-300);
+        border-radius: var(--sys-raio);
+        background: var(--sys-superficie);
+        max-height: 16rem;
+        overflow: auto;
+    }
+</style>
 
 <DialogoConfirmacao
     aberto={confirmar}

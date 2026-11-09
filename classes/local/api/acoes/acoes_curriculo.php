@@ -90,6 +90,7 @@ final class acoes_curriculo {
             // As quatro listas alimentam os dropdowns e a aba Cadastrados do currículo.
             resposta::enviar(['ok' => true,
                 'tipos' => unidades::listar_tipos(),
+                'tiposconteudo' => unidades::listar_tipos_conteudo(),
                 'unidades' => unidades::listar_unidades(),
                 'ementas' => unidades::listar_ementas(),
                 'elementos' => unidades::listar_elementos()]);
@@ -137,6 +138,8 @@ final class acoes_curriculo {
             // importação relê o arquivo do rascunho, sem confiar na prévia (§9).
             // A trilha entra na transação da importação (GA-09): se a auditoria
             // falhar, a unidade não é gravada sem histórico.
+            $mapeamentos = isset($payload['mapeamentos']) && is_array($payload['mapeamentos'])
+                ? $payload['mapeamentos'] : [];
             $importado = unidade_arquivo::importar_rascunho(
                 (int) ($payload['draftitemid'] ?? 0),
                 (int) $USER->id,
@@ -156,7 +159,8 @@ final class acoes_curriculo {
                                 'conteudos' => $criados['conteudos'],
                                 'ignorados' => $criados['ignorados'],
                             ]);
-                }
+                },
+                $mapeamentos
             );
             resposta::enviar(['ok' => true] + $importado);
             return true;
@@ -652,6 +656,20 @@ final class acoes_curriculo {
                     'avaliacoes' => $livroSalvo['avaliacoes'],
                 ]);
             resposta::enviar(['ok' => true] + $livroSalvo);
+            return true;
+
+        case 'avaliacao_aprendizagem_livro_excluir':
+            $unidadesLivroExcluir = is_array($payload['ids'] ?? null)
+                ? $payload['ids'] : [(int) ($payload['unidadecurricularid'] ?? 0)];
+            $livrosExcluidos = avaliacao_aprendizagem::excluir_livros($unidadesLivroExcluir);
+            resposta::auditar('avaliacao_livro_excluir', avaliacao_aprendizagem::ENTIDADE, 0,
+                'Livros de notas excluídos: ' . $livrosExcluidos['livros'] . ' livro(s), '
+                . $livrosExcluidos['notas'] . ' nota(s).', [
+                    'unidadeids' => array_values(array_map('intval', $unidadesLivroExcluir)),
+                    'livros' => $livrosExcluidos['livros'],
+                    'notas' => $livrosExcluidos['notas'],
+                ]);
+            resposta::enviar(['ok' => true] + $livrosExcluidos);
             return true;
 
         case 'neuro_unidades':

@@ -373,6 +373,7 @@ class historico_discente {
                 'listaid' => (int) $registro->listaid,
                 'enqueteid' => (int) $registro->enqueteid,
                 'titulo' => (string) $registro->titulo,
+                'cursoid' => (int) $registro->cursoid,
                 'curso' => (string) ($cursos[(int) $registro->cursoid] ?? ''),
                 'projeto' => (string) ($projetos[(int) $registro->projetoid] ?? ''),
                 'arquivada' => (int) $registro->arquivadaem > 0,
@@ -452,6 +453,7 @@ class historico_discente {
                 'diarioid' => $diarioid,
                 'enqueteid' => (int) $registro->enqueteid,
                 'titulo' => (string) $registro->titulo,
+                'cursoid' => (int) $registro->cursoid,
                 'curso' => (string) ($cursos[(int) $registro->cursoid] ?? ''),
                 'arquivado' => (int) $registro->arquivadaem > 0,
                 'data' => (int) $registro->timecreated,
@@ -484,7 +486,7 @@ class historico_discente {
         $saida = [];
         foreach ($DB->get_records_select('local_gestaoacademica_lista_presenca_evento',
                 "listaid $insql", $params, 'data ASC, starttime ASC, id ASC',
-                'id, listaid, data, name, starttime, endtime') as $evento) {
+                'id, listaid, data, name, starttime, endtime, unidadeids') as $evento) {
             $saida[(int) $evento->listaid][] = self::evento($evento);
         }
         return $saida;
@@ -526,6 +528,10 @@ class historico_discente {
             'nome' => (string) $evento->name,
             'starttime' => (string) $evento->starttime,
             'endtime' => (string) $evento->endtime,
+            // Só a lista de presença guarda as unidades do evento (o diário não
+            // precisa: o curso/conteúdos dele já vêm do próprio diário). É o que
+            // permite o percentual de presenças por unidade no histórico.
+            'unidadeids' => isset($evento->unidadeids) ? comum::ids_array($evento->unidadeids) : [],
         ];
     }
 
@@ -713,9 +719,15 @@ class historico_discente {
         foreach ($cursos as $curso) {
             $cursoid = (int) $curso->id;
             $unidades = [];
+            // Cursos do Moodle do currículo: é a ponte entre o curso acadêmico e
+            // as listas/diários, que guardam o curso do Moodle do encontro.
+            $moodlecursos = [];
             foreach ($curriculos[$cursoid] as $curriculoid) {
                 if ($curriculoid <= 0) {
                     continue;
+                }
+                foreach (self::cursos_moodle_do_curriculo($curriculoid) as $moodlecourseid) {
+                    $moodlecursos[$moodlecourseid] = $moodlecourseid;
                 }
                 foreach (self::unidades_do_curriculo($curriculoid) as $unidade) {
                     // A mesma unidade em dois currículos do curso não se repete.
@@ -777,6 +789,7 @@ class historico_discente {
                 'id' => $cursoid,
                 'nome' => (string) $curso->title,
                 'codigo' => (string) $curso->title,
+                'courseids' => array_values($moodlecursos),
                 'situacao' => self::situacao($situacoes, self::TIPO_CURSO, $cursoid),
                 'vinculos' => self::detalhes_vinculos_pedagogicos($vinculosCurso[$cursoid] ?? []),
                 'unidades' => $listaunidades,
@@ -901,6 +914,33 @@ class historico_discente {
             ];
         }
         return $saida;
+    }
+
+    /**
+     * Cursos do Moodle vinculados a um currículo.
+     *
+     * A coluna `courseids` do vínculo do currículo é JSON de texto, então a
+     * leitura é em PHP. Serve ao filtro por curso acadêmico da tela: a lista de
+     * presença e o diário guardam o curso do Moodle, não o curso acadêmico.
+     *
+     * @param int $curriculoid
+     * @return int[]
+     */
+    private static function cursos_moodle_do_curriculo(int $curriculoid): array {
+        global $DB;
+
+        if ($curriculoid <= 0) {
+            return [];
+        }
+        $saida = [];
+        $valores = $DB->get_fieldset_select('local_gestaoacademica_curriculo_vinculo',
+            'courseids', 'curriculoid = :curriculoid', ['curriculoid' => $curriculoid]);
+        foreach ($valores as $valor) {
+            foreach (comum::ids_array($valor) as $courseid) {
+                $saida[$courseid] = $courseid;
+            }
+        }
+        return array_values($saida);
     }
 
     /**

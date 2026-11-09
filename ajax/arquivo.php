@@ -62,6 +62,19 @@ if ($sesskey === '' || !hash_equals(sesskey(), $sesskey)) {
     gestaoacademica_arquivo_responder(['ok' => false, 'error' => get_string('sessao_expirada', 'local_gestaoacademica')], 403);
 }
 
+// Download do ODT modelo da unidade didática: é só leitura e usa o mesmo
+// endpoint da análise para aproveitar a sessão e a capability.
+if (optional_param('exemplo', 0, PARAM_BOOL)) {
+    $caminho = __DIR__ . '/../files/unidade_didatica_exemplo.odt';
+    if (!is_readable($caminho)) {
+        gestaoacademica_arquivo_responder(['ok' => false,
+            'error' => get_string('arquivo_erro_leitura', 'local_gestaoacademica')], 404);
+    }
+    send_file($caminho, 'unidade_didatica_exemplo.odt', 0, 0, false, true,
+        'application/vnd.oasis.opendocument.text');
+    exit;
+}
+
 if (empty($_FILES['arquivo']) || !is_array($_FILES['arquivo'])) {
     gestaoacademica_arquivo_responder(['ok' => false,
         'error' => get_string('arquivo_erro_arquivo', 'local_gestaoacademica')], 400);
@@ -123,6 +136,9 @@ try {
         'planos' => $resolvido['planos'],
         'pendencias' => $resolvido['pendencias'],
         'bloqueado' => $resolvido['bloqueado'],
+        // Sem isto a tela não distingue o erro de referência (que a seleção
+        // resolve) do erro do próprio documento (que bloqueia a gravação).
+        'estrutural' => $resolvido['estrutural'],
     ]);
 } catch (\moodle_exception $e) {
     // Erro de leitura/estrutura do documento: a mensagem é a da string do plugin.

@@ -70,6 +70,10 @@
     /** Livros cadastrados (unidades com campos de nota criados). */
     let livros = $state<LivroResumo[]>([]);
     let pagina = $state(1);
+    /** Livros marcados para exclusão; "Selecionar todas" marca só a página visível. */
+    let selecionados = $state<number[]>([]);
+    let excluindo = $state(false);
+    let exclusao = $state<{ ids: number[]; rotulo: string } | null>(null);
     let paginas = $derived(totalPaginas(livros));
     let paginaMostrada = $derived(Math.min(pagina, paginas));
     let livrosPagina = $derived(paginar<LivroResumo>(livros, pagina));
@@ -177,6 +181,59 @@
             return;
         }
         livros = r.livros;
+    }
+
+    function alternarSelecao(id: number): void {
+        selecionados = selecionados.includes(id)
+            ? selecionados.filter((item) => item !== id)
+            : [...selecionados, id];
+    }
+
+    function selecionarPagina(): void {
+        const ids = livrosPagina.map((livro) => livro.unidadeid);
+        selecionados = [...new Set([...selecionados, ...ids])];
+    }
+
+    function limparSelecao(): void {
+        selecionados = [];
+    }
+
+    /** Abre a confirmação do §8; a exclusão só acontece no aceite. */
+    function pedirExclusao(livrosAlvo: LivroResumo[]): void {
+        const ids = livrosAlvo.map((livro) => livro.unidadeid);
+        if (ids.length === 0) {
+            return;
+        }
+        exclusao = {
+            ids,
+            rotulo: ids.length === 1 ? livrosAlvo[0].unidadenome : `${ids.length} livros`,
+        };
+    }
+
+    /** Exclui as notas dos livros escolhidos e recarrega a lista. */
+    async function excluirLivros(): Promise<void> {
+        const alvo = exclusao;
+        exclusao = null;
+        if (!alvo || excluindo) {
+            return;
+        }
+        excluindo = true;
+        const r = await operationApi<{ livros: number; notas: number }>(config.apiUrl,
+            config.sesskey, 'avaliacao_aprendizagem_livro_excluir', { ids: alvo.ids });
+        excluindo = false;
+        if (!r.ok) {
+            aoErro(r.error);
+            return;
+        }
+        selecionados = selecionados.filter((id) => !alvo.ids.includes(id));
+        // O livro aberto pode ter sido excluído: a matriz não pode continuar com
+        // notas de uma unidade que não existe mais.
+        if (alvo.ids.includes(unidadeId)) {
+            unidadeId = 0;
+            limparLivro();
+        }
+        await carregarLivros();
+        aoSucesso(`${r.livros} livro(s) excluído(s): ${r.notas} nota(s) removida(s).`);
     }
 
     async function carregarProjetos(id: number): Promise<boolean> {
@@ -497,18 +554,6 @@
                         {alunos.length} discente(s) × {avaliacoes.length} avaliação(ões) —
                         {preenchidas} nota(s) preenchida(s).
                     </p>
-                    <div class="ga-livro-acoes">
-                        {#if avaliacoes.length > 0}
-                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
-                                onclick={preencherDosQuizzes}>
-                                Preencher com os quizzes
-                            </button>
-                        {/if}
-                        <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
-                            onclick={pedirSalvar} disabled={salvando}>
-                            Salvar livro de notas
-                        </button>
-                    </div>
                 </div>
 
                 {#if !avaliacoes.length}
@@ -572,6 +617,19 @@
                         </tbody>
                     </Table>
                 </div>
+
+                <div class="ga-livro-acoes ga-livro-acoes-fim">
+                    {#if avaliacoes.length > 0}
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-sm"
+                            onclick={preencherDosQuizzes}>
+                            Preencher com os quizzes
+                        </button>
+                    {/if}
+                    <button type="button" class="sys-botao sys-botao-primario sys-botao-sm"
+                        onclick={pedirSalvar} disabled={salvando}>
+                        Salvar livro de notas
+                    </button>
+                </div>
             </fieldset>
         {/if}
     {/if}
@@ -590,10 +648,28 @@
             {:else if !livros.length}
                 <p class="sys-vazio">Nenhum livro de notas cadastrado. Monte a matriz e clique em Salvar livro de notas.</p>
             {:else}
+                <div class="ga-livro-barra">
+                    <div class="ga-livro-acoes">
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                            disabled={livrosPagina.length === 0} onclick={selecionarPagina}>
+                            Selecionar todas
+                        </button>
+                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                            disabled={selecionados.length === 0} onclick={limparSelecao}>
+                            Limpar
+                        </button>
+                        <button type="button" class="sys-botao sys-botao-perigo sys-botao-xs"
+                            disabled={selecionados.length === 0 || excluindo}
+                            onclick={() => pedirExclusao(livros.filter((livro) => selecionados.includes(livro.unidadeid)))}>
+                            Excluir selecionadas ({selecionados.length})
+                        </button>
+                    </div>
+                </div>
                 <div class="ga-tabela-rolavel">
                     <Table hoverable={true} striped={true} border={false} class="sys-tabela">
                         <thead>
                             <tr>
+                                <th scope="col"><span class="sr-only">Seleção</span></th>
                                 <th scope="col">Curso</th>
                                 <th scope="col">Projeto pedagógico</th>
                                 <th scope="col">Currículo</th>
@@ -608,6 +684,12 @@
                         <tbody>
                             {#each livrosPagina as livro (livro.id)}
                                 <TableBodyRow>
+                                    <td class="ga-selecao">
+                                        <input class="sys-caixa-selecao" type="checkbox"
+                                            aria-label={`Selecionar livro de ${livro.unidadenome}`}
+                                            checked={selecionados.includes(livro.unidadeid)}
+                                            onchange={() => alternarSelecao(livro.unidadeid)} />
+                                    </td>
                                     <td>{livro.cursonome || SEM_DATA}</td>
                                     <td>{livro.projetonome || SEM_DATA}</td>
                                     <td>{livro.curriculonome || SEM_DATA}</td>
@@ -622,12 +704,20 @@
                                     <td>{livro.avaliacoes}</td>
                                     <td>{dataHora(livro.timemodified)}</td>
                                     <td>
-                                        <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
-                                            aria-label={`Abrir livro de notas de ${livro.unidadenome}`}
-                                            disabled={abrindo || !livro.vinculado}
-                                            onclick={() => void abrirLivro(livro)}>
-                                            Abrir
-                                        </button>
+                                        <div class="ga-livro-acoes">
+                                            <button type="button" class="sys-botao sys-botao-contorno sys-botao-xs"
+                                                aria-label={`Editar livro de notas de ${livro.unidadenome}`}
+                                                disabled={abrindo || !livro.vinculado}
+                                                onclick={() => void abrirLivro(livro)}>
+                                                Editar
+                                            </button>
+                                            <button type="button" class="sys-botao sys-botao-perigo sys-botao-xs"
+                                                aria-label={`Excluir livro de notas de ${livro.unidadenome}`}
+                                                disabled={excluindo}
+                                                onclick={() => pedirExclusao([livro])}>
+                                                Excluir
+                                            </button>
+                                        </div>
                                     </td>
                                 </TableBodyRow>
                             {/each}
@@ -640,6 +730,12 @@
         </div>
     </details>
 </div>
+
+<DialogoConfirmacao aberto={exclusao !== null} titulo="Excluir livro de notas"
+    mensagem={exclusao
+        ? `Excluir ${exclusao.rotulo}? As notas lançadas serão removidas e a ação será registrada no histórico de auditoria.`
+        : ''}
+    textoConfirmar="Excluir" aoConfirmar={excluirLivros} aoCancelar={() => (exclusao = null)} />
 
 <DialogoConfirmacao aberto={confirmar} titulo="Salvar livro de notas"
     mensagem={`Serão gravadas ${preenchidas} nota(s) de ${alunos.length} discente(s): a nota da unidade${avaliacoes.length > 0 ? ` e as ${avaliacoes.length} avaliação(ões) da unidade` : ''}. Campo vazio limpa a nota do discente.`}
@@ -661,12 +757,20 @@
         flex-wrap: wrap;
         gap: 0.5rem;
     }
+    /* Ações do livro (preencher e salvar) ficam abaixo da matriz, à direita. */
+    .ga-livro-acoes-fim {
+        justify-content: flex-end;
+        margin-top: 0.6rem;
+    }
     .ga-tabela-rolavel {
         overflow-x: auto;
     }
     .ga-nota {
         width: 6.5rem;
         text-align: right;
+    }
+    .ga-selecao {
+        width: 2.5rem;
     }
     .ga-avaliacao-titulo {
         display: block;

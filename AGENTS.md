@@ -253,8 +253,11 @@ os números do filtro do relatório e sem repetir a tabela do painel. É o únic
   arquivamento" saiu): esses atalhos vivem na sidebar do **Relatório detalhado** e
   na Caixa (Analisar/Arquivar), e o grupo de quem não tem `view` continua no
   cartão da tarefa com os oito, porque é a única entrada dele. Na sidebar, a
-  seção **Análise** traz as **quatro** modalidades, do mesmo jeito que a seção
-  **Arquivo** (Análise e Arquivo de informe inclusos).
+  seção  **Análise** traz as **quatro** modalidades, do mesmo jeito que a seção
+  **Arquivo** (Análise e Arquivo de informe inclusos). Em **todas** as
+  modalidades, as listas **Em análise**/**Analisadas** e
+  **Pendentes**/**Arquivadas** paginam de **5 em 5**, com a página no estado e
+  retorno à primeira ao trocar de seção ou de modalidade.
   Cada um abre o app da seção **na própria página** (`naPagina`): sem drawer
   próprio e com **Em análise**/**Analisadas** em abas no lugar do menu lateral,
   restrito à sua modalidade, com os registros em que o usuário tem
@@ -601,7 +604,7 @@ Componentes compartilhados (usar as classes, não copiar CSS):
 
 | Uso | Classe / recurso |
 |---|---|
-| Cartão | `.sys-cartao` + `.sys-cartao-corpo` + `.sys-cartao-titulo` / `.sys-cartao-texto`; destaque usa `.sys-cartao` com `bg-base-200`. No **Relatório** o cabeçalho do cartão é a **faixa escura** (`div.sys-faixa-escura` + `h3`), inclusive no modo acordeão (`relatorios/paineis/Cartao.svelte`) |
+| Cartão | `.sys-cartao` + `.sys-cartao-corpo` + `.sys-cartao-titulo` / `.sys-cartao-texto`; destaque usa `.sys-cartao` com `bg-base-200`. No **Relatório** o cabeçalho padrão do cartão é a **faixa escura** (`div.sys-faixa-escura` + `h3`), inclusive no modo acordeão (`relatorios/paineis/Cartao.svelte`); Dashboard, históricos discente/docente e Perfil cognitivo usam `relatorios/dashboard/CartaoPainel.svelte` (moldura clara, sem accordion, desenho do card **Principais gargalos**) |
 | Botões | `.sys-botao sys-botao-primario` (principal) / `sys-botao-contorno` (secundária, cancelar e voltar) / `sys-botao-perigo` (destrutiva) / `sys-botao-sm` / `sys-botao-xs` / `sys-botao-fantasma` (cabeçalho do drawer); nos formulários que já passaram pela migração, o adaptador `Botao` (`variante`, `tamanho`) |
 | Tabela | `Table` e `TableBodyRow` do Flowbite Svelte com `striped={true}`; manter `.sys-tabela` no componente da tabela e as linhas do `tbody` como `TableBodyRow` |
 | Chip/etiqueta | `Selo` (`tom`: `neutro`, `info`, `sucesso`, `aviso`, `erro`; `tamanho="sm"`, `classe` para o extra da tela e `como="button"` no selo que é ação) — ele desenha `.sys-etiqueta` + a variante do tom, então a tela **não** repete `sys-etiqueta*` no markup. Como o selo é componente, o CSS local que mira a classe extra usa `:global(...)` |
@@ -3828,12 +3831,18 @@ ficam escondidos, como no Design, e o título do drawer é
   primeira de `unidades::TIPOS_UNIDADE`), com o aviso
   `arquivo_aviso_tipo_uc_padrao` na prévia; a linha de código/tipo de unidade de
   documentos antigos continua sendo lida.
-- **Referências obrigatórias**: a competência precisa existir (`id` numérico ou
-  código). Referência inexistente vira **pendência de erro** e **bloqueia** a
-  importação, com a mensagem dizendo o que falta. A **coluna Abordagem é
-  obrigatória** e cada conteúdo precisa de ao menos uma marcação
-  (`arquivo_erro_tabela_sem_te_pr` / `arquivo_erro_conteudo_sem_te_pr`); os dois
-  casos bloqueiam. Os avisos (ementa que só aparece no bloco B, ementa sem
+- **Referências**: a competência do documento é o `id` numérico (ou o código
+  `Competência_0001` dos documentos antigos); o tipo de unidade e o tipo de
+  conteúdo também vêm por código. Quando a referência não existe no cadastro, a
+  prévia oferece a seleção do cadastro correspondente — **tipo de unidade**,
+  **unidade didática**, **ementa**, **tipo de conteúdo** e **competência**. A
+  competência, o tipo de unidade e o tipo de conteúdo não identificados
+  **bloqueiam** até a escolha; unidade e ementa não identificadas podem ser
+  criadas pelo documento. A escolha da unidade também resolve o tipo dela, e a
+  ementa só pode ser relacionada com uma unidade da mesma unidade didática. A
+  **coluna Abordagem é obrigatória** e cada conteúdo precisa de ao menos uma
+  marcação (`arquivo_erro_tabela_sem_te_pr` / `arquivo_erro_conteudo_sem_te_pr`);
+  os dois casos bloqueiam. Os avisos (ementa que só aparece no bloco B, ementa sem
   conteúdo, conteúdo repetido, bloco sem título e tipo de unidade padrão) não
   bloqueiam.
 - **Reaproveitamento**: unidade (mesmo nome e tipo), ementa (mesmo nome na
@@ -3841,6 +3850,14 @@ ficam escondidos, como no Design, e o título do drawer é
   reimportar o mesmo documento não duplica nada. O que é criado mantém a ordem
   do currículo: unidade → ementas → conteúdos, com os códigos automáticos
   (Unidade_didática_/Ementa_/Conteúdo_curricular_).
+- **Relação de referências (`mapeamentos`)**: a tela envia as escolhas da prévia
+  em `mapeamentos`, com `unidades` (índice do plano → id), `ementas` (índice do
+  plano → índice da ementa → id), `tipounidade`, `tipoconteudo` e `competencia`
+  (referência lida do documento → id). O servidor **reparseia** o rascunho e
+  revalida cada id na tabela correspondente; a ementa precisa pertencer à
+  unidade escolhida e a unidade escolhida define o tipo quando o documento não o
+  traz. O mapa não autoriza gravar referência inexistente: seleção inválida vira
+  `arquivo_erro_selecao_invalida` e bloqueia.
 - **Competências opcionais** no conteúdo curricular, como no documento.
 - **Serviço**: `classes/local/servicos/unidade_arquivo.php` — `ler()` (parser
   puro, sem Moodle), `resolver()` (códigos → ids + pendências) e `importar()` /
@@ -3849,12 +3866,16 @@ ficam escondidos, como no Design, e o título do drawer é
 - **Prévia × gravação**: `ajax/arquivo.php` recebe o documento em
   `multipart/form-data` (`sesskey` + `arquivo`, até 10 MB), valida a extensão,
   guarda o arquivo no **rascunho do usuário** e devolve
-  `{draftitemid, planos, pendencias, bloqueado}` — **nada** é gravado nem
-  auditado ali. A gravação é a ação `unidade_arquivo_importar` (capability
-  `manage`) em `ajax/api.php`: lê o rascunho, **reparseia** o arquivo, grava em
-  uma transação, **audita uma linha** (ação `unidade_arquivo_importar`, entidade
-  `unidade`, a mesma da gravação manual, para o histórico da unidade mostrar a
-  importação) e apaga o rascunho. A tela confirma pelo `DialogoConfirmacao` antes de chamar a API.
+  `{draftitemid, planos, pendencias, bloqueado, estrutural}` — **nada** é gravado
+  nem auditado ali. `estrutural` separa o erro do próprio documento (Te/Pr,
+  unidade sem nome, documento sem ementa), que não se resolve por seleção, do
+  erro de referência não identificada, que a prévia relaciona com um cadastro.
+  A gravação é a ação `unidade_arquivo_importar` (capability `manage`) em
+  `ajax/api.php`: lê o rascunho, **reparseia** o arquivo, revalida os
+  `mapeamentos`, grava em uma transação, **audita uma linha** (ação
+  `unidade_arquivo_importar`, entidade `unidade`, a mesma da gravação manual,
+  para o histórico da unidade mostrar a importação) e apaga o rascunho. A tela
+  confirma pelo `DialogoConfirmacao` antes de chamar a API.
 - **Limites de leitura (GA-10)**: ODT/FODT passam por limites antes e durante o
   parser: ZIP até **10 MB**, no máximo **5.000 entradas**, uma única entrada
   `content.xml`, tamanho descompactado até **8 MB** verificado pelos metadados e
@@ -3870,7 +3891,14 @@ ficam escondidos, como no Design, e o título do drawer é
   não usa `SeletorAnexo`), botão **Analisar arquivo**, cartões de prévia por
   unidade/ementa/conteúdo (tipo e competência resolvidos, selo de
   novo/já cadastrado) e **Importar unidade didática** desabilitado enquanto
-  houver pendência de erro.
+  houver pendência estrutural ou referência ainda sem seleção. Os cartões e a
+  tabela de conteúdos trazem os `select`s de **unidade**, **ementa**, **tipo de
+  unidade**, **tipo de conteúdo** e **competência** (`unidade_listar` e
+  `competencia_listar`), com os cadastros da unidade e da ementa escolhidas; o
+  erro de referência já resolvido sai da lista. O botão **Baixar arquivo de exemplo** baixa
+  `files/unidade_didatica_exemplo.odt` pelo próprio endpoint
+  (`ajax/arquivo.php?exemplo=1`, `sesskey` e `send_file()`); o download é só
+  leitura e não grava nem audita nada.
 
 #### Currículo
 
@@ -4414,8 +4442,9 @@ unidade).
   **mesmo drawer do assistente**
   (`frontend/src/relatorios/HistoricoDiscente.svelte`), na **seção própria da
   página do Relatório detalhado** (`naPagina`, sem drawer). Somente a situação
-  acadêmica grava; o resto é leitura. Os cards da seção são recolhíveis pelo
-  accordion (`Cartao` com `acordeao`), como os do Perfil cognitivo.
+  acadêmica grava; o resto é leitura. Os cards da seção usam o `CartaoPainel`
+  (moldura clara, cabeçalho com título/apoio e conteúdo), no mesmo desenho do
+  card **Principais gargalos** do Dashboard, **sem accordion**.
 - **Estudante é quem está em subturma**: `usuarios()` lê a coluna JSON `userids`
   de `_subturma` (`usuarios::por_ids()` resolve os nomes) — não as matrículas do
   Moodle. O curso acadêmico sai de subturma → `turmaids` →
@@ -4425,15 +4454,12 @@ unidade).
   ementa que aponta para as unidades (`unidadecurricularids`). A cadeia é
   resolvida em PHP por `elementos_por_unidade()`, uma vez por requisição — a
   consulta por `unidadecurricularid` no elemento não existe no schema.
-- **Duas situações, dois rótulos** (não misturar): **Situação Moodle** é a
-  conclusão do curso do Moodle, lida por
-  `\core_completion\progress::get_course_progress_percentage($course, $userid)`
-  (`null` = conclusão desabilitada, exibido como `SEM_DATA`) e por
-  `completion_info::is_course_complete()`; é **somente leitura** e não altera a
-  conclusão do curso. **Situação acadêmica** é a mudança manual da gestão em
-  curso acadêmico, unidade didática e conteúdo curricular (`concluido`,
-  `nao_concluido`, `em_andamento`); a **ementa** tem situação própria e agrupa
-  os conteúdos curriculares da unidade.
+- **Situação acadêmica**: a mudança manual da gestão em curso acadêmico,
+  unidade didática e conteúdo curricular (`concluido`, `nao_concluido`,
+  `em_andamento`); a **ementa** tem situação própria e agrupa os conteúdos
+  curriculares da unidade. O antigo card **Situação Moodle** saiu da tela: o
+  serviço ainda devolve `moodle` para leitura, mas o prontuário não mostra mais
+  a conclusão do curso do Moodle.
 - **Tabela**: `_historico_status` (`userid`, `tiporef` = `curso`/`unidade`/
   `ementa`/`conteudo`, `refid`, `status`, `observacao`, `usermodified` e datas), com
   índice único `userid + tiporef + refid`. Sem linha gravada, a situação é
@@ -4488,7 +4514,9 @@ unidade).
   ícone `user-graduate`, logo depois do Histórico acadêmico discente), com
   **seção própria da página** (`frontend/src/relatorios/HistoricoDocente.svelte`,
   `naPagina`, sem drawer). Somente leitura: nada é gravado nem auditado. Os
-  cards da seção são recolhíveis pelo accordion (`Cartao` com `acordeao`).
+  cards da seção usam o `CartaoPainel` (moldura clara, cabeçalho com título e
+  conteúdo), no mesmo desenho do card **Principais gargalos** do Dashboard,
+  **sem accordion**.
 - **Docente é quem tem designação**: `usuarios()` lê os `userid` distintos de
   `_docencia` (a mesma base que habilita os eventos da lista de presença e do
   diário) e resolve os nomes por `usuarios::por_ids()`.

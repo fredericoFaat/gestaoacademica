@@ -13,6 +13,8 @@
     import type { Auditoria, ItemChecklistInforme } from '../lib/types';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import DetalheFluxo from '../lib/detalhe/DetalheFluxo.svelte';
+    import Paginacao from '../lib/Paginacao.svelte';
+    import { paginar, totalPaginas } from '../lib/paginar';
     import { dataCurta as data, dataHora } from '../lib/datas';
 
     /**
@@ -167,6 +169,8 @@
 
     /** Seção escolhida no menu lateral do drawer. */
     let secaoAtiva = $state<'pendentes' | 'arquivadas'>('pendentes');
+    /** Página da lista da seção ativa: 5 itens por página (§6). */
+    let pagina = $state(1);
     /** Atalho que abriu o drawer: enquetes, informes, avisos e listas de presença têm listas separadas. */
     let modo = $state<'enquete' | 'informe' | 'publicacao' | 'lista_presenca'>('enquete');
     /** Itens da modalidade do atalho aberto. */
@@ -179,6 +183,18 @@
     /** Itens já arquivados. */
     let concluidas = $derived(itensDoModo.filter((item) => item.status === 'arquivado'));
     let listaAtiva = $derived(secaoAtiva === 'pendentes' ? pendentes : concluidas);
+    let paginas = $derived(totalPaginas(listaAtiva));
+    let paginaMostrada = $derived(Math.min(pagina, paginas));
+    let visiveis = $derived(paginar(listaAtiva, pagina));
+
+    // Trocar de seção ou de modalidade recomeça da primeira página; a página
+    // guardada também nunca passa do total depois de arquivar um registro.
+    $effect(() => {
+        secaoAtiva;
+        modo;
+        diario;
+        pagina = 1;
+    });
     let ehInforme = $derived(modo === 'informe');
     let ehPublicacao = $derived(modo === 'publicacao');
     let ehListaPresenca = $derived(modo === 'lista_presenca');
@@ -528,7 +544,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                {#each listaAtiva as item (item.id)}
+                                {#each visiveis as item (item.id)}
                                     <TableBodyRow>
                                         <td>
                                             {item.name}
@@ -597,6 +613,8 @@
                             </tbody>
                         </Table>
                     </div>
+                    <Paginacao pagina={paginaMostrada} paginas={paginas} rotulo={rotuloTabela}
+                        aoMudar={(nova) => (pagina = nova)} />
                 {/if}
             </div>
         </div>

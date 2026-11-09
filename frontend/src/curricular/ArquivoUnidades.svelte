@@ -6,11 +6,18 @@
     import type { ConfigApp } from '../lib/mount';
     import DialogoConfirmacao from '../lib/DialogoConfirmacao.svelte';
     import Alerta from '../lib/ui/Alerta.svelte';
+    import type { Competencia } from '../lib/types';
     import type {
         AnaliseArquivo,
+        CatalogoArquivo,
+        Ementa,
+        EmentaArquivo,
+        MapeamentosArquivo,
         PendenciaArquivo,
         PlanoArquivo,
         ResultadoArquivo,
+        TipoUnidadeCurricular,
+        UnidadeCurricular,
     } from './types';
 
     let { config, aoSalvo }: {
@@ -30,16 +37,154 @@
     let analise = $state<AnaliseArquivo | null>(null);
     let resultado = $state<ResultadoArquivo | null>(null);
     let confirmar = $state(false);
+    let catalogo = $state<CatalogoArquivo | null>(null);
+    let carregandoCatalogo = $state(false);
+    let erroCatalogo = $state('');
+    let mapeamentos = $state<MapeamentosArquivo>(mapeamentosVazios());
 
     let pendencias: PendenciaArquivo[] = $derived(analise?.pendencias ?? []);
-    let erros = $derived(pendencias.filter((p) => p.tipo === 'erro'));
     let avisos = $derived(pendencias.filter((p) => p.tipo === 'aviso'));
+    /** Erros que a seleção de uma referência já resolveu saem da lista. */
+    const ERROS_REFERENCIA = new Set([
+        'arquivo_erro_tipo_uc_inexistente',
+        'arquivo_erro_tipo_conteudo_inexistente',
+        'arquivo_erro_competencia_inexistente',
+    ]);
     let totalConteudos = $derived(
         (analise?.planos ?? []).reduce(
             (soma, plano) => soma + plano.ementas.reduce((n, ementa) => n + ementa.conteudos.length, 0),
             0,
         ),
     );
+
+    /** Referências que ainda precisam de uma escolha para liberar a gravação. */
+    let faltamMapeamentos = $derived.by(() => {
+        for (const plano of analise?.planos ?? []) {
+            // A unidade escolhida traz o próprio tipo; só falta o tipo quando
+            // não há unidade mapeada e o documento não o identificou.
+            if (!plano.tiporesolvido && !unidadeDoPlano(plano)
+                && !mapeamentos.tipounidade[plano.tipochave]) return true;
+            for (const ementa of plano.ementas) {
+                for (const conteudo of ementa.conteudos) {
+                    if (!conteudo.tiporesolvido && !mapeamentos.tipoconteudo[conteudo.tipochave]) return true;
+                    if (conteudo.competenciasnaoidentificadas.some((ref) => !mapeamentos.competencia[ref])) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    });
+    let erros = $derived(pendencias.filter((p) => p.tipo === 'erro'
+        && !(ERROS_REFERENCIA.has(p.codigo ?? '') && !faltamMapeamentos)));
+    let podeImportar = $derived(Boolean(analise) && !analise?.estrutural && !faltamMapeamentos && !importando);
+    let haReferencias = $derived((analise?.planos ?? []).some((plano) =>
+        !plano.tiporesolvido
+        || !plano.unidadeexistente
+        || plano.ementas.some((ementa) =>
+            !ementa.existente
+            || ementa.conteudos.some((conteudo) =>
+                !conteudo.tiporesolvido || conteudo.competenciasnaoidentificadas.length > 0,
+            ),
+        ),
+    ));
+
+    /** Mapa vazio das escolhas da prévia, para cada documento analisado. */
+    function mapeamentosVazios(): MapeamentosArquivo {
+        return { unidades: {}, ementas: {}, tipounidade: {}, tipoconteudo: {}, competencia: {} };
+    }
+
+    /** Carrega os cadastros que alimentam as seleções das referências. */
+    async function carregarCatalogo(): Promise<void> {
+        if (catalogo || carregandoCatalogo) return;
+        carregandoCatalogo = true;
+        erroCatalogo = '';
+        const [lista, listaCompetencias] = await Promise.all([
+            operationApi<{
+                tipos: TipoUnidadeCurricular[];
+                tiposconteudo: { id: number; name: string; title: string }[];
+                unidades: UnidadeCurricular[];
+                ementas: Ementa[];
+            }>(config.apiUrl, config.sesskey, 'unidade_listar'),
+            operationApi<{ competencias: Competencia[] }>(
+                config.apiUrl, config.sesskey, 'competencia_listar',
+            ),
+        ]);
+        carregandoCatalogo = false;
+        if (!lista.ok) {
+            erroCatalogo = lista.error;
+            return;
+        }
+        if (!listaCompetencias.ok) {
+            erroCatalogo = listaCompetencias.error;
+            return;
+        }
+        catalogo = {
+            tipos: lista.tipos,
+            tiposconteudo: lista.tiposconteudo,
+            unidades: lista.unidades,
+            ementas: lista.ementas,
+            competencias: listaCompetencias.competencias,
+        };
+    }
+
+    function selecionarTipoUnidade(chave: string, evento: Event): void {
+        const valor = Number((evento.currentTarget as HTMLSelectElement).value);
+        if (valor > 0) mapeamentos.tipounidade[chave] = valor;
+        else delete mapeamentos.tipounidade[chave];
+    }
+
+    function selecionarUnidade(indice: number, evento: Event): void {
+        const valor = Number((evento.currentTarget as HTMLSelectElement).value);
+        if (valor > 0) mapeamentos.unidades[indice] = valor;
+        else delete mapeamentos.unidades[indice];
+        // As ementas oferecidas são as da unidade escolhida: trocar a unidade
+        // invalida a seleção anterior.
+        delete mapeamentos.ementas[indice];
+    }
+
+    function selecionarEmenta(plano: number, ementa: number, evento: Event): void {
+        const valor = Number((evento.currentTarget as HTMLSelectElement).value);
+        if (valor > 0) {
+            mapeamentos.ementas[plano] ??= {};
+            mapeamentos.ementas[plano][ementa] = valor;
+        } else if (mapeamentos.ementas[plano]) {
+            delete mapeamentos.ementas[plano][ementa];
+        }
+    }
+
+    function selecionarTipoConteudo(chave: string, evento: Event): void {
+        const valor = Number((evento.currentTarget as HTMLSelectElement).value);
+        if (valor > 0) mapeamentos.tipoconteudo[chave] = valor;
+        else delete mapeamentos.tipoconteudo[chave];
+    }
+
+    function selecionarCompetencia(referencia: string, evento: Event): void {
+        const valor = Number((evento.currentTarget as HTMLSelectElement).value);
+        if (valor > 0) mapeamentos.competencia[referencia] = valor;
+        else delete mapeamentos.competencia[referencia];
+    }
+
+    function unidadeDoPlano(plano: PlanoArquivo): UnidadeCurricular | undefined {
+        const id = mapeamentos.unidades[plano.indice] || plano.unidadeid;
+        return (catalogo?.unidades ?? []).find((unidade) => unidade.id === id);
+    }
+
+    function ementasDaUnidade(plano: PlanoArquivo): Ementa[] {
+        const unidade = unidadeDoPlano(plano);
+        return unidade
+            ? (catalogo?.ementas ?? []).filter((ementa) => ementa.unidadecurricularids.includes(unidade.id))
+            : [];
+    }
+
+    function ementaDoPlano(plano: PlanoArquivo, ementa: { indice: number }): Ementa | undefined {
+        const id = mapeamentos.ementas[plano.indice]?.[ementa.indice];
+        return (catalogo?.ementas ?? []).find((opcao) => opcao.id === id);
+    }
+
+    function unidadeVinculada(plano: PlanoArquivo): boolean {
+        return Boolean(plano.unidadeexistente || mapeamentos.unidades[plano.indice]);
+    }
 
     /** Escolha do documento: a análise anterior deixa de valer. */
     function escolher(evento: Event): void {
@@ -48,6 +193,16 @@
         analise = null;
         resultado = null;
         erro = '';
+        mapeamentos = mapeamentosVazios();
+    }
+
+    /** Baixa o ODT modelo servido pelo mesmo endpoint da análise. */
+    function baixarExemplo(): void {
+        if (!arquivoUrl) return;
+        const url = new URL(arquivoUrl, window.location.href);
+        url.searchParams.set('exemplo', '1');
+        url.searchParams.set('sesskey', config.sesskey);
+        window.location.assign(url.toString());
     }
 
     /** Envia o documento para a análise (nada é gravado) e mostra a prévia. */
@@ -69,6 +224,8 @@
                 return;
             }
             analise = corpo;
+            mapeamentos = mapeamentosVazios();
+            void carregarCatalogo();
         } finally {
             analisando = false;
         }
@@ -76,7 +233,7 @@
 
     /** Abre a confirmação de gravação (§8/§9); nada é gravado antes do aceite. */
     function pedirImportacao(): void {
-        if (!analise || analise.bloqueado || importando) return;
+        if (!podeImportar) return;
         confirmar = true;
     }
 
@@ -87,7 +244,10 @@
         importando = true;
         erro = '';
         const r = await operationApi<ResultadoArquivo>(
-            config.apiUrl, config.sesskey, 'unidade_arquivo_importar', { draftitemid: analise.draftitemid },
+            config.apiUrl, config.sesskey, 'unidade_arquivo_importar', {
+                draftitemid: analise.draftitemid,
+                mapeamentos,
+            },
             TEMPO_LIMITE_LONGO_MS,
         );
         importando = false;
@@ -103,6 +263,7 @@
         };
         analise = null;
         arquivo = null;
+        mapeamentos = mapeamentosVazios();
         if (entrada) entrada.value = '';
         const unidades = r.unidades.map((u) => u.title).join(', ');
         aoSalvo(`Importação concluída: ${unidades}. ${r.ementas} ementa(s) e ${r.conteudos} conteúdo(s) criados.`);
@@ -116,12 +277,16 @@
         <em>TÍTULO DAS EMENTA(S)</em> e os blocos <em>B. Desdobramento da(s) ementa(s)</em>.
         Na tabela <em>TÍTULO DOS CONTEÚDOS CURRICULARES</em>, a coluna <em>Abordagem</em> traz
         Te, Pr ou Te - Pr, a coluna <em>Tipo</em> traz C, P ou A e a coluna
-        <em>ID da competência</em> precisa existir no cadastro; a análise mostra o que falta
-        antes de gravar.
+        <em>ID da competência</em> é relacionada ao cadastro. Quando uma referência não for
+        encontrada, escolha nos cartões da prévia a unidade, a ementa, o tipo ou a competência
+        já cadastrada antes de gravar.
     </p>
 
     {#if erro}
         <Alerta tom="erro" papel="alert">{erro}</Alerta>
+    {/if}
+    {#if erroCatalogo}
+        <Alerta tom="erro" papel="alert">{erroCatalogo}</Alerta>
     {/if}
 
     <form class="gs-campos" onsubmit={(evento) => { evento.preventDefault(); void analisar(); }}>
@@ -129,6 +294,9 @@
         <input id="gs-arquivo-documento" class="sys-campo" type="file" accept=".odt,.fodt"
             bind:this={entrada} onchange={escolher} disabled={analisando} />
         <div class="gs-arquivo-acoes">
+            <button type="button" class="sys-botao sys-botao-contorno" onclick={baixarExemplo}>
+                Baixar arquivo de exemplo
+            </button>
             <button type="submit" class="sys-botao sys-botao-contorno" disabled={!arquivo || analisando}
                 aria-busy={analisando}>
                 Analisar arquivo
@@ -172,6 +340,20 @@
                 )} ementa(s) e {totalConteudos} conteúdo(s) reconhecidos.
             </p>
 
+            {#if haReferencias}
+                <Alerta tom="info" papel="status">
+                    <p><strong>Relacione as referências do arquivo:</strong></p>
+                    <p>
+                        Os campos marcados como não identificados podem receber um cadastro já existente.
+                        Escolher uma unidade ou ementa existente reaproveita os registros dela; deixar
+                        “criar nova” mantém o título lido do documento.
+                    </p>
+                </Alerta>
+                {#if carregandoCatalogo}
+                    <p class="sys-muted" role="status" aria-busy="true">Carregando os cadastros…</p>
+                {/if}
+            {/if}
+
             {#if erros.length > 0}
                 <Alerta tom="erro" papel="alert">
                     <p><strong>Resolva os itens abaixo antes de importar:</strong></p>
@@ -180,6 +362,10 @@
                             <li>{pendenciaerro.mensagem}</li>
                         {/each}
                     </ul>
+                    <p class="sys-muted">
+                        As referências não identificadas são resolvidas nos próprios cartões e na tabela
+                        de conteúdos; os demais itens dependem do documento.
+                    </p>
                 </Alerta>
             {/if}
 
@@ -194,19 +380,23 @@
                 </Alerta>
             {/if}
 
-            {#each analise.planos as plano (plano.unidade + plano.tipocodigo)}
+            {#each analise.planos as plano (plano.indice)}
                 {@render cartaoPlano(plano)}
             {/each}
 
             <div class="gs-arquivo-acoes">
                 <button type="button" class="sys-botao sys-botao-primario" onclick={pedirImportacao}
-                    disabled={analise.bloqueado || importando} aria-busy={importando}>
+                    disabled={!podeImportar} aria-busy={importando}>
                     Importar unidade didática
                 </button>
-                {#if analise.bloqueado}
+                {#if !podeImportar && !importando}
                     <p class="sys-muted">
-                        A importação fica disponível depois de cadastrar os códigos que faltam e analisar o
-                        arquivo de novo.
+                        {#if faltamMapeamentos}
+                            Selecione as referências não identificadas na prévia para liberar a importação.
+                        {:else if analise.estrutural}
+                            Corrija no documento os itens que não dependem de um cadastro (Te/Pr, unidade sem
+                            nome ou documento sem ementa) e analise o arquivo de novo.
+                        {/if}
                     </p>
                 {/if}
             </div>
@@ -225,43 +415,91 @@
 
 <!-- Cartão de uma unidade lida do documento. -->
 {#snippet cartaoPlano(plano: PlanoArquivo)}
-    <section class="sys-cartao" aria-label={`Unidade didática ${plano.unidade}`}>
+    <section class="sys-cartao" aria-label={`Unidade didática ${unidadeDoPlano(plano)?.title ?? plano.unidade}`}>
         <div class="sys-cartao-corpo">
             <h3 class="sys-cartao-titulo">
-                {plano.unidade || 'Unidade sem nome'}
-                {#if plano.unidadeexistente}
-                    <Selo tom="neutro">{plano.unidadecode} · já cadastrada</Selo>
+                {unidadeDoPlano(plano)?.title ?? plano.unidade ?? 'Unidade sem nome'}
+                {#if unidadeVinculada(plano)}
+                    <Selo tom="neutro">
+                        {unidadeDoPlano(plano)?.title ?? plano.unidadecode ?? 'já cadastrada'} · já cadastrada
+                    </Selo>
                 {:else}
                     <Selo tom="aviso">nova unidade</Selo>
                 {/if}
             </h3>
+
+            {#if !plano.unidadeexistente}
+                <div class="gs-arquivo-escolha">
+                    <label class="sys-label" for={`gs-arquivo-unidade-${plano.indice}`}>
+                        Unidade didática do arquivo
+                    </label>
+                    <select id={`gs-arquivo-unidade-${plano.indice}`} class="sys-selecao"
+                        value={mapeamentos.unidades[plano.indice] ?? 0}
+                        onchange={(evento) => selecionarUnidade(plano.indice, evento)}>
+                        <option value={0}>Criar nova unidade: {plano.unidade || 'sem nome'}</option>
+                        {#each catalogo?.unidades ?? [] as unidade (unidade.id)}
+                            <option value={unidade.id}>{unidade.title} · {unidade.tiponome}</option>
+                        {/each}
+                    </select>
+                </div>
+            {/if}
+
             <dl class="gs-arquivo-ident">
                 <dt>Tipo de unidade didática</dt>
                 <dd>
-                    {#if plano.tiponome}
-                        {plano.tiponome}
+                    {#if !plano.tiporesolvido && !unidadeDoPlano(plano)}
+                        <div class="gs-arquivo-escolha gs-arquivo-escolha-inline">
+                            <p class="sys-muted">
+                                Tipo “{plano.tiporef || 'sem código'}” não identificado no cadastro.
+                            </p>
+                            <select class="sys-selecao"
+                                aria-label={`Tipo de unidade didática para ${plano.unidade || 'a unidade'}`}
+                                value={mapeamentos.tipounidade[plano.tipochave] ?? 0}
+                                onchange={(evento) => selecionarTipoUnidade(plano.tipochave, evento)}>
+                                <option value={0}>Selecione o tipo cadastrado…</option>
+                                {#each catalogo?.tipos ?? [] as tipo (tipo.id)}
+                                    <option value={tipo.id}>{tipo.name} · {tipo.title}</option>
+                                {/each}
+                            </select>
+                        </div>
+                    {:else}
+                        {unidadeDoPlano(plano)?.tiponome ?? plano.tiponome ?? plano.tiporef}
                         {#if plano.tipocodigo}
                             <span class="sys-muted">{plano.tipocodigo}</span>
                         {/if}
                         {#if plano.tipopadrao}
                             <Selo tom="aviso">padrão do sistema</Selo>
                         {/if}
-                    {:else}
-                        <Selo tom="erro">{plano.tipocodigo || 'sem código'}</Selo>
                     {/if}
                 </dd>
             </dl>
 
-            {#each plano.ementas as ementa (ementa.nome)}
+            {#each plano.ementas as ementa (ementa.indice)}
                 <h4 class="gs-arquivo-ementa">
-                    {ementa.nome}
-                    {#if ementa.existente}
+                    {ementaDoPlano(plano, ementa)?.title ?? ementa.nome}
+                    {#if ementa.existente || ementaDoPlano(plano, ementa)}
                         <Selo tom="neutro">já cadastrada</Selo>
                     {:else}
                         <Selo tom="aviso">nova</Selo>
                     {/if}
                     <span class="sys-muted">({ementa.conteudos.length} conteúdo(s))</span>
                 </h4>
+                {#if !ementa.existente}
+                    <div class="gs-arquivo-escolha">
+                        <label class="sys-label" for={`gs-arquivo-ementa-${plano.indice}-${ementa.indice}`}>
+                            Ementa do arquivo
+                        </label>
+                        <select id={`gs-arquivo-ementa-${plano.indice}-${ementa.indice}`} class="sys-selecao"
+                            value={mapeamentos.ementas[plano.indice]?.[ementa.indice] ?? 0}
+                            disabled={!unidadeDoPlano(plano)}
+                            onchange={(evento) => selecionarEmenta(plano.indice, ementa.indice, evento)}>
+                            <option value={0}>Criar nova ementa: {ementa.nome}</option>
+                            {#each ementasDaUnidade(plano) as opcao (opcao.id)}
+                                <option value={opcao.id}>{opcao.title}</option>
+                            {/each}
+                        </select>
+                    </div>
+                {/if}
                 {#if ementa.conteudos.length === 0}
                     <p class="sys-vazio">Nenhum conteúdo curricular para esta ementa.</p>
                 {:else}
@@ -292,7 +530,17 @@
                                             {/if}
                                         </td>
                                         <td>
-                                            {#if conteudo.tiponome}
+                                            {#if !conteudo.tiporesolvido}
+                                                <select class="sys-selecao gs-arquivo-select"
+                                                    aria-label={`Tipo de conteúdo para ${conteudo.texto}`}
+                                                    value={mapeamentos.tipoconteudo[conteudo.tipochave] ?? 0}
+                                                    onchange={(evento) => selecionarTipoConteudo(conteudo.tipochave, evento)}>
+                                                    <option value={0}>Selecione o tipo…</option>
+                                                    {#each catalogo?.tiposconteudo ?? [] as tipo (tipo.id)}
+                                                        <option value={tipo.id}>{tipo.name}</option>
+                                                    {/each}
+                                                </select>
+                                            {:else if conteudo.tiponome}
                                                 {conteudo.tiponome}
                                             {:else}
                                                 <Selo tom="erro">
@@ -300,9 +548,28 @@
                                                 </Selo>
                                             {/if}
                                         </td>
-                                        <td>{conteudo.competencias.length > 0
-                                            ? conteudo.competencias.join(', ')
-                                            : SEM_DATA}</td>
+                                        <td>
+                                            <div class="gs-arquivo-competencias">
+                                                {#if conteudo.competencias.length > 0}
+                                                    <span>{conteudo.competencias.join(', ')}</span>
+                                                {/if}
+                                                {#each conteudo.competenciasnaoidentificadas as referencia (referencia)}
+                                                    <select class="sys-selecao gs-arquivo-select"
+                                                        aria-label={`Competência para a referência ${referencia}`}
+                                                        value={mapeamentos.competencia[referencia] ?? 0}
+                                                        onchange={(evento) => selecionarCompetencia(referencia, evento)}>
+                                                        <option value={0}>Relacionar “{referencia}”…</option>
+                                                        {#each catalogo?.competencias ?? [] as competencia (competencia.id)}
+                                                            <option value={competencia.id}>{competencia.title}</option>
+                                                        {/each}
+                                                    </select>
+                                                {/each}
+                                                {#if conteudo.competencias.length === 0
+                                                    && conteudo.competenciasnaoidentificadas.length === 0}
+                                                    {SEM_DATA}
+                                                {/if}
+                                            </div>
+                                        </td>
                                         <td>
                                             {#if conteudo.existente}
                                                 <Selo tom="neutro">já cadastrado</Selo>
@@ -353,6 +620,25 @@
     }
     .gs-arquivo-ident dd {
         margin: 0;
+    }
+    .gs-arquivo-escolha {
+        display: grid;
+        gap: 0.25rem;
+        margin: 0.35rem 0 0.55rem;
+    }
+    .gs-arquivo-escolha .sys-label {
+        margin: 0;
+    }
+    .gs-arquivo-escolha-inline {
+        margin: 0.3rem 0 0;
+    }
+    .gs-arquivo-select {
+        width: 100%;
+        min-width: 12rem;
+    }
+    .gs-arquivo-competencias {
+        display: grid;
+        gap: 0.35rem;
     }
     .gs-arquivo-ementa {
         margin: 0.9rem 0 0.4rem;

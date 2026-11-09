@@ -101,6 +101,7 @@
                         <th scope="col">Unidades em vigor</th>
                         <th scope="col">Ocupações</th>
                         <th scope="col">Setores</th>
+                        <th scope="col">Certificações</th>
                         <th scope="col">Início</th>
                         <th scope="col">Término</th>
                         <th scope="col"><span class="sys-muted">Ações</span></th>
@@ -124,6 +125,11 @@
                             <td>
                                 {(item.setores ?? []).length > 0
                                     ? (item.setores ?? []).join(', ')
+                                    : SEM_DATA}
+                            </td>
+                            <td>
+                                {(item.certificacoes ?? []).length > 0
+                                    ? (item.certificacoes ?? []).join(', ')
                                     : SEM_DATA}
                             </td>
                             <td>{item.datainicio > 0 ? dataCurta(item.datainicio) : SEM_DATA}</td>

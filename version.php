@@ -1451,7 +1451,30 @@ $plugin->component = 'local_gestaoacademica';
 // que o vínculo do curso herda; a seleção sai do curso. Schema: passo 2026110806.
 // O Livro de notas ganha lista de livros cadastrados, Exportar CSV e Upload em
 // massa na sidebar do mesmo drawer. Sem mudança de schema.
-$plugin->version   = 2026110807;
+// Arquivo da unidade didática: o botão **Baixar arquivo de exemplo** serve o ODT
+// padrão por `ajax/arquivo.php?exemplo=1`, sem gravar nada. Histórico acadêmico
+// discente sem o card Situação Moodle; os históricos e o Perfil cognitivo usam o
+// accordion; Análise e Arquivo paginam as listas de 5 em 5. No Dashboard, os
+// cards Presença, Fluxos pendentes, Taxa média de enquetes e Cadastros da gestão
+// seguem o desenho do card Principais gargalos, sem accordion. Na Análise de
+// enquete, a tabela mantém cada registro numa linha, com rolagem horizontal.
+// Os históricos discente e docente deixam o accordion e usam o cartão claro do
+// Dashboard. O Perfil cognitivo (com Diagnóstico discente e Painel cognitivo)
+// recebe o mesmo tratamento (sem mudança de schema).
+// Arquivo da unidade didática: a prévia relaciona as referências não
+// identificadas (tipo de unidade, unidade, ementa, tipo de conteúdo e
+// competência) com os cadastros existentes e envia `mapeamentos` à importação,
+// revalidados no servidor (sem mudança de schema).
+// Programação: o evento escolhe o curso do Moodle e herda dele o projeto
+// pedagógico (turma e subturmas), que deixa de ser escolhido na tela; os
+// estudantes das subturmas são listados de 5 em 5. Schema: passo 2026110815
+// (`_programacao_evento.courseid`).
+// Livro de notas: os botões Preencher com os quizzes e Salvar livro de notas
+// passam para baixo da matriz de notas, alinhados à direita.
+$plugin->version   = 2026110817;
+// Designação: o docente passa a escolher certificações no multiselect do
+// cadastro (ocupações, setores e certificações), gravadas em
+// `_docencia.certificacaoids` (passo 2026110816) e exportadas no CSV.
 $plugin->requires  = 2024100700;
 $plugin->maturity  = MATURITY_ALPHA;
 $plugin->release   = '0.4.1';

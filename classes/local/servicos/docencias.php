@@ -76,6 +76,7 @@ class docencias {
         $unidadeids = [];
         $ocupacaoids = [];
         $setorids = [];
+        $certificacaoids = [];
         foreach ($registros as $registro) {
             $userids[(int) $registro->userid] = (int) $registro->userid;
             foreach (self::ids_do_registro($registro, 'unidadeids') as $unidadeid) {
@@ -87,6 +88,9 @@ class docencias {
             foreach (self::ids_do_registro($registro, 'setorids') as $setorid) {
                 $setorids[$setorid] = $setorid;
             }
+            foreach (self::ids_do_registro($registro, 'certificacaoids') as $certificacaoid) {
+                $certificacaoids[$certificacaoid] = $certificacaoid;
+            }
         }
         // Resolve nomes de usuários, unidades, ocupações e setores em uma
         // consulta por tabela, não uma por registro.
@@ -94,9 +98,10 @@ class docencias {
         $unidades = self::nomes_cadastro('local_gestaoacademica_unidade_curricular', array_values($unidadeids));
         $ocupacoes = self::nomes_cadastro(estrutura::TABELA_OCUPACAO, array_values($ocupacaoids));
         $setores = self::nomes_cadastro(estrutura::TABELA_SETOR, array_values($setorids));
+        $certificacoes = self::nomes_cadastro(especialidades::TABELA_CERTIFICACAO, array_values($certificacaoids));
         return array_values(array_map(
             static fn(\stdClass $registro): array => self::com_vigencia($registro,
-                self::montar($registro, $usuarios, $unidades, $ocupacoes, $setores)),
+                self::montar($registro, $usuarios, $unidades, $ocupacoes, $setores, $certificacoes)),
             $registros
         ));
     }
@@ -118,7 +123,9 @@ class docencias {
             self::nomes_usuarios([(int) $registro->userid]),
             self::nomes_cadastro('local_gestaoacademica_unidade_curricular', $unidadeids),
             self::nomes_cadastro(estrutura::TABELA_OCUPACAO, self::ids_do_registro($registro, 'ocupacaoids')),
-            self::nomes_cadastro(estrutura::TABELA_SETOR, self::ids_do_registro($registro, 'setorids'))));
+            self::nomes_cadastro(estrutura::TABELA_SETOR, self::ids_do_registro($registro, 'setorids')),
+            self::nomes_cadastro(especialidades::TABELA_CERTIFICACAO,
+                self::ids_do_registro($registro, 'certificacaoids'))));
     }
 
     /**
@@ -157,6 +164,13 @@ class docencias {
         if ($setorids) {
             comum::validar_ids($setorids, estrutura::TABELA_SETOR, 'erro_docencia_setor_invalida');
         }
+        // Certificações do docente: multiseleção opcional do cadastro de
+        // certificações (o mesmo da ocupação).
+        $certificacaoids = self::ids_do_payload($dados, 'certificacaoids', $id);
+        if ($certificacaoids) {
+            comum::validar_ids($certificacaoids, especialidades::TABELA_CERTIFICACAO,
+                'erro_docencia_certificacao_invalida');
+        }
         $inicio = self::timestamp_data($dados['datainicio'] ?? '');
         $fim = self::timestamp_data($dados['datafim'] ?? '');
         if ($inicio <= 0 || $fim <= 0) {
@@ -183,6 +197,7 @@ class docencias {
             'unidadeids' => comum::ids_json($unidadeids),
             'ocupacaoids' => comum::ids_json($ocupacaoids),
             'setorids' => comum::ids_json($setorids),
+            'certificacaoids' => comum::ids_json($certificacaoids),
             'datainicio' => $inicio,
             'datafim' => $fim,
             'timemodified' => $agora,
@@ -395,7 +410,7 @@ class docencias {
      * Ids de uma coluna JSON do registro (lista vazia quando ainda não existe).
      *
      * @param \stdClass $registro
-     * @param string $campo unidadeids, ocupacaoids ou setorids
+     * @param string $campo unidadeids, ocupacaoids, setorids ou certificacaoids
      * @return int[]
      */
     private static function ids_do_registro(\stdClass $registro, string $campo): array {
@@ -493,11 +508,12 @@ class docencias {
      * @return array
      */
     private static function montar(\stdClass $registro, array $usuarios, array $unidades,
-            array $ocupacoes = [], array $setores = []): array {
+            array $ocupacoes = [], array $setores = [], array $certificacoes = []): array {
         $userid = (int) $registro->userid;
         $unidadeids = self::ids_do_registro($registro, 'unidadeids');
         $ocupacaoids = self::ids_do_registro($registro, 'ocupacaoids');
         $setorids = self::ids_do_registro($registro, 'setorids');
+        $certificacaoids = self::ids_do_registro($registro, 'certificacaoids');
         $inicio = (int) $registro->datainicio;
         $fim = (int) $registro->datafim;
         return [
@@ -522,6 +538,11 @@ class docencias {
             'setores' => array_values(array_map(
                 static fn(int $id): string => (string) ($setores[$id] ?? ('#' . $id)),
                 $setorids
+            )),
+            'certificacaoids' => $certificacaoids,
+            'certificacoes' => array_values(array_map(
+                static fn(int $id): string => (string) ($certificacoes[$id] ?? ('#' . $id)),
+                $certificacaoids
             )),
             'datainicio' => $inicio,
             'datafim' => $fim,

@@ -297,6 +297,7 @@ final class operacoes {
     'avaliacao_aprendizagem_replicar' => capabilities::MANAGE,
     'avaliacao_aprendizagem_livro' => capabilities::VIEW,
     'avaliacao_aprendizagem_livro_salvar' => capabilities::MANAGE,
+    'avaliacao_aprendizagem_livro_excluir' => capabilities::MANAGE,
     'neuro_unidades' => capabilities::VIEW,
     'neuro_cursos' => capabilities::VIEW,
     'neuro_quizzes' => capabilities::VIEW,

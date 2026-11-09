@@ -43,15 +43,18 @@
     let descricao = $state('');
     let usuarioId = $state(0);
     let unidadeids = $state<number[]>([]);
-    // Ocupações e setores do docente: multiseleção opcional, como as unidades.
+    // Ocupações, setores e certificações do docente: multiseleção opcional,
+    // como as unidades.
     let ocupacaoids = $state<number[]>([]);
     let setorids = $state<number[]>([]);
+    let certificacaoids = $state<number[]>([]);
     let datainicio = $state('');
     let datafim = $state('');
     let usuarios = $state<Opcao[]>([]);
     let unidades = $state<Opcao[]>([]);
     let ocupacoes = $state<Opcao[]>([]);
     let setores = $state<Opcao[]>([]);
+    let certificacoes = $state<Opcao[]>([]);
     let carregando = $state(true);
     let salvando = $state(false);
     let erro = $state('');
@@ -64,6 +67,7 @@
         unidadeids = [];
         ocupacaoids = [];
         setorids = [];
+        certificacaoids = [];
         datainicio = '';
         datafim = '';
         erro = '';
@@ -72,9 +76,9 @@
         codigo = c.ok ? c.codigo : '';
     }
 
-    /** Carrega as opções (usuários, unidades, ocupações e setores) e o Título. */
+    /** Carrega as opções (usuários, unidades, ocupações, setores e certificações) e o Título. */
     onMount(async () => {
-        const [rUsuarios, rUnidades, rEstrutura, rCodigo] = await Promise.all([
+        const [rUsuarios, rUnidades, rEstrutura, rCertificacoes, rCodigo] = await Promise.all([
             operationApi<{ usuarios: { id: number; nome: string }[] }>(
                 config.apiUrl, config.sesskey, 'usuarios_buscar'),
             operationApi<{ unidades: { id: number; title?: string; name?: string }[] }>(
@@ -83,6 +87,8 @@
                 ocupacoes: { id: number; title?: string; name?: string }[];
                 setores: { id: number; title?: string; name?: string }[];
             }>(config.apiUrl, config.sesskey, 'estrutura_listar'),
+            operationApi<{ certificacoes: { id: number; title?: string; name?: string }[] }>(
+                config.apiUrl, config.sesskey, 'especialidade_listar'),
             registro
                 ? Promise.resolve({ ok: true as const })
                 : operationApi<{ codigo: string }>(config.apiUrl, config.sesskey, 'docencia_proximo_codigo'),
@@ -97,12 +103,15 @@
             (lista ?? []).map((item) => ({ id: item.id, nome: item.title ?? item.name ?? `#${item.id}` }));
         ocupacoes = rEstrutura.ok ? opcoes(rEstrutura.ocupacoes) : [];
         setores = rEstrutura.ok ? opcoes(rEstrutura.setores) : [];
+        certificacoes = rCertificacoes.ok ? opcoes(rCertificacoes.certificacoes) : [];
         if (!rUsuarios.ok) {
             erro = rUsuarios.error;
         } else if (!rUnidades.ok) {
             erro = rUnidades.error;
         } else if (!rEstrutura.ok) {
             erro = rEstrutura.error;
+        } else if (!rCertificacoes.ok) {
+            erro = rCertificacoes.error;
         }
         if (registro) {
             codigo = registro.title;
@@ -111,6 +120,7 @@
             unidadeids = [...registro.unidadeids];
             ocupacaoids = [...(registro.ocupacaoids ?? [])];
             setorids = [...(registro.setorids ?? [])];
+            certificacaoids = [...(registro.certificacaoids ?? [])];
             datainicio = registro.datainicioiso;
             datafim = registro.datafimiso;
         } else if (rCodigo.ok && 'codigo' in rCodigo) {
@@ -157,6 +167,7 @@
             unidadeids,
             ocupacaoids,
             setorids,
+            certificacaoids,
             datainicio,
             datafim,
         });
@@ -224,13 +235,15 @@
 
             <fieldset class="gs-acesso-bloco">
                 <legend class="gs-acesso-legenda">
-                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Ocupações e setores
+                    <span class="gs-acesso-numero" aria-hidden="true">3</span> Ocupações, setores e certificações
                 </legend>
                 <p class="sys-muted">Opcionais: ficam gravados no cadastro do docente.</p>
                 <MultiSelect rotulo="Ocupações" opcoes={ocupacoes} bind:selecionados={ocupacaoids}
                     textoVazio="Nenhuma ocupação cadastrada." />
                 <MultiSelect rotulo="Setores" opcoes={setores} bind:selecionados={setorids}
                     textoVazio="Nenhum setor cadastrado." />
+                <MultiSelect rotulo="Certificações" opcoes={certificacoes} bind:selecionados={certificacaoids}
+                    textoVazio="Nenhuma certificação cadastrada." />
             </fieldset>
 
             <fieldset class="gs-acesso-bloco">

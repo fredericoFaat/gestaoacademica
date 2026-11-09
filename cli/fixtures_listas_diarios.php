@@ -377,6 +377,10 @@ $projeto = projetos::salvar_projeto([
     'title' => GFLD_PREFIXO . 'Projeto pedagógico',
     'sigla' => 'TLD',
     'frequencia' => 75,
+    // O vínculo do curso herda currículo e perfil do projeto; sem eles a
+    // gravação do vínculo é recusada (`erro_curso_vinculo_projeto_sem_curriculo`).
+    'curriculoid' => $curriculo,
+    'perfilid' => $perfil,
 ], $autor);
 $cursoacademico = cursos::salvar_curso([
     'title' => GFLD_PREFIXO . 'Curso acadêmico',

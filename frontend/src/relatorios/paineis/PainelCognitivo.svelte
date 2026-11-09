@@ -24,7 +24,7 @@
     import Alerta from '../../lib/ui/Alerta.svelte';
     import Botao from '../../lib/ui/Botao.svelte';
     import Selo from '../../lib/ui/Selo.svelte';
-    import Cartao from './Cartao.svelte';
+    import CartaoPainel from '../dashboard/CartaoPainel.svelte';
 
     /** Estudante do seletor. */
     type Estudante = { id: number; nome: string; username: string };
@@ -349,7 +349,7 @@
             <!-- 1. Desenvolvimento por tentativa: o θ ajustado de cada ocasião. A tabela
                  de funções, a tendência e o histórico ficam na camada 1 do Perfil
                  cognitivo e não se repetem aqui. -->
-            <Cartao acordeao aberto={false} titulo="Desenvolvimento por tentativa (θ ajustado)"
+            <CartaoPainel titulo="Desenvolvimento por tentativa (θ ajustado)"
                 id="gs-cognitivo-desenvolvimento">
                 <p class="sys-muted">
                     Acerto ponderado da função em cada tentativa, com o θ da TRI, o θ ajustado
@@ -425,10 +425,10 @@
                         A função escolhida ainda não tem tentativa com item respondido no recorte.
                     </p>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
             <!-- 2. Exigências dos itens: o que a questão mobiliza e o quanto ela cobra. -->
-            <Cartao acordeao aberto={false} titulo="Exigências dos itens" id="gs-cognitivo-itens">
+            <CartaoPainel titulo="Exigências dos itens" id="gs-cognitivo-itens">
                 <p class="sys-muted">
                     Cada questão respondida pelo discente, com as funções cognitivas que mobiliza
                     e a dificuldade calibrada (b) no conjunto do questionário ou global.
@@ -467,13 +467,13 @@
                         </Table>
                     </div>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
             <!-- 3. Acerto com e sem cada marcador: a comparação contextual com o N dos
                  dois lados e o EP da diferença. A lista de marcadores (origem, ocasiões
                  e datas) fica na camada 3 e o modelo com o contexto dentro, na camada 5
                  do Perfil cognitivo — não se repetem aqui. -->
-            <Cartao acordeao aberto={false} titulo="Acerto com e sem cada marcador"
+            <CartaoPainel titulo="Acerto com e sem cada marcador"
                 id="gs-cognitivo-contexto">
                 <p class="sys-muted">
                     Cada linha é uma função comparada em um marcador. A diferença é “sem o
@@ -546,10 +546,10 @@
                         </Table>
                     </div>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
             <!-- 4. Indícios: o que investigar, com o N de cada lado. -->
-            <Cartao acordeao aberto={false} titulo="Indícios para investigar"
+            <CartaoPainel titulo="Indícios para investigar"
                 id="gs-cognitivo-indicios">
                 <p class="sys-muted">
                     Mínimos aplicados: {painel.resumo.minrespostas} respostas em cada lado da
@@ -637,7 +637,7 @@
                         {/each}
                     </ul>
                 {/if}
-            </Cartao>
+            </CartaoPainel>
 
             <p class="sys-muted gs-grafico-nota">
                 Painel de leitura: não é diagnóstico nem avaliação fechada da função. O erro em um
